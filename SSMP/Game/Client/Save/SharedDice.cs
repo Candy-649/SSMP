@@ -475,8 +475,16 @@ internal static partial class SharedDice {
     private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<int>> MachineRollers = new();
 
     /// <summary>
-    /// The numbers of the actions of a state machine under which their rolls are counted, or null for one that has
-    /// not started: one made from a template holds a stand-in of its own until then, whose states have no actions.
+    /// The numbers of the actions of the other state machines of the object of each state machine that take steps of
+    /// their own (see <see cref="OthersRollers"/>), once all of them started.
+    /// </summary>
+    private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<int>> OtherMachinesRollers = new();
+
+    /// <summary>
+    /// The numbers of the actions of the states of a state machine under which their rolls are counted, or null for
+    /// one that has not started: one made from a template holds a stand-in of its own until then, whose states have
+    /// no actions. What a state machine that one of its states runs (RunFSM) rolls is counted under numbers of its
+    /// own states, which are none of these.
     /// </summary>
     private static HashSet<int>? RollersOf(HutongGames.PlayMaker.Fsm fsm) {
         if (!fsm.Started || fsm.FsmComponent is not { } machine) {
@@ -498,12 +506,63 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// What roll counts of an object (see <see cref="RollCounts"/>) say of the actions of one of its state machines,
-    /// and of what it told, in their order.
+    /// Whether a state machine of a creature that every game runs by itself takes steps of its own, which the scene
+    /// host's game tells and every other game is put to (see CoopSave.OwnCreatures): one that each game does not run
+    /// by itself, of the creature, or of a part of it that looks at a player (see <see cref="Aims"/>).
     /// </summary>
-    private static IEnumerable<int> MachineCounts(HashSet<int> rollers, List<int> counts) {
+    private static bool TakesStepsOfItsOwn(PlayMakerFSM machine) {
+        return !Entity.OwnCreatures.RunsInEachGame(machine) &&
+               (!Entity.OwnCreatures.IsPart(machine.gameObject) || Aims(machine));
+    }
+
+    /// <summary>
+    /// The numbers of the actions of the other state machines of the object of a state machine that take steps of
+    /// their own (see <see cref="TakesStepsOfItsOwn"/>), but for its own: their own steps set and match what they
+    /// rolled, a moment apart in each game. What the rest of the object rolled, like a state machine that a state runs
+    /// or one that each game runs by itself, goes with the steps of any of them, as it did.
+    /// </summary>
+    private static HashSet<int> OthersRollers(HutongGames.PlayMaker.Fsm fsm) {
+        if (OtherMachinesRollers.TryGetValue(fsm, out var known)) {
+            return known;
+        }
+
+        var others = new HashSet<int>();
+        if (fsm.FsmComponent is not { } machine || machine == null) {
+            return others;
+        }
+
+        var all = true;
+        foreach (var other in machine.GetComponents<PlayMakerFSM>()) {
+            if (other == machine || !TakesStepsOfItsOwn(other)) {
+                continue;
+            }
+
+            if (RollersOf(other.Fsm) is { } rollers) {
+                others.UnionWith(rollers);
+            } else {
+                all = false;
+            }
+        }
+
+        if (RollersOf(fsm) is { } own) {
+            others.ExceptWith(own);
+        } else {
+            all = false;
+        }
+
+        if (all) {
+            OtherMachinesRollers.Add(fsm, others);
+        }
+
+        return others;
+    }
+
+    /// <summary>
+    /// What roll counts of an object (see <see cref="RollCounts"/>) say but of some of its actions, in their order.
+    /// </summary>
+    private static IEnumerable<int> CountsBut(HashSet<int> others, List<int> counts) {
         for (var i = 0; i + 1 < counts.Count; i += 2) {
-            if (counts[i] == TellsCount || rollers.Contains(counts[i])) {
+            if (!others.Contains(counts[i])) {
                 yield return counts[i];
                 yield return counts[i + 1];
             }
@@ -511,43 +570,52 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Whether two roll counts of an object, of this game and of another (see <see cref="RollCounts"/>), say the same
-    /// of the actions of one of its state machines, and of what it told: what its other state machines rolled is
-    /// theirs, a moment apart in each game.
+    /// What roll counts of the object of a state machine (see <see cref="RollCounts"/>) say for that state machine:
+    /// all but what its other state machines that take steps of their own rolled (see <see cref="OthersRollers"/>).
     /// </summary>
-    public static bool SameRollsOf(HutongGames.PlayMaker.Fsm fsm, List<int> here, List<int> there) {
-        return RollersOf(fsm) is { } rollers
-            ? MachineCounts(rollers, here).SequenceEqual(MachineCounts(rollers, there))
-            : here.SequenceEqual(there);
+    public static List<int> RollCountsFor(HutongGames.PlayMaker.Fsm fsm, List<int> counts) {
+        var others = OthersRollers(fsm);
+        return others.Count == 0 ? counts : CountsBut(others, counts).ToList();
     }
 
     /// <summary>
-    /// Has an object that rolls under a name go on from how many times the actions of one of its state machines rolled
-    /// in another game, and from how many things it told there (see <see cref="SetRollCounts"/>), as that state machine
-    /// is put to a step of that game; its other state machines go on from what theirs rolled here, which their own
-    /// steps set. The scene host's voice of a roach came from its pick to bark, and set the rolls of the creature
-    /// where they were after that pick, so that the pick here, a moment behind, rolled the next number and the roach
-    /// ran on, to be pulled back 11.9 units a second later (the user's log of 11-28, 16:43:32.258; Luminary's,
-    /// 16:43:32.144).
+    /// Whether two roll counts of the object of a state machine, of this game and of another (see
+    /// <see cref="RollCounts"/>), say the same for that state machine (see <see cref="RollCountsFor"/>).
+    /// </summary>
+    public static bool SameRollsOf(HutongGames.PlayMaker.Fsm fsm, List<int> here, List<int> there) {
+        var others = OthersRollers(fsm);
+        return others.Count == 0
+            ? here.SequenceEqual(there)
+            : CountsBut(others, here).SequenceEqual(CountsBut(others, there));
+    }
+
+    /// <summary>
+    /// Has an object that rolls under a name go on from roll counts of another game (see <see cref="SetRollCounts"/>)
+    /// as one of its state machines is put to a step of that game, but for the actions of its other state machines
+    /// that take steps of their own, which go on from what they rolled here, as their own steps set it (see
+    /// <see cref="OthersRollers"/>). The scene host's voice of a roach came from its pick to bark, and set the rolls of
+    /// the creature where they were after that pick, so that the pick here, a moment behind, rolled the next number
+    /// and the roach ran on, to be pulled back 11.9 units a second later (the user's log of 11-28, 16:43:32.258;
+    /// Luminary's, 16:43:32.144).
     /// </summary>
     public static void SetRollCountsOf(GameObject gameObject, HutongGames.PlayMaker.Fsm fsm, List<int> counts) {
-        if (RollersOf(fsm) is not { } rollers) {
+        var others = OthersRollers(fsm);
+        if (others.Count == 0) {
             SetRollCounts(gameObject, counts);
             return;
         }
 
         var named = NamedRollers[gameObject];
-        foreach (var roller in rollers) {
-            named.Times.Remove(roller);
+        var kept = new List<KeyValuePair<int, int>>();
+        foreach (var pair in named.Times) {
+            if (others.Contains(pair.Key)) {
+                kept.Add(pair);
+            }
         }
 
-        named.Tells = 0;
-        for (var i = 0; i + 1 < counts.Count; i += 2) {
-            if (counts[i] == TellsCount) {
-                named.Tells = counts[i + 1];
-            } else if (rollers.Contains(counts[i])) {
-                named.Times[counts[i]] = counts[i + 1];
-            }
+        SetRollCounts(gameObject, CountsBut(others, counts).ToList());
+        foreach (var pair in kept) {
+            named.Times[pair.Key] = pair.Value;
         }
     }
 
@@ -588,14 +656,12 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// How many more times each action of one state machine of an object rolled, and how many more things the object
-    /// told, in some roll counts than in others (see <see cref="CountsAhead"/>): what its other state machines rolled
-    /// is theirs (see <see cref="SetRollCountsOf"/>).
+    /// How many more times each action of an object rolled, and how many more things it told, in some roll counts than
+    /// in others, for one of its state machines (see <see cref="CountsAhead"/>, <see cref="RollCountsFor"/>): what its
+    /// other state machines that take steps of their own rolled is theirs.
     /// </summary>
     public static List<int> CountsAheadOf(HutongGames.PlayMaker.Fsm fsm, List<int> counts, List<int> than) {
-        return RollersOf(fsm) is { } rollers
-            ? CountsAhead(MachineCounts(rollers, counts).ToList(), MachineCounts(rollers, than).ToList())
-            : CountsAhead(counts, than);
+        return CountsAhead(RollCountsFor(fsm, counts), RollCountsFor(fsm, than));
     }
 
     /// <summary>
@@ -1299,18 +1365,21 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// For each creature that every game runs by itself, or part of it, that threw something: the roll counts it had
-    /// at its last throw (see <see cref="RollCounts"/>), and how many times each of its actions threw at those counts.
+    /// For each state machine of a creature that every game runs by itself, or of a part of it, that threw something:
+    /// the roll counts it had for it at its last throw (see <see cref="RollCountsFor"/>), and how many times each of
+    /// its actions threw at those counts.
     /// </summary>
-    private static readonly Dictionary<GameObject, (uint Counts, Dictionary<int, int> Throws)> OwnThrows = new();
+    private static readonly Dictionary<PlayMakerFSM, (uint Counts, Dictionary<int, int> Throws)> OwnThrows = new();
 
     /// <summary>
     /// The name of the next thing that an action of a creature that every game runs by itself, or of a part of it,
     /// throws as it starts, the same in every game, with no word between them: from the name it rolls under, the number
-    /// of the action, the roll counts of the creature, which every game has alike, a step of the scene host's setting
-    /// them as that game had them (see CoopSave.TakeOwnStep), and how many times the action threw at those counts, as
-    /// most throws roll nothing and do not count. With no '|' in it, which starts the path of a part of a thrown thing
-    /// (see ThrownThings.Find). Null for any other action.
+    /// of the action, the roll counts of the creature for the state machine of the action, which every game has alike,
+    /// a step of the scene host's setting them as that game had them (see CoopSave.TakeOwnStep, RollCountsFor): the
+    /// other state machines of the creature that take steps of their own, a moment apart in each game, are left out,
+    /// as their steps set them. Then how many times the action threw at those counts, as most throws roll nothing and
+    /// do not count. With no '|' in it, which starts the path of a part of a thrown thing (see ThrownThings.Find). Null
+    /// for any other action.
     /// </summary>
     public static string? NextOwnThrowKey(FsmStateAction action) {
         return NextOwnThrow(action) is { } thrown
@@ -1350,13 +1419,13 @@ internal static partial class SharedDice {
         }
 
         var counts = StableHash.Start;
-        foreach (var count in RollCounts(fsm.gameObject)) {
+        foreach (var count in RollCountsFor(fsm.Fsm, RollCounts(fsm.gameObject))) {
             counts = StableHash.Add(counts, (uint) count);
         }
 
-        if (!OwnThrows.TryGetValue(fsm.gameObject, out var thrown) || thrown.Counts != counts) {
+        if (!OwnThrows.TryGetValue(fsm, out var thrown) || thrown.Counts != counts) {
             thrown = (counts, new Dictionary<int, int>());
-            OwnThrows[fsm.gameObject] = thrown;
+            OwnThrows[fsm] = thrown;
         }
 
         var roller = Identify(action, fsm);
