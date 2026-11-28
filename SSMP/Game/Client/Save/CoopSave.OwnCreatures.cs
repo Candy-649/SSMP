@@ -1642,7 +1642,7 @@ internal partial class CoopSave {
             // before: it goes on from as many as there, and so do the steps that it took since, so that what comes
             // after the blow rolls the same in every game (USER 11-17 "然后后面得泥石流，战吼，都是统一的")
             if (took.OwnWay) {
-                var ahead = SharedDice.CountsAhead(update.Amounts, took.Counts);
+                var ahead = SharedDice.CountsAheadOf(fsm, update.Amounts, took.Counts);
                 if (ahead.Count > 0) {
                     SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
                     SharedDice.SetRollCounts(creature, SharedDice.AddCounts(SharedDice.RollCounts(creature), ahead));
@@ -1885,7 +1885,7 @@ internal partial class CoopSave {
             }
         }
 
-        SharedDice.SetRollCounts(creature, update.Amounts);
+        SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
     }
@@ -3103,7 +3103,7 @@ internal partial class CoopSave {
             return null;
         }
 
-        var index = OwnStepIndex(steps, update);
+        var index = OwnStepIndex(fsm, steps, update);
         if (index < 0) {
             steps.Clear();
             return null;
@@ -3117,11 +3117,12 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Where among the steps of a state machine here that no step of the scene host's answered yet the one is that a
-    /// step of the scene host's is (see <see cref="TakeOwnStep"/>), or -1.
+    /// step of the scene host's is (see <see cref="TakeOwnStep"/>), or -1: of the same state, after as many rolls of
+    /// the actions of the state machine (see SharedDice.SameRollsOf).
     /// </summary>
-    private static int OwnStepIndex(List<OwnStep> steps, CoopSaveUpdate update) {
+    private static int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
         var index = steps.FindIndex(
-            step => step.State == update.StateName && step.Counts.SequenceEqual(update.Amounts)
+            step => step.State == update.StateName && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts)
         );
 
         // One that it took on a way of its own from a blow came at another moment of its way here, after other rolls
@@ -3135,7 +3136,7 @@ internal partial class CoopSave {
     /// host's answered yet (see <see cref="TakeOwnStep"/>), leaving the steps as they are.
     /// </summary>
     private bool HasOwnStep(Fsm fsm, CoopSaveUpdate update) {
-        return _ownSteps.TryGetValue(fsm, out var steps) && OwnStepIndex(steps, update) >= 0;
+        return _ownSteps.TryGetValue(fsm, out var steps) && OwnStepIndex(fsm, steps, update) >= 0;
     }
 
     /// <summary>

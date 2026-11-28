@@ -129,7 +129,7 @@ internal partial class CoopSave {
         var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
         var steps = _ownSteps.TryGetValue(fsm, out var kept) ? kept : [];
         var figure = ThrownThings.FigureOf?.Invoke(update.Part, player.Id);
-        if (steps.Any(step => step.State == into && step.Counts.SequenceEqual(update.Amounts))) {
+        if (steps.Any(step => step.State == into && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts))) {
             Logger.Info(
                 $"[Own creatures] '{place}' struck back at a blow of {player.Username} in their game, and struck " +
                 $"back here already, in '{fsm.ActiveStateName}' of '{fsm.Name}', where it goes on"
@@ -145,8 +145,8 @@ internal partial class CoopSave {
             return;
         }
 
-        if (!SharedDice.RollCounts(creature).SequenceEqual(update.Amounts) &&
-            !steps.Any(step => step.Counts.SequenceEqual(update.Amounts))) {
+        if (!SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(creature), update.Amounts) &&
+            !steps.Any(step => SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts))) {
             Logger.Info(
                 $"[Own creatures] '{place}' struck back at a blow of {player.Username} in their game from " +
                 $"'{update.StateName}', and is long past it here, in '{fsm.ActiveStateName}' of '{fsm.Name}', where " +

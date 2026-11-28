@@ -1255,7 +1255,7 @@ internal partial class CoopSave {
     /// </summary>
     private bool AtRollsOf(Fsm fsm, CoopSaveUpdate catchWord) {
         return _ownSteps.TryGetValue(fsm, out var steps) && steps.Count > 0 &&
-               steps[^1].Counts.SequenceEqual(catchWord.Amounts);
+               SharedDice.SameRollsOf(fsm, steps[^1].Counts, catchWord.Amounts);
     }
 
     /// <summary>
@@ -1265,7 +1265,7 @@ internal partial class CoopSave {
     /// </summary>
     private bool WasAt(Fsm fsm, CoopSaveUpdate catchWord) {
         return _ownSteps.TryGetValue(fsm, out var steps) && steps.Any(
-            step => step.State == catchWord.StateName && step.Counts.SequenceEqual(catchWord.Amounts)
+            step => step.State == catchWord.StateName && SharedDice.SameRollsOf(fsm, step.Counts, catchWord.Amounts)
         );
     }
 
