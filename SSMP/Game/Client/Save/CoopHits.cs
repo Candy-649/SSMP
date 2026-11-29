@@ -1701,7 +1701,11 @@ internal partial class CoopHits {
     /// <summary>
     /// A blow of a player on an object of the room. A creature that every game runs by itself answers it at whoever
     /// struck in the scene host's game, as a creature that this game runs answers a wound (GamePatcher.AnswerWound),
-    /// and the others go after whom it goes after there.
+    /// and the others go after whom it goes after there, but in the game of the player who struck, where what the blow
+    /// sets off plays at once (see CoopSave.OwnCreatures): it answers them there too. The dancer that the user stunned
+    /// as it went after Luminary looked at her figure in its stun in the user's game, and at the user in hers (the
+    /// user's log of 11-29, 21:26:03.593; USER "被打晕的时候顺带发来打晕boss的那个人那时候的位置，然后根据这个位置晕或者死掉或者被
+    /// 吓到").
     /// </summary>
     /// <param name="strike">The blow on what it struck.</param>
     /// <param name="struck">The object of the room.</param>
@@ -1711,7 +1715,9 @@ internal partial class CoopHits {
         Component struck,
         GameObject? striker
     ) {
-        if (striker == null || !OwnCreatures.RunsHere(struck.gameObject)) {
+        if (striker == null || !OwnCreatures.RunsHere(struck.gameObject) &&
+            !(OwnCreatures.FollowsSceneHost(struck.gameObject) && HeroController.SilentInstance is { } hero &&
+              striker == hero.gameObject)) {
             return strike();
         }
 

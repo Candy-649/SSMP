@@ -596,6 +596,14 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // The steps of the scene host's that a machine that every game runs to a beat of its own goes through here
+        // after it was apart from them (see CoopSave.BeatMachines)
+        try {
+            UpdateBeatWalks();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // Where the creatures in moves after a player are: told, in the game that runs the room, and let go of as the
         // words grow old, in the others; also once the partner is gone, so that one here moves by itself again (see
         // CoopSave.OwnFollows)
