@@ -175,8 +175,8 @@ internal partial class Entity {
     /// </summary>
     private static bool OnNpcSendEvent(Func<PlayMakerNPC, string, bool> orig, PlayMakerNPC self, string eventName) {
         PlayMakerFSM? own = null;
-        PlayMakerFSM target = null!;
-        Entity entity = null!;
+        PlayMakerFSM? target = null;
+        Entity? entity = null;
         try {
             var told = self.CustomEventTarget != null
                 ? self.CustomEventTarget
@@ -186,16 +186,13 @@ internal partial class Entity {
             // takes it on is the local player's (see CoopSave.OwnTalks)
             if (told != null && OwnCreatures.Owning(told.gameObject) != null) {
                 own = told;
-            } else if (told == null || told.enabled || FindByCopyPart(told.gameObject) is not { } found ||
-                       !found._fsms.Client.Contains(told) || !found.IsRunBySceneHostAlone(told)) {
-                return orig(self, eventName);
-            } else {
+            } else if (told != null && !told.enabled && FindByCopyPart(told.gameObject) is { } found &&
+                       found._fsms.Client.Contains(told) && found.IsRunBySceneHostAlone(told)) {
                 target = told;
                 entity = found;
             }
         } catch (Exception e) {
             Logger.Warn($"Could not check a talk with a copy: {e.Message}");
-            return orig(self, eventName);
         }
 
         if (own != null) {
@@ -205,6 +202,13 @@ internal partial class Entity {
             } finally {
                 OwnCreatures.LocalTalk = null;
             }
+        }
+
+        // Anything else hears the talk as the game has it, out of the check: what the talk throws is the game's, which
+        // the check had caught as its own and told the FSM a second time (the throw of the first line of the corpse of
+        // the second sentinel, USER 11-29 "次席庶卫打完的对话为啥我这里还没点上他就演了")
+        if (target == null || entity == null) {
+            return orig(self, eventName);
         }
 
         // The game ends a talk by force when the player is interrupted (InteractManager.OnHeroInterrupted, the only
