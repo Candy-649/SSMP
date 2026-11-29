@@ -1533,7 +1533,17 @@ internal partial class CoopSave {
         // goes through by itself as this game's player talks to it, but for one to where it waits to be talked to,
         // which it goes to as well when it is neither there nor in a talk here, or one while this game plays a leap at
         // its own player or a talk by itself (see CoopSave.OwnTalks, CoopSave.OwnCatches)
-        var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        // One with no state machine of that name here: two words of the user's game found none as Luminary came into
+        // a room, between those of its stick insects, and threw (her log of 11-29, 14:26:35.681)
+        if (PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName) is not { } stepMachine) {
+            Logger.Info(
+                $"[Own creatures] {player.Username}'s game told of '{update.StateName}' of '{update.FsmName}' of " +
+                $"'{place}' (part {update.PartCount}), which has no state machine of that name here"
+            );
+            return;
+        }
+
+        var fsm = stepMachine.Fsm;
 
         // One that each game runs by itself here from the end of a boss on goes as this game's player plays it, and a
         // step of the scene host's, whose end began later there, is of that game's player (see

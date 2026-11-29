@@ -185,7 +185,9 @@ internal static class CreatureMoves {
             var name = OwnCreatures.Has(body) || OwnCreatures.IsPart(body)
                 ? OwnCreatures.PlaceOf(body)
                 : $"{OwnCreatures.PlaceOf(own)}/{body.name}";
-            return new Track(body, name, own, own.GetComponent<HealthManager>());
+            // The creature may be gone, like the one whose corpse goes on after it, which threw here (Luminary's log of
+            // 11-29, 14:31:36.983)
+            return new Track(body, name, own, own != null ? own.GetComponent<HealthManager>() : null);
         }
 
         if (Entity.Entity.FindByPart(body) is { } entity) {
