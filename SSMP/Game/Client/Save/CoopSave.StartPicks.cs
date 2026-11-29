@@ -122,7 +122,7 @@ internal partial class CoopSave {
         }
 
         if (!kind.IsPick(toState.Name) || IsSceneHost?.Invoke() == true || !IsMemberInRoom()) {
-            var how = start == toState.Name ? "as it picked" : $"as it went to '{toState.Name}'";
+            var how = kind.IsPick(toState.Name) ? "as it picked" : $"as it went to '{toState.Name}'";
             NoteStartPick(key, place, start, how);
             return toState;
         }
@@ -366,7 +366,8 @@ internal partial class CoopSave {
         var next = new Queue<string>();
         next.Enqueue(fsm.StartState);
         while (next.Count > 0) {
-            if (!seen.Add(next.Peek()) || fsm.GetState(next.Dequeue()) is not { } state) {
+            var name = next.Dequeue();
+            if (!seen.Add(name) || fsm.GetState(name) is not { } state) {
                 continue;
             }
 
@@ -403,10 +404,13 @@ internal partial class CoopSave {
                 continue;
             }
 
-            if (action.GetType().GetField("events", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                    ?.GetValue(action) is FsmEvent[] events) {
-                return events.Where(each => each != null).Select(each => each.Name).ToArray();
-            }
+            // The fair roll keeps each of its events with how likely it is to come, the others keep them in a row
+            var events = action is HutongGames.PlayMaker.Actions.SendRandomEventFair fair
+                ? fair.Events.Select(each => each.SendEvent).ToArray()
+                : (FsmEvent[]) action.GetType()
+                    .GetField("events", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+                    .GetValue(action);
+            return events.Where(each => each != null).Select(each => each.Name).ToArray();
         }
 
         return null;
