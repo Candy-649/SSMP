@@ -2192,19 +2192,27 @@ internal partial class CoopSave {
     /// blow of this game's player there (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部
     /// 分位移"; the user's log: 33 of the 67 puts of a unit or more were the count's). Nor does one that only watches
     /// the players for the moves of another, like how long a player stands above a roach, whose own state machine reads
-    /// it as it makes its moves (see <see cref="WatchingActionTypes"/>): it went in and out as a player came over and
-    /// left, and put the roach where the scene host's was each time, in the middle of its moves, once 29.1 away
-    /// (Luminary's log of 11-28, 16:39:43.675).
+    /// it as it makes its moves (see <see cref="OnlyWatches"/>): it went in and out as a player came over and left, and
+    /// put the roach where the scene host's was each time, in the middle of its moves, once 29.1 away (Luminary's log
+    /// of 11-28, 16:39:43.675).
     /// </summary>
     private bool MakesMoves(Fsm fsm) {
         if (!_makesMoves.TryGetValue(fsm, out var makes)) {
-            makes = fsm.States.Any(GoesByPlayers) && !fsm.States.All(
-                state => state.Actions.All(action => WatchingActionTypes.Contains(action.GetType().Name))
-            );
+            makes = fsm.States.Any(GoesByPlayers) && !OnlyWatches(fsm);
             _makesMoves[fsm] = makes;
         }
 
         return makes;
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself is of the kinds of actions alone that look
+    /// where the players are and do nothing to the body of their creature (see <see cref="WatchingActionTypes"/>).
+    /// </summary>
+    private static bool OnlyWatches(Fsm fsm) {
+        return fsm.States.All(
+            state => state.Actions.All(action => WatchingActionTypes.Contains(action.GetType().Name))
+        );
     }
 
     /// <summary>
@@ -2500,6 +2508,12 @@ internal partial class CoopSave {
     /// boss, its player on the platform, left them, while the other game's went on to bring them down by itself, and
     /// was set onto the scene host's later steps past the step that brings them up again: the spikes on its walls
     /// stood otherwise than in the scene host's game until the next leap (review of b37f128).
+    ///
+    /// A value that it reads off a state machine of its own creature that watches the players (see
+    /// <see cref="WatchedValueStoredBy"/>), like how long a player has stood above a roach, by which the roach chooses
+    /// whether it barks up at them and then leaps up or runs off: the watcher goes in and out at the scene host's
+    /// steps, but counts by the frames of each game, a moment behind there, and each game chose by its own count
+    /// (USER 11-29 "可是巡逻怪看到人了这种在之前不就应该归入看人出招那类里？为什么之前没有由房主判断").
     /// </summary>
     private bool ChoosesByOwnValue(FsmState state) {
         var fsm = state.Fsm;
@@ -2513,6 +2527,10 @@ internal partial class CoopSave {
 
                     if (OwnValueStoredBy(action) is { UseVariable: true, Name.Length: > 0 } stored) {
                         own.Add(stored.Name);
+                    }
+
+                    if (WatchedValueStoredBy(action, fsm) is { UseVariable: true, Name.Length: > 0 } watched) {
+                        own.Add(watched.Name);
                     }
                 }
             }
@@ -2570,6 +2588,41 @@ internal partial class CoopSave {
             HutongGames.PlayMaker.Actions.GetFsmBool get when ReadsAnother(get.gameObject) => get.storeValue,
             HutongGames.PlayMaker.Actions.GetFsmInt get when ReadsAnother(get.gameObject) => get.storeValue,
             HutongGames.PlayMaker.Actions.GetFsmFloat get when ReadsAnother(get.gameObject) => get.storeValue,
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// The variable in which an action stores a value that it reads off another state machine of its own creature that
+    /// only watches the players (see <see cref="OnlyWatches"/>), with a state that goes by where they are (see
+    /// <see cref="ChoosesByOwnValue"/>), or null for one that stores none.
+    /// </summary>
+    private NamedVariable? WatchedValueStoredBy(FsmStateAction action, Fsm fsm) {
+        if (MachineRead(action) is not { } read || ReadsAnother(read.Owner) ||
+            read.Machine.Value is not { Length: > 0 } name || name == fsm.Name) {
+            return null;
+        }
+
+        foreach (var machine in fsm.GameObject.GetComponents<PlayMakerFSM>()) {
+            if (machine.FsmName == name && OnlyWatches(machine.Fsm) && machine.Fsm.States.Any(GoesByPlayers)) {
+                return read.Stored;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The object and the state machine that an action reads a variable off (GetFsmBool, GetFsmInt, GetFsmFloat), with
+    /// the variable that it stores the value in, or null for an action that reads none.
+    /// </summary>
+    private static (FsmOwnerDefault Owner, FsmString Machine, NamedVariable Stored)? MachineRead(
+        FsmStateAction action
+    ) {
+        return action switch {
+            HutongGames.PlayMaker.Actions.GetFsmBool get => (get.gameObject, get.fsmName, get.storeValue),
+            HutongGames.PlayMaker.Actions.GetFsmInt get => (get.gameObject, get.fsmName, get.storeValue),
+            HutongGames.PlayMaker.Actions.GetFsmFloat get => (get.gameObject, get.fsmName, get.storeValue),
             _ => null
         };
     }
