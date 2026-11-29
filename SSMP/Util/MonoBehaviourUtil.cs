@@ -1,5 +1,7 @@
 ﻿using System;
+using HutongGames.PlayMaker;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Util;
 
@@ -71,7 +73,29 @@ internal class MonoBehaviourUtil : MonoBehaviour {
 
     public void Update() {
         FrameWatch.OnFrame(_update, _lateUpdate, _fixedUpdate);
+        ClearLeftFsmStack();
         _update.Invoke();
+    }
+
+    /// <summary>
+    /// Clears what a throw inside a state machine left on PlayMaker's stack of the state machines that run. None runs
+    /// between the updates of a frame, so one still on it here was cut off in its run, and every event sent from
+    /// outside a state machine named it as its sender for the rest of the session, in every room: the corpse of 0.5.24
+    /// that threw as it let its gnat out left its 'Custom Corpse' there in both games (both logs of 11-29 from
+    /// 14:23:50), and almost every step of a creature looked told from outside. The games that follow the scene host's
+    /// stopped waiting for its steps, and the scene host's dropped what they told it as told twice.
+    /// </summary>
+    private static void ClearLeftFsmStack() {
+        if (FsmExecutionStack.StackCount == 0) {
+            return;
+        }
+
+        var left = FsmExecutionStack.ExecutingFsm;
+        Logger.Warn(
+            $"[Fsm] {FsmExecutionStack.StackCount} state machine(s) left on PlayMaker's stack by a throw, " +
+            $"'{left?.Name}' of '{(left?.GameObject != null ? left.GameObject.name : "?")}' on top: cleared"
+        );
+        FsmExecutionStack.Reset();
     }
 
     public void LateUpdate() {
