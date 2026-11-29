@@ -1596,18 +1596,23 @@ internal partial class CoopSave {
     /// the player lying here has not died: a room can send the cocoon somewhere of its choosing, and otherwise it goes
     /// to the nearest of the places the room keeps for one. In a room that keeps none the game leaves it where the
     /// player is, which hung it in the air over a player who went down there; it lies where they stand up instead
-    /// (USER 11-02, 茧悬在空中).
+    /// (USER 11-02, 茧悬在空中). The player lies in the room they went down in, as the user had it ("实际上人还在那个位置"):
+    /// a room that sends the cocoon to another room, as the arena of the centipede sends it back to where its ride
+    /// began, sent the one of a player lying there out of the room, so that nobody there had a cocoon to break, and the
+    /// body of the player stood on in the death on the screens of the others (USER 11-29 "我看不到我朋友死哪了，只能看到
+    /// 她一直在要死的样子"); the game's own death still sends its cocoon there.
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     private static (string Scene, Vector2 Position) WhereTheCocoonLies(HeroController hero) {
+        var scene = hero.gm.GetSceneNameString();
         var proxy = HeroCorpseMarkerProxy.Instance;
-        if (proxy != null) {
-            return (proxy.TargetSceneName, proxy.TargetScenePos);
+        if (proxy != null && proxy.TargetSceneName == scene) {
+            return (scene, proxy.TargetScenePos);
         }
 
         var marker = HeroCorpseMarker.GetClosest(hero.transform.position);
 
-        return (hero.gm.GetSceneNameString(), marker != null ? marker.Position : (Vector2) WhereToStandUp(hero).Place);
+        return (scene, marker != null ? marker.Position : (Vector2) WhereToStandUp(hero).Place);
     }
 
     /// <summary>
