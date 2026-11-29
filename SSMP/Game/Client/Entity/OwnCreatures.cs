@@ -580,7 +580,11 @@ internal static class OwnCreatures {
     /// <see cref="Corpses"/>).
     /// </summary>
     private static string PathUnder(GameObject creature, Transform thing) {
-        for (var current = thing; current != null && current != creature.transform; current = current.parent) {
+        // The creature may be gone as its corpse lets out what it made ahead of time: the hanging shellwood flyer was
+        // as its corpse landed, and the let-out threw there, which left the little flyer switched on where it was
+        // made and the rest of the corpse's state undone, so that it never flew out (the user's Player.log of 11-29;
+        // USER "那个会生小绿虫的怪在我这里不生小绿虫了")
+        for (var current = thing; current != null && current.gameObject != creature; current = current.parent) {
             if (Corpses.TryGetValue(current.gameObject, out var of) && of == creature) {
                 var under = Component.PartsComponent.GetPath(current, thing);
                 return under.Length == 0 ? current.name : current.name + "/" + under;
@@ -898,6 +902,11 @@ internal static class OwnCreatures {
         // A part that left the creature is its part still
         if (Parts.TryGetValue(part, out var of)) {
             return of.Creature;
+        }
+
+        // A creature is its own, also once it is gone, like the one whose corpse lets out its summon (see PathUnder)
+        if (Creatures.ContainsKey(part)) {
+            return part;
         }
 
         for (var current = part.transform; current != null; current = current.parent) {
