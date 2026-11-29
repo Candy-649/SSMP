@@ -33,8 +33,11 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// The side on which the player that the WalkerV2 of a creature that every game runs by itself goes after stands
-    /// from it in the scene host's game, -1 or 1, as that game told this one, or as this one, the scene host's, told
-    /// the members in the room last (see <see cref="FaceAsTold"/>).
+    /// from it in the scene host's game, -1 or 1, as that game told this one by a word of the walk, or as this one, the
+    /// scene host's, told the members in the room last by one that went (see <see cref="FaceAsTold"/>). A step of the
+    /// scene host's tells none: one written while the creature there stood in its turn or its startle, which work out
+    /// no side, had the side of a player who jumped over it and back, which that game then never told again, and the
+    /// creature here ran the other way (review of 5471e9d).
     /// </summary>
     private static readonly Dictionary<WalkerV2, float> FacingsTold = [];
 
@@ -182,9 +185,11 @@ internal partial class GamePatcher {
             return FacingsTold.TryGetValue(walker, out var told) && told != 0f ? told : side;
         }
 
-        if (!FacingsTold.TryGetValue(walker, out var was) || !Mathf.Approximately(was, side)) {
+        // Noted as told only as the word goes, as the sight is (see NoteSight): with no member checked in the room yet,
+        // none goes, and the side noted so was never told (review of 5471e9d)
+        if ((!FacingsTold.TryGetValue(walker, out var was) || !Mathf.Approximately(was, side)) &&
+            TellsWalk?.Invoke(creature, true, true) == true) {
             FacingsTold[walker] = side;
-            TellsWalk?.Invoke(creature, true, true);
         }
 
         return side;
@@ -200,7 +205,12 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Takes the word of the scene host's game of where the walk of a creature that every game runs by itself is there,
-    /// for its WalkerV2 (see <see cref="TakeWalkWord"/>).
+    /// for its WalkerV2 (see <see cref="TakeWalkWord"/>): whether it has a player in its range and on which side, kept
+    /// whether it walks here or not, as nothing of it changes the walk itself, which takes them as it goes on: one that
+    /// came while the state machine here held the walk in a move was left, and the walk faced the old side here as it
+    /// went on, which the scene host's game, which had told it, never told again (review of 5471e9d). A word that comes
+    /// once this game runs the room, from the game that ran it before, is left too: the side that it told would stand
+    /// for what this game told the others.
     /// </summary>
     private static void TakeWalkV2Word(
         WalkerV2 walker,
@@ -210,31 +220,40 @@ internal partial class GamePatcher {
         BinaryReader reader,
         string from
     ) {
+        var place = Entity.OwnCreatures.PlaceOf(creature);
+        if (!Entity.OwnCreatures.FollowsSceneHost(creature)) {
+            Logger.Info(
+                $"[Own creatures] '{place}' is told of its walk in {from}'s game, which no longer runs the room: left"
+            );
+            return;
+        }
+
         if (sees) {
             SeenThere.Add(walker);
         } else {
             SeenThere.Remove(walker);
         }
 
+        FacingsTold[walker] = reader.ReadSByte();
+        var walksThere = reader.ReadInt32();
         var walks = walker.isActiveAndEnabled && walker.walkRoutine != null;
         var what = turned ? "turns to face a player"
             : sees ? "has a player in its range"
             : "no longer has a player in its range";
         Logger.Info(
-            $"[Own creatures] '{Entity.OwnCreatures.PlaceOf(creature)}' {what} in {from}'s game as it walks there" +
+            $"[Own creatures] '{place}' {what} in {from}'s game as it walks there" +
             (walks ? "" : ", and does not walk here")
         );
         if (walks) {
-            PutWalk(reader, creature);
+            GoOnFromWalk(creature, walksThere);
         }
     }
 
     /// <summary>
     /// Writes where the walk of a creature that every game runs by itself is, for its WalkerV2 (see
     /// <see cref="WriteWalk"/>): the side of the player that it goes after, and how many numbers of its walk it rolled.
-    /// What this game, the scene host's, told last of the side stays what its words of the turn told (see
-    /// <see cref="FaceAsTold"/>): a step of the scene host's that moves nothing is taken without its walk (see
-    /// CoopSave.MovesAt), and noted so, a turn told with one would have reached no other game.
+    /// A step carries the side too, as the words of the walk and the steps write the walk alike, but only a word of the
+    /// walk tells it (see <see cref="FacingsTold"/>).
     /// </summary>
     private static void WriteWalkV2(BinaryWriter writer, WalkerV2 walker, GameObject creature) {
         writer.Write((sbyte) PlayerSide(walker));
@@ -242,13 +261,20 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Puts the walk of a creature that every game runs by itself where the scene host's was, for its WalkerV2 (see
-    /// <see cref="WriteWalkV2"/>): it faces the player there, as it turns to, and rolls on from where the scene host's
-    /// rolled.
+    /// Puts the walk of a creature that every game runs by itself where the scene host's was at a step, for its
+    /// WalkerV2 (see <see cref="WriteWalkV2"/>): it rolls on from where the scene host's rolled. The side of the player
+    /// that the step carries is left, as only the words of the walk tell it (see <see cref="FacingsTold"/>).
     /// </summary>
-    private static void PutWalkV2(BinaryReader reader, WalkerV2 walker, GameObject creature) {
-        FacingsTold[walker] = reader.ReadSByte();
-        var walks = reader.ReadInt32();
+    private static void PutWalkV2(BinaryReader reader, GameObject creature) {
+        reader.ReadSByte();
+        GoOnFromWalk(creature, reader.ReadInt32());
+    }
+
+    /// <summary>
+    /// Has the WalkerV2 of a creature that every game runs by itself roll on from how many numbers of its walk the
+    /// scene host's rolled.
+    /// </summary>
+    private static void GoOnFromWalk(GameObject creature, int walks) {
         if (Save.SharedDice.WalksOf(creature) != walks) {
             Logger.Info(
                 $"[Own creatures] '{Entity.OwnCreatures.PlaceOf(creature)}' walks on as its walk goes in the scene " +

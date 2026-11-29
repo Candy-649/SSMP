@@ -814,9 +814,11 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// Has a creature that every game runs by itself go on from how many numbers of its walk the creature of another
-    /// game rolled (see <see cref="RollForWalk{T}"/>).
+    /// game rolled (see <see cref="RollForWalk{T}"/>), as one whose walk rolled nothing under its name yet does: the
+    /// word of the walk of the scene host's comes by no step, which names it first (review of 5471e9d).
     /// </summary>
     public static void SetWalks(GameObject creature, int walks) {
+        RollByName(creature, Entity.OwnCreatures.RollName(creature));
         NamedRollers[creature].Walks = walks;
     }
 
