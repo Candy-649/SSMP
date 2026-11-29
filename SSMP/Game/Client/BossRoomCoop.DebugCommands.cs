@@ -495,9 +495,12 @@ internal partial class BossRoomCoop {
     /// before the room's switches look at the save in their Start (USER 11-29 "把挡着的都当已满足": a creature that comes
     /// out only while its wish is taken, a boss whose room shuts once its gift is had, a fight of the third act in a
     /// save of the second, whose room then has the third act's look). Every switch of the game in the room that
-    /// switches the fight's object or one above it by the save, a wish or the door the player came in by
-    /// (TestGameObjectActivator, DeactivateIfPlayerdataTrue/False, ActivateIfPlayerdataTrue/False) is switched off
-    /// itself and leaves the fight switched on, the other side of it off. The save stays as it is.
+    /// switches the fight's object, one above it or a creature of the fight by the save, a wish or the door the player
+    /// came in by (TestGameObjectActivator, DeactivateIfPlayerdataTrue/False, ActivateIfPlayerdataTrue/False) is
+    /// switched off itself and leaves the fight's side switched on, the other side of it off. A creature of the fight
+    /// is one with health under its object: the crows of the first wave of Room_CrowCourt go off once the switch of
+    /// the court is hit, and the wave waited for one of them for good (USER 11-29 "第54场会卡在第一波怪"). Of the 111
+    /// fights, 22 such switches are on their creatures, none of which the room has off itself. The save stays as it is.
     /// </summary>
     private static void OpenDebugGates(Scene scene, GameObject thing) {
         var chain = new HashSet<GameObject>();
@@ -505,41 +508,44 @@ internal partial class BossRoomCoop {
             chain.Add(each.gameObject);
         }
 
+        bool IsFights(GameObject target) => chain.Contains(target) ||
+            target.transform.IsChildOf(thing.transform) && target.GetComponent<HealthManager>() != null;
+
         foreach (var root in scene.GetRootGameObjects()) {
             foreach (var gate in root.GetComponentsInChildren<TestGameObjectActivator>(true)) {
                 var on = (GameObject?) ActivatorOnField?.GetValue(gate);
                 var off = (GameObject?) ActivatorOffField?.GetValue(gate);
-                if (on != null && chain.Contains(on)) {
+                if (on != null && IsFights(on)) {
                     OpenDebugGate(gate, on, off);
-                } else if (off != null && chain.Contains(off)) {
+                } else if (off != null && IsFights(off)) {
                     OpenDebugGate(gate, off, on);
                 }
             }
 
             foreach (var gate in root.GetComponentsInChildren<DeactivateIfPlayerdataTrue>(true)) {
                 var target = gate.objectToDeactivate != null ? gate.objectToDeactivate : gate.gameObject;
-                if (chain.Contains(target)) {
+                if (IsFights(target)) {
                     OpenDebugGate(gate, target, null);
                 }
             }
 
             foreach (var gate in root.GetComponentsInChildren<DeactivateIfPlayerdataFalse>(true)) {
                 var target = gate.objectToDeactivate != null ? gate.objectToDeactivate : gate.gameObject;
-                if (chain.Contains(target)) {
+                if (IsFights(target)) {
                     OpenDebugGate(gate, target, null);
                 }
             }
 
             foreach (var gate in root.GetComponentsInChildren<ActivateIfPlayerdataTrue>(true)) {
                 var target = gate.objectToActivate != null ? gate.objectToActivate : gate.gameObject;
-                if (chain.Contains(target)) {
+                if (IsFights(target)) {
                     OpenDebugGate(gate, target, null);
                 }
             }
 
             foreach (var gate in root.GetComponentsInChildren<ActivateIfPlayerdataFalse>(true)) {
                 var target = gate.objectToActivate != null ? gate.objectToActivate : gate.gameObject;
-                if (chain.Contains(target)) {
+                if (IsFights(target)) {
                     OpenDebugGate(gate, target, null);
                 }
             }
