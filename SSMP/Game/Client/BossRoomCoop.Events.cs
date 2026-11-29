@@ -85,6 +85,12 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<Fsm, BossRoom?> _fsmBossRooms = new();
 
     /// <summary>
+    /// What the FSMs of the boss rooms of the current scene are, read once each, as a reading of a room for what woke
+    /// in it meanwhile reads every FSM of it (see AnalyzeRoom).
+    /// </summary>
+    private readonly Dictionary<Fsm, FightGraph> _fightGraphs = new();
+
+    /// <summary>
     /// Events that start fights, held back until every player is in the room, by the FSM that waits for them.
     /// </summary>
     private readonly Dictionary<Fsm, HeldEventStart> _heldEventStarts = new();
@@ -737,7 +743,10 @@ internal partial class BossRoomCoop {
                 continue;
             }
 
-            if (fsm.Owner != null) {
+            // One whose actions can't be read yet is read as its object wakes, which reads the room again
+            // (GetBossRoom, see IsReadable)
+            var readable = IsReadable(fsm);
+            if (fsm.Owner != null && readable) {
                 room.AwakeFsms.Add(fsm);
             }
 
@@ -757,11 +766,23 @@ internal partial class BossRoomCoop {
                 continue;
             }
 
-            try {
-                graphs.Add(new FightGraph(fsm, info.IsEntity));
-            } catch (Exception e) {
-                Logger.Warn($"Could not read FSM '{fsm.Name}' of boss room '{room.Root.name}':\n{e}");
+            if (!readable) {
+                continue;
             }
+
+            if (!_fightGraphs.TryGetValue(fsm, out var graph)) {
+                try {
+                    graph = new FightGraph(fsm, info.IsEntity);
+                } catch (Exception e) {
+                    Logger.Warn($"Could not read FSM '{fsm.Name}' of boss room '{room.Root.name}':\n{e}");
+                    continue;
+                }
+
+                _fightGraphs[fsm] = graph;
+            }
+
+            graph.Reset();
+            graphs.Add(graph);
         }
 
         room.FightEvents.Clear();
@@ -821,6 +842,7 @@ internal partial class BossRoomCoop {
         _heldEventStarts.Clear();
         _bossRooms.Clear();
         _fsmBossRooms.Clear();
+        _fightGraphs.Clear();
         _nextForwardTimes.Clear();
         if (heldEventStarts.Count == 0) {
             return;
@@ -1099,6 +1121,15 @@ internal partial class BossRoomCoop {
                 _sentEvents[state.Name] = sentEvents;
             }
 
+            _fightStates.UnionWith(BaseFightStates);
+        }
+
+        /// <summary>
+        /// Lets go of what the last reading of the room found from the other FSMs of it, for the next reading, which
+        /// finds it again (see AddSendersOf); what the FSM itself is stays.
+        /// </summary>
+        public void Reset() {
+            _fightStates.Clear();
             _fightStates.UnionWith(BaseFightStates);
         }
 
