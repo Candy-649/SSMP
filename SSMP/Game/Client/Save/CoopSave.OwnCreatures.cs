@@ -206,7 +206,7 @@ internal partial class CoopSave {
         "IntCompare", "BoolTest", "BoolAllTrue", "BoolNoneTrue", "FloatTestToBool", "IntSwitch", "FloatSwitch",
         "RandomFloat", "RandomInt", "RandomBool", "Wait", "WaitRandom", "NextFrameEvent", "SendEvent",
         "SendEventByName", "SendEventByNameV2", "AddEventRegister", "PlayParticleEmitterInState",
-        "PreventInvincibleEffect", "SetInvincible"
+        "PreventInvincibleEffect", "SetInvincible", "CheckFacingTarget", "FindNamedChild"
     ];
 
     /// <summary>
@@ -2234,11 +2234,20 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself is of the kinds of actions alone that look
-    /// where the players are and do nothing to the body of their creature (see <see cref="WatchingActionTypes"/>).
+    /// where the players are and do nothing to the body of their creature (see <see cref="WatchingActionTypes"/>), or
+    /// that switch the collider of a part of it on or off, which moves nothing: the shield of the guard with the spear
+    /// and shield, which its own state machine holds up while the guard faces the player it goes after, put the guard
+    /// where the scene host's was each time it turned to or from them, in the middle of its moves, up to 3.7 away (the
+    /// user's log of 11-29, 14:39:15.766; USER "还有这个士兵。。。感觉有点问题").
     /// </summary>
     private static bool OnlyWatches(Fsm fsm) {
         return fsm.States.All(
-            state => state.Actions.All(action => WatchingActionTypes.Contains(action.GetType().Name))
+            state => state.Actions.All(
+                action => WatchingActionTypes.Contains(action.GetType().Name) ||
+                          action is HutongGames.PlayMaker.Actions.SetCollider {
+                              gameObject.OwnerOption: OwnerDefaultOption.SpecifyGameObject
+                          }
+            )
         );
     }
 
