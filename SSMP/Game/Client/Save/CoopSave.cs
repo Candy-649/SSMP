@@ -2384,9 +2384,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// TEMPORARY debug (see BossRoomCoop.DebugCommands): whether the local player is on the trip of /2 and still in the
-    /// room it was asked for in, of which the members are told nothing: from the room of the encounter itself, the
-    /// trip leads into a load of the same room anew, where a member who came in before them has the encounter fresh.
+    /// TEMPORARY debug (see BossRoomCoop.DebugCommands): whether the local player is on the trip of /1 or /2 and still
+    /// in the room it was asked for in, of which the members are told nothing: from the room of the fight itself, the
+    /// trip leads into a load of the same room anew, where a member who came in before them has the fight fresh.
     /// Given by the boss room code.
     /// </summary>
     public Func<bool>? IsLeavingOnDebugTrip { get; set; }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using SSMP.Util;
@@ -10,13 +12,18 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// TEMPORARY debug, to try an encounter of creatures that every game runs by itself, whose battle every game runs by
-/// itself too now (see ArenaCoop.OwnArenas; USER 11-25 "能不能指定一个遭遇战房间我们测一下这个", "做吧，/1传送丝母也可以删
-/// 掉了？"). It takes the place of /0 and /1 for the silk boss (26c1307), and is to be taken out again once it is tried.
+/// TEMPORARY debug, to go through the fights of the game on a save kept for it and gather what every creature does in
+/// them (USER 11-29 "或者你干脆写的潦草一点，/2直接随机打开并传送一个遭遇战（，我用另一个存档调试（，把所有遭遇战过一遍大概就能把
+/// 所有怪都过完了", "还有boss战也是，/1传送boss战，/2传送遭遇战（确信"). It takes the place of /2 for the one encounter
+/// (ae5ae80), and is to be taken out again once the fights are gone through.
 ///
-/// /0 with the key turns the commands on (see DebugFightCommand). /2, which one player types, every player's game
-/// carries out for its own player: it takes them over the arena of the encounter, which their save holds as never
-/// fought by the time they come in.
+/// /0 with the key turns the commands on (see DebugFightCommand). /1 takes every player to the next boss fight (see
+/// DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks random,
+/// or to the one of the number given after it. A fight need not be won to go on to the next (USER 11-29 "因为主要收集
+/// 数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
+/// player's game carries it out for its own player: it sets the switches of its save that the fight marks as met or
+/// won back to false, has what the room saves of the fight held as never done as the room loads, takes the player in
+/// through the door nearest to the fight and puts them where it starts, but for a creature of a room.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -25,26 +32,49 @@ internal partial class BossRoomCoop {
     private const float DebugTravelWaitTime = 20f;
 
     /// <summary>
-    /// How long, in seconds, after the move the player is put over the arena once they are in its room.
+    /// How long, in seconds, after the move the player is put at the fight once they are in its room.
     /// </summary>
     private const float DebugPlaceWaitTime = 30f;
 
     /// <summary>
-    /// The place of /2: the scene, the door to come in through, and the point over the ground to be put on once in it,
-    /// in the passage over the arena, a few steps from the floor that gives way under a player and drops them in.
+    /// The fields of an encounter of the game that it keeps to itself.
     /// </summary>
-    private static readonly (string Scene, string Gate, Vector2 StandOver) DebugPlace =
-        ("Bone_01", "left2", new Vector2(106f, 51.5f));
+    private const BindingFlags BattleFieldFlags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
     /// <summary>
-    /// What the room of /2 saves of its encounter: its win, the floor that gives way as it starts, and the creature of
-    /// its last wave, which stays dead until a rest.
+    /// Whether an encounter has started (see UpdateDebugBattle).
     /// </summary>
-    private static readonly string[] DebugEncounterSaves =
-        ["Battle Scene", "Collapser Small (1)", "Bone Goomba Large (1)"];
+    private static readonly FieldInfo? BattleStartedField = typeof(BattleScene).GetField("started", BattleFieldFlags);
 
     /// <summary>
-    /// Whether the local player is to be sent to the place of /2 once they can go.
+    /// Where among its waves an encounter is, from 0 (see UpdateDebugBattle).
+    /// </summary>
+    private static readonly FieldInfo? BattleCurrentWaveField =
+        typeof(BattleScene).GetField("currentWave", BattleFieldFlags);
+
+    /// <summary>
+    /// The waves of an encounter (see UpdateDebugBattle).
+    /// </summary>
+    private static readonly FieldInfo? BattleWavesField = typeof(BattleScene).GetField("waves", BattleFieldFlags);
+
+    /// <summary>
+    /// The number in its list of the fight that /1 and /2 without a number take every player to next, by the command,
+    /// in this run of the game: one past the last that any player went to.
+    /// </summary>
+    private readonly int[] _debugNext = new int[3];
+
+    /// <summary>
+    /// The fight that the local player is on their way to, or at.
+    /// </summary>
+    private DebugFight? _debugFight;
+
+    /// <summary>
+    /// The command of that fight, 1 or 2.
+    /// </summary>
+    private int _debugCommand;
+
+    /// <summary>
+    /// Whether the local player is to be sent to the fight once they can go.
     /// </summary>
     private bool _debugTravelling;
 
@@ -59,86 +89,134 @@ internal partial class BossRoomCoop {
     private float _debugTravelUntil;
 
     /// <summary>
-    /// Whether the local player is on their way to the place of /2, to be put over the arena once in its room.
+    /// Whether the local player is on their way to the fight, to be put at it once in its room.
     /// </summary>
     private bool _debugPlacing;
 
     /// <summary>
-    /// Until when, by Time.unscaledTime, the local player is put over the arena once in its room.
+    /// Until when, by Time.unscaledTime, the local player is put at the fight once in its room.
     /// </summary>
     private float _debugPlaceUntil;
 
     /// <summary>
-    /// Whether the local player is on the trip of /2 and still in the room it was asked for in. From the room of the
-    /// encounter itself, the trip leads into a load of the same room anew, where a player who comes in before them has
-    /// the encounter fresh, which this game is not to tell what the room here has (see CoopSave.IsLeavingOnDebugTrip
-    /// and ArenaCoop.IsLeavingOnDebugTrip).
+    /// The encounter that the local player was taken to, whose last wave is told as it comes, until it is.
+    /// </summary>
+    private BattleScene? _debugBattle;
+
+    /// <summary>
+    /// Whether the local player is on the trip and still in the room it was asked for in. From the room of the fight
+    /// itself, the trip leads into a load of the same room anew, where a player who comes in before them has the fight
+    /// fresh, which this game is not to tell what the room here has (see CoopSave.IsLeavingOnDebugTrip and
+    /// ArenaCoop.IsLeavingOnDebugTrip).
     /// </summary>
     public bool IsLeavingOnDebugTrip =>
         (_debugTravelling || _debugPlacing) && SceneManager.GetActiveScene().handle == _debugTravelScene;
 
     /// <summary>
-    /// Carries out the debug chat command /2 that the local player typed, in every player's game.
+    /// How many fights the list of a command has, 1 for the bosses and 2 for the encounters.
     /// </summary>
-    public void RunDebugTrip() {
-        Logger.Info("Debug: the local player typed /2, which every player's game carries out");
-        Send(BossRoomUpdateKind.DebugCommand, "", "", "", "", "2");
-        CarryOutDebugTrip(null);
+    public static int DebugFightCount(int command) => DebugFightsOf(command).Length;
+
+    /// <summary>
+    /// The fights of a command, 1 for the bosses and 2 for the encounters.
+    /// </summary>
+    private static DebugFight[] DebugFightsOf(int command) => command == 1 ? DebugBosses : DebugEncounters;
+
+    /// <summary>
+    /// Carries out the debug chat command /1 or /2 that the local player typed, in every player's game.
+    /// </summary>
+    /// <param name="command">1 for a boss fight, 2 for an encounter.</param>
+    /// <param name="number">The number of the fight in its list, from 1, or null for the next.</param>
+    public void RunDebugTrip(int command, int? number) {
+        var index = number is { } given ? given - 1 : _debugNext[command] % DebugFightCount(command);
+        Logger.Info(
+            $"Debug: the local player typed /{command} for fight {index + 1}, which every player's game carries out"
+        );
+        Send(
+            BossRoomUpdateKind.DebugCommand, index.ToString(CultureInfo.InvariantCulture), "", "", "",
+            command.ToString(CultureInfo.InvariantCulture)
+        );
+        CarryOutDebugTrip(null, command, index);
     }
 
     /// <summary>
-    /// Another player typed the debug chat command /2, which this game carries out for its own player.
+    /// Another player typed the debug chat command /1 or /2, which this game carries out for its own player.
     /// </summary>
     private void OnDebugCommand(BossRoomUpdate update) {
         var name = _playerData.TryGetValue(update.PlayerId, out var sender) ? sender.Username : $"#{update.PlayerId}";
-        Logger.Info($"Debug: {name} typed /{update.EventName}, which this game carries out");
-        CarryOutDebugTrip(name);
-    }
+        var command = update.EventName == "1" ? 1 : 2;
 
-    /// <summary>
-    /// Sends the local player over the arena of the encounter once they can go.
-    /// </summary>
-    /// <param name="by">The username of the player who typed it, or null for the local player.</param>
-    private void CarryOutDebugTrip(string? by) {
-        // Both players typing it at once, each game hears the other's word while its own trip is on its way, which,
-        // carried out, said once they were there that they had gone to another room first (review of ae5ae80)
-        if (_debugTravelling || _debugPlacing) {
-            Logger.Info("Debug: the local player is already on the way to the encounter");
+        // A game of another build may have other fights
+        if (!int.TryParse(update.Path, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ||
+            index < 0 || index >= DebugFightCount(command)) {
+            Logger.Info($"Debug: {name} typed /{update.EventName} for fight '{update.Path}', which this game has not");
             return;
         }
 
+        Logger.Info($"Debug: {name} typed /{command} for fight {index + 1}, which this game carries out");
+        CarryOutDebugTrip(name, command, index);
+    }
+
+    /// <summary>
+    /// Sends the local player to a fight once they can go.
+    /// </summary>
+    /// <param name="by">The username of the player who typed it, or null for the local player.</param>
+    /// <param name="command">1 for a boss fight, 2 for an encounter.</param>
+    /// <param name="index">Where the fight is in its list.</param>
+    private void CarryOutDebugTrip(string? by, int command, int index) {
+        _debugNext[command] = index + 1;
+
+        // Both players typing it at once, each game hears the other's word while its own trip is on its way, which,
+        // carried out, said once they were there that they had gone to another room first (review of ae5ae80)
+        if (_debugTravelling || _debugPlacing) {
+            Logger.Info("Debug: the local player is already on the way to a fight");
+            return;
+        }
+
+        var fights = DebugFightsOf(command);
+        var fight = fights[index];
+        var number = $"{index + 1}/{fights.Length}";
+        var what = command == 1 ? "boss fight" : "encounter";
+        var whatZh = command == 1 ? " boss 战" : "遭遇战";
         UiManager.InternalChatBox.AddMessage(by == null
             ? Lang.Pick(
-                "Debug: sending everyone to the encounter, which starts anew.",
-                "调试：正在把大家送到遭遇战那里，遭遇战重新开始。"
+                $"Debug: sending everyone to {what} {number}, which starts anew.",
+                $"调试：正在把大家送到第 {number} 场{whatZh}，这一场重新开始。"
             )
             : Lang.Pick(
-                $"{by} sent everyone to the encounter (debug), which starts anew.",
-                $"{by} 用调试命令把大家送到遭遇战那里，遭遇战重新开始。"
+                $"{by} sent everyone to {what} {number} (debug), which starts anew.",
+                $"{by} 用调试命令把大家送到第 {number} 场{whatZh}，这一场重新开始。"
             ));
+        Logger.Info(
+            $"Debug: fight {number} of /{command} is '{fight.Path}' of '{fight.Room}', through door " +
+            $"'{fight.Gate}' of '{fight.Scene}'"
+        );
+        _debugFight = fight;
+        _debugCommand = command;
+        _debugBattle = null;
         _debugTravelling = true;
         _debugTravelScene = SceneManager.GetActiveScene().handle;
         _debugTravelUntil = Time.unscaledTime + DebugTravelWaitTime;
     }
 
     /// <summary>
-    /// Sends the local player once they can go, and puts them over the arena once they are in its room.
+    /// Sends the local player once they can go, puts them at the fight once they are in its room, and tells the last
+    /// wave of the encounter that they were taken to.
     /// </summary>
     private void UpdateDebugCommands() {
+        UpdateDebugBattle();
         if (_debugTravelling) {
             // Asked for while busy, a trip that ran once the player was free took them back from where they had gone
             // by then (USER 11-09 chat "怎么又松下来了")
             if (SceneManager.GetActiveScene().handle != _debugTravelScene) {
-                Logger.Info("Debug: the local player left the room before going to the encounter");
+                Logger.Info("Debug: the local player left the room before going to the fight");
                 UiManager.InternalChatBox.AddMessage(Lang.Pick(
                     "Debug: you went to another room first, so you are not sent. Type the command again to go.",
                     "调试：你先去了别的房间，这次就不传送了，要去的话再输一次命令。"
                 ));
                 _debugTravelling = false;
             } else if (Time.unscaledTime > _debugTravelUntil) {
-                Logger.Info(
-                    "Debug: the local player could not go to the encounter in time: " + DescribeWhyNotFree()
-                );
+                Logger.Info("Debug: the local player could not go to the fight in time: " + DescribeWhyNotFree());
                 UiManager.InternalChatBox.AddMessage(Lang.Pick(
                     "Debug: you couldn't be sent, as you were busy. Type the command again.",
                     "调试：你一直在忙，没能传送过去，再输一次命令。"
@@ -150,24 +228,66 @@ internal partial class BossRoomCoop {
             }
         }
 
-        if (!_debugPlacing) {
+        if (!_debugPlacing || _debugFight is not { } fight) {
             return;
         }
 
         if (Time.unscaledTime > _debugPlaceUntil) {
-            Logger.Info("Debug: the local player never came into the room of the encounter");
-            SceneManager.sceneLoaded -= ClearDebugEncounter;
+            Logger.Info("Debug: the local player never came into the room of the fight");
+            SceneManager.sceneLoaded -= ClearDebugFight;
             _debugPlacing = false;
             return;
         }
 
-        if (!string.Equals(SceneManager.GetActiveScene().name, DebugPlace.Scene, StringComparison.OrdinalIgnoreCase) ||
-            !IsLocalHeroFree()) {
+        if (!IsScene(SceneManager.GetActiveScene().name, fight.Scene) || !IsLocalHeroFree()) {
             return;
         }
 
         _debugPlacing = false;
-        PlaceOnGround(HeroController.instance, DebugPlace.StandOver);
+        SceneManager.sceneLoaded -= ClearDebugFight;
+        var thing = FindDebugFight(fight);
+        if (fight.Place) {
+            PlaceOnGround(HeroController.instance, fight.StandOver);
+        }
+
+        if (thing == null || !thing.activeInHierarchy) {
+            Logger.Info(
+                $"Debug: '{fight.Path}' of '{fight.Room}' is {(thing == null ? "not there" : "switched off")} " +
+                "in this save"
+            );
+            UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                "Debug: this fight isn't on in this save now (the story may not be there or past it, or it comes " +
+                $"on as you get close). Type /{_debugCommand} for the next.",
+                $"调试：这一场在这个存档里现在没有出现（可能剧情还没到、已经过去，或者要走近才出来），可以输 /{_debugCommand} 去下一场。"
+            ));
+        }
+
+        if (_debugCommand == 2 && thing != null) {
+            _debugBattle = thing.GetComponent<BattleScene>();
+        }
+    }
+
+    /// <summary>
+    /// Tells the local player that the last wave of the encounter that they were taken to came, as it does.
+    /// </summary>
+    private void UpdateDebugBattle() {
+        if (_debugBattle == null) {
+            return;
+        }
+
+        if (BattleStartedField?.GetValue(_debugBattle) is not true ||
+            BattleCurrentWaveField?.GetValue(_debugBattle) is not int wave ||
+            BattleWavesField?.GetValue(_debugBattle) is not System.Collections.ICollection waves ||
+            wave < waves.Count - 1) {
+            return;
+        }
+
+        Logger.Info($"Debug: the last wave of '{_debugBattle.name}' came, wave {wave + 1} of {waves.Count}");
+        UiManager.InternalChatBox.AddMessage(Lang.Pick(
+            $"Debug: the last wave of this encounter came ({waves.Count} waves).",
+            $"调试：这场遭遇战的最后一波出来了（共 {waves.Count} 波）。"
+        ));
+        _debugBattle = null;
     }
 
     /// <summary>
@@ -217,19 +337,30 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Sends the local player to the room of the encounter, whose save is to hold it as never fought as it loads.
+    /// Sets the switches of the save that the fight marks as met or won back to false, and sends the local player to
+    /// the room of the fight, whose own save of it is to hold it as never done as it loads.
     /// </summary>
     private void DebugTravelNow() {
-        var (scene, gate, _) = DebugPlace;
+        var fight = _debugFight!;
+        var playerData = PlayerData.instance;
+        foreach (var record in fight.Records) {
+            if (!playerData.GetBool(record)) {
+                continue;
+            }
+
+            playerData.SetBool(record, false);
+            Logger.Info($"Debug: '{record}' of the save is false again, for the fight anew");
+        }
+
         var gameManager = global::GameManager.instance;
         HeroController.instance.RecordLeaveSceneCState();
         gameManager.BeginSceneTransition(new global::GameManager.SceneLoadInfo {
-            SceneName = scene,
-            EntryGateName = gate,
+            SceneName = fight.Scene,
+            EntryGateName = fight.Gate,
             WaitForSceneTransitionCameraFade = true
         });
         if (!gameManager.IsInSceneTransition) {
-            Logger.Warn($"Debug: the game didn't start the move to '{scene}'");
+            Logger.Warn($"Debug: the game didn't start the move to '{fight.Scene}'");
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
                 "Debug: the game didn't let you go. Type the command again.",
                 "调试：游戏没让你过去，再输一次命令。"
@@ -237,37 +368,88 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        Logger.Info($"Debug: sending the local player to door '{gate}' of '{scene}', the room of the encounter");
-        SceneManager.sceneLoaded += ClearDebugEncounter;
+        Logger.Info($"Debug: sending the local player to door '{fight.Gate}' of '{fight.Scene}', for the fight");
+        SceneManager.sceneLoaded += ClearDebugFight;
         _debugPlacing = true;
         _debugPlaceUntil = Time.unscaledTime + DebugPlaceWaitTime;
     }
 
     /// <summary>
-    /// Has the save hold the encounter of /2 as never fought, as its room loads for the trip, before the objects of
-    /// the room read what the save holds of them. Not before the trip: a game that leaves that room has its objects
-    /// write into the save what they are as it goes (GameManager.SaveLevelState).
+    /// Has the save hold what the room of the fight saves of it as never done, as that room loads for the trip, before
+    /// its objects read what the save holds of them (in Start): its win, the creatures of its waves that stay dead
+    /// until a rest, a floor that gives way as it starts. Not before the trip: a game that leaves that room has its
+    /// objects write into the save what they are as it goes (GameManager.SaveLevelState).
     /// </summary>
-    private void ClearDebugEncounter(Scene scene, LoadSceneMode mode) {
-        if (!string.Equals(scene.name, DebugPlace.Scene, StringComparison.OrdinalIgnoreCase)) {
+    private void ClearDebugFight(Scene scene, LoadSceneMode mode) {
+        if (_debugFight is not { } fight || !IsScene(scene.name, fight.Room)) {
             return;
         }
 
-        SceneManager.sceneLoaded -= ClearDebugEncounter;
+        SceneManager.sceneLoaded -= ClearDebugFight;
+        if (FindIn(scene, fight.Path) is not { } thing) {
+            Logger.Info($"Debug: '{fight.Path}' is not in '{scene.name}' as it loads");
+            return;
+        }
+
         var saved = SceneData.instance.PersistentBools;
-        foreach (var id in DebugEncounterSaves) {
-            if (!saved.TryGetValue(scene.name, id, out var item) || !item.Value) {
+        foreach (var item in thing.GetComponentsInChildren<PersistentBoolItem>(true)) {
+            var data = item.ItemData;
+            if (!saved.TryGetValue(data.SceneName, data.ID, out var was) || !was.Value) {
                 continue;
             }
 
             saved.SetValue(new PersistentItemData<bool> {
-                ID = id,
-                SceneName = scene.name,
+                ID = data.ID,
+                SceneName = data.SceneName,
                 Value = false,
-                IsSemiPersistent = item.IsSemiPersistent
+                IsSemiPersistent = was.IsSemiPersistent
             });
-            Logger.Info($"Debug: '{id}' in '{scene.name}' is no longer saved as done, for the encounter anew");
+            Logger.Info($"Debug: '{data.ID}' in '{data.SceneName}' is no longer saved as done, for the fight anew");
         }
+    }
+
+    /// <summary>
+    /// The object of a fight in the loaded rooms, or null.
+    /// </summary>
+    private static GameObject? FindDebugFight(DebugFight fight) {
+        for (var i = 0; i < SceneManager.sceneCount; i++) {
+            var scene = SceneManager.GetSceneAt(i);
+            if (IsScene(scene.name, fight.Room) && FindIn(scene, fight.Path) is { } thing) {
+                return thing;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The object at a path of a room, switched on or off, or null.
+    /// </summary>
+    private static GameObject? FindIn(Scene scene, string path) {
+        var slash = path.IndexOf('/');
+        var rootName = slash < 0 ? path : path[..slash];
+        foreach (var root in scene.GetRootGameObjects()) {
+            if (root.name != rootName) {
+                continue;
+            }
+
+            if (slash < 0) {
+                return root;
+            }
+
+            if (root.transform.Find(path[(slash + 1)..]) is { } found) {
+                return found.gameObject;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether two names of rooms are the same, whatever the case of their letters.
+    /// </summary>
+    private static bool IsScene(string name, string other) {
+        return string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -284,6 +466,6 @@ internal partial class BossRoomCoop {
         body.position = position;
         body.linearVelocity = Vector2.zero;
         GameCameras.instance.cameraController.PositionToHeroInstant(true);
-        Logger.Info($"Debug: put the local player at ({position.x:0.0}, {position.y:0.0}), over the arena");
+        Logger.Info($"Debug: put the local player at ({position.x:0.0}, {position.y:0.0}), at the fight");
     }
 }

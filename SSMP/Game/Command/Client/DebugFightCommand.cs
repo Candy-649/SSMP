@@ -10,9 +10,10 @@ using SSMP.Util;
 namespace SSMP.Game.Command.Client;
 
 /// <summary>
-/// TEMPORARY debug commands /0 and /2, for trying an encounter whose battle every game runs by itself (see
-/// BossRoomCoop.DebugCommands). To be taken out again once they are tried. /2 works only once /0 came with the key
-/// after it in this run of the game, which only the players who test with them know (see <see cref="KeyHash"/>).
+/// TEMPORARY debug commands /0, /1 and /2, for going through the boss fights and the encounters of the game (see
+/// BossRoomCoop.DebugCommands). To be taken out again once they are gone through. /1 and /2 work only once /0 came with
+/// the key after it in this run of the game, which only the players who test with them know (see
+/// <see cref="KeyHash"/>).
 /// </summary>
 internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     /// <summary>
@@ -24,7 +25,8 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     private const string KeyHash = "57f87ef6d90c2cfacd36767db1db1735cd832aa266c9543195bf71b8e6d681da";
 
     /// <summary>
-    /// Whether /0 came with the key in this run of the game: from then on until the game is closed, /2 needs no key
+    /// Whether /0 came with the key in this run of the game: from then on until the game is closed, /1 and /2 need no
+    /// key
     /// (USER 11-09 "要不然改成/0后面要加密钥，/1和/2只有本次游戏输入过/0才能用"; 11-21 "/0开启调试").
     /// </summary>
     private static bool _unlocked;
@@ -35,7 +37,7 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     private readonly BossRoomCoop _bossRoomCoop;
 
     /// <summary>
-    /// The number of the command, 0 or 2.
+    /// The number of the command, 0, 1 or 2.
     /// </summary>
     private readonly int _command;
 
@@ -51,9 +53,13 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     public string[] Aliases => [];
 
     /// <inheritdoc />
-    public string Description => _command == 0
-        ? "Temporary debug, with the key: turn the debug commands on until the game is closed."
-        : "Temporary debug, after /0 with the key: take every player to an encounter, which starts anew.";
+    public string Description => _command switch {
+        0 => "Temporary debug, with the key: turn the debug commands on until the game is closed.",
+        1 => "Temporary debug, after /0 with the key: take every player to the next boss fight, or the one of a " +
+             "number, which starts anew.",
+        _ => "Temporary debug, after /0 with the key: take every player to the next encounter, or the one of a " +
+             "number, which starts anew."
+    };
 
     /// <inheritdoc />
     public void Execute(string[] arguments) {
@@ -65,15 +71,33 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
 
             _unlocked = true;
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                "Debug: the debug commands are on until the game is closed. Type /2 to go to the encounter.",
-                "调试：调试命令已打开，关游戏之前一直有效。输入 /2 去遭遇战那里。"
+                "Debug: the debug commands are on until the game is closed. Type /1 for a boss fight and /2 for an " +
+                "encounter, with a number after it for that one.",
+                "调试：调试命令已打开，关游戏之前一直有效。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去那一场。"
             ));
             return;
         }
 
-        if (_unlocked) {
-            _bossRoomCoop.RunDebugTrip();
+        if (!_unlocked) {
+            return;
         }
+
+        // A number after it goes to that fight of its list, from 1
+        var count = BossRoomCoop.DebugFightCount(_command);
+        int? number = null;
+        if (arguments.Length >= 2) {
+            if (!int.TryParse(arguments[1], out var given) || given < 1 || given > count) {
+                UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                    $"Debug: the number goes from 1 to {count}.",
+                    $"调试：编号要在 1 到 {count} 之间。"
+                ));
+                return;
+            }
+
+            number = given;
+        }
+
+        _bossRoomCoop.RunDebugTrip(_command, number);
     }
 
     /// <summary>

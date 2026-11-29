@@ -651,8 +651,9 @@ internal class ClientManager : IClientManager {
         _commandManager.RegisterCommand(new DeleteCommand(_coopSave));
         _commandManager.RegisterCommand(new CurseCommand());
 
-        // TEMPORARY debug commands for trying an encounter, to be taken out again once they are tried
-        foreach (var command in new[] { 0, 2 }) {
+        // TEMPORARY debug commands for going through the boss fights and the encounters, to be taken out again once
+        // they are gone through
+        foreach (var command in new[] { 0, 1, 2 }) {
             _commandManager.RegisterCommand(new DebugFightCommand(_bossRoomCoop, command));
         }
     }

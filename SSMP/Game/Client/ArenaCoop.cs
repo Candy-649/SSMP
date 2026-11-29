@@ -295,9 +295,9 @@ internal partial class ArenaCoop {
     private BattleScene? _startingArena;
 
     /// <summary>
-    /// TEMPORARY debug (see BossRoomCoop.DebugCommands): whether the local player is on the trip of /2 and still in the
-    /// room it was asked for in, whose arenas this game says nothing of: from the room of the encounter itself, the
-    /// trip leads into a load of the same room anew, where a player who came in before them has the encounter fresh,
+    /// TEMPORARY debug (see BossRoomCoop.DebugCommands): whether the local player is on the trip of /1 or /2 and still
+    /// in the room it was asked for in, whose arenas this game says nothing of: from the room of the fight itself, the
+    /// trip leads into a load of the same room anew, where a player who came in before them has the fight fresh,
     /// and would take the word of a battle that runs here as the scene host's, which has it follow that battle at the
     /// wave it is at here (review of ae5ae80). Given by the client manager.
     /// </summary>
