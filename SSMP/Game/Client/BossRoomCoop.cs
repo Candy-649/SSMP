@@ -562,7 +562,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        // TEMPORARY debug: the win of the silk boss leads back to the start of its fight, not on to the ending
+        // TEMPORARY debug: the win of a boss leads back to the start of its fight, not on to the ending that follows
         if (SkipsDebugEnd(self, eventName)) {
             return;
         }

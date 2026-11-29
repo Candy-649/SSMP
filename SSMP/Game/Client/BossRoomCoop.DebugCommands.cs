@@ -24,8 +24,8 @@ namespace SSMP.Game.Client;
 /// player's game carries it out for its own player: it sets the switches of its save that the fight marks as met or
 /// won back to false, has what the room saves of the fight held as never done as the room loads, takes the player in
 /// through the door nearest to the fight and puts them where it starts, but for a creature of a room. In a game that
-/// went on such a trip, the win of the silk boss takes every player back to the start of its fight instead of on to
-/// the ending (see SkipsDebugEnd).
+/// went on such a trip, the win of a boss whose win leads to an ending takes every player back to the start of its
+/// fight instead of on to the ending (see SkipsDebugEnd).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -39,20 +39,16 @@ internal partial class BossRoomCoop {
     private const float DebugPlaceWaitTime = 30f;
 
     /// <summary>
-    /// The room of the silk boss, whose win plays the ending.
+    /// The endings that follow the win of a boss, whose state machines are the only ones of the game that mark an
+    /// ending as reached (SetEndingCompleted): the room of the boss, the objects of it whose state machines play the
+    /// ending, one for each way the fight ends, and the event that the fight sends them as it is won. The ending of
+    /// the silk boss plays at once; the one of the boss of Abyss_Cocoon once a player takes up what the fight leaves
+    /// and jumps, which another player cannot keep them from either.
     /// </summary>
-    private const string DebugEndScene = "Cradle_03";
-
-    /// <summary>
-    /// The objects of the room of the silk boss whose state machines play the ending that follows its win, one for
-    /// each way the fight ends.
-    /// </summary>
-    private static readonly string[] DebugEndSequences = ["Death Sequence", "Death Sequence Cursed"];
-
-    /// <summary>
-    /// The event that the fight of the silk boss sends to its ending as it is won.
-    /// </summary>
-    private const string DebugEndStartEvent = "DEATH START";
+    private static readonly (string Scene, string[] Sequences, string StartEvent)[] DebugEnds = [
+        ("Cradle_03", ["Death Sequence", "Death Sequence Cursed"], "DEATH START"),
+        ("Abyss_Cocoon", ["Superjump Sequence"], "LACE DEFEATED")
+    ];
 
     /// <summary>
     /// The fields of an encounter of the game that it keeps to itself.
@@ -122,8 +118,8 @@ internal partial class BossRoomCoop {
     private BattleScene? _debugBattle;
 
     /// <summary>
-    /// Whether this game went on a trip of /1 or /2 in this run, after which the win of the silk boss leads back to
-    /// the start of its fight (see SkipsDebugEnd).
+    /// Whether this game went on a trip of /1 or /2 in this run, after which the win of a boss whose win leads to an
+    /// ending leads back to the start of its fight (see SkipsDebugEnd).
     /// </summary>
     private bool _debugSkipsEnd;
 
@@ -442,37 +438,46 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Takes every player back to the start of the fight of the silk boss as it is won, in a game that went on a trip
-    /// of /1 or /2 in this run, instead of on to the ending that follows, which a player cannot keep the others from
-    /// (USER 11-08 "…打完会进结局，调试能不能不进结局", "结局太长了"; 11-21; USER 11-29 "那你能不能把打败丝母不进结局加回去（，
-    /// 我没办法控制我朋友打不打赢（"). Each game wins the fight by itself: a game whose word of the win came first
-    /// takes the others back, and their own wins on the way are let go of too.
+    /// Takes every player back to the start of the fight of a boss whose win leads to an ending (see DebugEnds) as it
+    /// is won, in a game that went on a trip of /1 or /2 in this run, instead of on to the ending, which a player
+    /// cannot keep the others from (USER 11-08 "…打完会进结局，调试能不能不进结局", "结局太长了"; 11-21; USER 11-29 "那你能不能把
+    /// 打败丝母不进结局加回去（，我没办法控制我朋友打不打赢（", "加吧" for the boss of Abyss_Cocoon). Each game wins the fight
+    /// by itself: a game whose word of the win came first takes the others back, and their own wins on the way are
+    /// let go of too.
     /// </summary>
     /// <returns>Whether the ending is skipped, so that its state machine is not to hear the event.</returns>
     private bool SkipsDebugEnd(HutongGames.PlayMaker.Fsm fsm, string eventName) {
-        if (!_debugSkipsEnd || eventName != DebugEndStartEvent || fsm.GameObject is not { } owner ||
-            Array.IndexOf(DebugEndSequences, owner.name) < 0 || !IsScene(owner.scene.name, DebugEndScene)) {
+        if (!_debugSkipsEnd) {
             return false;
         }
 
-        Logger.Info(
-            $"Debug: '{GetPath(fsm)}' does not hear '{eventName}': the fight with the silk boss is won, so every " +
-            "player goes back to its start instead of on to the ending"
-        );
-        UiManager.InternalChatBox.AddMessage(Lang.Pick(
-            "Debug: won. The ending is skipped; back to the start of the fight.",
-            "调试：打赢了，跳过结局，回到丝母开战的地方。"
-        ));
-        if (!_debugTravelling && !_debugPlacing) {
-            var index = Array.FindIndex(DebugBosses, each => IsScene(each.Scene, DebugEndScene));
-            Send(
-                BossRoomUpdateKind.DebugCommand, index.ToString(CultureInfo.InvariantCulture), "", "", "",
-                "1"
+        foreach (var end in DebugEnds) {
+            if (eventName != end.StartEvent || fsm.GameObject is not { } owner ||
+                Array.IndexOf(end.Sequences, owner.name) < 0 || !IsScene(owner.scene.name, end.Scene)) {
+                continue;
+            }
+
+            Logger.Info(
+                $"Debug: '{GetPath(fsm)}' does not hear '{eventName}': the boss fight of '{end.Scene}' is won, so " +
+                "every player goes back to its start instead of on to the ending"
             );
-            CarryOutDebugTrip(null, 1, index);
+            UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                "Debug: won. The ending is skipped; back to the start of the fight.",
+                "调试：打赢了，跳过结局，回到这一场开战的地方。"
+            ));
+            if (!_debugTravelling && !_debugPlacing) {
+                var index = Array.FindIndex(DebugBosses, each => IsScene(each.Scene, end.Scene));
+                Send(
+                    BossRoomUpdateKind.DebugCommand, index.ToString(CultureInfo.InvariantCulture), "", "", "",
+                    "1"
+                );
+                CarryOutDebugTrip(null, 1, index);
+            }
+
+            return true;
         }
 
-        return true;
+        return false;
     }
 
     /// <summary>
