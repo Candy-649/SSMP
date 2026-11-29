@@ -23,7 +23,9 @@ namespace SSMP.Game.Client;
 /// 数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
 /// player's game carries it out for its own player: it sets the switches of its save that the fight marks as met or
 /// won back to false, has what the room saves of the fight held as never done as the room loads, takes the player in
-/// through the door nearest to the fight and puts them where it starts, but for a creature of a room.
+/// through the door nearest to the fight and puts them where it starts, but for a creature of a room. In a game that
+/// went on such a trip, the win of the silk boss takes every player back to the start of its fight instead of on to
+/// the ending (see SkipsDebugEnd).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -35,6 +37,22 @@ internal partial class BossRoomCoop {
     /// How long, in seconds, after the move the player is put at the fight once they are in its room.
     /// </summary>
     private const float DebugPlaceWaitTime = 30f;
+
+    /// <summary>
+    /// The room of the silk boss, whose win plays the ending.
+    /// </summary>
+    private const string DebugEndScene = "Cradle_03";
+
+    /// <summary>
+    /// The objects of the room of the silk boss whose state machines play the ending that follows its win, one for
+    /// each way the fight ends.
+    /// </summary>
+    private static readonly string[] DebugEndSequences = ["Death Sequence", "Death Sequence Cursed"];
+
+    /// <summary>
+    /// The event that the fight of the silk boss sends to its ending as it is won.
+    /// </summary>
+    private const string DebugEndStartEvent = "DEATH START";
 
     /// <summary>
     /// The fields of an encounter of the game that it keeps to itself.
@@ -104,6 +122,12 @@ internal partial class BossRoomCoop {
     private BattleScene? _debugBattle;
 
     /// <summary>
+    /// Whether this game went on a trip of /1 or /2 in this run, after which the win of the silk boss leads back to
+    /// the start of its fight (see SkipsDebugEnd).
+    /// </summary>
+    private bool _debugSkipsEnd;
+
+    /// <summary>
     /// Whether the local player is on the trip and still in the room it was asked for in. From the room of the fight
     /// itself, the trip leads into a load of the same room anew, where a player who comes in before them has the fight
     /// fresh, which this game is not to tell what the room here has (see CoopSave.IsLeavingOnDebugTrip and
@@ -165,6 +189,7 @@ internal partial class BossRoomCoop {
     /// <param name="index">Where the fight is in its list.</param>
     private void CarryOutDebugTrip(string? by, int command, int index) {
         _debugNext[command] = index + 1;
+        _debugSkipsEnd = true;
 
         // Both players typing it at once, each game hears the other's word while its own trip is on its way, which,
         // carried out, said once they were there that they had gone to another room first (review of ae5ae80)
@@ -343,6 +368,14 @@ internal partial class BossRoomCoop {
     private void DebugTravelNow() {
         var fight = _debugFight!;
         var playerData = PlayerData.instance;
+
+        // The inventory that a room took away comes back with the trip, as the win of the silk boss takes it for the
+        // ending, in a game that went on before its own death of the boss came (d39158a)
+        if (playerData.disableInventory) {
+            playerData.disableInventory = false;
+            Logger.Info("Debug: the inventory, which the room took away, is back for the trip");
+        }
+
         foreach (var record in fight.Records) {
             if (!playerData.GetBool(record)) {
                 continue;
@@ -406,6 +439,40 @@ internal partial class BossRoomCoop {
             });
             Logger.Info($"Debug: '{data.ID}' in '{data.SceneName}' is no longer saved as done, for the fight anew");
         }
+    }
+
+    /// <summary>
+    /// Takes every player back to the start of the fight of the silk boss as it is won, in a game that went on a trip
+    /// of /1 or /2 in this run, instead of on to the ending that follows, which a player cannot keep the others from
+    /// (USER 11-08 "…打完会进结局，调试能不能不进结局", "结局太长了"; 11-21; USER 11-29 "那你能不能把打败丝母不进结局加回去（，
+    /// 我没办法控制我朋友打不打赢（"). Each game wins the fight by itself: a game whose word of the win came first
+    /// takes the others back, and their own wins on the way are let go of too.
+    /// </summary>
+    /// <returns>Whether the ending is skipped, so that its state machine is not to hear the event.</returns>
+    private bool SkipsDebugEnd(HutongGames.PlayMaker.Fsm fsm, string eventName) {
+        if (!_debugSkipsEnd || eventName != DebugEndStartEvent || fsm.GameObject is not { } owner ||
+            Array.IndexOf(DebugEndSequences, owner.name) < 0 || !IsScene(owner.scene.name, DebugEndScene)) {
+            return false;
+        }
+
+        Logger.Info(
+            $"Debug: '{GetPath(fsm)}' does not hear '{eventName}': the fight with the silk boss is won, so every " +
+            "player goes back to its start instead of on to the ending"
+        );
+        UiManager.InternalChatBox.AddMessage(Lang.Pick(
+            "Debug: won. The ending is skipped; back to the start of the fight.",
+            "调试：打赢了，跳过结局，回到丝母开战的地方。"
+        ));
+        if (!_debugTravelling && !_debugPlacing) {
+            var index = Array.FindIndex(DebugBosses, each => IsScene(each.Scene, DebugEndScene));
+            Send(
+                BossRoomUpdateKind.DebugCommand, index.ToString(CultureInfo.InvariantCulture), "", "", "",
+                "1"
+            );
+            CarryOutDebugTrip(null, 1, index);
+        }
+
+        return true;
     }
 
     /// <summary>

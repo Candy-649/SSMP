@@ -194,7 +194,7 @@ internal partial class BossRoomCoop {
             "Bonetown", "right2", "Bonetown_boss", "Boss Scene", ["EncounteredBonetownBoss", "defeatedMossMother"],
             true, new Vector2(313.0f, 9.8f)
         ),
-        new("Cradle_03", "right2", "Cradle_03", "Boss Scene", ["encounteredSilk"], true, new Vector2(40.3f, 139.7f)),
+        new("Cradle_03", "left2", "Cradle_03", "Boss Scene", ["encounteredSilk"], true, new Vector2(40.3f, 139.7f)),
         new("Ward_02", "top1", "Ward_02", "Boss Scene Parent", ["wardBossDefeated"], true, new Vector2(50.8f, 65.9f)),
     ];
 
