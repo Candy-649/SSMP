@@ -223,6 +223,20 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmState, bool> _placesByPlayer = new();
 
     /// <summary>
+    /// Whether each state of a creature that every game runs by itself, by each event, whose steps this game has looked
+    /// at ends a run at the player it goes after as it gets past them (see EndsAsItGetsPast).
+    /// </summary>
+    private readonly Dictionary<(FsmState State, string Event), bool> _endsAsItGetsPast = new();
+
+    /// <summary>
+    /// How fast, in units a second, a creature goes as it runs past the player it goes after (see GetsPastTarget),
+    /// rather than standing as the player gets past it: one that stands its ground and turns round to a player who
+    /// comes past it chooses to turn or not by where the player is, which stays the scene host's, as every such pick.
+    /// The big pilgrim runs past at 18.
+    /// </summary>
+    private const float RunsPastSpeed = 3f;
+
+    /// <summary>
     /// The state machines of creatures that every game runs by itself that took a step here that a blow set off, of
     /// this game's player or another's as it came, or a hurt of a player (see CoopSave.OwnHits), and go on from there
     /// by themselves until they next wait for a step of the scene host's (see TakeOwnStep).
@@ -665,6 +679,11 @@ internal partial class CoopSave {
         var waitedFor = IsWaitedFor(self);
         var teller = Fsm.EventData?.SentByFsm;
 
+        // The end of a run at the player it goes after, as it gets past them, which each game takes by itself (see
+        // GetsPastTarget)
+        var getsPast = waitedFor && (teller == null || teller == self) &&
+                       self.LastTransition?.EventName is { } way && GetsPastTarget(self, way);
+
         // A touch of this game's player that the state machine felt itself (see CoopSave.OwnTells): a strike of theirs
         // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0)
         var felt = FeltByLocalPlayer(self, toState, creature);
@@ -706,7 +725,8 @@ internal partial class CoopSave {
 
         if (OwnCreatures.FollowsSceneHost(creature) && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
-            (WaitsAfterOwnTalk(self) || (waitedFor || places) && !setOffByStrike && !setOffHere || picks)) {
+            (WaitsAfterOwnTalk(self) || (waitedFor && !getsPast || places) && !setOffByStrike && !setOffHere ||
+             picks)) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
             if (!_heldOwnSteps.TryGetValue(self, out var waits) || waits != self.ActiveStateName) {
@@ -718,6 +738,13 @@ internal partial class CoopSave {
             }
 
             return;
+        }
+
+        if (getsPast && OwnCreatures.FollowsSceneHost(creature)) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets past the player it goes after here, and " +
+                $"goes from '{self.ActiveStateName}' to '{toState.Name}' of '{self.Name}' by itself"
+            );
         }
 
         // A step that a blow sets off here, of this game's player or another's as it comes, and the steps that its
@@ -2189,6 +2216,88 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself ends a run at the player it goes after
+    /// by a way out of its state, as the creature runs past them (see <see cref="EndsAsItGetsPast"/>,
+    /// <see cref="RunsPastSpeed"/>). Each game takes it by itself, against the same player, whom the scene host's game
+    /// chose: where the creature stops is where it gets past them, which comes out a little elsewhere only where that
+    /// player moves within a moment, and what it does next goes by the scene host's again, like whether it turns round
+    /// to them. Waiting for the scene host's step, it ran on past them until the step came, and was put back where the
+    /// scene host's had stopped: the big pilgrim that charges ran on 0.26 s in the user's game after it had passed
+    /// Luminary's figure by two, as her game stood still for a moment at the hurt that it gave her there, and was put
+    /// back 2.9 (the user's log of 11-29, 14:48:54.689 and 14:48:54.947; USER "有个比较大只的，会冲的朝圣者怪好像有点问
+    /// 题？我这里它会瞬移", "就这么看吧").
+    /// </summary>
+    /// <param name="fsm">The state machine, in the state that the way goes out of.</param>
+    /// <param name="eventName">The event of the way.</param>
+    private bool GetsPastTarget(Fsm fsm, string eventName) {
+        return fsm.ActiveState is { } state && EndsAsItGetsPast(state, eventName) &&
+               (OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) &&
+               body.linearVelocity.magnitude >= RunsPastSpeed;
+    }
+
+    /// <summary>
+    /// Whether a state ends a run at the player its creature goes after by an event as the creature gets past them:
+    /// the event is sent by a look made every frame at whether it has passed them (CheckPassedTarget), or by a test
+    /// made every frame of what such a look stored, or of the side of the player looked at every frame
+    /// (CheckTargetDirection) against the side that a look as the state starts stored, as the bone flyers of the arena
+    /// do. A look made once, by which the state picks its way on, is a pick like any other, which stays the scene
+    /// host's: whether a creature has passed the player as it turns to charge again or stops. Found once for each
+    /// state and event.
+    /// </summary>
+    private bool EndsAsItGetsPast(FsmState state, string eventName) {
+        if (_endsAsItGetsPast.TryGetValue((state, eventName), out var ends)) {
+            return ends;
+        }
+
+        var passed = new HashSet<string>();
+        var sideNow = new HashSet<string>();
+        var sideAtStart = new HashSet<string>();
+        foreach (var action in state.Actions) {
+            switch (action) {
+                case HutongGames.PlayMaker.Actions.CheckPassedTarget { EveryFrame: true } look:
+                    if (look.PassedEvent?.Name == eventName) {
+                        ends = true;
+                    }
+
+                    AddVariable(passed, look.StoreResult);
+                    break;
+                case HutongGames.PlayMaker.Actions.CheckTargetDirection side:
+                    var sides = side.everyFrame ? sideNow : sideAtStart;
+                    AddVariable(sides, side.rightBool);
+                    AddVariable(sides, side.leftBool);
+                    AddVariable(sides, side.aboveBool);
+                    AddVariable(sides, side.belowBool);
+                    break;
+            }
+        }
+
+        foreach (var action in state.Actions) {
+            var tested = action switch {
+                HutongGames.PlayMaker.Actions.BoolTestMulti { everyFrame: true } test
+                    when test.trueEvent?.Name == eventName || test.falseEvent?.Name == eventName =>
+                    test.boolVariables?.Where(variable => variable != null).Select(variable => variable.Name).ToList(),
+                HutongGames.PlayMaker.Actions.BoolTest { everyFrame: true } test
+                    when test.isTrue?.Name == eventName || test.isFalse?.Name == eventName =>
+                    test.boolVariable != null ? [test.boolVariable.Name] : null,
+                _ => null
+            };
+            if (tested != null && (tested.Any(passed.Contains) ||
+                                   tested.Any(sideNow.Contains) && tested.Any(sideAtStart.Contains))) {
+                ends = true;
+            }
+        }
+
+        _endsAsItGetsPast[(state, eventName)] = ends;
+        return ends;
+
+        static void AddVariable(HashSet<string> names, FsmBool? variable) {
+            if (variable is { UseVariable: true, Name.Length: > 0 }) {
+                names.Add(variable.Name);
+            }
+        }
+    }
+
+    /// <summary>
     /// The variables that the machines of a room that run by the scene host's word set on other state machines, by the
     /// name of the state machine and of the variable (see CoopSave.PacedMachines, CoopSave.DirectedFights), and those
     /// that the creatures of the room that every game runs by itself, and their parts, set so, found once for the room
@@ -2455,7 +2564,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself gets by itself from the state it is in to a
     /// state that the scene host's went to: by ways that the states take by what they do themselves, as their actions
-    /// finish or as one of them sends them on, through no state whose way on the others wait for (see IsWaitedFor) and
+    /// finish or as one of them sends them on, through no state whose way on the others wait for (see IsWaitedFor) but
+    /// by the end of the run that it is in now as it gets past the player it goes after (see GetsPastTarget), and
     /// into none that picks a part of the room or puts something where the player is, whose way in waits for the scene
     /// host's step (see PicksAPart, PlacesByPlayer). It is a moment behind, and goes the same way as fast. Kept to get
     /// to by itself, a step into a state that puts something where the player is would stand where its way in was held,
@@ -2472,12 +2582,16 @@ internal partial class CoopSave {
         next.Enqueue(from);
         while (next.Count > 0) {
             var state = next.Dequeue();
-            if (GoesByPlayers(state) || ChoosesByOwnValue(state)) {
+            if (ChoosesByOwnValue(state)) {
                 continue;
             }
 
+            // Out of a state that goes by where the players are, only by the end of the run that it is in now as it
+            // gets past the player it goes after, which each game takes by itself (see GetsPastTarget)
+            var byPlayers = GoesByPlayers(state);
             foreach (var transition in state.Transitions) {
-                if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to || PicksAPart(to) ||
+                if (byPlayers && !(state == from && GetsPastTarget(fsm, transition.EventName)) ||
+                    (transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to || PicksAPart(to) ||
                     PlacesByPlayer(to) || !TakenByItself(state, transition)) {
                     continue;
                 }
