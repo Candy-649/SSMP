@@ -93,6 +93,13 @@ internal static class ToldParts {
     public static Func<PlayMakerFSM, bool>? IsFollowedInEveryState { get; set; }
 
     /// <summary>
+    /// Whether a state machine of the room rolls under a name of its own that nothing that tells it replaces, like a
+    /// machine that every game runs to a beat of its own (see CoopSave.BeatMachines): named by the tell of a dancer
+    /// that its stun sends it, the controller of their fight would roll from the first again (set by CoopSave).
+    /// </summary>
+    public static Func<PlayMakerFSM, bool>? KeepsOwnName { get; set; }
+
+    /// <summary>
     /// Whether a state machine of the room goes by the rounds of the scene host's (see CoopSave.PacedMachines): each of
     /// its rounds rolls under a name of its own and waits for the host's word, which also brings one that is behind
     /// through the rest of its round. What a creature tells it is left to that: it is not named here, and not put back
@@ -531,7 +538,7 @@ internal static class ToldParts {
 
             everything.Add(machine);
             if (CoopHits.IsRoomObject(machine) && IsFollowedInEveryState?.Invoke(machine) != true &&
-                !OwnCreatures.RollsUnderPlace(machine.gameObject)) {
+                KeepsOwnName?.Invoke(machine) != true && !OwnCreatures.RollsUnderPlace(machine.gameObject)) {
                 machines.Add(machine);
             }
         }

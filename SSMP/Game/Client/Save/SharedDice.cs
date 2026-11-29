@@ -620,6 +620,45 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
+    /// The roll counts of the object of a state machine (see <see cref="RollCounts"/>) but for what its other state
+    /// machines rolled, which roll at moments of their own: the controller of the fight with the two dancers, which
+    /// every game runs to a beat of its own (see CoopSave.BeatMachines).
+    /// </summary>
+    public static List<int> MachineRollCounts(HutongGames.PlayMaker.Fsm fsm) {
+        var own = RollersOf(fsm)!;
+        var counts = RollCounts(fsm.FsmComponent.gameObject);
+        var mine = new List<int>();
+        for (var i = 0; i + 1 < counts.Count; i += 2) {
+            if (counts[i] == TellsCount || own.Contains(counts[i])) {
+                mine.Add(counts[i]);
+                mine.Add(counts[i + 1]);
+            }
+        }
+
+        return mine;
+    }
+
+    /// <summary>
+    /// Has a state machine whose object rolls under a name go on from the roll counts of another game (see
+    /// <see cref="MachineRollCounts"/>), and its other state machines from what they rolled here.
+    /// </summary>
+    public static void SetMachineRollCounts(HutongGames.PlayMaker.Fsm fsm, List<int> counts) {
+        var named = NamedRollers[fsm.FsmComponent.gameObject];
+        foreach (var roller in RollersOf(fsm)!) {
+            named.Times.Remove(roller);
+        }
+
+        named.Tells = 0;
+        for (var i = 0; i + 1 < counts.Count; i += 2) {
+            if (counts[i] == TellsCount) {
+                named.Tells = counts[i + 1];
+            } else {
+                named.Times[counts[i]] = counts[i + 1];
+            }
+        }
+    }
+
+    /// <summary>
     /// The number under which the roll counts of an object say how many things it told (see <see cref="RollCounts"/>),
     /// which is no action's.
     /// </summary>

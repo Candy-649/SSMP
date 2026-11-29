@@ -232,25 +232,6 @@ internal partial class CoopSave {
         // never summons by itself.
         new(["Summon Enemies"], "Control", ["Summon"], wholeNames: true, holdLimit: float.PositiveInfinity),
 
-        // The controller of the fight with the two dancers, which the other game follows in every state from the first
-        // beat on (see CoopSave.DirectedFights). The start of the fight before that, with the gates, the lights and the
-        // beat setting off, each game has by itself.
-        new(
-            ["Dancer Control"], "Control", [], sceneName: "Cog_Dancers_boss", ownStateNames: [
-                "Init", "Deactivate Positions", "Encountered?", "Dormant", "Gate Close", "Light Open",
-                "Beat Start Pause", "Pendulum Prepare", "Beat Start"
-            ]
-        ),
-
-        // The same controller in another fight with two dancers (FsmScan --hazards), whose start brings the dancers in
-        // by itself, with the gates and the camera, before the beat sets off
-        new(
-            ["Dancer Control"], "Control", [], sceneName: "Clover_10", ownStateNames: [
-                "Init", "Deactivate Positions", "Encountered?", "Dormant", "Activate Dancers", "Gate Close",
-                "Beat Start"
-            ]
-        ),
-
         // The controller of the fight with the great centipede, which tells its head and its tail when to come and
         // go, raises the walls of its body and sends its coils through the ground, and goes from one part of the fight
         // to the next by the health of head and tail, which each game has a little otherwise. The other game follows

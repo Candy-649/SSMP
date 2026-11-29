@@ -779,11 +779,15 @@ internal partial class CoopSave {
                        !(_heldOwnSteps.TryGetValue(self, out var heldIn) && heldIn == current!.Name) &&
                        GoesOnByItself(current!, way);
 
+        // What a machine of the room that every game runs to a beat of its own tells it, each game's machine tells its
+        // own creature: it goes at once, and no other game is told (see CoopSave.BeatMachines)
+        var byBeat = ToldByBeatMachine(self, toState);
+
         // A touch of this game's player that the state machine felt itself (see CoopSave.OwnTells): a strike of theirs
         // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0)
         var felt = FeltByLocalPlayer(self, toState, creature);
         var setOffByStrike = CoopHits.IsMakingLocalStrike && (teller != self || felt);
-        var setOffHere = !LeadsMove(self) && !CatchesLocalPlayer(self, toState, creature) &&
+        var setOffHere = !byBeat && !LeadsMove(self) && !CatchesLocalPlayer(self, toState, creature) &&
                          (ToldFromOutside(self, toState, creature) || felt && !CoopHits.IsMakingLocalStrike);
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
@@ -820,8 +824,8 @@ internal partial class CoopSave {
 
         if (OwnCreatures.FollowsSceneHost(creature) && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
-            (WaitsAfterOwnTalk(self) || (waitedFor && !getsPast && !byItself || places) && !setOffByStrike &&
-                !setOffHere || picks)) {
+            (WaitsAfterOwnTalk(self) || (waitedFor && !getsPast && !byItself && !byBeat || places) &&
+                !setOffByStrike && !setOffHere || picks)) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
             if (!_heldOwnSteps.TryGetValue(self, out var waits) || waits != self.ActiveStateName) {
@@ -844,6 +848,12 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}' by '{way}' here by itself, by what it does itself"
+            );
+        } else if (byBeat && OwnCreatures.FollowsSceneHost(creature)) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
+                $"'{toState.Name}' of '{self.Name}' by '{self.LastTransition!.EventName}', as '{teller!.Name}' of " +
+                $"'{teller.GameObject.name}' tells it here to its own beat"
             );
         }
 
@@ -2943,13 +2953,19 @@ internal partial class CoopSave {
 
             // Out of a state that goes by where the players are, only by the end of the run that it is in now as it
             // gets past the player it goes after, or by a way that the state takes by what the creature does itself,
-            // which each game takes by itself (see GetsPastTarget, GoesOnByItself)
+            // which each game takes by itself (see GetsPastTarget, GoesOnByItself). And by a way that a machine of the
+            // room that every game runs to a beat of its own tells it, as this game's machine tells it here, out of
+            // its state or from anywhere (see CoopSave.BeatMachines)
             var byPlayers = GoesByPlayers(state);
-            foreach (var transition in state.Transitions) {
-                if (byPlayers && !(state == from && GetsPastTarget(fsm, transition.EventName)) &&
-                    !GoesOnByItself(state, transition.EventName) ||
+            IEnumerable<FsmTransition> ways = _beatTells.Count == 0
+                ? state.Transitions
+                : state.Transitions.Concat(fsm.GlobalTransitions.Where(each => IsBeatTell(each.EventName)));
+            foreach (var transition in ways) {
+                if (!IsBeatTell(transition.EventName) &&
+                    (byPlayers && !(state == from && GetsPastTarget(fsm, transition.EventName)) &&
+                     !GoesOnByItself(state, transition.EventName) || !TakenByItself(state, transition)) ||
                     (transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to || PicksAPart(to) ||
-                    PlacesByPlayer(to) || !TakenByItself(state, transition)) {
+                    PlacesByPlayer(to)) {
                     continue;
                 }
 

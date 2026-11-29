@@ -512,6 +512,14 @@ internal partial class CoopSave {
             return;
         }
 
+        // Machines of the room that every game runs to a beat of its own, which a game that follows the scene host's
+        // puts right at the start of a step once it is apart from that game (see CoopSave.BeatMachines)
+        try {
+            toState = TakeBeatStep(self, toState);
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // And objects of the room that pick how they start, which start the way the scene host's did (see
         // CoopSave.StartPicks): one that waits for the host's word goes nowhere yet
         try {

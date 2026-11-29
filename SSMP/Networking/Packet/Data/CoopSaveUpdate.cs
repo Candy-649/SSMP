@@ -951,5 +951,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Scene"/> the room of the kill, and <see cref="CoopSaveUpdate.PartCount"/> is 1 if the
     /// kill gave the whole entry at once, and 0 if it was one kill.
     /// </summary>
-    JournalKill
+    JournalKill,
+
+    /// <summary>
+    /// A machine of the room that every game runs to a beat of its own went into a state by its beat in the scene host's
+    /// game (see CoopSave.BeatMachines): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/>
+    /// name it, <see cref="CoopSaveUpdate.FsmName"/> and <see cref="CoopSaveUpdate.StateName"/> its state machine and
+    /// the state, <see cref="CoopSaveUpdate.Amounts"/> holds how many times its actions had rolled as it went there
+    /// (SharedDice.MachineRollCounts), and <see cref="CoopSaveUpdate.Sequence"/> counts the steps that game told.
+    /// </summary>
+    MachineBeat
 }

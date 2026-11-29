@@ -303,6 +303,7 @@ internal partial class CoopSave {
         ToldParts.IsFollowedInEveryState = machine =>
             FindMachineKind(machine.gameObject, machine.FsmName) is { IsDirector: true };
         ToldParts.IsPaced = machine => FindMachineKind(machine.gameObject, machine.FsmName) != null;
+        ToldParts.KeepsOwnName = machine => BeatMachineOf(machine) != null;
         ThrownThings.RoundOf = fsm => _roundThrows.TryGetValue(fsm, out var round) ? round : null;
         RegisterHostSyncHooks();
 
@@ -841,6 +842,7 @@ internal partial class CoopSave {
         ResetMachines();
         ResetStartPicks();
         _layoutPickingStates.Clear();
+        ForgetBeatMachines();
         _ownSteps.Clear();
         _heldOwnSteps.Clear();
         ForgetOwnFollows();
@@ -1313,6 +1315,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.MachineRound:
                 OnMachineRound(player, update);
+                break;
+            case CoopSaveUpdateKind.MachineBeat:
+                OnMachineBeat(player, update);
                 break;
             case CoopSaveUpdateKind.SkillSeeds:
                 // The seeds that a player's game rolled for their Rune Rage, which its copy here plays from
