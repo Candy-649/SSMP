@@ -72,6 +72,31 @@ internal partial class BossRoomCoop {
     private static readonly FieldInfo? BattleWavesField = typeof(BattleScene).GetField("waves", BattleFieldFlags);
 
     /// <summary>
+    /// What a switch of the room switches on as its test is met, and off (see OpenDebugGates).
+    /// </summary>
+    private static readonly FieldInfo? ActivatorOnField =
+        typeof(TestGameObjectActivator).GetField("activateGameObject", BattleFieldFlags);
+
+    /// <summary>
+    /// What a switch of the room switches off as its test is met, and on (see OpenDebugGates).
+    /// </summary>
+    private static readonly FieldInfo? ActivatorOffField =
+        typeof(TestGameObjectActivator).GetField("deactivateGameObject", BattleFieldFlags);
+
+    /// <summary>
+    /// The item that takes back what the cocoon of a death holds from anywhere, which a game that went on a trip of /1
+    /// or /2 in this run always has one of (USER 11-29 "然后下个版本debug给一下无限噬丝虫"): the players die a lot on
+    /// the trips, far from where their cocoon was left.
+    /// </summary>
+    private const string DebugSilkEaterName = "Silk Grub";
+
+    /// <summary>
+    /// How often, in seconds, a game that went on a trip looks whether its player has the item of
+    /// <see cref="DebugSilkEaterName"/> still.
+    /// </summary>
+    private const float DebugSilkEaterCheckTime = 1f;
+
+    /// <summary>
     /// The number in its list of the fight that /1 and /2 without a number take every player to next, by the command,
     /// in this run of the game: one past the last that any player went to.
     /// </summary>
@@ -119,9 +144,15 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Whether this game went on a trip of /1 or /2 in this run, after which the win of a boss whose win leads to an
-    /// ending leads back to the start of its fight (see SkipsDebugEnd).
+    /// ending leads back to the start of its fight (see SkipsDebugEnd) and the local player always has a silk eater
+    /// (see KeepDebugSilkEater).
     /// </summary>
-    private bool _debugSkipsEnd;
+    private bool _wentOnDebugTrip;
+
+    /// <summary>
+    /// When, by Time.unscaledTime, the local player's silk eater is looked at next (see KeepDebugSilkEater).
+    /// </summary>
+    private float _debugSilkEaterCheckAt;
 
     /// <summary>
     /// Whether the local player is on the trip and still in the room it was asked for in. From the room of the fight
@@ -185,7 +216,7 @@ internal partial class BossRoomCoop {
     /// <param name="index">Where the fight is in its list.</param>
     private void CarryOutDebugTrip(string? by, int command, int index) {
         _debugNext[command] = index + 1;
-        _debugSkipsEnd = true;
+        _wentOnDebugTrip = true;
 
         // Both players typing it at once, each game hears the other's word while its own trip is on its way, which,
         // carried out, said once they were there that they had gone to another room first (review of ae5ae80)
@@ -221,11 +252,12 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Sends the local player once they can go, puts them at the fight once they are in its room, and tells the last
-    /// wave of the encounter that they were taken to.
+    /// Sends the local player once they can go, puts them at the fight once they are in its room, tells the last
+    /// wave of the encounter that they were taken to, and keeps them a silk eater.
     /// </summary>
     private void UpdateDebugCommands() {
         UpdateDebugBattle();
+        KeepDebugSilkEater();
         if (_debugTravelling) {
             // Asked for while busy, a trip that ran once the player was free took them back from where they had gone
             // by then (USER 11-09 chat "怎么又松下来了")
@@ -309,6 +341,25 @@ internal partial class BossRoomCoop {
             $"调试：这场遭遇战的最后一波出来了（共 {waves.Count} 波）。"
         ));
         _debugBattle = null;
+    }
+
+    /// <summary>
+    /// Gives the local player a silk eater whenever they have none, once a second, in a game that went on a trip of /1
+    /// or /2 in this run (see <see cref="DebugSilkEaterName"/>), without the game's word of an item got.
+    /// </summary>
+    private void KeepDebugSilkEater() {
+        if (!_wentOnDebugTrip || Time.unscaledTime < _debugSilkEaterCheckAt) {
+            return;
+        }
+
+        _debugSilkEaterCheckAt = Time.unscaledTime + DebugSilkEaterCheckTime;
+        var item = CollectableItemManager.GetItemByName(DebugSilkEaterName);
+        if (item == null || item.CollectedAmount > 0) {
+            return;
+        }
+
+        item.Collect(1, false);
+        Logger.Info("Debug: the local player had no silk eater, and has one again");
     }
 
     /// <summary>
@@ -435,6 +486,82 @@ internal partial class BossRoomCoop {
             });
             Logger.Info($"Debug: '{data.ID}' in '{data.SceneName}' is no longer saved as done, for the fight anew");
         }
+
+        OpenDebugGates(scene, thing);
+    }
+
+    /// <summary>
+    /// Lets the fight through what its room would keep it off by in this save, as the room loads for the trip and
+    /// before the room's switches look at the save in their Start (USER 11-29 "把挡着的都当已满足": a creature that comes
+    /// out only while its wish is taken, a boss whose room shuts once its gift is had, a fight of the third act in a
+    /// save of the second, whose room then has the third act's look). Every switch of the game in the room that
+    /// switches the fight's object or one above it by the save, a wish or the door the player came in by
+    /// (TestGameObjectActivator, DeactivateIfPlayerdataTrue/False, ActivateIfPlayerdataTrue/False) is switched off
+    /// itself and leaves the fight switched on, the other side of it off. The save stays as it is.
+    /// </summary>
+    private static void OpenDebugGates(Scene scene, GameObject thing) {
+        var chain = new HashSet<GameObject>();
+        for (var each = thing.transform; each != null; each = each.parent) {
+            chain.Add(each.gameObject);
+        }
+
+        foreach (var root in scene.GetRootGameObjects()) {
+            foreach (var gate in root.GetComponentsInChildren<TestGameObjectActivator>(true)) {
+                var on = (GameObject?) ActivatorOnField?.GetValue(gate);
+                var off = (GameObject?) ActivatorOffField?.GetValue(gate);
+                if (on != null && chain.Contains(on)) {
+                    OpenDebugGate(gate, on, off);
+                } else if (off != null && chain.Contains(off)) {
+                    OpenDebugGate(gate, off, on);
+                }
+            }
+
+            foreach (var gate in root.GetComponentsInChildren<DeactivateIfPlayerdataTrue>(true)) {
+                var target = gate.objectToDeactivate != null ? gate.objectToDeactivate : gate.gameObject;
+                if (chain.Contains(target)) {
+                    OpenDebugGate(gate, target, null);
+                }
+            }
+
+            foreach (var gate in root.GetComponentsInChildren<DeactivateIfPlayerdataFalse>(true)) {
+                var target = gate.objectToDeactivate != null ? gate.objectToDeactivate : gate.gameObject;
+                if (chain.Contains(target)) {
+                    OpenDebugGate(gate, target, null);
+                }
+            }
+
+            foreach (var gate in root.GetComponentsInChildren<ActivateIfPlayerdataTrue>(true)) {
+                var target = gate.objectToActivate != null ? gate.objectToActivate : gate.gameObject;
+                if (chain.Contains(target)) {
+                    OpenDebugGate(gate, target, null);
+                }
+            }
+
+            foreach (var gate in root.GetComponentsInChildren<ActivateIfPlayerdataFalse>(true)) {
+                var target = gate.objectToActivate != null ? gate.objectToActivate : gate.gameObject;
+                if (chain.Contains(target)) {
+                    OpenDebugGate(gate, target, null);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Switches off a switch of the room that goes by the save, with what it started already (a test that waits a
+    /// frame), and leaves the fight's side of it switched on and the other side off.
+    /// </summary>
+    private static void OpenDebugGate(MonoBehaviour gate, GameObject on, GameObject? off) {
+        gate.enabled = false;
+        gate.StopAllCoroutines();
+        on.SetActive(true);
+        if (off != null) {
+            off.SetActive(false);
+        }
+
+        Logger.Info(
+            $"Debug: '{ScenePath.Get(gate.transform)}' ({gate.GetType().Name}) would switch the fight by this save, " +
+            $"and leaves '{on.name}' on" + (off != null ? $" and '{off.name}' off" : "")
+        );
     }
 
     /// <summary>
@@ -447,7 +574,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     /// <returns>Whether the ending is skipped, so that its state machine is not to hear the event.</returns>
     private bool SkipsDebugEnd(HutongGames.PlayMaker.Fsm fsm, string eventName) {
-        if (!_debugSkipsEnd) {
+        if (!_wentOnDebugTrip) {
             return false;
         }
 

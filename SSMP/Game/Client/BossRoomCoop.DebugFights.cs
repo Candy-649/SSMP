@@ -237,19 +237,19 @@ internal partial class BossRoomCoop {
             "Memory_Coral_Tower", "door_wakeInMemory", "Memory_Coral_Tower", "Battle Scenes/Battle Scene Chamber 2", [],
             true, new Vector2(53.7f, 288.1f)
         ),
-        new("Greymoor_20c", "left1", "Greymoor_20c", "Battle Scene", [], true, new Vector2(22.0f, 0.0f)),
+        new("Greymoor_20c", "left1", "Greymoor_20c", "Battle Scene", [], true, new Vector2(37.4f, 36.9f)),
         new(
             "Under_07", "right2", "Under_07", "Battle Scene", ["under07_battleCompleted"], true,
             new Vector2(42.2f, 6.2f)
         ),
         new(
-            "Hang_04", "right1", "Hang_04", "Black Thread States/Black Thread World/Battle Scene Act3", [], true,
-            new Vector2(35.6f, 11.2f)
+            "Hang_04", "left1", "Hang_04", "Black Thread States/Black Thread World/Battle Scene Act3", [], true,
+            new Vector2(20.8f, 8.7f)
         ),
         new("Dock_08", "left2", "Dock_08", "Battle Scene", [], true, new Vector2(29.2f, 28.5f)),
         new(
             "Ant_21", "right1", "Ant_21", "Battle Scene Control/Battle Scene Init", ["ant21_InitBattleCompleted"], true,
-            new Vector2(56.4f, 25.3f)
+            new Vector2(73.8f, 76.1f)
         ),
         new(
             "Dust_11", "bot1", "Dust_11", "Steel Soul States/Regular/NPC Control/Act 3 Thread Cores/Battle Scene Act3",
@@ -265,7 +265,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_18", "left1", "Bone_18", "Quest Scene/Final Encounter/Battle Scene", [], true,
-            new Vector2(39.0f, 25.5f)
+            new Vector2(38.4f, 24.6f)
         ),
         new(
             "Clover_04b", "left2", "Clover_04b", "Battle Scene", ["aspid06_battleComplete"], true,
@@ -281,19 +281,19 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_Steel_Servant", "right1", "Bone_Steel_Servant", "Steel Servant Scene/Battle Scene", [], true,
-            new Vector2(-0.5f, 2.9f)
+            new Vector2(28.3f, 10.5f)
         ),
         new(
             "Library_02", "right2", "Library_02", "GameObject/Battle Scene Control/Battle Scene",
-            ["completedLibraryEntryBattle"], true, new Vector2(77.2f, 39.5f)
+            ["completedLibraryEntryBattle"], true, new Vector2(76.3f, 40.0f)
         ),
         new(
             "Library_02", "right2", "Library_02", "GameObject/Battle Scene Control/Battle Scene Acolyte",
             ["completedLibraryAcolyteBattle"], true, new Vector2(77.2f, 39.5f)
         ),
         new(
-            "Dust_03", "left1", "Dust_03", "Battle Control/Battle Scene", ["dust03_battleCompleted"], true,
-            new Vector2(-0.5f, 2.9f)
+            "Dust_03", "top1", "Dust_03", "Battle Control/Battle Scene", ["dust03_battleCompleted"], true,
+            new Vector2(98.6f, 52.5f)
         ),
         new(
             "Shellgrave", "bot1", "Shellgrave", "Event Control/Plinney Rescue Scene/Battle Scene", ["savedPlinney"],
@@ -301,23 +301,23 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Song_04", "bot1", "Song_04", "Black Thread States/Normal World/Scene States/Battle Scene",
-            ["song_04_battleCompleted"], true, new Vector2(52.2f, 7.7f)
+            ["song_04_battleCompleted"], true, new Vector2(53.8f, 10.9f)
         ),
         new(
             "Slab_16", "door1", "Slab_16", "Event Control/Battle Cloakless Scene", ["slab_cloak_battle_completed"],
-            true, new Vector2(25.1f, 26.6f)
+            true, new Vector2(25.4f, 24.4f)
         ),
         new(
-            "Ant_21", "right1", "Ant_21", "Battle Scene Control/Battle Scene Extra", [], true, new Vector2(56.4f, 25.3f)
+            "Ant_21", "right1", "Ant_21", "Battle Scene Control/Battle Scene Extra", [], true, new Vector2(73.8f, 76.1f)
         ),
         new("Weave_03", "right1", "Weave_03", "Boss Scene", [], true, new Vector2(8.6f, 19.6f)),
         new(
             "Memory_Ant_Queen", "door_wakeInMemory", "Memory_Ant_Queen", "Boss Scene/Battle Scene", [], true,
-            new Vector2(89.0f, 0.0f)
+            new Vector2(147.9f, 20.9f)
         ),
         new(
             "Bone_18", "left1", "Bone_18", "Black Thread States/Black Thread World/Battle Scene", [], true,
-            new Vector2(39.0f, 25.5f)
+            new Vector2(38.4f, 24.6f)
         ),
         new(
             "Ant_04_mid", "right1", "Ant_04_mid",
@@ -333,36 +333,36 @@ internal partial class BossRoomCoop {
             ["ant04_battleCompleted"], true, new Vector2(195.3f, 18.0f)
         ),
         new(
-            "Dust_Chef", "left1", "Dust_Chef", "Battle Parent/Battle Scene", ["defeatedRoachkeeperChef"], true,
-            new Vector2(43.0f, 40.5f)
+            "Dust_Chef", "bot1", "Dust_Chef", "Battle Parent/Battle Scene", ["defeatedRoachkeeperChef"], true,
+            new Vector2(52.1f, 37.9f)
         ),
         new(
             "Slab_16b", "left1", "Slab_16b", "Broodmother Scene Control/Broodmother Scene/Battle Scene Broodmother",
             ["defeatedBroodMother"], true, new Vector2(65.7f, 10.2f)
         ),
-        new("Ant_02", "left1", "Ant_02", "Battle Scene", [], true, new Vector2(-0.5f, 2.9f)),
+        new("Ant_02", "left1", "Ant_02", "Battle Scene", [], true, new Vector2(20.9f, 12.7f)),
         new("Dock_03c", "top1", "Dock_03c", "Battle Scene", [], true, new Vector2(48.6f, 42.2f)),
         new("Cog_07", "left1", "Cog_07", "Battle Scene Test/Battle Scene", [], true, new Vector2(28.5f, 80.2f)),
         new(
             "Bone_East_LavaChallenge", "left1", "Bone_East_LavaChallenge", "Battle Scene", [], true,
-            new Vector2(0.0f, 0.0f)
+            new Vector2(14.5f, 8.0f)
         ),
         new(
             "Shadow_28", "right1", "Shadow_28", "Rosary Thief Control/Flea Rescue Scene/Battle Scene", [], true,
             new Vector2(30.5f, 24.7f)
         ),
-        new("Ant_08", "top1", "Ant_08", "Battle Scene", [], true, new Vector2(0.0f, 0.0f)),
+        new("Ant_08", "top1", "Ant_08", "Battle Scene", [], true, new Vector2(64.8f, 46.5f)),
         new("Room_Forge", "top1", "Room_Forge", "Battle Scene", [], true, new Vector2(74.2f, 15.2f)),
         new(
             "Shadow_18", "door1", "Shadow_18", "Battle Scene", ["DefeatedSwampShaman"], true, new Vector2(61.0f, 17.6f)
         ),
         new(
             "Ward_09", "left1", "Ward_09", "Sherma Rescue Scene/Activation Folder/Battle Scene", [], true,
-            new Vector2(65.3f, 6.9f)
+            new Vector2(40.0f, 7.8f)
         ),
         new(
             "Room_CrowCourt_02", "top1", "Room_CrowCourt_02", "Battle Scene", ["defeatedCrowCourt"], true,
-            new Vector2(0.0f, 0.0f)
+            new Vector2(35.2f, 23.2f)
         ),
         new(
             "Greymoor_04", "right2", "Greymoor_04",
@@ -394,19 +394,19 @@ internal partial class BossRoomCoop {
         new("Shellwood_01b", "right2", "Shellwood_01b", "Battle Scene", [], true, new Vector2(30.7f, 5.4f)),
         new(
             "Tut_03", "top1", "Tut_03", "Black Thread States/Normal World/Battle Scene", [], true,
-            new Vector2(54.1f, 24.4f)
+            new Vector2(41.7f, 26.6f)
         ),
         new("Room_CrowCourt", "left1", "Room_CrowCourt", "Battle Scene", [], true, new Vector2(23.8f, 52.0f)),
-        new("Bone_East_25", "door1", "Bone_East_25", "Battle Scene", [], true, new Vector2(56.4f, 25.3f)),
+        new("Bone_East_25", "door1", "Bone_East_25", "Battle Scene", [], true, new Vector2(137.6f, 9.8f)),
         new(
             "Cog_10_Destroyed", "bot1", "Cog_10_Destroyed", "Battle Scene", ["completedCog10_abyssBattle"], true,
             new Vector2(12.3f, 77.4f)
         ),
-        new("Hang_04", "left1", "Hang_04_boss", "Battle Scene", ["hang04Battle"], true, new Vector2(27.0f, 12.3f)),
+        new("Hang_04", "left1", "Hang_04_boss", "Battle Scene", ["hang04Battle"], true, new Vector2(33.7f, 5.2f)),
         new(
             "Slab_16", "door1", "Slab_16", "Event Control/Battle Cloaked Scene", ["slab_cloak_battle_completed"], true,
-            new Vector2(25.1f, 26.6f)
+            new Vector2(25.4f, 24.4f)
         ),
-        new("Under_18", "top2", "Under_18", "Battle Scene", [], true, new Vector2(121.5f, 45.6f)),
+        new("Under_18", "top2", "Under_18", "Battle Scene", [], true, new Vector2(118.0f, 42.5f)),
     ];
 }
