@@ -97,6 +97,12 @@ internal partial class BossRoomCoop {
     private const float DebugSilkEaterCheckTime = 1f;
 
     /// <summary>
+    /// The number of the debug chat command that gives every player shell shards, as it is sent (see
+    /// <see cref="RunDebugShards"/>).
+    /// </summary>
+    public const string DebugShardsCommand = "3";
+
+    /// <summary>
     /// The number in its list of the fight that /1 and /2 without a number take every player to next, by the command,
     /// in this run of the game: one past the last that any player went to.
     /// </summary>
@@ -191,10 +197,66 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Another player typed the debug chat command /1 or /2, which this game carries out for its own player.
+    /// Carries out the debug chat command /3 that the local player typed, in every player's game: shell shards for
+    /// each game's own player (USER 11-29 "然后加一下加甲壳碎片的指令").
+    /// </summary>
+    /// <param name="amount">How many to add, or null for as many as a player can carry.</param>
+    public void RunDebugShards(int? amount) {
+        var given = amount?.ToString(CultureInfo.InvariantCulture) ?? "";
+        Logger.Info(
+            $"Debug: the local player typed /{DebugShardsCommand} {given}, which every player's game carries out"
+        );
+
+        // The number of a fight stays empty, which a game of a build before /3 takes for a fight it has not
+        Send(BossRoomUpdateKind.DebugCommand, "", given, "", "", DebugShardsCommand);
+        GiveDebugShards(null, amount);
+    }
+
+    /// <summary>
+    /// Gives the local player shell shards, as many as given or as many as they can carry, by the game's own adding of
+    /// them, which shows the counter as a pickup does.
+    /// </summary>
+    /// <param name="by">The username of the player who typed it, or null for the local player.</param>
+    /// <param name="amount">How many to add, or null for as many as a player can carry.</param>
+    private static void GiveDebugShards(string? by, int? amount) {
+        var playerData = PlayerData.instance;
+        var cap = GlobalSettings.Gameplay.GetCurrencyCap(CurrencyType.Shard);
+        var add = System.Math.Min(amount ?? cap, cap - playerData.ShellShards);
+        if (add > 0) {
+            HeroController.instance.AddShards(add);
+        }
+
+        Logger.Info(
+            $"Debug: shell shards for every player, by {by ?? "the local player"}: {add} more here, " +
+            $"{playerData.ShellShards} of {cap}"
+        );
+        UiManager.InternalChatBox.AddMessage(by == null
+            ? Lang.Pick(
+                $"Debug: shell shards for everyone; you have {playerData.ShellShards} of {cap}.",
+                $"调试：给大家加了甲壳碎片，你现在有 {playerData.ShellShards} 个（最多 {cap} 个）。"
+            )
+            : Lang.Pick(
+                $"{by} gave everyone shell shards (debug); you have {playerData.ShellShards} of {cap}.",
+                $"{by} 用调试命令给大家加了甲壳碎片，你现在有 {playerData.ShellShards} 个（最多 {cap} 个）。"
+            ));
+    }
+
+    /// <summary>
+    /// Another player typed the debug chat command /1, /2 or /3, which this game carries out for its own player.
     /// </summary>
     private void OnDebugCommand(BossRoomUpdate update) {
         var name = _playerData.TryGetValue(update.PlayerId, out var sender) ? sender.Username : $"#{update.PlayerId}";
+        if (update.EventName == DebugShardsCommand) {
+            Logger.Info($"Debug: {name} typed /{DebugShardsCommand} {update.FsmName}, which this game carries out");
+            GiveDebugShards(
+                name,
+                int.TryParse(update.FsmName, NumberStyles.Integer, CultureInfo.InvariantCulture, out var amount)
+                    ? amount
+                    : null
+            );
+            return;
+        }
+
         var command = update.EventName == "1" ? 1 : 2;
 
         // A game of another build may have other fights

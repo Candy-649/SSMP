@@ -653,7 +653,7 @@ internal class ClientManager : IClientManager {
 
         // TEMPORARY debug commands for going through the boss fights and the encounters, to be taken out again once
         // they are gone through
-        foreach (var command in new[] { 0, 1, 2 }) {
+        foreach (var command in new[] { 0, 1, 2, 3 }) {
             _commandManager.RegisterCommand(new DebugFightCommand(_bossRoomCoop, command));
         }
     }

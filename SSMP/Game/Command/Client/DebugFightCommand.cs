@@ -10,10 +10,10 @@ using SSMP.Util;
 namespace SSMP.Game.Command.Client;
 
 /// <summary>
-/// TEMPORARY debug commands /0, /1 and /2, for going through the boss fights and the encounters of the game (see
-/// BossRoomCoop.DebugCommands). To be taken out again once they are gone through. /1 and /2 work only once /0 came with
-/// the key after it in this run of the game, which only the players who test with them know (see
-/// <see cref="KeyHash"/>).
+/// TEMPORARY debug commands /0, /1, /2 and /3, for going through the boss fights and the encounters of the game (see
+/// BossRoomCoop.DebugCommands), and shell shards for them (/3). To be taken out again once they are gone through. /1,
+/// /2 and /3 work only once /0 came with the key after it in this run of the game, which only the players who test
+/// with them know (see <see cref="KeyHash"/>).
 /// </summary>
 internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     /// <summary>
@@ -57,8 +57,10 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
         0 => "Temporary debug, with the key: turn the debug commands on until the game is closed.",
         1 => "Temporary debug, after /0 with the key: take every player to the next boss fight, or the one of a " +
              "number, which starts anew.",
-        _ => "Temporary debug, after /0 with the key: take every player to the next encounter, or the one of a " +
-             "number, which starts anew."
+        2 => "Temporary debug, after /0 with the key: take every player to the next encounter, or the one of a " +
+             "number, which starts anew.",
+        _ => "Temporary debug, after /0 with the key: give every player as many shell shards as they can carry, or " +
+             "a number of them."
     };
 
     /// <inheritdoc />
@@ -72,13 +74,32 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
             _unlocked = true;
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
                 "Debug: the debug commands are on until the game is closed. Type /1 for a boss fight and /2 for an " +
-                "encounter, with a number after it for that one.",
-                "调试：调试命令已打开，关游戏之前一直有效。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去那一场。"
+                "encounter, with a number after it for that one, and /3 for shell shards, with a number for that many.",
+                "调试：调试命令已打开，关游戏之前一直有效。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去那一场；" +
+                "/3 把大家的甲壳碎片加满，后面加数字就加那么多。"
             ));
             return;
         }
 
         if (!_unlocked) {
+            return;
+        }
+
+        if (_command == 3) {
+            int? amount = null;
+            if (arguments.Length >= 2) {
+                if (!int.TryParse(arguments[1], out var given) || given < 1) {
+                    UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                        "Debug: the number after /3 is to be 1 or more.",
+                        "调试：/3 后面的数字要大于 0。"
+                    ));
+                    return;
+                }
+
+                amount = given;
+            }
+
+            _bossRoomCoop.RunDebugShards(amount);
             return;
         }
 
