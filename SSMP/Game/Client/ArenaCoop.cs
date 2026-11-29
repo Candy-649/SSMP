@@ -570,8 +570,16 @@ internal partial class ArenaCoop {
         }
 
         if (isRemote || !FollowsHostIn(self)) {
-            // The battle only starts once. Players who walk in after it started are locked in by OnTriggerEnter2D.
+            // The battle only starts once. Players who walk in after it started are locked in by OnTriggerEnter2D, and
+            // so is the local player whose own start of it here comes after the word of another player's, which
+            // started it here for them with the gates open: an arena with no trigger of its own is started by a
+            // machine of the room, as the roar of the start range of Hang_04_boss calls StartBattle, and nobody ever
+            // walks into it (USER 11-29 "第57场我这边只关了左边的门没关右边的")
             if (state.Started) {
+                if (!isRemote && IsLocalHeroInArena(self)) {
+                    LockIn(self, state);
+                }
+
                 return;
             }
 
