@@ -7,17 +7,20 @@ namespace SSMP.Game.Client;
 /// game's rooms by local/scripts/fight_places1129.py of the tools: every encounter (BattleScene), every boss room (the
 /// outermost object named as a boss scene, with what its objects test or mark of the save) and every creature of a
 /// room that marks as it dies that it was beaten, with the switches of the save that they mark as met or won, the door
-/// nearest to them, and where an encounter starts or the camera of a boss room holds. After those, by room, the bosses
-/// that show their title as they start in a room of no other fight of the lists, and the boss of Abyss_Cocoon, whose
-/// title is of its own (USER 11-29 "哟，这也能漏，不会还有第二个这样的房间吧，加吧"), so that the numbers that the lists had
-/// keep their fights.
+/// nearest to them, and where an encounter starts or the camera of a boss room holds, or its own trigger that starts
+/// it. After those, by room, the bosses that show their title as they start in a room of no other fight of the lists,
+/// and the boss of Abyss_Cocoon, whose title is of its own (USER 11-29 "哟，这也能漏，不会还有第二个这样的房间吧，加吧"), so
+/// that the numbers that the lists had keep their fights. A boss room that is a part of the fight of another, of the
+/// same room and the rooms loaded into it, is left out, and the last of the list takes its number (USER 11-29
+/// "38重复了"): the golem's camera and its rest, and the hatch of the conductor of the ward with the husks it calls.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
     /// A fight to go to: the scene to load and the door of it to come in through, the room that holds the fight (the
     /// scene itself or one that it loads into itself), the path of its object there (the encounter, the outermost
     /// object of the boss's room, or the creature), the switches of the save that it marks as met or won, whether the
-    /// player is put where it starts, and the point over the ground there.
+    /// player is put where it starts, and the point over the ground there. A fight that does not put the player there
+    /// is of one creature, beside which they are put, where it is in the room (see PlaceBeside).
     /// </summary>
     private sealed record DebugFight(
         string Scene,
@@ -115,7 +118,7 @@ internal partial class BossRoomCoop {
             "Clover_10", "left1", "Clover_10", "Boss Scene", ["encounteredCloverDancers"], true,
             new Vector2(85.8f, 46.0f)
         ),
-        new("Organ_01", "left1", "Organ_01", "Boss Scene", ["defeatedPhantom"], true, new Vector2(84.7f, 113.7f)),
+        new("Organ_01", "left1", "Organ_01", "Boss Scene", ["defeatedPhantom"], true, new Vector2(84.4f, 112.9f)),
         new(
             "Ant_19", "left1", "Ant_19", "Boss Control/Boss Scene", ["defeatedBoneFlyerGiant"], true,
             new Vector2(54.1f, 40.1f)
@@ -129,16 +132,16 @@ internal partial class BossRoomCoop {
             "encounteredLace1Grotto"], true, new Vector2(94.0f, 15.8f)
         ),
         new(
-            "Bone_East_08", "right1", "Bone_East_08_boss_golem_rest", "Boss Scene", ["encounteredSongGolem"], false,
-            new Vector2(82.3f, 13.2f)
+            "Song_27", "right1", "Song_27", "Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
+            ["encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], false, new Vector2(161.2f, 5.2f)
         ),
         new(
             "Memory_Coral_Tower", "door_wakeInMemory", "Memory_Coral_Tower", "Boss Scene", ["defeatedCoralKing",
-            "encounteredCoralKing"], true, new Vector2(54.0f, 583.2f)
+            "encounteredCoralKing"], true, new Vector2(50.6f, 558.2f)
         ),
         new(
-            "Bone_East_08", "right1", "Bone_East_08", "Boss Scene", ["defeatedSongGolem", "encounteredSongGolem"], true,
-            new Vector2(73.5f, 12.0f)
+            "Song_25", "right1", "Song_25", "Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
+            ["encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], false, new Vector2(176.7f, 7.4f)
         ),
         new(
             "Hang_17b", "left1", "Hang_17b", "Boss Scene - To Additive Load", ["defeatedSongChevalierBoss",
@@ -198,7 +201,12 @@ internal partial class BossRoomCoop {
             true, new Vector2(313.0f, 9.8f)
         ),
         new("Cradle_03", "left2", "Cradle_03", "Boss Scene", ["encounteredSilk"], true, new Vector2(40.3f, 139.7f)),
-        new("Ward_02", "top1", "Ward_02", "Boss Scene Parent", ["wardBossDefeated"], true, new Vector2(50.8f, 65.9f)),
+        new(
+            "Song_02", "left2", "Song_02",
+            "Black Thread States/Black Thread World/Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
+            ["encounteredSongChevalierBoss", "garmondEncounterCooldown", "songChevalierEncounterCooldown"], false,
+            new Vector2(52.2f, 16.3f)
+        ),
         new(
             "Abyss_Cocoon", "door_entry", "Abyss_Cocoon", "Boss Control", ["EncounteredLostLace"], false,
             new Vector2(31.7f, 11.6f)
@@ -214,20 +222,6 @@ internal partial class BossRoomCoop {
         new(
             "Hang_07", "bot1", "Hang_07", "Song Reed Scene/Chevalier/Song Knight", ["defeatedSongChevalierBoss",
             "encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], false, new Vector2(82.0f, 7.2f)
-        ),
-        new(
-            "Song_02", "left2", "Song_02",
-            "Black Thread States/Black Thread World/Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
-            ["encounteredSongChevalierBoss", "garmondEncounterCooldown", "songChevalierEncounterCooldown"], false,
-            new Vector2(52.2f, 16.3f)
-        ),
-        new(
-            "Song_25", "right1", "Song_25", "Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
-            ["encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], false, new Vector2(176.7f, 7.4f)
-        ),
-        new(
-            "Song_27", "right1", "Song_27", "Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
-            ["encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], false, new Vector2(161.2f, 5.2f)
         ),
     ];
 

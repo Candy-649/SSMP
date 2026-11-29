@@ -39,6 +39,18 @@ internal partial class BossRoomCoop {
     private const float DebugPlaceWaitTime = 30f;
 
     /// <summary>
+    /// How far beside a creature of a fight of one the player is put, in units: in the ranges in which the creatures
+    /// of the list wake, clear of their bodies.
+    /// </summary>
+    private const float DebugBesideDistance = 6f;
+
+    /// <summary>
+    /// The layers on which the game finds the ground under a point (HeroController.TryFindGroundPoint), the walls that
+    /// stop the player beside a creature.
+    /// </summary>
+    private const int GroundLayers = 8448;
+
+    /// <summary>
     /// The endings that follow the win of a boss, whose state machines are the only ones of the game that mark an
     /// ending as reached (SetEndingCompleted): the room of the boss, the objects of it whose state machines play the
     /// ending, one for each way the fight ends, and the event that the fight sends them as it is won. The ending of
@@ -363,6 +375,8 @@ internal partial class BossRoomCoop {
         var thing = FindDebugFight(fight);
         if (fight.Place) {
             PlaceOnGround(HeroController.instance, fight.StandOver);
+        } else if (thing != null && thing.GetComponentInChildren<HealthManager>() is { } creature) {
+            PlaceBeside(HeroController.instance, creature);
         }
 
         if (thing == null || !thing.activeInHierarchy) {
@@ -717,6 +731,23 @@ internal partial class BossRoomCoop {
     /// </summary>
     private static bool IsScene(string name, string other) {
         return string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Puts the hero on the ground beside a creature, <see cref="DebugBesideDistance"/> from the middle of its body
+    /// toward the door they came in by, or short of a wall there (USER 11-29 "32给我送到蚁后跟前了", "34位置也不对",
+    /// "35也不对": a fight of one creature took the players to the door nearest to it, out of its sight, and the door of
+    /// the guard of the ants leads on to their queen).
+    /// </summary>
+    private static void PlaceBeside(HeroController hero, HealthManager creature) {
+        Vector2 middle = creature.TryGetComponent<Collider2D>(out var body)
+            ? body.bounds.center
+            : creature.transform.position;
+        var side = hero.transform.position.x < middle.x ? -1f : 1f;
+        var wall = Physics2D.Raycast(middle, new Vector2(side, 0f), DebugBesideDistance, GroundLayers);
+        var reach = wall.collider != null ? Mathf.Max(wall.distance - 1f, 0f) : DebugBesideDistance;
+        Logger.Info($"Debug: putting the local player beside '{creature.name}', {reach:0.0} from it");
+        PlaceOnGround(hero, middle + new Vector2(side * reach, 0f));
     }
 
     /// <summary>
