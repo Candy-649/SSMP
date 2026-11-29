@@ -206,8 +206,26 @@ internal partial class CoopSave {
         "IntCompare", "BoolTest", "BoolAllTrue", "BoolNoneTrue", "FloatTestToBool", "IntSwitch", "FloatSwitch",
         "RandomFloat", "RandomInt", "RandomBool", "Wait", "WaitRandom", "NextFrameEvent", "SendEvent",
         "SendEventByName", "SendEventByNameV2", "AddEventRegister", "PlayParticleEmitterInState",
-        "PreventInvincibleEffect", "SetInvincible", "CheckFacingTarget", "FindNamedChild"
+        "PreventInvincibleEffect", "SetInvincible", "CheckFacingTarget", "FindNamedChild", "FloatSubtract",
+        "FloatDivide", "PlayerdataIntCompare", "GetAngleToTarget2D", "PlayAudioEvent", "TakeSilk", "AddUsingSilk",
+        "RemoveUsingSilk"
     ];
+
+    /// <summary>
+    /// The kinds of actions that do what they do to the object that they are given alone: put it, turn it, size it,
+    /// hang it elsewhere, switch it or its collider on or off, set how fast its particles fly, or tell it something.
+    /// Given another object than their creature, they do nothing to its body (see <see cref="OnlyWatches"/>).
+    /// </summary>
+    private static readonly HashSet<string> ObjectActionTypes = [
+        "SetCollider", "SetPositionToObject2D", "SetRotation", "SetScale", "SetParent", "ActivateGameObject",
+        "ActivateGameObjectDelay", "SetParticleEmissionSpeed", "SendMessage"
+    ];
+
+    /// <summary>
+    /// The field of each kind of <see cref="ObjectActionTypes"/> that holds the object it is given, by type, for the
+    /// types that were looked up.
+    /// </summary>
+    private static readonly Dictionary<Type, FieldInfo?> ObjectFields = new();
 
     /// <summary>
     /// Whether a step of the scene host's into each state of each state machine of a creature that every game runs by
@@ -2372,20 +2390,43 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself is of the kinds of actions alone that look
     /// where the players are and do nothing to the body of their creature (see <see cref="WatchingActionTypes"/>), or
-    /// that switch the collider of a part of it on or off, which moves nothing: the shield of the guard with the spear
-    /// and shield, which its own state machine holds up while the guard faces the player it goes after, put the guard
-    /// where the scene host's was each time it turned to or from them, in the middle of its moves, up to 3.7 away (the
-    /// user's log of 11-29, 14:39:15.766; USER "还有这个士兵。。。感觉有点问题").
+    /// that do what they do to another object (see <see cref="ActsOnAnotherObject"/>), which moves nothing of it: the
+    /// shield of the guard with the spear and shield, which its own state machine holds up while the guard faces the
+    /// player it goes after, put the guard where the scene host's was each time it turned to or from them, in the
+    /// middle of its moves, up to 3.7 away (the user's log of 11-29, 14:39:15.766; USER "还有这个士兵。。。感觉有点问题").
+    /// The silk sucker's suck, which puts its threads and their glow on the player it sucks, put it 0.7 to 3.1 away
+    /// every quarter of a second while it sucked (the user's log of 11-29, 14:48:05.851 on).
     /// </summary>
     private static bool OnlyWatches(Fsm fsm) {
         return fsm.States.All(
             state => state.Actions.All(
-                action => WatchingActionTypes.Contains(action.GetType().Name) ||
-                          action is HutongGames.PlayMaker.Actions.SetCollider {
-                              gameObject.OwnerOption: OwnerDefaultOption.SpecifyGameObject
-                          }
+                action => WatchingActionTypes.Contains(action.GetType().Name) || ActsOnAnotherObject(action)
             )
         );
+    }
+
+    /// <summary>
+    /// Whether an action does what it does to another object than its creature and the object of its state machine,
+    /// as one of the kinds that do it to the object they are given alone (see <see cref="ObjectActionTypes"/>).
+    /// </summary>
+    private static bool ActsOnAnotherObject(FsmStateAction action) {
+        var type = action.GetType();
+        if (!ObjectActionTypes.Contains(type.Name)) {
+            return false;
+        }
+
+        if (!ObjectFields.TryGetValue(type, out var field)) {
+            field = type.GetField("gameObject", BindingFlags.Instance | BindingFlags.Public);
+            ObjectFields[type] = field;
+        }
+
+        var owner = action.Fsm.GameObject;
+        var thing = field?.GetValue(action) switch {
+            FsmOwnerDefault each => action.Fsm.GetOwnerDefaultTarget(each),
+            FsmGameObject each => each.Value,
+            _ => owner
+        };
+        return thing != owner && thing != (OwnCreatures.Owning(owner) ?? owner);
     }
 
     /// <summary>
