@@ -496,9 +496,9 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // Also once the partner is gone, so that an object that waits for their word of how it started goes its own way
+        // Whoever walked into the room is told how its objects started that started so for a player
         try {
-            UpdateStartPicks();
+            TellStartPicksToWalkIns();
         } catch (Exception e) {
             LogInteractionError(e);
         }

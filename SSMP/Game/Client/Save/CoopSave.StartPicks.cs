@@ -24,36 +24,31 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Each game picks so by itself, alike: the pick rolls under the visit of the room, the same in every game (see
 /// CoopSave.RoomVisits), which a game that comes in where someone is has as it loads, and the other ways out of where
 /// the object picks go by each game's own save (USER 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷，如果已经定了
-/// 房主了，房主就发过来那是那个种子的第几轮骰子"). Before, the scene host's game told the others how its started, which
-/// they waited for where they picked, the way the room's machines went by the host's then (CoopSave.PacedMachines).
+/// 房主了，房主就发过来那是那个种子的第几轮骰子").
 ///
-/// Only the beast is told still, which starts awake when it carried the scene host's player in, a way out of where it
-/// picks that is no pick, which goes by a player: the scene host tells the others in the room as its own starts, and
-/// whoever walks in later; the other game's beast starts that way, and where the word isn't there yet, waits for it
-/// where it picks, for up to <see cref="StartPickWait"/>. Only the start: what a player does to such an object later,
-/// the way they wake the beast, each game has as it comes.
+/// But the beast starts awake without a pick for the player that it carried in, or who came by teleport: a start that
+/// goes by a player (see StartPickKind.GoesByPlayer). The game of that player tells the others in the room that it is
+/// awake, and every game that knows so tells whoever walks in later. Where it sleeps, as it picked, it wakes as the
+/// game wakes it; one that hasn't picked yet starts awake. Before, only the scene host's game told the others, how its
+/// own beast started, and they waited for the word where they picked, for up to 3 s (USER 11-30 "钟道兽载着人进来有什么
+/// 特殊的？不都是进房间？"). With three or four players too, the game of whoever it carried in tells. Only the start:
+/// what a player does to the beast later, the way they wake it, each game has as it comes.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// How long an object here waits where it picks for the scene host's word of how it started, in seconds, before it
-    /// goes the way it picked. The host tells it as the local player walks in, which is as the room here is there: the
-    /// word comes a round trip after that, well before an object here picks, unless the two games loaded the room
-    /// within a round trip of each other, and then it comes as the host's own object picks.
-    /// </summary>
-    private const float StartPickWait = 3f;
-
-    /// <summary>
     /// The objects that pick how they start, each by its name, its state machine that picks, the state where it picks,
-    /// the states that its pick goes into, and the starts that the other ways out of that state come to: they aren't a
-    /// pick, but are how the room has the object for whoever walks in after.
+    /// the states that its pick goes into, the starts that the other ways out of that state come to, which go by a
+    /// player, the test of the local player that sends it into one of the states of its pick without the pick, and
+    /// where it sleeps as it picked, with the event that wakes it there.
     /// </summary>
     private static readonly StartPickKind[] StartPickKinds = [
         // The beast of a bellway station: awake or asleep, by a pick of four to one, except at the one station where it
-        // always sleeps. It wakes for a player who came by teleport without a pick, and is awake once it has carried a
-        // player in.
+        // always sleeps. It wakes without a pick for a player who came by teleport, and is awake once it has carried a
+        // player in. Asleep, it wakes by WAKE.
         new(
             "Bone Beast NPC", "Interaction", "Start State", ["Wake Up", "Start Asleep"],
-            new Dictionary<string, string> { ["Wait Finished Entering"] = "Wake Up" }
+            new Dictionary<string, string> { ["Wait Finished Entering"] = "Wake Up" },
+            () => PlayerData.instance.IsTeleporting, ("Start Asleep", "WAKE")
         ),
 
         // The couriers who hand out deliveries: awake, or one time in five asleep, when nobody can speak to them until
@@ -66,24 +61,17 @@ internal partial class CoopSave {
 
     /// <summary>
     /// How each object of the room here that picks how it starts started in this game, by its key (see
-    /// <see cref="StartPickKey"/>): as it picked, as the scene host's word had it, or as a way out of where it picks
-    /// that isn't a pick has it, and whether it is of a kind that the others take a start from that is no pick of
-    /// (see StartPickKind.HasOtherWays), which the scene host tells whoever walks in.
+    /// <see cref="StartPickKey"/>): as it picked, as a way out of where it picks that isn't a pick has it, or as
+    /// another game told; and whether this game knows that it started so for a player, here or in another game, which
+    /// it tells whoever walks in.
     /// </summary>
     private readonly Dictionary<string, (string Scene, string ObjectPath, string FsmName, string StateName, bool Told)>
         _startPicksHere = new();
 
     /// <summary>
-    /// How the scene host's objects of the room started, by key, as its words said.
+    /// How the objects of the room started in other games for a player there, by key, as their words said.
     /// </summary>
     private readonly Dictionary<string, string> _toldStartPicks = new();
-
-    /// <summary>
-    /// The objects here that wait where they pick for the scene host's word: the key, the object by its place, the
-    /// state where it picks, the state that its own pick went to, and since when it waits, in unscaled time.
-    /// </summary>
-    private readonly Dictionary<Fsm, (string Key, (string Scene, string ObjectPath, string FsmName) Place,
-        StartPickKind Kind, FsmState From, FsmState Own, float Since)> _heldStartPicks = new();
 
     /// <summary>
     /// The way each state machine of a person of the room here picks how it starts, or null for one that doesn't, as
@@ -92,28 +80,21 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, StartPickKind?> _personStartPicks = new();
 
     /// <summary>
-    /// The members that the scene host saw in the room as it last looked, by ID, so that it tells one who walks in.
+    /// The members that this game saw in the room as it last looked, by ID, so that it tells one who walks in.
     /// </summary>
     private readonly HashSet<ushort> _startPickMembers = [];
 
     /// <summary>
-    /// The object that is let out of where it picks, into the scene host's start or its own, past the hook.
-    /// </summary>
-    private Fsm? _releasingStartPick;
-
-    /// <summary>
     /// What a change of state out of the state where an object picks how it starts does (see
     /// <see cref="StartPickKinds"/>). Its start is noted; it picked under the visit of the room, alike in every game.
-    /// The beast's is told to the others in the room by the scene host, or by a game with nobody else in the room. In
-    /// another game, the beast goes the way the scene host's started instead of the way it picked, or waits where it is
-    /// for the host's word. A way out that isn't a pick, like the beast carrying the local player in, goes as it goes.
+    /// A start that goes by the local player, like the beast that carried them in, the others in the room are told
+    /// of; where another game told of one, a pick here goes that way instead.
     /// </summary>
     /// <param name="fsm">The state machine that changes state.</param>
     /// <param name="toState">The state it changes into.</param>
-    /// <returns>The state it goes into, which may be another one, or null when it waits where it is.</returns>
-    private FsmState? TakeStartPick(Fsm fsm, FsmState toState) {
-        if (_checkedMembers.Count == 0 || MachineSwitchToStateField == null || fsm == _releasingStartPick ||
-            fsm.ActiveState is not { } from || fsm.GameObject is not { } gameObject ||
+    /// <returns>The state it goes into, which may be another one.</returns>
+    private FsmState TakeStartPick(Fsm fsm, FsmState toState) {
+        if (_checkedMembers.Count == 0 || fsm.ActiveState is not { } from || fsm.GameObject is not { } gameObject ||
             FindStartPickKind(gameObject, fsm, from) is not { } kind || kind.StartOf(toState.Name) is not { } start) {
             return toState;
         }
@@ -127,45 +108,42 @@ internal partial class CoopSave {
             return toState;
         }
 
-        // Its pick rolled under the visit of the room, alike in every game (see RoomRollNameOf): what the scene host's
-        // game tells is a start that is no pick of it, which the others take, like the beast that carried its player in
-        if (!kind.HasOtherWays) {
+        if (kind.GoesByPlayer(toState.Name)) {
             NoteStartPick(
                 key, place, start,
-                kind.IsPick(toState.Name)
-                    ? "as it picked under the visit of the room, as every game picks"
-                    : $"as it went to '{toState.Name}'",
-                false
+                $"as it went to '{toState.Name}' for the local player, which the others in the room are told", true
             );
+            SendToRoomMembers(StartPickWord(_startPicksHere[key]));
             return toState;
         }
 
-        if (!kind.IsPick(toState.Name) || IsSceneHost?.Invoke() == true || !IsMemberInRoom()) {
-            var how = kind.IsPick(toState.Name) ? "as it picked" : $"as it went to '{toState.Name}'";
-            NoteStartPick(key, place, start, how, true);
-            return toState;
-        }
-
-        if (_toldStartPicks.TryGetValue(key, out var told) && fsm.GetState(told) is { } toldState) {
-            NoteStartPick(key, place, told, AsTheHostsDid(toState.Name, told), true);
+        // Its pick rolled under the visit of the room, alike in every game (see RoomRollNameOf), but where it started
+        // otherwise in another game for a player there, it starts so here
+        if (_toldStartPicks.TryGetValue(key, out var toldStart) && toldStart != start &&
+            fsm.GetState(toldStart) is { } toldState) {
+            NoteStartPick(key, place, toldStart, $"as it was told, rather than as it picked, '{toState.Name}'", true);
             return toldState;
         }
 
-        if (!_heldStartPicks.ContainsKey(fsm)) {
-            _heldStartPicks[fsm] = (key, place, kind, from, toState, Time.unscaledTime);
-            Logger.Info(
-                $"'{place.ObjectPath}' in '{place.Scene}' waits where it picks how it starts for the word of how the " +
-                $"scene host's started, rather than start as it picked, '{toState.Name}'"
-            );
-        }
-
-        return null;
+        NoteStartPick(
+            key, place, start,
+            kind.IsPick(toState.Name)
+                ? "as it picked under the visit of the room, as every game picks"
+                : $"as it went to '{toState.Name}'",
+            _toldStartPicks.ContainsKey(key)
+        );
+        return toState;
     }
 
     /// <summary>
-    /// Notes how an object here started, says so, and in the scene host's game tells the others in the room, for one of
-    /// a kind that they take a start from that is no pick of (see StartPickKind.HasOtherWays).
+    /// Notes how an object here started, and says so.
     /// </summary>
+    /// <param name="key">The key of the object.</param>
+    /// <param name="place">The object by its place.</param>
+    /// <param name="stateName">The state it started in.</param>
+    /// <param name="how">How it started so, for the log.</param>
+    /// <param name="told">Whether it started so for a player, here or in another game, which whoever walks in is
+    /// told.</param>
     private void NoteStartPick(
         string key,
         (string Scene, string ObjectPath, string FsmName) place,
@@ -174,69 +152,15 @@ internal partial class CoopSave {
         bool told
     ) {
         _startPicksHere[key] = (place.Scene, place.ObjectPath, place.FsmName, stateName, told);
-        var tells = told && IsSceneHost?.Invoke() == true;
         Logger.Info(
             $"'{place.ObjectPath}' in '{place.Scene}' starts in '{stateName}' here, {how}" +
-            (tells ? ", which the others in the room take" : "")
+            (told ? ", which whoever walks in is told too" : "")
         );
-
-        if (tells) {
-            SendToRoomMembers(StartPickWord(_startPicksHere[key]));
-        }
     }
 
     /// <summary>
-    /// In the scene host's game, tells a member who walked into the room how the objects that pick how they start
-    /// started here. In the other game, lets an object that waits where it picks go the host's way once the word came,
-    /// or its own way once this game runs the room, or after <see cref="StartPickWait"/>.
-    /// </summary>
-    private void UpdateStartPicks() {
-        if (IsSceneHost?.Invoke() == true) {
-            TellStartPicksToWalkIns();
-        } else {
-            _startPickMembers.Clear();
-        }
-
-        if (_heldStartPicks.Count == 0) {
-            return;
-        }
-
-        foreach (var (fsm, held) in _heldStartPicks.ToList()) {
-            // Gone, or sent on from where it picks by something else meanwhile
-            if (fsm.GameObject == null || fsm.ActiveState != held.From) {
-                _heldStartPicks.Remove(fsm);
-                continue;
-            }
-
-            string start;
-            string how;
-            if (_toldStartPicks.TryGetValue(held.Key, out var told) && fsm.GetState(told) != null) {
-                start = told;
-                how = AsTheHostsDid(held.Own.Name, told);
-            } else if (IsSceneHost?.Invoke() == true || !IsMemberInRoom()) {
-                start = held.Own.Name;
-                how = "as it picked, since nobody else runs the room now";
-            } else if (Time.unscaledTime - held.Since >= StartPickWait) {
-                start = held.Own.Name;
-                how = $"as it picked, since no word of how the scene host's started came in {StartPickWait} s";
-            } else {
-                continue;
-            }
-
-            _heldStartPicks.Remove(fsm);
-            NoteStartPick(held.Key, held.Place, start, how, true);
-            _releasingStartPick = fsm;
-            try {
-                fsm.SetStateAsItRuns(start);
-            } finally {
-                _releasingStartPick = null;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Tells a member who walked into the room of the scene host how the objects of the room that pick how they start
-    /// started here, to everyone in the room. A member who left and comes back walks in anew.
+    /// Tells a member who walked into the room how the objects of the room that started so for a player started here,
+    /// as every game in the room does that knows so. A member who left and comes back walks in anew.
     /// </summary>
     private void TellStartPicksToWalkIns() {
         var walkedIn = false;
@@ -266,33 +190,50 @@ internal partial class CoopSave {
 
             Logger.Info(
                 $"Telling the players who walked in that '{start.ObjectPath}' in '{start.Scene}' started in " +
-                $"'{start.StateName}' here"
+                $"'{start.StateName}' for a player"
             );
             SendToRoomMembers(StartPickWord(start));
         }
     }
 
     /// <summary>
-    /// Takes the scene host's word of how an object of the room started, which an object here that picks how it starts
-    /// takes as it picks, or as it waits where it picks.
+    /// Takes another game's word of how an object of the room started for a player there. One here that sleeps, as it
+    /// picked, wakes as the game wakes it (see StartPickKind.Wake), and one that hasn't picked yet starts so as it
+    /// picks (see <see cref="TakeStartPick"/>). This game tells whoever walks in after of it too.
     /// </summary>
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update, which names the object by its path in its scene.</param>
     private void OnStartPick(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !player.IsInLocalScene || IsSceneHost?.Invoke() != false) {
+        if (!_checkedMembers.Contains(player.Id) || !player.IsInLocalScene) {
             return;
         }
 
         var key = StartPickKey(update.Scene, update.ObjectPath, update.FsmName);
         _toldStartPicks[key] = update.StateName;
+        var said = $"{player.Username}'s '{update.ObjectPath}' in '{update.Scene}' started in '{update.StateName}' " +
+                   "for a player";
+        if (!_startPicksHere.TryGetValue(key, out var start)) {
+            Logger.Info($"{said}, as the one here starts, which hasn't yet");
+            return;
+        }
 
-        // One here that started another way already, before the word came, stays as it started
-        var late = _startPicksHere.TryGetValue(key, out var start) && start.StateName != update.StateName
-            ? $", where it started in '{start.StateName}' already, which stays"
-            : "";
-        Logger.Info(
-            $"The scene host's '{update.ObjectPath}' in '{update.Scene}' started in '{update.StateName}'{late}"
-        );
+        _startPicksHere[key] = start with { Told = true };
+        if (start.StateName == update.StateName) {
+            Logger.Info($"{said}, as the one here started too");
+            return;
+        }
+
+        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } thing ||
+            PlayMakerFSM.FindFsmOnGameObject(thing, update.FsmName) is not { } machine || machine == null ||
+            StartPickKinds.FirstOrDefault(kind => kind.ObjectName == thing.name && kind.FsmName == machine.FsmName)
+                ?.Wake is not { } wake || machine.ActiveStateName != wake.Asleep) {
+            Logger.Info($"{said}, where the one here started in '{start.StateName}' and sleeps there no longer");
+            return;
+        }
+
+        _startPicksHere[key] = start with { StateName = update.StateName, Told = true };
+        Logger.Info($"{said}, so the one here wakes from '{wake.Asleep}', where it started as it picked");
+        machine.SendEvent(wake.Event);
     }
 
     /// <summary>
@@ -301,19 +242,8 @@ internal partial class CoopSave {
     private void ResetStartPicks() {
         _startPicksHere.Clear();
         _toldStartPicks.Clear();
-        _heldStartPicks.Clear();
         _startPickMembers.Clear();
         _personStartPicks.Clear();
-        _releasingStartPick = null;
-    }
-
-    /// <summary>
-    /// How an object here that starts the way the scene host's did started, for the log, by what it picked itself.
-    /// </summary>
-    private static string AsTheHostsDid(string picked, string told) {
-        return picked == told
-            ? "as the scene host's did, which it picked too"
-            : $"as the scene host's did, rather than as it picked, '{picked}'";
     }
 
     /// <summary>
@@ -460,14 +390,20 @@ internal partial class CoopSave {
     /// <param name="pickStateName">The state where it picks.</param>
     /// <param name="pickedStateNames">The states that its pick goes into.</param>
     /// <param name="otherWays">The starts that the other ways out of where it picks come to, by the state each goes
-    /// into, which the other games take too; null for a person found, whose other ways go by each game's own save
-    /// and are their own start.</param>
+    /// into, which go by the local player and the other games take too (see <see cref="GoesByPlayer"/>); null for a
+    /// person found, whose other ways go by each game's own save and are their own start.</param>
+    /// <param name="playerTest">Whether the local player sends it into one of the states of its pick without the pick,
+    /// like one who came by teleport, or null for one that no player does.</param>
+    /// <param name="wake">Where it sleeps as it picked, and the event that wakes it there, or null for one that a start
+    /// in another game doesn't wake.</param>
     private sealed class StartPickKind(
         string objectName,
         string fsmName,
         string pickStateName,
         string[] pickedStateNames,
-        Dictionary<string, string>? otherWays = null
+        Dictionary<string, string>? otherWays = null,
+        Func<bool>? playerTest = null,
+        (string Asleep, string Event)? wake = null
     ) {
         public string ObjectName { get; } = objectName;
 
@@ -483,12 +419,19 @@ internal partial class CoopSave {
         public bool Found => otherWays == null;
 
         /// <summary>
-        /// Whether a way out of where the object picks that is no pick of it comes to a start that the other games take
-        /// from the scene host's, like the beast that carried its player in, which is awake: their objects wait where
-        /// they pick for the scene host's word of how its started (see TakeStartPick). Of one without, every game picks
-        /// alike under the visit of the room, and goes the other ways by its own save.
+        /// Where the object sleeps as it picked, and the event that wakes it there, as the game wakes it.
         /// </summary>
-        public bool HasOtherWays => otherWays is { Count: > 0 };
+        public (string Asleep, string Event)? Wake { get; } = wake;
+
+        /// <summary>
+        /// Whether going into a state from where the object picks is a start that goes by the local player, which the
+        /// other games take: one of the other ways out of there, like the beast that carried the player in, or one of
+        /// the states of its pick that the local player sends it into without the pick, like the beast that wakes for
+        /// one who came by teleport.
+        /// </summary>
+        public bool GoesByPlayer(string stateName) {
+            return otherWays?.ContainsKey(stateName) == true || IsPick(stateName) && playerTest?.Invoke() == true;
+        }
 
         /// <summary>
         /// Whether going into a state from where the object picks is its pick.

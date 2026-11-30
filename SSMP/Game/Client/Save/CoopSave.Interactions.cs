@@ -525,15 +525,10 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // And objects of the room that pick how they start, which start the way the scene host's did (see
-        // CoopSave.StartPicks): one that waits for the host's word goes nowhere yet
+        // And objects of the room that pick how they start, of which a pick goes the way that another game told of,
+        // where one started so for a player there (see CoopSave.StartPicks)
         try {
-            if (TakeStartPick(self, toState) is not { } startState) {
-                MachineSwitchToStateField?.SetValue(self, null);
-                return;
-            }
-
-            toState = startState;
+            toState = TakeStartPick(self, toState);
         } catch (Exception e) {
             LogInteractionError(e);
         }
