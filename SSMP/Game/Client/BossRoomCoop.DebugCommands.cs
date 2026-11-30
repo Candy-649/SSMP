@@ -596,10 +596,19 @@ internal partial class BossRoomCoop {
     /// Has the save hold what the room of the fight saves of it as never done, as that room loads for the trip, before
     /// its objects read what the save holds of them (in Start): its win, the creatures of its waves that stay dead
     /// until a rest, a floor that gives way as it starts. Not before the trip: a game that leaves that room has its
-    /// objects write into the save what they are as it goes (GameManager.SaveLevelState).
+    /// objects write into the save what they are as it goes (GameManager.SaveLevelState). So has it the hatch of the
+    /// scene around that room hold as shut, as that scene loads before the room.
     /// </summary>
     private void ClearDebugFight(Scene scene, LoadSceneMode mode) {
-        if (_debugFight is not { } fight || !IsScene(scene.name, fight.Room)) {
+        if (_debugFight is not { } fight) {
+            return;
+        }
+
+        if (fight.Hatch is { } path && IsScene(scene.name, fight.Scene) && FindIn(scene, path) is { } hatch) {
+            ForgetDebugSaves(hatch);
+        }
+
+        if (!IsScene(scene.name, fight.Room)) {
             return;
         }
 

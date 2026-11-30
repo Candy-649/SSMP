@@ -44,7 +44,9 @@ internal partial class BossRoomCoop {
     /// object of the boss's room, or the creature), the switches of the save that it goes by, which are set to false
     /// as it is to be met and won anew, and to true with a '+' before them, as it is met for the first time, or as
     /// another one is fought before it, where the player is put, and the point over the ground there. And where a
-    /// state machine of the room chooses what of it there is, the one that is to choose the fight.
+    /// state machine of the room chooses what of it there is, the one that is to choose the fight, and where a hatch of
+    /// the scene around the fight's room is shut until the fight is won, that hatch, whose save is to hold it as shut
+    /// too (USER 11-30 "还有失敷怨魂也没关门").
     /// </summary>
     private sealed record DebugFight(
         string Scene,
@@ -54,7 +56,8 @@ internal partial class BossRoomCoop {
         string[] Records,
         DebugPlace Place,
         Vector2 StandOver,
-        DebugDirector? Director = null
+        DebugDirector? Director = null,
+        string? Hatch = null
     );
 
     /// <summary>
@@ -79,8 +82,9 @@ internal partial class BossRoomCoop {
             new("Pilgrim Groups", "Control", "Init", "Rosary Pilgrim")
         ),
         new(
-            "Ward_02", "bot1", "Ward_02_boss", "Boss Scene", ["wardBossDefeated", "wardBossEncountered"],
-            DebugPlace.Point, new Vector2(50.2f, 8.7f)
+            "Ward_02", "bot1", "Ward_02_boss", "Boss Scene", ["wardBossDefeated", "wardBossEncountered",
+            "wardBossHatchOpened"], DebugPlace.Point, new Vector2(50.2f, 8.7f), null,
+            "Boss Scene Parent/Pipe_Vent_Hatch"
         ),
         new(
             "Bone_15", "bot1", "Bone_15", "Boss Scene", ["nuuEncountered_skullKing", "skullKingDefeated",
@@ -88,7 +92,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Song_Tower_01", "door_cutsceneEndLaceTower", "Song_Tower_01", "Boss Scene", ["defeatedLaceTower",
-            "+encounteredLaceTower"], DebugPlace.Door, new Vector2(54.0f, 104.8f)
+            "+encounteredLaceTower", "laceTowerDoorOpened"], DebugPlace.Door, new Vector2(54.0f, 104.8f)
         ),
         new(
             "Clover_19", "left1", "Clover_19", "Boss Scene", ["defeatedWhiteCloverstag", "encounteredWhiteCloverstag"],
