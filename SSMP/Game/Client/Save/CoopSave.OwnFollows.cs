@@ -176,12 +176,14 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The motion of the object of an action that moves after a player at every frame, a creature in the move that
-    /// the scene host's game told it is in, which makes for where that game's is now, as far as its word says, by its
-    /// speed: its speed there, and as much faster as makes up the way between them. None if that game does not move it
-    /// now (see GamePatcher.SceneHostsMotion). One that a blow knocks back here goes at its speed there alone through
-    /// its knockback, and for a round trip after, as the word of where it is there tells of the knockback only then:
-    /// put where that one was, its knockback was undone (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好
-    /// 客机攻击到怪而重置部分位移").
+    /// the scene host's game told it is in, which makes for where that game's was as it told it, gone on from there at
+    /// its speed since the word came here, so that it does not stop between words: its speed there, and as much faster
+    /// as makes up the way between them. It goes a way behind that game's, by how long the word took, as a copy did:
+    /// nothing makes the moments of two games one (USER 11-29 "无论如何都不会同一时刻跳…还不如和位置一样一旦错开了就在下一招
+    /// 开头校准一下"). None if that game does not move it now (see GamePatcher.SceneHostsMotion). One that a blow knocks
+    /// back here goes at its speed there alone through its knockback, and for a round trip after, as the word of where
+    /// it is there tells of the knockback only then: put where that one was, its knockback was undone (USER 11-18 "检查
+    /// 位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移").
     /// </summary>
     private Vector2? MotionBySceneHost(FsmStateAction mover) {
         var fsm = mover.Fsm;
@@ -192,12 +194,11 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
-        var roundTrip = _netClient.UpdateManager.AverageRtt / 1000f;
-        var there = word.Place + word.Speed * Mathf.Min(now - word.CameAt + roundTrip / 2f, OwnFollowLookAhead);
+        var there = word.Place + word.Speed * Mathf.Min(now - word.CameAt, OwnFollowLookAhead);
         var way = there - (Vector2) moving.transform.position;
         NoteFollowing(moving, word, way.magnitude);
         if (moving.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling) {
-            _followHeldAfterKnock[moving] = now + roundTrip + OwnFollowAfterKnock;
+            _followHeldAfterKnock[moving] = now + _netClient.UpdateManager.AverageRtt / 1000f + OwnFollowAfterKnock;
         }
 
         return _followHeldAfterKnock.TryGetValue(moving, out var until) && now < until
