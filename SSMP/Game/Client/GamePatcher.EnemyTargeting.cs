@@ -975,7 +975,7 @@ internal partial class GamePatcher {
     /// Whether an action does what it does only as it starts: one that may go on every frame and does not.
     /// </summary>
     /// <param name="action">The action.</param>
-    private static bool LooksOnce(FsmStateAction action) {
+    internal static bool LooksOnce(FsmStateAction action) {
         var type = action.GetType();
         if (!EveryFrameFields.TryGetValue(type, out var field)) {
             field = type.GetField("everyFrame", InstancePublicFlags | InstanceNonPublicFlags | BindingFlags.IgnoreCase);

@@ -16,18 +16,18 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The creatures that fight the room's creatures beside the players, as the allies of some fights do, which every
 /// game runs by itself (see EntityRegistryEntry.FightsCreatures). Which creature one goes for is the scene host's
-/// game's pick, and so is what it does by where that creature is, as what a creature does by where a player is (USER
-/// 11-27 "这么定行", of the pick following the scene host's as the look at a player does). Each game's would pick the
-/// creature nearest it there, and choose its charge, jump or slash by how far that one is: a creature a little
-/// elsewhere in each game, or one that waits for a step of the scene host's there, would have it pick another and
-/// choose another move (USER "两边的NPC会因为怪的位置有微小的不同而用不一样的招吗"). The state that picks it goes by the
-/// players (see GoesByPlayers), and every step tells the creature that it fights there (see ToldValues.FoughtCreature):
-/// the games that follow wait there for the scene host's step and fight that one. What it does by where that creature
-/// is already went so, as the actions of the kinds that look at a player look at anything else than the creature
-/// itself (see LooksAtPlayers). Whether that creature is still there is each game's own look, which needs no wait in
-/// a move: its death goes to every game, as any death does, and the next pick is the scene host's again. Its blows
-/// land in each game on that game's creatures. It comes out in every game where it is out in another, and so does
-/// a creature of another kind whose entry says so (see ComesOutAsThere).
+/// game's pick, and so is what it does by where that creature is, as what a creature does by where a player is, but
+/// for the end of its run at it, as of a run at a player (see EndsRun; USER 11-27 "这么定行", of the pick following the
+/// scene host's as the look at a player does). Each game's would pick the creature nearest it there, and choose its
+/// charge, jump or slash by how far that one is: a creature a little elsewhere in each game, or one that waits for a
+/// step of the scene host's there, would have it pick another and choose another move (USER "两边的NPC会因为怪的位置有微
+/// 小的不同而用不一样的招吗"). The state that picks it goes by the players (see GoesByPlayers), and every step tells the
+/// creature that it fights there (see ToldValues.FoughtCreature): the games that follow wait there for the scene host's
+/// step and fight that one. What it does by where that creature is already went so, as the actions of the kinds that
+/// look at a player look at anything else than the creature itself (see LooksAtPlayers). Whether that creature is still
+/// there is each game's own look, which needs no wait in a move: its death goes to every game, as any death does, and
+/// the next pick is the scene host's again. Its blows land in each game on that game's creatures. It comes out in every
+/// game where it is out in another, and so does a creature of another kind whose entry says so (see ComesOutAsThere).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

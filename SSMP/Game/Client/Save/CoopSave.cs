@@ -875,7 +875,9 @@ internal partial class CoopSave {
         _beforeTalkEnd.Clear();
         _picks.Clear();
         _placesByPlayer.Clear();
-        _endsAsItGetsPast.Clear();
+        _runEnds.Clear();
+        _repeats.Clear();
+        _checksRepeat.Clear();
         _goesOnByItself.Clear();
         _valuesNotOfItsOwn.Clear();
         _roomSetValues.Clear();

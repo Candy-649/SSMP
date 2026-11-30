@@ -86,7 +86,8 @@ internal partial class CoopSave {
         string StateName,
         Vector2 Place,
         Vector2 Speed,
-        float CameAt
+        float CameAt,
+        bool Over = false
     );
 
     /// <summary>
@@ -136,7 +137,7 @@ internal partial class CoopSave {
 
             foreach (var machine in moving.GetComponents<PlayMakerFSM>()) {
                 if (OwnCreatures.RunsInEachGame(machine) || machine.Fsm.ActiveState is not { } state ||
-                    !state.Actions.Any(action => action.Enabled && GamePatcher.MovesAfterAPlayer(action))) {
+                    !KeepsAfterAPlayer(state)) {
                     continue;
                 }
 
@@ -208,12 +209,27 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine of a creature here goes by a word of the scene host's game of where that game's is: the
-    /// word is new and of the state that the machine is in, and the creature plays no move here by itself.
+    /// word is new, of the state that the machine is in and come since it went into it, and the creature plays no move
+    /// here by itself.
     /// </summary>
     private bool GoesBy(OwnFollow word, Fsm fsm) {
-        return Time.unscaledTime - word.CameAt < OwnFollowLifetime && word.FsmName == fsm.Name &&
+        return !word.Over && Time.unscaledTime - word.CameAt < OwnFollowLifetime && word.FsmName == fsm.Name &&
                word.StateName == fsm.ActiveStateName && OwnCreatures.FollowsSceneHost(fsm.GameObject) &&
                !PlaysOwnMove(fsm);
+    }
+
+    /// <summary>
+    /// Goes no more by the word of the scene host's game of where a creature is that came before a state machine of it
+    /// goes into another state here, or into the same one again: it told where that game's was in the state that it
+    /// was in then. The great bone flyer, a moment ahead here, went by the word of the slam before in its next one,
+    /// 8.5 to 12.1 from where it was told, and slid up to 4.6 across in the moment until a word of the new one came
+    /// (the user's log of 11-29, 21:04:52.435, 21:05:01.654 and 21:05:13.860).
+    /// </summary>
+    private void LetGoOfOwnFollow(Fsm fsm) {
+        if (_ownFollows.TryGetValue(fsm.GameObject, out var word) && word.FsmName == fsm.Name) {
+            _ownFollows[fsm.GameObject] = word with { Over = true };
+            EndFollowingHost(fsm.GameObject);
+        }
     }
 
     /// <summary>

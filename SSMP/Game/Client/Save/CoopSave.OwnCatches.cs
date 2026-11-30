@@ -531,6 +531,7 @@ internal partial class CoopSave {
     /// </summary>
     private void EnterOwnState(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
         ForgetFreeOwed(fsm, toState);
+        LetGoOfOwnFollow(fsm);
         if (_keptOutTold.TryGetValue(fsm, out var told) &&
             (!told.States.Contains(toState) || GoesAfterLocalPlayer(fsm.GameObject))) {
             foreach (var action in told.Muted) {
