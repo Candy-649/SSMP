@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using HutongGames.PlayMaker;
+using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using SSMP.Util;
@@ -21,11 +23,11 @@ namespace SSMP.Game.Client;
 /// DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks random,
 /// or to the one of the number given after it. A fight need not be won to go on to the next (USER 11-29 "因为主要收集
 /// 数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
-/// player's game carries it out for its own player: it sets the switches of its save that the fight marks as met or
-/// won back to false, has what the room saves of the fight held as never done as the room loads, takes the player in
-/// through the door nearest to the fight and puts them where it starts, but for a creature of a room. In a game that
-/// went on such a trip, the win of a boss whose win leads to an ending takes every player back to the start of its
-/// fight instead of on to the ending (see SkipsDebugEnd).
+/// player's game carries it out for its own player: it sets the switches of its save that the fight goes by, like met
+/// and won, back for it, has what the room saves of the fight held as never done and the room choose the fight as it
+/// loads, takes the player in through the door nearest to the fight and puts them where it starts. In a game that went
+/// on such a trip, the win of a boss whose win leads to an ending takes every player back to the start of its fight
+/// instead of on to the ending (see SkipsDebugEnd).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -96,6 +98,30 @@ internal partial class BossRoomCoop {
         typeof(TestGameObjectActivator).GetField("deactivateGameObject", BattleFieldFlags);
 
     /// <summary>
+    /// The room that a loader of the game loads into its scene as its test is met (see OnTryTestLoad).
+    /// </summary>
+    private static readonly FieldInfo? LoaderSceneField =
+        typeof(SceneAdditiveLoadConditional).GetField("sceneNameToLoad", BattleFieldFlags);
+
+    /// <summary>
+    /// The room that a loader of the game loads into its scene otherwise (see OnTryTestLoad).
+    /// </summary>
+    private static readonly FieldInfo? LoaderOtherSceneField =
+        typeof(SceneAdditiveLoadConditional).GetField("altSceneNameToLoad", BattleFieldFlags);
+
+    /// <summary>
+    /// Whether a loader of the game found its test not met, and loads the other room (see OnTryTestLoad).
+    /// </summary>
+    private static readonly FieldInfo? LoaderOtherField =
+        typeof(SceneAdditiveLoadConditional).GetField("loadAlt", BattleFieldFlags);
+
+    /// <summary>
+    /// The loaders next to whose rooms a loader of the game loads nothing (see OnTryTestLoad).
+    /// </summary>
+    private static readonly FieldInfo? LoaderBlacklistField =
+        typeof(SceneAdditiveLoadConditional).GetField("otherLoaderBlacklist", BattleFieldFlags);
+
+    /// <summary>
     /// The item that takes back what the cocoon of a death holds from anywhere, which a game that went on a trip of /1
     /// or /2 in this run always has one of (USER 11-29 "然后下个版本debug给一下无限噬丝虫"): the players die a lot on
     /// the trips, far from where their cocoon was left.
@@ -113,6 +139,11 @@ internal partial class BossRoomCoop {
     /// <see cref="RunDebugShards"/>).
     /// </summary>
     public const string DebugShardsCommand = "3";
+
+    /// <summary>
+    /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in.
+    /// </summary>
+    private Hook? _debugLoaderHook;
 
     /// <summary>
     /// The number in its list of the fight that /1 and /2 without a number take every player to next, by the command,
@@ -180,6 +211,24 @@ internal partial class BossRoomCoop {
     /// </summary>
     public bool IsLeavingOnDebugTrip =>
         (_debugTravelling || _debugPlacing) && SceneManager.GetActiveScene().handle == _debugTravelScene;
+
+    /// <summary>
+    /// Registers the hooks of the debug commands.
+    /// </summary>
+    private void RegisterDebugHooks() {
+        _debugLoaderHook = CreateHook(
+            typeof(SceneAdditiveLoadConditional).GetMethod("TryTestLoad", InstanceFlags, null, Type.EmptyTypes, null),
+            new Func<Func<SceneAdditiveLoadConditional, bool>, SceneAdditiveLoadConditional, bool>(OnTryTestLoad)
+        );
+    }
+
+    /// <summary>
+    /// Disposes the hooks of the debug commands.
+    /// </summary>
+    private void DeregisterDebugHooks() {
+        _debugLoaderHook?.Dispose();
+        _debugLoaderHook = null;
+    }
 
     /// <summary>
     /// How many fights the list of a command has, 1 for the bosses and 2 for the encounters.
@@ -373,26 +422,37 @@ internal partial class BossRoomCoop {
         _debugPlacing = false;
         SceneManager.sceneLoaded -= ClearDebugFight;
         var thing = FindDebugFight(fight);
-        if (fight.Place) {
+        if (thing == null) {
+            Logger.Info($"Debug: '{fight.Path}' of '{fight.Room}' is not there");
+            UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                $"Debug: this fight didn't come up. Type /{_debugCommand} for the next.",
+                $"调试：这一场没有出来，可以输 /{_debugCommand} 去下一场。"
+            ));
+            return;
+        }
+
+        SwitchDebugFightOn(thing);
+        if (fight.Place == DebugPlace.Point) {
             PlaceOnGround(HeroController.instance, fight.StandOver);
-        } else if (thing != null && thing.GetComponentInChildren<HealthManager>() is { } creature) {
+        } else if (fight.Place == DebugPlace.Beside && thing.GetComponentInChildren<HealthManager>() is { } creature) {
             PlaceBeside(HeroController.instance, creature);
         }
 
-        if (thing == null || !thing.activeInHierarchy) {
-            Logger.Info(
-                $"Debug: '{fight.Path}' of '{fight.Room}' is {(thing == null ? "not there" : "switched off")} " +
-                "in this save"
-            );
-            UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                "Debug: this fight isn't on in this save now (the story may not be there or past it, or it comes " +
-                $"on as you get close). Type /{_debugCommand} for the next.",
-                $"调试：这一场在这个存档里现在没有出现（可能剧情还没到、已经过去，或者要走近才出来），可以输 /{_debugCommand} 去下一场。"
-            ));
-        }
-
-        if (_debugCommand == 2 && thing != null) {
+        if (_debugCommand == 2) {
             _debugBattle = thing.GetComponent<BattleScene>();
+        }
+    }
+
+    /// <summary>
+    /// Switches the object of the fight on, and what is above it, where the room has it off still as the player is
+    /// there, by a switch of another kind than <see cref="OpenDebugGates"/> knows.
+    /// </summary>
+    private static void SwitchDebugFightOn(GameObject thing) {
+        for (var each = thing.transform; each != null; each = each.parent) {
+            if (!each.gameObject.activeSelf) {
+                each.gameObject.SetActive(true);
+                Logger.Info($"Debug: '{ScenePath.Get(each)}' was off still, and is switched on for the fight");
+            }
         }
     }
 
@@ -485,8 +545,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Sets the switches of the save that the fight marks as met or won back to false, and sends the local player to
-    /// the room of the fight, whose own save of it is to hold it as never done as it loads.
+    /// Sets the switches of the save that the fight goes by back for it, and sends the local player to the room of the
+    /// fight, whose own save of it is to hold it as never done as it loads.
     /// </summary>
     private void DebugTravelNow() {
         var fight = _debugFight!;
@@ -500,12 +560,14 @@ internal partial class BossRoomCoop {
         }
 
         foreach (var record in fight.Records) {
-            if (!playerData.GetBool(record)) {
+            var wanted = record[0] == '+';
+            var name = wanted ? record[1..] : record;
+            if (playerData.GetBool(name) == wanted) {
                 continue;
             }
 
-            playerData.SetBool(record, false);
-            Logger.Info($"Debug: '{record}' of the save is false again, for the fight anew");
+            playerData.SetBool(name, wanted);
+            Logger.Info($"Debug: '{name}' of the save is {(wanted ? "true" : "false again")}, for the fight anew");
         }
 
         var gameManager = global::GameManager.instance;
@@ -547,23 +609,114 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        var saved = SceneData.instance.PersistentBools;
+        ForgetDebugSaves(thing);
+        OpenDebugGates(scene, thing);
+        if (fight.Director is { } director) {
+            DirectDebugRoom(scene, director);
+        }
+    }
+
+    /// <summary>
+    /// Has the save hold an object of the room and everything under it as never done, and an encounter among them as
+    /// never won, of which the mod leaves a mark in the save where the game saves no win (see ArenaCoop.WonMarkPrefix):
+    /// the end of such a fight was played instead of it.
+    /// </summary>
+    private static void ForgetDebugSaves(GameObject thing) {
         foreach (var item in thing.GetComponentsInChildren<PersistentBoolItem>(true)) {
-            var data = item.ItemData;
-            if (!saved.TryGetValue(data.SceneName, data.ID, out var was) || !was.Value) {
-                continue;
+            Forget(item.ItemData.SceneName, item.ItemData.ID);
+        }
+
+        foreach (var battle in thing.GetComponentsInChildren<BattleScene>(true)) {
+            Forget(battle.gameObject.scene.name, ArenaCoop.WonMarkPrefix + battle.name);
+        }
+
+        return;
+
+        static void Forget(string sceneName, string id) {
+            var saved = SceneData.instance.PersistentBools;
+            if (!saved.TryGetValue(sceneName, id, out var was) || !was.Value) {
+                return;
             }
 
             saved.SetValue(new PersistentItemData<bool> {
-                ID = data.ID,
-                SceneName = data.SceneName,
+                ID = id,
+                SceneName = sceneName,
                 Value = false,
                 IsSemiPersistent = was.IsSemiPersistent
             });
-            Logger.Info($"Debug: '{data.ID}' in '{data.SceneName}' is no longer saved as done, for the fight anew");
+            Logger.Info($"Debug: '{id}' in '{sceneName}' is no longer saved as done, for the fight anew");
+        }
+    }
+
+    /// <summary>
+    /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in. On the
+    /// trip to a fight of such a room, the loader of that room loads it, and one that it does not load next to loads
+    /// nothing: by the save, the scene loaded another room or none (USER 11-29 "连着有挺多场打不了的": a boss in whose
+    /// place the mapper was, one that comes with its wish, one that comes to the town).
+    /// </summary>
+    private bool OnTryTestLoad(Func<SceneAdditiveLoadConditional, bool> orig, SceneAdditiveLoadConditional self) {
+        if (!_debugPlacing || _debugFight is not { } fight || IsScene(fight.Scene, fight.Room) ||
+            !IsScene(self.gameObject.scene.name, fight.Scene)) {
+            return orig(self);
         }
 
-        OpenDebugGates(scene, thing);
+        if (LoadsRoom(self, LoaderSceneField) || LoadsRoom(self, LoaderOtherSceneField)) {
+            LoaderOtherField?.SetValue(self, !LoadsRoom(self, LoaderSceneField));
+            Logger.Info($"Debug: '{self.name}' loads '{fight.Room}' for the fight");
+            return true;
+        }
+
+        foreach (var loader in UnityEngine.Object.FindObjectsByType<SceneAdditiveLoadConditional>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+            if (LoadsRoom(loader, LoaderSceneField) &&
+                LoaderBlacklistField?.GetValue(loader) is SceneAdditiveLoadConditional[] blacklist &&
+                Array.IndexOf(blacklist, self) >= 0) {
+                Logger.Info($"Debug: '{self.name}' loads nothing next to '{fight.Room}'");
+                return false;
+            }
+        }
+
+        return orig(self);
+
+        bool LoadsRoom(SceneAdditiveLoadConditional loader, FieldInfo? field) =>
+            field?.GetValue(loader) is string room && IsScene(room, fight.Room);
+    }
+
+    /// <summary>
+    /// Has a state machine of the room that chooses what of the room there is choose the fight, as the room loads for
+    /// the trip and before the machine starts (USER 11-29 "连着有挺多场打不了的"): the actions of its choosing state
+    /// that send an event by what they find are switched off, and every way on from that state leads to the one for
+    /// the fight. What starts the fight may be in another part of the machine's object, whose saves go as the fight's.
+    /// </summary>
+    private static void DirectDebugRoom(Scene scene, DebugDirector director) {
+        if (FindIn(scene, director.Path) is not { } owner ||
+            Array.Find(owner.GetComponents<PlayMakerFSM>(), each => each.FsmName == director.Fsm) is not { } machine ||
+            machine.Fsm.GetState(director.State) is not { } state ||
+            machine.Fsm.GetState(director.To) is not { } to) {
+            Logger.Warn($"Debug: '{director.Fsm}' of '{director.Path}' has no '{director.State}' and '{director.To}'");
+            return;
+        }
+
+        ForgetDebugSaves(owner);
+        foreach (var action in state.Actions) {
+            action.Enabled &= !Array.Exists(
+                action.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public),
+                field => field.GetValue(action) is FsmEvent or FsmEvent[]
+            );
+        }
+
+        var transitions = new List<FsmTransition>(state.Transitions);
+        if (!transitions.Exists(each => each.EventName == FsmEvent.Finished.Name)) {
+            transitions.Add(new FsmTransition { FsmEvent = FsmEvent.Finished });
+        }
+
+        foreach (var transition in transitions) {
+            transition.ToState = to.Name;
+            transition.ToFsmState = to;
+        }
+
+        state.Transitions = transitions.ToArray();
+        Logger.Info($"Debug: '{director.Fsm}' of '{director.Path}' goes from '{state.Name}' to '{to.Name}'");
     }
 
     /// <summary>

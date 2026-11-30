@@ -333,6 +333,7 @@ internal partial class BossRoomCoop {
         RegisterEventHooks();
         RegisterWaitHooks();
         RegisterEndingHooks();
+        RegisterDebugHooks();
 
         EventHooks.HeroControllerUpdate += OnHeroControllerUpdate;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -364,6 +365,7 @@ internal partial class BossRoomCoop {
         DeregisterEventHooks();
         DeregisterWaitHooks();
         DeregisterEndingHooks();
+        DeregisterDebugHooks();
 
         EventHooks.HeroControllerUpdate -= OnHeroControllerUpdate;
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
