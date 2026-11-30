@@ -93,6 +93,12 @@ internal partial class GamePatcher {
     private static readonly Dictionary<int, bool> NeedolinEnemyTargets = new();
 
     /// <summary>
+    /// The name of the state machines of fights that time how long a player has played without a break, which the
+    /// controller of the fight reads as it chooses a move: past a second, its creatures sing along instead.
+    /// </summary>
+    internal const string FightSongTimer = "needolin_capture_timer";
+
+    /// <summary>
     /// Whether a needolin check that ignores range hears every player's song, per check (see
     /// <see cref="CountsEveryPerformer"/>).
     /// </summary>
@@ -440,11 +446,11 @@ internal partial class GamePatcher {
     /// Whether remote performers count for a needolin check on the given target. A check within a range counts
     /// whoever plays in it. Of the checks that hear a song anywhere in the room, every player's counts for an enemy,
     /// which finds its players by alert ranges that are answered for either player, for a creature or NPC that sings
-    /// along by a <see cref="HeroPerformanceSingReaction"/>, and for an NPC's check that sends nothing personal (see
-    /// <see cref="CountsEveryPerformer"/>): an NPC who sings along to the song of the player of the game sings along
-    /// to the other player's too (USER 10-23: "貌似是不会响应另一个人弹琴了。在远野这个椅子旁边的织姬"). Any other such
-    /// check hears the player of the game alone: they usually run after the object's own trigger zone found that
-    /// player, as for thread memories, and lead into a scene of the player's own.
+    /// along by a <see cref="HeroPerformanceSingReaction"/>, for an NPC's check that sends nothing personal, and for
+    /// the timer of a fight (see <see cref="CountsEveryPerformer"/>): an NPC who sings along to the song of the player
+    /// of the game sings along to the other player's too (USER 10-23: "貌似是不会响应另一个人弹琴了。在远野这个椅子旁边的
+    /// 织姬"). Any other such check hears the player of the game alone: they usually run after the object's own trigger
+    /// zone found that player, as for thread memories, and lead into a scene of the player's own.
     /// </summary>
     /// <param name="target">The transform being checked.</param>
     /// <param name="ignoreRange">Whether the check ignores range.</param>
@@ -481,7 +487,10 @@ internal partial class GamePatcher {
     /// Whether a needolin check that ignores range hears every player's song: it is an NPC's, it does not ask in the
     /// same state about a zone that the player of the game alone counts in, and the events it sends lead to nothing
     /// personal to that player (as for the zones of NPCs, <see cref="LeadsToSomethingPersonal"/>); a check that sends
-    /// only an event for nobody playing, which keeps a state going while somebody plays, by its state.
+    /// only an event for nobody playing, which keeps a state going while somebody plays, by its state. And so does the
+    /// timer of a fight whose creatures sing to a song (see <see cref="FightSongTimer"/>), as creatures sing to any
+    /// player's: each game timed its own player alone, and the creatures sang in the game of the one who played and
+    /// fought on in the other.
     /// </summary>
     private static bool CountsEveryPerformer(CheckHeroPerformanceRegionBase check) {
         if (CheckCountsEveryPerformer.TryGetValue(check, out var known)) {
@@ -489,8 +498,9 @@ internal partial class GamePatcher {
         }
 
         var counts = false;
-        if (check.Fsm is { } fsm && check.State is { } state && IsNpc(fsm.GameObject)) {
-            counts = !AsksAboutALocalZone(state) && !SendsSomethingPersonal(fsm, state, check);
+        if (check.Fsm is { } fsm && check.State is { } state && (fsm.Name == FightSongTimer || IsNpc(fsm.GameObject))) {
+            counts = fsm.Name == FightSongTimer ||
+                     !AsksAboutALocalZone(state) && !SendsSomethingPersonal(fsm, state, check);
             NoteNeedolinCheck(fsm, state, counts);
         }
 

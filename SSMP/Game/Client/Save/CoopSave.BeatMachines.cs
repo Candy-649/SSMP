@@ -33,6 +33,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// or more ahead of it, it waits for one beat. A dance goes from a step by the beat to the next break in it, like a
 /// stun, which comes at a beat of its own in each game: only the scene host's steps of the same dance are looked at.
 ///
+/// Where it chooses what comes next, it goes by the players in one thing: once one of them has played the needolin for
+/// more than a second, the dancers sing along instead of dancing, for as long as the song lasts, up to some seconds.
+/// Every player's song counts in every game (see GamePatcher.FightSongTimer), whose machine goes to it by itself. The
+/// games look a moment apart how long a player played, and where one of them found more than a second and the other
+/// not yet, what the scene host's found holds: it tells its song as a step by its beat, and the other goes after it at
+/// once (see <see cref="OnMachineBeat"/>). Each game had gone by its own player's song: the dancers sang in the game of
+/// the one who played, and fought on in the other's, and where that game was not the scene host's, they danced on apart
+/// from there.
+///
 /// Before, the other game followed the controller in every state at the scene host's word, with the scene host's dice,
 /// and a blow of a player that stunned a dancer gave the controller of the scene host's game the name of the blow, under
 /// which its picks rolled there, while here they waited for the scene host's dice, which never came: the dancers went to
@@ -47,15 +56,23 @@ internal partial class CoopSave {
     /// <param name="ObjectName">The name of its object.</param>
     /// <param name="FsmName">The name of its state machine.</param>
     /// <param name="BeatEvent">The event that its beat sends it.</param>
+    /// <param name="SongState">The state in which it has the creatures sing to the song of a player, which it goes to
+    /// by how long players played.</param>
     /// <param name="SceneNames">The scenes it is in.</param>
-    private sealed record BeatMachine(string ObjectName, string FsmName, string BeatEvent, string[] SceneNames);
+    private sealed record BeatMachine(
+        string ObjectName,
+        string FsmName,
+        string BeatEvent,
+        string SongState,
+        string[] SceneNames
+    );
 
     /// <summary>
     /// The machines of the room that every game runs to a beat of its own: the controller of the fights with the two
     /// dancers, in their room and in the dream room of the garden.
     /// </summary>
     private static readonly BeatMachine[] BeatMachines = [
-        new("Dancer Control", "Control", "BEAT", ["Cog_Dancers_boss", "Clover_10"])
+        new("Dancer Control", "Control", "BEAT", "Sing", ["Cog_Dancers_boss", "Clover_10"])
     ];
 
     /// <summary>
@@ -97,9 +114,14 @@ internal partial class CoopSave {
         public string Dance = "", LastDance = "";
 
         /// <summary>
-        /// Its last steps by its beat here in its dance, the latest last.
+        /// Its last steps by its beat here in its dance, the latest last, a song among them.
         /// </summary>
         public readonly List<BeatStep> Own = [];
+
+        /// <summary>
+        /// Its last steps here in the dance before.
+        /// </summary>
+        public List<BeatStep> LastOwn = [];
 
         /// <summary>
         /// The dance that the scene host's game is in, or was in last, and whether it broke off there since.
@@ -201,10 +223,13 @@ internal partial class CoopSave {
         }
 
         var host = IsSceneHost?.Invoke() == true;
+        var from = fsm.ActiveState;
+        var byBeat = fsm.LastTransition is { } way && way.EventName == beat.BeatEvent && way.ToState == toState.Name &&
+                     from != null && Array.IndexOf(from.Transitions, way) >= 0;
 
-        // A way on otherwise than by its beat, in a later frame than its last step by it, breaks its dance off
-        if (fsm.LastTransition is not { } way || way.EventName != beat.BeatEvent || way.ToState != toState.Name ||
-            fsm.ActiveState is not { } from || Array.IndexOf(from.Transitions, way) < 0) {
+        // A way on otherwise than by its beat, in a later frame than its last step by it, breaks its dance off, but for
+        // the one into the song of a player, which is a step as one by its beat
+        if (!byBeat && toState.Name != beat.SongState) {
             if (!track.Out && Time.frameCount != track.BeatFrame) {
                 track.Out = true;
                 if (host) {
@@ -221,21 +246,23 @@ internal partial class CoopSave {
         track.BeatFrame = Time.frameCount;
         if (starts) {
             track.LastDance = track.Dance;
+            track.LastOwn = [..track.Own];
             track.Dance = step.Key;
             track.Own.Clear();
         }
 
         if (host) {
             Logger.Info(
-                $"[Beat] '{machine.gameObject.name}' goes from '{from.Name}' to '{toState.Name}' of '{fsm.Name}' by its " +
-                $"beat{(starts ? ", starting a dance" : "")}, after {step.Counts.Count / 2} kinds of rolls, as the " +
-                $"members in the room are told ({step.Held.Length} bytes of what it holds)"
+                $"[Beat] '{machine.gameObject.name}' goes from '{from?.Name}' to '{toState.Name}' of '{fsm.Name}' " +
+                $"{(byBeat ? "by its beat" : "to a song")}{(starts ? ", starting a dance" : "")}, after " +
+                $"{step.Counts.Count / 2} kinds of rolls, as the members in the room are told " +
+                $"({step.Held.Length} bytes of what it holds)"
             );
             SendToRoomMembers(BeatWord(machine, toState.Name, step.Counts, step.Held, track.Dance, false));
             return toState;
         }
 
-        var walk = BeatWalkFor(track, step);
+        var walk = byBeat ? BeatWalkFor(track, step) : null;
         if (walk == null) {
             AddOwnBeatStep(track, step);
             return toState;
@@ -243,15 +270,15 @@ internal partial class CoopSave {
 
         if (walk.Count == 0) {
             Logger.Info(
-                $"[Beat] '{machine.gameObject.name}' would go from '{from.Name}' to '{toState.Name}' of '{fsm.Name}' " +
-                $"by its beat here, a whole step or more ahead of the scene host's game, at '{track.Hosts[^1].State}', " +
-                "and waits for its next beat"
+                $"[Beat] '{machine.gameObject.name}' would go from '{from?.Name}' to '{toState.Name}' of " +
+                $"'{fsm.Name}' by its beat here, a whole step or more ahead of the scene host's game, at " +
+                $"'{track.Hosts[^1].State}', and waits for its next beat"
             );
             return null;
         }
 
         Logger.Info(
-            $"[Beat] '{machine.gameObject.name}' would go from '{from.Name}' to '{toState.Name}' of '{fsm.Name}' by " +
+            $"[Beat] '{machine.gameObject.name}' would go from '{from?.Name}' to '{toState.Name}' of '{fsm.Name}' by " +
             $"its beat here, apart from the scene host's game, and goes through its steps instead: " +
             $"'{string.Join("', '", walk.Select(each => each.State))}'"
         );
@@ -276,20 +303,30 @@ internal partial class CoopSave {
             return null;
         }
 
-        // In another dance than the scene host's game: still in the one that this game broke off, or broken off since,
-        // that game is behind; else this game takes up that game's dance from as far as it knows it
+        // In another dance than the scene host's game: broken off since, or still in the one that this game broke off,
+        // that game is behind, unless it went on in that one by two steps and more, as where it did not sing to a song
+        // that this game sang to; else this game takes up that game's dance from as far as it knows it
+        var hosts = track.Hosts;
         if (track.HostDance != track.Dance) {
-            return track.HostDance == track.LastDance || track.HostOut ? null : [..track.Hosts];
+            if (track.HostOut) {
+                return null;
+            }
+
+            var known = track.HostDance == track.LastDance
+                ? hosts.FindLastIndex(each => track.LastOwn.Any(own => own.Is(each))) + 1
+                : 0;
+            return track.HostDance == track.LastDance && hosts.Count - known < 2
+                ? null
+                : hosts.GetRange(known, hosts.Count - known);
         }
 
-        var hosts = track.Hosts;
         var at = hosts.FindLastIndex(each => each.Is(step));
         if (at == hosts.Count - 1) {
             return null;
         }
 
         if (at >= 0) {
-            return hosts.GetRange(at + 1, hosts.Count - at - 1);
+            return hosts.GetRange(at, hosts.Count - at);
         }
 
         // A step that the scene host's game did not take: where this game was last is that game's latest, and this
@@ -312,9 +349,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Notes a step by its beat that a machine took here, as the last of its dance.
+    /// Notes a step by its beat that a machine took here, as the last of its dance, once: the song that it goes to as
+    /// the scene host's did is noted as it is about to, and as it does.
     /// </summary>
     private static void AddOwnBeatStep(BeatTrack track, BeatStep step) {
+        if (track.Own.Count > 0 && track.Own[^1].Is(step)) {
+            return;
+        }
+
         track.Own.Add(step);
         if (track.Own.Count > BeatStepsKept) {
             track.Own.RemoveAt(0);
@@ -345,14 +387,18 @@ internal partial class CoopSave {
                 continue;
             }
 
-            var track = pair.Value;
-            var step = track.Walk.Dequeue();
-            var fsm = pair.Key.Fsm;
-            PutBeatStep(fsm, step);
-            AddOwnBeatStep(track, step);
-            track.BeatFrame = Time.frameCount;
-            fsm.SetStateAsItRuns(step.State);
+            TakeHostsBeatStep(pair.Key.Fsm, pair.Value, pair.Value.Walk.Dequeue());
         }
+    }
+
+    /// <summary>
+    /// Has a machine go to a step of the scene host's, as it was there.
+    /// </summary>
+    private static void TakeHostsBeatStep(Fsm fsm, BeatTrack track, BeatStep step) {
+        PutBeatStep(fsm, step);
+        AddOwnBeatStep(track, step);
+        track.BeatFrame = Time.frameCount;
+        fsm.SetStateAsItRuns(step.State);
     }
 
     /// <summary>
@@ -470,9 +516,28 @@ internal partial class CoopSave {
             track.Hosts.Clear();
         }
 
-        track.Hosts.Add(new BeatStep(update.StateName, update.Amounts, update.Bytes));
+        var step = new BeatStep(update.StateName, update.Amounts, update.Bytes);
+        track.Hosts.Add(step);
         if (track.Hosts.Count > BeatStepsAhead) {
             track.Hosts.RemoveAt(0);
+        }
+
+        // After a step of the same dance that both games took, the scene host's sang to a song and this one chose
+        // another dance, or went on while this one sings: this one goes after it at once
+        if (dance != track.Dance || track.Out || track.Hosts.Count < 2 ||
+            track.Own.FindLastIndex(own => own.Is(track.Hosts[^2])) is not (>= 0 and var at)) {
+            return;
+        }
+
+        var song = BeatMachineOf(machine)?.SongState;
+        var sang = at + 1 < track.Own.Count && track.Own[at + 1].State == song;
+        if (sang != (step.State == song)) {
+            Logger.Info(
+                $"[Beat] '{controller.name}' goes from '{machine.ActiveStateName}' to '{step.State}' of " +
+                $"'{machine.FsmName}', as it did in {player.Username}'s game after '{track.Hosts[^2].State}', where it " +
+                $"{(sang ? "sang" : "did not sing")} here"
+            );
+            TakeHostsBeatStep(machine.Fsm, track, step);
         }
     }
 
