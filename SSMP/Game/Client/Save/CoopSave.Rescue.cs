@@ -1600,7 +1600,9 @@ internal partial class CoopSave {
     /// a room that sends the cocoon to another room, as the arena of the centipede sends it back to where its ride
     /// began, sent the one of a player lying there out of the room, so that nobody there had a cocoon to break, and the
     /// body of the player stood on in the death on the screens of the others (USER 11-29 "我看不到我朋友死哪了，只能看到
-    /// 她一直在要死的样子"); the game's own death still sends its cocoon there.
+    /// 她一直在要死的样子"); the game's own death still sends its cocoon there. Nor to a place that the gates of an arena
+    /// shut off from where the player stands up: the one place of the arena of the 15th fight of /2 is outside its
+    /// gate, where neither player saw the cocoon nor could reach it (USER 11-29 "第15波的场地死了没有出现茧").
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     private static (string Scene, Vector2 Position) WhereTheCocoonLies(HeroController hero) {
@@ -1611,8 +1613,20 @@ internal partial class CoopSave {
         }
 
         var marker = HeroCorpseMarker.GetClosest(hero.transform.position);
+        var place = (Vector2) WhereToStandUp(hero).Place;
 
-        return (scene, marker != null ? marker.Position : (Vector2) WhereToStandUp(hero).Place);
+        return (scene, marker != null && !IsShutOffByArena(place, marker.Position) ? marker.Position : place);
+    }
+
+    /// <summary>
+    /// Whether a shut gate of an arena, or another wall of it, stands between two places.
+    /// </summary>
+    private static bool IsShutOffByArena(Vector2 from, Vector2 to) {
+        var hits = new List<RaycastHit2D>();
+        Physics2D.Linecast(from, to, new ContactFilter2D().NoFilter(), hits);
+        return hits.Any(
+            hit => IsGroundForThePlayer(hit.collider) && hit.collider.GetComponentInParent<BattleScene>() != null
+        );
     }
 
     /// <summary>
