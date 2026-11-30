@@ -171,10 +171,12 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// The side on which the player that a WalkerV2 runs at stands from it, by which it turns to face them, as the game
-    /// worked it out. In a game that follows the scene host's, for a creature that every game runs by itself, the side
-    /// that the scene host's game told (see <see cref="FacingsTold"/>), which had the player a moment earlier and a
-    /// little elsewhere; in the scene host's game, it is told to the members in the room as it changes, which turns
-    /// the creature there.
+    /// worked it out for its own player. In a game that follows the scene host's, for a creature that every game runs
+    /// by itself, the side that the scene host's game told (see <see cref="FacingsTold"/>), which had the player a
+    /// moment earlier and a little elsewhere; in the scene host's game, that of the player whom the creature goes after
+    /// by the one rule for every creature (see <see cref="MoverTarget"/>), which is told to the members in the room as
+    /// it changes, and turns the creature there. By its own player, it ran at the scene host's, whichever player stood
+    /// in its range.
     /// </summary>
     private static float FaceAsTold(float side, WalkerV2 walker) {
         if (Entity.OwnCreatures.Owning(walker.gameObject) is not { } creature) {
@@ -184,6 +186,9 @@ internal partial class GamePatcher {
         if (Entity.OwnCreatures.FollowsSceneHost(walker.gameObject)) {
             return FacingsTold.TryGetValue(walker, out var told) && told != 0f ? told : side;
         }
+
+        MoverTarget(walker.gameObject, "as it ran at a player");
+        side = PlayerSide(walker);
 
         // Noted as told only as the word goes, as the sight is (see NoteSight): with no member checked in the room yet,
         // none goes, and the side noted so was never told (review of 5471e9d)
@@ -197,10 +202,13 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// The side on which the player that a WalkerV2 goes after stands from it, -1 or 1, or 0 for one that has no player
-    /// yet: the game gives it one as it starts, and the state machine of the creature may take a step before that.
+    /// yet: for a creature that goes after no one in particular, the game gives it its own as it starts, and the state
+    /// machine of the creature may take a step before that.
     /// </summary>
     private static float PlayerSide(WalkerV2 walker) {
-        return walker.hero ? Mathf.Sign(walker.hero.position.x - walker.transform.position.x) : 0f;
+        var target = GetApprovedEnemyTarget(walker.gameObject);
+        var player = target != null ? target.transform : walker.hero;
+        return player ? Mathf.Sign(player.position.x - walker.transform.position.x) : 0f;
     }
 
     /// <summary>
