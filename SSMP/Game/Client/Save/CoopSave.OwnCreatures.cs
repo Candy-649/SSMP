@@ -915,26 +915,28 @@ internal partial class CoopSave {
                      called.ToState == toState.Name;
 
         // A touch of this game's player that the state machine felt itself (see CoopSave.OwnTells): a strike of theirs
-        // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0)
+        // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0). So does
+        // a blow of theirs that a state machine of their own makes, like their harpoon, in a step of which it lands
         var felt = FeltByLocalPlayer(self, toState, creature);
         var setOffByStrike = CoopHits.IsMakingLocalStrike && (teller != self || felt);
         var setOffHere = !byBeat && !LeadsMove(self) && !CatchesLocalPlayer(self, toState, creature) &&
-                         (ToldFromOutside(self, toState, creature) || felt && !CoopHits.IsMakingLocalStrike);
+                         (ToldFromOutside(self, toState, creature) &&
+                          !(CoopHits.IsMakingLocalStrike && CoopHits.IsLocalPlayers(teller)) ||
+                          felt && !CoopHits.IsMakingLocalStrike);
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
-        // A move that a thing of this game's player sets off, which a state machine that each game runs by itself for
-        // its own player tells it of, finds what they have on here, which every other game is told (see
-        // CoopSave.OwnToolChecks)
-        var byLocalThing = setOffHere && ToldByEachGame();
+        // A move that a thing of this game's player sets off, which a state machine of theirs, or one that each game
+        // runs by itself for its own player, tells it of, finds what they have on here, which every other game is told
+        // (see CoopSave.OwnToolChecks)
+        var byLocalThing = setOffHere && ToldByLocalPlayer();
         if (byLocalThing) {
             _toolChecks.Remove(self);
         }
 
         // A tell from outside that the scene host's game played at the word of another game a moment before, which
-        // every game had, is played once, but one of a state machine that each game runs by itself, which is of this
-        // game's player (see ToldByEachGame)
-        if (setOffHere && IsSceneHost?.Invoke() == true && !ToldByEachGame() &&
+        // every game had, is played once, but one that only this game has of its player (see ToldByLocalPlayer)
+        if (setOffHere && IsSceneHost?.Invoke() == true && !byLocalThing &&
             TellTakenAlready(self, self.LastTransition!.EventName, false)) {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
@@ -993,6 +995,62 @@ internal partial class CoopSave {
                 $"'{toState.Name}' of '{self.Name}', as its wave calls it out here"
             );
         }
+
+        // What a thing of this game's player sets off, it answers at them, as a blow of theirs, from the step on (see
+        // CoopSave.OwnTells)
+        var kind = new StepKind(waitedFor, hit, picks, places, byBeat, setOffHere, byLocalThing);
+        if (byLocalThing && HeroController.SilentInstance is { } player) {
+            TakeStepAt(player.gameObject, orig, machine, toState, kind);
+        } else {
+            TakeStepHere(orig, machine, toState, kind);
+        }
+    }
+
+    /// <summary>
+    /// What a step of a creature that every game runs by itself is, as this game takes it (see
+    /// <see cref="OnOwnCreatureStep"/>).
+    /// </summary>
+    /// <param name="WaitedFor">Whether the others wait for the scene host's step out of the state it is in.</param>
+    /// <param name="Hit">Whether it is a way that a hurt of a player takes it.</param>
+    /// <param name="Picks">Whether the state picks a part of the room by where a player is.</param>
+    /// <param name="Places">Whether the state puts something where the player it goes after is.</param>
+    /// <param name="ByBeat">Whether a machine of the room that every game runs to its own beat told it.</param>
+    /// <param name="SetOffHere">Whether something outside it told it here, or it felt this game's player.</param>
+    /// <param name="ByLocalThing">Whether what told it is of this game's player.</param>
+    private readonly record struct StepKind(
+        bool WaitedFor,
+        bool Hit,
+        bool Picks,
+        bool Places,
+        bool ByBeat,
+        bool SetOffHere,
+        bool ByLocalThing
+    );
+
+    /// <summary>
+    /// Takes a step of a creature that every game runs by itself (see <see cref="TakeStepHere"/>) as an answer to a
+    /// player (see GamePatcher.AnswerWound).
+    /// </summary>
+    private void TakeStepAt(
+        GameObject player,
+        Action<Fsm, FsmState> orig,
+        PlayMakerFSM machine,
+        FsmState toState,
+        StepKind kind
+    ) {
+        GamePatcher.AnswerWound(machine.gameObject, player, () => TakeStepHere(orig, machine, toState, kind));
+    }
+
+    /// <summary>
+    /// Takes a step of a creature that every game runs by itself as this game has it (see
+    /// <see cref="OnOwnCreatureStep"/>): keeps it to be found again as the scene host's game tells it, tells the others
+    /// what they are to know of it, and plays it.
+    /// </summary>
+    private void TakeStepHere(Action<Fsm, FsmState> orig, PlayMakerFSM machine, FsmState toState, StepKind kind) {
+        var self = machine.Fsm;
+        var creature = machine.gameObject;
+        var teller = Fsm.EventData?.SentByFsm;
+        var (waitedFor, hit, picks, places, byBeat, setOffHere, byLocalThing) = kind;
 
         // A step that a blow sets off here, of this game's player or another's as it comes, and the steps that its
         // state machine takes from there by itself, come at another moment of its way than in the scene host's game,

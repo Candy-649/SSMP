@@ -178,7 +178,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Whether a state machine is one of the local player's own, on their hero or on a part of it.
     /// </summary>
-    private static bool IsLocalPlayers(Fsm? fsm) {
+    internal static bool IsLocalPlayers(Fsm? fsm) {
         var hero = HeroController.SilentInstance;
         return hero != null && fsm?.GameObject is { } owner && owner != null &&
                owner.transform.IsChildOf(hero.transform);
