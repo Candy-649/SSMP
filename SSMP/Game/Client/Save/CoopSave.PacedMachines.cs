@@ -281,17 +281,15 @@ internal partial class CoopSave {
             ]
         ),
 
-        // The controllers of the fight on the stage, whose parts the other game shows as they go up in the scene host's
-        // game, and which it holds past the states where each finds its parts (see CoopSave.ShownParts): the one that
-        // sets off flares over the stage and the one that bursts the floor open in a row. Only the objects of these
-        // names, since the flares under the first are named after it.
+        // The controller of the fight on the stage that sets off flares over it, whose parts the other game shows as
+        // they go up in the scene host's game, and which it holds past the states where it finds its parts (see
+        // CoopSave.ShownParts). Only the object of this name, since the flares under it are named after it. The one
+        // that bursts the floor open in a row is each game's: it rolls under a name from what the boss tells it (see
+        // ToldParts.PassOn), and the boss comes up out of the last of its pick, which a game that held it did not
+        // know: the boss came out 5 to 20.7 from where it did in the scene host's game each time (both logs of 11-29).
         new(
             ["Flare Glitter"], "Control", [], sceneName: "Library_13", ownStateNames: ["Init", "Build Array"],
             wholeNames: true, showsParts: true
-        ),
-        new(
-            ["Trapdoor Bursts"], "Control", [], sceneName: "Library_13", ownStateNames: ["Init"], wholeNames: true,
-            showsParts: true
         ),
 
         // The controllers of another fight that send spiked balls flying, one for each part of the fight, which tell

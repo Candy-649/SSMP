@@ -16,31 +16,30 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// Controllers of a fight whose parts the other game shows the way they go up in the scene host's game, in a checked
-/// two-player save. In the fight on the stage, two controllers of the room do what the creature only sets going, and
-/// their own clocks set them going again too: one sets off flares over the stage that burst in rings that hurt, picking
-/// from its list which go up, how high and after what wait, and each flare as it goes up rolls how far to one side it
-/// bursts and how large; the other bursts the floor open in a row of its pick, each burst after a wait of its own. The
-/// controllers are no creatures, so each game ran its own, and the rings and the bursts came at other places and times
+/// two-player save. In the fight on the stage, a controller of the room does what the creature only sets going, and
+/// its own clock sets it going again too: it sets off flares over the stage that burst in rings that hurt, picking from
+/// its list which go up, how high and after what wait, and each flare as it goes up rolls how far to one side it bursts
+/// and how large. The controller is no creature, so each game ran its own, and the rings came at other places and times
 /// for each player (USER 10-13).
 ///
 /// Only the scene host's game rolls (USER 10-13: 要么就房主投骰子，客机只同步骰子骰了啥). The dice of the flares went
 /// into a list that the controller shuffles where it stands and picks from in turn, so the same dice gave each game
 /// another flare once the lists stood otherwise (USER 10-13: 骰子先供给给一个列表，还要再客机那边后处理的就不行). The
 /// host's controllers go on as the game has them, and the other game is told what came of it, part by part:
-/// - a part that went up - a flare, a burst of the floor - with where it stands, and for a part that starts a state
-///   machine of its own as it goes up, what it came to as it started: how large it is, where its pieces are and what
-///   its flags say, like whether a flare hurts;
+/// - a part that went up, like a flare, with where it stands, and for a part that starts a state machine of its own as
+///   it goes up, what it came to as it started: how large it is, where its pieces are and what its flags say, like
+///   whether a flare hurts;
 /// - a part that moved while it is up, or whose flags changed, like a flare that is told not to hurt as the creature
 ///   dies;
 /// - the sparkle that a controller plays over the stage as the flares are about to go up;
-/// - a part that went out, with how long it was up: one that the host's controller put out early, as the floor bursts
-///   of a round that a new round cuts short, goes out here after as long, rather than staying up and hurting.
+/// - a part that went out, with how long it was up: one put out early in the host's game goes out here after as long,
+///   rather than staying up and hurting.
 /// The other game's controllers find their parts and do nothing more - each is held from its first step on, as the
 /// states of a controller of a fight are - and its parts go up as the host's words come. Nothing is rolled or worked
 /// out again there (USER 10-13: 烟花的位置不能直接拿到吗); from there each part runs by itself, the way the host's does:
-/// a flare waits, bursts and goes out, a burst plays and goes out. What a part does to a player, it does in that
-/// player's game, as before. The way the flash of a flare is turned as it bursts is rolled in each game: it is rolled a
-/// second after the flare goes up and would take a word of its own, and the ring that hurts is round (USER 10-13).
+/// a flare waits, bursts and goes out. What a part does to a player, it does in that player's game, as before. The way
+/// the flash of a flare is turned as it bursts is rolled in each game: it is rolled a second after the flare goes up
+/// and would take a word of its own, and the ring that hurts is round (USER 10-13).
 ///
 /// Each word carries the time in the host's game, and the words are taken in that order, the time between two kept as
 /// it was there, so words that come together after the network stalled go up one after another as they did there,
