@@ -21,6 +21,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// player until the scene host's next (found 11-26). Every later step of the state machine waits behind it, as they
 /// came, and they are taken as the replay is made here, but for the next one at a blow, which waits for its own; one
 /// whose replay does not come within <see cref="MoveThroughWait"/> is taken then, as the blow here.
+///
+/// A creature itself takes such a step as it comes, and what the replay of the blow would set off in the same state
+/// machine after that, it does not (see <see cref="TookBlowAsThere"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -33,6 +36,25 @@ internal partial class CoopSave {
     /// The state machine whose steps that waited for the replay of a blow this game takes now, which wait no more.
     /// </summary>
     private Fsm? _takingStepsForBlow;
+
+    /// <summary>
+    /// The newest blow of another player at which each state machine took a step of the scene host's as it came: the
+    /// player who struck, and the number of the blow in their game (see <see cref="TookBlowAsThere"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, (ushort Striker, ulong Strike)> _blowsAsThere = new();
+
+    /// <summary>
+    /// Whether a state machine took the steps of the scene host's at the blow of another player that is played here
+    /// now, or at a later one of theirs, as they came, which come before the replay of the blow in the same packet. The
+    /// blow set them off there, and sets that state machine off here no more: the count of a boss's stun went by its
+    /// two blows for each of the scene host's player's, in the game that follows theirs (207 times in the user's log of
+    /// 11-29), and the knight's guard stayed in its block for 8.6 s for a step that the first of the two had taken (the
+    /// same, 21:12:01.621).
+    /// </summary>
+    private bool TookBlowAsThere(Fsm fsm) {
+        return CoopHits.IsReplayingPartnersStrike && _blowsAsThere.TryGetValue(fsm, out var blow) &&
+               blow.Striker == CoopHits.ReplayedStriker && CoopHits.ReplayedStrikeNumber <= blow.Strike;
+    }
 
     /// <summary>
     /// Whether a step of the scene host's of a state machine waits for the replay of a blow here (see

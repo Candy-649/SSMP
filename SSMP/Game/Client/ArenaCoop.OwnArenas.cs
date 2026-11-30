@@ -163,7 +163,7 @@ internal partial class ArenaCoop {
         if (state.Started && !state.Ended) {
             if (update.Status == BattleSceneStatus.Won) {
                 Logger.Info(
-                    $"Arena '{state.Path}' is won in the scene host's game, and so here too, at wave {state.Wave} with " +
+                    $"Arena '{state.Path}' is won in the scene host's game, and so here, at wave {state.Wave} with " +
                     $"{GetCurrentEnemies(battleScene)} left here"
                 );
                 EndForOtherPlayer(battleScene);
