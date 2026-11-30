@@ -469,6 +469,16 @@ internal partial class CoopSave {
     /// </summary>
     private void OnInteractionSwitchState(Action<Fsm, FsmState> orig, Fsm self, FsmState toState) {
         if (toState == null || (!_everChecked && _replays.Count == 0)) {
+            // Before a member was checked, only the start of an object for the local player is noted (see
+            // CoopSave.StartPicks)
+            if (toState != null) {
+                try {
+                    NoteStartBeforeCheck(self, toState);
+                } catch (Exception e) {
+                    LogInteractionError(e);
+                }
+            }
+
             orig(self, toState!);
             return;
         }

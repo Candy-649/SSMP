@@ -465,8 +465,8 @@ internal static class OwnCreatures {
     /// made them at its word (USER 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷"). A member who comes in later is
     /// told what made each, as of a summon (see CoopSave.OwnSummons), of which their game makes only what it has not
     /// made already, as the room started there too; and what it made at that word is the one that the action makes
-    /// under the same name. Not one made at that word under another name: an action that makes more than one names
-    /// each by its number, and the one told of third stood for the first one made here.
+    /// under the same name, which it finds so as it comes to make the same one (see MakeSummonAsTold, which doesn't
+    /// count what it made as made by the action).
     ///
     /// Or it is a machine that takes its picks from the player who laid the room out (see <see cref="MakesAlike"/>),
     /// like the controller of a room of the maze, which makes the ghosts that haunt the room at the places that it
@@ -720,8 +720,10 @@ internal static class OwnCreatures {
         }
 
         // What a part of the room made there is counted as made here too, so that what this game makes by the action
-        // once it runs the room is named after it, as there (see NextRoomPlace)
-        if (own == null) {
+        // once it runs the room is named after it, as there (see NextRoomPlace); but not one that every game makes by
+        // itself as the room starts: the action here names its own by the count, the same as there, and finds this one
+        // by its name as it comes to make it (see MakesRoomCreature)
+        if (own == null && !IsRoomMaker(machine.gameObject)) {
             var made = RoomMakeOf(machine, state.Actions[maker.Action]);
             RoomMakes.TryGetValue(made, out var before);
             var number = int.Parse(place.Substring(place.LastIndexOf('.') + 1), CultureInfo.InvariantCulture);

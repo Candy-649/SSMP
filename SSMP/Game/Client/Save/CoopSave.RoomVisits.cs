@@ -132,9 +132,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells every member of the visit that this game started, if it hasn't yet: as the local player is in its room,
     /// which the server tells them at the same time (ClientManager.OnEnterScene), as the next one starts, or as this
-    /// game comes to the server, which has the room from it then. Told as it started, while the room loaded here, a
-    /// member who came into the room before the server's word of the local player there went by that visit as by one
-    /// that nobody was in, and started the next.
+    /// game comes to the server. Told as it started, while the room loaded here, a member who came into the room before
+    /// the server's word of the local player there went by that visit as by one that nobody was in, and started the
+    /// next.
     /// </summary>
     internal void TellStartedVisit() {
         if (_untoldVisit is not { } told || !_netClient.IsConnected) {

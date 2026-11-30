@@ -60,6 +60,13 @@ internal partial class CoopSave {
     ];
 
     /// <summary>
+    /// The state machines that <see cref="StartPickKinds"/> names, for the check of one before the saves are checked
+    /// with a member (see <see cref="NoteStartBeforeCheck"/>).
+    /// </summary>
+    private static readonly HashSet<string> StartPickFsmNames =
+        new(StartPickKinds.Select(kind => kind.FsmName), StringComparer.Ordinal);
+
+    /// <summary>
     /// How each object of the room here that picks how it starts started in this game, by its key (see
     /// <see cref="StartPickKey"/>): as it picked, as a way out of where it picks that isn't a pick has it, or as
     /// another game told; and whether this game knows that it started so for a player, here or in another game, which
@@ -94,7 +101,7 @@ internal partial class CoopSave {
     /// <param name="toState">The state it changes into.</param>
     /// <returns>The state it goes into, which may be another one.</returns>
     private FsmState TakeStartPick(Fsm fsm, FsmState toState) {
-        if (_checkedMembers.Count == 0 || fsm.ActiveState is not { } from || fsm.GameObject is not { } gameObject ||
+        if (fsm.ActiveState is not { } from || fsm.GameObject is not { } gameObject ||
             FindStartPickKind(gameObject, fsm, from) is not { } kind || kind.StartOf(toState.Name) is not { } start) {
             return toState;
         }
@@ -159,6 +166,30 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Notes the start of an object of the room for the local player, where the saves were not checked with a member
+    /// yet, for one who comes later (see <see cref="TakeStartPick"/>, which notes those from then on).
+    /// </summary>
+    /// <param name="fsm">The state machine that changes state.</param>
+    /// <param name="toState">The state it changes into.</param>
+    private void NoteStartBeforeCheck(Fsm fsm, FsmState toState) {
+        if (!StartPickFsmNames.Contains(fsm.Name) || fsm.GameObject is not { } gameObject ||
+            fsm.ActiveState is not { } from || GetCurrentMarker() == null ||
+            StartPickKinds.FirstOrDefault(
+                each => each.FsmName == fsm.Name && each.ObjectName == gameObject.name &&
+                        each.PickStateName == from.Name
+            ) is not { } kind || !kind.GoesByPlayer(toState.Name) || kind.StartOf(toState.Name) is not { } start) {
+            return;
+        }
+
+        (string Scene, string ObjectPath, string FsmName) place =
+            (gameObject.scene.name, ScenePath.Get(gameObject.transform), fsm.Name);
+        NoteStartPick(
+            StartPickKey(place.Scene, place.ObjectPath, place.FsmName), place, start,
+            $"as it went to '{toState.Name}' for the local player, before the saves were checked with a member", true
+        );
+    }
+
+    /// <summary>
     /// Tells a member who walked into the room how the objects of the room that started so for a player started here,
     /// as every game in the room does that knows so. A member who left and comes back walks in anew.
     /// </summary>
@@ -199,7 +230,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes another game's word of how an object of the room started for a player there. One here that sleeps, as it
     /// picked, wakes as the game wakes it (see StartPickKind.Wake), and one that hasn't picked yet starts so as it
-    /// picks (see <see cref="TakeStartPick"/>). This game tells whoever walks in after of it too.
+    /// picks (see <see cref="TakeStartPick"/>). This game tells whoever walks in after of it too. The start of one here
+    /// before the saves were checked with a member, which was not noted, is found by its machine.
     /// </summary>
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update, which names the object by its path in its scene.</param>
@@ -212,28 +244,43 @@ internal partial class CoopSave {
         _toldStartPicks[key] = update.StateName;
         var said = $"{player.Username}'s '{update.ObjectPath}' in '{update.Scene}' started in '{update.StateName}' " +
                    "for a player";
-        if (!_startPicksHere.TryGetValue(key, out var start)) {
-            Logger.Info($"{said}, as the one here starts, which hasn't yet");
-            return;
-        }
-
-        _startPicksHere[key] = start with { Told = true };
-        if (start.StateName == update.StateName) {
+        var noted = _startPicksHere.TryGetValue(key, out var start);
+        if (noted && start.StateName == update.StateName) {
+            _startPicksHere[key] = start with { Told = true };
             Logger.Info($"{said}, as the one here started too");
             return;
         }
 
-        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } thing ||
-            PlayMakerFSM.FindFsmOnGameObject(thing, update.FsmName) is not { } machine || machine == null ||
-            StartPickKinds.FirstOrDefault(kind => kind.ObjectName == thing.name && kind.FsmName == machine.FsmName)
-                ?.Wake is not { } wake || machine.ActiveStateName != wake.Asleep) {
+        var asleep = SleepingHere(update);
+        if (!noted && asleep == null) {
+            Logger.Info($"{said}, where the one here does not sleep, and hasn't picked yet or started as not noted");
+            return;
+        }
+
+        // It is awake there, however it started here
+        _startPicksHere[key] = (update.Scene, update.ObjectPath, update.FsmName, update.StateName, true);
+        if (asleep is not { } sleeper) {
             Logger.Info($"{said}, where the one here started in '{start.StateName}' and sleeps there no longer");
             return;
         }
 
-        _startPicksHere[key] = start with { StateName = update.StateName, Told = true };
-        Logger.Info($"{said}, so the one here wakes from '{wake.Asleep}', where it started as it picked");
-        machine.SendEvent(wake.Event);
+        Logger.Info($"{said}, so the one here wakes from '{sleeper.Machine.ActiveStateName}', where it sleeps");
+        sleeper.Machine.SendEvent(sleeper.Event);
+    }
+
+    /// <summary>
+    /// The state machine here of an object that another game's word names, with the event that wakes it, where it
+    /// sleeps as it picked, or null.
+    /// </summary>
+    private static (PlayMakerFSM Machine, string Event)? SleepingHere(CoopSaveUpdate update) {
+        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } thing ||
+            PlayMakerFSM.FindFsmOnGameObject(thing, update.FsmName) is not { } machine || machine == null ||
+            StartPickKinds.FirstOrDefault(kind => kind.ObjectName == thing.name && kind.FsmName == machine.FsmName)
+                ?.Wake is not { } wake || machine.ActiveStateName != wake.Asleep) {
+            return null;
+        }
+
+        return (machine, wake.Event);
     }
 
     /// <summary>
