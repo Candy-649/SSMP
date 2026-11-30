@@ -457,6 +457,7 @@ internal partial class CoopSave {
     private HashSet<string>? _wayInLoop;
 
     private CoopSaveUpdate? _wayInStep;
+    private string? _wayInFrom;
     private readonly List<string> _wayInStates = [];
 
     /// <summary>
@@ -664,8 +665,17 @@ internal partial class CoopSave {
         // put again as the scene host's was, as the states on the way may have moved it or rolled (see WalkInto)
         if (OwnCreatures.PlaysSceneHostsStep(self)) {
             var hostsStep = OwnCreatures.SceneHostsStep!.Value.State;
-            if (_wayInLoop != null && toState.Name != hostsStep && _wayInLoop.Contains(toState.Name)) {
-                toState = self.GetState(hostsStep);
+            if (_wayInLoop != null && toState.Name != hostsStep) {
+                // A state on the way that sends it back where the way came through already, as the landing of a bug of
+                // the maggot water that touches nothing here does, is left by the way that leads on
+                if (toState.Name == _wayInFrom || _wayInStates.Contains(toState.Name)) {
+                    MachineSwitchToStateField?.SetValue(self, null);
+                    return;
+                }
+
+                if (_wayInLoop.Contains(toState.Name)) {
+                    toState = self.GetState(hostsStep);
+                }
             }
 
             var isTheStep = toState.Name == hostsStep;
@@ -1403,9 +1413,13 @@ internal partial class CoopSave {
     /// Whether a creature that every game runs by itself that is dead comes back from the death that it is in: one of
     /// its state machines goes on from its state, by the ways out of the states, to one that gives it its health back
     /// (HealthManager.RefillHP) or marks it as dead no more (SetIsDead). Not one that has come to a state for good, as
-    /// the muckman does that is not to come up again.
+    /// the muckman does that is not to come up again, or that was switched off as it died.
     /// </summary>
     private static bool ComesBackFromDeath(GameObject creature) {
+        if (!creature.activeInHierarchy) {
+            return false;
+        }
+
         foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
             if (machine.Fsm.ActiveState is not { } now) {
                 continue;
@@ -2015,6 +2029,13 @@ internal partial class CoopSave {
         _waysThrough.Remove(fsm);
         var way = WayInto(fsm, update.StateName);
         var from = fsm.ActiveStateName;
+
+        // A grab takes it from wherever it is, but for where it lies away, which it comes out of first (see WalkInto)
+        if (way != null && LiesSoon(fsm.ActiveState) && IsGrabState(fsm, fsm.GetState(update.StateName)) &&
+            !Array.Exists(fsm.ActiveState.Transitions, each => each.EventName == way.Name)) {
+            way = null;
+        }
+
         var moves = MovesAt(fsm, update);
         var keepsPlace = KeepsItsPlace(fsm, update);
         var away = Vector2.Distance(transform.position, there);
@@ -2050,6 +2071,12 @@ internal partial class CoopSave {
             _waySkipsTalk = false;
             CoopHits.TakesAnothersBlow = false;
             OwnCreatures.SeeTargetHere();
+        }
+
+        // A creature that came out on the way here may have been given its health anew by it, like a crawler that a boss
+        // calls out
+        if (hasHealth && update.Values.Count > OwnHealthValue) {
+            health.hp = (int) update.Values[OwnHealthValue];
         }
 
         // A state between that does its part over a while finishes into the step after this, as the step of the scene
@@ -2206,14 +2233,33 @@ internal partial class CoopSave {
     /// its way into the fight in the scene host's game, never ran here (USER 11-15 "我刚进房主世界的时候，这个怪是透明的，
     /// 我看不到但是可以撞我"). Of the part of the state machine that the step goes round in, the first state that it would
     /// go to is the step itself, and where no way leads on it is set to the step.
+    ///
+    /// Where a creature lies away until it is told on (see <see cref="LiesUntilTold"/>), a round of it ends and the next
+    /// one begins: from there, and from where it goes on to lie by itself, it goes through the states of its next round
+    /// that lead to the step, as they bring it out. A bug of the maggot water that a member who came in found in its
+    /// pool, set straight into its fall as the round goes by way of the pool, hung in the air there, out of touch
+    /// (review of 2b56b7d). Into a catch, which takes it from wherever it is, it comes out first as well.
     /// </summary>
     private void WalkInto(Fsm fsm, CoopSaveUpdate update) {
-        _wayInLoop = LoopOf(fsm, update.StateName);
+        var step = update.StateName;
+        var lies = LiesSoon(fsm.ActiveState);
+        _wayInLoop = LoopOf(fsm, step, false);
+        if (lies || !_wayInLoop.Contains(fsm.ActiveStateName)) {
+            _wayInLoop = LoopOf(fsm, step, true);
+        }
+
+        var comesOut = lies && CatchStateOf(fsm, fsm.GetState(step)) != null;
         _wayInStep = update;
+        _wayInFrom = fsm.ActiveStateName;
         _wayInStates.Clear();
         try {
             for (var i = 0; i < MaxWayInSteps && OwnCreatures.PlaysSceneHostsStep(fsm) &&
-                 !_wayInLoop.Contains(fsm.ActiveStateName) && FirstStepOfWay(fsm, update.StateName) is { } next; i++) {
+                 !_wayInLoop.Contains(fsm.ActiveStateName); i++) {
+                var next = FirstStepOfWay(fsm, step) ?? (comesOut ? FirstStepOut(fsm.ActiveState) : null);
+                if (next == null) {
+                    break;
+                }
+
                 fsm.Event(next);
             }
 
@@ -2227,12 +2273,74 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a creature that every game runs by itself lies away in a state until something outside its state machine
+    /// tells it on, like a bug of the maggot water in its pool: the state puts it out of sight, out of touch or away
+    /// (see <see cref="PutsAway"/>), and none of its actions sends it on.
+    /// </summary>
+    private static bool LiesUntilTold(FsmState state) {
+        return state.Transitions.Length > 0 && state.Actions.Any(PutsAway) &&
+               !state.Actions.Any(
+                   action => action.GetType().Name.StartsWith("SendEvent", StringComparison.Ordinal)
+               ) &&
+               state.Transitions.All(
+                   way => way.EventName != FsmEvent.Finished.Name &&
+                          state.Actions.All(action => SendsIn(action, way.EventName) == null)
+               );
+    }
+
+    /// <summary>
+    /// Whether a creature lies away in a state until it is told on (see <see cref="LiesUntilTold"/>), or goes on to lie
+    /// so by itself, as it finishes.
+    /// </summary>
+    private static bool LiesSoon(FsmState state) => LiesUntilTold(state) || GoesOnInto(state, LiesUntilTold);
+
+    /// <summary>
+    /// Whether an action puts the creature whose state machine runs it out of sight, its renderer off, out of touch, a
+    /// collider of it off or its body one that nothing moves, or away, at a place across that it is given as a number.
+    /// </summary>
+    private static bool PutsAway(FsmStateAction action) {
+        var thing = action switch {
+            HutongGames.PlayMaker.Actions.SetMeshRenderer { active.Value: false } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetSpriteRenderer { active.Value: false } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetCollider { active.Value: false } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetPolygonCollider { active.Value: false } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetCircleCollider { active.Value: false } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetIsKinematic2d { isKinematic.Value: true } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetPosition { x.UseVariable: false } set => set.gameObject,
+            HutongGames.PlayMaker.Actions.SetPosition2d { x.UseVariable: false } set => set.gameObject,
+            _ => null
+        };
+        return thing != null && action.Fsm.GetOwnerDefaultTarget(thing) == action.Fsm.GameObject;
+    }
+
+    /// <summary>
+    /// The event of the way on of a creature that comes out of where it lies away (see <see cref="LiesUntilTold"/>): the
+    /// one that it is told on by, and after it what the states finish by, or null for a state that does not.
+    /// </summary>
+    private static FsmEvent? FirstStepOut(FsmState state) {
+        var lies = LiesUntilTold(state);
+        return Array.Find(state.Transitions, way => lies || way.EventName == FsmEvent.Finished.Name)?.FsmEvent;
+    }
+
+    /// <summary>
     /// The states of the part of a state machine that a state goes round in: those that it can go to from the state
     /// and come back to it from, by the ways out of the states, the state among them.
     /// </summary>
-    private static HashSet<string> LoopOf(Fsm fsm, string stateName) {
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="stateName">The state.</param>
+    /// <param name="inOneRound">Whether not by way of where the creature lies away until it is told on, at which the next
+    /// round begins (see <see cref="LiesUntilTold"/>).</param>
+    private static HashSet<string> LoopOf(Fsm fsm, string stateName, bool inOneRound) {
+        var lying = inOneRound
+            ? fsm.States.Where(state => state.Name != stateName && LiesUntilTold(state))
+                .Select(state => state.Name).ToHashSet()
+            : [];
         var sources = new Dictionary<string, List<string>>();
         foreach (var state in fsm.States) {
+            if (lying.Contains(state.Name)) {
+                continue;
+            }
+
             // A way out that leads nowhere, which the game's state machines have, leads to no state
             foreach (var transition in state.Transitions) {
                 if (transition.ToState is not { } to) {
@@ -2252,7 +2360,8 @@ internal partial class CoopSave {
         var queue = new Queue<string>(after);
         while (queue.Count > 0) {
             foreach (var transition in fsm.GetState(queue.Dequeue()).Transitions) {
-                if (fsm.GetState(transition.ToState) != null && after.Add(transition.ToState)) {
+                if (fsm.GetState(transition.ToState) != null && !lying.Contains(transition.ToState) &&
+                    after.Add(transition.ToState)) {
                     queue.Enqueue(transition.ToState);
                 }
             }

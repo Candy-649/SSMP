@@ -1166,6 +1166,19 @@ internal partial class CoopSave {
                 MeetOthersGrab(player, fsm, update);
                 return;
             }
+
+            // One that lies away here again plays none either, and no grab where it goes on to lie there by itself, as it
+            // is through its leap (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"): a bug of the maggot water
+            // that bit a player in their game while it was back in its pool here would rise out of it, which no leap had
+            // brought it out of, and fly off (review of 2b56b7d)
+            if (LiesUntilTold(fsm.ActiveState) || update.Sequence > 0 && LiesSoon(fsm.ActiveState)) {
+                Logger.Info(
+                    $"[Own creatures] '{place}' caught {player.Username} in their game, but is in " +
+                    $"'{fsm.ActiveStateName}' of '{fsm.Name}' here, through its leap, and plays no catch here"
+                );
+                MeetOthersGrab(player, fsm, update);
+                return;
+            }
         } else if (!AtRollsOf(fsm, update)) {
             Logger.Info(
                 $"[Own creatures] '{place}' caught {player.Username} from '{update.StateName}' in their game, but is " +

@@ -227,7 +227,8 @@ internal partial class GamePatcher {
     /// Answers whether the player that a thing that sends creatures asks about is inside one of its ranges. In a state
     /// of its FSM that aims at a player, it asks about the player whom the creature it sends now goes at (see
     /// <see cref="SendsAt"/>). Otherwise it watches for players: the range answers yes where this game sends at the local
-    /// player inside it, as the game of the first of those whom one game sends at.
+    /// player inside it, as the game of the first of those whom one game sends at, once it is known which game the scene
+    /// host's is, which tells the others of what is sent.
     /// </summary>
     /// <param name="sender">The thing.</param>
     /// <param name="range">The range.</param>
@@ -235,6 +236,10 @@ internal partial class GamePatcher {
     private static bool AnswerForSender(Sender sender, AlertRange range, GameObject local) {
         if (FsmExecutionStack.ExecutingState is { } state && Aims(state)) {
             return IsValidTargetForAlertRange(range, SendsAt(sender, local));
+        }
+
+        if (OwnCreatures.SceneRole?.Invoke() == null) {
+            return false;
         }
 
         sender.Watch = range;
