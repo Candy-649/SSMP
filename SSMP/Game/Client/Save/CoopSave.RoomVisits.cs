@@ -78,6 +78,7 @@ internal partial class CoopSave {
         var visit = _visitsByLoad.TryGetValue(room.handle, out var had) ? had : StartVisit(room);
         _visitsByLoad.Clear();
         _visitsByLoad[room.handle] = visit;
+        _letsCreaturesOut.Clear();
         SharedDice.ForgetRollNames(room);
     }
 
@@ -85,8 +86,8 @@ internal partial class CoopSave {
     /// The name that a thing of the room rolls under from the start of the room, as an action of it rolls, if it goes
     /// by no player and starts alike in every game so (see SharedDice.RoomRollName), or null: a part of the room that
     /// makes creatures that every game runs by itself (see OwnCreatures.IsRoomMaker), one that each game runs alone
-    /// (see OwnCreatures.IsAlone), and a person of the room as they pick how they start (see
-    /// <see cref="FindStartPickKind"/>).
+    /// (see OwnCreatures.IsAlone), one that lets creatures out (see <see cref="LetsCreaturesOut"/>), and a person of
+    /// the room as they pick how they start (see <see cref="FindStartPickKind"/>).
     /// </summary>
     /// <param name="action">The action that rolls.</param>
     private string? RoomRollNameOf(FsmStateAction action) {
@@ -96,9 +97,39 @@ internal partial class CoopSave {
         }
 
         var picksItsStart = action.State is { } state && FindStartPickKind(thing, fsm, state) != null;
-        return OwnCreatures.IsRoomMaker(thing) || OwnCreatures.IsAlone(thing) || picksItsStart
+        return OwnCreatures.IsRoomMaker(thing) || OwnCreatures.IsAlone(thing) || picksItsStart ||
+               LetsCreaturesOut(thing)
             ? OwnCreatures.RoomRollName(thing)
             : null;
+    }
+
+    /// <summary>
+    /// Whether each object of the room that rolled, with no name to roll under, lets creatures out (see
+    /// <see cref="LetsCreaturesOut"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, bool> _letsCreaturesOut = new();
+
+    /// <summary>
+    /// Whether an object is a part of the room, and no creature, that has creatures under it, which it picks, places or
+    /// sends by the dice, like the one that picks which scholars are back in a hall as the room loads, the one that
+    /// picks which of its lily pads is a trap, or the one that picks in what order its drillers charge; or a part of a
+    /// wave of an arena, like its trapdoors, each of which waits a moment that it rolls. Each game rolled for its own,
+    /// and had other creatures out than the scene host's, whose steps of theirs went nowhere here. Not a machine that
+    /// rolls under names of its own, like one that the scene host paces or that lays a room of the maze out.
+    /// </summary>
+    private bool LetsCreaturesOut(GameObject thing) {
+        if (!_letsCreaturesOut.TryGetValue(thing, out var lets)) {
+            lets = (thing.GetComponentInChildren<HealthManager>(true) != null ||
+                    thing.GetComponentInParent<BattleWave>(true) != null) &&
+                   thing.GetComponentInParent<HealthManager>(true) == null && OwnCreatures.Owning(thing) == null &&
+                   LayoutOf(thing) == null &&
+                   thing.GetComponents<PlayMakerFSM>().All(
+                       machine => FindMachineKind(thing, machine.FsmName) == null && BeatMachineOf(machine) == null
+                   );
+            _letsCreaturesOut[thing] = lets;
+        }
+
+        return lets;
     }
 
     /// <summary>

@@ -197,6 +197,12 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Whether an object is a thing that sends creatures at the player of each game.
+    /// </summary>
+    /// <param name="thing">The object.</param>
+    public static bool SendsAtPlayers(GameObject thing) => SenderOf(thing) != null;
+
+    /// <summary>
     /// Finds whether an object is a thing that sends creatures: with no health, watching for players with ranges of its
     /// own, with an FSM that takes creatures that every game runs by itself out of a pool at random and reckons from
     /// where it reads a player to be. A nest that drops the worms that hang under it, like those of the bone worms, reads

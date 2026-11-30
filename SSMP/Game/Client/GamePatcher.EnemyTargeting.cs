@@ -365,6 +365,44 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Has the machines of a wave of an arena that are no creature's, like the one that opens its trapdoor on the side
+    /// that is away from the player, go by one of the players who stand here as the wave starts, each having equal
+    /// chances, wherever they look at a player: the same one in every game, rolled under the wave, whom each game looks
+    /// at by itself (USER 11-30 "如果房主那边选目标，那么活版门直接本地计算也是可以的"). Each game went by its own player: the
+    /// trapdoor opened on one side in the scene host's game and on the other in the user's, and the creature came out
+    /// there and was put back 17.1 (the user's log of 11-29, 20:12:01; USER "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显
+    /// 不一样"); gone by the scene host's alone, it would have opened by that one player every time ("你这样不就等于追着房
+    /// 主炸").
+    /// </summary>
+    /// <param name="wave">The wave.</param>
+    public static void AimMachinesOfWave(BattleWave wave) {
+        var among = PlayerTargetRegistry.GetTrackedPlayers().OrderBy(OrderOf).ToList();
+        if (among.Count < 2) {
+            return;
+        }
+
+        GameObject? player = null;
+        foreach (var machine in wave.GetComponentsInChildren<PlayMakerFSM>(true)) {
+            if (machine.GetComponentInParent<HealthManager>(true) != null ||
+                Entity.OwnCreatures.Owning(machine.gameObject) != null) {
+                continue;
+            }
+
+            player ??= among[Save.SharedDice.RollAs(
+                Entity.OwnCreatures.RoomRollName(wave.gameObject), 0, () => UnityEngine.Random.Range(0, among.Count)
+            )];
+            SetOffFor(machine.gameObject, player);
+        }
+
+        if (player != null) {
+            Logger.Info(
+                $"[Arena] What '{wave.name}' has besides its creatures goes by {DescribePlayer(player)}, rolled " +
+                $"among the {among.Count} players here, as in every game"
+            );
+        }
+    }
+
+    /// <summary>
     /// The parts of a thing that a creature threw that are asked whom they go after, by instance ID: every part of it
     /// with a state machine of its own, since each is asked about on its own (see <see cref="AimThrownAt"/>).
     /// </summary>

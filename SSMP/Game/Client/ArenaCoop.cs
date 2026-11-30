@@ -837,6 +837,7 @@ internal partial class ArenaCoop {
     /// </summary>
     private void OnWaveStarted(WaveStartedOrig orig, BattleWave self, bool activateEnemies, ref int currentEnemies) {
         NoteTheEnemiesThatCannotHearTheirWave(self);
+        GamePatcher.AimMachinesOfWave(self);
 
         var arena = self.GetComponentInParent<BattleScene>(true);
         IsCallingWaveOut = true;
