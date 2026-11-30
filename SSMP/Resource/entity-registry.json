@@ -2885,7 +2885,8 @@
       "Stun Control"
     ],
     "each_game_fsms": [
-      "Detect Grab"
+      "Detect Grab",
+      "Suck Objects"
     ],
     "runs_here": {
       "Control": {

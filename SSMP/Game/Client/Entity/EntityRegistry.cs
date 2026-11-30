@@ -683,6 +683,10 @@ internal class EntityRegistryEntry {
     /// player the creature goes after (GamePatcher.LooksAtOwnPlayer), and a blow of another player goes as their game
     /// judged it (CoopHits.TakeAsWound). Run by the scene host alone, the guard went up and down by where the player
     /// whom the creature went after stood, and kept off the blows of the other one standing over it.
+    /// And one pulls in what comes into its reach, the players' bombs among it, as the shaman of the swamp sucks: each
+    /// game's pulls what that game has there. Taken by the scene host's steps, it waited here in its pull for a minute,
+    /// as something came into its reach in the user's game that did not in Luminary's, and pulled in nothing more (the
+    /// user's log of 11-29, 20:22:21.267), and the scene host's told each of its pulls, one a frame.
     /// </summary>
     [JsonProperty("each_game_fsms")]
     public List<string>? EachGameFsms { get; set; }
