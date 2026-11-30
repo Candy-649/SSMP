@@ -954,6 +954,7 @@
   {
     "base_object_name": "Dustroach Pollywog",
     "type": "Slubberlug",
+    "own_in_each_game": true,
     "parent_name": null,
     "components": [
       "Rotation"
@@ -967,8 +968,8 @@
     "each_game_fsms": [
       "Detect Grab"
     ],
-    "kept_names": [
-      "Dustroach Pollywog Spawner"
+    "catch_events": [
+      "GRAB HERO"
     ]
   },
   {

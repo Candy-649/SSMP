@@ -248,10 +248,11 @@ internal partial class GamePatcher {
             return orig(self);
         }
 
-        // A thing that sends creatures at the players in its ranges asks about one player for each run of it, in the
-        // game that runs it (see AnswerForSenderRun)
-        if (GetEnemyTargetOwner(self.gameObject) is { } thing && SenderRunOf(thing) is { } run) {
-            return AnswerForSenderRun(run, self);
+        // A thing that sends creatures at the players in its ranges asks about the player whom this game sends at (see
+        // AnswerForSender)
+        if (GetEnemyTargetOwner(self.gameObject) is { } thing && SenderOf(thing) is { } sender &&
+            LocalPlayerObject() is { } local) {
+            return AnswerForSender(sender, self, local);
         }
 
         // A hit or touch of the partner that is being replayed goes by what the range said in their game when they

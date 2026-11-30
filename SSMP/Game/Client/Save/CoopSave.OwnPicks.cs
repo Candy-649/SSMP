@@ -363,9 +363,14 @@ internal partial class CoopSave {
     /// <summary>
     /// Hook for an action that picks a child of an object at random, which picks the child that the scene host's game
     /// picked, where it has one for it (see <see cref="ChildPicks"/>), and none where the object had none there, as the
-    /// game picks none then.
+    /// game picks none then. A thing that sends creatures out of a pool at the players in its ranges takes the one that
+    /// this game sends next (see GamePatcher.PicksForSender).
     /// </summary>
     private static void OnChildPick(Action<GetRandomChild> orig, GetRandomChild self) {
+        if (GamePatcher.PicksForSender(self)) {
+            return;
+        }
+
         if (ChildPicks.Count == 0 || self.Fsm is not { } fsm || !ChildPicks.TryGetValue(fsm, out var pending) ||
             pending.State != self.State.Name ||
             !pending.Picks.Remove(Array.IndexOf(self.State.Actions, self), out var child)) {

@@ -300,13 +300,14 @@ internal static partial class EntityFsmActions {
     /// Events about the player that a creature has just dealt with, which each game counts for its own player.
     /// Broadcast again in the other game they would land on that game's player: the benches, lifts and camera locks
     /// that react to the player being hit, grabbed or caught in a tendril, the followers and effects that are cleared
-    /// away. Also a festival flea being tinked, which only the game that runs the fleas counts: from it the other
+    /// away, and the spawner of the maggot water, which sends nothing at the player for a moment as one of its creatures
+    /// grabs them. Also a festival flea being tinked, which only the game that runs the fleas counts: from it the other
     /// game's copy of that festival game would finish rounds of its own and send out a rival that only it has.
     /// </summary>
     private static readonly HashSet<string> PlayerEvents = [
         "HERO DAMAGED", "FSM CANCEL", "HORNET CAUGHT", "TENDRIL HORNET CAPTURED", "TENDRIL HORNET ESCAPED",
         "HORNET BONKED", "HORNET BONKED HEAVY", "REGOOPED", "END FOLLOWERS INSTANT", "CLEAR EFFECTS", "DID PARRY",
-        "PARRY REMINDER", "FLEA TINKED"
+        "PARRY REMINDER", "FLEA TINKED", "POLLYWOG GRAB"
     ];
 
     /// <summary>

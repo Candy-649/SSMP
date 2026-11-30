@@ -74,6 +74,14 @@ internal partial class CoopSave {
     private const ushort OwnToldPart = 9;
 
     /// <summary>
+    /// The <see cref="CoopSaveUpdate.Key"/> of the word of a death of a creature that every game runs by itself that
+    /// tells a member who has just come in that it lies dead here (see TellLyingDead): it drops nothing there and is no
+    /// kill in the journal. That of one that died for good, not by a death of its own that its state machines play, is
+    /// 1, and 0 that of any other.
+    /// </summary>
+    private const ulong OwnLyingDeadKey = 2;
+
+    /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells a step that a blow of another
     /// player than this game's set off here as the game took the blow, which every other game takes where its own
     /// creature is (see MovesAt), with that player in <see cref="CoopSaveUpdate.Key"/>, as a throw names a player
@@ -471,6 +479,7 @@ internal partial class CoopSave {
         OwnCreatures.MakesAlike = machine => LayoutOf(machine.gameObject) != null;
         OwnCreatures.VisitOf = VisitOf;
         SharedDice.RoomRollName = RoomRollNameOf;
+        GamePatcher.OrderOfPlayer = OrderOf;
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.SceneHostsMotion = MotionBySceneHost;
         ToldParts.OwnPick = OwnPickOf;
@@ -620,7 +629,7 @@ internal partial class CoopSave {
         // death of such a creature was told once, and the creature, back in the game that killed it, was killed there
         // again with no word of it to the others
         if (OwnCreatures.IsMarkedDead(creature) && creature.TryGetComponent<HealthManager>(out var lives) &&
-            lives.hp > 0 && !lives.isDead) {
+            HasHealthBack(lives)) {
             OwnCreatures.MarkAlive(creature);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' has {lives.hp} health again in " +
@@ -941,11 +950,13 @@ internal partial class CoopSave {
             // CoopSave.OwnPicks), and with what another state machine that told it to go on set on it there, which
             // the others take with the step: the nest that drops a worm sets on it which nest it is, which it comes
             // out of, and in a game that follows, whose nest had picked another worm of the pool or none, the worm
-            // came out of a nest it went out of before, or none (review of 5670703)
+            // came out of a nest it went out of before, or none (review of 5670703). So goes what told it in the game
+            // of another player set on it there (see _toldOnWord)
             PickChildren(self, toState);
-            var update = OwnCreatureUpdate(
-                machine, step, teller != null && teller != self ? ToldValues.SetBy(teller, creature, machine) : null
-            );
+            var setOnIt = _toldOnWord ??
+                          (teller != null && teller != self ? ToldValues.SetBy(teller, creature, machine) : null);
+            _toldOnWord = null;
+            var update = OwnCreatureUpdate(machine, step, setOnIt);
             if (CoopHits.IsReplayingPartnersStrike) {
                 update.PartCount = OwnStruckPart;
                 update.Key = CoopHits.ReplayedStriker;
@@ -1260,11 +1271,14 @@ internal partial class CoopSave {
         // it died here, so that their game plays the end on its player as well (USER 11-26 "各演各的"; see
         // OwnCreatures.EachGameFrom): the widow, who marks herself dead as her end begins, was taken away there, and
         // the member who came in neither bound her nor went into the memory that her end sends them to (review of
-        // b18af06..c5de11d)
+        // b18af06..c5de11d). So does one that is dead in a death that it comes back from, like a bug of the maggot
+        // water that bursts and falls back into its pool: taken away there, it never came back in that game, which
+        // had one fewer of them than the others
         foreach (var pair in OwnCreatures.All) {
             var creature = pair.Key;
             if (creature == null || creature.TryGetComponent<HealthManager>(out var health) && health.isDead &&
-                !(OwnCreatures.IsMarkedDead(creature) && OwnCreatures.PlaysEndInEachGame(creature))) {
+                !(OwnCreatures.IsMarkedDead(creature) &&
+                  (OwnCreatures.PlaysEndInEachGame(creature) || ComesBackFromDeath(creature)))) {
                 Logger.Info($"[Own creatures] {player.Username} is told that '{pair.Value.Place}' is dead here");
                 TellTakenAway(player, pair.Value.Scene, pair.Value.Place);
                 continue;
@@ -1294,8 +1308,10 @@ internal partial class CoopSave {
 
             // One that lies dead here, of a death that it comes back from, like a fly of the conductor's until it is
             // called back, dies there as it died here: set straight into the state where it lies, it stood there as
-            // the states before had left it, seen and in the way of the players (review of 3653911)
-            if (health != null && OwnCreatures.IsMarkedDead(creature)) {
+            // the states before had left it, seen and in the way of the players (review of 3653911). Not one that has
+            // its health back already and waits in the state that gave it back, like a bug of the maggot water in its
+            // pool, where it lies as the room starts too
+            if (health != null && OwnCreatures.IsMarkedDead(creature) && !HasHealthBack(health)) {
                 TellLyingDead(player, pair.Value.Scene, pair.Value.Place, creature);
                 continue;
             }
@@ -1356,7 +1372,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells a member who has come into the room of the death of a creature that every game runs by itself that lies
     /// dead here, of a death that it comes back from, where it lies, which their game plays as one that it was just
-    /// told of, by its number here (see OnOwnCreature).
+    /// told of, by its number here (see OnOwnCreature), but for what it drops and the kill in the journal, which are
+    /// those of the players who were here as it died (see <see cref="OwnLyingDeadKey"/>).
     /// </summary>
     private void TellLyingDead(ClientPlayerData player, string scene, string place, GameObject creature) {
         var lying = creature.transform;
@@ -1369,9 +1386,53 @@ internal partial class CoopSave {
             ObjectPath = place,
             PartCount = 2,
             Sequence = OwnCreatures.DeathsOf(creature),
+            Key = OwnLyingDeadKey,
             Part = ThrownThings.NoPlayer,
             Values = [at.x, at.y, lying.localScale.x, lying.eulerAngles.z, 0f, 0f]
         });
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself that died has health again (see OwnCreatures.MarkAlive).
+    /// </summary>
+    private static bool HasHealthBack(HealthManager health) {
+        return health.hp > 0 && !health.isDead;
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself that is dead comes back from the death that it is in: one of
+    /// its state machines goes on from its state, by the ways out of the states, to one that gives it its health back
+    /// (HealthManager.RefillHP) or marks it as dead no more (SetIsDead). Not one that has come to a state for good, as
+    /// the muckman does that is not to come up again.
+    /// </summary>
+    private static bool ComesBackFromDeath(GameObject creature) {
+        foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
+            if (machine.Fsm.ActiveState is not { } now) {
+                continue;
+            }
+
+            var seen = new HashSet<FsmState> { now };
+            var toGo = new Queue<FsmState>(seen);
+            while (toGo.Count > 0) {
+                var state = toGo.Dequeue();
+                if (state.Actions.Any(GivesHealthBack)) {
+                    return true;
+                }
+
+                foreach (var way in state.Transitions) {
+                    if (machine.Fsm.GetState(way.ToState) is { } next && seen.Add(next)) {
+                        toGo.Enqueue(next);
+                    }
+                }
+            }
+        }
+
+        return false;
+
+        static bool GivesHealthBack(FsmStateAction action) {
+            return action is HutongGames.PlayMaker.Actions.CallMethodProper { methodName.Value: "RefillHP" } or
+                HutongGames.PlayMaker.Actions.SetIsDead { setValue.Value: false };
+        }
     }
 
     /// <summary>
@@ -1566,7 +1627,10 @@ internal partial class CoopSave {
             // back from at the first step of its death, and a blow of this game's player in it told a death of it once
             // more (review of cfaf69f)
             health.hp = 0;
-            OwnCreatures.AwardJournalKill(health);
+            var lay = update.Key == OwnLyingDeadKey;
+            if (!lay) {
+                OwnCreatures.AwardJournalKill(health);
+            }
 
             // One that died there for good, not by a death of its own that its state machines play, dies so here too:
             // the last of the two drillers of the coral, which have such a death, is killed by the controller of
@@ -1585,7 +1649,7 @@ internal partial class CoopSave {
             try {
                 health.Die(
                     update.Values.Count > 6 ? update.Values[6] : null, AttackTypes.Generic, NailElements.None, null,
-                    true, 1f, false, false
+                    true, 1f, false, lay
                 );
             } finally {
                 _dyingAsTold = false;

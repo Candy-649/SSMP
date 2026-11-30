@@ -1184,8 +1184,8 @@ internal partial class GamePatcher {
 
         // A thing that sends creatures at the players in its ranges chooses whom each one goes at as it aims (see
         // SendsAt)
-        if (SenderRunOf(owner) is { } run) {
-            SendsAt(run);
+        if (SenderOf(owner) is { } sender && LocalPlayerObject() is { } local) {
+            SendsAt(sender, local);
             return;
         }
 

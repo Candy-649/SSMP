@@ -223,6 +223,18 @@ internal partial class CoopSave {
     private string LocalKey => AuthUtil.GetSaveKey(_modSettings.AuthKey);
 
     /// <summary>
+    /// How many of the players on the server come before one of them in the order of their save keys, which every game
+    /// puts the same way.
+    /// </summary>
+    /// <param name="player">The local player, or the figure of another.</param>
+    private int OrderOf(GameObject player) {
+        var local = LocalKey;
+        var key = _playerData.Values.FirstOrDefault(each => each.PlayerObject == player)?.SaveKey ?? local;
+        return _playerData.Values.Select(each => each.SaveKey).Append(local)
+            .Count(each => string.CompareOrdinal(each, key) < 0);
+    }
+
+    /// <summary>
     /// The IDs of the members that the saves were checked with while they are in the save.
     /// </summary>
     public IReadOnlyCollection<ushort> CheckedMemberIds => _checkedMembers;
