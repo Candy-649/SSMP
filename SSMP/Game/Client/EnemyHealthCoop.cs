@@ -116,31 +116,11 @@ internal class EnemyHealthCoop {
     private int _takingHitDepth;
 
     /// <summary>
-    /// How many lines of damage are written to the log in a minute at most, so that a long fight does not fill it.
-    /// </summary>
-    private const int DamageLinesPerMinute = 60;
-
-    /// <summary>
     /// What the co-op scaling made of the damage that a creature is taking now, by the creature's instance ID, for its
     /// line in the log: the damage it was given, the multiplier, what came of it, and whether it was left whole as a
     /// blow that kills an untouched creature outright. Kept by creature, since the death of one can hurt another.
     /// </summary>
     private readonly Dictionary<int, (int From, float By, int To, bool KeptWhole)> _scaled = new();
-
-    /// <summary>
-    /// When the current minute of written damage began, in unscaled seconds.
-    /// </summary>
-    private float _damageMinuteStart = float.NegativeInfinity;
-
-    /// <summary>
-    /// How many lines of damage were written in the current minute.
-    /// </summary>
-    private int _damageLinesThisMinute;
-
-    /// <summary>
-    /// How many lines of damage were left out in the current minute.
-    /// </summary>
-    private int _damageLinesLeftOut;
 
     public EnemyHealthCoop(Dictionary<ushort, ClientPlayerData> playerData, IServerSettings serverSettings) {
         _playerData = playerData;
@@ -289,7 +269,7 @@ internal class EnemyHealthCoop {
 
         if (_takingHitDepth > 0) {
             _stunScaled[self.GetInstanceID()] = (stunDamage, multiplier, scaled);
-        } else if (TakeLine()) {
+        } else {
             Logger.Info(
                 $"[Damage] '{self.name}' takes {stunDamage:0.##} to its stance from a hit of the partner; co-op: " +
                 $"{stunDamage:0.##} / {multiplier:0.###} = {scaled:0.##}"
@@ -313,8 +293,7 @@ internal class EnemyHealthCoop {
     /// damage as given, what the co-op scaling made of it, and whose it was. USER 2026-10-20: "日志里有log伤害多少吗".
     /// Each game writes down the damage that it takes from creatures itself: the hits of its own player, and those of
     /// copies of other players' attacks where they take health (not on creatures that both games of a two-player save
-    /// keep, which take another player's hit in that player's game). At most <see cref="DamageLinesPerMinute"/> lines a
-    /// minute.
+    /// keep, which take another player's hit in that player's game).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="hpBefore">Its health before the damage.</param>
@@ -335,10 +314,6 @@ internal class EnemyHealthCoop {
         _scaled.Remove(id);
         var stanceTook = _stunScaled.TryGetValue(id, out var stance);
         _stunScaled.Remove(id);
-        if (!TakeLine()) {
-            return;
-        }
-
         var line = new StringBuilder();
         var hpAfter = HealthManagerComponent.HealthBeforePutBack(creature);
         line.Append($"[Damage] '{creature.name}' {hpBefore} -> {hpAfter} from {kind} of {damage}");
@@ -363,31 +338,6 @@ internal class EnemyHealthCoop {
         }
 
         Logger.Info(line.ToString());
-    }
-
-    /// <summary>
-    /// Whether another line of what creatures take may be written this minute, counting it if so: at most
-    /// <see cref="DamageLinesPerMinute"/>, and the number left out is written as the next minute begins.
-    /// </summary>
-    private bool TakeLine() {
-        var now = Time.unscaledTime;
-        if (now - _damageMinuteStart >= 60f) {
-            if (_damageLinesLeftOut > 0) {
-                Logger.Info($"[Damage] {_damageLinesLeftOut} more in the minute before were not written");
-            }
-
-            _damageMinuteStart = now;
-            _damageLinesThisMinute = 0;
-            _damageLinesLeftOut = 0;
-        }
-
-        if (_damageLinesThisMinute >= DamageLinesPerMinute) {
-            _damageLinesLeftOut++;
-            return false;
-        }
-
-        _damageLinesThisMinute++;
-        return true;
     }
 
     /// <summary>
