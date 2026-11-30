@@ -2103,6 +2103,10 @@ internal class ClientManager : IClientManager {
             animationClipId
         );
 
+        // With the visit of the room that this game started, which the members take with the server's word of the room
+        // the local player is in (see CoopSave.RoomVisits)
+        _coopSave.TellStartedVisit();
+
         // A room that hides the hero as they come in does so right after this, and a word of it sent before the server
         // moved the player would go to the room they came from
         HeroHidden.SayAgainSoon();

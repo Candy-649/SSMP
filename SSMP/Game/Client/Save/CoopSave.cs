@@ -928,6 +928,8 @@ internal partial class CoopSave {
     /// </summary>
     public void OnLocalConnect() {
         _highestCheckKey = 0;
+        ForgetRoomVisits();
+        TellStartedVisit();
         ForgetJoin();
         if (_waitingMarker != null && GetOthersOnServer().Count > 0) {
             LoadWaitingSave();
@@ -939,6 +941,9 @@ internal partial class CoopSave {
     /// member of the loaded save comes into its next round.
     /// </summary>
     public void OnPlayerConnect(ClientPlayerData player) {
+        // Before their game comes into a room, whose visit it goes by (see CoopSave.RoomVisits)
+        SendRoomVisits(player.Id);
+
         if (_waitingMarker != null) {
             LoadWaitingSave();
             return;

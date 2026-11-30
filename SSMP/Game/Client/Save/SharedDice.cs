@@ -983,15 +983,35 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Has every object that rolls under a name roll with the game's own dice again, as the room is left, and forgets
-    /// the tables of seeds that wait for names.
+    /// Has every object that rolls under a name roll with the game's own dice again once its room is left, as the room
+    /// that this game came into is the one it is in, and forgets the tables of seeds that wait for names. What rolled
+    /// under a name of the room come into as it loaded goes on from there (see CoopSave.RoomVisits): forgotten then
+    /// too, it rolled again from the first roll of its name, as it did in no game that was in the room already.
     /// </summary>
-    public static void ForgetRollNames() {
-        NamedRollers.Clear();
-        OwnThrows.Clear();
-        BuzzDice.Clear();
-        FoundMachines.Clear();
-        PastPickers.Clear();
+    /// <param name="room">The scene of the room that this game came into.</param>
+    public static void ForgetRollNames(UnityEngine.SceneManagement.Scene room) {
+        bool Left(GameObject? thing) => thing == null || thing.scene != room;
+
+        foreach (var thing in NamedRollers.Keys.Where(Left).ToList()) {
+            NamedRollers.Remove(thing);
+        }
+
+        foreach (var fsm in OwnThrows.Keys.Where(fsm => fsm == null || Left(fsm.gameObject)).ToList()) {
+            OwnThrows.Remove(fsm);
+        }
+
+        foreach (var action in BuzzDice.Keys.Where(action => Left(action.Fsm?.GameObject)).ToList()) {
+            BuzzDice.Remove(action);
+        }
+
+        foreach (var fsm in FoundMachines.Keys.Where(fsm => Left(fsm.GameObject)).ToList()) {
+            FoundMachines.Remove(fsm);
+        }
+
+        foreach (var fsm in PastPickers.Keys.Where(fsm => Left(fsm.GameObject)).ToList()) {
+            PastPickers.Remove(fsm);
+        }
+
         ForgetTables();
     }
 

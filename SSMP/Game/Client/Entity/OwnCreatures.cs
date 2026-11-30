@@ -463,8 +463,10 @@ internal static class OwnCreatures {
     /// nest that makes the wasps that it sends out as the room starts, which rolls under the visit of the room, alike
     /// in every game (see CoopSave.RoomVisits). Before, the scene host's game made them alone and told the others, who
     /// made them at its word (USER 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷"). A member who comes in later is
-    /// told what made each, as of a summon (see CoopSave.OwnSummons), and one that their game made already, as the
-    /// room started there too, or at that word, is the one that the action makes.
+    /// told what made each, as of a summon (see CoopSave.OwnSummons), of which their game makes only what it has not
+    /// made already, as the room started there too; and what it made at that word is the one that the action makes
+    /// under the same name. Not one made at that word under another name: an action that makes more than one names
+    /// each by its number, and the one told of third stood for the first one made here.
     ///
     /// Or it is a machine that takes its picks from the player who laid the room out (see <see cref="MakesAlike"/>),
     /// like the controller of a room of the maze, which makes the ghosts that haunt the room at the places that it
@@ -490,7 +492,7 @@ internal static class OwnCreatures {
                 ScenePath.Get(machine.transform), machine.FsmName, action.State.Name,
                 Array.IndexOf(action.State.Actions, action), ""
             );
-            var had = Find(machine.gameObject.scene.name, place) ?? MadeAsToldBy(made);
+            var had = Find(machine.gameObject.scene.name, place);
             if (had != null) {
                 MadeAsTold.Remove(had);
                 Logger.Info(

@@ -14,14 +14,14 @@ namespace SSMP.Game.Client.Save;
 /// under a name of the room and of the number of its visit, the same in every game, which every game rolls by itself:
 /// how its people start (see CoopSave.StartPicks), what its parts make of the creatures that every game runs by itself
 /// (see RoomCreatures), what those creatures roll (see OwnCreatures.RollName) and the flocks of little flyers (USER
-/// 11-30 "为什么会从同一个数开始掷，如果是同一个种子，每次抽出来的也不是一个数啊，如果进的房间还没有定房主，那就两个人都用骰子
-/// 掷，如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"). Before, those names were of the place alone, and their rolls
-/// started from the first at every visit, so that a room rolled the same each time; or the scene host's game told how
-/// its people started, and a game that came in waited for the word.
+/// 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷，如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"). Before, those
+/// names were of the place alone, and their rolls started from the first at every visit, so that a room rolled the
+/// same each time; or the scene host's game told how its people started, and a game that came in waited for the word.
 ///
 /// A visit of a room starts as a player comes into it with nobody else in it, and goes on while anyone is in it. Every
-/// game counts the visits of every room alike: the game of the player who starts one tells every member its number,
-/// and members whose saves are checked with each other are told how many each room had (see
+/// game counts the visits of every room alike: the game of the player who starts one tells every member its number
+/// as the player is in the room (see <see cref="TellStartedVisit"/>), and the members tell a player who comes to the
+/// server how many each room had, as do members whose saves are checked with each other (see
 /// <see cref="SendRoomVisits"/>). So a game that comes into a room where someone is knows the visit of it as it loads,
 /// without a word of the scene host's to wait for, and two that come into an empty room at once both start the same
 /// next one. With three or four players, every game counts so too.
@@ -33,44 +33,52 @@ internal partial class CoopSave {
     private readonly Dictionary<string, int> _roomVisits = new();
 
     /// <summary>
-    /// The load of the room that this game is in, or on its way into, by the handle of its scene, whose visit is
-    /// <see cref="_visit"/>.
+    /// The visit of each load of a room that this game is in or on its way into, by the handle of its scene: as the
+    /// next room loads, the things of the room being left go on in its visit, as they do in the game of a member who
+    /// stays there.
     /// </summary>
-    private int _visitLoad;
+    private readonly Dictionary<int, int> _visitsByLoad = new();
 
     /// <summary>
-    /// The scene of the room that this game is in, or on its way into, and the number of its visit.
+    /// The scene of the room that this game came into last, or is on its way into, and the number of its visit.
     /// </summary>
     private string _visitRoom = "";
 
     private int _visit;
 
     /// <summary>
+    /// The visit that this game started and has not told the members of yet, with the scene of its room.
+    /// </summary>
+    private (string Room, int Visit)? _untoldVisit;
+
+    /// <summary>
     /// The number of the visit of the room that an object is in, as this game has it. The first that asks of a load of
     /// the room that this game goes into starts the visit there (see <see cref="StartVisit"/>), as the things of the
     /// room that roll as they wake do so while it loads, before it is the room this game is in; one of another scene,
-    /// like a part of the room loaded later, goes by the visit of the room this game is in.
+    /// like a part of the room loaded later, goes by the visit of the room this game came into last.
     /// </summary>
     /// <param name="thing">The object.</param>
     internal int VisitOf(GameObject thing) {
         var scene = thing.scene;
-        var gameManager = global::GameManager.instance;
-        if (scene.handle != _visitLoad && gameManager != null && scene.name == gameManager.nextSceneName) {
-            StartVisit(scene);
+        if (_visitsByLoad.TryGetValue(scene.handle, out var visit)) {
+            return visit;
         }
 
-        return _visit;
+        var gameManager = global::GameManager.instance;
+        return gameManager != null && scene.name == gameManager.nextSceneName ? StartVisit(scene) : _visit;
     }
 
     /// <summary>
     /// Has the visit of the room that this game came into, as it became the room this game is in, if no object of it
-    /// asked for it as it loaded (see <see cref="VisitOf"/>).
+    /// asked for it as it loaded (see <see cref="VisitOf"/>), and forgets the loads of the rooms left, with what rolled
+    /// under a name in them (see SharedDice.ForgetRollNames).
     /// </summary>
     /// <param name="room">The scene of the room.</param>
     private void StartVisitOf(Scene room) {
-        if (room.handle != _visitLoad) {
-            StartVisit(room);
-        }
+        var visit = _visitsByLoad.TryGetValue(room.handle, out var had) ? had : StartVisit(room);
+        _visitsByLoad.Clear();
+        _visitsByLoad[room.handle] = visit;
+        SharedDice.ForgetRollNames(room);
     }
 
     /// <summary>
@@ -92,54 +100,93 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has the visit of a load of a room: the one it is in, if another player is in it, or else the next one, which
-    /// every member is told of. What rolled under a name in the room before is forgotten first, before anything of
-    /// this one rolls under a name of its own (see SharedDice.ForgetRollNames): forgotten later, as the room became
-    /// the one this game is in, what had rolled as the room loaded rolled again from the start of its name.
+    /// every member is told of as the local player is in the room (see <see cref="TellStartedVisit"/>).
     /// </summary>
     /// <param name="room">The scene of the room.</param>
-    private void StartVisit(Scene room) {
-        SharedDice.ForgetRollNames();
-        _visitLoad = room.handle;
-        _visitRoom = room.name;
+    /// <returns>The number of the visit.</returns>
+    private int StartVisit(Scene room) {
+        TellStartedVisit();
         _roomVisits.TryGetValue(room.name, out var last);
-        if (_playerData.Values.FirstOrDefault(player => player.Room == room.name) is { } inIt) {
-            _visit = last;
+        var inIt = _playerData.Values.FirstOrDefault(player => player.Room == room.name);
+        var visit = inIt != null ? last : last + 1;
+        _visitsByLoad[room.handle] = visit;
+        _visitRoom = room.name;
+        _visit = visit;
+        if (inIt != null) {
             Logger.Info(
                 $"[Room visits] '{room.name}' goes on in its visit {last} here, which {inIt.Username} is in" +
                 (last == 0 ? ", though this game has heard of no visit of it" : "")
             );
+            return visit;
+        }
+
+        _roomVisits[room.name] = visit;
+        _untoldVisit = (room.name, visit);
+        Logger.Info(
+            $"[Room visits] '{room.name}' starts its visit {visit} here, as nobody else is in it, which every " +
+            "member is told as the local player is in it"
+        );
+        return visit;
+    }
+
+    /// <summary>
+    /// Tells every member of the visit that this game started, if it hasn't yet: as the local player is in its room,
+    /// which the server tells them at the same time (ClientManager.OnEnterScene), as the next one starts, or as this
+    /// game comes to the server, which has the room from it then. Told as it started, while the room loaded here, a
+    /// member who came into the room before the server's word of the local player there went by that visit as by one
+    /// that nobody was in, and started the next.
+    /// </summary>
+    internal void TellStartedVisit() {
+        if (_untoldVisit is not { } told || !_netClient.IsConnected) {
             return;
         }
 
-        _visit = last + 1;
-        _roomVisits[room.name] = _visit;
-        Logger.Info(
-            $"[Room visits] '{room.name}' starts its visit {_visit} here, as nobody else is in it, which every " +
-            "member is told"
-        );
+        _untoldVisit = null;
         SendToMembers(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomVisit,
-            Names = [room.name],
-            Amounts = [_visit]
+            Names = [told.Room],
+            Amounts = [told.Visit]
         });
     }
 
     /// <summary>
-    /// Tells the members how many visits each room had, as this game counts them, once the saves were checked with
-    /// them (see FinishCheck): one who came to the server later counted none of those before.
+    /// Forgets the visits that this game counted before it came to the server, but the one of the room that the local
+    /// player is in, as the members tell how many each room had (see <see cref="OnPlayerConnect"/>): one counted
+    /// alone, in a session before, could be higher than theirs of a room that one of them is in.
     /// </summary>
-    private void SendRoomVisits() {
+    private void ForgetRoomVisits() {
+        _roomVisits.Clear();
+        if (IsInGame() && _visitRoom.Length > 0) {
+            _roomVisits[_visitRoom] = _visit;
+        }
+    }
+
+    /// <summary>
+    /// Tells a player who came to the server, or the members once the saves were checked with them (see FinishCheck),
+    /// how many visits each room had, as this game counts them.
+    /// </summary>
+    /// <param name="to">The player who came to the server, or null for every member.</param>
+    private void SendRoomVisits(ushort? to = null) {
         if (_roomVisits.Count == 0) {
             return;
         }
 
-        Logger.Info($"[Room visits] The members are told how many visits each of {_roomVisits.Count} room(s) had");
-        SendToMembers(new CoopSaveUpdate {
+        var update = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomVisit,
             Key = 1,
             Names = _roomVisits.Keys.ToList(),
             Amounts = _roomVisits.Values.ToList()
-        });
+        };
+        Logger.Info(
+            $"[Room visits] {(to == null ? "The members are" : $"Player {to} is")} told how many visits each of " +
+            $"{_roomVisits.Count} room(s) had"
+        );
+        if (to is { } id) {
+            update.TargetId = id;
+            Send(update);
+        } else {
+            SendToMembers(update);
+        }
     }
 
     /// <summary>
