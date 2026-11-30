@@ -960,5 +960,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// the state, <see cref="CoopSaveUpdate.Amounts"/> holds how many times its actions had rolled as it went there
     /// (SharedDice.MachineRollCounts), and <see cref="CoopSaveUpdate.Sequence"/> counts the steps that game told.
     /// </summary>
-    MachineBeat
+    MachineBeat,
+
+    /// <summary>
+    /// The visits of rooms, under which what a room rolls as it starts rolls alike in every game (see
+    /// CoopSave.RoomVisits): <see cref="CoopSaveUpdate.Names"/> holds the scenes of the rooms and
+    /// <see cref="CoopSaveUpdate.Amounts"/> the number of each one's visit. With <see cref="CoopSaveUpdate.Key"/> 0,
+    /// the sender's player came into the room with nobody else in it and started that visit; with 1, they are how many
+    /// visits each room had in the sender's game, of which every member keeps the higher.
+    /// </summary>
+    RoomVisit
 }

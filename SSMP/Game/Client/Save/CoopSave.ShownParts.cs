@@ -872,7 +872,6 @@ internal partial class CoopSave {
     private void ResetShownParts() {
         _shownControllers.Clear();
         _shownControllerList.Clear();
-        SharedDice.ForgetRollNames();
         ToldParts.Forget();
     }
 

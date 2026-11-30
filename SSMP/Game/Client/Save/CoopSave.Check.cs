@@ -531,6 +531,7 @@ internal partial class CoopSave {
         AddKnownWorldItems();
         RememberWishes();
         RememberStoryFlags();
+        SendRoomVisits();
 
         // What the local player has had goes to every member again, and a character that left before stays gone
         OnDeparturesChecked();

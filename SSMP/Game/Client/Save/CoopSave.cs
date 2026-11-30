@@ -919,6 +919,7 @@ internal partial class CoopSave {
         OnClothesGrabSceneChanged();
         OnTollBenchSceneChanged();
         ResetRaces();
+        StartVisitOf(newScene);
     }
 
     /// <summary>
@@ -1132,8 +1133,9 @@ internal partial class CoopSave {
         // Not the ones about joining a host from the menu, which read nothing of the loaded save: a host on a ride who
         // held the first answer to a join kept the joining player waiting, and after ten seconds of that they are told
         // nobody answered and offered their save as it is
+        // Nor the visits of the rooms, which the next room goes by as it loads (see CoopSave.RoomVisits)
         if (IsSaveOutOfRoom() && update.Kind is not (CoopSaveUpdateKind.HostSaveRequest or CoopSaveUpdateKind.HostSave
-                or CoopSaveUpdateKind.WaitingRoomReady)) {
+                or CoopSaveUpdateKind.WaitingRoomReady or CoopSaveUpdateKind.RoomVisit)) {
             if (_updatesOutOfRoom.Count == 0) {
                 var scene = SceneUtil.GetCurrentSceneName();
                 Logger.Info($"Keeping the updates of other players for the next room while '{scene}' plays");
@@ -1326,6 +1328,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.MachineBeat:
                 OnMachineBeat(player, update);
+                break;
+            case CoopSaveUpdateKind.RoomVisit:
+                OnRoomVisit(player, update);
                 break;
             case CoopSaveUpdateKind.SkillSeeds:
                 // The seeds that a player's game rolled for their Rune Rage, which its copy here plays from

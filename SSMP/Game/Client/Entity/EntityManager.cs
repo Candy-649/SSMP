@@ -1005,11 +1005,14 @@ internal class EntityManager {
     /// of a flock that one player saw was not there for the other: a flyer that sat higher in one game was not taken
     /// for the same creature, since the ID of a creature comes from where it sits; one that stayed away in one game
     /// was not taken in there at all; and a copy with the other look played the wrong animations. The dice come from
-    /// the flyer's room and name, which its copy shares, and the game gets its own back afterwards.
+    /// the flyer's room and name, which its copy shares, and the number of the visit of the room, the same in every
+    /// game, so that a flock is not the same at every visit (see CoopSave.RoomVisits), and the game gets its own back
+    /// afterwards.
     /// </summary>
     private static void RollAlike(Action<FlockFlyer> orig, FlockFlyer self, string when) {
         var own = UnityEngine.Random.state;
-        var dice = self.gameObject.scene.name + self.name.Replace("(Clone)", "") + when;
+        var dice = self.gameObject.scene.name + self.name.Replace("(Clone)", "") + when +
+                   OwnCreatures.VisitOf?.Invoke(self.gameObject);
         UnityEngine.Random.InitState(dice.GetHashCode());
         try {
             orig(self);

@@ -19,8 +19,8 @@ namespace SSMP.Game.Client.Entity;
 /// creatures of its own that the other player never saw - each player fought their own. They are now made in the scene
 /// host's game only, where they are made entities and sent to the other game as spawned by
 /// <see cref="EntityType.Room"/>, and the scene client makes none of its own. Those of a kind that every game runs by
-/// itself are no entities: every other game makes them as they were made there, at the scene host's word (see
-/// OwnCreatures.TakeRoomMade).
+/// itself are no entities: every game makes its own, alike, under the visit of the room (see
+/// OwnCreatures.MakesRoomCreature, OwnCreatures.LetsOutRoomCreature).
 /// </summary>
 internal class RoomCreatures {
     /// <summary>
@@ -46,8 +46,7 @@ internal class RoomCreatures {
     /// them. They are held switched off until then, as the room's own creatures are (see <see cref="Entity"/>), and
     /// only the scene host's are switched on and made entities; the others are taken away (<see cref="Settle"/>).
     /// </summary>
-    private readonly List<(GameObject Creature, bool WasActive, FsmStateAction Action)> _madeBeforeTheRoomWasSettled =
-        [];
+    private readonly List<(GameObject Creature, bool WasActive)> _madeBeforeTheRoomWasSettled = [];
 
     /// <summary>
     /// Detour hook for the FSM action that makes an object from a prefab.
@@ -153,6 +152,12 @@ internal class RoomCreatures {
                 return;
             }
 
+            // A part of the room that makes creatures of a kind that every game runs by itself makes them in every
+            // game alike, under the visit of the room (see OwnCreatures.MakesRoomCreature)
+            if (entry.OwnInEachGame) {
+                OwnCreatures.NoteRoomMaker(maker.gameObject);
+            }
+
             if (!_makers.TryGetValue(entry.Type, out var known)) {
                 Logger.Info($"'{maker.gameObject.name}' makes '{prefab.name}' ({entry.Type}) in this room");
                 _makers[entry.Type] = new Maker(prefab, maker, create);
@@ -172,22 +177,14 @@ internal class RoomCreatures {
     /// </summary>
     /// <param name="share">Whether this game runs the room.</param>
     public void Settle(bool share) {
-        foreach (var (creature, wasActive, action) in _madeBeforeTheRoomWasSettled) {
+        foreach (var (creature, wasActive) in _madeBeforeTheRoomWasSettled) {
             if (creature == null) {
                 continue;
             }
 
             if (share) {
                 creature.SetActive(wasActive);
-                Share(creature, action);
-            } else if (action is GetPreInstantiatedGameObject) {
-                // What a shell let out stays where the shell made it, switched off, as when it lets out nothing here:
-                // the scene host's word of one of a kind that every game runs by itself lets it out of the shell here
-                // (see OwnCreatures.MakeSummonAsTold), which found nothing to let out once it was taken away (review)
-                Logger.Info(
-                    $"Leaving '{creature.name}', which a shell let out here, where the shell made it: the scene " +
-                    "host's game sends it"
-                );
+                Share(creature);
             } else {
                 Logger.Info($"Taking away '{creature.name}', which the room made here: the scene host's game sends it");
                 Object.Destroy(creature);
@@ -255,6 +252,11 @@ internal class RoomCreatures {
             return;
         }
 
+        // And what a shell of the room lets out of such a kind, in every game alike
+        if (OwnCreatures.LetsOutRoomCreature(orig, self)) {
+            return;
+        }
+
         MakeInTheSceneHostsGame(self, prefab, self.storeGameObject, EnterCall(orig, self));
     }
 
@@ -302,12 +304,12 @@ internal class RoomCreatures {
         // could get hold of the player - one hides the player's character and holds on until its own FSM lets go - and
         // then be taken away, or started over when it is made an entity, with the player never let go of
         if (!_entityManager.IsSceneRoleDetermined) {
-            _madeBeforeTheRoomWasSettled.Add((creature, creature.activeSelf, action));
+            _madeBeforeTheRoomWasSettled.Add((creature, creature.activeSelf));
             creature.SetActive(false);
             return;
         }
 
-        Share(creature, action);
+        Share(creature);
     }
 
     /// <summary>
@@ -324,18 +326,10 @@ internal class RoomCreatures {
     }
 
     /// <summary>
-    /// Makes a creature that the room made in this game, which runs the room, an entity, and tells the other game. One
-    /// of a kind that every game runs by itself is no entity: every game makes it as the action made it here, at the
-    /// word of this one (see OwnCreatures.TakeRoomMade).
+    /// Makes a creature that the room made in this game, which runs the room, an entity, and tells the other game.
     /// </summary>
     /// <param name="creature">The creature.</param>
-    /// <param name="action">The action that made it.</param>
-    private void Share(GameObject creature, FsmStateAction action) {
-        if (EntityRegistry.TryGetEntry(creature, out var entry) && entry.OwnInEachGame) {
-            OwnCreatures.TakeRoomMade(creature, entry.Type, action);
-            return;
-        }
-
+    private void Share(GameObject creature) {
         var processor = new EntityProcessor {
             GameObject = creature,
             IsSceneHost = true,

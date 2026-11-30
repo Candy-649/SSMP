@@ -2309,7 +2309,8 @@ internal partial class CoopHits {
     /// a strike grew back after a pause of its own in each, and the spikes that a wire cut by a strike told to come up
     /// paused by their own dice (review of the hazards, 10-13). One that rolls under a name for something else, like
     /// the round of a machine that the scene host paces or a trap that went off, keeps that one; one that an earlier
-    /// hit named takes the new name.
+    /// hit named takes the new name, and so does one that rolls under the visit of its room from its start (see
+    /// CoopSave.RoomVisits), whose rolls before the hit each game may have made more or fewer of.
     /// </summary>
     /// <param name="gameObject">The object.</param>
     /// <param name="hitName">The name of the hit or touch.</param>
@@ -2317,7 +2318,8 @@ internal partial class CoopHits {
     /// to go with it (see SharedDice.RollByName). Null for a replay.</param>
     private static void RollByHitName(GameObject gameObject, string hitName, NamedSeeds? seeds) {
         if (ThrownThings.Count > 0 && ThrownThings.IsThrown(gameObject) ||
-            SharedDice.NameOf(gameObject) is { } name && !name.StartsWith(HitNameStart, StringComparison.Ordinal)) {
+            SharedDice.NameOf(gameObject) is { } name && !name.StartsWith(HitNameStart, StringComparison.Ordinal) &&
+            !name.StartsWith(OwnCreatures.RoomNameStart, StringComparison.Ordinal)) {
             return;
         }
 

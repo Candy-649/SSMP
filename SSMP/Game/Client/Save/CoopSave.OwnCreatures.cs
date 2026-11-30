@@ -469,7 +469,8 @@ internal partial class CoopSave {
         OwnCreatures.KeepsLocalPlayerOut = KeepsLocalPlayerOut;
         OwnCreatures.HasNoHealthAsTold = HasNoHealthAsTold;
         OwnCreatures.MakesAlike = machine => LayoutOf(machine.gameObject) != null;
-        OwnCreatures.TellsRoomMade = (scene, place, maker) => TellOwnMade(null, scene, place, maker);
+        OwnCreatures.VisitOf = VisitOf;
+        SharedDice.RoomRollName = RoomRollNameOf;
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.SceneHostsMotion = MotionBySceneHost;
         ToldParts.OwnPick = OwnPickOf;

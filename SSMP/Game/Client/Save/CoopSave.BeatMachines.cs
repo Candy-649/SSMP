@@ -187,7 +187,10 @@ internal partial class CoopSave {
             return toState;
         }
 
-        SharedDice.RollByName(machine.gameObject, "Beat " + ScenePath.Get(machine.transform));
+        // Under the visit of the room too, so that the fight does not go the same at every visit (see RoomVisits)
+        SharedDice.RollByName(
+            machine.gameObject, "Beat " + VisitOf(machine.gameObject) + " " + ScenePath.Get(machine.transform)
+        );
         if (_beatTellers.Add(machine)) {
             NoteBeatTells(fsm);
         }

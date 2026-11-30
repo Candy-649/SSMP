@@ -155,6 +155,13 @@ internal static partial class SharedDice {
     private static readonly Dictionary<GameObject, NamedRoller> NamedRollers = new();
 
     /// <summary>
+    /// The name that a thing of the room that rolls with no name yet rolls under from then on, as an action of it
+    /// starts that rolls, if it goes by no player and rolls alike in every game from the start of the room, or null
+    /// (see CoopSave.RoomVisits); set by the CoopSave.
+    /// </summary>
+    public static Func<FsmStateAction, string?>? RoomRollName { get; set; }
+
+    /// <summary>
     /// <see cref="RollingActionNames"/> as a set, to look an action up by the name of its kind.
     /// </summary>
     private static readonly HashSet<string> RollingActionSet = new(RollingActionNames, StringComparer.Ordinal);
@@ -1065,6 +1072,11 @@ internal static partial class SharedDice {
         if (Entity.OwnCreatures.Count > 0 && self.Fsm?.FsmComponent is { } ownFsm && ownFsm != null &&
             Entity.OwnCreatures.RollsUnderPlace(ownFsm.gameObject)) {
             RollByName(ownFsm.gameObject, Entity.OwnCreatures.RollName(ownFsm.gameObject));
+        } else if (RoomRollName != null && self.Fsm?.FsmComponent is { } roomFsm && roomFsm != null &&
+                   !NamedRollers.ContainsKey(roomFsm.gameObject) && RoomRollName(self) is { } roomName) {
+            // And a thing of the room that goes by no player under the visit of its room, from its first roll, unless
+            // it rolls under another name already (see CoopSave.RoomVisits)
+            RollByName(roomFsm.gameObject, roomName);
         }
 
         // So does an object of the room that was given a name to roll under

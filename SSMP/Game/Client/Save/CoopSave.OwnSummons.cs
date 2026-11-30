@@ -110,33 +110,27 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells a member who has come into the room what made a summon here (see <see cref="TakeOwnMade"/>), before what
-    /// it does, or the members in the room what made a creature that a part of the room made here, as this game runs
-    /// the room (see OwnCreatures.TakeRoomMade).
+    /// Tells a member who has come into the room what made a summon here, or a creature that a part of the room made
+    /// (see <see cref="TakeOwnMade"/>), before what it does.
     /// </summary>
-    /// <param name="player">The member, or null for the members in the room.</param>
+    /// <param name="player">The member.</param>
     /// <param name="scene">The scene of the creature.</param>
     /// <param name="place">Its place.</param>
     /// <param name="maker">What made it.</param>
-    private void TellOwnMade(ClientPlayerData? player, string scene, string place, OwnCreatures.SummonMaker maker) {
-        var update = new CoopSaveUpdate {
+    private void TellOwnMade(ClientPlayerData player, string scene, string place, OwnCreatures.SummonMaker maker) {
+        Logger.Info(
+            $"[Own creatures] {player.Username} is told that '{maker.Place}' made '{place}' here in '{maker.State}' " +
+            $"of '{maker.Fsm}'"
+        );
+        Send(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.OwnCreature,
+            TargetId = player.Id,
             Scene = scene,
             ObjectPath = place,
             PartCount = OwnMadePart,
             Names = [maker.Place, maker.Fsm, maker.State, maker.Under],
             Key = (ulong) maker.Action
-        };
-        var made = $"'{maker.Place}' made '{place}' here in '{maker.State}' of '{maker.Fsm}'";
-        if (player == null) {
-            Logger.Info($"[Own creatures] The members in the room are told that {made}");
-            SendToRoomMembers(update);
-            return;
-        }
-
-        Logger.Info($"[Own creatures] {player.Username} is told that {made}");
-        update.TargetId = player.Id;
-        Send(update);
+        });
     }
 
     /// <summary>

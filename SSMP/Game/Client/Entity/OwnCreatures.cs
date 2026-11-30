@@ -273,17 +273,54 @@ internal static class OwnCreatures {
     public static Func<PlayMakerFSM, bool>? MakesAlike { get; set; }
 
     /// <summary>
+    /// The number of the visit of the room that an object is in, the same in every game (see CoopSave.RoomVisits);
+    /// set by the CoopSave.
+    /// </summary>
+    public static Func<GameObject, int>? VisitOf { get; set; }
+
+    /// <summary>
+    /// The parts of the room that make creatures of a kind that every game runs by itself, as found as the room loaded
+    /// (see RoomCreatures.FindMakers), which roll under the visit of the room (see <see cref="RoomRollName"/>) and make
+    /// what they make in every game alike (see <see cref="MakesRoomCreature"/>, <see cref="LetsOutRoomCreature"/>).
+    /// </summary>
+    private static readonly HashSet<GameObject> RoomMakers = [];
+
+    /// <summary>
+    /// What the name starts with that a thing of the room rolls under from the start of the room (see
+    /// <see cref="RoomRollName"/>).
+    /// </summary>
+    public const string RoomNameStart = "Room ";
+
+    /// <summary>
+    /// The name that a thing of the room that goes by no player rolls under from the start of the room, the same in
+    /// every game: its room, the number of the room's visit and its place in the room (see CoopSave.RoomVisits).
+    /// </summary>
+    public static string RoomRollName(GameObject thing) {
+        return RoomNameStart + VisitOf?.Invoke(thing).ToString(CultureInfo.InvariantCulture) + " " +
+               thing.scene.name + "/" + ScenePath.Get(thing.transform);
+    }
+
+    /// <summary>
+    /// Notes a part of the room that makes creatures of a kind that every game runs by itself (see
+    /// <see cref="RoomMakers"/>).
+    /// </summary>
+    public static void NoteRoomMaker(GameObject maker) {
+        RoomMakers.Add(maker);
+    }
+
+    /// <summary>
+    /// Whether an object is a part of the room that makes creatures of a kind that every game runs by itself (see
+    /// <see cref="RoomMakers"/>).
+    /// </summary>
+    public static bool IsRoomMaker(GameObject thing) {
+        return RoomMakers.Count > 0 && RoomMakers.Contains(thing);
+    }
+
+    /// <summary>
     /// How many creatures each action of a state machine of the room made in the room so far, by the action, which
     /// names them (see <see cref="NextRoomPlace"/>).
     /// </summary>
     private static readonly Dictionary<string, int> RoomMakes = new();
-
-    /// <summary>
-    /// Tells the members in the room what made a creature that a part of the room made here, in the scene host's game,
-    /// by its scene and its place, which their games make as it was made here (see <see cref="TakeRoomMade"/>); set by
-    /// the CoopSave.
-    /// </summary>
-    public static Action<string, string, SummonMaker>? TellsRoomMade { get; set; }
 
     /// <summary>
     /// The state machine of a creature that every game runs by itself that a talk of the local player tells its event
@@ -333,10 +370,10 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// What made a summon (see <see cref="TakeSummon"/>): the place of the creature that made it, or the path in its
-    /// scene of the part of the room that made it (see <see cref="TakeRoomMade"/>), the state machine and state of the
-    /// action that made it, with the number of that action in the state, and the path under the maker of the object
-    /// whose state machine that is, a shell of the creature (see <see cref="TakeLetOut"/>), or nothing for the maker
-    /// itself, by which the scene host's game has a member who comes in make it too (see CoopSave.OwnSummons).
+    /// scene of the part of the room that made it (see <see cref="MakesRoomCreature"/>), the state machine and state
+    /// of the action that made it, with the number of that action in the state, and the path under the maker of the
+    /// object whose state machine that is, a shell of the creature (see <see cref="TakeLetOut"/>), or nothing for the
+    /// maker itself, by which the scene host's game has a member who comes in make it too (see CoopSave.OwnSummons).
     /// </summary>
     public readonly record struct SummonMaker(string Place, string Fsm, string State, int Action, string Under);
 
@@ -416,24 +453,60 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// Makes what an action of a state machine of the room that makes what it makes alike in every game makes as it
-    /// starts (see <see cref="MakesAlike"/>), where that is a creature of a kind that every game runs by itself, the
-    /// way the action makes it (CreateObject.OnEnter): every game makes its own, and takes it as one that every game
-    /// runs by itself under a name made of the action and of how many it made in the room before, the same in every
-    /// game, as a summon is named (see <see cref="TakeSummon"/>). A member who comes in later lays the room out as it
-    /// was laid out for the first one in, and their game makes each one again under the same name, which the words of
-    /// the scene host's game wait for (see CoopSave.OwnSummons). Before, the scene host's game made it alone, as a
-    /// creature that the room makes (see RoomCreatures), and the ghosts of the maze, of a kind that every game runs by
-    /// itself, were in that game only. Whether the action is such a one.
+    /// Makes what an action of a state machine of the room that makes what it makes alike in every game makes, where
+    /// that is a creature of a kind that every game runs by itself, the way the action makes it (CreateObject.OnEnter):
+    /// every game makes its own, and takes it as one that every game runs by itself under a name made of the action and
+    /// of how many it made in the room before, the same in every game, as a summon is named (see
+    /// <see cref="TakeSummon"/>). Whether the action is such a one.
+    ///
+    /// Such a machine is a part of the room that makes creatures of that kind (see <see cref="RoomMakers"/>), like the
+    /// nest that makes the wasps that it sends out as the room starts, which rolls under the visit of the room, alike
+    /// in every game (see CoopSave.RoomVisits). Before, the scene host's game made them alone and told the others, who
+    /// made them at its word (USER 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷"). A member who comes in later is
+    /// told what made each, as of a summon (see CoopSave.OwnSummons), and one that their game made already, as the
+    /// room started there too, or at that word, is the one that the action makes.
+    ///
+    /// Or it is a machine that takes its picks from the player who laid the room out (see <see cref="MakesAlike"/>),
+    /// like the controller of a room of the maze, which makes the ghosts that haunt the room at the places that it
+    /// picks: a member who comes in later lays the room out as it was laid out for the first one in, and their game
+    /// makes each one again under the same name, which the words of the scene host's game wait for (see
+    /// CoopSave.OwnSummons). Before, the scene host's game made them alone, as creatures that the room makes (see
+    /// RoomCreatures), and the ghosts of the maze were in that game only.
     /// </summary>
     public static bool MakesRoomCreature(CreateObject action) {
-        if (MakesAlike == null || action.Fsm?.FsmComponent is not { } machine || machine == null ||
-            !MakesAlike(machine) || action.gameObject.Value is not { } prefab || prefab == null ||
-            !EntityRegistry.TryGetEntry(prefab, out var entry) || !entry.OwnInEachGame) {
+        if (action.Fsm?.FsmComponent is not { } machine || machine == null) {
+            return false;
+        }
+
+        var byVisit = IsRoomMaker(machine.gameObject);
+        if (!byVisit && (MakesAlike == null || !MakesAlike(machine)) || action.gameObject.Value is not { } prefab ||
+            prefab == null || !EntityRegistry.TryGetEntry(prefab, out var entry) || !entry.OwnInEachGame) {
             return false;
         }
 
         var place = NextRoomPlace(machine, action);
+        if (byVisit) {
+            var made = new SummonMaker(
+                ScenePath.Get(machine.transform), machine.FsmName, action.State.Name,
+                Array.IndexOf(action.State.Actions, action), ""
+            );
+            var had = Find(machine.gameObject.scene.name, place) ?? MadeAsToldBy(made);
+            if (had != null) {
+                MadeAsTold.Remove(had);
+                Logger.Info(
+                    $"[Own creatures] '{made.Place}' makes '{place}' in '{made.State}' of '{made.Fsm}', which is " +
+                    $"'{PlaceOf(had)}', made here already"
+                );
+            } else {
+                had = MakeAs(action, prefab);
+                TakeSummon(had, entry.Type, place, made, machine.gameObject);
+            }
+
+            action.storeObject.Value = had;
+            action.Finish();
+            return true;
+        }
+
         var creature = MakeAs(action, prefab);
         var parts = TakeNamed(creature, entry.Type, place);
         Logger.Info(
@@ -468,27 +541,44 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// Takes a creature of a kind that every game runs by itself that a part of the room made in the scene host's game,
-    /// which makes such creatures alone (see RoomCreatures), like a wasp that a broken nest leaves as the room starts,
-    /// as one that every game runs by itself, named as a creature that a room laid out alike makes is (see
-    /// <see cref="NextRoomPlace"/>), and has the members in the room make it too, as the action made it here (see
-    /// <see cref="MakeSummonAsTold"/>); a member who comes in later is told so as of a summon (see
-    /// CoopSave.OwnSummons). Before, it was to be made an entity, which a creature of such a kind is not, and it was
-    /// in the scene host's game alone: the other player never saw it, and their blow killed it there (the user's log
-    /// of 11-28, 16:26:05.457 and 16:27:19.160; Luminary's, 16:26:05.534, "which does not run here").
+    /// Lets out what a shell of the room made ahead of time to let out as it breaks, where that is a creature of a kind
+    /// that every game runs by itself, as the action does, and takes it as one that every game runs by itself, named
+    /// as a creature that a part of the room makes is (see <see cref="NextRoomPlace"/>): the shell breaks in every
+    /// game, and every game lets out its own, as every game makes what a part of the room makes (see
+    /// <see cref="MakesRoomCreature"/>). A member who comes in later is told what let it out, as of a summon (see
+    /// CoopSave.OwnSummons), and lets it out of their own shell. Before, the scene host's game let it out alone and
+    /// told the others, who let it out at its word. Whether the action is such a one.
     /// </summary>
-    /// <param name="creature">The creature.</param>
-    /// <param name="type">Its kind.</param>
-    /// <param name="action">The action that made it, or let it out of a shell that made it ahead of time.</param>
-    public static void TakeRoomMade(GameObject creature, EntityType type, HutongGames.PlayMaker.FsmStateAction action) {
-        var machine = action.Fsm.FsmComponent;
-        var made = new SummonMaker(
-            ScenePath.Get(machine.transform), machine.FsmName, action.State.Name,
-            Array.IndexOf(action.State.Actions, action), ""
-        );
-        var place = NextRoomPlace(machine, action);
-        TakeSummon(creature, type, place, made, machine.gameObject);
-        TellsRoomMade?.Invoke(creature.scene.name, place, made);
+    /// <param name="letOut">Lets it out as the game does.</param>
+    /// <param name="action">The action.</param>
+    public static bool LetsOutRoomCreature(
+        Action<GetPreInstantiatedGameObject> letOut,
+        GetPreInstantiatedGameObject action
+    ) {
+        if (ShellOf(action.Fsm, action) is not { } shell || shell.prefab == null ||
+            !EntityRegistry.TryGetEntry(shell.prefab, out var entry) || !entry.OwnInEachGame) {
+            return false;
+        }
+
+        letOut(action);
+
+        // The game lets out what the shell made each time the action starts, the same one, which it let out at the
+        // word of the scene host's game for a local player who came in later, too (see MakeSummonAsTold)
+        if (shell.InstantiatedGameObject is not { } creature || creature == null) {
+            return true;
+        }
+
+        MadeAsTold.Remove(creature);
+        if (!Has(creature)) {
+            var machine = action.Fsm.FsmComponent;
+            var made = new SummonMaker(
+                ScenePath.Get(machine.transform), machine.FsmName, action.State.Name,
+                Array.IndexOf(action.State.Actions, action), ""
+            );
+            TakeSummon(creature, entry.Type, NextRoomPlace(machine, action), made, machine.gameObject);
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -596,7 +686,7 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// Makes a summon that the scene host's game made before the local player came in, or a creature that a part of
-    /// the room made there (see <see cref="TakeRoomMade"/>), as the action that made it there makes it (see
+    /// the room made there (see <see cref="MakesRoomCreature"/>), as the action that made it there makes it (see
     /// <see cref="MakesSummon"/>), or lets it out of the shell that made it ahead of time, as the action that let it
     /// out there does (see <see cref="TakeLetOut"/>), and takes it at its place there.
     /// </summary>
@@ -1163,10 +1253,12 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// The name that a creature, or a part of one with state machines of its own, rolls under, the same in every game
-    /// (see SharedDice.RollByName).
+    /// (see SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
+    /// place alone, it rolled the same at every visit of the room, from the first roll on (USER 11-30 "为什么会从同一个数
+    /// 开始掷").
     /// </summary>
     public static string RollName(GameObject creature) {
-        return "Own " + PlaceOf(creature);
+        return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature);
     }
 
     /// <summary>
@@ -1195,6 +1287,7 @@ internal static class OwnCreatures {
         SummonedBy.Clear();
         MadeAsTold.Clear();
         RoomMakes.Clear();
+        RoomMakers.Clear();
         EachGame.Clear();
         Fighters.Clear();
         ComingOut.Clear();
