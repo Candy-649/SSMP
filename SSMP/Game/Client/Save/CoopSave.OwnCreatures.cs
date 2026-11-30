@@ -2076,9 +2076,11 @@ internal partial class CoopSave {
         // TakeKeptSteps; review of a0d1558: whom the last kept step went after stood, and the first step into the
         // fight, kept, ran the talk on the way), but while it is still on its way to them, as it plays its move
         // through, which this one waits for (see KeepsForAfterMove). Not in a move that another player's game leads,
-        // where it goes on by the scene host's steps only (see HoldsInLedMove)
+        // where it goes on by the scene host's steps only (see HoldsInLedMove). Nor one that a blow there cut short the
+        // state for that it is in here too (see CutShortThere)
         var keeps = found == null && update.PartCount != OwnToldPart && !_takingKeptSteps && !_settingOntoLatest &&
-                    !_ledMoves.ContainsKey(fsm) && ReachesByItself(fsm, update.StateName);
+                    !_ledMoves.ContainsKey(fsm) && !CutShortThere(fsm, update) &&
+                    ReachesByItself(fsm, update.StateName);
         if (found != null && !_takingKeptSteps) {
             _keptOwnSteps.Remove(fsm);
         } else if (found == null && !keeps) {
@@ -4429,21 +4431,28 @@ internal partial class CoopSave {
     /// of 11-21, 21:42:03). The states that it is set through on the way make no noise (see
     /// <see cref="EnterQuietOnTheWay"/>).
     /// </summary>
-    private void TakeKeptSteps(Fsm fsm) {
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="cutShort">Whether to take only the first of them, as long as a blow there cut short the state for
+    /// it that the state machine is in here (see <see cref="CutShortThere"/>).</param>
+    private void TakeKeptSteps(Fsm fsm, bool cutShort = false) {
         if (_takingKeptSteps || !_keptOwnSteps.TryGetValue(fsm, out var kept)) {
             return;
         }
 
         Logger.Info(
-            $"[Own creatures] '{fsm.GameObject.name}' takes {kept.Count} step(s) of '{fsm.Name}' of the scene host's " +
-            "that it was to get to by itself, as they came: " +
-            string.Join(", ", kept.Select(each => $"'{each.Step.StateName}'"))
+            cutShort
+                ? $"[Own creatures] '{fsm.GameObject.name}' goes to '{kept[0].Step.StateName}' of '{fsm.Name}', a " +
+                  $"step of the scene host's that it was to get to by itself, as a blow cut '{fsm.ActiveStateName}' " +
+                  "short there"
+                : $"[Own creatures] '{fsm.GameObject.name}' takes {kept.Count} step(s) of '{fsm.Name}' of the scene " +
+                  "host's that it was to get to by itself, as they came: " +
+                  string.Join(", ", kept.Select(each => $"'{each.Step.StateName}'"))
         );
         _takingKeptSteps = true;
         try {
             // One that is taken may take the state machine on by itself into the state of the next, which then goes
             // (see ReachKeptStep; review of a0d1558: it was taken again)
-            while (_keptOwnSteps.TryGetValue(fsm, out kept)) {
+            while (_keptOwnSteps.TryGetValue(fsm, out kept) && (!cutShort || CutShortThere(fsm, kept[0].Step))) {
                 var (player, step) = kept[0];
                 kept.RemoveAt(0);
                 if (kept.Count == 0) {
@@ -4455,6 +4464,19 @@ internal partial class CoopSave {
         } finally {
             _takingKeptSteps = false;
         }
+    }
+
+    /// <summary>
+    /// Whether a step of the scene host's that a blow set off there leads straight out of the state that a state
+    /// machine is in here: the blow cut that state short there, and the step is taken at once, also where the state
+    /// machine would get to it by itself in its time. A boss that a blow of the scene host's player woke from its rest
+    /// rested on here to the end of the rest, 0.3 s behind from there on, and was put into the air of its next jump as
+    /// it left the ground; others rested on for up to a second (the user's log of 11-29, 20:58:45.754: 25 of the steps
+    /// at blows there were kept so for longer than a tenth of a second).
+    /// </summary>
+    private static bool CutShortThere(Fsm fsm, CoopSaveUpdate update) {
+        return update.PartCount is OwnStruckPart or OwnHostStruckPart && fsm.ActiveState is { } at &&
+               Array.Exists(at.Transitions, each => each.ToState == update.StateName);
     }
 
     /// <summary>
@@ -4514,8 +4536,12 @@ internal partial class CoopSave {
             // behind which they would go (review of 347cb44): those are taken as they came, these first (see
             // UpdateStepsAfterMove), or with these as it is set onto the latest
             var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn) && PlaysMoveThrough(fsm.GameObject) == null;
-            if (!_keptOwnSteps.TryGetValue(fsm, out var kept) ||
-                !holds && now - kept[0].Step.CameAt < MoveThroughWait) {
+            if (!_keptOwnSteps.TryGetValue(fsm, out var kept)) {
+                continue;
+            }
+
+            var cutShort = CutShortThere(fsm, kept[0].Step);
+            if (!holds && !cutShort && now - kept[0].Step.CameAt < MoveThroughWait) {
                 continue;
             }
 
@@ -4525,6 +4551,12 @@ internal partial class CoopSave {
             }
 
             if (PlaysOwnMove(fsm)) {
+                continue;
+            }
+
+            // It has got to the state here that a blow there cut short for the first of them
+            if (cutShort) {
+                TakeKeptSteps(fsm, true);
                 continue;
             }
 
