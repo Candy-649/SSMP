@@ -899,6 +899,18 @@ internal static partial class EntityFsmActions {
     private static readonly Dictionary<Type, FieldInfo[]> ValueRowFields = new();
 
     /// <summary>
+    /// The fields of each kind of action by which it may store a number, a point or a switch that it finds, by type
+    /// (see <see cref="ValueVariablesStoredBy"/>).
+    /// </summary>
+    private static readonly Dictionary<Type, FieldInfo[]> StoredValueFields = new();
+
+    /// <summary>
+    /// How the names of the kinds of actions begin that look at something, and may store what they find in any variable
+    /// that they are given (see <see cref="ValueVariablesStoredBy"/>).
+    /// </summary>
+    private static readonly string[] LookingKinds = ["Get", "Check", "Compare", "Has", "ListenFor"];
+
+    /// <summary>
     /// The kinds of FSM values that hold a number, a point or a switch (see <see cref="ValueFieldsOf"/>).
     /// </summary>
     private static readonly HashSet<Type> ValueKinds = [
@@ -1365,6 +1377,36 @@ internal static partial class EntityFsmActions {
 
         static bool IsValueRow(FieldInfo field) {
             return field.FieldType.IsArray && ValueKinds.Contains(field.FieldType.GetElementType()!);
+        }
+    }
+
+    /// <summary>
+    /// The names of the variables of its FSM in which an action may store a number, a point or a switch that it finds:
+    /// those given where what it finds goes, or where the game takes a variable alone, as it does nearly wherever an
+    /// action stores something, and every one that an action is given which looks at something (see
+    /// <see cref="LookingKinds"/>). A number that an action only reads, like the height at which it puts its object, is
+    /// none of them, nor the switch by which one is on or off (activeBool).
+    /// </summary>
+    internal static IEnumerable<string> ValueVariablesStoredBy(FsmStateAction action) {
+        foreach (var field in FieldsOf(action.GetType(), StoredValueFields, IsStored)) {
+            switch (field.GetValue(action)) {
+                case NamedVariable { UseVariable: true, Name.Length: > 0 } variable:
+                    yield return variable.Name;
+                    break;
+                case FsmVar { useVariable: true, variableName.Length: > 0 } variable:
+                    yield return variable.variableName;
+                    break;
+            }
+        }
+
+        static bool IsStored(FieldInfo field) {
+            return (ValueKinds.Contains(field.FieldType) || field.FieldType == typeof(FsmVar)) &&
+                   !field.Name.Equals("activeBool", StringComparison.OrdinalIgnoreCase) &&
+                   (field.Name.StartsWith("store", StringComparison.OrdinalIgnoreCase) ||
+                    field.GetCustomAttribute<UIHintAttribute>()?.Hint == UIHint.Variable ||
+                    Array.Exists(
+                        LookingKinds, each => field.ReflectedType!.Name.StartsWith(each, StringComparison.Ordinal)
+                    ));
         }
     }
 

@@ -976,6 +976,15 @@ internal partial class GamePatcher {
     /// </summary>
     /// <param name="action">The action.</param>
     internal static bool LooksOnce(FsmStateAction action) {
+        var castAgainIn = action switch {
+            RayCast2d ray => ray.repeatInterval,
+            RayCast2dV2 ray => ray.repeatInterval,
+            _ => null
+        };
+        if (castAgainIn != null) {
+            return castAgainIn.Value == 0;
+        }
+
         var type = action.GetType();
         if (!EveryFrameFields.TryGetValue(type, out var field)) {
             field = type.GetField("everyFrame", InstancePublicFlags | InstanceNonPublicFlags | BindingFlags.IgnoreCase);

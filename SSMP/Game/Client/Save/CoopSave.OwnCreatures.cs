@@ -193,6 +193,19 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, HashSet<string>> _ownValues = new();
 
     /// <summary>
+    /// The variables that hold a value that something else gives each game, for each state machine of a creature that
+    /// every game runs by itself whose steps this game has looked at (see GivenValuesOf).
+    /// </summary>
+    private readonly Dictionary<Fsm, HashSet<string>> _givenValues = new();
+
+    /// <summary>
+    /// The variables that may hold what a look at the players found, or a value that something else gives each game,
+    /// for each state machine of a creature that every game runs by itself whose steps this game has looked at (see
+    /// LookedOrGivenValuesOf).
+    /// </summary>
+    private readonly Dictionary<Fsm, HashSet<string>> _lookedOrGivenValues = new();
+
+    /// <summary>
     /// The variables that the machines of each loaded room that run by the scene host's word, and the creatures of it
     /// that every game runs by itself, set on other state machines, by the name of the state machine and of the
     /// variable (see MachineSetValues).
@@ -275,9 +288,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether each state of a creature that every game runs by itself, by each event, whose steps this game has looked
-    /// at goes on by what its creature does itself (see GoesOnByItself).
+    /// at goes on by what its creature does itself, with when the state that its state machine was in had started, or
+    /// -1 for a state that it was not in (see GoesOnByItself).
     /// </summary>
-    private readonly Dictionary<(FsmState State, string Event), bool> _goesOnByItself = new();
+    private readonly Dictionary<(FsmState State, string Event), (bool Goes, float InSince)> _goesOnByItself = new();
 
     /// <summary>
     /// The variables of each state machine of a creature that every game runs by itself, whose steps this game has
@@ -294,16 +308,18 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The kinds of actions that send their state on by what its creature does itself, with what they are given: a
-    /// test of a number or a switch of its state machine, where it is against a mark, what a wall or the ground does to
-    /// it as it moves, or the end of a while (see GoesOnByItself). The body of a creature touches no player: the body
-    /// of this game's player goes through creatures, and the figures of the others are triggers. Not the next frame:
-    /// sent a frame after the state's looks at the players, it is the way that they did not take (review of 26d9231:
-    /// a scout that looked once and went on to dig the next frame dug in every game that follows the scene host's).
+    /// test of a number or a switch of its state machine, where it is against a mark or on which side of one, what a
+    /// wall or the ground does to it as it moves, or the end of a while (see GoesOnByItself). The body of a creature
+    /// touches no player: the body of this game's player goes through creatures, and the figures of the others are
+    /// triggers. Not the next frame: sent a frame after the state's looks at the players, it is the way that they did
+    /// not take (review of 26d9231: a scout that looked once and went on to dig the next frame dug in every game that
+    /// follows the scene host's).
     /// </summary>
     private static readonly HashSet<string> OwnWayActionTypes = [
         "FloatCompare", "FloatTestToBool", "FloatSwitch", "IntCompare", "IntSwitch", "BoolTest", "BoolTestMulti",
-        "BoolAllTrue", "BoolNoneTrue", "CheckXPosition", "CheckYPosition", "CheckCollisionSide",
-        "CheckCollisionSideEnter", "RayCast2d", "RayCast2dV2", "CheckIsCharacterGrounded", "Wait"
+        "BoolAllTrue", "BoolAnyTrue", "BoolNoneTrue", "CheckXPosition", "CheckYPosition", "CheckYPositionV2",
+        "CheckTargetDirection", "CheckCollisionSide", "CheckCollisionSideEnter", "RayCast2d", "RayCast2dV2",
+        "CheckIsCharacterGrounded", "Wait"
     ];
 
     /// <summary>
@@ -312,24 +328,39 @@ internal partial class CoopSave {
     /// the walls and the ground, or other numbers and switches (see ValuesNotOfItsOwn).
     /// </summary>
     private static readonly HashSet<string> OwnValueActionTypes = [
-        "GetXDistance", "GetYDistance", "GetDistance", "GetDistanceV2", "GetPosition", "GetPosition2D", "GetVelocity2d",
-        "GetScale", "GetAngleToTarget2D", "SetFloatValue", "SetFloatValueV2", "SetIntValue", "SetBoolValue",
-        "FloatAdd", "FloatSubtract", "FloatMultiply", "FloatDivide", "FloatOperator", "FloatAbs", "FloatClamp",
-        "IntAdd", "IntOperator", "IntClamp", "BoolFlip", "BoolOperator", "ConvertIntToFloat", "ConvertFloatToInt",
-        "ConvertBoolToFloat", "ConvertBoolToInt"
+        "GetXDistance", "GetYDistance", "GetDistance", "GetDistanceV2", "GetPosition", "GetPosition2d", "GetPosition2D",
+        "GetVelocity2d", "GetSpeed2d", "GetScale", "GetAngleToTarget2D", "SetFloatValue", "SetFloatValueV2",
+        "SetIntValue", "SetBoolValue", "SetBoolValueAtTime", "FloatAdd", "FloatAddV2", "FloatSubtract", "FloatMultiply",
+        "FloatMultiplyV2", "FloatDivide", "FloatOperator", "FloatAbs", "FloatClamp", "FloatMinClamp", "FloatInRange",
+        "FloatSignToBool", "IntAdd", "IntOperator", "IntClamp", "IntTestToBool", "IntCompareToBool", "BoolFlip",
+        "BoolOperator", "ConvertIntToFloat", "ConvertFloatToInt", "ConvertBoolToFloat", "ConvertBoolToInt"
     ];
 
     /// <summary>
     /// The kinds of actions that look at the players whatever they are given: whether one stands in a range of the
-    /// creature, plays near it, has come into place, is seen or sees it, how many are in a zone, on which side of it
-    /// the one it goes after is, or whether it has passed them. So does an action that feels what touches it, which
-    /// may be a player (see IsPlayerLook).
+    /// creature, plays near it, has come into place, is seen or sees it, or how many are in a zone. So does an action
+    /// that feels what touches it, which may be a player, and one that is given a player, like a look at the side of
+    /// the creature that they are on (see IsPlayerLook).
     /// </summary>
     private static readonly HashSet<string> PlayerLookActionTypes = [
         "CheckAlertRange", "CheckAlertRangeByName", "CheckHeroPerformanceRegion", "CheckHeroPerformanceRegionV2",
         "WaitForHeroInPosition", "CheckOutOfCamera", "GameObjectIsVisible", "CheckTrackTriggerCount",
-        "CheckTrackTriggerCountV2", "CheckTargetDirection", "CheckPassedTarget"
+        "CheckTrackTriggerCountV2"
     ];
+
+    /// <summary>
+    /// The kinds of looks that send their events by name: they hold the name of an event where others hold the event
+    /// (see SendsIn).
+    /// </summary>
+    private static readonly HashSet<string> NamedEventLookTypes = [
+        "CheckAlertRangeByName", "CheckCanSeeHero", "GetCanSeeHero", "GetCanSeeHeroV2", "SendTrigger2DEventByName"
+    ];
+
+    /// <summary>
+    /// The fields of each of those kinds of looks that hold the name of an event, by type, for the types that were
+    /// looked up, and none of any other kind (see NamedEventFieldsOf).
+    /// </summary>
+    private static readonly Dictionary<Type, FieldInfo[]> NamedEventFields = new();
 
     /// <summary>
     /// The fields of each kind of action that hold an object it is given, other than where it keeps what it found, by
@@ -2538,15 +2569,21 @@ internal partial class CoopSave {
         var fsm = state.Fsm;
         var stored = PlayerWayValuesOf(fsm);
         var fought = FoughtBy(fsm);
-        foreach (var action in state.Actions) {
-            if (action.Enabled && (LooksAtPlayers(action) || PicksFought(action, fought) ||
-                                   Entity.Action.EntityFsmActions.ChoosesWhereItGoes(action) &&
-                                   Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(stored.Contains))) {
-                return true;
-            }
-        }
+        return Array.Exists(
+            state.Actions,
+            action => action.Enabled && (GoesByLook(action, stored) || PicksFought(action, fought))
+        );
+    }
 
-        return false;
+    /// <summary>
+    /// Whether an action looks at the players (see <see cref="LooksAtPlayers"/>), or sends its state on by what an
+    /// action that does stored.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <param name="stored">The variables that such actions of its state machine store (see PlayerWayValuesOf).</param>
+    private static bool GoesByLook(FsmStateAction action, HashSet<string> stored) {
+        return LooksAtPlayers(action) || Entity.Action.EntityFsmActions.ChoosesWhereItGoes(action) &&
+            Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(stored.Contains);
     }
 
     /// <summary>
@@ -3097,39 +3134,142 @@ internal partial class CoopSave {
     /// (see ValuesNotOfItsOwn). The conch flyers of the coral patrol between two points of their own, turning as they
     /// come within a unit of one, as they look out for a player to strike at: waiting for the scene host's step to
     /// turn, they flew on past their point and were put back where the scene host's turned, 2 to 7 away, 50 times in
-    /// the user's log of 11-29, and the skater of the ponds where it bumps into a wall, 3.9. What the state picks by
-    /// where the players are, at random or by such a value, stays the scene host's, and so does a way that something
-    /// else tells it, or that it takes as all its actions are through (see IsWaitedFor), and every way out of a state
-    /// that moves the creature after a player all along (see KeepsAfterAPlayer). Found once for each state and event.
+    /// the user's log of 11-29, and the skater of the ponds where it bumps into a wall, 3.9. A blow that takes the same
+    /// way is told apart as it is made (see CoopHits), like that which breaks a stalactite as it falls. What the state
+    /// picks by where the players are, at random or by such a value, stays the scene host's, and so does a way that
+    /// something else tells it, or that it takes as all its actions are through (see IsWaitedFor), and every way out of
+    /// a state that moves the creature after a player all along (see KeepsAfterAPlayer). So does what such a pick left:
+    /// a way by a test made once, after a look at the players, a test of what one found, of its health or of a value
+    /// that something else gives each game (see LookedOrGivenValuesOf) that may have sent the state on elsewhere, or as
+    /// the state finishes, where such a one was made once. A creature that did not evade the player near it recovers
+    /// so, and the foreman of the docks, in a game that still had the lava coming where the scene host's had it gone,
+    /// would go into its combo by where it stood. Found once for each state and event, but anew each time that the
+    /// state machine is in the state, as it may be given something only as it goes there.
     /// </summary>
     private bool GoesOnByItself(FsmState state, string eventName) {
         if (KeepsAfterAPlayer(state)) {
             return false;
         }
 
-        if (_goesOnByItself.TryGetValue((state, eventName), out var goes)) {
-            return goes;
+        var inSince = state == state.Fsm.ActiveState ? state.RealStartTime : -1f;
+        if (_goesOnByItself.TryGetValue((state, eventName), out var kept) &&
+            (inSince < 0f || kept.InSince == inSince)) {
+            return kept.Goes;
         }
 
         var values = ValuesNotOfItsOwn(state.Fsm);
+        var others = LookedOrGivenValuesOf(state.Fsm);
+        var facing = FacingValuesOf(state);
         var sent = false;
-        goes = true;
-        foreach (var action in state.Actions) {
-            if (SendsIn(action, eventName) is not { } asItRuns) {
+        var lasts = false;
+        var looked = false;
+        var lookedOnce = false;
+        var goes = true;
+        for (var at = 0; goes && at < state.Actions.Length; at++) {
+            var action = state.Actions[at];
+            if (action is HutongGames.PlayMaker.Actions.ReceivedDamageBase) {
                 continue;
             }
 
+            if (SendsIn(action, eventName) is not { } asItRuns) {
+                if (action.Enabled &&
+                    (GoesByLook(action, others) || action is HutongGames.PlayMaker.Actions.CompareHP) &&
+                    SendsElsewhere(state, action, eventName) && !IsOwnWay(action, at, false)) {
+                    looked = true;
+                    lookedOnce |= GamePatcher.LooksOnce(action);
+                }
+
+                continue;
+            }
+
+            var once = !asItRuns && GamePatcher.LooksOnce(action);
             sent = true;
-            if (!asItRuns && !OwnWayActionTypes.Contains(action.GetType().Name) || IsPlayerLook(action) ||
-                Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(values.Contains)) {
-                goes = false;
-                break;
+            lasts |= !once;
+            goes = IsOwnWay(action, at, asItRuns) && !(once && looked);
+        }
+
+        goes &= sent && (lasts || !lookedOnce || eventName != FsmEvent.Finished.Name);
+        _goesOnByItself[(state, eventName)] = (goes, inSince);
+        return goes;
+
+        // Whether an action sends the state on by what the creature does itself
+        bool IsOwnWay(FsmStateAction action, int at, bool asItRuns) {
+            return (asItRuns || OwnWayActionTypes.Contains(action.GetType().Name)) && !IsPlayerLook(action) &&
+                   Entity.Action.EntityFsmActions.ValueVariablesOf(action).All(
+                       name => !facing.Contains(name) &&
+                               (!values.Contains(name) || WorksOutAnew(state, at, name, values))
+                   );
+        }
+    }
+
+    /// <summary>
+    /// Whether an action sends a state on by what it finds, to another state than an event takes it to, by a way out of
+    /// the state or by one that its state machine takes from anywhere.
+    /// </summary>
+    private static bool SendsElsewhere(FsmState state, FsmStateAction action, string eventName) {
+        FsmTransition[] ways = [..state.Fsm.GlobalTransitions, ..state.Transitions];
+        var target = Array.Find(ways, way => way.EventName == eventName)?.ToState;
+        return Array.Exists(ways, way => way.ToState != target && SendsIn(action, way.EventName) == false);
+    }
+
+    /// <summary>
+    /// The variables in which a state works out the way that its creature faces after it turned the creature to a
+    /// player, which is the side that they are on, like where a boss that steps back from the player looks whether the
+    /// wall is behind it (see GoesOnByItself).
+    /// </summary>
+    private static HashSet<string> FacingValuesOf(FsmState state) {
+        var facing = new HashSet<string>();
+        var faces = false;
+        foreach (var action in state.Actions) {
+            faces |= action.Enabled && action.GetType().Name.StartsWith("Face", StringComparison.Ordinal) &&
+                     GivenAPlayer(action);
+            if (faces && (action is HutongGames.PlayMaker.Actions.GetScale || WorksOutItself(action) &&
+                    Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(facing.Contains))) {
+                facing.UnionWith(Entity.Action.EntityFsmActions.ValueVariablesStoredBy(action));
             }
         }
 
-        goes &= sent;
-        _goesOnByItself[(state, eventName)] = goes;
-        return goes;
+        return facing;
+    }
+
+    /// <summary>
+    /// Whether a state works out a variable anew before one of its actions goes by it, from what its creature does
+    /// itself alone, whatever an action of another state stored in it, like a flyer how far it is from the point of its
+    /// own patrol that it flies to, where it keeps how far the player is as it fights.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <param name="at">Which of its actions goes by the variable.</param>
+    /// <param name="name">The variable.</param>
+    /// <param name="values">The variables of the state machine that may hold something else (see ValuesNotOfItsOwn).
+    /// </param>
+    private static bool WorksOutAnew(FsmState state, int at, string name, HashSet<string> values) {
+        var anew = false;
+        for (var i = 0; i < state.Actions.Length; i++) {
+            var action = state.Actions[i];
+            if (!Entity.Action.EntityFsmActions.ValueVariablesStoredBy(action).Contains(name)) {
+                continue;
+            }
+
+            if (!WorksOutItself(action) || Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(
+                    each => each != name && values.Contains(each)
+                )) {
+                return false;
+            }
+
+            anew |= i < at && (action.GetType().Name.StartsWith("Get", StringComparison.Ordinal) ||
+                               action is HutongGames.PlayMaker.Actions.CheckTargetDirection);
+        }
+
+        return anew;
+    }
+
+    /// <summary>
+    /// Whether an action works out what it stores from what it is given alone, and is given no player (see
+    /// <see cref="OwnValueActionTypes"/>, <see cref="OwnWayActionTypes"/>, IsPlayerLook).
+    /// </summary>
+    private static bool WorksOutItself(FsmStateAction action) {
+        var kind = action.GetType().Name;
+        return (OwnValueActionTypes.Contains(kind) || OwnWayActionTypes.Contains(kind)) && !IsPlayerLook(action);
     }
 
     /// <summary>
@@ -3150,6 +3290,13 @@ internal partial class CoopSave {
             }
         }
 
+        if (Array.Exists(
+                NamedEventFieldsOf(action.GetType()),
+                field => field.GetValue(action) is FsmString { IsNone: false } named && named.Value == eventName
+            )) {
+            sends = false;
+        }
+
         return sends;
 
         static bool IsCourseField(string name) {
@@ -3160,11 +3307,34 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The fields of a kind of look that hold the name of an event that it sends its state on with (see
+    /// <see cref="NamedEventLookTypes"/>), and none of any other kind.
+    /// </summary>
+    private static FieldInfo[] NamedEventFieldsOf(Type type) {
+        if (!NamedEventFields.TryGetValue(type, out var fields)) {
+            fields = NamedEventLookTypes.Contains(type.Name)
+                ? Array.FindAll(
+                    type.GetFields(BindingFlags.Instance | BindingFlags.Public),
+                    field => field.FieldType == typeof(FsmString) &&
+                             field.Name.EndsWith("Event", StringComparison.OrdinalIgnoreCase)
+                )
+                : [];
+            NamedEventFields[type] = fields;
+        }
+
+        return fields;
+    }
+
+    /// <summary>
     /// The variables of a state machine of a creature that every game runs by itself that may hold what a look at a
-    /// player found, a roll, or a value that each game has for itself (see <see cref="OwnValuesOf"/>): every variable
-    /// of an action that is not one of the kinds that work out a number or a switch from what they are given alone
-    /// (see <see cref="OwnValueActionTypes"/>, <see cref="OwnWayActionTypes"/>) or that is given a player (see
-    /// IsPlayerLook), and every one that such a kind works out from one of them. Found once for each state machine.
+    /// player found, a roll, or a value that each game has for itself (see <see cref="OwnValuesOf"/>): every one that
+    /// an action may store in that does not work out what it stores from what it is given alone (see
+    /// <see cref="WorksOutItself"/>), and every one in which an action that does stores what it works out from one of
+    /// them. Not one that an action only reads: the bells that the beast of the bellways throws up waited at the ground
+    /// for the scene host's step, as something is put at the height of it too, and so did the stalactites of the great
+    /// moss flyer, the cages that come down in the arena of the great bone flyer and the giant driller at the wall that
+    /// it flies to, and were put back by up to 7.5, 14.5, 16.6 and 32.9 (the logs of 11-29). Found once for each state
+    /// machine.
     /// </summary>
     private HashSet<string> ValuesNotOfItsOwn(Fsm fsm) {
         if (_valuesNotOfItsOwn.TryGetValue(fsm, out var values)) {
@@ -3178,35 +3348,58 @@ internal partial class CoopSave {
             }
         }
 
-        var worked = new List<string[]>();
         foreach (var state in fsm.States) {
             foreach (var action in state.Actions) {
-                var held = Entity.Action.EntityFsmActions.ValueVariablesOf(action).ToArray();
-                if (held.Length == 0) {
-                    continue;
+                if (!WorksOutItself(action)) {
+                    values.UnionWith(Entity.Action.EntityFsmActions.ValueVariablesStoredBy(action));
                 }
+            }
+        }
 
-                var kind = action.GetType().Name;
-                if ((OwnValueActionTypes.Contains(kind) || OwnWayActionTypes.Contains(kind)) && !IsPlayerLook(action)) {
-                    worked.Add(held);
-                } else {
-                    values.UnionWith(held);
+        AddWorkedOut(fsm, values);
+        _valuesNotOfItsOwn[fsm] = values;
+        return values;
+    }
+
+    /// <summary>
+    /// The variables of a state machine of a creature that every game runs by itself that may hold what a look at the
+    /// players found (see PlayerWayValuesOf) or a value that something else gives each game (see GivenValuesOf), and
+    /// what it works out from one of them, like whether the player is far off. Found once for each state machine.
+    /// </summary>
+    private HashSet<string> LookedOrGivenValuesOf(Fsm fsm) {
+        if (!_lookedOrGivenValues.TryGetValue(fsm, out var values)) {
+            values = [..PlayerWayValuesOf(fsm), ..GivenValuesOf(fsm)];
+            AddWorkedOut(fsm, values);
+            _lookedOrGivenValues[fsm] = values;
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// Adds to some variables of a state machine every one in which an action that works out what it stores from what
+    /// it is given alone (see <see cref="WorksOutItself"/>) stores what it works out from one of them.
+    /// </summary>
+    private static void AddWorkedOut(Fsm fsm, HashSet<string> values) {
+        var worked = new List<(string[] Given, string[] Stored)>();
+        foreach (var state in fsm.States) {
+            foreach (var action in state.Actions) {
+                var stored = Entity.Action.EntityFsmActions.ValueVariablesStoredBy(action).ToArray();
+                if (stored.Length > 0 && WorksOutItself(action)) {
+                    worked.Add((Entity.Action.EntityFsmActions.ValueVariablesOf(action).ToArray(), stored));
                 }
             }
         }
 
         for (var more = true; more;) {
             more = false;
-            foreach (var held in worked) {
-                if (held.Any(values.Contains) && !held.All(values.Contains)) {
-                    values.UnionWith(held);
+            foreach (var (given, stored) in worked) {
+                if (given.Any(values.Contains) && !stored.All(values.Contains)) {
+                    values.UnionWith(stored);
                     more = true;
                 }
             }
         }
-
-        _valuesNotOfItsOwn[fsm] = values;
-        return values;
     }
 
     /// <summary>
@@ -3777,31 +3970,50 @@ internal partial class CoopSave {
             return own;
         }
 
-        own = [];
+        own = [..GivenValuesOf(fsm)];
         foreach (var each in fsm.States) {
             foreach (var action in each.Actions) {
                 if (HitCounters.CountedBy(action) is { Length: > 0 } name) {
                     own.Add(name);
                 }
+            }
+        }
 
+        _ownValues[fsm] = own;
+        return own;
+    }
+
+    /// <summary>
+    /// The variables of a state machine of a creature that every game runs by itself that hold a value that something
+    /// else gives each game, rather than a count that its states keep (see <see cref="ChoosesByOwnValue"/>), found once
+    /// for each state machine.
+    /// </summary>
+    private HashSet<string> GivenValuesOf(Fsm fsm) {
+        if (_givenValues.TryGetValue(fsm, out var given)) {
+            return given;
+        }
+
+        given = [];
+        foreach (var each in fsm.States) {
+            foreach (var action in each.Actions) {
                 if (OwnValueStoredBy(action) is { UseVariable: true, Name.Length: > 0 } stored) {
-                    own.Add(stored.Name);
+                    given.Add(stored.Name);
                 }
 
                 if (WatchedValueStoredBy(action, fsm) is { UseVariable: true, Name.Length: > 0 } watched) {
-                    own.Add(watched.Name);
+                    given.Add(watched.Name);
                 }
             }
         }
 
         foreach (var (machineFsm, variable) in MachineSetValues(fsm.GameObject.scene)) {
             if (machineFsm == fsm.Name) {
-                own.Add(variable);
+                given.Add(variable);
             }
         }
 
-        _ownValues[fsm] = own;
-        return own;
+        _givenValues[fsm] = given;
+        return given;
     }
 
     /// <summary>
