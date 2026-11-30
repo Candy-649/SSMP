@@ -157,6 +157,32 @@ internal partial class CoopSave {
     private bool _dyingAsTold;
 
     /// <summary>
+    /// The player whose blow the creature that dies as another game told died of there, with the number of the blow in
+    /// their game, or null for none.
+    /// </summary>
+    private (ushort Striker, uint Strike)? _dyingOfBlow;
+
+    /// <summary>
+    /// The blow of another player, by their ID and its number in their game, that each creature whose state machines
+    /// play its death died of there, as their game told, and died of here as told: the blow comes after the word of the
+    /// death, and kills it no second time, nor do the blows of theirs before it that waited here (see
+    /// <see cref="DiedOfBlow"/>).
+    /// </summary>
+    private readonly Dictionary<HealthManager, (ushort Striker, uint Strike)> _diedOfBlows = new();
+
+    /// <summary>
+    /// The creatures that every game runs by itself that the game has die now (HealthManager.Die), with, for one whose
+    /// death this game tells, the words of the steps that its state machines take in it, and whether each is one that
+    /// the game hands them (see <see cref="OnOwnCreatureDie"/>), or null.
+    /// </summary>
+    private readonly Dictionary<HealthManager, List<(CoopSaveUpdate Word, bool Handed)>?> _dying = new();
+
+    /// <summary>
+    /// The events by which the game hands a creature's death to its state machines (HealthManager.Die).
+    /// </summary>
+    private static readonly HashSet<string> DeathEvents = ["ZERO HP", "LAVA DEATH", "FATAL DAMAGE"];
+
+    /// <summary>
     /// The state machines of creatures that every game runs by itself that wait here for a step of the scene host's,
     /// with the state each waits in (see OnOwnCreatureStep).
     /// </summary>
@@ -571,6 +597,7 @@ internal partial class CoopSave {
         CoopHits.ReplayedStrike = TookOthersBlow;
         CoopHits.TakesOthersExtract = TakeOthersExtract;
         CoopHits.WaitsForAMove = struck => PlaysMoveThrough(struck) != null;
+        CoopHits.DiedOfBlow = DiedOfBlow;
         OwnCreatures.KeepsLocalPlayerOut = KeepsLocalPlayerOut;
         OwnCreatures.HasNoHealthAsTold = HasNoHealthAsTold;
         OwnCreatures.MakesAlike = machine => LayoutOf(machine.gameObject) != null;
@@ -932,7 +959,11 @@ internal partial class CoopSave {
         // a blow of theirs that a state machine of their own makes, like their harpoon, in a step of which it lands
         var felt = FeltByLocalPlayer(self, toState, creature);
         var setOffByStrike = CoopHits.IsMakingLocalStrike && (teller != self || felt);
-        var setOffHere = !byBeat && !LeadsMove(self) && !CatchesLocalPlayer(self, toState, creature) &&
+
+        // A step of its death, which every game's creature takes as it dies there: it goes at once, whatever killed it
+        // (see OnOwnCreatureDie)
+        var dies = IsStepOfDeath(self, creature);
+        var setOffHere = !dies && !byBeat && !LeadsMove(self) && !CatchesLocalPlayer(self, toState, creature) &&
                          (ToldFromOutside(self, toState, creature) &&
                           !(CoopHits.IsMakingLocalStrike && CoopHits.IsLocalPlayers(teller)) ||
                           felt && !CoopHits.IsMakingLocalStrike);
@@ -971,7 +1002,7 @@ internal partial class CoopSave {
             StartOwnHit(self, self.ActiveState);
         }
 
-        if (follows && !PlaysOwnLeap(machine, toState) &&
+        if (follows && !dies && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
             (WaitsAfterOwnTalk(self) ||
                 (waitedFor && !endsRun && !byItself && !byBeat && !byWave || otherwise || places) &&
@@ -1175,10 +1206,15 @@ internal partial class CoopSave {
                           (teller != null && teller != self ? ToldValues.SetBy(teller, creature, machine) : null);
             _toldOnWord = null;
             var update = OwnCreatureUpdate(machine, step, setOnIt);
-            if (CoopHits.IsReplayingPartnersStrike) {
+
+            // A step of a death that another game told is the answer to the blow that it died of there
+            var othersBlow = CoopHits.IsReplayingPartnersStrike
+                ? (CoopHits.ReplayedStriker, CoopHits.ReplayedStrikeNumber)
+                : _dyingOfBlow;
+            if (othersBlow is var (striker, strike)) {
                 update.PartCount = OwnStruckPart;
-                update.Key = CoopHits.ReplayedStriker;
-                update.Sequence = CoopHits.ReplayedStrikeNumber;
+                update.Key = striker;
+                update.Sequence = strike;
             } else {
                 if (struck || CoopHits.TakesAnothersBlow) {
                     update.PartCount = OwnHostStruckPart;
@@ -1201,7 +1237,14 @@ internal partial class CoopSave {
                 update.Names = ToolChecksOf(self, toState);
             }
 
-            SendToRoomMembers(update);
+            // In a death that this game tells, after the word of it (see OnOwnCreatureDie)
+            if (DyingOf(creature) is { } dying && _dying[dying] is { } inDeath) {
+                inDeath.Add(
+                    (update, HandedInDeath(self) && Array.IndexOf(self.GlobalTransitions, self.LastTransition) >= 0)
+                );
+            } else {
+                SendToRoomMembers(update);
+            }
         }
 
         // The state of the last of the scene host's latest steps of a state machine that this game sets the creature
@@ -1249,6 +1292,15 @@ internal partial class CoopSave {
     /// It is dead here all the same, which a word of its death from there finds, and the scene host's game tells that
     /// its health came to none at such a blow, which only that game tells (review of a0d1558: no game told it where a
     /// member's blow emptied it, and in theirs the boss at the end of the second act went on in its phase for good).
+    ///
+    /// The word of the death alone has it die in the other games: what the game hands its state machines as it has it
+    /// die (see DeathEvents), it hands them there too, as it dies there, and no step of it is told (USER 11-30
+    /// "房主为啥还要发死亡步骤"). What they went on to within it is told after the word of a death that they play, and
+    /// not at all of one for good. Told as they were taken, before the word of the death, they put the creature into
+    /// its death there ahead of it: it was played twice, 35 of the 226 times of the user's log of 11-29, and a mosquito
+    /// of the swamp, which that state marks dead, was dead already as the word of its death came: it left no corpse
+    /// that blows up, and its wave still counted it, so that no wave after it started by itself in the user's game, and
+    /// the trap that swings in one of them never did (both logs of 11-29, 20:21:18).
     /// </summary>
     private void OnOwnCreatureDie(
         Action<HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool> orig,
@@ -1265,7 +1317,98 @@ internal partial class CoopSave {
         // A part with health of its own, like the chomper under the lily pad of the clover woods, dies in every game
         // too, which tells its own death to its lily pad: struck to death in one game, it lived on in another, where
         // the blow that killed it came as it had sunk back under the water, and bit there at the next landing
-        var tells = !_dyingAsTold && !self.isDead && OwnCreatures.RollsUnderPlace(self.gameObject);
+        var own = !self.isDead && OwnCreatures.RollsUnderPlace(self.gameObject);
+        var tells = own && !_dyingAsTold;
+
+        // A death at a blow of another player that is played here is theirs to tell, as their game plays it too, but
+        // for one that a state machine outside the creature deals as it hears of the blow, which their game may hold
+        // for this game's word: the controller of the fight with the two drillers of the coral, which follows the
+        // scene host's (see CoopSave.DirectedFights), kills the last of them as it is struck with no health left
+        var othersToTell = CoopHits.IsReplayingPartnersStrike && !DealtFromOutside(self);
+        var steps = tells && !othersToTell ? new List<(CoopSaveUpdate Word, bool Handed)>() : null;
+        var starts = own && _dying.TryAdd(self, steps);
+        CoopSaveUpdate? told;
+        try {
+            told = DieHere(
+                () => orig(
+                    self, attackDirection, attackType, nailElements, source, ignoreEvasion, corpseFlingMultiplier,
+                    overrideSpecialDeath, disallowDropFlying
+                ),
+                self, tells, othersToTell, attackDirection, corpseFlingMultiplier, overrideSpecialDeath
+            );
+        } finally {
+            if (starts) {
+                _dying.Remove(self);
+            }
+        }
+
+        if (told != null) {
+            SendToRoomMembers(told);
+        }
+
+        // What they went on to in it, and what the game handed them too where no word of a death has it die in the
+        // others, as it was made to play its death with health left
+        if (starts && steps != null && told?.Key != 1) {
+            var diesThere = told != null || OwnCreatures.IsMarkedDead(self.gameObject);
+            foreach (var (word, handed) in steps) {
+                if (!handed || !diesThere) {
+                    SendToRoomMembers(word);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The creature that dies now whose death a step of a state machine of an object is of, as it is on the creature,
+    /// on a part under it, or on what the game tells in the creature's place that it has no health, or null.
+    /// </summary>
+    private HealthManager? DyingOf(GameObject creature) {
+        foreach (var dying in _dying.Keys) {
+            if (creature.transform.IsChildOf(dying.transform) || dying.zeroHPEventOverride == creature) {
+                return dying;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the game hands a state machine the death of its creature now (see DeathEvents).
+    /// </summary>
+    private static bool HandedInDeath(Fsm fsm) {
+        return fsm.LastTransition is { } way && DeathEvents.Contains(way.EventName);
+    }
+
+    /// <summary>
+    /// Whether a step of a state machine is of the death that its creature dies now: one that the game hands it, or, in
+    /// a death that another game told, any, as it looks where that one's looked and rolls what that one's rolled.
+    /// </summary>
+    private bool IsStepOfDeath(Fsm fsm, GameObject creature) {
+        return _dying.Count > 0 && DyingOf(creature) != null && (_dyingAsTold || HandedInDeath(fsm));
+    }
+
+    /// <summary>
+    /// Whether a blow of another player is the one that a creature died of there, as their game told, and died of here
+    /// as told, or one of theirs before it: the maestro's little automatons died three times over here, at the step of
+    /// their death, at the word of it and at the blow (the user's log of 11-29, 20:31:47.023).
+    /// </summary>
+    private bool DiedOfBlow(HealthManager health, ushort striker, uint strike) {
+        return _diedOfBlows.TryGetValue(health, out var blow) && blow.Striker == striker && strike <= blow.Strike;
+    }
+
+    /// <summary>
+    /// Has a creature die as the game has it (see <see cref="OnOwnCreatureDie"/>): the word of the death that this game
+    /// tells the members in the room, or null.
+    /// </summary>
+    private CoopSaveUpdate? DieHere(
+        Action die,
+        HealthManager self,
+        bool tells,
+        bool othersToTell,
+        float? attackDirection,
+        float corpseFlingMultiplier,
+        bool overrideSpecialDeath
+    ) {
         // Where it is and how it is turned as the blow kills it, where every other game has it die too, and where the
         // player that it goes after is beside it, at whom its death looks there too
         var transform = self.transform;
@@ -1274,15 +1417,23 @@ internal partial class CoopSave {
         var turned = transform.eulerAngles.z;
         var target = tells ? AimedAtHere(self.gameObject) : null;
         var beside = target != null ? target.transform.position - where : Vector3.zero;
+        // How fast it goes and falls, which a death that its state machines play goes on with, and, in the scene host's
+        // game, how many times it rolled, from which that death rolls on
+        var body = self.GetComponent<Rigidbody2D>();
+        var speed = body != null ? body.linearVelocity : Vector2.zero;
+        var fall = body != null ? body.gravityScale : 0f;
+        List<int> counts = [(int) (CoopHits.IsMakingLocalStrike ? CoopHits.LocalStrikeNumber : 0)];
+        if (tells && IsSceneHost?.Invoke() == true) {
+            SharedDice.RollByName(self.gameObject, OwnCreatures.RollName(self.gameObject));
+            counts.AddRange(SharedDice.RollCounts(self.gameObject));
+        }
+
         // Whether its state machines play this death, as the game hands it to them (ZERO HP) for one with a death of
         // its own, which one of them may mark as dead at once: the boss of the shrine of the bell town goes into its
         // death at that word and marks itself dead there, and its end then plays on, with the strike of the player
         // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
         var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
-        orig(
-            self, attackDirection, attackType, nailElements, source, ignoreEvasion, corpseFlingMultiplier,
-            overrideSpecialDeath, disallowDropFlying
-        );
+        die();
 
         // A boss that dies here, at a blow or as told, stands the local player up if they lie in their cocoon, as the
         // death of a copy does (see StandUpAsABossDies): the end of a boss that takes the character found the player
@@ -1302,16 +1453,12 @@ internal partial class CoopSave {
         // it still had to take)
         if (tells && !self.isDead && self.hasSpecialDeath && self.hp <= 0 && !HearsNoHealth(self)) {
             TellOwnEmptied(self);
-            return;
+            return null;
         }
 
-        // A death at a blow of another player that is played here is theirs to tell, as their game plays it too, but
-        // for one that a state machine outside the creature deals as it hears of the blow, which their game may hold
-        // for this game's word: the controller of the fight with the two drillers of the coral, which follows the
-        // scene host's (see CoopSave.DirectedFights), kills the last of them as it is struck with no health left
         if (!tells || !self.isDead && !(self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self)) ||
-            !OwnCreatures.MarkDead(self.gameObject) || CoopHits.IsReplayingPartnersStrike && !DealtFromOutside(self)) {
-            return;
+            !OwnCreatures.MarkDead(self.gameObject) || othersToTell) {
+            return null;
         }
 
         var creature = self.gameObject;
@@ -1322,7 +1469,7 @@ internal partial class CoopSave {
             "members in the room are told" +
             (target != null ? $", the player it goes after {beside.x:F1}, {beside.y:F1} from it" : "")
         );
-        SendToRoomMembers(new CoopSaveUpdate {
+        var word = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.OwnCreature,
             Scene = creature.scene.name,
             ObjectPath = place,
@@ -1330,10 +1477,16 @@ internal partial class CoopSave {
             Sequence = death,
             Key = self.isDead && !playsItsDeath ? 1UL : 0UL,
             Part = ThrownThings.CodeOf?.Invoke(target) ?? ThrownThings.NoPlayer,
-            Values = attackDirection is { } direction
-                ? [where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, direction]
-                : [where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier]
-        });
+            Amounts = counts,
+            Values = [
+                where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall
+            ]
+        };
+        if (attackDirection is { } direction) {
+            word.Values.Add(direction);
+        }
+
+        return word;
     }
 
     /// <summary>
@@ -1822,6 +1975,11 @@ internal partial class CoopSave {
                 return;
             }
 
+            // What it did there before a death that its state machines play, it does before it here
+            if (update.Key == 0) {
+                TakeStepsBeforeDeath(creature);
+            }
+
             // Where it died there, turned as it was there: what its death leaves, like the boss that falls, talks and
             // leaps away after the fight, comes out where it did there, and not where this game had it in a move that
             // went on otherwise (USER 11-20 "感觉有位置不一致，比如说boss死的位置不一致": the knight that Luminary's
@@ -1871,15 +2029,35 @@ internal partial class CoopSave {
                 Logger.Info($"[Own creatures] '{place}' died for good there, and so here too");
             }
 
+            // A death that its state machines play goes on as fast as it went there, and from as many rolls as the
+            // scene host's, and the blow that it died of there, which comes after this word, kills it no more
+            if (update.Key == 0) {
+                if (creature.TryGetComponent<Rigidbody2D>(out var body)) {
+                    body.linearVelocity = new Vector2(update.Values[7], update.Values[8]);
+                    body.gravityScale = update.Values[9];
+                }
+
+                if (update.Amounts.Count > 1) {
+                    SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+                    SharedDice.SetRollCounts(creature, update.Amounts.GetRange(1, update.Amounts.Count - 1));
+                }
+
+                if (update.Amounts[0] > 0) {
+                    _dyingOfBlow = (player.Id, (uint) update.Amounts[0]);
+                    _diedOfBlows[health] = (player.Id, (uint) update.Amounts[0]);
+                }
+            }
+
             // Its corpse flies off the way the blow there had it fly, and as far
             _dyingAsTold = true;
             try {
                 health.Die(
-                    update.Values.Count > 7 ? update.Values[7] : null, AttackTypes.Generic, NailElements.None, null,
+                    update.Values.Count > 10 ? update.Values[10] : null, AttackTypes.Generic, NailElements.None, null,
                     true, lay ? 1f : update.Values[6], false, lay
                 );
             } finally {
                 _dyingAsTold = false;
+                _dyingOfBlow = null;
             }
 
             return;
@@ -4859,6 +5037,32 @@ internal partial class CoopSave {
             } finally {
                 _takingStepsAfterMove = false;
             }
+        }
+    }
+
+    /// <summary>
+    /// Has a creature that is about to die as another game told, of a death that its state machines play, take the
+    /// steps of the scene host's that they kept to get to by themselves, and those that wait for its move, as they
+    /// came, so that none of them takes it out of its death.
+    /// </summary>
+    private void TakeStepsBeforeDeath(GameObject creature) {
+        _takingStepsAfterMove = true;
+        _settingOntoLatest = true;
+        try {
+            foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
+                if (fsm.FsmComponent != null && OwnCreatures.Owning(fsm.GameObject) == creature) {
+                    TakeKeptSteps(fsm);
+                }
+            }
+
+            if (PlaysMoveThrough(creature) is { } waiting && _stepsAfterMove.Remove(waiting, out var after)) {
+                foreach (var (player, step) in after) {
+                    OnOwnCreature(player, step);
+                }
+            }
+        } finally {
+            _takingStepsAfterMove = false;
+            _settingOntoLatest = false;
         }
     }
 

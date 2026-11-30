@@ -283,6 +283,12 @@ internal partial class CoopHits {
     public static Func<GameObject, bool>? WaitsForAMove { get; set; }
 
     /// <summary>
+    /// Whether a creature that every game runs by itself died here already of a blow of another player, by their ID and
+    /// its number in their game, as their game told (see CoopSave.DiedOfBlow).
+    /// </summary>
+    public static Func<HealthManager, ushort, uint, bool>? DiedOfBlow { get; set; }
+
+    /// <summary>
     /// Whether the hit being replayed did not count on the thing that breaks in the partner's game, so it doesn't count
     /// here either (see <see cref="CoopHitUpdate.Uncounted"/>).
     /// </summary>
@@ -914,6 +920,14 @@ internal partial class CoopHits {
 
         if (!IsRoomObject(component)) {
             NotReplayed(update, "hit", "the object is not a part of the room here");
+            return;
+        }
+
+        // The blow that a creature died of there, whose death came before it and is played here
+        if (component is HealthManager dead && !update.FromSceneHost &&
+            DiedOfBlow?.Invoke(dead, update.PlayerId, update.Strike) == true) {
+            NotReplayed(update, "hit", "the creature died of it there, and as told here");
+            ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
             return;
         }
 
