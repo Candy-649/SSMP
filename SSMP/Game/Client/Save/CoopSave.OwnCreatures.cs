@@ -1331,8 +1331,8 @@ internal partial class CoopSave {
             Key = self.isDead && !playsItsDeath ? 1UL : 0UL,
             Part = ThrownThings.CodeOf?.Invoke(target) ?? ThrownThings.NoPlayer,
             Values = attackDirection is { } direction
-                ? [where.x, where.y, facing, turned, beside.x, beside.y, direction]
-                : [where.x, where.y, facing, turned, beside.x, beside.y]
+                ? [where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, direction]
+                : [where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier]
         });
     }
 
@@ -1871,11 +1871,12 @@ internal partial class CoopSave {
                 Logger.Info($"[Own creatures] '{place}' died for good there, and so here too");
             }
 
+            // Its corpse flies off the way the blow there had it fly, and as far
             _dyingAsTold = true;
             try {
                 health.Die(
-                    update.Values.Count > 6 ? update.Values[6] : null, AttackTypes.Generic, NailElements.None, null,
-                    true, 1f, false, lay
+                    update.Values.Count > 7 ? update.Values[7] : null, AttackTypes.Generic, NailElements.None, null,
+                    true, lay ? 1f : update.Values[6], false, lay
                 );
             } finally {
                 _dyingAsTold = false;
