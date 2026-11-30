@@ -2022,16 +2022,23 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells a member who has come into the room which state a state machine of a creature that every game runs by
-    /// itself, or of a part of one, is in here, whether it is shown here, and the creature's health.
+    /// itself, or of a part of one, is in here, whether it is shown here, and the creature's health. Not of one that is
+    /// in none, as the game never ran it: the word of one that has not even an empty name of a state could not be
+    /// written, and all that went with it was lost, so that the user, who came into a room of eight such guards, was
+    /// told nothing of any creature there (Luminary's log of 11-29, 19:55:46.956).
     /// </summary>
     private void TellOwnState(ClientPlayerData player, PlayMakerFSM machine, HealthManager? health) {
         var fsm = machine.Fsm;
+        if (fsm.ActiveState is not { } state) {
+            return;
+        }
+
         var thing = machine.gameObject;
         var last = _ownSteps.TryGetValue(fsm, out var steps) && steps.Count > 0 ? steps[^1] : (OwnStep?) null;
-        var counts = last is { } step && step.State == fsm.ActiveStateName ? step.Counts : SharedDice.RollCounts(thing);
+        var counts = last is { } step && step.State == state.Name ? step.Counts : SharedDice.RollCounts(thing);
         var update = OwnCreatureUpdate(
             machine,
-            new OwnStep(fsm.ActiveStateName, counts, thing.transform.position, thing.transform.localScale.x)
+            new OwnStep(state.Name, counts, thing.transform.position, thing.transform.localScale.x)
         );
         update.TargetId = player.Id;
         update.PartCount = OwnToldPart;
@@ -2052,7 +2059,7 @@ internal partial class CoopSave {
 
         Logger.Info(
             $"[Own creatures] {player.Username} is told that '{OwnCreatures.PlaceOf(thing)}' is in " +
-            $"'{fsm.ActiveStateName}' of '{fsm.Name}' here" + (look != null && !shown ? ", out of sight" : "") +
+            $"'{state.Name}' of '{fsm.Name}' here" + (look != null && !shown ? ", out of sight" : "") +
             (health != null ? $", with {health.hp} health" : "")
         );
         Send(update);
@@ -2383,7 +2390,7 @@ internal partial class CoopSave {
         // its own player or a talk by itself (see CoopSave.OwnTalks, CoopSave.OwnCatches)
         // One with no state machine of that name here: two words of the user's game found none as Luminary came into
         // a room, between those of its stick insects, and threw (her log of 11-29, 14:26:35.681)
-        if (PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName) is not { } stepMachine) {
+        if (MachineOfStep(creature, update) is not { } stepMachine) {
             Logger.Info(
                 $"[Own creatures] {player.Username}'s game told of '{update.StateName}' of '{update.FsmName}' of " +
                 $"'{place}' (part {update.PartCount}), which has no state machine of that name here"
@@ -2739,6 +2746,18 @@ internal partial class CoopSave {
                           $"there, {away:F1} away"
                 : update.PartCount == OwnStruckPart ? $"game at a blow there, where it is here, {away:F1} away"
                 : "game, where it is here") + BesideAsTold(update)
+        );
+    }
+
+    /// <summary>
+    /// The state machine of a creature that every game runs by itself, or of a part of one, that a step of another
+    /// game's is of: the one of its name that has the state, as a child of the hunters has two of one name, and the
+    /// step of one, taken for the other's, threw (the user's log of 11-29, 20:28:44.516).
+    /// </summary>
+    private static PlayMakerFSM? MachineOfStep(GameObject creature, CoopSaveUpdate step) {
+        return PlayMakerFSM.FsmList.Find(
+            machine => machine.gameObject == creature && machine.FsmName == step.FsmName &&
+                       machine.Fsm.GetState(step.StateName) != null
         );
     }
 
