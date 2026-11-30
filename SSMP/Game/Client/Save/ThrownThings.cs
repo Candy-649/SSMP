@@ -94,6 +94,12 @@ internal static class ThrownThings {
     private static Pending? _pending;
 
     /// <summary>
+    /// The named things that were switched off in the frame that they were named in, which keep their names if they are
+    /// on again in it (see <see cref="OnSwitchedOff"/>).
+    /// </summary>
+    private static readonly List<ThrownMark> SwitchedOff = [];
+
+    /// <summary>
     /// What the actions of creatures that this game runs threw in the frame they last ran in, to be sent with them.
     /// </summary>
     private static readonly ConditionalWeakTable<FsmStateAction, HostThrow> HostThrows = new();
@@ -724,6 +730,12 @@ internal static class ThrownThings {
     /// </summary>
     /// <param name="gameObject">The thing.</param>
     public static void OnActivating(GameObject gameObject) {
+        // One that went back into the pool in the frame that it was named in, and comes out again in it
+        if (SwitchedOff.Count > 0 && gameObject != null && gameObject.TryGetComponent<ThrownMark>(out var back) &&
+            SwitchedOff.Remove(back)) {
+            Forget(back);
+        }
+
         if (_pending is not { } pending || gameObject == null || !pending.Matches(gameObject) ||
             pending.NextKey() is not { } key) {
             return;
@@ -754,6 +766,35 @@ internal static class ThrownThings {
         ByKey[key] = mark;
         pending.Marks?.Add(mark);
         GamePatcher.AimThrownAt(mark.Owners, pending.Target);
+    }
+
+    /// <summary>
+    /// Takes the name off a thing that is switched off, as it is when it goes back into the pool, but for one that is
+    /// on again in the frame that it was named in: the flyer of the coral tower that throws from afar switches what it
+    /// throws off and on again as it throws it, to start its state machine with how fast it goes, and what it threw had
+    /// no name from then on. Struck back at the flyer by the user, it hurt the flyer in the user's game alone (both
+    /// logs of 11-29, 19:58:23.648).
+    /// </summary>
+    /// <param name="mark">The mark of the thing.</param>
+    public static void OnSwitchedOff(ThrownMark mark) {
+        if (mark.Key != null && mark.NamedIn == Time.frameCount) {
+            SwitchedOff.Add(mark);
+        } else {
+            Forget(mark);
+        }
+    }
+
+    /// <summary>
+    /// Takes the names off the things that were switched off in the frame that they were named in, and are off still.
+    /// </summary>
+    public static void ForgetSwitchedOff() {
+        foreach (var mark in SwitchedOff) {
+            if (mark != null && !mark.gameObject.activeInHierarchy) {
+                Forget(mark);
+            }
+        }
+
+        SwitchedOff.Clear();
     }
 
     /// <summary>
@@ -986,7 +1027,7 @@ internal static class ThrownThings {
 /// <summary>
 /// The name of a thrown thing (see <see cref="ThrownThings"/>), on the thing, with how many times it threw something in
 /// turn and rolled, which the dice of its next throw and roll go by. A thing of the pool keeps its mark when it goes
-/// back, and has its name taken off as it is switched off.
+/// back, and has its name taken off as it is switched off (see ThrownThings.OnSwitchedOff).
 /// </summary>
 internal sealed class ThrownMark : MonoBehaviour {
     /// <summary>
@@ -998,6 +1039,11 @@ internal sealed class ThrownMark : MonoBehaviour {
     /// The key of the thing, or null while it has none.
     /// </summary>
     public string? Key { get; private set; }
+
+    /// <summary>
+    /// The frame in which the thing got its name.
+    /// </summary>
+    public int NamedIn { get; private set; }
 
     /// <summary>
     /// The player the thing goes after, or null for no one.
@@ -1053,6 +1099,7 @@ internal sealed class ThrownMark : MonoBehaviour {
     /// </summary>
     public void Begin(string key, GameObject? target, SeedTable? table) {
         Key = key;
+        NamedIn = Time.frameCount;
         Target = target;
         Table = table;
         Chasing = false;
@@ -1102,7 +1149,7 @@ internal sealed class ThrownMark : MonoBehaviour {
     }
 
     private void OnDisable() {
-        ThrownThings.Forget(this);
+        ThrownThings.OnSwitchedOff(this);
     }
 
     private void OnDestroy() {

@@ -7,6 +7,7 @@ using HutongGames.PlayMaker.Actions;
 using SSMP.Animation.Effects.SilkSkills;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -91,6 +92,7 @@ internal partial class CoopHits {
     private void RegisterThrownHooks() {
         ThrownThings.CodeOf = CodeOfPlayer;
         ThrownThings.FigureOf = FigureOfThrowTarget;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += ThrownThings.ForgetSwitchedOff;
 
         AddHook(
             typeof(ObjectPool).GetMethod(
@@ -128,6 +130,7 @@ internal partial class CoopHits {
     private static void DeregisterThrownHooks() {
         ThrownThings.CodeOf = null;
         ThrownThings.FigureOf = null;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ThrownThings.ForgetSwitchedOff;
     }
 
     /// <summary>
