@@ -265,6 +265,12 @@ internal class EntityProcessor {
             return;
         }
 
+        // A part of the room that each game runs by itself is left to the game, with nothing told of it
+        if (foundEntry.EachGameAlone && entries == null && !SpawnedId.HasValue) {
+            OwnCreatures.TakeAlone(gameObject);
+            return;
+        }
+
         // A creature of a kind that every game runs by itself is left to the game, with no copy (see OwnCreatures)
         if (foundEntry.OwnInEachGame && entries == null && !SpawnedId.HasValue) {
             OwnCreatures.Take(gameObject, foundEntry.Type);

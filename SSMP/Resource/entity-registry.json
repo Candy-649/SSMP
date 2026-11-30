@@ -2367,6 +2367,7 @@
   {
     "base_object_name": "Abyss Tendrils",
     "type": "VoidTendrils",
+    "each_game_alone": true,
     "parent_name": null,
     "components": [
       "Rotation"

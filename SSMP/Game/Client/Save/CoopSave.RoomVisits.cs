@@ -84,8 +84,9 @@ internal partial class CoopSave {
     /// <summary>
     /// The name that a thing of the room rolls under from the start of the room, as an action of it rolls, if it goes
     /// by no player and starts alike in every game so (see SharedDice.RoomRollName), or null: a part of the room that
-    /// makes creatures that every game runs by itself (see OwnCreatures.IsRoomMaker), and a person of the room as they
-    /// pick how they start (see <see cref="FindStartPickKind"/>).
+    /// makes creatures that every game runs by itself (see OwnCreatures.IsRoomMaker), one that each game runs alone
+    /// (see OwnCreatures.IsAlone), and a person of the room as they pick how they start (see
+    /// <see cref="FindStartPickKind"/>).
     /// </summary>
     /// <param name="action">The action that rolls.</param>
     private string? RoomRollNameOf(FsmStateAction action) {
@@ -95,7 +96,9 @@ internal partial class CoopSave {
         }
 
         var picksItsStart = action.State is { } state && FindStartPickKind(thing, fsm, state) != null;
-        return OwnCreatures.IsRoomMaker(thing) || picksItsStart ? OwnCreatures.RoomRollName(thing) : null;
+        return OwnCreatures.IsRoomMaker(thing) || OwnCreatures.IsAlone(thing) || picksItsStart
+            ? OwnCreatures.RoomRollName(thing)
+            : null;
     }
 
     /// <summary>

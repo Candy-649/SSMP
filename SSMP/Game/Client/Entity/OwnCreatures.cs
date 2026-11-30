@@ -317,6 +317,29 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// The parts of the room that each game runs by itself with nothing told of them (see
+    /// <see cref="EntityRegistryEntry.EachGameAlone"/>).
+    /// </summary>
+    private static readonly HashSet<GameObject> Alone = [];
+
+    /// <summary>
+    /// Notes a part of the room that each game runs by itself with nothing told of it (see <see cref="Alone"/>).
+    /// </summary>
+    public static void TakeAlone(GameObject thing) {
+        if (Alone.Add(thing)) {
+            Logger.Info($"[Own creatures] '{ScenePath.Get(thing.transform)}' runs in each game by itself, alone");
+        }
+    }
+
+    /// <summary>
+    /// Whether an object is a part of the room that each game runs by itself with nothing told of it (see
+    /// <see cref="Alone"/>).
+    /// </summary>
+    public static bool IsAlone(GameObject thing) {
+        return Alone.Count > 0 && Alone.Contains(thing);
+    }
+
+    /// <summary>
     /// How many creatures each action of a state machine of the room made in the room so far, by the action, which
     /// names them (see <see cref="NextRoomPlace"/>).
     /// </summary>
@@ -1292,6 +1315,7 @@ internal static class OwnCreatures {
         MadeAsTold.Clear();
         RoomMakes.Clear();
         RoomMakers.Clear();
+        Alone.Clear();
         EachGame.Clear();
         Fighters.Clear();
         ComingOut.Clear();
