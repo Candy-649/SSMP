@@ -252,9 +252,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The kinds of actions that look where the players are and move nothing, and those that do nothing to the body of
-    /// their creature: they keep counts and times of their state machine and test them, wait, tell events, show
-    /// effects or set what blows do to it. A state machine of these alone watches the players and makes no move (see
-    /// <see cref="MakesMoves"/>).
+    /// their creature: they keep counts, times and places of their state machine and test them, find things, wait, tell
+    /// events, set what other state machines go by, show effects, spawn things or set what blows do to it. A state
+    /// machine of these alone watches the players and makes no move (see <see cref="MakesMoves"/>).
     /// </summary>
     private static readonly HashSet<string> WatchingActionTypes = [
         "CheckAlertRange", "CheckAlertRangeByName", "CheckTargetDirection", "CheckTrackTriggerCount",
@@ -267,17 +267,29 @@ internal partial class CoopSave {
         "SendEventByName", "SendEventByNameV2", "AddEventRegister", "PlayParticleEmitterInState",
         "PreventInvincibleEffect", "SetInvincible", "CheckFacingTarget", "FindNamedChild", "FloatSubtract",
         "FloatDivide", "PlayerdataIntCompare", "GetAngleToTarget2D", "PlayAudioEvent", "TakeSilk", "AddUsingSilk",
-        "RemoveUsingSilk"
+        "RemoveUsingSilk", "GetXDistance", "GetYDistance", "GetPosition2d", "GetPosition2D", "GetScale", "GetParent",
+        "GetVector2XY", "SetVector2XY", "FindAlertRange", "FindClosest", "FloatInRange", "FloatAddRandom",
+        "RandomlyFlipFloat", "ClampAngleByScale", "BoolTestMulti", "BoolTestToGameObject", "CheckXPosition",
+        "CheckYPosition", "CheckIfToolEquipped", "CheckIsBlackThreaded", "RayCast2dV2", "SendRandomEvent",
+        "SendRandomEventV4", "SendEventToRegister", "SetFsmBool", "SetFsmFloat", "SetFsmGameObject", "SetFsmVector2",
+        "SpawnObjectFromGlobalPool", "Tk2dWatchAnimationEvents", "TransitionToAudioSnapshot"
     ];
 
     /// <summary>
-    /// The kinds of actions that do what they do to the object that they are given alone: put it, turn it, size it,
-    /// hang it elsewhere, switch it or its collider on or off, set how fast its particles fly, or tell it something.
-    /// Given another object than their creature, they do nothing to its body (see <see cref="OnlyWatches"/>).
+    /// The message that sets whether a creature is struck by nails (see HealthManager).
+    /// </summary>
+    private const string NailImmunityMessage = "SetImmuneToNailAttacks";
+
+    /// <summary>
+    /// The kinds of actions that do what they do to the object that they are given alone: put it, set it going, turn
+    /// it, size it, hang it elsewhere, switch it or its collider on or off, set how fast its particles fly, or tell it
+    /// something. Given another object than their creature, they do nothing to its body (see
+    /// <see cref="OnlyWatches"/>).
     /// </summary>
     private static readonly HashSet<string> ObjectActionTypes = [
-        "SetCollider", "SetPositionToObject2D", "SetRotation", "SetScale", "SetParent", "ActivateGameObject",
-        "ActivateGameObjectDelay", "SetParticleEmissionSpeed", "SendMessage"
+        "SetCollider", "SetPositionToObject2D", "SetPosition", "SetPosition2d", "SetPosition2D", "SetVelocityAsAngle",
+        "SetRotation", "SetScale", "SetParent", "ActivateGameObject", "ActivateGameObjectDelay",
+        "SetParticleEmissionSpeed", "SendMessage"
     ];
 
     /// <summary>
@@ -4223,12 +4235,18 @@ internal partial class CoopSave {
     /// player it goes after, put the guard where the scene host's was each time it turned to or from them, in the
     /// middle of its moves, up to 3.7 away (the user's log of 11-29, 14:39:15.766; USER "还有这个士兵。。。感觉有点问题").
     /// The silk sucker's suck, which puts its threads and their glow on the player it sucks, put it 0.7 to 3.1 away
-    /// every quarter of a second while it sucked (the user's log of 11-29, 14:48:05.851 on).
+    /// every quarter of a second while it sucked (the user's log of 11-29, 14:48:05.851 on). The roach keeper's guard
+    /// against nails from below, up as the player it goes after comes under it, put it 1.0 away (the user's log of
+    /// 11-28, 16:43:59.927). And the shots of a mosquito, which the state that fires it off tells it before it does,
+    /// set it going as it went before that, and so stopped it (from the game's files, 12-01).
     /// </summary>
     private static bool OnlyWatches(Fsm fsm) {
         return fsm.States.All(
             state => state.Actions.All(
-                action => WatchingActionTypes.Contains(action.GetType().Name) || ActsOnAnotherObject(action)
+                action => WatchingActionTypes.Contains(action.GetType().Name) || ActsOnAnotherObject(action) ||
+                          action is HutongGames.PlayMaker.Actions.SendMessage {
+                              functionCall.FunctionName: NailImmunityMessage
+                          }
             )
         );
     }
@@ -4244,7 +4262,9 @@ internal partial class CoopSave {
         }
 
         if (!ObjectFields.TryGetValue(type, out var field)) {
-            field = type.GetField("gameObject", BindingFlags.Instance | BindingFlags.Public);
+            field = type.GetField(
+                "gameObject", BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase
+            );
             ObjectFields[type] = field;
         }
 
