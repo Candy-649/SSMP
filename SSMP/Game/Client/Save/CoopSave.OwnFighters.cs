@@ -83,8 +83,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The words of other games for each creature that came out here at one of them (see
-    /// <see cref="ComesOutAsThere"/>), in the order they came, taken once its state machines run.
+    /// The words of other games for each creature that came out here at one of them, or that its wave has called out
+    /// there and not here yet (see <see cref="ComesOutAsThere"/>), and for its parts, in the order they came, taken
+    /// once it is out and its state machines run.
     /// </summary>
     private readonly Dictionary<GameObject, List<(ClientPlayerData Player, CoopSaveUpdate Word)>> _wordsAsItComesOut =
         new();
@@ -107,10 +108,24 @@ internal partial class CoopSave {
     /// <see cref="UpdateComingOut"/>): what the word of a member who has just come in tells it does there would be lost
     /// otherwise, and a creature at the end of its fight there sends no more of them (review of c3c6288: it stood
     /// unseen at its start).
+    ///
+    /// The words for a creature of a wave that has called it out there and not here yet wait too, until its wave does
+    /// here: let go of, as it was not out here, they left it without what the scene host's game had picked for it since
+    /// then, like where it flies in, and it waited for that at the pick in its entrance, until the next of them.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
-        if (_wordsAsItComesOut.TryGetValue(creature, out var words)) {
+        var whole = OwnCreatures.Owning(creature) ?? creature;
+        if (_wordsAsItComesOut.TryGetValue(whole, out var words)) {
             words.Add((player, update));
+            return true;
+        }
+
+        if (!creature.activeInHierarchy && ArenaCoop.WaitsForItsWave(whole) && !_deathsOwed.ContainsKey(whole)) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
+                "where its wave has called it out, and goes on as there once its wave does here"
+            );
+            _wordsAsItComesOut[whole] = [(player, update)];
             return true;
         }
 
@@ -140,8 +155,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Takes the words that came for a creature that came out here at them (see <see cref="ComesOutAsThere"/>) once its
-    /// state machines run, or lets go of them if the room switched it off again.
+    /// Takes the words that came for a creature that came out here at them, or that its wave had not called out here
+    /// yet (see <see cref="ComesOutAsThere"/>), once it is out and its state machines run, or lets go of them if the
+    /// room switched it off again.
     /// </summary>
     private void UpdateComingOut() {
         if (_wordsAsItComesOut.Count == 0) {
@@ -150,8 +166,9 @@ internal partial class CoopSave {
 
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
-            if (creature != null && creature.activeInHierarchy &&
-                creature.GetComponents<PlayMakerFSM>().Any(machine => machine.enabled && !machine.Fsm.Started)) {
+            if (creature != null &&
+                (ArenaCoop.WaitsForItsWave(creature) || creature.activeInHierarchy &&
+                    creature.GetComponents<PlayMakerFSM>().Any(machine => machine.enabled && !machine.Fsm.Started))) {
                 continue;
             }
 
