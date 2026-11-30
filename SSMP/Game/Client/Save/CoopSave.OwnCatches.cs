@@ -1109,7 +1109,8 @@ internal partial class CoopSave {
     /// came with (see <see cref="PlayOthersCatch"/>). One that landed already, as the word came late, plays none of it
     /// (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"), and nor does one in a later leap, which rolled
     /// since (review: a word held up a second or two by a stall of the network came in the next leap, which was turned
-    /// to that player with the dice set back, and its catch played again where it was over).
+    /// to that player with the dice set back, and its catch played again where it was over). A grab that takes the
+    /// creature from wherever it is, it plays also where it lies away here again (see <see cref="PlayOthersCatch"/>).
     ///
     /// Their game may be ahead of this one, by a step that it took by itself, like the knight's strike back at a blow
     /// of their player that it blocked, which this game hears of a moment later: the catch at the start of its flurry
@@ -1167,16 +1168,13 @@ internal partial class CoopSave {
                 return;
             }
 
-            // One that lies away here again plays none either, and no grab where it goes on to lie there by itself, as it
-            // is through its leap (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"): a bug of the maggot water
-            // that bit a player in their game while it was back in its pool here would rise out of it, which no leap had
-            // brought it out of, and fly off (review of 2b56b7d)
-            if (LiesUntilTold(fsm.ActiveState) || update.Sequence > 0 && LiesSoon(fsm.ActiveState)) {
+            // One that lies away here again plays none either, as it is through its leap (USER 11-16 "如果延迟大，房主那边
+            // 已经没扑到了，那就不演扑到了"), but for a grab, which it comes out for (see PlayOthersCatch)
+            if (update.Sequence == 0 && LiesUntilTold(fsm.ActiveState)) {
                 Logger.Info(
                     $"[Own creatures] '{place}' caught {player.Username} in their game, but is in " +
                     $"'{fsm.ActiveStateName}' of '{fsm.Name}' here, through its leap, and plays no catch here"
                 );
-                MeetOthersGrab(player, fsm, update);
                 return;
             }
         } else if (!AtRollsOf(fsm, update)) {
@@ -1225,6 +1223,12 @@ internal partial class CoopSave {
     /// <see cref="TakeOwnCatch"/>): the creature is put where theirs caught them, goes after the player it caught (see
     /// GamePatcher.GoAfterGrabbed) and takes the catch, which every other game takes from here, with what it does to
     /// that player kept off this game's (see <see cref="KeepOut"/>).
+    ///
+    /// One that lies away here, or goes on to lie so by itself, as it is through its leap, comes out for a grab first,
+    /// as it does for one in a game that follows the scene host's (see WalkInto): the game hides the player held, whose
+    /// figure hides in every game (see HeroHidden), and the creature draws them, as a bug of the maggot water has them
+    /// in its mouth. With no grab here, they were nowhere to be seen until it let them go (USER 11-30 "需要处理的反而是被咬
+    /// 住会不会把人物藏起来之类的"; all such bugs look alike, so that it is no matter which one holds them).
     /// </summary>
     private void PlayOthersCatch(
         ClientPlayerData player,
@@ -1240,13 +1244,17 @@ internal partial class CoopSave {
             $"game, and goes from '{fsm.ActiveStateName}' to '{into}' of '{fsm.Name}' here too, where it was there, " +
             $"{away:F1} away"
         );
+        var grab = update.Sequence > 0;
+        if (grab && LiesSoon(fsm.ActiveState)) {
+            ComeOut(fsm);
+        }
+
         PutAtSceneHostsStep(fsm, update);
         if (ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } figure && figure != null) {
             GamePatcher.GoAfterGrabbed(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
         }
 
         // A grab, which their game leads, goes on by their steps from its start (see CoopSave.OwnLedMoves)
-        var grab = update.Sequence > 0;
         if (grab) {
             FollowLedMove(
                 fsm, MoveOf(fsm, fsm.GetState(into)), null, player.Id,

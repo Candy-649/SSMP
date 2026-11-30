@@ -706,7 +706,8 @@ internal enum CoopSaveUpdateKind : byte {
     /// How far along the things of its room that go round by a clock of their own are in the game of the sender, who
     /// is the scene host, so that the other games in the room bring theirs there (see CoopSave.RoomClocks).
     /// <see cref="CoopSaveUpdate.Values"/> holds the time of the sender's game to the server and back in milliseconds,
-    /// then the time of each clock, and <see cref="CoopSaveUpdate.Amounts"/> the clocks by their keys.
+    /// the time of the room in seconds, then the time of each clock, and <see cref="CoopSaveUpdate.Amounts"/> the
+    /// clocks by their keys.
     /// </summary>
     RoomClocks,
 

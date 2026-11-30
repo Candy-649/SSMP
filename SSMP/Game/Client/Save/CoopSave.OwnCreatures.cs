@@ -481,6 +481,7 @@ internal partial class CoopSave {
         OwnCreatures.VisitOf = VisitOf;
         SharedDice.RoomRollName = RoomRollNameOf;
         GamePatcher.OrderOfPlayer = OrderOf;
+        GamePatcher.RoomTime = () => RoomTime;
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.SceneHostsMotion = MotionBySceneHost;
         ToldParts.OwnPick = OwnPickOf;
@@ -2270,6 +2271,32 @@ internal partial class CoopSave {
             _wayInLoop = null;
             _wayInStep = null;
         }
+    }
+
+    /// <summary>
+    /// Has a creature that lies away in the scene host's game, or goes on to lie so by itself (see
+    /// <see cref="LiesSoon"/>), come out, through the states of its next round that bring it out (see
+    /// <see cref="FirstStepOut"/>), for a step that comes right after, which every other game's comes out for by itself
+    /// (see <see cref="WalkInto"/>): none of these states is told.
+    /// </summary>
+    private void ComeOut(Fsm fsm) {
+        OwnCreatures.SceneHostsStep = (fsm, "");
+        _wayInLoop = [];
+        _wayInFrom = fsm.ActiveStateName;
+        _wayInStates.Clear();
+        try {
+            for (var i = 0; i < MaxWayInSteps && FirstStepOut(fsm.ActiveState) is { } next; i++) {
+                fsm.Event(next);
+            }
+        } finally {
+            OwnCreatures.SceneHostsStep = null;
+            _wayInLoop = null;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' comes out from '{_wayInFrom}' through " +
+            $"'{string.Join("', '", _wayInStates)}' of '{fsm.Name}'"
+        );
     }
 
     /// <summary>

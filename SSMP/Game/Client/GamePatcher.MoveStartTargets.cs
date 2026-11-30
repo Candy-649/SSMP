@@ -1182,13 +1182,6 @@ internal partial class GamePatcher {
             return;
         }
 
-        // A thing that sends creatures at the players in its ranges chooses whom each one goes at as it aims (see
-        // SendsAt)
-        if (SenderOf(owner) is { } sender && LocalPlayerObject() is { } local) {
-            SendsAt(sender, local);
-            return;
-        }
-
         var id = owner.GetInstanceID();
         var now = Time.unscaledTime;
         if (AimLooks.TryGetValue(id, out var lookedAt) && now - lookedAt < AimLookSpacing) {
