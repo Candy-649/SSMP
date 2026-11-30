@@ -359,6 +359,11 @@ internal partial class ArenaCoop {
             AddHook(typeof(BattleScene), methodName, new Action<Action<BattleScene>, BattleScene>(OnProgress));
         }
 
+        AddHook(
+            typeof(BattleScene),
+            "DoDecrementBigEnemy",
+            new Func<Func<BattleScene, IEnumerator>, BattleScene, IEnumerator>(OnDoDecrementBigEnemy)
+        );
         AddHook(typeof(BattleScene), "Update", new Action<Action<BattleScene>, BattleScene>(OnUpdate));
         AddHook(typeof(BattleWave), "WaveStarted", new WaveStartedHook(OnWaveStarted));
         RegisterBossArenaHooks();
@@ -793,6 +798,31 @@ internal partial class ArenaCoop {
         }
 
         orig(self);
+    }
+
+    /// <summary>
+    /// Counts the death of a big enemy, which the game does a second after it, unless another wave has started since.
+    /// The enemy itself is gone before that, and where it was the last one of its wave, the wave ends by what it still
+    /// holds and the next one starts, counted on from that: the game then counts the death on top of it, and starts
+    /// the same wave a second time, which counts its enemies twice and so makes up for it. No wave starts twice here
+    /// (see <see cref="OnStartWave"/>), which left the next wave with one enemy fewer than it has: its battle was won
+    /// with one of them alive (USER 11-29 "27遭遇战的打赢判定有问题，出胜利慢放的时候场上还有一只怪").
+    /// </summary>
+    private IEnumerator OnDoDecrementBigEnemy(Func<BattleScene, IEnumerator> orig, BattleScene self) {
+        var state = GetState(self);
+        var wave = state.Wave;
+        var routine = orig(self);
+        while (routine.MoveNext()) {
+            yield return routine.Current;
+
+            if (state.Wave != wave) {
+                Logger.Info(
+                    $"Arena '{state.Path}' started wave {state.Wave} within a second of the death of a big enemy of " +
+                    "the one before, which is not counted again"
+                );
+                yield break;
+            }
+        }
     }
 
     /// <summary>
