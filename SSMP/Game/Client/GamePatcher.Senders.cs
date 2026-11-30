@@ -352,7 +352,7 @@ internal partial class GamePatcher {
         SharedDice.RollByName(sender.Thing, name + Text(sender.Round) + " " + Text(OrderOf(player)));
         Logger.Info(
             $"[Senders] '{sender.Thing.name}' sends round {sender.Round} at {DescribePlayer(player)}" +
-            (sender.Shared ? $", rolled among the {among.Count} players near each other, as in each of their games" : "")
+            (sender.Shared ? $", rolled among the {among.Count} players near each other, as in their games" : "")
         );
 
         static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
@@ -421,11 +421,12 @@ internal partial class GamePatcher {
     /// share is all out.
     /// </summary>
     /// <param name="action">The action.</param>
-    /// <returns>Whether it did: for any other action, and a room whose creatures this game runs alone, the action picks
-    /// as the game has it.</returns>
+    /// <returns>Whether it did: for any other action, a room whose creatures this game runs alone, and a thing whose
+    /// ranges were not asked here yet, as the link was lost or made in the middle of a round, which came to its other
+    /// creatures with no player that it sends at (review of 6a3ac11), the action picks as the game has it.</returns>
     internal static bool PicksForSender(GetRandomChild action) {
         if (OwnCreatures.Count == 0 || action.Fsm.GameObject is not { } thing || thing == null ||
-            SenderOf(thing) is not { } sender || LocalPlayerObject() is not { } local) {
+            SenderOf(thing) is not { Watch: not null } sender || LocalPlayerObject() is not { } local) {
             return false;
         }
 
