@@ -582,8 +582,9 @@ internal partial class CoopSave {
     private const float LocalBlowAnswerWait = 1f;
 
     /// <summary>
-    /// How long, in seconds, nothing has come from the other side, or what was sent to it has not been taken in there,
-    /// for the link to count as held up for <see cref="LocalBlowAnswerWait"/>.
+    /// How long, in seconds, nothing has come of a player in the room (see ClientPlayerData.HeardAt), or what was sent
+    /// to the server has not been taken in there, for the link to count as held up for
+    /// <see cref="LocalBlowAnswerWait"/>. The link of the player whose server it is, to their own server, never is.
     /// </summary>
     private const double LinkHeldUpAfter = 0.5;
 
@@ -1010,8 +1011,21 @@ internal partial class CoopSave {
         var setOffByStrike = CoopHits.IsMakingLocalStrike && (teller != self || felt);
 
         // A step of its death, which every game's creature takes as it dies there: it goes at once, whatever killed it
-        // (see OnOwnCreatureDie)
+        // (see OnOwnCreatureDie). A blow of another player that comes as its death plays here already, like the one by
+        // which it died in their game too, before that game had the word of this one's death, does not begin it anew
+        // (both logs of 11-29, 21:09:37.799 and 20:05:49.339)
         var dies = IsStepOfDeath(self, creature);
+        if (dies && CoopHits.ReplayFoundNoHealth &&
+            Array.IndexOf(self.GlobalTransitions, self.LastTransition) >= 0) {
+            MachineSwitchToStateField?.SetValue(self, null);
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' dies in '{self.ActiveStateName}' of " +
+                $"'{self.Name}' here already, and blow {CoopHits.ReplayedStrikeNumber} of the player " +
+                $"{CoopHits.ReplayedStriker} does not take it to '{toState.Name}' again"
+            );
+            return;
+        }
+
         var setOffHere = !dies && !byBeat && !LeadsMove(self) && !CatchesLocalPlayer(self, toState, creature) &&
                          (ToldFromOutside(self, toState, creature) &&
                           !(CoopHits.IsMakingLocalStrike && CoopHits.IsLocalPlayers(teller)) ||
@@ -2169,7 +2183,7 @@ internal partial class CoopSave {
         // whose cage a member who came in later still has whole, is out where it is out in another game (see
         // CoopSave.OwnFighters), and goes on as there once it runs. So does one that its wave has called out there and
         // not here yet, once its wave here has
-        if (update.PartCount is not (1 or 2) && ComesOutAsThere(player, update, creature)) {
+        if (update.PartCount is not (1 or 2 or OwnStrikeDonePart) && ComesOutAsThere(player, update, creature)) {
             return;
         }
 
@@ -2191,6 +2205,7 @@ internal partial class CoopSave {
         // Died there just now: it dies here too, as the game has a creature die, though the blow that killed it there
         // did not here, or has not come yet
         if (update.PartCount == 2) {
+            ForgetAwaitedBlows(creature);
             if (!OwnCreatures.TakeDeath(creature, update.Sequence)) {
                 Logger.Info(
                     $"[Own creatures] '{place}' died in {player.Username}'s game, its death {update.Sequence} there, " +
@@ -2608,18 +2623,6 @@ internal partial class CoopSave {
                 GamePatcher.PutWalk(reader, creature);
             }
 
-            // Facing the way it faced there as it took the step, when that is the step it is at and the state has not
-            // turned it here since: it faced the player it went after where this game has them. A state that turns it
-            // as it starts, toward the player it goes after, was turned back to the facing it had before, which the
-            // word tells, and turned again at the next step that came (review)
-            if (newest && !Mathf.Approximately(took.Facing, update.Values[2]) &&
-                Mathf.Approximately(transform.localScale.x, took.Facing)) {
-                Logger.Info($"[Own creatures] '{place}' faces the way it does in {player.Username}'s game");
-                var turned = transform.localScale;
-                turned.x = update.Values[2];
-                transform.localScale = turned;
-            }
-
             // Turned to the player as the state started, by itself here a moment before the word of it came, and they
             // were on its other side there: it turns round, and goes the other way with it. A step of the scene host's
             // that it takes as it comes may take it on at once through states that do nothing, before the words of
@@ -2635,6 +2638,16 @@ internal partial class CoopSave {
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
                     $"{player.Username}'s game, and turns round"
                 );
+            } else if (newest && !Mathf.Approximately(took.Facing, update.Values[2]) &&
+                       Mathf.Approximately(transform.localScale.x, took.Facing)) {
+                // Facing the way it faced there as it took the step, when that is the step it is at and the state has
+                // not turned it here since: it faced the player it went after where this game has them. A state that
+                // turns it as it starts, toward the player it goes after, was turned back to the facing it had before,
+                // which the word tells, and turned again at the next step that came (review)
+                Logger.Info($"[Own creatures] '{place}' faces the way it does in {player.Username}'s game");
+                var turned = transform.localScale;
+                turned.x = update.Values[2];
+                transform.localScale = turned;
             }
 
             return;
@@ -4824,6 +4837,22 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Lets the state machines of a creature that died in another game wait no longer for the answer of the scene
+    /// host's game to a blow of this game's player (see <see cref="_awaitedBlows"/>), nor keep what that game did
+    /// before it had the blow, which is from before the death. Where each of two players killed it in their own game,
+    /// that game has no answer to the blow, and as it was through with the blow, the creature went from its death here
+    /// into what it had done there last before (review of a9a34d8).
+    /// </summary>
+    private void ForgetAwaitedBlows(GameObject creature) {
+        foreach (var fsm in _awaitedBlows.Keys.ToList()) {
+            if (fsm.FsmComponent != null && OwnCreatures.Owning(fsm.GameObject) == creature) {
+                _awaitedBlows.Remove(fsm);
+                _stepsBeforeBlow.Remove(fsm);
+            }
+        }
+    }
+
+    /// <summary>
     /// Has each state machine whose wait for the answer to a blow of this game's player ran out with no answer take the
     /// newest step of the scene host's that was let go of meanwhile (see <see cref="_stepsBeforeBlow"/>).
     /// </summary>
@@ -4833,8 +4862,9 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
-        var link = _netClient.UpdateManager;
-        var heldUp = link.QuietSeconds > LinkHeldUpAfter || link.UntakenSeconds > LinkHeldUpAfter;
+        var heldUp = _netClient.UpdateManager.UntakenSeconds > LinkHeldUpAfter || GetCheckedMembers().Exists(
+            member => member.IsInLocalScene && now - member.HeardAt > LinkHeldUpAfter
+        );
         foreach (var pair in _awaitedBlows.ToList()) {
             if (heldUp) {
                 _awaitedBlows[pair.Key] = pair.Value with { Until = now + LocalBlowAnswerWait };
@@ -5094,9 +5124,16 @@ internal partial class CoopSave {
                 continue;
             }
 
-            // It has got to the state here that a blow there cut short for the first of them
+            // It has got to the state here that a blow there cut short for the first of them, which goes before the
+            // steps that wait for its move (review of 510bb37: it went behind them, and was taken after them)
             if (cutShort) {
-                TakeKeptSteps(fsm, true);
+                _takingStepsAfterMove = true;
+                try {
+                    TakeKeptSteps(fsm, true);
+                } finally {
+                    _takingStepsAfterMove = false;
+                }
+
                 continue;
             }
 

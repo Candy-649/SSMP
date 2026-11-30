@@ -1716,6 +1716,10 @@ internal class ClientManager : IClientManager {
     /// </summary>
     /// <param name="playerUpdate">The PlayerUpdate packet data.</param>
     private void OnPlayerUpdate(PlayerUpdate playerUpdate) {
+        if (_playerData.TryGetValue(playerUpdate.Id, out var player)) {
+            player.HeardAt = Time.unscaledTime;
+        }
+
         // Update the values of the player objects in the packet
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
             _playerManager.UpdatePosition(playerUpdate.Id, playerUpdate.Position, playerUpdate.ReceivedSequence);
@@ -1825,6 +1829,7 @@ internal class ClientManager : IClientManager {
         } else {
             _entityManager.BecomeSceneHost(hostTransfer.SceneHostEpoch);
             _arenaCoop.OnBecomeSceneHost();
+            _coopSave.OnBecomeSceneHost();
         }
     }
 

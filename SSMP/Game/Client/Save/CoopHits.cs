@@ -283,6 +283,12 @@ internal partial class CoopHits {
     public static Func<GameObject, bool>? WaitsForAMove { get; set; }
 
     /// <summary>
+    /// Whether the blow of another player that is played here now found its creature with no health left, as its state
+    /// machines play its death here already, which the blow does not begin anew (see CoopSave.OnOwnCreatureStep).
+    /// </summary>
+    public static bool ReplayFoundNoHealth { get; private set; }
+
+    /// <summary>
     /// Whether a creature that every game runs by itself died here already of a blow of another player, by their ID and
     /// its number in their game, as their game told (see CoopSave.DiedOfBlow).
     /// </summary>
@@ -1760,9 +1766,11 @@ internal partial class CoopHits {
             creature.SetImmuneToNailAttacks(false);
         }
 
+        ReplayFoundNoHealth = creature.hp <= 0;
         try {
             creature.TakeDamage(hit);
         } finally {
+            ReplayFoundNoHealth = false;
             if (guarded) {
                 creature.SetImmuneToNailAttacks(true);
             }
@@ -1824,7 +1832,13 @@ internal partial class CoopHits {
             return IHitResponder.Response.None;
         }
 
-        creature.ApplyExtraDamage(hit);
+        ReplayFoundNoHealth = creature.hp <= 0;
+        try {
+            creature.ApplyExtraDamage(hit);
+        } finally {
+            ReplayFoundNoHealth = false;
+        }
+
         return IHitResponder.Response.DamageEnemy;
     }
 
