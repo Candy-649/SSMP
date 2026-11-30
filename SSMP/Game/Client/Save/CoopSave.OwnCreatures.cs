@@ -589,6 +589,40 @@ internal partial class CoopSave {
     private ushort _stepsHost;
 
     /// <summary>
+    /// The steps that a state machine of a creature that every game runs by itself took here one after another within
+    /// one frame, that the members in the room were told with nothing else between them (see
+    /// <see cref="RoundsBefore"/>): the state that each left, its state, what another state machine set on it there,
+    /// and how many words there were before it.
+    /// </summary>
+    private readonly List<(FsmState? Left, FsmState State, List<string> SetOnIt, int WordsBefore)> _toldInARow = [];
+
+    /// <summary>
+    /// The state machine that took the steps told in a row, the frame in which it did, and how many words there were
+    /// after them (see <see cref="_toldInARow"/>).
+    /// </summary>
+    private (Fsm Fsm, int Frame, int WordsAfter) _toldInARowOf;
+
+    /// <summary>
+    /// Whether each state of a creature that every game runs by itself that it went round to does nothing but search
+    /// (see <see cref="Searches"/>).
+    /// </summary>
+    private readonly Dictionary<FsmState, bool> _searches = new();
+
+    /// <summary>
+    /// The kinds of actions of a search (see <see cref="Searches"/>): those that look, reckon, roll or pick, set what
+    /// their state machine keeps, or put something, as the next round puts it anew.
+    /// </summary>
+    private static readonly HashSet<string> SearchActionTypes = [
+        ..OwnWayActionTypes, ..OwnValueActionTypes, ..PlayerLookActionTypes, "RandomFloat", "RandomInt", "RandomBool",
+        "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3", "SendRandomEventV4", "GetRandomChild",
+        "GetRandomObject", "FindClosest", "GetColliderRange", "GetSceneDimensions", "GetFsmString", "GameObjectCompare",
+        "StringSwitch", "GetVector2XY", "GetVector3XYZ", "SetVector2XY", "SetVector3XYZ", "SetVector2Value",
+        "SetVector3Value", "Vector2Multiply", "ConvertAngleToVector2", "DistanceBetweenPoints",
+        "GetDifferenceBetweenFloats", "NextFrameEvent", "SetMeshRenderer", "SetPosition", "SetPosition2d",
+        "SetPosition2D", "SetPositionToObject", "SetPositionToObject2D", "Translate", "TranslateRandom"
+    ];
+
+    /// <summary>
     /// Watches the creatures that every game runs by itself go from one state to another and die.
     /// </summary>
     private void RegisterOwnCreatureHooks() {
@@ -1202,9 +1236,17 @@ internal partial class CoopSave {
             // came out of a nest it went out of before, or none (review of 5670703). So goes what told it in the game
             // of another player set on it there (see _toldOnWord)
             PickChildren(self, toState);
-            var setOnIt = _toldOnWord ??
-                          (teller != null && teller != self ? ToldValues.SetBy(teller, creature, machine) : null);
+            var setOnIt = (_toldOnWord ?? (teller != null && teller != self
+                ? ToldValues.SetBy(teller, creature, machine)
+                : [])).ToList();
             _toldOnWord = null;
+
+            // With what the rounds before that it stands for worked with
+            var rounds = RoundsBefore(self, toState);
+            foreach (var before in rounds) {
+                setOnIt.AddRange(before.SetOnIt.Concat(before.Left is { } left ? WorkedWith(left) : []));
+            }
+
             var update = OwnCreatureUpdate(machine, step, setOnIt);
 
             // A step of a death that another game told is the answer to the blow that it died of there
@@ -1242,6 +1284,8 @@ internal partial class CoopSave {
                 inDeath.Add(
                     (update, HandedInDeath(self) && Array.IndexOf(self.GlobalTransitions, self.LastTransition) >= 0)
                 );
+            } else if (update is { PartCount: 0, Sequence: 0 }) {
+                TellInARow(self, toState, setOnIt, update, rounds);
             } else {
                 SendToRoomMembers(update);
             }
@@ -1281,6 +1325,79 @@ internal partial class CoopSave {
 
         TakeEarlyCatch(self, toState);
         TakeEarlyHit(self, toState);
+    }
+
+    /// <summary>
+    /// The steps told in a row (see <see cref="_toldInARow"/>) that a step of the same state machine into a state
+    /// stands for, as it searches for a place and goes round in a loop within one frame: those of the rounds between
+    /// the first and the one that starts with it. A search does nothing but try one place after another, up to 50 in a
+    /// frame, the last of which is the one it goes on with: the grasshoppers of the clover woods that come out of their
+    /// leaps told 260 steps at once so, which came to the user's game 0.3 to 0.9 s late, as that much does, and they
+    /// slashed up to 1.5 s later there (both logs of 11-29, 19:55:56). The first round is told as it goes, and so is
+    /// the one that it is in, whose step into the state has as many rolls as there and what the states of the rounds
+    /// between worked with. Not a loop that does something in each round, like the white stag's, which throws a pair of
+    /// sickles in each.
+    /// </summary>
+    private List<(FsmState? Left, FsmState State, List<string> SetOnIt, int WordsBefore)> RoundsBefore(
+        Fsm fsm,
+        FsmState state
+    ) {
+        if (_toldInARowOf != (fsm, Time.frameCount, _netClient.UpdateManager.CoopSaveUpdatesSet)) {
+            _toldInARow.Clear();
+        }
+
+        var first = _toldInARow.FindIndex(told => told.State == state);
+        var second = first < 0 ? -1 : _toldInARow.FindIndex(first + 1, told => told.State == state);
+        if (second < 0) {
+            return [];
+        }
+
+        var rounds = _toldInARow.GetRange(second, _toldInARow.Count - second);
+        return rounds.TrueForAll(told => Searches(told.State)) ? rounds : [];
+    }
+
+    /// <summary>
+    /// Whether a state does nothing but search for a place, or pick another, for what comes after it, found once for
+    /// each state: one that is gone through again leaves nothing of the time before.
+    /// </summary>
+    private bool Searches(FsmState state) {
+        if (!_searches.TryGetValue(state, out var searches)) {
+            searches = state.Actions.All(
+                action => !action.Enabled || SearchActionTypes.Contains(action.GetType().Name) ||
+                          action is HutongGames.PlayMaker.Actions.SendEvent {
+                              eventTarget.target: FsmEventTarget.EventTarget.Self
+                          }
+            );
+            _searches[state] = searches;
+        }
+
+        return searches;
+    }
+
+    /// <summary>
+    /// Tells the members in the room a step of a state machine, rather than the steps of the rounds before that it
+    /// stands for (see <see cref="RoundsBefore"/>), of those that have not gone out yet.
+    /// </summary>
+    private void TellInARow(
+        Fsm fsm,
+        FsmState state,
+        List<string> setOnIt,
+        CoopSaveUpdate update,
+        List<(FsmState? Left, FsmState State, List<string> SetOnIt, int WordsBefore)> rounds
+    ) {
+        var updates = _netClient.UpdateManager;
+        if (rounds.Count > 0) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' goes round to '{state.Name}' of '{fsm.Name}' once more in " +
+                $"this frame, as it searches: the {rounds.Count} step(s) of the round before are not told"
+            );
+            updates.TakeBackCoopSaveUpdates(updates.CoopSaveUpdatesSet - rounds[0].WordsBefore);
+            _toldInARow.RemoveRange(_toldInARow.Count - rounds.Count, rounds.Count);
+        }
+
+        _toldInARow.Add((fsm.ActiveState, state, setOnIt, updates.CoopSaveUpdatesSet));
+        SendToRoomMembers(update);
+        _toldInARowOf = (fsm, Time.frameCount, updates.CoopSaveUpdatesSet);
     }
 
     /// <summary>
@@ -1580,21 +1697,11 @@ internal partial class CoopSave {
             : AimedAtHere(machine.gameObject);
         var beside = target != null ? target.transform.position - step.Place : Vector3.zero;
 
-        // The first step of a state machine leaves no state. What it worked out goes, and the objects that it found by
-        // where a player is (see LooksAtPlayersAtTimes), and what of the creature it holds, like the point of its round
-        // that it makes for (see ToldValues.OwnPiecesHeldBy), and with every step the creature that it fights, if it
-        // fights the room's creatures (see CoopSave.OwnFighters)
+        // The first step of a state machine leaves no state. With what the state worked with goes with every step the
+        // creature that it fights, if it fights the room's creatures (see CoopSave.OwnFighters)
         var fought = FoughtBy(fsm);
         var worked = fsm.ActiveState is { } state
-            ? ToldValues.Of(
-                fsm,
-                state.Actions.Where(action => action.Enabled).SelectMany(
-                    action => Entity.Action.EntityFsmActions.ValueVariablesOf(action).Concat(
-                        LooksAtPlayersAtTimes(action) ? ToldValues.ObjectsStoredBy(action) : []
-                    ).Concat(ToldValues.OwnPiecesHeldBy(action))
-                ).Concat(setOnIt ?? []).Concat(fought).Distinct(),
-                fought
-            )
+            ? ToldValues.Of(fsm, WorkedWith(state).Concat(setOnIt ?? []).Concat(fought).Distinct(), fought)
             : ToldValues.None;
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream)) {
@@ -1619,6 +1726,19 @@ internal partial class CoopSave {
             ],
             Bytes = stream.ToArray()
         };
+    }
+
+    /// <summary>
+    /// The names of the variables of what a state worked with, which go with the step out of it: what it worked out,
+    /// the objects that it found by where a player is (see LooksAtPlayersAtTimes), and what of the creature it holds,
+    /// like the point of its round that it makes for (see ToldValues.OwnPiecesHeldBy).
+    /// </summary>
+    private static IEnumerable<string> WorkedWith(FsmState state) {
+        return state.Actions.Where(action => action.Enabled).SelectMany(
+            action => Entity.Action.EntityFsmActions.ValueVariablesOf(action).Concat(
+                LooksAtPlayersAtTimes(action) ? ToldValues.ObjectsStoredBy(action) : []
+            ).Concat(ToldValues.OwnPiecesHeldBy(action))
+        );
     }
 
     /// <summary>
