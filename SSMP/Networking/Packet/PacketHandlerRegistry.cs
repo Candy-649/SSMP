@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using SSMP.Logging;
 using SSMP.Util;
 
@@ -59,6 +60,12 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// Calls of handlers that ran, kept for the data that arrives next.
     /// </summary>
     private readonly Stack<HandlerCall> _keptCalls = new();
+
+    /// <summary>
+    /// What keeps the time that the handlers of each kind of data take in the frames of the game (see
+    /// <see cref="PartOf"/>).
+    /// </summary>
+    private readonly Dictionary<TPacketId, TimedPart> _parts = new();
 
     /// <summary>
     /// Guards both dictionaries, which the network thread reads and the main thread writes, and the kept calls.
@@ -208,6 +215,23 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     ) => handler => invoke(handler, clientId, data);
 
     /// <summary>
+    /// What keeps the time that the handlers of a kind of data take in the frames of the game, for the log (see
+    /// <see cref="FrameWatch"/>), or null for the server's, which run as the data comes.
+    /// </summary>
+    private TimedPart? PartOf(TPacketId packetId) {
+        if (_dispatcher is not ClientPacketHandlerRegistryDispatcher) {
+            return null;
+        }
+
+        if (!_parts.TryGetValue(packetId, out var part)) {
+            part = FrameWatch.Part($"{packetId} from the others");
+            _parts[packetId] = part;
+        }
+
+        return part;
+    }
+
+    /// <summary>
     /// Takes back a call that ran, for the next piece of data.
     /// </summary>
     private void Keep(HandlerCall call) {
@@ -306,6 +330,12 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
             _data = null;
             _registry.Keep(this);
 
+            var part = _registry.PartOf(packetId);
+            var start = part != null ? Stopwatch.GetTimestamp() : 0;
+            if (part != null) {
+                FrameWatch.Running = part.Name;
+            }
+
             try {
                 invoke(handler, clientId, data);
             } catch (Exception e) {
@@ -313,6 +343,11 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
                     $"Exception occurred while executing {_registry._registryName} packet handler for ID {packetId}:" +
                     $"\n{e}"
                 );
+            }
+
+            if (part != null) {
+                FrameWatch.Running = null;
+                part.FrameTicks += Stopwatch.GetTimestamp() - start;
             }
         }
     }

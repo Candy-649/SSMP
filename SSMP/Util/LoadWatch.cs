@@ -16,8 +16,10 @@ namespace SSMP.Util;
 /// (<see cref="SceneLoad.Phases"/>): waiting until it may fetch the room, clearing memory, fetching it, waiting until
 /// it may wake it, waking its objects, clearing memory again, cleaning up memory, calling Start and loading a boss's
 /// room. The line adds the time after the load until the fade in, the frames drawn meanwhile with the slowest, the
-/// memory cleanups, the memory the computer had free, and the mod's share: its handlers of Unity's scene events by
-/// name, which run inside the load, its per-frame handlers, and its taking of the room's state from the server. The
+/// memory cleanups, the memory the computer had free and the game has taken, and the mod's share: its handlers of
+/// Unity's scene events by name, which run inside the load, its per-frame handlers, and its taking of the room's state
+/// from the server. Where the game has taken a good deal more memory, the textures that it holds more of are named (see
+/// <see cref="TextureWatch"/>). The
 /// mod's hooks into the game's own methods, which run as the objects of the room wake up, aren't timed: they are part
 /// of the waking. A change that the game ends without fading the room in, like coming back to life on a bench, ends
 /// when the player character finished coming in; one that ends neither way, like a scene a cutscene loads, is dropped.
@@ -121,6 +123,11 @@ internal static class LoadWatch {
     /// Whether the memory the computer has free can't be asked for, which isn't tried again.
     /// </summary>
     private static bool _noFreeMemory;
+
+    /// <summary>
+    /// Whether the memory the game has taken can't be asked for, which isn't tried again.
+    /// </summary>
+    private static bool _noGameMemory;
 
     /// <summary>
     /// The hooks, kept so that they stay in place.
@@ -329,6 +336,8 @@ internal static class LoadWatch {
             .Select(pair => $"{pair.Key} {pair.Value * TickMs:0.0}");
         var freeAfter = GetFreeMemory();
 
+        var (taken, inMemory) = GetGameMemory();
+
         // No frame was counted only if the frames aren't watched (FrameWatch stopped after it threw)
         var frames = change.Frames > 0
             ? $"{change.Frames} frame(s), the slowest {change.Slowest:0} ms"
@@ -337,13 +346,14 @@ internal static class LoadWatch {
             $"[Load] {DateTime.Now:HH:mm:ss} '{change.From}' -> '{change.To}' ({change.Gate}): " +
             $"{end - change.Start:0.00} s from the start to {endName}; {load}; {frames}, " +
             $"{GC.CollectionCount(0) - change.Collections} memory cleanup(s), " +
-            $"{change.FreeMemory} -> {freeAfter} MB of the computer's memory free, the game using " +
-            $"{GetGameMemory()} MB; the mod: scene events {modEvents:0.0} ms" +
+            $"{change.FreeMemory} -> {freeAfter} MB of the computer's memory free, the game having taken {taken} MB, " +
+            $"{inMemory} MB of it in the computer's memory; the mod: scene events {modEvents:0.0} ms" +
             $"{(modEvents >= 0.5 ? $" ({string.Join(", ", slowestEvents)})" : "")}, per-frame handlers " +
             $"{change.ModFrameTicks * TickMs:0.0} ms, the room's state from the server " +
             (change.RoomStates > 0 ? $"{change.RoomStateTicks * TickMs:0.0} ms" : "not come yet") +
             $"; other handlers of scene events (the game's, other mods') {change.OtherEventTicks * TickMs:0.0} ms"
         );
+        TextureWatch.OnRoomLoaded(taken);
     }
 
     /// <summary>
@@ -356,14 +366,22 @@ internal static class LoadWatch {
     }
 
     /// <summary>
-    /// The memory the game uses, in MB, or -1 if that can't be known.
+    /// The memory that the game has taken, and how much of it is in the computer's memory rather than on its disk, in
+    /// MB, or -1 if that can't be known: Windows only.
     /// </summary>
-    private static long GetGameMemory() {
+    private static (long Taken, long InMemory) GetGameMemory() {
+        if (_noGameMemory) {
+            return (-1, -1);
+        }
+
         try {
-            using var process = Process.GetCurrentProcess();
-            return process.WorkingSet64 / (1024 * 1024);
+            var counters = new ProcessMemory { Length = (uint) Marshal.SizeOf<ProcessMemory>() };
+            return K32GetProcessMemoryInfo(GetCurrentProcess(), ref counters, counters.Length)
+                ? ((long) counters.Private / (1024 * 1024), (long) counters.WorkingSet / (1024 * 1024))
+                : (-1, -1);
         } catch (Exception) {
-            return -1;
+            _noGameMemory = true;
+            return (-1, -1);
         }
     }
 
@@ -403,4 +421,29 @@ internal static class LoadWatch {
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    /// <summary>
+    /// What Windows says of the memory of the game (PROCESS_MEMORY_COUNTERS_EX).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessMemory {
+        public uint Length;
+        public uint PageFaults;
+        public UIntPtr PeakWorkingSet;
+        public UIntPtr WorkingSet;
+        public UIntPtr PeakPagedPool;
+        public UIntPtr PagedPool;
+        public UIntPtr PeakNonPagedPool;
+        public UIntPtr NonPagedPool;
+        public UIntPtr PageFile;
+        public UIntPtr PeakPageFile;
+        public UIntPtr Private;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool K32GetProcessMemoryInfo(IntPtr process, ref ProcessMemory counters, uint length);
 }
