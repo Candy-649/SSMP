@@ -904,6 +904,11 @@ internal partial class CoopSave {
                 OwnCreatures.SceneHostsStep = null;
                 if (_wayInStep != null) {
                     PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep));
+
+                    // What the states that it is set past switched there (see CoopSave.OwnSwitches)
+                    if (_wayInLoop != null || _wayInStep.PartCount == OwnToldPart) {
+                        PutSwitches(self, _switchesThere, hostsStep);
+                    }
                 }
             } else if (_wayInLoop != null) {
                 _wayInStates.Add(toState.Name);
@@ -1776,7 +1781,7 @@ internal partial class CoopSave {
     /// player that it goes after was beside it, which the start of the step turns to and measures by in every game
     /// (see SeeTargetAsTold). The variables named in <paramref name="setOnIt"/> go with what the state worked with.
     /// </summary>
-    private static CoopSaveUpdate OwnCreatureUpdate(
+    private CoopSaveUpdate OwnCreatureUpdate(
         PlayMakerFSM machine,
         OwnStep step,
         IEnumerable<string>? setOnIt = null
@@ -1805,6 +1810,7 @@ internal partial class CoopSave {
             SharedDice.WritePastPicks(writer, fsm);
             writer.Write(SharedDice.BouncesOf(machine.gameObject));
             WriteChildPicks(writer, fsm, step.State);
+            WriteSwitches(writer, fsm);
             GamePatcher.WriteWalk(writer, machine.gameObject);
         }
 
@@ -2707,6 +2713,7 @@ internal partial class CoopSave {
                 SharedDice.PutPastPicks(reader, fsm);
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 SkipChildPicks(reader);
+                ReadSwitches(reader);
                 GamePatcher.PutWalk(reader, creature);
             }
 
@@ -2943,6 +2950,7 @@ internal partial class CoopSave {
         SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
         SharedDice.SetBounces(creature, reader.ReadInt32());
         ReadChildPicks(reader, fsm, update);
+        _switchesThere = ReadSwitches(reader);
         if (MovesAt(fsm, update)) {
             // The walk first: the game's own steps of it turn the creature and set it going, which the rest then puts
             // as it was there

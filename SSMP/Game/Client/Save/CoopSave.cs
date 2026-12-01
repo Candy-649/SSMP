@@ -872,6 +872,7 @@ internal partial class CoopSave {
         ForgetBeatMachines();
         _ownSteps.Clear();
         _statesBehind.Clear();
+        _ownSwitches.Clear();
         _heldOwnSteps.Clear();
         ForgetOwnFollows();
         _playerWayValues.Clear();
