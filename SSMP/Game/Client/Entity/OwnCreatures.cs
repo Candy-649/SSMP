@@ -300,6 +300,12 @@ internal static class OwnCreatures {
     public static Func<GameObject, int>? VisitOf { get; set; }
 
     /// <summary>
+    /// The step of the dance that a creature dances, where it dances to a machine of the room that every game runs to a
+    /// beat of its own (see CoopSave.BeatMachines), or null.
+    /// </summary>
+    public static Func<GameObject, string?>? BeatOf { get; set; }
+
+    /// <summary>
     /// The parts of the room that make creatures of a kind that every game runs by itself, as found as the room loaded
     /// (see RoomCreatures.FindMakers), which roll under the visit of the room (see <see cref="RoomRollName"/>) and make
     /// what they make in every game alike (see <see cref="MakesRoomCreature"/>, <see cref="LetsOutRoomCreature"/>).
@@ -1319,10 +1325,11 @@ internal static class OwnCreatures {
     /// The name that a creature, or a part of one with state machines of its own, rolls under, the same in every game
     /// (see SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
     /// place alone, it rolled the same at every visit of the room, from the first roll on (USER 11-30 "为什么会从同一个数
-    /// 开始掷").
+    /// 开始掷"). One that dances to a beat rolls under the step of the dance too (see <see cref="BeatOf"/>).
     /// </summary>
     public static string RollName(GameObject creature) {
-        return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature);
+        return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature) +
+               BeatOf?.Invoke(creature);
     }
 
     /// <summary>

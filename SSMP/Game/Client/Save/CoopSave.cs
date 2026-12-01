@@ -608,10 +608,10 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // The steps of the scene host's that a machine that every game runs to a beat of its own goes through here
-        // after it was apart from them (see CoopSave.BeatMachines)
+        // The beats of the machines that every game runs to a beat of its own, where they are apart from the scene
+        // host's (see CoopSave.BeatMachines)
         try {
-            UpdateBeatWalks();
+            PutBeatRight();
         } catch (Exception e) {
             LogInteractionError(e);
         }
