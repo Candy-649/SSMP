@@ -56,7 +56,8 @@ internal partial class CoopSave {
             died = data is { Value: true, IsSemiPersistent: true } && _checkedMembers.Count > 0 &&
                    SceneData.instance is { } sceneData &&
                    !(sceneData.PersistentBools.TryGetValue(data.SceneName, data.ID, out var saved) && saved.Value) &&
-                   CountsAsAKill(self);
+                   (self.TryGetComponent<HealthManager>(out _) && Entity.OwnCreatures.Has(self.gameObject) ||
+                    CountsAsAKill(self));
         } catch (Exception e) {
             if (!_creatureDeathFailed) {
                 _creatureDeathFailed = true;
