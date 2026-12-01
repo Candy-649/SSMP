@@ -13,7 +13,7 @@ namespace SSMP.Game.Command.Client;
 /// TEMPORARY debug commands /0, /1, /2 and /3, for going through the boss fights and the encounters of the game (see
 /// BossRoomCoop.DebugCommands), and shell shards for them (/3). To be taken out again once they are gone through. /1,
 /// /2 and /3 work only once /0 came with the key after it, which only the players who test with them know (see
-/// <see cref="KeyHash"/>), in this run of the game or from any player of the session (see BossRoomCoop.DebugIsOn).
+/// <see cref="KeyHash"/>), in this run of the game or from any player of the session (see BossRoomCoop.MayDebug).
 /// </summary>
 internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     /// <summary>
@@ -47,7 +47,7 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
 
     /// <inheritdoc />
     public string Description => _command switch {
-        0 => "Temporary debug, with the key: turn the debug commands on until the game is closed.",
+        0 => "Temporary debug, with the key: turn the debug commands on for every player of the session.",
         1 => "Temporary debug, after /0 with the key: take every player to the next boss fight, or the one of a " +
              "number, which starts anew.",
         2 => "Temporary debug, after /0 with the key: take every player to the next encounter, or the one of a " +
@@ -60,24 +60,28 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     public void Execute(string[] arguments) {
         if (_command == 0) {
             // The command itself comes first
-            if (!_bossRoomCoop.DebugIsOn && (arguments.Length < 2 || !IsTheKey(arguments[1]))) {
+            var withKey = arguments.Length >= 2 && IsTheKey(arguments[1]);
+            if (!withKey && !_bossRoomCoop.MayDebug) {
                 return;
             }
 
-            _bossRoomCoop.TurnDebugOn();
+            _bossRoomCoop.TurnDebugOn(withKey);
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                "Debug: the debug commands are on for everyone until the game is closed. Type /1 for a boss fight " +
-                "and /2 for an encounter, with a number after it for that one, and /3 for shell shards, with a " +
-                "number for that many.",
-                "调试：调试命令已打开，大家都能用，关游戏之前一直有效。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去" +
-                "那一场；/3 把大家的甲壳碎片加满，后面加数字就加那么多。"
+                "Debug: the debug commands are on for everyone in this session. Type /1 for a boss fight and /2 for " +
+                "an encounter, with a number after it for that one, and /3 for shell shards, with a number for that " +
+                "many.",
+                "调试：调试命令已打开，这次联机里大家都能用。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去那一场；" +
+                "/3 把大家的甲壳碎片加满，后面加数字就加那么多。"
             ));
             return;
         }
 
-        if (!_bossRoomCoop.DebugIsOn) {
+        if (!_bossRoomCoop.MayDebug) {
             return;
         }
+
+        // The first of them that is used in a session turns them on in it
+        _bossRoomCoop.TurnDebugOn(false);
 
         if (_command == 3) {
             int? amount = null;

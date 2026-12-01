@@ -33,7 +33,7 @@ internal class PlayerManager : IPlayerManager {
     /// <summary>
     /// The name of the game object for the player object prefab.
     /// </summary>
-    private const string PlayerObjectPrefabName = "Player Prefab";
+    internal const string PlayerObjectPrefabName = "Player Prefab";
 
     /// <summary>
     /// The depth that the character of another player is drawn at. The camera orders sprites by depth alone and draws

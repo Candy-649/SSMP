@@ -929,6 +929,7 @@ internal partial class CoopSave {
             }
 
             var isTheStep = toState.Name == hostsStep;
+            List<FsmStateAction> keptOn = [];
             if (isTheStep) {
                 OwnCreatures.SceneHostsStep = null;
                 if (_wayInStep != null) {
@@ -936,7 +937,7 @@ internal partial class CoopSave {
 
                     // What the states that it is set past switched there (see CoopSave.OwnSwitches)
                     if (_wayInLoop != null || _wayInStep.PartCount == OwnToldPart) {
-                        PutSwitches(self, _switchesThere, hostsStep);
+                        keptOn = PutSwitches(self, _switchesThere, hostsStep);
                     }
                 }
             } else if (_wayInLoop != null) {
@@ -962,7 +963,12 @@ internal partial class CoopSave {
             if (isTheStep) {
                 StartsOwnLeap(machine, toState);
                 FollowsSilkLookAsTold(machine, toState, _wayInStep!, _stepsHost);
-                EnterOwnState(orig, self, toState);
+                try {
+                    EnterOwnState(orig, self, toState);
+                } finally {
+                    LetPutBack(keptOn, true);
+                }
+
                 return;
             }
 

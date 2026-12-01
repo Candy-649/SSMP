@@ -16,7 +16,9 @@ internal static class TeammateEffects {
     /// <summary>
     /// The choices by the word they have in the settings, each with how strongly it draws the effects.
     /// </summary>
-    public static readonly (string Name, float Strength)[] Choices = [("normal", 1f), ("faint", 0.4f), ("fainter", 0.15f)];
+    public static readonly (string Name, float Strength)[] Choices = [
+        ("normal", 1f), ("faint", 0.4f), ("fainter", 0.15f)
+    ];
 
     /// <summary>
     /// The settings of this machine.
@@ -49,7 +51,8 @@ internal static class TeammateEffects {
     /// <summary>
     /// Draws something that came out fainter until it goes, as the choice is now.
     /// </summary>
-    /// <param name="thing">What came out, which may be the game's own and come out for this player the next time.</param>
+    /// <param name="thing">What came out, which may be the game's own and come out for this player the next
+    /// time.</param>
     /// <param name="keepsBody">Whether its own picture stays as it is, like that of a thing that was thrown, and only
     /// what glows, smokes and sparks on it is faint.</param>
     public static void Faint(GameObject thing, bool keepsBody) {
@@ -69,8 +72,8 @@ internal static class TeammateEffects {
 }
 
 /// <summary>
-/// Draws something of another player's fainter while it is out (see <see cref="TeammateEffects"/>), by what its pictures
-/// and particles are multiplied with, so that they still fade and change as the game has them do.
+/// Draws something of another player's fainter while it is out (see <see cref="TeammateEffects"/>), by what its
+/// pictures and particles are multiplied with, so that they still fade and change as the game has them do.
 /// </summary>
 internal class FaintLook : MonoBehaviour {
     /// <summary>
@@ -104,9 +107,10 @@ internal class FaintLook : MonoBehaviour {
     private string? _leave;
 
     /// <summary>
-    /// The pictures that are drawn fainter now, each with what it is multiplied with otherwise.
+    /// The pictures that are drawn fainter now, each with what it is multiplied with otherwise, and whether anything
+    /// was set on its renderer alone before.
     /// </summary>
-    private readonly List<(Renderer Renderer, int Tint, Color Own)> _pictures = [];
+    private readonly List<(Renderer Renderer, int Tint, Color Own, bool HadBlock)> _pictures = [];
 
     /// <summary>
     /// The particles that start fainter now, as their material multiplies with nothing, each with how they start
@@ -156,7 +160,7 @@ internal class FaintLook : MonoBehaviour {
             var tint = Array.FindIndex(TintIds, each.sharedMaterial.HasProperty);
             if (tint >= 0) {
                 var own = each.sharedMaterial.GetColor(TintIds[tint]);
-                _pictures.Add((each, TintIds[tint], own));
+                _pictures.Add((each, TintIds[tint], own, each.HasPropertyBlock()));
                 SetTint(each, TintIds[tint], Fainter(own, strength));
             } else if (each.TryGetComponent<ParticleSystem>(out var particles)) {
                 var main = particles.main;
@@ -170,9 +174,11 @@ internal class FaintLook : MonoBehaviour {
     /// Draws the thing as the game has it again.
     /// </summary>
     private void DrawAsItIs() {
-        foreach (var (picture, tint, own) in _pictures) {
-            if (picture != null) {
+        foreach (var (picture, tint, own, hadBlock) in _pictures) {
+            if (picture != null && hadBlock) {
                 SetTint(picture, tint, own);
+            } else if (picture != null) {
+                picture.SetPropertyBlock(null);
             }
         }
 

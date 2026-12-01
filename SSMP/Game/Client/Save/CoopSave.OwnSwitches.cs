@@ -321,22 +321,33 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has all that a state machine of a creature that every game runs by itself switches of it stand as it stood in
-    /// the scene host's game as that took the step that the state machine is about to take here (see above).
+    /// the scene host's game as that took the step that the state machine is about to take here (see above). Nothing
+    /// of it is put back as the state here ends, which may be another one than there (review).
     /// </summary>
-    private void PutSwitches(Fsm fsm, byte[] there, string stateName) {
+    /// <returns>The actions of that state that would put some of it back, until
+    /// <see cref="LetPutBack"/>.</returns>
+    private List<FsmStateAction> PutSwitches(Fsm fsm, byte[] there, string stateName) {
+        var kept = new List<FsmStateAction>();
         var switches = SwitchesOf(fsm);
         var count = switches.Count(each => IsOnOrOff(each.Kind));
         var numbers = (count + 3) / 4;
         if (there.Length != numbers + switches.Count - count) {
-            return;
+            return kept;
         }
 
         var flag = 0;
         var changed = new List<string>();
         foreach (var each in switches) {
             var value = IsOnOrOff(each.Kind) ? (byte) ((there[flag / 4] >> (flag++ % 4 * 2)) & 3) : there[numbers++];
-            if (value == NotTold || IsOnOrOff(each.Kind) && value > 1 || ThingOf(fsm, each) is not { } thing ||
-                ReadSwitch(each.Kind, thing) is var here && (here == NotTold || here == value)) {
+            if (value == NotTold || IsOnOrOff(each.Kind) && value > 1 || ThingOf(fsm, each) is not { } thing) {
+                continue;
+            }
+
+            kept.AddRange((fsm.ActiveState?.Actions ?? []).Where(
+                action => SwitchOf(action) is { PutBack: true } set && set.Kind == each.Kind &&
+                          NameOfThing(set.Thing) == each.Name
+            ));
+            if (ReadSwitch(each.Kind, thing) is var here && (here == NotTold || here == value)) {
                 continue;
             }
 
@@ -344,11 +355,28 @@ internal partial class CoopSave {
             changed.Add($"'{thing.name}' {each.Kind} {here} -> {value}");
         }
 
+        LetPutBack(kept, false);
+
         if (changed.Count > 0) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' is as in the scene host's game before " +
                 $"'{stateName}' of '{fsm.Name}': {string.Join(", ", changed)}"
             );
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// Has actions put back what they switched as their state ends, or not.
+    /// </summary>
+    private static void LetPutBack(List<FsmStateAction> actions, bool puts) {
+        foreach (var action in actions) {
+            if (action is ActivateGameObject activate) {
+                activate.resetOnExit = puts;
+            } else if (action is SetCollider collider) {
+                collider.resetOnExit = puts;
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client;
+using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
 using SSMP.Hooks;
 using SSMP.Internals;
@@ -263,7 +264,7 @@ internal class HeroRoomFigure : AnimationEffect {
 
         if (!self.active.Value) {
             if (target == hero && !IsTheHerosOwn(fsm, hero)) {
-                HeroHidden.HiddenByTheRoom();
+                HeroHidden.HiddenByTheRoom(OwnCreatures.Owning(fsm.GameObject) != null);
             }
 
             return;
@@ -371,7 +372,7 @@ internal class HeroRoomFigure : AnimationEffect {
 
             var watcher = _watcher;
             if (watcher != null && watcher.TryGetComponent<MeshRenderer>(out var body) && !body.enabled) {
-                HeroHidden.HiddenByTheRoom();
+                HeroHidden.HiddenByTheRoom(false);
                 if (figure != null && figure.activeInHierarchy) {
                     watcher.Show(figure);
                 }

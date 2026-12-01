@@ -19,11 +19,11 @@ namespace SSMP.Game.Client;
 /// 所有怪都过完了", "还有boss战也是，/1传送boss战，/2传送遭遇战（确信"). It takes the place of /2 for the one encounter
 /// (ae5ae80), and is to be taken out again once the fights are gone through.
 ///
-/// /0 with the key turns the commands on for every player of the session (see <see cref="DebugIsOn"/>), and from then
-/// on no player runs out of silk eaters (see KeepDebugSilkEater). /1 takes every player to the next boss fight (see
-/// DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks random,
-/// or to the one of the number given after it. A fight need not be won to go on to the next (USER 11-29 "因为主要收集
-/// 数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
+/// /0 with the key turns the commands on for every player of the session (see <see cref="MayDebug"/>), and from then
+/// on no player runs out of silk eaters in it (see KeepDebugSilkEater). /1 takes every player to the next boss fight
+/// (see DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks
+/// random, or to the one of the number given after it. A fight need not be won to go on to the next (USER 11-29
+/// "因为主要收集数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
 /// player's game carries it out for its own player: it sets the switches of its save that the fight goes by, like met
 /// and won, back for it, has what the room saves of the fight held as never done and the room choose the fight as it
 /// loads, takes the player in through the door nearest to the fight and puts them where it starts. In a game that went
@@ -160,12 +160,12 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// Whether the local player gave /0 the key in this run of the game.
     /// </summary>
-    private bool _debugOnHere;
+    private bool _debugKeyGiven;
 
     /// <summary>
-    /// Whether another player of this session gave /0 the key.
+    /// Whether the debug commands were turned on in this session, by any player of it.
     /// </summary>
-    private bool _debugOnByOther;
+    private bool _debugOn;
 
     /// <summary>
     /// The number in its list of the fight that /1 and /2 without a number take every player to next, by the command,
@@ -214,8 +214,8 @@ internal partial class BossRoomCoop {
     private BattleScene? _debugBattle;
 
     /// <summary>
-    /// Whether this game went on a trip of /1 or /2 in this run, after which the win of a boss whose win leads to an
-    /// ending leads back to the start of its fight (see SkipsDebugEnd).
+    /// Whether this game went on a trip of /1 or /2 in this session, after which the win of a boss whose win leads to
+    /// an ending leads back to the start of its fight (see SkipsDebugEnd).
     /// </summary>
     private bool _wentOnDebugTrip;
 
@@ -240,11 +240,11 @@ internal partial class BossRoomCoop {
         (_debugTravelling || _debugPlacing) && SceneManager.GetActiveScene().handle == _debugTravelScene;
 
     /// <summary>
-    /// Whether the debug commands are on: once any player of the session gave /0 the key (USER 12-01 "可是都进调试模式了就
-    /// 不能只要有人输过就可以吗"), for that player until their game is closed and for the others as long as they are in the
-    /// session.
+    /// Whether the local player can use the debug commands: in a session in which any player turned them on (USER 12-01
+    /// "可是都进调试模式了就不能只要有人输过就可以吗"), and who gave /0 the key in any until their game is closed. In a session in
+    /// which none of them was used, nothing of them is on.
     /// </summary>
-    public bool DebugIsOn => _debugOnHere || _debugOnByOther;
+    public bool MayDebug => _debugOn || _debugKeyGiven;
 
     /// <summary>
     /// Registers the hooks of the debug commands.
@@ -272,7 +272,8 @@ internal partial class BossRoomCoop {
         _debugThreadHook?.Dispose();
         _debugThreadHook = null;
 
-        _debugOnByOther = false;
+        _debugOn = false;
+        _wentOnDebugTrip = false;
         _debugSilkEaters = 0;
     }
 
@@ -287,10 +288,12 @@ internal partial class BossRoomCoop {
     private static DebugFight[] DebugFightsOf(int command) => command == 1 ? DebugBosses : DebugEncounters;
 
     /// <summary>
-    /// Turns the debug commands on for every player of the session, as the local player gave /0 the key.
+    /// Turns the debug commands on for every player of the session, as the local player uses one of them.
     /// </summary>
-    public void TurnDebugOn() {
-        _debugOnHere = true;
+    /// <param name="withKey">Whether it is /0 with the key.</param>
+    public void TurnDebugOn(bool withKey) {
+        _debugKeyGiven |= withKey;
+        _debugOn = true;
         TellDebugIsOn();
     }
 
@@ -299,7 +302,7 @@ internal partial class BossRoomCoop {
     /// comes into the session.
     /// </summary>
     public void TellDebugIsOn() {
-        if (!DebugIsOn) {
+        if (!_debugOn) {
             return;
         }
 
@@ -378,11 +381,11 @@ internal partial class BossRoomCoop {
     private void OnDebugCommand(BossRoomUpdate update) {
         var name = _playerData.TryGetValue(update.PlayerId, out var sender) ? sender.Username : $"#{update.PlayerId}";
         if (update.EventName == DebugOnCommand) {
-            if (DebugIsOn) {
+            if (_debugOn) {
                 return;
             }
 
-            _debugOnByOther = true;
+            _debugOn = true;
             Logger.Info($"Debug: {name} turned the debug commands on, for this game's player too");
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
                 $"{name} turned the debug commands on, for you too: /1 for a boss fight, /2 for an encounter, /3 for " +
@@ -569,7 +572,7 @@ internal partial class BossRoomCoop {
     /// <see cref="DebugSilkEaterName"/>), without the game's word of an item got.
     /// </summary>
     private void KeepDebugSilkEater() {
-        if (!DebugIsOn || Time.unscaledTime < _debugSilkEaterCheckAt) {
+        if (!_debugOn || Time.unscaledTime < _debugSilkEaterCheckAt) {
             return;
         }
 

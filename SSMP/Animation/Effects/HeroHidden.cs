@@ -66,7 +66,7 @@ internal class HeroHidden : AnimationEffect {
     private const float NewcomerHiddenFor = 0.25f;
 
     /// <summary>
-    /// The effect info that says a player is hidden, held by a creature.
+    /// The effect info that says a player is hidden, by a creature.
     /// </summary>
     internal static readonly byte[] Hidden = [1];
 
@@ -134,8 +134,10 @@ internal class HeroHidden : AnimationEffect {
     /// Notes that the room or a creature just hid the local hero: an FSM that is not the hero's own switched its sprite
     /// off (see <see cref="HeroRoomFigure"/>). The hero counts as hidden by it until its sprite shows again.
     /// </summary>
-    internal static void HiddenByTheRoom() {
-        _watcher?.HiddenByTheRoom();
+    /// <param name="byCreature">Whether it was a creature, like one that shows the hero in its own sprites through a
+    /// combo of its blows on them.</param>
+    internal static void HiddenByTheRoom(bool byCreature) {
+        _watcher?.HiddenByTheRoom(byCreature);
     }
 
     /// <summary>
@@ -286,6 +288,12 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     private bool _hiddenByTheRoom;
 
     /// <summary>
+    /// Whether it was a creature of the room that hid the hero then.
+    /// </summary>
+    [NonSerialized]
+    private bool _hiddenByCreature;
+
+    /// <summary>
     /// Whether the other players were last told that the hero is hidden.
     /// </summary>
     [NonSerialized]
@@ -297,9 +305,9 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     public bool IsHidden => _hidden;
 
     /// <summary>
-    /// Whether the other players were last told that the hero is hidden by the room, rather than held by a creature.
+    /// Whether the other players were last told that the hero is hidden by the room, rather than by a creature.
     /// </summary>
-    public bool IsHiddenByTheRoom => _hidden && !HeroHidden.HoldsTheLocalHero(_fsm);
+    public bool IsHiddenByTheRoom => _hidden && !_hiddenByCreature && !HeroHidden.HoldsTheLocalHero(_fsm);
 
     /// <summary>
     /// When the other players are told again that the hero is still hidden, in unscaled time.
@@ -328,8 +336,9 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     /// <summary>
     /// Notes that the room just hid the hero (see <see cref="HeroHidden.HiddenByTheRoom"/>).
     /// </summary>
-    public void HiddenByTheRoom() {
+    public void HiddenByTheRoom(bool byCreature) {
         _hiddenByTheRoom = true;
+        _hiddenByCreature = byCreature;
     }
 
     /// <summary>
@@ -382,7 +391,7 @@ internal class HiddenFigure : MonoBehaviour {
     public float HiddenUntil;
 
     /// <summary>
-    /// Whether the room hides the player, rather than a creature that holds them.
+    /// Whether the room hides the player, rather than a creature.
     /// </summary>
     [NonSerialized]
     public bool ByTheRoom;
@@ -435,10 +444,10 @@ internal class HiddenFigure : MonoBehaviour {
 /// </summary>
 internal class NameWhileHidden : MonoBehaviour {
     /// <summary>
-    /// The character of the other player whose name it is, or null for the local player's, and until it is found.
+    /// The character of the other player whose name it is, or null for the local player's.
     /// </summary>
     [NonSerialized]
-    private HiddenFigure? _figure;
+    private Transform? _character;
 
     /// <summary>
     /// Whether the name is out of sight.
@@ -446,12 +455,13 @@ internal class NameWhileHidden : MonoBehaviour {
     [NonSerialized]
     private bool _hides;
 
-    private void LateUpdate() {
-        if (_figure == null) {
-            _figure = transform.parent.GetComponentInChildren<HiddenFigure>(true);
-        }
+    private void Start() {
+        _character = transform.parent.Find(PlayerManager.PlayerObjectPrefabName);
+    }
 
-        var hides = HeroHidden.RoomHidesLocalHero || _figure != null && HeroHidden.HidesNameOf(_figure.gameObject);
+    private void LateUpdate() {
+        var hides = HeroHidden.RoomHidesLocalHero ||
+                    _character != null && HeroHidden.HidesNameOf(_character.gameObject);
         if (hides == _hides) {
             return;
         }

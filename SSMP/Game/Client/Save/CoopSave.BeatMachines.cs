@@ -284,6 +284,7 @@ internal partial class CoopSave {
         if (!byBeat && toState.Name != beat.SongState) {
             if (!track.Out && Time.frameCount != track.BeatFrame) {
                 track.Out = true;
+                track.Behind = 0f;
                 if (host) {
                     SendToRoomMembers(BeatWord(machine, toState.Name, [], [], track.Dance, true));
                 }

@@ -808,7 +808,7 @@ internal partial class ArenaCoop {
         if (FsmExecutionStack.ExecutingFsm?.GameObject is { } machine && machine != null &&
             _waveOfMachine.TryGetValue(machine, out var wave) && wave != null &&
             WavesField!.GetValue(self) is IList waves && waves.IndexOf(wave) is var number && number >= 0 &&
-            number < self.currentWave) {
+            number < self.currentWave && CountLiving(GetState(self)) > 0) {
             Logger.Info(
                 $"Arena '{GetState(self).Path}': '{machine.name}' of wave {number} would end it as wave " +
                 $"{self.currentWave} was called out here already, which goes on"
