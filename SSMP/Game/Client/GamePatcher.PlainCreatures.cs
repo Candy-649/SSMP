@@ -19,9 +19,10 @@ namespace SSMP.Game.Client;
 /// room (RangeAttacker with health), which are out while no player is near. Their ranges lie on a layer that meets the
 /// player of their game and never the partner's figure. Every player counts in them in every game, by where that game
 /// has them, as in the zones of NPCs (see GamePatcher.NpcZones), so that nothing of it needs telling, and a flyer flies
-/// off from the player nearest to it. How the flyers look, which of them are there and which of the larvae come out,
-/// every game rolls alike, under the visit of the room (see Save.CoopSave.RoomVisits). Their health and their deaths go
-/// as those of every creature that every game runs by itself.
+/// off from the player nearest to it. How the flyers look, which of them are there, which of the larvae come out and
+/// how long after the start of a song they come out to sing, every game rolls alike, under the visit of the room (see
+/// Save.CoopSave.RoomVisits). Their health and their deaths go as those of every creature that every game runs by
+/// itself.
 ///
 /// Before, the games that did not run the room showed copies of the scene host's, which went by the scene host's player
 /// alone (USER 12-01 "不同步的怪为啥还要保持复制品的形式"); for a moment, 662a9ba, they were each game's own with nothing
@@ -33,6 +34,12 @@ internal partial class GamePatcher {
     /// </summary>
     private static readonly FieldInfo? FlyerRangeField =
         typeof(FlockFlyer).GetField("heroTrigger", InstanceNonPublicFlags);
+
+    /// <summary>
+    /// Whether a flyer of a flock is on its way off.
+    /// </summary>
+    private static readonly FieldInfo? FlyerFleesField =
+        typeof(FlockFlyer).GetField("isFleeing", InstanceNonPublicFlags);
 
     /// <summary>
     /// The range whose player has a larva go in.
@@ -89,6 +96,9 @@ internal partial class GamePatcher {
                 InstancePublicFlags | InstanceNonPublicFlags, typeof(bool)
             )
         );
+        AddPlainCreatureHook(
+            TryCreateHook(typeof(RangeAttacker), "OnHeroStartedPerforming", OnLarvaHearsSong)
+        );
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnPlainCreaturesUpdate;
     }
 
@@ -113,11 +123,14 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Whether a flyer of a flock is not there: it flew off, or never was there in this visit of the room. A member who
-    /// comes in has theirs as the room loads it, where the scene host's has flown off (see CoopSave.OwnCreatures).
+    /// Whether a flyer of a flock is not there for a member who comes in: it flew off, is on its way off, or never was
+    /// there in this visit of the room. They have theirs as the room loads it, where the scene host's has flown off
+    /// (see CoopSave.OwnCreatures), or goes on flying off for 5 s from a player who is past it already (review of
+    /// ad5f84b).
     /// </summary>
     internal static bool IsFlyerGone(GameObject creature) {
-        return !creature.activeSelf && creature.TryGetComponent<FlockFlyer>(out _);
+        return creature.TryGetComponent<FlockFlyer>(out var flyer) &&
+               (!creature.activeSelf || FlyerFleesField?.GetValue(flyer) is true);
     }
 
     /// <summary>
@@ -187,6 +200,26 @@ internal partial class GamePatcher {
         }
 
         RollAlike(self.gameObject, "OnInsideStateChanged", () => orig(self, isInside || larva.HoldsOthers));
+    }
+
+    /// <summary>
+    /// Has a larva that hears a song of this game's player come out after as long as in every other game (see
+    /// <see cref="RollSongAlike"/>).
+    /// </summary>
+    private static void OnLarvaHearsSong(Action<RangeAttacker> orig, RangeAttacker self) {
+        RollSongAlike(self, () => orig(self));
+    }
+
+    /// <summary>
+    /// Has a larva roll how long after the start of a song that it hears, whose ever it is, it comes out to sing as
+    /// every other game does. The others of the kind, with no health, roll as the game has them.
+    /// </summary>
+    private static void RollSongAlike(RangeAttacker attacker, Action hear) {
+        if (attacker.TryGetComponent<HealthManager>(out _)) {
+            RollAlike(attacker.gameObject, "OnHeroStartedPerforming", hear);
+        } else {
+            hear();
+        }
     }
 
     /// <summary>

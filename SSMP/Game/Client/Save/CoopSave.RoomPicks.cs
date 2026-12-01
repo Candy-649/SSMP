@@ -26,6 +26,12 @@ namespace SSMP.Game.Client.Save;
 /// does not know yet whether it runs the room, as it loads the room, picks as the game does, and is told as its player
 /// comes in (USER 11-26 "做吧", on the scene host's pick told rather than dice shared: the pick is made as each game
 /// loads the room, before any word of the scene host's comes). With three or four players, each member is told so.
+///
+/// A member who comes in is told so too of the part of the room that an ally stands in and the one that is there
+/// without it, of which a test of each player's own save switches one on as the room loads (TestGameObjectActivator):
+/// whether they met the ally there, or anywhere, since time passed last. A player who had met it there before, alone,
+/// or who came back in while another was still there, had the room without it and with other creatures, and the other
+/// had it with it (see HoldsAlly; review of 8941c6d).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -51,7 +57,7 @@ internal partial class CoopSave {
         switch (OwnCreatures.SceneRole?.Invoke()) {
             case true:
                 orig(group);
-                TellRoomPick(group, place, null);
+                TellRoomPick(group.transform, place, null);
                 break;
             case false when _roomPicksTold.TryGetValue((group.gameObject.scene.name, place), out var told):
                 Logger.Info(
@@ -146,17 +152,38 @@ internal partial class CoopSave {
 
         foreach (var group in Object.FindObjectsByType<ActivateRandomChild>(FindObjectsSortMode.None)) {
             if (HoldsOwnCreature(group.transform)) {
-                TellRoomPick(group, ScenePath.Get(group.transform), player);
+                TellRoomPick(group.transform, ScenePath.Get(group.transform), player);
             }
         }
+
+        foreach (var test in Object.FindObjectsByType<TestGameObjectActivator>(FindObjectsSortMode.None)) {
+            if (HoldsAlly(test.transform)) {
+                TellRoomPick(test.transform, ScenePath.Get(test.transform), player);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a creature that fights the room's creatures beside the players (see CoopSave.OwnFighters) stands in a
+    /// part of the room that is right under an object.
+    /// </summary>
+    private static bool HoldsAlly(Transform test) {
+        foreach (var pair in OwnCreatures.All) {
+            if (pair.Key != null && OwnCreatures.FightsCreatures(pair.Key) &&
+                pair.Key.transform.parent is { } stand && stand.parent == test) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
     /// Tells which of the children of a group of the room are out here: to a member who came in, or to the members in
     /// the room, after the scene host's game picked.
     /// </summary>
-    private void TellRoomPick(ActivateRandomChild group, string place, ClientPlayerData? to) {
-        var outs = OutOf(group.transform);
+    private void TellRoomPick(Transform group, string place, ClientPlayerData? to) {
+        var outs = OutOf(group);
         var update = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomPick,
             Scene = group.gameObject.scene.name,

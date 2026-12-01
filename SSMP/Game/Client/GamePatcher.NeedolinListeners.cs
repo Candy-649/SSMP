@@ -308,7 +308,7 @@ internal partial class GamePatcher {
                 RemoteSingingRangeAttackers.Add(attacker);
                 if (RangeAttackerIsHeroPerformingField?.GetValue(attacker) is not true) {
                     RangeAttackerIsHeroPerformingField?.SetValue(attacker, true);
-                    RangeAttackerEnsureAnimStartedMethod?.Invoke(attacker, null);
+                    RollSongAlike(attacker, () => RangeAttackerEnsureAnimStartedMethod?.Invoke(attacker, null));
                 }
 
                 continue;

@@ -1921,11 +1921,12 @@ internal partial class CoopSave {
             // had made it, and it flew about there, as nothing told it what it does (review of 3653911). One that has
             // not come out yet, which never ran, like the fly that a cocoon keeps until it lets it out, waits there as
             // here, as their maker made it so too: taken away, it died there as it came out (see UpdateDeathsOwed). A
-            // flyer of a flock that flew off here is taken away there too, where it has come out as the room loaded it,
-            // and so is an ally that left the room here, which waits there to fight (see NoteLeaving)
-            if (!creature.activeInHierarchy) {
-                if (_gone.Contains(creature) || GamePatcher.IsFlyerGone(creature) ||
-                    OwnCreatures.MakerOf(creature) != null &&
+            // flyer of a flock that flew off here, or is on its way off, is taken away there too, where it has come out
+            // as the room loaded it, and so is an ally that left the room here, which waits there to fight (see
+            // NoteLeaving)
+            var flyerIsGone = GamePatcher.IsFlyerGone(creature);
+            if (flyerIsGone || !creature.activeInHierarchy) {
+                if (flyerIsGone || _gone.Contains(creature) || OwnCreatures.MakerOf(creature) != null &&
                     creature.GetComponents<PlayMakerFSM>().Any(machine => machine.Fsm.Started)) {
                     Logger.Info($"[Own creatures] {player.Username} is told that '{pair.Value.Place}' is gone here");
                     TellTakenAway(player, pair.Value.Scene, pair.Value.Place);

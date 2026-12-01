@@ -129,7 +129,9 @@ internal partial class CoopSave {
     /// Notes that a creature that comes out as in another game (see <see cref="ComesOutAsThere"/>) leaves the room, as
     /// it goes into a state that switches it off, like the second sentinel, which leaps away once there is nothing left
     /// to fight. Every game has it leave, and the word of its last step there, which comes about when it leaves here,
-    /// would bring it out once more.
+    /// would bring it out once more. Not one that is not there at all by the save of this game's player, which switches
+    /// itself off as it starts, and which another game may have: the old ally in the third act, whom a member who came
+    /// in was told gone, for their whole stay (review of 8941c6d).
     /// </summary>
     private void NoteLeaving(Fsm fsm, FsmState state) {
         var creature = fsm.GameObject;
@@ -138,7 +140,7 @@ internal partial class CoopSave {
                 action => action is HutongGames.PlayMaker.Actions.ActivateGameObject {
                               Enabled: true, activate.Value: false
                           } leaves && fsm.GetOwnerDefaultTarget(leaves.gameObject) == creature
-            )) {
+            ) && fsm.ActiveState is { } left && !ChoosesByWhatPlayerHas(left)) {
             _gone.Add(creature);
         }
     }
@@ -169,7 +171,9 @@ internal partial class CoopSave {
     /// the words for one that something else of the room lets out, at a moment of its own in each game, and has not yet
     /// here, like the pilgrim in a sack: it came out 0.2 s after the scene host's, whose attack had begun, lay in wait
     /// for the first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
-    /// 20:07:32.838).
+    /// 20:07:32.838). And so do the words for one that the room just let out here, whose state machines start in the
+    /// next frame and would start over what the word set them to, like the creatures of a part of the room that comes
+    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         var whole = OwnCreatures.Owning(creature) ?? creature;
@@ -192,6 +196,11 @@ internal partial class CoopSave {
             return true;
         }
 
+        if (IsStarting(whole) && !_deathsOwed.ContainsKey(whole)) {
+            _wordsAsItComesOut[whole] = [(player, update)];
+            return true;
+        }
+
         if (HasNotRun(whole) && !OwnCreatures.ComesOutAsThere(whole) && !_deathsOwed.ContainsKey(whole)) {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
@@ -199,6 +208,13 @@ internal partial class CoopSave {
             );
             _wordsAsItComesOut[whole] = [(player, update)];
             return true;
+        }
+
+        // With the part of the room that it stands in, which a mark of this player's save alone keeps off here, like
+        // that of having met it there before
+        if (!_gone.Contains(creature) && OwnCreatures.ComesOutAsThere(creature) &&
+            creature.transform.parent is { } off && !off.gameObject.activeSelf) {
+            BringOutDespiteSave(off.gameObject);
         }
 
         // Nor one that died there, whose death waits here for it to come out (see UpdateDeathsOwed): the flea goes on
@@ -224,6 +240,36 @@ internal partial class CoopSave {
         creature.SetActive(true);
         _wordsAsItComesOut[creature] = [(player, update)];
         return true;
+    }
+
+    /// <summary>
+    /// Switches on a part of the room that the tests of this player's save that it has switched off as the room
+    /// loaded, which would switch it off again (DeactivateIfPlayerdataTrue, DeactivateIfPlayerdataFalse); not one that
+    /// has none of them, which something else keeps off.
+    /// </summary>
+    private static void BringOutDespiteSave(GameObject part) {
+        var tests = part.GetComponents<MonoBehaviour>()
+            .Where(each => each is DeactivateIfPlayerdataTrue or DeactivateIfPlayerdataFalse).ToList();
+        if (tests.Count == 0) {
+            return;
+        }
+
+        foreach (var test in tests) {
+            test.enabled = false;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{ScenePath.Get(part.transform)}', which this player's save keeps off, comes out too"
+        );
+        part.SetActive(true);
+    }
+
+    /// <summary>
+    /// Whether a creature is out, with a state machine that has yet to start.
+    /// </summary>
+    private static bool IsStarting(GameObject creature) {
+        return creature.activeInHierarchy &&
+               creature.GetComponents<PlayMakerFSM>().Any(machine => machine.enabled && !machine.Fsm.Started);
     }
 
     /// <summary>
@@ -256,8 +302,7 @@ internal partial class CoopSave {
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
             if (creature != null &&
-                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || creature.activeInHierarchy &&
-                    creature.GetComponents<PlayMakerFSM>().Any(machine => machine.enabled && !machine.Fsm.Started))) {
+                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || IsStarting(creature))) {
                 continue;
             }
 
