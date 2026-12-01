@@ -59,8 +59,8 @@ internal partial class CoopSave {
             typeof(SetHP).GetMethod(nameof(SetHP.OnEnter)),
             new Action<Action<SetHP>, SetHP>((orig, self) => {
                 orig(self);
-                if (!self.hp.IsNone) {
-                    GivenHealthAnew(HealthOf(self.target, self), self.Fsm);
+                if (!self.hp.IsNone && HealthOf(self.target, self) is { } health) {
+                    GivenHealthAnew(health, self.Fsm);
                 }
             })
         ));
@@ -68,8 +68,8 @@ internal partial class CoopSave {
             typeof(AddHP).GetMethod(nameof(AddHP.OnEnter)),
             new Action<Action<AddHP>, AddHP>((orig, self) => {
                 orig(self);
-                if (self.healToMax.Value) {
-                    GivenHealthAnew(HealthOf(self.target, self), self.Fsm);
+                if (self.healToMax.Value && HealthOf(self.target, self) is { } health) {
+                    GivenHealthAnew(health, self.Fsm);
                 }
             })
         ));
@@ -77,7 +77,7 @@ internal partial class CoopSave {
             typeof(HealthManager).GetMethod(nameof(HealthManager.RefillHP)),
             new Action<Action<HealthManager>, HealthManager>((orig, self) => {
                 orig(self);
-                GivenHealthAnew(self, FsmExecutionStack.ExecutingFsm);
+                GivenHealthAnew(self, FsmExecutionStack.ExecutingFsm, nameof(HealthManager.RefillHP));
             })
         ));
         _ownCreatureHooks.Add(CreateHook(
@@ -111,13 +111,16 @@ internal partial class CoopSave {
     /// game tells the others, which have it so too (see OwnLosses), unless the state machine that did it is one that
     /// each game runs by itself for its own player.
     /// </summary>
-    private void GivenHealthAnew(HealthManager? health, Fsm? by) {
-        if (health == null || OwnCreatures.OwningHealth(health) == null ||
+    /// <param name="health">The health.</param>
+    /// <param name="by">The state machine whose step did it, or null for none.</param>
+    /// <param name="how">For none, what did it.</param>
+    private void GivenHealthAnew(HealthManager health, Fsm? by, string how = "") {
+        if (OwnCreatures.OwningHealth(health) == null ||
             by?.FsmComponent is { } machine && OwnCreatures.RunsInEachGame(machine)) {
             return;
         }
 
-        var (fsmName, stateName) = (by?.Name ?? "", by?.ActiveStateName ?? nameof(HealthManager.RefillHP));
+        var (fsmName, stateName) = (by?.Name ?? "", by?.ActiveStateName ?? how);
         var leads = OwnCreatures.SceneRole?.Invoke() == true;
         if (OwnLosses.SetAnew(health, StepName(fsmName, stateName), leads) is { } given) {
             TellOfHealth(health, OwnSetPart, OwnLosses.SetsOf(health), given, fsmName, stateName);

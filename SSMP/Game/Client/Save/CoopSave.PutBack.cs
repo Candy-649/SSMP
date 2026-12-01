@@ -165,7 +165,7 @@ internal partial class CoopSave {
         }
 
         // Health is settled in the game that runs the room alone, which tells the others, but for a creature that every
-        // game runs by itself, which each game counts the health of
+        // game runs by itself, which each game heals, and the scene host's tells of (see CoopSave.OwnLosses)
         var healed = kind.HealsHeld && (IsSceneHost?.Invoke() == true || OwnCreatures.Has(fsm.GameObject)) &&
                      HealHeld(fsm.GameObject);
         Logger.Info(
@@ -181,7 +181,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <returns>Whether its health changed.</returns>
-    private static bool HealHeld(UnityEngine.GameObject creature) {
+    private bool HealHeld(UnityEngine.GameObject creature) {
         var healthManager = creature.GetComponent<HealthManager>();
         if (healthManager == null || healthManager.GetIsDead()) {
             return false;
@@ -189,6 +189,7 @@ internal partial class CoopSave {
 
         var hp = healthManager.hp;
         healthManager.HealToMax();
+        GivenHealthAnew(healthManager, null, nameof(HealthManager.HealToMax));
         return healthManager.hp != hp;
     }
 
