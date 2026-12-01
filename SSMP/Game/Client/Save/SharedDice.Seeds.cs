@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using SSMP.Networking.Packet;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -12,19 +11,20 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// The tables of seeds that go with the names that things roll under (USER 10-22 "不可以分开掷骰子…一次性把能投的都投了，
 /// 但是同时用同一个种子的骰子兜底"). The game that names a thing for a word to the other games - a trap that went off, a
-/// round of a machine, a part that a controller or a creature told, a hit on an object of the room, a thing that a
-/// creature threw, a cluster of Rune Rage - rolls with its own dice, as it names it, a seed for each of the first uses of
-/// each action of the thing that rolls, and for its first bounces, and sends them with the name. Every game rolls those
-/// uses from those seeds, so what the thing does by the dice comes from the dice of one game. A use past the table, or
-/// of an action that it did not foresee, every game rolls from the name, as before (see <see cref="RollByName"/>), and
-/// so does what was named in every game alike without a word: what a named thing tells or throws in turn.
+/// round of a machine, a part that a controller told, a hit on an object of the room, a cluster of Rune Rage - rolls
+/// with its own dice, as it names it, a seed for each of the first uses of each action of the thing that
+/// rolls, and sends them with the name. Every game rolls those uses from those seeds, so what the thing does by the
+/// dice comes from the dice of one game. A use past the table, or of an action that it did not foresee, every game
+/// rolls from the name, as before (see <see cref="RollByName"/>), and so does what was named in every game alike
+/// without a word: what a creature throws (see <see cref="ThrownThings"/>), and what a named thing tells or throws in
+/// turn.
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
     /// The tables that came with names that nothing here was given yet, and those that this game rolled for names that
-    /// it gives later, like the things a creature throws one by one while a state lasts, by the name, until something
-    /// is given the name or the room is left. The clusters of the partner's Rune Rage are played from theirs without
-    /// being given the name (see <see cref="RollAs{T}"/>).
+    /// it gives later, like the blasts of a cluster of Rune Rage, by the name, until something is given the name or the
+    /// room is left. The clusters of the partner's Rune Rage are played from theirs without being given the name (see
+    /// <see cref="RollAs{T}"/>).
     /// </summary>
     private static readonly Dictionary<string, SeedTable> WaitingTables = new(StringComparer.Ordinal);
 
@@ -51,9 +51,9 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// Takes the table that waits for a name, or null for none: one that came with the name, or that this game rolled
-    /// for it before it gives it, like the things a creature throws one by one while a state lasts (see ThrownThings).
+    /// for it before it gives it.
     /// </summary>
-    public static SeedTable? TakeTable(string name) {
+    private static SeedTable? TakeTable(string name) {
         return WaitingTables.Count > 0 && WaitingTables.Remove(name, out var table) ? table : null;
     }
 
@@ -65,38 +65,25 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Rolls with this game's dice a table of seeds for what a thing is about to roll: for the actions that roll of the
-    /// state machines on it, or on it and on everything under it, and for its bounces.
+    /// The numbers of the actions that roll as they start (see
+    /// <see cref="Identify(string, string, string, int)"/>) of the state machines on a thing: an object of the room, or
+    /// the prefab of one that is spawned.
     /// </summary>
-    /// <param name="thing">The thing: an object of the room, a thing that was thrown, or the prefab of one.</param>
-    /// <param name="under">Whether the state machines under it roll under its name too, as those of a thing thrown
-    /// do.</param>
-    /// <param name="bounces">Whether its bounces take seeds too.</param>
-    public static SeedTable RollTable(GameObject thing, bool under, bool bounces) {
-        return SeedTable.Roll(RollersOf(thing, under), bounces);
-    }
-
-    /// <summary>
-    /// The numbers of the actions that roll as they start (see <see cref="Identify(string, string, string, int)"/>) of the state machines on a
-    /// thing, or on it and on everything under it.
-    /// </summary>
-    public static List<int> RollersOf(GameObject thing, bool under) {
+    public static List<int> RollersOf(GameObject thing) {
         var rollers = new List<int>();
-        var machines = under ? thing.GetComponentsInChildren<PlayMakerFSM>(true) : thing.GetComponents<PlayMakerFSM>();
-        foreach (var machine in machines) {
-            if (machine != null) {
-                AddRollers(machine, rollers);
-            }
+        foreach (var machine in thing.GetComponents<PlayMakerFSM>()) {
+            AddRollers(machine, rollers);
         }
 
         return rollers;
     }
 
     /// <summary>
-    /// Adds the numbers of the actions of a state machine that roll as they start (see <see cref="Identify(string, string, string, int)"/>), found
-    /// without waking it: the state of one that hasn't woken has no actions yet, only their names (see
-    /// <see cref="HasActions"/>), and one made from a template holds a stand-in of its own until it wakes and makes its
-    /// states from the template, which it starts in after (see PlayMakerFSM.InitTemplate).
+    /// Adds the numbers of the actions of a state machine that roll as they start (see
+    /// <see cref="Identify(string, string, string, int)"/>), found without waking it: the state of one that hasn't
+    /// woken has no actions yet, only their names (see <see cref="HasActions"/>), and one made from a template holds a
+    /// stand-in of its own until it wakes and makes its states from the template, which it starts in after (see
+    /// PlayMakerFSM.InitTemplate).
     /// </summary>
     private static void AddRollers(PlayMakerFSM machine, List<int> rollers) {
         var fsm = machine.FsmTemplate != null && !machine.Fsm.Started ? machine.FsmTemplate.fsm : machine.Fsm;
@@ -136,7 +123,7 @@ internal static partial class SharedDice {
     /// <summary>
     /// Whether the actions of a state can be asked for: its state machine is made. Asked for them before, or for its
     /// state machine, the game writes an error to its log (FsmState.Actions, FsmState.Fsm), as for every state of a
-    /// prefab that rolls, at every throw of a run and every cluster of Rune Rage.
+    /// prefab that rolls, at every cluster of Rune Rage.
     /// </summary>
     private static bool HasActions(FsmState state) {
         return StateFsmField.GetValue(state) != null;
@@ -190,9 +177,8 @@ internal static partial class SharedDice {
     /// <param name="name">The name it rolls under.</param>
     /// <param name="table">The table.</param>
     /// <param name="rolledHere">Whether this game rolled the table as it named the thing, rather than taking one that
-    /// waited for the name: one that came with the partner's word, or that this game rolled for a run of throws.
-    /// </param>
-    public static void SayTable(GameObject thing, string name, SeedTable table, bool rolledHere) {
+    /// waited for the name.</param>
+    private static void SayTable(GameObject thing, string name, SeedTable table, bool rolledHere) {
         if (!SaidTables.Add(WithoutClone(thing.name))) {
             return;
         }
@@ -215,19 +201,14 @@ internal static partial class SharedDice {
 }
 
 /// <summary>
-/// The seeds that one game rolled for a thing as it named it, by the action that rolls: one for each of its first uses,
-/// and for the first bounces of a thing thrown (see <see cref="SharedDice"/>).
+/// The seeds that one game rolled for a thing as it named it, by the action that rolls: one for each of its first uses
+/// (see <see cref="SharedDice"/>).
 /// </summary>
 internal sealed class SeedTable {
     /// <summary>
     /// How many uses of each action that rolls have a seed.
     /// </summary>
     private const int Uses = 4;
-
-    /// <summary>
-    /// How many bounces have a seed.
-    /// </summary>
-    private const int Bounces = 8;
 
     /// <summary>
     /// The most actions that one table holds, which keeps what goes with a name small: the actions past them roll from
@@ -259,20 +240,15 @@ internal sealed class SeedTable {
     /// Rolls the seeds of a table.
     /// </summary>
     /// <param name="rollers">The numbers of the actions that roll, the same in every game.</param>
-    /// <param name="bounces">Whether the thing's bounces take seeds too.</param>
-    public static SeedTable Roll(List<int> rollers, bool bounces) {
+    public static SeedTable Roll(List<int> rollers) {
         var seeds = new Dictionary<int, int[]>();
-        if (bounces) {
-            seeds[ThrownMark.BounceRoller] = RollSeeds(Bounces);
-        }
-
         foreach (var roller in rollers) {
             if (seeds.Count >= MaxActions) {
                 break;
             }
 
             if (!seeds.ContainsKey(roller)) {
-                seeds[roller] = RollSeeds(Uses);
+                seeds[roller] = RollSeeds();
             }
         }
 
@@ -280,11 +256,11 @@ internal sealed class SeedTable {
     }
 
     /// <summary>
-    /// Rolls the given number of seeds.
+    /// Rolls the seeds of an action, one for each use that has one.
     /// </summary>
-    private static int[] RollSeeds(int count) {
-        var seeds = new int[count];
-        for (var i = 0; i < count; i++) {
+    private static int[] RollSeeds() {
+        var seeds = new int[Uses];
+        for (var i = 0; i < Uses; i++) {
             seeds[i] = Dice.Next(int.MinValue, int.MaxValue);
         }
 
@@ -412,15 +388,6 @@ internal sealed class NamedSeeds {
     }
 
     /// <summary>
-    /// Writes the tables into a packet, with how many bytes they are first.
-    /// </summary>
-    public void Write(IPacket packet, string start = "") {
-        var bytes = ToBytes(start);
-        packet.Write((ushort) bytes.Length);
-        packet.Write(bytes);
-    }
-
-    /// <summary>
     /// Reads tables that <see cref="Write(BinaryWriter, string)"/> wrote, and has each wait here for its name.
     /// </summary>
     public static void Read(BinaryReader reader, string start) {
@@ -442,15 +409,5 @@ internal sealed class NamedSeeds {
 
         using var reader = new BinaryReader(new MemoryStream(bytes));
         Read(reader, start);
-    }
-
-    /// <summary>
-    /// Reads tables that <see cref="Write(IPacket, string)"/> wrote into a packet, and has each wait here for its name.
-    /// </summary>
-    public static void Read(IPacket packet, string start = "") {
-        var length = packet.ReadUShort();
-        if (length > 0) {
-            Read(packet.ReadBytes(length), start);
-        }
     }
 }

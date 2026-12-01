@@ -1,7 +1,8 @@
 namespace SSMP.Game.Client.Entity;
 
 /// <summary>
-/// Enumeration of entity types. The entries more closely resemble the canonical name rather than the internal naming.
+/// The kinds of creatures, and of a few other things that go as creatures do. The entries more closely resemble the
+/// canonical name rather than the internal naming.
 /// </summary>
 internal enum EntityType {
     Mossgrub,
@@ -243,80 +244,67 @@ internal enum EntityType {
     SongAutomatonTiny,
 
     /// <summary>
-    /// Not a creature: what a creature that the room makes itself is spawned by in a spawn message (see
-    /// <see cref="RoomCreatures"/>). No registry entry has this type.
-    /// </summary>
-    Room,
-
-    /// <summary>
     /// Not a creature: a rock of the room that a boss makes fall. Where it falls and how fast is rolled by the room,
-    /// so each game rolled its own and the two games saw different rocks. Only the scene host's game runs them now.
+    /// alike in every game.
     /// </summary>
     FourthChorusLavaRock,
 
     /// <summary>
     /// Not a creature: a cage that a boss drops, which lets a creature out where it lands. Where it drops and when is
-    /// rolled by the cage, so each game dropped its own at a place of its own, while the creature it let out was the
-    /// scene host's. Only the scene host's game runs them now, and the other game's copy falls by itself from where
-    /// it set off (OwnMotionComponent).
+    /// rolled by the cage, alike in every game.
     /// </summary>
     EnemySummonCage,
 
     /// <summary>
-    /// Not a creature: a boulder that a boss drops in its fight, which each game dropped with a look and a wait of its
-    /// own. Only the scene host's game runs them now, and the copy falls by itself (OwnMotionComponent).
+    /// Not a creature: a boulder that a boss drops in its fight, which rolls its look and its wait, alike in every
+    /// game.
     /// </summary>
     BattleBoneBoulder,
 
     /// <summary>
     /// Not a creature: a bell that a boss drops, which bounces off the floor. Where it drops and which way it bounces
-    /// was rolled by each game. Only the scene host's game runs them now, and the copy falls and bounces by itself
-    /// with the same gravity (OwnMotionComponent).
+    /// is rolled alike in every game.
     /// </summary>
     DropBell,
 
     /// <summary>
-    /// Not a creature: a bell that a boss throws up, which bounces along the floor. Only the scene host's game runs
-    /// them now, and the copy flies by itself with the same gravity (OwnMotionComponent).
+    /// Not a creature: a bell that a boss throws up, which bounces along the floor.
     /// </summary>
     AttackBell,
 
     /// <summary>
     /// Not a creature: a pin that a boss fires across its arena, placed, turned and timed at random by the room and
-    /// aimed at the player the boss is after. Only the scene host's game runs them now, and the copy flies by itself
-    /// until the wall stops it (OwnMotionComponent).
+    /// aimed at the player the boss is after.
     /// </summary>
     WeaverPin,
 
     /// <summary>
     /// Not a creature: a pin lying about the arena of the boss that fires <see cref="WeaverPin"/>s. The boss pulls one
     /// up for each pin it fires, and one is left where a fired pin lands, stuck there or falling. Which one is pulled,
-    /// how fast it rises and whether it sticks were rolled by each game, and with the fired pins run by the scene host
-    /// alone the other game's lay where they were while pins came out of nowhere. Only the scene host's game runs them
-    /// now, and the copy rises, falls and bounces by itself (OwnMotionComponent).
+    /// how fast it rises and whether it sticks is rolled alike in every game.
     /// </summary>
     WeaverLoosePin,
 
     /// <summary>
     /// Not a creature: the part of a nest that can be struck, which lets out <see cref="WoodWasp"/>s and breaks the
     /// nest when its health runs out. Each game had a nest of its own that took the hits of that game, so one player's
-    /// nest broke while the other's went on letting out flyers. It is the scene host's to run now, like a creature.
+    /// nest broke while the other's went on letting out flyers. It goes as a creature does.
     /// </summary>
     ShellwoodHive,
 
     /// <summary>
     /// Not a creature: a knot of black thread grown into the world that can be struck, which lashes or fires at a
-    /// player near it and breaks when its health runs out. It has health but was no entity, so each game had a knot
-    /// of its own: hits on it are left to entities (CoopHits.IsRoomObject), so each took only the hits of its own
-    /// player, lashed out at that player alone, and broke for one player while it went on for the other. It is the
-    /// scene host's to run now, like a creature.
+    /// player near it and breaks when its health runs out. Not taken as a creature, each game had a knot of its own:
+    /// hits on a thing with health are not replayed as those on the room's objects are (CoopHits.IsRoomObject), so each
+    /// took only the hits of its own player, lashed out at that player alone, and broke for one player while it went on
+    /// for the other. It goes as a creature does.
     /// </summary>
     BlackThreadCore,
 
     /// <summary>
     /// A prisoner chained in place who shakes their cage at a player near, which hurts, and calls out when struck or
-    /// sung at. It has health but was no entity, so each game had its own, struck only by its own player and shaking
-    /// at them alone.
+    /// sung at. Not taken as a creature, each game had its own, struck only by its own player and shaking at them
+    /// alone.
     /// </summary>
     SlabAlarmPrisoner,
 
@@ -329,15 +317,15 @@ internal enum EntityType {
     MapperSparNPC,
 
     /// <summary>
-    /// Not a creature: a cocoon hanging in the moss that breaks when struck. It has health but was no entity, so each
-    /// game had its own, struck only by its own player, and it broke for one player while it hung on for the other.
+    /// Not a creature: a cocoon hanging in the moss that breaks when struck. Not taken as a creature, each game had its
+    /// own, struck only by its own player, and it broke for one player while it hung on for the other.
     /// </summary>
     MossBoneCocoon,
 
     /// <summary>
     /// Not a creature: a cocoon of the deep, without health, that makes a fly that grabs (Gloomsac) as the room loads
     /// and lets it out as a player comes near or strikes it. It runs in every game, so that the fly that it makes does
-    /// too: as a part of the room, the scene host's game alone made the fly (RoomCreatures).
+    /// too.
     /// </summary>
     GloomflyCocoon,
 

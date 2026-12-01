@@ -216,7 +216,7 @@ internal partial class GamePatcher {
 
         foreach (var fsm in thing.GetComponents<PlayMakerFSM>()) {
             if (PoolOf(fsm) is not { } name || parent.Find(name) is not { childCount: > 0 } under ||
-                !EntityRegistry.TryGetEntry(under.GetChild(0).gameObject, out var entry) || !entry.OwnInEachGame ||
+                !EntityRegistry.TryGetEntry(under.GetChild(0).gameObject, out var entry) || entry.EachGameAlone ||
                 !HasAwarenessRanges(thing) || ReachOf(fsm) is not (> 0f and var reach)) {
                 continue;
             }

@@ -17,10 +17,9 @@ namespace SSMP.Game.Client;
 /// ever takes it back again: taking back what was taken back already does nothing. The next time the pool hands that
 /// effect out, it moves it to the new place and leaves it on.
 ///
-/// The game itself hardly ever switches off a creature with a ring on it. The mod switches copies off whenever their
-/// game changes, as when this game takes a creature over, and copies carry their rings since the copy's replays put
-/// them on it (they used to stay loose where they appeared). So here the pool's own switch-off is finished once Unity
-/// allows it.
+/// The game itself hardly ever switches off a creature with a ring on it. The mod does here and there, as it takes away
+/// a creature that is gone in the scene host's game. So here the pool's own switch-off is finished once Unity allows
+/// it.
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

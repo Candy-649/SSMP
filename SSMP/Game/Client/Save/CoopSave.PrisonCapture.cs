@@ -13,16 +13,14 @@ namespace SSMP.Game.Client.Save;
 /// on 2026-09-24, so that the escape and all that comes after it is something the two of them go through together, and
 /// on 2026-10-14 that they go through the capture together as well ("不能一个人被抓就直接两个人都有被抓的过程吗").
 ///
-/// Only one of them is caught. What catches a player is a creature, which acts in the game of the player who runs the
-/// room; a player who came into the room later is caught by its copy in their own game, which plays the whole catch
-/// for them (Entity.CheckCaughtByCopy, USER 10-14 "可以吧"). The game of the player who was caught tells the others how
-/// far the catch got (CoopSaveUpdateKind.PrisonCatch): from the moment the creature has them in its cage - the game's
-/// own mark of a player held so - nobody else can move or be hurt either; when it blacks their screen out, the screens
-/// of the others go black too; and when it lets go of them without taking them to the prison, it lets go of the others
-/// as well. The capture itself is one call of the game's own, made both where it happens and in the other games,
-/// which then do to their own player what the capture did: they take away what the prison takes away, and send them
-/// in through the same door. That is why the hook sits on that call and not on the creature; the game that follows the
-/// partner's catch leaves that call to the partner's game (EntityFsmActions.IsThePlayersOwn).
+/// Only one of them is caught, by the creature in their own game, which leads the catch (see CoopSave.OwnCatches). That
+/// game tells the others how far the catch got (CoopSaveUpdateKind.PrisonCatch): from the moment the creature has them
+/// in its cage - the game's own mark of a player held so - nobody else can move or be hurt either; when it blacks their
+/// screen out, the screens of the others go black too; and when it lets go of them without taking them to the prison,
+/// it lets go of the others as well. The capture itself is one call of the game's own, made both where it happens and
+/// in the other games, which then do to their own player what the capture did: they take away what the prison takes
+/// away, and send them in through the same door. That is why the hook sits on that call and not on the creature; the
+/// game that follows the partner's catch leaves that call to the partner's game (FsmReader.IsThePlayersOwn).
 ///
 /// A player who can't be held right away - dead, on a bench, being moved already, riding a lift, in the pause menu, or
 /// held by something the game is doing to them - is held as soon as they can be, and one who can't be moved when the
@@ -142,7 +140,6 @@ internal partial class CoopSave {
             ),
             new Action<Action<Color, Color, float>, Color, Color, float>(OnPrisonScreenFade)
         );
-        Entity.Entity.CatchGivenBack += OnOwnCatchGivenBack;
     }
 
     /// <summary>
@@ -234,15 +231,6 @@ internal partial class CoopSave {
             Logger.Info($"The cage blacked out the screen, so the screens of {GetCheckedNames()} go black too");
         } catch (Exception e) {
             Logger.Error($"Could not tell the others that the screen went black in the cage:\n{e}");
-        }
-    }
-
-    /// <summary>
-    /// A catch that the local player's game led was cut short (Entity.CatchGivenBack): a cage that had them let go.
-    /// </summary>
-    private void OnOwnCatchGivenBack() {
-        if (_ownCatch != null) {
-            LetGoOfOwnCatch("their game cut the catch short");
         }
     }
 

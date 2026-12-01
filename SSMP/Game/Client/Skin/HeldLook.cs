@@ -45,16 +45,9 @@ internal static class HeldLook {
     };
 
     /// <summary>
-    /// The character of another player whose end of a creature the local player watches, or null (see
-    /// BossRoomCoop.Endings). What creatures draw of a player anywhere in the room is drawn in that player's look
-    /// meanwhile, as the stand-in of them that the end shows may be far from where the game hid them.
-    /// </summary>
-    internal static GameObject? EndingFigure;
-
-    /// <summary>
-    /// Whether the end of a creature that every game runs by itself has the local player's character (see
-    /// BossRoomCoop.Endings). What creatures draw of a player meanwhile is the local one, as each game's end has its
-    /// own player's, so nothing is drawn in another player's look, however the game of that player hides them.
+    /// Whether the end of a creature has the local player's character (see BossRoomCoop.Endings). What creatures draw
+    /// of a player meanwhile is the local one, as each game's end has its own player's, so nothing is drawn in another
+    /// player's look, however the game of that player hides them.
     /// </summary>
     internal static bool LocalEnding;
 
@@ -155,7 +148,6 @@ internal static class HeldLook {
         drawn.Clear();
 
         var place = (Vector2) figure.transform.position;
-        var watched = figure == EndingFigure;
         var hero = HeroController.UnsafeInstance;
         var heroHidden = hero != null && HeroHidden.LocalHeroHidden;
         var heroPlace = hero != null ? (Vector2) hero.transform.position : default;
@@ -170,10 +162,10 @@ internal static class HeldLook {
                 continue;
             }
 
-            // The local player draws themselves while a creature hides them too, but not while they watch an end
+            // The local player draws themselves while a creature hides them too
             var bounds = renderer.bounds;
             var distance = Distance(bounds, place);
-            if (!watched && (distance > Reach || heroHidden && Distance(bounds, heroPlace) < distance)) {
+            if (distance > Reach || heroHidden && Distance(bounds, heroPlace) < distance) {
                 continue;
             }
 

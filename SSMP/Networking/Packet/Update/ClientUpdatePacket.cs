@@ -31,12 +31,6 @@ internal class ClientUpdatePacket : UpdatePacket<ClientUpdatePacketId> {
                 return new PacketDataCollection<PlayerUpdate>();
             case ClientUpdatePacketId.PlayerMapUpdate:
                 return new PacketDataCollection<PlayerMapUpdate>();
-            case ClientUpdatePacketId.EntitySpawn:
-                return new PacketDataCollection<EntitySpawn>();
-            case ClientUpdatePacketId.EntityUpdate:
-                return new PacketDataCollection<EntityUpdate>();
-            case ClientUpdatePacketId.ReliableEntityUpdate:
-                return new PacketDataCollection<ReliableEntityUpdate>();
             case ClientUpdatePacketId.SceneHostTransfer:
                 return new HostTransfer();
             case ClientUpdatePacketId.PlayerSetting:

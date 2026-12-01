@@ -5,7 +5,6 @@ using GlobalEnums;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Entity.Action;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Game.Settings;
 using SSMP.Util;
 using UnityEngine;
@@ -22,9 +21,7 @@ namespace SSMP.Ui;
 ///
 /// A bar shows from the first hit until the creature dies, at the part of its health that is left; a boss's from the
 /// start of its fight on, full until it is hit (see <see cref="_fightStarted"/>). The part that a hit just took
-/// lingers for a moment before it drains away, so that a hit can be seen even when both players land them. The health
-/// of a creature is where its own game keeps it, which in co-op is the scene host's health of it: the bar of a copy
-/// shows what the scene host told of it (HealthManagerComponent.ToldHealthOf).
+/// lingers for a moment before it drains away, so that a hit can be seen even when both players land them.
 ///
 /// A boss is full at the health it has as the first blow of a player lands on it, which its room can set below what it
 /// was made with as its fight starts, and a fight that puts its boss out of reach between its parts and then gives it
@@ -248,16 +245,8 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     private Hook? _bossTitleHook, _titleUpHook;
 
     /// <summary>
-    /// The creatures of the scene that a blow of a player landed on, as this game knows of it: a blow of its own
-    /// player, and one of another player's that the game that runs the creature took (HealthManagerComponent
-    /// .DamageLanded). Where a boss starts is settled by the first (see <see cref="Bar"/>).
-    /// </summary>
-    private readonly HashSet<HealthManager> _blowLanded = [];
-
-    /// <summary>
-    /// The bars of the bosses whose FSMs keep their health instead of a HealthManager (see <see cref="FsmHealth"/>), by
-    /// what reads it: the copy's (see <see cref="FsmHealthComponent"/>), or each game's own for a boss that every game
-    /// runs by itself (see OwnCreatures.FsmHealths).
+    /// The bars of the bosses whose FSMs keep their health instead of a HealthManager, by what reads it (see
+    /// OwnCreatures.FsmHealths).
     /// </summary>
     private readonly Dictionary<FsmHealth, Bar> _fsmBars = new();
 
@@ -284,7 +273,6 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         // Placed after the camera moved and before the canvases are drawn, so that the bars don't trail the creatures
         Canvas.preWillRenderCanvases += OnPreWillRenderCanvases;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
-        HealthManagerComponent.DamageLanded += (healthManager, _) => _blowLanded.Add(healthManager);
 
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public;
         _recordKillHook = new Hook(
@@ -325,7 +313,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
                     NoteFightStarted($"'{self.Name}' of '{self.GameObjectName}' is told to show the name of a boss");
                 } else if (fsmEvent != null && IsDuelEvent(fsmEvent.Name) && self.GameObject is { } owner &&
                            self.ActiveState is { } state &&
-                           EntityFsmActions.FindTransition(self, state, fsmEvent.Name) != null &&
+                           FsmReader.FindTransition(self, state, fsmEvent.Name) != null &&
                            DuelOf(owner) is { } duel) {
                     var what = $"'{self.Name}' of '{owner.name}' goes on '{fsmEvent.Name}' from '{state.Name}'";
                     if (fsmEvent.Name == duel.StartEvent) {
@@ -371,7 +359,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     /// Takes the bar of a creature down for good once its own FSM recorded its kill. A boss that the game finishes by a
     /// scene of its own, rather than by its health running out, never dies by its health, and its bar stayed on screen
     /// with health left in it until the players left the room (USER 11-04 "那个boss的血条后来一直跟着我们直到出了房间").
-    /// Both games record the kill: the scene client's copy of the action is played there too.
+    /// Every game's boss records the kill.
     /// </summary>
     /// <param name="fsm">The FSM that recorded it.</param>
     private void NoteKillRecorded(HutongGames.PlayMaker.Fsm? fsm) {
@@ -429,7 +417,6 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         _bossBars.Clear();
         _numberedBosses.Clear();
         _killRecorded.Clear();
-        _blowLanded.Clear();
         _fightStarted = false;
         _fightOver = false;
     }
@@ -469,12 +456,6 @@ internal class EnemyHealthBars(ModSettings modSettings) {
             bar.SeenFrame = Time.frameCount;
         }
 
-        foreach (var component in FsmHealthComponent.All) {
-            if (component.IsShown) {
-                SeeFsmHealth(component.Health);
-            }
-        }
-
         foreach (var health in OwnCreatures.FsmHealths) {
             if (health.Creature != null && health.Creature.activeInHierarchy) {
                 health.Read();
@@ -495,8 +476,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
             }
 
             bossBarsChanged |= ShowBar(
-                bar, _blowLanded.Contains(healthManager) || healthManager.HasTakenDamage(),
-                _killRecorded.Contains(healthManager), camera!, scale
+                bar, healthManager.HasTakenDamage(), _killRecorded.Contains(healthManager), camera!, scale
             );
         }
 
@@ -749,18 +729,14 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         private readonly Renderer? _renderer = creature.GetComponent<Renderer>();
 
         /// <summary>
-        /// The bar of a creature with a HealthManager. A copy's own steps can set its health ahead of what it is told
-        /// for a moment, and are not shown: the health is the scene host's to say (USER 11-09 "客机也不应该自己摆弄血条，
-        /// 因为客机那边有个复制体，自己搞太容易搞砸了"). A creature that every game runs by itself has none once the
+        /// The bar of a creature with a HealthManager. A creature that every game runs by itself has none once the
         /// scene host's game told that it came to none there, until it is given more for the next part of its fight
         /// (see OwnCreatures.HasNoHealthAsTold).
         /// </summary>
         public static Bar Of(HealthManager healthManager, bool isBoss) {
             return new Bar(
                 healthManager.gameObject,
-                () => OwnCreatures.HasNoHealthAsTold?.Invoke(healthManager) == true
-                    ? 0
-                    : HealthManagerComponent.ToldHealthOf(healthManager) ?? healthManager.hp,
+                () => OwnCreatures.HasNoHealthAsTold?.Invoke(healthManager) == true ? 0 : healthManager.hp,
                 () => healthManager == null || healthManager.isDead, GetInitialHealth(healthManager), isBoss
             );
         }

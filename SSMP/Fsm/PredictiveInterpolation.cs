@@ -5,10 +5,10 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Fsm;
 
 /// <summary>
-/// Moves a copy smoothly between the positions its sender sends: on from the last one at the speed they show it
-/// going, until either the packets that keep coming show that it stopped or the connection has been quiet for too
-/// long, with how far the next position puts it from there smoothed away rather than jumped, over a time that follows
-/// the round trip.
+/// Moves the character of another player smoothly between the positions their game sends: on from the last one at the
+/// speed they show it going, until either the packets that keep coming show that it stopped or the connection has been
+/// quiet for too long, with how far the next position puts it from there smoothed away rather than jumped, over a time
+/// that follows the round trip.
 /// </summary>
 internal class PredictiveInterpolation : MonoBehaviour {
     #region Settings
@@ -67,39 +67,39 @@ internal class PredictiveInterpolation : MonoBehaviour {
     #region Going On By Itself
 
     /// <summary>
-    /// How long a copy goes on at full speed after its last position while nothing says that it stopped, in seconds.
+    /// How long a character goes on at full speed after its last position while nothing says that it stopped, in
+    /// seconds.
     ///
     /// Positions come about sixty times a second, and a connection that drops some goes quiet for a tenth of a second
-    /// or a quarter. A copy used to stop after two or three that didn't come (30 to 60 ms), slide back toward its
-    /// last position and jump on when the next one came, so that a creature went on in fits and starts through every
-    /// stretch of loss (USER 11-01 "丢包的时候，那个怪一停一停的"). Most things go on the way they were going for that
-    /// long, and so the copy does.
+    /// or a quarter. A character used to stop after two or three that didn't come (30 to 60 ms), slide back toward its
+    /// last position and jump on when the next one came. Most things go on the way they were going for that long, and
+    /// so the character does.
     /// </summary>
     private const float CoastFullSpeedTime = 0.25f;
 
     /// <summary>
-    /// By when, after its last position, a copy that is still told nothing has slowed to a stop, in seconds. From
+    /// By when, after its last position, a character that is still told nothing has slowed to a stop, in seconds. From
     /// <see cref="CoastFullSpeedTime"/> to this its speed falls off evenly, so it doesn't stop dead.
     /// </summary>
     private const float CoastStopTime = 0.4f;
 
     /// <summary>
-    /// The farthest a copy goes on from its last position, in units. What turns out wrong of where it went is smoothed
-    /// away when the next position comes, and much more than this would be a slide that anyone sees.
+    /// The farthest a character goes on from its last position, in units. What turns out wrong of where it went is
+    /// smoothed away when the next position comes, and much more than this would be a slide that anyone sees.
     /// </summary>
     private const float CoastMaxDistance = BigMoveDistance;
 
     /// <summary>
-    /// How many packets in a row, at the least, have to come without a position of a moving copy for it to count as
-    /// stopped. A thing is sent only while it moves, so packets that keep coming without it mean it stopped, while a
-    /// quiet connection brings no packets at all. One or two often come without it while it still moves, since the
-    /// ticks of its sender and of the server don't line up.
+    /// How many packets in a row, at the least, have to come without a position of a moving character for it to count
+    /// as stopped. A position is sent only while the character moves, so packets that keep coming without one mean it
+    /// stopped, while a quiet connection brings no packets at all. One or two often come without it while it still
+    /// moves, since the ticks of its sender and of the server don't line up.
     /// </summary>
     private const int MinStopPackets = 3;
 
     /// <summary>
-    /// The most packets an ordinary step between two positions of a moving copy is taken to span, for how many in a
-    /// row are usual for it (<see cref="_typicalCover"/>). More is a quiet stretch, not a step.
+    /// The most packets an ordinary step between two positions of a moving character is taken to span, for how many in
+    /// a row are usual for it (<see cref="_typicalCover"/>). More is a quiet stretch, not a step.
     /// </summary>
     private const int MaxTypicalCover = 4;
 
@@ -109,14 +109,14 @@ internal class PredictiveInterpolation : MonoBehaviour {
     private const float CoverLearnRate = 0.1f;
 
     /// <summary>
-    /// After how long going on from a position a copy looks out for walls, in seconds. As far as this it goes on as
-    /// it always did, which positions sixty times a second seldom let it get far in; past it, it goes on by itself.
+    /// After how long going on from a position a character looks out for walls, in seconds. As far as this it goes on
+    /// as it always did, which positions sixty times a second seldom let it get far in; past it, it goes on by itself.
     /// </summary>
     private const float WallCheckAfter = 0.05f;
 
     /// <summary>
-    /// How far short of a wall a copy that goes on by itself stops, in units: where a copy is placed is near the
-    /// middle of its body, which reaches out about this far.
+    /// How far short of a wall a character that goes on by itself stops, in units: where a character is placed is near
+    /// the middle of its body, which reaches out about this far.
     /// </summary>
     private const float WallLookAhead = 0.3f;
 
@@ -126,8 +126,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
     private const int TerrainMask = 1 << 8;
 
     /// <summary>
-    /// A wall closer than this, in units, is one the copy is inside of, like a creature that goes through the ground,
-    /// and is no reason to stop.
+    /// A wall closer than this, in units, is one the character is inside of, and is no reason to stop.
     /// </summary>
     private const float InsideTerrain = 0.001f;
 
@@ -161,18 +160,8 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// </summary>
     public Vector3 Velocity => _velocity * SpeedAfter(_reckoned);
 
-    /// <summary>
-    /// How far the object is drawn from where the sender's positions have it, which the smoothing takes away, but for
-    /// what the local game carries it by (see <see cref="_carried"/>).
-    /// </summary>
-    public Vector3 VisualOffset => _visualOffset;
-
     private float _timeSinceLastPacket;
 
-    /// <summary>
-    /// How long ago the last position of the object came, in seconds of game time, for the [Knock] lines (CoopHits).
-    /// </summary>
-    public float SinceLastPosition => _timeSinceLastPacket;
     private float _lastUpdateTime;
 
     /// <summary>
@@ -206,18 +195,10 @@ internal class PredictiveInterpolation : MonoBehaviour {
     private Vector3 _visualOffset;
     private Vector3 _visualOffsetVelocity;
 
-    /// <summary>
-    /// How far something of the local game's own carries the object from where its positions put it, drawn on top of
-    /// them while the smoothing and the going on go on under it as at any other time: a knockback that the local game
-    /// played first, while it waits for the sender's game to have it too (Entity.CarryKnockedHere).
-    /// </summary>
-    private Vector3 _carried;
-
     private Transform _cachedTransform = null!;
 
     /// <summary>
-    /// What watches how the object moves here, for the character of another player (see Game.Client.MoveWatch), or
-    /// null for a creature. Set as the player's character comes into the room.
+    /// What watches how the character moves here (see Game.Client.MoveWatch), or null until it comes into the room.
     /// </summary>
     internal Game.Client.MoveWatch.FigureMoves? Moves;
 
@@ -225,7 +206,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Whether the object was put straight where its positions have it since the last frame, for <see cref="Moves"/>.
     /// </summary>
     private bool _putStraight;
-    private uint _lastServerSequenceId;
     private bool _predictionDisabled;
     private bool _isInitialized;
     private bool _hasNewServerData;
@@ -246,12 +226,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         // OnEnable takes the fresh-spawn path instead of snapping to stale data
         _isInitialized = false;
         _hasNewServerData = false;
-        _carried = Vector3.zero;
         Moves = null;
-        // Reset sequence tracking so a recycled container doesn't discard the
-        // new player's initial packets just because their sequence IDs happen
-        // to be lower than the previous player's last seen value.
-        _lastServerSequenceId = 0;
     }
 
     private void OnEnable() {
@@ -264,7 +239,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _velocity = Vector3.zero;
         _visualOffset = Vector3.zero;
         _visualOffsetVelocity = Vector3.zero;
-        _carried = Vector3.zero;
         _typicalCover = 1f;
         TookPosition();
 
@@ -320,11 +294,11 @@ internal class PredictiveInterpolation : MonoBehaviour {
             _visualOffsetVelocity.z = (_visualOffsetVelocity.z - omega * _visualOffset.z) * exp;
         }
 
-        // 3. Apply Final State - direct position set, with what the local game carries it by on top
+        // 3. Apply Final State - direct position set
         var applied = new Vector3(
-            _logicalPosition.x + _visualOffset.x + _carried.x,
-            _logicalPosition.y + _visualOffset.y + _carried.y,
-            _logicalPosition.z + _visualOffset.z + _carried.z
+            _logicalPosition.x + _visualOffset.x,
+            _logicalPosition.y + _visualOffset.y,
+            _logicalPosition.z + _visualOffset.z
         );
 
         // As far as its own speed takes it in this frame is no jump, however long the frame was
@@ -333,8 +307,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         );
 
         _cachedTransform.position = applied;
-        Moves?.Frame(applied, _lastServerPosition, _logicalPosition - _lastServerPosition, _visualOffset, _carried,
-            _putStraight);
+        Moves?.Frame(applied, _lastServerPosition, _logicalPosition - _lastServerPosition, _visualOffset, _putStraight);
         _putStraight = false;
     }
 
@@ -427,9 +400,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Stops the object, which the packets that keep coming without a position of it say it did.
     /// </summary>
     /// <param name="goBack">
-    /// Whether it stopped where its last position has it, which the copy then slides back to from as far as it went
-    /// on. Not so when the connection went quiet since that position: whatever the sender's object did meanwhile is in
-    /// positions that are still to come, and the copy stays where it got to until they do.
+    /// Whether it stopped where its last position has it, which it then slides back to from as far as it went on. Not
+    /// so when the connection went quiet since that position: whatever it did meanwhile in its player's game is in
+    /// positions that are still to come, and it stays where it got to until they do.
     /// </param>
     private void Stop(bool goBack) {
         if (goBack) {
@@ -483,55 +456,27 @@ internal class PredictiveInterpolation : MonoBehaviour {
     }
 
     /// <summary>
-    /// Updates the entity's position using the latest prediction state.
+    /// Takes the next position that came.
     /// </summary>
-    /// <param name="newPos">The new authoritative position.</param>
+    /// <param name="newPos">The position.</param>
     /// <param name="snapshotsSinceLast">
     /// How many of the sender's ticks this position covers. One for an ordinary update; more when updates in between
     /// were deliberately put aside, so that the speed worked out from the distance is not worked out against the
     /// length of a single tick and come out several times too fast.
     /// </param>
-    /// <param name="late">Whether it is taken in later than it came, and sooner after the last one than it came after
-    /// it, as a copy makes up being behind its sender (Entity.PlayOnWhatCameSince): the time between the two then says
-    /// nothing of the sender's ticks.</param>
-    public void SetNewPosition(Vector3 newPos, int snapshotsSinceLast = 1, bool late = false) {
-        SetNewState(newPos, snapshotsSinceLast, late: late);
-    }
-
-    /// <summary>
-    /// Updates the prediction state with a new authoritative snapshot from the server.
-    /// </summary>
-    /// <param name="newPos">The new authoritative position.</param>
-    /// <param name="snapshotsSinceLast">Number of ticks since the last update (for velocity calc).</param>
-    /// <param name="sequenceId">Optional sequence ID to discard out-of-order packets.</param>
-    /// <param name="isTeleport">If true, snaps immediately without smoothing.</param>
-    /// <param name="late">As in <see cref="SetNewPosition"/>.</param>
-    public void SetNewState(
-        Vector3 newPos,
-        int snapshotsSinceLast = 1,
-        uint sequenceId = 0,
-        bool isTeleport = false,
-        bool late = false
-    ) {
+    public void SetNewPosition(Vector3 newPos, int snapshotsSinceLast) {
         EnsureTransformCached();
-
-        // 1. Sequence Safety (Allow 0 for non-sequenced updates)
-        if (sequenceId != 0) {
-            // Unsigned arithmetic handles wrap-around automatically
-            if ((int) (sequenceId - _lastServerSequenceId) <= 0) return;
-            _lastServerSequenceId = sequenceId;
-        }
 
         _hasNewServerData = true;
 
-        // 2. Initialization Safety
+        // 1. Initialization Safety
         if (!_isInitialized || _predictionDisabled) {
             _isInitialized = true;
             ForceSnap(newPos);
             return;
         }
 
-        // 3. Time Safety
+        // 2. Time Safety
         var now = Time.time;
         float actualDeltaTime;
 
@@ -542,9 +487,8 @@ internal class PredictiveInterpolation : MonoBehaviour {
         // Only gaps between two positions that came one after the other are measured, and only those that could be
         // one tick at all. A gap longer than the ceiling is something that had nothing to say in between, since
         // nothing sends a position while it stands still; a gap shorter than the floor is two that arrived together
-        // after one of them was held up. Neither is a tick, and neither is counted, nor is the gap before a position
-        // taken in late, faster than it came, as a copy makes up being behind (late).
-        if (!late && snapshotsSinceLast == 1 && _lastUpdateTime > 0f) {
+        // after one of them was held up. Neither is a tick, and neither is counted.
+        if (snapshotsSinceLast == 1 && _lastUpdateTime > 0f) {
             var gap = now - _lastUpdateTime;
             if (gap >= minServerDeltaTime && gap <= MaxServerDeltaTime) {
                 serverDeltaTime += (gap - serverDeltaTime) * ServerDeltaTimeLearnRate;
@@ -555,9 +499,8 @@ internal class PredictiveInterpolation : MonoBehaviour {
         // not every case: a large message that has to be cut into pieces sends several packets where there would
         // usually be one, and the numbering counts them all. Left alone, a burst of those would be read as a long
         // silence and everything moving through it would be read as crawling. The clock cannot be argued with, so it
-        // is the ceiling: however many packets went by, no more time passed than has passed - but for a position taken
-        // in late, faster than it came (late).
-        if (!late && snapshotsSinceLast > 1 && _lastUpdateTime > 0f && serverDeltaTime > 0f) {
+        // is the ceiling: however many packets went by, no more time passed than has passed.
+        if (snapshotsSinceLast > 1 && _lastUpdateTime > 0f && serverDeltaTime > 0f) {
             var ticksOnTheClock = Mathf.CeilToInt((now - _lastUpdateTime) / serverDeltaTime);
             if (ticksOnTheClock >= 1 && snapshotsSinceLast > ticksOnTheClock) {
                 snapshotsSinceLast = ticksOnTheClock;
@@ -587,26 +530,25 @@ internal class PredictiveInterpolation : MonoBehaviour {
             _typicalCover += (snapshotsSinceLast - _typicalCover) * CoverLearnRate;
         }
 
-        // 4. Snap / Teleport Check
+        // 3. Snap / Teleport Check
         // Compare against logical position to detect large prediction errors
-        var distSq = (newPos - _logicalPosition).sqrMagnitude;
-        var snaps = isTeleport || distSq > snapThresholdSq;
+        var snaps = (newPos - _logicalPosition).sqrMagnitude > snapThresholdSq;
         NoteWhereItCameTo(newPos, snaps);
         if (snaps) {
             ForceSnap(newPos);
             return;
         }
 
-        // 5. Visual Offset Calculation (Continuity Logic)
-        // Maintain visual continuity: VisualPos = LogicalPos + Offset (+ what the local game carries it by).
+        // 4. Visual Offset Calculation (Continuity Logic)
+        // Maintain visual continuity: VisualPos = LogicalPos + Offset.
         // NewOffset = OldVisualPos - NewLogicalPos (which will be newPos)
         // This ensures the object doesn't visually jump when logical position updates.
-        _visualOffset = DrawnFromItsPositions() - newPos;
+        _visualOffset = _cachedTransform.position - newPos;
 
         // FIX: Dampen velocity slightly on new packet to reduce oscillation from SmoothDamp
         _visualOffsetVelocity *= 0.9f;
 
-        // 6. Velocity Estimation
+        // 5. Velocity Estimation
         // First, check if player has stopped (must be done even for bunched packets)
         if (playerStopped) {
             // Player has stopped - zero velocity immediately to prevent gliding
@@ -625,98 +567,11 @@ internal class PredictiveInterpolation : MonoBehaviour {
         }
         // If bunched and still moving, keep previous velocity estimate
 
-        // 7. Commit State
+        // 6. Commit State
         _lastServerPosition = newPos;
         // Snap logical position to authoritative state
         _logicalPosition = newPos;
         TookPosition();
-    }
-
-    /// <summary>
-    /// Takes where the object is standing now as what it should go on looking like, so that the distance between
-    /// that and where the scene host has it is smoothed away rather than jumped.
-    ///
-    /// For the end of a knockback that the local game made up: while one is running, this is not driving the object
-    /// at all and its own idea of where the object is has gone on running without it. Picking that up again writes
-    /// the object straight back there in one frame, which is the jump the knockback was held for in the first place.
-    /// </summary>
-    public void KeepVisualPosition() {
-        EnsureTransformCached();
-
-        _visualOffset = DrawnFromItsPositions() - _logicalPosition;
-        _visualOffsetVelocity = Vector3.zero;
-    }
-
-    /// <summary>
-    /// Where the object is drawn, but for what the local game carries it by (see <see cref="_carried"/>): where the
-    /// smoothing has it.
-    /// </summary>
-    private Vector3 DrawnFromItsPositions() {
-        return _cachedTransform.position - _carried;
-    }
-
-    /// <summary>
-    /// Carries the object a step further from where its positions put it, drawn on top of them (see
-    /// <see cref="_carried"/>).
-    /// </summary>
-    /// <param name="step">The step.</param>
-    public void Carry(Vector3 step) {
-        _carried += step;
-    }
-
-    /// <summary>
-    /// Stops carrying the object (see <see cref="Carry"/>), and leaves it drawn where it is: how far it was carried is
-    /// smoothed away from there like any other distance between where it is drawn and where its positions have it.
-    /// </summary>
-    public void LetGoOfWhatItCarries() {
-        _visualOffset += _carried;
-        _carried = Vector3.zero;
-    }
-
-    /// <summary>
-    /// Has the object go on as it goes over a position of the sender's that is held back unused, as over one taken:
-    /// the packet that brought it says nothing of the object stopping (see <see cref="StopPackets"/>).
-    /// </summary>
-    public void TookHeldPosition() {
-        _heardAtPosition = LinkWatch.Heard;
-    }
-
-    /// <summary>
-    /// Takes a position of the sender as where the object is now, going on at the given velocity, and keeps where the
-    /// object is standing as what it looks like, so that the distance between the two is smoothed away.
-    ///
-    /// For the end of the wait on a knockback that the local game played first (Entity.UpdatePosition). The copy went
-    /// on meanwhile by the sender's positions with the knockback over there taken out of them, the way the creature
-    /// went by itself, and that is the velocity it goes on at. Read from this position instead, the step to it would
-    /// have the whole of that knockback in it and slide the copy on past where it stops.
-    /// </summary>
-    /// <param name="position">The position.</param>
-    /// <param name="velocity">How fast and which way the object goes on from it.</param>
-    public void Rebase(Vector3 position, Vector3 velocity) {
-        EnsureTransformCached();
-
-        _hasNewServerData = true;
-
-        // Further from where the copy stands than smoothing can carry it in time is a jump either way
-        if (!_isInitialized || _predictionDisabled ||
-            (position - DrawnFromItsPositions()).sqrMagnitude > snapThresholdSq) {
-            _isInitialized = true;
-            ForceSnap(position);
-            return;
-        }
-
-        if (velocity.sqrMagnitude > maxProjectedSpeed * maxProjectedSpeed) {
-            velocity = velocity.normalized * maxProjectedSpeed;
-        }
-
-        _visualOffset = DrawnFromItsPositions() - position;
-        _visualOffsetVelocity = Vector3.zero;
-        _velocity = velocity;
-
-        _lastServerPosition = position;
-        _logicalPosition = position;
-        TookPosition();
-        _lastUpdateTime = Time.time;
     }
 
     /// <summary>
@@ -741,9 +596,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// <summary>
     /// Writes down that this object was moved further in one go than anyone could miss, and what did it.
     ///
-    /// Here because nothing else can see it. An enemy that appears on the wrong side of a player for three frames and
-    /// is back before anyone can look leaves no trace at all: its health is right, its state is right, and the only
-    /// wrong thing about it was where it was standing, which nothing writes down. This does.
+    /// Here because nothing else can see it. A character that appears on the wrong side of a creature for three frames
+    /// and is back before anyone can look leaves no trace at all: the only wrong thing about it was where it was
+    /// standing, which nothing writes down. This does.
     /// </summary>
     /// <param name="what">What moved it.</param>
     /// <param name="from">Where it was.</param>
@@ -765,44 +620,13 @@ internal class PredictiveInterpolation : MonoBehaviour {
     }
 
     /// <summary>
-    /// Puts the object where the sender's positions have it now, dropping what the smoothing still has to carry it
-    /// through of a step that the sender's object took, for something that moves it on from there by itself: a move
-    /// that the copy of a creature plays by itself starts where the creature started it. Only the rest of a step longer
-    /// than anyone could miss (see <see cref="BigMoveDistance"/>): what is left of shorter ones is the smoothing's own,
-    /// which moves were started from before, and dropped, it would make the object jump. How fast it goes, and how far
-    /// it is reckoned to have gone on since the last position, are kept. Nothing is done before the sender has said
-    /// anything.
-    /// </summary>
-    /// <returns>Whether it was moved.</returns>
-    public bool DropWhatIsLeftOfAStep() {
-        EnsureTransformCached();
-        if (!_isInitialized || !_hasNewServerData || _predictionDisabled) {
-            return false;
-        }
-
-        var position = _logicalPosition;
-        if ((position - DrawnFromItsPositions()).sqrMagnitude < BigMoveDistance * BigMoveDistance) {
-            return false;
-        }
-
-        SayItMovedALongWay(
-            "dropping what the smoothing had left of a step", _cachedTransform.position, position + _carried
-        );
-        _visualOffset = Vector3.zero;
-        _visualOffsetVelocity = Vector3.zero;
-        _cachedTransform.position = position + _carried;
-        _putStraight = true;
-        return true;
-    }
-
-    /// <summary>
     /// Forces the position to the given position.
     /// </summary>
     /// <param name="position">Vector3 containing the position to snap to.</param>
     private void ForceSnap(Vector3 position) {
         EnsureTransformCached();
 
-        SayItMovedALongWay("being put straight there", _cachedTransform.position, position + _carried);
+        SayItMovedALongWay("being put straight there", _cachedTransform.position, position);
 
         _lastServerPosition = position;
         _logicalPosition = position;
@@ -814,7 +638,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         TookPosition();
         _lastUpdateTime = Time.time;
 
-        _cachedTransform.position = position + _carried;
+        _cachedTransform.position = position;
         _putStraight = true;
     }
 
@@ -826,7 +650,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         EnsureTransformCached();
         _predictionDisabled = !shouldEnable;
         if (_predictionDisabled) {
-            ForceSnap(DrawnFromItsPositions());
+            ForceSnap(_cachedTransform.position);
         }
     }
 
@@ -937,7 +761,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         }
 
         _coasted = false;
-        _quietLargestCorrection = Mathf.Max(_quietLargestCorrection, (DrawnFromItsPositions() - newPos).magnitude);
+        _quietLargestCorrection = Mathf.Max(_quietLargestCorrection, (_cachedTransform.position - newPos).magnitude);
         if (snapped) {
             _quietSnaps++;
         }

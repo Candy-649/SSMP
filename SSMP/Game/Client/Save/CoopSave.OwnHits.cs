@@ -300,7 +300,7 @@ internal partial class CoopSave {
             at,
             state => move.Contains(state) && state.Actions.Any(
                 action => action.Enabled && action is not SetBoolValue &&
-                          Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(names.Contains)
+                          Entity.Action.FsmReader.ValueVariablesOf(action).Any(names.Contains)
             )
         );
     }

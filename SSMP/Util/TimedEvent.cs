@@ -11,8 +11,8 @@ namespace SSMP.Util;
 ///
 /// Like an ordinary event, it used to go out of the event and leave the handlers after it to the next run. A handler
 /// that threw every frame then left them for good: one left behind by a room, failing on that room's particles once
-/// they were gone, kept every creature's copy in every room after from moving for the rest of the session. Nothing of
-/// it was in the log either, where a player's game cannot write Unity's own messages.
+/// they were gone, kept what runs after it in every room after from running for the rest of the session. Nothing of it
+/// was in the log either, where a player's game cannot write Unity's own messages.
 /// </summary>
 internal sealed class TimedEvent {
     /// <summary>

@@ -487,7 +487,7 @@ internal partial class GamePatcher {
     /// followed, not those of something the player does, like talking to the NPC.
     /// </summary>
     private static bool LeadsToSomethingPersonal(HutongGames.PlayMaker.Fsm fsm, FsmState state, string eventName) {
-        return EntityFsmActions.FindTransition(fsm, state, eventName) is { } next &&
+        return FsmReader.FindTransition(fsm, state, eventName) is { } next &&
                IsPersonal(fsm, next, NpcZoneReachStates);
     }
 

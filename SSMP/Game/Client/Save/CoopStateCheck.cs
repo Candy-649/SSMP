@@ -167,7 +167,7 @@ internal class CoopStateCheck {
     private readonly Dictionary<ushort, ClientPlayerData> _playerData;
 
     /// <summary>
-    /// The entity manager, which has the creatures of the room.
+    /// The entity manager, which knows whether this game runs the room.
     /// </summary>
     private readonly EntityManager _entityManager;
 
@@ -220,9 +220,9 @@ internal class CoopStateCheck {
     private readonly List<(PersistentBoolItem Item, Entry Entry)> _items = [];
 
     /// <summary>
-    /// The names of the values of the creatures of the room, by the ID of their entity.
+    /// The names of the values of the creatures of the room that every game runs by itself.
     /// </summary>
-    private readonly Dictionary<ushort, string> _creatureKeys = new();
+    private readonly Dictionary<GameObject, string> _creatureKeys = new();
 
     /// <summary>
     /// The names of the values of the story flags, in the order of <see cref="CoopSave.GetStoryFields"/>.
@@ -1071,36 +1071,28 @@ internal class CoopStateCheck {
     }
 
     /// <summary>
-    /// Reads whether each creature of the room is there and what health it has, from the object that this game shows
-    /// of it: its own on the scene host, the copy on the scene client.
+    /// Reads whether each creature of the room that every game runs by itself is there and what health it has.
     /// </summary>
     private void ReadCreatures(float now) {
-        foreach (var entity in _entityManager.ActiveEntities) {
-            var host = entity.Object.Host;
-            var client = entity.Object.Client;
-            if (!_creatureKeys.TryGetValue(entity.Id, out var key)) {
-                var sceneName = host != null ? host.scene.name : client != null ? client.scene.name : "";
-                key = $"creature {sceneName}|{entity.Id}";
-                _creatureKeys[entity.Id] = key;
+        foreach (var pair in OwnCreatures.All) {
+            var creature = pair.Key;
+            if (!_creatureKeys.TryGetValue(creature, out var key)) {
+                key = $"creature {pair.Value.Scene}|{pair.Value.Place}";
+                _creatureKeys[creature] = key;
             }
 
             if (!_entries.TryGetValue(key, out var entry)) {
-                var named = host != null ? host : client;
-                entry = new Entry(key, null, named != null ? ScenePath.Get(named.transform) : null);
+                entry = new Entry(key, null, pair.Value.Place);
                 _entries[key] = entry;
             }
 
-            var shown = client != null && client.activeInHierarchy ? client
-                : host != null && host.activeInHierarchy ? host
-                : null;
             string value;
-            if (shown == null) {
+            if (creature == null || !creature.activeInHierarchy) {
                 value = OffPrefix;
             } else {
-                var healthManager = shown.GetComponent<HealthManager>();
-                value = healthManager == null ? "on"
-                    : healthManager.GetIsDead() ? "dead"
-                    : "hp " + healthManager.hp.ToString(CultureInfo.InvariantCulture);
+                value = !creature.TryGetComponent<HealthManager>(out var health) ? "on"
+                    : health.GetIsDead() ? "dead"
+                    : "hp " + health.hp.ToString(CultureInfo.InvariantCulture);
             }
 
             SetValue(entry, value, now);
@@ -1633,13 +1625,6 @@ internal class CoopStateCheck {
                 .Append(Where(compared.PlayerObject.transform.position));
         }
 
-        // A creature that only this scene client has off: whether the scene host's word that it is on never came or
-        // came in the wrong order, or something here switched it off
-        if (!_entityManager.IsSceneHost && entry.Value == OffPrefix &&
-            !there.StartsWith(OffPrefix, StringComparison.Ordinal) && FindCreature(entry.Key) is { } creature) {
-            _builder.AppendLine().Append("    ").Append(creature.SayWhatItWasToldAboutBeingOn());
-        }
-
         if (entry.Scene != null && entry.Path != null) {
             var traffic = CoopHits.GetTraffic(entry.Scene, entry.Path, now - TrafficTime);
             if (traffic.Count == 0) {
@@ -1654,25 +1639,6 @@ internal class CoopStateCheck {
         }
 
         Logger.Info(_builder.ToString());
-    }
-
-    /// <summary>
-    /// The creature of the room that the given key is about, if it is the key of a creature that is still there.
-    /// </summary>
-    private Entity.Entity? FindCreature(string key) {
-        foreach (var pair in _creatureKeys) {
-            if (pair.Value != key) {
-                continue;
-            }
-
-            foreach (var entity in _entityManager.ActiveEntities) {
-                if (entity.Id == pair.Key) {
-                    return entity;
-                }
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

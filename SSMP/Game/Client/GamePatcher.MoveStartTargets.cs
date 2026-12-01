@@ -341,20 +341,6 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Forgets how a creature that is going away turned.
-    /// </summary>
-    /// <param name="instanceId">The instance ID of the creature.</param>
-    private static void ForgetMoveStartTargets(int instanceId) {
-        AwarenessRanges.Remove(instanceId);
-        Turns.Remove(instanceId);
-        AimLooks.Remove(instanceId);
-        IdleWatches.Remove(instanceId);
-        WoundAnswers.Remove(instanceId);
-        WoundPlaces.Remove(instanceId);
-        MovesAtPlayers.RemoveAll(move => move.Owner == instanceId);
-    }
-
-    /// <summary>
     /// Has a creature that is going into a state where it starts a move roll whether it turns to another player first
     /// (see <see cref="TurnAtMoveStart"/>): before the actions of the state, so that what they measure of the player it
     /// goes after, and the move picked from that, is of the one it goes after now. A move starts where one is picked
@@ -375,10 +361,7 @@ internal partial class GamePatcher {
             }
         }
 
-        // A state that an FSM is put in without doing what it does starts no move: put back where the partner's copy
-        // took a wound or watched for a catch, the creature would roll whom it goes after where their copy did not
-        if (!Entity.Entity.PutsInWithoutDoing && self.Fsm?.FsmComponent is { } machine && machine != null &&
-            NoteOfState(self).Starts) {
+        if (self.Fsm?.FsmComponent is { } machine && machine != null && NoteOfState(self).Starts) {
             try {
                 TurnAtMoveStart(machine, self);
             } catch (Exception e) {
@@ -459,14 +442,14 @@ internal partial class GamePatcher {
     /// Only the game that runs the creature rolls, and the other games see it turn as they see it do anything. What
     /// another player set off plays here as it played in their game (SharedDice.PlaysAnotherGame), so nothing rolls
     /// while it does, and nothing rolls while the local player gives a sign, which the creature hears of them alone
-    /// (Entity.Signs), nor while a wound of a player plays, after which a move it started turns it to them. A move
+    /// (PlayerSigns), nor while a wound of a player plays, after which a move it started turns it to them. A move
     /// that a creature which answers a wound starts gives it back whom it went after first (see
     /// <see cref="AnswerWound"/>).
     /// </summary>
     /// <param name="machine">The FSM of the creature.</param>
     /// <param name="state">The state where the move starts.</param>
     private static void TurnAtMoveStart(PlayMakerFSM machine, FsmState state) {
-        if (!AimsAtPlayers(machine) || !Entity.Entity.RunsHere(machine)) {
+        if (!AimsAtPlayers(machine) || !Entity.OwnCreatures.RunsHere(machine.gameObject)) {
             return;
         }
 
@@ -479,7 +462,7 @@ internal partial class GamePatcher {
         // Every move it starts, whoever set it off (see WatchIdleBosses)
         NoteMoveForIdle(owner, health, machine, state);
 
-        if (Save.SharedDice.PlaysAnotherGame || Entity.Entity.OwnSign != null) {
+        if (Save.SharedDice.PlaysAnotherGame || Entity.PlayerSigns.IsGivingOne) {
             return;
         }
 
@@ -760,8 +743,8 @@ internal partial class GamePatcher {
         var turns = TurnsOf(owner);
         return turns != null && !IsHeldByTime(turns, Time.unscaledTime) &&
                !WoundAnswers.ContainsKey(owner.GetInstanceID()) && _woundedNow != owner &&
-               !Save.SharedDice.PlaysAnotherGame && Entity.Entity.OwnSign == null &&
-               !TryGetSongTarget(owner.GetInstanceID(), out _) && Entity.Entity.RunsCreatureHere(owner);
+               !Save.SharedDice.PlaysAnotherGame && !Entity.PlayerSigns.IsGivingOne &&
+               !TryGetSongTarget(owner.GetInstanceID(), out _) && Entity.OwnCreatures.RunsHere(owner);
     }
 
     /// <summary>
@@ -824,8 +807,8 @@ internal partial class GamePatcher {
         // Spaced also where nothing rolls, so that the game that does not run the creature works out where it runs once
         // a second, not each time it is asked
         turns.RolledAt = now;
-        if (_woundedNow == owner || Save.SharedDice.PlaysAnotherGame || Entity.Entity.OwnSign != null ||
-            !thrown && !Entity.Entity.RunsCreatureHere(owner) || TryGetSongTarget(owner.GetInstanceID(), out _)) {
+        if (_woundedNow == owner || Save.SharedDice.PlaysAnotherGame || Entity.PlayerSigns.IsGivingOne ||
+            !thrown && !Entity.OwnCreatures.RunsHere(owner) || TryGetSongTarget(owner.GetInstanceID(), out _)) {
             return;
         }
 
@@ -871,7 +854,7 @@ internal partial class GamePatcher {
         }
 
         turns.LookedAt = now;
-        if (!Entity.Entity.RunsCreatureHere(owner)) {
+        if (!Entity.OwnCreatures.RunsHere(owner)) {
             return null;
         }
 
@@ -1065,11 +1048,10 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Has a creature go after the player that a part of its own grabbed (see Entity.GoAfterGrabbedPlayer), held to
-    /// them as after any turn (see <see cref="IsHeldByTime"/>) also when it went after them already: what it does with
-    /// the catch then goes to the player it holds, rather than to whichever player stands nearest to it (see
-    /// <see cref="AcquireNearestNoticed"/>). So does a creature that every game runs by itself in a game that follows
-    /// the scene host's, which plays a catch of its own player by itself (see CoopSave.OwnCatches).
+    /// Has a creature go after the player that it caught or that a part of its own grabbed (see CoopSave.OwnCatches),
+    /// held to them as after any turn (see <see cref="IsHeldByTime"/>) also when it went after them already: what it
+    /// does with the catch then goes to the player it holds, rather than to whichever player stands nearest to it (see
+    /// <see cref="AcquireNearestNoticed"/>).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="player">The player it grabbed.</param>
@@ -1190,7 +1172,7 @@ internal partial class GamePatcher {
         }
 
         AimLooks[id] = now;
-        if (!Entity.Entity.RunsHere(machine) || owner.GetComponent<HealthManager>() == null) {
+        if (!Entity.OwnCreatures.RunsHere(machine.gameObject) || owner.GetComponent<HealthManager>() == null) {
             return;
         }
 

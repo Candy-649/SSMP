@@ -11,33 +11,26 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Entity;
 
 /// <summary>
-/// The creatures that every game runs by itself as the room's own, with no copy made of them, of the kinds that the
-/// registry says so of (<see cref="EntityRegistryEntry.OwnInEachGame"/>). The game runs each one in every game as it
-/// runs it for a player alone, and only what decides it is shared: what it rolls, by its place in the room (see
-/// SharedDice), the hits it takes, as the room's own objects take them (see CoopHits.IsRoomObject), and the state that
-/// the scene host's game has it in (see CoopSave.OwnCreatures).
+/// The creatures, which every game runs by itself as the room's own: those that the registry lists (see
+/// <see cref="EntityRegistry"/>). The game runs each one in every game as it runs it for a player alone, and only what
+/// decides it is shared: what it rolls, by its place in the room (see SharedDice), the hits it takes, as the room's own
+/// objects take them (see CoopHits.IsRoomObject), and the state that the scene host's game has it in (see
+/// CoopSave.OwnCreatures).
 ///
 /// Begun as a trial of keeping to the game's own creature and sending what is listed, rather than showing a copy of
 /// it whose every state machine the mod has to teach (USER 11-14, "用游戏本身那只，更像是一种白名单",
-/// "先微微试一下"). A kind whose copy goes wrong comes over to this rather than the copy being taught more (USER 11-15
-/// "再也不想干复制品这种蠢事了").
+/// "先微微试一下"; 11-15 "再也不想干复制品这种蠢事了").
 ///
-/// The rocks that a boss's fight lets fall are run so too, though they have no health. The game keeps them hidden
-/// where they hang until the fight calls them down; a copy never ran the step that hides them, and hung in the air
-/// in every player's sight, to be struck and stood on (USER 11-15 "这个石头停在半空中是正常的吗",
-/// "我这边石头也停在半空"). Which ones fall is the fight's own roll, the same in every game, and each one's steps
-/// are the scene host's as a creature's are.
+/// The rocks that a boss's fight lets fall are run so too, though they have no health. Which ones fall is the fight's
+/// own roll, the same in every game, and each one's steps are the scene host's as a creature's are.
 ///
-/// So is a boss, the town's, for the one fight of it that there is to try it in (USER 11-15 "如果这次没问题了，那么就
-/// 再也不会打到这个怪了，所以这就是最好的测试时间"). The scene host's game decides every way that goes by where the
-/// players are, and whom it goes after; every other game plays each move that comes from there itself, with the
-/// same dice, rather than deciding it (USER 11-15 "总之以房主那边传过来的招式为单位。尽量需要的随机数就一起过来").
-///
-/// And so is the boss at the end of the second act, for the one fight of it before the third (USER 11-17 "话说今天可能
-/// 会打丝母，打完进第三幕就打不了丝母了，要不然你把丝母也本地化了（"). Its hands and the blades on them are parts with state
-/// machines of their own, which leave it as the fight wakes them and aim at the player it goes after: each part rolls
-/// under its own place in the room as the creature does, goes after whom the creature goes after, and takes the steps
-/// by which it looks at a player from the scene host's game as the creature does (see CoopSave.OwnCreatures).
+/// The scene host's game decides every way of a boss that goes by where the players are, and whom it goes after; every
+/// other game plays each move that comes from there itself, with the same dice, rather than deciding it (USER 11-15
+/// "总之以房主那边传过来的招式为单位。尽量需要的随机数就一起过来"). Its parts with state machines of their own, like the
+/// hands of a boss and the blades on them, which leave it as the fight wakes them and aim at the player it goes after,
+/// each roll under their own place in the room as the creature does, go after whom the creature goes after, and take
+/// the steps by which they look at a player from the scene host's game as the creature does (see
+/// CoopSave.OwnCreatures).
 /// </summary>
 internal static class OwnCreatures {
     /// <summary>
@@ -64,10 +57,10 @@ internal static class OwnCreatures {
     private static readonly Dictionary<(string Scene, string Place), GameObject> PiecesAt = new();
 
     /// <summary>
-    /// The creatures of their own that hang under a creature that every game runs by itself, as the room loaded them,
-    /// copies too: the bats of a flock, the wasps that a hive keeps, the group of creatures that a black thread core
-    /// lets out. Neither they nor anything under them is of the creature above: taken as its parts, a creature under
-    /// another was both a part of that one and a creature of its own, and what asked whose it was found the one above.
+    /// The creatures of their own that hang under a creature that every game runs by itself, as the room loaded them:
+    /// the bats of a flock, the wasps that a hive keeps, the group of creatures that a black thread core lets out.
+    /// Neither they nor anything under them is of the creature above: taken as its parts, a creature under another was
+    /// both a part of that one and a creature of its own, and what asked whose it was found the one above.
     /// </summary>
     private static readonly HashSet<GameObject> CreaturesUnder = new();
 
@@ -347,19 +340,9 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// The state machine of a creature that every game runs by itself that a talk of the local player tells its event
-    /// now, as a character tells its FSM about a talk (see Entity.TalkHere and CoopSave.OwnTalks).
+    /// now, as a character tells its FSM about a talk (see Talks and CoopSave.OwnTalks).
     /// </summary>
     public static HutongGames.PlayMaker.Fsm? LocalTalk { get; set; }
-
-    /// <summary>
-    /// Whether a state machine of a creature that every game runs by itself plays a catch of another player in a
-    /// state, with what it does to the player caught kept off the local player (see CoopSave.OwnCatches); what it
-    /// switches on of the room there keeps off the local player too (see Entity.OnAnyActivateGameObject).
-    /// </summary>
-    public static Func<HutongGames.PlayMaker.Fsm, HutongGames.PlayMaker.FsmState, bool>? KeepsLocalPlayerOut {
-        get;
-        set;
-    }
 
     /// <summary>
     /// Takes a creature of the room as one that every game runs by itself.
@@ -374,8 +357,8 @@ internal static class OwnCreatures {
         var place = ScenePath.Get(creature.transform);
         var parts = TakeAt(creature, type, place, part => ScenePath.Get(part.transform));
         Logger.Info(
-            $"[Own creatures] '{place}' ({type}) runs in each game as the room's own, with no copy, and {parts} " +
-            "part(s) with state machines of their own"
+            $"[Own creatures] '{place}' ({type}) runs in each game as the room's own, with {parts} part(s) with " +
+            "state machines of their own"
         );
     }
 
@@ -438,13 +421,12 @@ internal static class OwnCreatures {
     /// maker as the maker goes through it on its way into a step of the scene host's: such a player's conductor, still
     /// in its first wait as they were told of its step, went through the start that makes its flies at the rolls of
     /// that step, where it made them under other names than there, beside the ones that they were told of (review of
-    /// 3653911). Before, the scene host's game made it alone and every other showed a copy of it (see RoomCreatures).
-    /// Whether the action is such a one.
+    /// 3653911). Whether the action is such a one.
     /// </summary>
     public static bool MakesSummon(CreateObject action) {
         if (Creatures.Count == 0 || action.Fsm?.FsmComponent is not { } machine || machine == null ||
             !RollsUnderPlace(machine.gameObject) || action.gameObject.Value is not { } prefab || prefab == null ||
-            !EntityRegistry.TryGetEntry(prefab, out var entry) || !entry.OwnInEachGame) {
+            !EntityRegistry.TryGetEntry(prefab, out var entry) || entry.EachGameAlone) {
             return false;
         }
 
@@ -495,8 +477,8 @@ internal static class OwnCreatures {
     /// like the controller of a room of the maze, which makes the ghosts that haunt the room at the places that it
     /// picks: a member who comes in later lays the room out as it was laid out for the first one in, and their game
     /// makes each one again under the same name, which the words of the scene host's game wait for (see
-    /// CoopSave.OwnSummons). Before, the scene host's game made them alone, as creatures that the room makes (see
-    /// RoomCreatures), and the ghosts of the maze were in that game only.
+    /// CoopSave.OwnSummons). Before, the scene host's game made them alone, and the ghosts of the maze were in that
+    /// game only.
     /// </summary>
     public static bool MakesRoomCreature(CreateObject action) {
         if (action.Fsm?.FsmComponent is not { } machine || machine == null) {
@@ -505,7 +487,7 @@ internal static class OwnCreatures {
 
         var byVisit = IsRoomMaker(machine.gameObject);
         if (!byVisit && (MakesAlike == null || !MakesAlike(machine)) || action.gameObject.Value is not { } prefab ||
-            prefab == null || !EntityRegistry.TryGetEntry(prefab, out var entry) || !entry.OwnInEachGame) {
+            prefab == null || !EntityRegistry.TryGetEntry(prefab, out var entry) || entry.EachGameAlone) {
             return false;
         }
 
@@ -581,7 +563,7 @@ internal static class OwnCreatures {
         GetPreInstantiatedGameObject action
     ) {
         if (ShellOf(action.Fsm, action) is not { } shell || shell.prefab == null ||
-            !EntityRegistry.TryGetEntry(shell.prefab, out var entry) || !entry.OwnInEachGame) {
+            !EntityRegistry.TryGetEntry(shell.prefab, out var entry) || entry.EachGameAlone) {
             return false;
         }
 
@@ -629,7 +611,7 @@ internal static class OwnCreatures {
     /// <param name="action">The action.</param>
     public static bool LetsOutSummon(Action<GetPreInstantiatedGameObject> letOut, GetPreInstantiatedGameObject action) {
         if (Creatures.Count == 0 || ShellOf(action.Fsm, action) is not { } shell || shell.prefab == null ||
-            !EntityRegistry.TryGetEntry(shell.prefab, out var entry) || !entry.OwnInEachGame ||
+            !EntityRegistry.TryGetEntry(shell.prefab, out var entry) || entry.EachGameAlone ||
             OwnerOf(shell.gameObject) is not { } owner) {
             return false;
         }
@@ -701,12 +683,12 @@ internal static class OwnCreatures {
         // USER "那个会生小绿虫的怪在我这里不生小绿虫了")
         for (var current = thing; current != null && current.gameObject != creature; current = current.parent) {
             if (Corpses.TryGetValue(current.gameObject, out var of) && of == creature) {
-                var under = Component.PartsComponent.GetPath(current, thing);
+                var under = ScenePath.GetUnder(current, thing);
                 return under.Length == 0 ? current.name : current.name + "/" + under;
             }
         }
 
-        return Component.PartsComponent.GetPath(creature.transform, thing);
+        return ScenePath.GetUnder(creature.transform, thing);
     }
 
     /// <summary>
@@ -846,19 +828,18 @@ internal static class OwnCreatures {
     private static int TakeNamed(GameObject creature, EntityType type, string place) {
         return TakeAt(
             creature, type, place,
-            part => place + SummonPartStart + Component.PartsComponent.GetPath(creature.transform, part.transform)
+            part => place + SummonPartStart + ScenePath.GetUnder(creature.transform, part.transform)
         );
     }
 
     /// <summary>
     /// Takes a creature as one that every game runs by itself at a place (see <see cref="Take"/>), with its parts with
     /// state machines of their own, while they still hang under it, at theirs, and the state machines that each game
-    /// runs by itself. A talk with it goes through the hook on how a talking character tells its FSM about a talk,
-    /// which a room with no copy in it never put in place.
+    /// runs by itself. A talk with it goes through the hook on how a talking character tells its FSM about a talk.
     /// </summary>
     /// <returns>How many parts it has.</returns>
     private static int TakeAt(GameObject creature, EntityType type, string place, Func<GameObject, string> partPlace) {
-        Entity.HookTalks();
+        Talks.PutHookInPlace();
         Creatures[creature] = (creature.scene.name, place);
         if (creature.TryGetComponent<EnemyDeathEffects>(out var deathEffects)) {
             deathEffects.CorpseEmitted += corpse => Corpses[corpse] = creature;
@@ -949,7 +930,7 @@ internal static class OwnCreatures {
                     at.Scene,
                     current == thing.transform
                         ? at.Place
-                        : at.Place + SummonPartStart + Component.PartsComponent.GetPath(current, thing.transform)
+                        : at.Place + SummonPartStart + ScenePath.GetUnder(current, thing.transform)
                 );
             }
         }

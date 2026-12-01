@@ -18,7 +18,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Rules for boss rooms whose fight starts from an event instead of a trigger, like talking, challenging the boss, or a
 /// signal from another object: the event waits until every player is in the room. The room is where the camera locks
 /// inside the boss scene, bounded by the gates of the room. Events that other players' objects send to bosses are
-/// passed on to the scene host, since bosses only move for the scene host.
+/// passed on to the scene host, whose game leads the bosses.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -137,8 +137,7 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Passes events that start a fight on to the scene host, when an object of the local player sends them to other
-    /// objects before the fight began, since bosses only move for the scene host. One that a dialogue sends a boss
-    /// asleep here says that the local player got to its fight (see <see cref="NoteFightReachedForSleeper"/>).
+    /// objects before the fight began.
     /// </summary>
     private void OnFsmEvent(
         Action<Fsm, FsmEventTarget, FsmEvent> orig,
@@ -148,24 +147,19 @@ internal partial class BossRoomCoop {
     ) {
         orig(self, eventTarget, fsmEvent);
 
-        if (_networkSender != null || fsmEvent?.Name is not { } eventName || eventTarget == null ||
+        if (fsmEvent?.Name is not { } eventName || eventTarget == null ||
             eventTarget.target == FsmEventTarget.EventTarget.Self || !_netClient.IsConnected) {
             return;
         }
 
-        // Some challenges are told to every game, and set the boss going in the scene host's (see ChallengeSpots)
+        // Some challenges are told to every game (see ChallengeSpots)
         NoteChallengeTell(self, eventTarget, eventName);
         if (!IsFollower()) {
             return;
         }
 
-        // The dialogue that sets a boss going can stand outside its room, like a shrine
-        if (_dialogueFsms.Contains(self)) {
-            NoteFightReachedForSleeper(self, eventTarget, eventName);
-        }
-
         var room = GetBossRoom(self);
-        if (room == null || room.FightBegan || !room.FightEvents.Contains(eventName) || GetInfo(self).IsEntity) {
+        if (room == null || room.FightBegan || !room.FightEvents.Contains(eventName) || GetInfo(self).IsCreature) {
             return;
         }
 
@@ -222,7 +216,7 @@ internal partial class BossRoomCoop {
             : null;
         foreach (var playMakerFsm in rootObject.GetComponentsInChildren<PlayMakerFSM>()) {
             var fsm = playMakerFsm.Fsm;
-            if (!playMakerFsm.enabled || fsm?.ActiveState is not { } state || !GetInfo(fsm).IsEntity ||
+            if (!playMakerFsm.enabled || fsm?.ActiveState is not { } state || !GetInfo(fsm).IsCreature ||
                 !IsEventStart(room, fsm, state, update.EventName)) {
                 continue;
             }
@@ -242,10 +236,8 @@ internal partial class BossRoomCoop {
     /// </summary>
     /// <returns>Whether the event is held back.</returns>
     private bool TryHoldEventStart(Fsm fsm, FsmState state, string eventName) {
-        // The scene host already waited for the events of its bosses that other players receive
-        // Started already where it came from: an event of the network, or a step of the scene host's creature that
-        // every game runs by itself
-        if (_networkSender != null || Entity.OwnCreatures.PlaysSceneHostsStep(fsm)) {
+        // Started already where it came from: a step of the scene host's creature
+        if (Entity.OwnCreatures.PlaysSceneHostsStep(fsm)) {
             return false;
         }
 
@@ -254,17 +246,14 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        // Bosses only move for the scene host, but for one that every game runs by itself, which waits in each game,
-        // and triggers wait in their own way
-        if (GetInfo(fsm).IsEntity && !_entityManager.IsSceneHost &&
-            !Entity.OwnCreatures.FollowsSceneHost(fsm.GameObject) || !IsEventStart(room, fsm, state, eventName) ||
-            GetStartTrigger(fsm, state, eventName) != null) {
+        // Triggers wait in their own way
+        if (!IsEventStart(room, fsm, state, eventName) || GetStartTrigger(fsm, state, eventName) != null) {
             return false;
         }
 
         // When the boss of the room waits for every player, the room's own objects play their part of the intro for
         // each player as they come in
-        if (room.HasBossStarts && !GetInfo(fsm).IsEntity) {
+        if (room.HasBossStarts && !GetInfo(fsm).IsCreature) {
             return false;
         }
 
@@ -275,7 +264,7 @@ internal partial class BossRoomCoop {
 
         // A sign of a player, or what one sets off, is never held for later, and leaves what waits as it is: one that
         // comes before every player is in the room never reached the boss (see ShutsOutSign)
-        if (Entity.Entity.OwnSign != null || Entity.Entity.PlayerSigns.Contains(eventName)) {
+        if (Entity.PlayerSigns.IsGivingOne || Entity.PlayerSigns.Contains(eventName)) {
             if (!AreAllInRoom(SignShape(room, fsm))) {
                 Logger.Info($"'{GetPath(fsm)}' does not hear '{eventName}': not every player is in the room yet");
                 return true;
@@ -333,12 +322,12 @@ internal partial class BossRoomCoop {
     /// player is in the room yet: one of the fight's own - one that begins it, or that an event starts it from - while
     /// it waits for the fight. A sign is not held back for later like an event that starts a fight, which would start
     /// it once everybody is there from a taunt that came before: it never reaches the boss (USER 10-14, "我觉得先过两人
-    /// 到齐这一关再考虑有没有挑衅"; see Entity.HearOwnSign).
+    /// 到齐这一关再考虑有没有挑衅").
     /// </summary>
-    /// <param name="fsm">The FSM; for a creature that the scene host runs, that of the room's own object.</param>
-    /// <param name="stateName">The state it is in; for such a creature, the one the scene host says.</param>
-    internal bool ShutsOutSign(Fsm fsm, string? stateName) {
-        if (stateName == null || !IsHoldActive() ||
+    /// <param name="fsm">The FSM.</param>
+    /// <param name="stateName">The state it is in.</param>
+    private bool ShutsOutSign(Fsm fsm, string stateName) {
+        if (!IsHoldActive() ||
             GetBossRoom(fsm) is not { Started: false, FightBegan: false } room ||
             !room.PreFightStates.TryGetValue(fsm, out var waits) || !waits.Contains(stateName) ||
             (!room.BaseFightStates.TryGetValue(fsm, out var began) || began.Count == 0) &&
@@ -401,7 +390,7 @@ internal partial class BossRoomCoop {
         }
 
         // The room's own objects close gates in each player's intro, before the boss that waits for every player starts
-        if (room.HasBossStarts && !GetInfo(fsm).IsEntity) {
+        if (room.HasBossStarts && !GetInfo(fsm).IsCreature) {
             return;
         }
 
@@ -772,7 +761,7 @@ internal partial class BossRoomCoop {
 
             if (!_fightGraphs.TryGetValue(fsm, out var graph)) {
                 try {
-                    graph = new FightGraph(fsm, info.IsEntity);
+                    graph = new FightGraph(fsm, info.IsCreature);
                 } catch (Exception e) {
                     Logger.Warn($"Could not read FSM '{fsm.Name}' of boss room '{room.Root.name}':\n{e}");
                     continue;
@@ -823,7 +812,7 @@ internal partial class BossRoomCoop {
 
         // A boss that starts from its own events or triggers can wait for every player by itself
         room.HasBossStarts = graphs.Any(graph =>
-            graph.IsEntity && (room.EventStarts[graph.Fsm].Count > 0 || GetInfo(graph.Fsm).StartTriggers.Count > 0)
+            graph.IsCreature && (room.EventStarts[graph.Fsm].Count > 0 || GetInfo(graph.Fsm).StartTriggers.Count > 0)
         );
 
         Logger.Info(
@@ -1044,9 +1033,9 @@ internal partial class BossRoomCoop {
         public readonly Fsm Fsm;
 
         /// <summary>
-        /// Whether the FSM belongs to an entity, which only runs for the scene host.
+        /// Whether the FSM belongs to a creature.
         /// </summary>
-        public readonly bool IsEntity;
+        public readonly bool IsCreature;
 
         /// <summary>
         /// The states in which the fight began: they close gates or show the title of a boss.
@@ -1070,9 +1059,9 @@ internal partial class BossRoomCoop {
         private HashSet<string> _fightReachableStates = [];
         private HashSet<string> _entryStates = [];
 
-        public FightGraph(Fsm fsm, bool isEntity) {
+        public FightGraph(Fsm fsm, bool isCreature) {
             Fsm = fsm;
-            IsEntity = isEntity;
+            IsCreature = isCreature;
             _states = fsm.States ?? [];
             foreach (var state in _states) {
                 _statesByName[state.Name] = state;
@@ -1102,7 +1091,7 @@ internal partial class BossRoomCoop {
                         }
                     }
 
-                    if (isEntity && actionName == BossTitleActionName) {
+                    if (isCreature && actionName == BossTitleActionName) {
                         BaseFightStates.Add(state.Name);
                     }
 

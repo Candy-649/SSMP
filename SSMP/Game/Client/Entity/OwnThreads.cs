@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -17,9 +16,8 @@ namespace SSMP.Game.Client.Entity;
 /// name, as its moves do, gives no same answer here: the roll of whether it turns goes by how often each answer came
 /// up of late for every creature of that game, and the save that keeps what came out is each player's own.
 ///
-/// So the scene host's game decides, as the game that runs a creature decides for its copies (see
-/// BlackThreadComponent; USER 10-31 "就按照以前我们怎么做这类掷骰子的方法修"): it sets the creature up as the game
-/// does, turns it as any player stays near it or strikes it, and has it strike whom it goes after as they stand in
+/// So the scene host's game decides (USER 10-31 "就按照以前我们怎么做这类掷骰子的方法修"): it sets the creature up as the
+/// game does, turns it as any player stays near it or strikes it, and has it strike whom it goes after as they stand in
 /// its reach (GamePatcher.BlackThread), and each time the members in the room are told. Every other game sets the
 /// creature up the way it was told, by the game's own setup, which takes the answer from the save, and turns it and has
 /// it strike by the game's own steps as it is told to: its song, its darkening and its attack come from its own state
@@ -34,6 +32,16 @@ internal static class OwnThreads {
     /// the words of its steps and of its death.
     /// </summary>
     public const ushort WordPart = 3;
+
+    /// <summary>
+    /// What the game writes after the name of the creature's object to keep in the save whether it turns.
+    /// </summary>
+    private const string SavedIdSuffix = "_BlackThread";
+
+    /// <summary>
+    /// The attack index that stands for none.
+    /// </summary>
+    private const byte NoAttack = byte.MaxValue;
 
     /// <summary>
     /// What a word says, the first of its amounts; the second holds the flags below, the third the attack.
@@ -138,7 +146,7 @@ internal static class OwnThreads {
         // The game's own setup takes what the save keeps rather than rolling, and the save keeps it until the player
         // rests, so that this game starts it the same way if it runs the room later
         if (role == false) {
-            BlackThreadComponent.SaveThreaded(state.gameObject, thread.Threaded, "the scene host's game said so");
+            SaveThreaded(state.gameObject, thread.Threaded);
         }
 
         orig(state, isFirst);
@@ -183,7 +191,7 @@ internal static class OwnThreads {
         }
 
         // One that the room has turned from the start comes turned here already
-        BlackThreadComponent.Choose(state, thread.Attack);
+        Choose(state, thread.Attack);
         if (!thread.Turned || state.IsVisiblyThreaded || state.becomeThreadedRoutine != null ||
             state.startAlreadyBlackThreadedOnEnable || !state.gameObject.activeInHierarchy || IsDead(state)) {
             return;
@@ -362,7 +370,7 @@ internal static class OwnThreads {
     /// </summary>
     private static void TakeWhatItIs(BlackThreadState state, OwnThread thread, string place) {
         if (Rolls(state)) {
-            BlackThreadComponent.SaveThreaded(state.gameObject, thread.Threaded, "the scene host's game said so");
+            SaveThreaded(state.gameObject, thread.Threaded);
         }
 
         if (state.isThreaded != thread.Threaded) {
@@ -381,7 +389,7 @@ internal static class OwnThreads {
     /// </summary>
     private static void TakeTurn(BlackThreadState state, OwnThread thread, bool sing, string place) {
         if (state.isThreaded) {
-            BlackThreadComponent.Choose(state, thread.Attack);
+            Choose(state, thread.Attack);
         }
 
         string? whyNot = !state.isThreaded ? "it was not set up as one that turns here"
@@ -545,10 +553,71 @@ internal static class OwnThreads {
     }
 
     /// <summary>
-    /// Which of its attacks a creature strikes with (see BlackThreadComponent.IndexOf).
+    /// Which of its attacks a creature strikes with (see <see cref="IndexOf"/>).
     /// </summary>
     private static byte AttackOf(BlackThreadState state) {
-        return BlackThreadComponent.IndexOf(state, state.hasChosenAttack ? state.chosenAttack : null);
+        return IndexOf(state, state.hasChosenAttack ? state.chosenAttack : null);
+    }
+
+    /// <summary>
+    /// Has a creature strike with its attack at an index, if it has one there.
+    /// </summary>
+    private static void Choose(BlackThreadState state, byte index) {
+        var attacks = AttacksOf(state);
+        if (attacks != null && index < attacks.Length) {
+            state.chosenAttack = attacks[index];
+            state.hasChosenAttack = true;
+        }
+    }
+
+    /// <summary>
+    /// The attacks that a creature strikes with, the way the game picks from them.
+    /// </summary>
+    private static BlackThreadAttack[]? AttacksOf(BlackThreadState state) {
+        return state.attacks is { Length: > 0 } ? state.attacks : GlobalSettings.Effects.BlackThreadAttacksDefault;
+    }
+
+    /// <summary>
+    /// Which of its attacks an attack of a creature is, or <see cref="NoAttack"/>.
+    /// </summary>
+    private static byte IndexOf(BlackThreadState state, BlackThreadAttack? attack) {
+        var attacks = AttacksOf(state);
+        if (attack == null || attacks == null) {
+            return NoAttack;
+        }
+
+        var index = Array.IndexOf(attacks, attack);
+        return index is >= 0 and < NoAttack ? (byte) index : NoAttack;
+    }
+
+    /// <summary>
+    /// Writes into this game's save whether a creature turns, as the scene host's game said, the way the game keeps it
+    /// until the player rests, so that it starts the same way the next time this game loads the room.
+    /// </summary>
+    /// <param name="creature">The creature's object of the room.</param>
+    /// <param name="threaded">Whether it turns.</param>
+    private static void SaveThreaded(GameObject creature, bool threaded) {
+        var sceneData = SceneData.instance;
+        if (sceneData == null) {
+            return;
+        }
+
+        var scene = creature.scene.name;
+        var id = creature.name + SavedIdSuffix;
+        if (sceneData.PersistentBools.TryGetValue(scene, id, out var saved) && saved.Value == threaded) {
+            return;
+        }
+
+        sceneData.PersistentBools.SetValue(new PersistentItemData<bool> {
+            SceneName = scene,
+            ID = id,
+            Value = threaded,
+            IsSemiPersistent = true
+        });
+        Logger.Info(
+            $"Wrote down that '{creature.name}' {(threaded ? "turns" : "doesn't turn")} here, as the scene host's " +
+            "game said so"
+        );
     }
 
     /// <summary>
@@ -562,7 +631,7 @@ internal static class OwnThreads {
         public bool Known, Threaded, Turned;
 
         /// <inheritdoc cref="Known"/>
-        public byte Attack = BlackThreadComponent.NoAttack;
+        public byte Attack = NoAttack;
 
         /// <summary>
         /// Whether its setup waits, and whether it waits for the first, as the creature starts.

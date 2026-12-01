@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Game.Client.Save;
 using SSMP.Game.Settings;
 using SSMP.Ui;
@@ -23,11 +22,10 @@ namespace SSMP.Game.Client;
 /// on this machine (the rule of the name: the one that stands out is you). A player can turn it off on the settings
 /// page (ModSettings.OutlineOwnHeroInFights).
 ///
-/// A creature counts as hit as an attack of a player reaches it here, a block too (CoopHits.CreatureHitEvent), and as
-/// damage of a player lands on it however it comes (HealthManagerComponent.DamageLanded): a blow of this player's, a
-/// tool's too, and the damage of another player as this game takes it in or is told it with the creature's health. The
-/// other player's tools had shown here only as copies, which touch the creature where this game has it, if at all,
-/// and their hits started no fight ("道具命中怪没有成功唤出高亮").
+/// A creature counts as hit as an attack of a player reaches it here, a block too, and as damage of a player lands on
+/// it however it comes: a blow of this player's, a tool's too, and one of another player's as their game tells of it
+/// (CoopHits.CreatureHitEvent). The other player's tools had shown here only as copies, which touch the creature where
+/// this game has it, if at all, and their hits started no fight ("道具命中怪没有成功唤出高亮").
 ///
 /// The fight is over as the creatures that were hit are all dead or gone, or the room changes. A boss keeps it going for
 /// as long as it lives, told apart the way its bar of health is (EnemyHealthBars.IsBoss), until its duel ends with
@@ -107,7 +105,6 @@ internal class FightOutline {
     public void RegisterHooks() {
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
         SceneManager.activeSceneChanged += OnSceneChanged;
-        HealthManagerComponent.DamageLanded += NoteCreatureHit;
         CoopSave.HurtByCreature += NoteHurtByCreature;
     }
 
@@ -117,7 +114,6 @@ internal class FightOutline {
     public void DeregisterHooks() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdate;
         SceneManager.activeSceneChanged -= OnSceneChanged;
-        HealthManagerComponent.DamageLanded -= NoteCreatureHit;
         CoopSave.HurtByCreature -= NoteHurtByCreature;
         Remove();
         _hits.Clear();

@@ -49,7 +49,6 @@
         <EmbeddedResource Include="Resource\entity-registry.json"/>
         <EmbeddedResource Include="Resource\action-registry.json"/>
         <EmbeddedResource Include="Resource\string-data.json"/>
-        <EmbeddedResource Include="Resource\music-data.json"/>
         <EmbeddedResource Include="Resource\coop-world-items.json"/>
         <EmbeddedResource Include="Resource\coop-story-flags.json"/>
         <EmbeddedResource Include="Resource\coop-story-items.json"/>

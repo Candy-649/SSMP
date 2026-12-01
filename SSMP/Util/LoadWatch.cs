@@ -180,8 +180,7 @@ internal static class LoadWatch {
     /// </summary>
     /// <param name="ticks">The time it took, in ticks of <see cref="Stopwatch"/>.</param>
     /// <param name="players">How many other players were in the room.</param>
-    /// <param name="creatures">How many creatures it told the state of.</param>
-    public static void OnRoomState(long ticks, int players, int creatures) {
+    public static void OnRoomState(long ticks, int players) {
         if (_failed) {
             return;
         }
@@ -195,8 +194,8 @@ internal static class LoadWatch {
         if (_lastFadeIn is { } fadeIn) {
             Logger.Info(
                 $"[Load] {DateTime.Now:HH:mm:ss} The state of '{SceneUtil.GetCurrentSceneName()}' came " +
-                $"{Time.realtimeSinceStartup - fadeIn:0.00} s after the fade in, with {players} other player(s) and " +
-                $"{creatures} creature(s), and the mod took {ticks * TickMs:0.0} ms to take it"
+                $"{Time.realtimeSinceStartup - fadeIn:0.00} s after the fade in, with {players} other player(s), and " +
+                $"the mod took {ticks * TickMs:0.0} ms to take it"
             );
             _lastFadeIn = null;
         }

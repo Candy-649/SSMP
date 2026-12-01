@@ -2420,18 +2420,18 @@ internal partial class CoopSave {
                 // The box never came up here, so the local player would otherwise never know they were asked
                 ChatQuestionNeverShown(pending);
             } else if (_partnerConfirm == null) {
-                // A line of dialogue the partner shared holds the one box this question can be asked in, and between
-                // the two of them it is the question that costs something. Left alone the line waits out its own
+                // Words of an end that this player missed hold the one box this question can be asked in, and between
+                // the two of them it is the question that costs something. Left alone the words wait out their own
                 // time, and then this waits out its own, and the partner is told no for a wish they have been
-                // standing in front of the whole while. So the line gives way, but not under the pause menu, where
-                // ending it makes no room.
+                // standing in front of the whole while. So the words give way, but not under the pause menu, where
+                // ending them makes no room.
                 var why = WhyConfirmCantShowNow();
-                if (why != null && why != CantShowPaused && IsReadingSharedDialogue?.Invoke() == true) {
+                if (why != null && why != CantShowPaused && IsReadingMissedWords?.Invoke() == true) {
                     Logger.Info(
-                        $"Ending the shared dialogue, so that the question {pending.PartnerName} is waiting on can " +
-                        "be asked here"
+                        $"Ending the words that this player missed, so that the question {pending.PartnerName} is " +
+                        "waiting on can be asked here"
                     );
-                    EndSharedDialogue?.Invoke();
+                    EndMissedWords?.Invoke();
                     why = WhyConfirmCantShowNow();
                 }
 

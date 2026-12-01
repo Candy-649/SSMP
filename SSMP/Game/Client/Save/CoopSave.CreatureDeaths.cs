@@ -40,10 +40,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells the partner of a creature that the game brings back after a rest and that died just now in this game: its
-    /// item saves it as dead, and the save did not have it so yet. Only the game that runs the creature saves its item
-    /// (Entity.KeepBoolSavesOfTheCopy), and only a creature that both games show as one is told of: one that each game
-    /// runs by itself is the partner's own to kill. A thing that breaks and counts as a creature is one in every game,
-    /// which counts the hits of all players on it (CoopHits).
+    /// item saves it as dead, and the save did not have it so yet. A member in the room has it from this word before
+    /// the creature dies there too (see OwnCreatures), and one in another room finds it dead as they come in. Only a
+    /// creature that the games keep as one is told of: one that each game has for itself is the partner's own to kill.
+    /// A thing that breaks and counts as a creature is one in every game, which counts the hits of all players on it
+    /// (CoopHits).
     /// </summary>
     private void OnBoolItemSaveValue(
         Action<PersistentBoolItem, PersistentItemData<bool>> orig,
@@ -55,8 +56,7 @@ internal partial class CoopSave {
             died = data is { Value: true, IsSemiPersistent: true } && _checkedMembers.Count > 0 &&
                    SceneData.instance is { } sceneData &&
                    !(sceneData.PersistentBools.TryGetValue(data.SceneName, data.ID, out var saved) && saved.Value) &&
-                   (self.TryGetComponent<HealthManager>(out _) &&
-                    SSMP.Game.Client.Entity.Entity.IsRoomObjectOfAnEntity(self.gameObject) || CountsAsAKill(self));
+                   CountsAsAKill(self);
         } catch (Exception e) {
             if (!_creatureDeathFailed) {
                 _creatureDeathFailed = true;
@@ -77,8 +77,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Keeps a creature that died in the partner's game dead in this save, until the next rest of either player. In a
-    /// room this game has loaded, the copy dies here with the creature, and the room's own creature here does not save
-    /// over it (Entity.KeepBoolSavesOfTheCopy).
+    /// room this game has loaded, the creature here dies with it, and saves the same.
     /// </summary>
     private void OnCreatureDeath(ClientPlayerData player, CoopSaveUpdate update) {
         if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !IsFromMemberInSave(player) ||

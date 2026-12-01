@@ -420,10 +420,9 @@ internal class ClientManager : IClientManager {
         _entityManager = new EntityManager(netClient);
         ToolCopies.IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost;
         OwnCreatures.SceneRole = () => _entityManager.IsSceneRoleDetermined ? _entityManager.IsSceneHost : null;
-        _entityManager.IsAnyoneElseIn = IsAnyoneElseIn;
 
         _pauseManager = new PauseManager(netClient);
-        _gamePatcher = new GamePatcher(netClient, _entityManager);
+        _gamePatcher = new GamePatcher(netClient);
         _benchCoop = new BenchCoop(
             netClient, _playerData, () => _isHostingServer, () => AuthUtil.GetSaveKey(_modSettings.AuthKey)
         );
@@ -457,9 +456,9 @@ internal class ClientManager : IClientManager {
         _coopSave = new CoopSave(netClient, _playerData, modSettings, uiManager) {
             IsHeroLockedInArena = _arenaCoop.IsLocalHeroLockedIn,
             IsHeroInWaitingBossRoom = _bossRoomCoop.IsLocalHeroInWaitingRoom,
-            IsReadingSharedDialogue = () => _bossRoomCoop.HasSharedDialogueControl,
+            IsReadingMissedWords = () => _bossRoomCoop.ShowsMissedWords,
             GiveBackHeroControl = _bossRoomCoop.GiveBackTakenControl,
-            EndSharedDialogue = () => _bossRoomCoop.EndSharedDialogueNow(),
+            EndMissedWords = () => _bossRoomCoop.EndMissedWordsNow(),
             IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost,
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
             IsHosting = () => _isHostingServer,
@@ -479,9 +478,7 @@ internal class ClientManager : IClientManager {
         _arenaCoop.ArenaWonEvent += _coopSave.OnArenaWon;
         _coopHits = new CoopHits(
             netClient, _playerData, _gamePatcher, _entityManager, () => _coopSave.CheckedMemberIds
-        ) {
-            ShutsOutSign = _bossRoomCoop.ShutsOutSign
-        };
+        );
         _coopHits.CreatureHitEvent += _fightOutline.NoteCreatureHit;
         _minigameCoop = new MinigameCoop(netClient, _playerData, () => _coopSave.CheckedMemberIds, uiManager);
         _coopStateCheck = new CoopStateCheck(
@@ -515,7 +512,6 @@ internal class ClientManager : IClientManager {
         _animationManager.Initialize(_serverSettings);
         _mapManager.Initialize();
 
-        _entityManager.Initialize();
         _coopSave.Initialize();
 
         RegisterCommands();
@@ -743,19 +739,6 @@ internal class ClientManager : IClientManager {
             }
         );
 
-        // Register packet handlers related to entities
-        _packetManager.RegisterClientUpdatePacketHandler<EntitySpawn>(
-            ClientUpdatePacketId.EntitySpawn,
-            OnEntitySpawn
-        );
-        _packetManager.RegisterClientUpdatePacketHandler<EntityUpdate>(
-            ClientUpdatePacketId.EntityUpdate,
-            OnEntityUpdate
-        );
-        _packetManager.RegisterClientUpdatePacketHandler<ReliableEntityUpdate>(
-            ClientUpdatePacketId.ReliableEntityUpdate,
-            OnReliableEntityUpdate
-        );
         _packetManager.RegisterClientUpdatePacketHandler<HostTransfer>(
             ClientUpdatePacketId.SceneHostTransfer,
             OnSceneHostTransfer
@@ -784,10 +767,6 @@ internal class ClientManager : IClientManager {
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.CoopSaveUpdate);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.CoopHitUpdate);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.CoopCheckUpdate);
-
-        _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.EntitySpawn);
-        _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.EntityUpdate);
-        _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.ReliableEntityUpdate);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.SceneHostTransfer);
     }
 
@@ -1322,17 +1301,12 @@ internal class ClientManager : IClientManager {
     private void OnPlayerAlreadyInScene(ClientPlayerAlreadyInScene alreadyInScene) {
         var start = Stopwatch.GetTimestamp();
         if (TakePlayerAlreadyInScene(alreadyInScene)) {
-            LoadWatch.OnRoomState(
-                Stopwatch.GetTimestamp() - start,
-                alreadyInScene.PlayerEnterSceneList.Count,
-                alreadyInScene.EntityUpdateList.Count
-            );
+            LoadWatch.OnRoomState(Stopwatch.GetTimestamp() - start, alreadyInScene.PlayerEnterSceneList.Count);
         }
     }
 
     /// <summary>
-    /// Takes the state of the scene we are entering from the server: the players in it, whether this game runs it, and
-    /// its creatures.
+    /// Takes the state of the scene we are entering from the server: the players in it, and whether this game runs it.
     /// </summary>
     /// <param name="alreadyInScene">The ClientPlayerAlreadyInScene packet data.</param>
     /// <returns>Whether it was taken, being the state of the scene this game is in.</returns>
@@ -1349,10 +1323,7 @@ internal class ClientManager : IClientManager {
             return false;
         }
 
-        Logger.Info(
-            $"Taking in what was in the room already: {alreadyInScene.PlayerEnterSceneList.Count} player(s), " +
-            $"{alreadyInScene.EntityUpdateList.Count} entities"
-        );
+        Logger.Info($"Taking in who was in the room already: {alreadyInScene.PlayerEnterSceneList.Count} player(s)");
 
         foreach (var playerEnterScene in alreadyInScene.PlayerEnterSceneList) {
             try {
@@ -1364,13 +1335,11 @@ internal class ClientManager : IClientManager {
 
         if (alreadyInScene.SceneHost) {
             // Notify the entity manager that we are scene host
-            _entityManager.InitializeSceneHost(alreadyInScene.SceneHostEpoch);
+            _entityManager.InitializeSceneHost();
         } else {
             // Notify the entity manager that we are scene client (non-host)
-            _entityManager.InitializeSceneClient(alreadyInScene.SceneHostEpoch);
+            _entityManager.InitializeSceneClient();
         }
-
-        TakeRoomCreatures(alreadyInScene);
 
         // Whether there were players in the scene or not, we have now determined whether
         // we are the scene host
@@ -1378,50 +1347,6 @@ internal class ClientManager : IClientManager {
         _sceneResyncDueAt = -1f;
 
         return true;
-    }
-
-    /// <summary>
-    /// Takes in the creatures of the state of a room, each on its own: one whose update throws is written down and
-    /// passed over, and the rest of the room is still taken in. One that threw took the rest of the room with it, and
-    /// asking again only brought the same answer: the game gave up on the room, and neither its creatures nor the
-    /// partner were seen in it until it was left (USER 10-31 "她那边没怪").
-    /// </summary>
-    /// <param name="state">The state of the room.</param>
-    private void TakeRoomCreatures(ClientPlayerAlreadyInScene state) {
-        foreach (var entitySpawn in state.EntitySpawnList) {
-            Logger.Info(
-                $"Updating already in scene spawned entity with ID: {entitySpawn.Id}, types: " +
-                $"{entitySpawn.SpawningType}, {entitySpawn.SpawnedType}"
-            );
-
-            try {
-                _entityManager.SpawnEntity(
-                    entitySpawn.Id, entitySpawn.SpawningType, entitySpawn.SpawnedType, entitySpawn.Position
-                );
-            } catch (Exception e) {
-                Logger.Error($"Could not take in the made creature {entitySpawn.Id} of this room:\n{e}");
-            }
-        }
-
-        foreach (var entityUpdate in state.EntityUpdateList) {
-            try {
-                if (_entityManager.HandleEntityUpdate(entityUpdate, true)) {
-                    ObjectPool<EntityUpdate>.Return(entityUpdate);
-                }
-            } catch (Exception e) {
-                Logger.Error($"Could not take in where creature {entityUpdate.Id} of this room is:\n{e}");
-            }
-        }
-
-        foreach (var entityUpdate in state.ReliableEntityUpdateList) {
-            try {
-                if (_entityManager.HandleReliableEntityUpdate(entityUpdate, true)) {
-                    ObjectPool<ReliableEntityUpdate>.Return(entityUpdate);
-                }
-            } catch (Exception e) {
-                Logger.Error($"Could not take in the state of creature {entityUpdate.Id} of this room:\n{e}");
-            }
-        }
     }
 
     /// <summary>
@@ -1597,20 +1522,6 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Whether another player is in the room of the given name, as far as this game has heard.
-    /// </summary>
-    /// <param name="sceneName">The name of the scene.</param>
-    private bool IsAnyoneElseIn(string sceneName) {
-        foreach (var playerData in _playerData.Values) {
-            if (playerData.Room == sceneName) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Callback method for when a player leaves our scene.
     /// </summary>
     /// <param name="data">The client player leave scene packet data.</param>
@@ -1772,46 +1683,6 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Callback method for when an entity spawn is received.
-    /// </summary>
-    /// <param name="entitySpawn">The EntitySpawn packet data.</param>
-    private void OnEntitySpawn(EntitySpawn entitySpawn) {
-        _entityManager.SpawnEntity(
-            entitySpawn.Id, entitySpawn.SpawningType, entitySpawn.SpawnedType, entitySpawn.Position
-        );
-    }
-
-    /// <summary>
-    /// Callback method for when an entity update is received.
-    /// </summary>
-    /// <param name="entityUpdate">The EntityUpdate packet data.</param>
-    private void OnEntityUpdate(EntityUpdate entityUpdate) {
-        // We only propagate entity updates to the entity manager if we have determined the scene host
-        if (!_sceneHostDetermined) {
-            return;
-        }
-
-        if (_entityManager.HandleEntityUpdate(entityUpdate)) {
-            ObjectPool<EntityUpdate>.Return(entityUpdate);
-        }
-    }
-
-    /// <summary>
-    /// Callback method for when a reliable entity update is received.
-    /// </summary>
-    /// <param name="entityUpdate">The ReliableEntityUpdate packet data.</param>
-    private void OnReliableEntityUpdate(ReliableEntityUpdate entityUpdate) {
-        // We only propagate entity updates to the entity manager if we have determined the scene host
-        if (!_sceneHostDetermined) {
-            return;
-        }
-
-        if (_entityManager.HandleReliableEntityUpdate(entityUpdate)) {
-            ObjectPool<ReliableEntityUpdate>.Return(entityUpdate);
-        }
-    }
-
-    /// <summary>
     /// Callback method for when a host transfer is received.
     /// </summary>
     /// <param name="hostTransfer">The HostTransfer packet data.</param>
@@ -1827,9 +1698,9 @@ internal class ClientManager : IClientManager {
         }
 
         if (hostTransfer.Demote) {
-            _entityManager.InitializeSceneClient(hostTransfer.SceneHostEpoch);
+            _entityManager.InitializeSceneClient();
         } else {
-            _entityManager.BecomeSceneHost(hostTransfer.SceneHostEpoch);
+            _entityManager.BecomeSceneHost();
             _arenaCoop.OnBecomeSceneHost();
             _coopSave.OnBecomeSceneHost();
         }

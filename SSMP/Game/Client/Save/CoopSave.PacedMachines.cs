@@ -26,7 +26,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// them, and that being caught no longer sends them back.
 ///
 /// The scene host runs its own and tells the other game each time one of them starts a round. The other game runs its
-/// own copy too, but holds each round back until the host says that round started: the machine waits where it is, at
+/// own too, but holds each round back until the host says that round started: the machine waits where it is, at
 /// the end of its last round, and then goes the way the host's went. A word that comes while the machine is still in
 /// the middle of a round is kept, and the machine goes through the rest of its round without waiting to take it. The
 /// round rolls under a name made from the word in both games, so what it rolls later in the round, after a wait, comes
@@ -681,7 +681,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Keeps a machine here where it is instead of starting a round by itself, until the scene host's word comes. The
     /// state it was about to go to is cleared, as the game clears it once it has gone there, so that the game does not
-    /// try again in a loop (see <see cref="Entity.Entity"/>).
+    /// try again in a loop.
     /// </summary>
     private void HoldMachineRound(Fsm fsm, FsmState toState) {
         MachineSwitchToStateField?.SetValue(fsm, null);
@@ -1060,8 +1060,7 @@ internal partial class CoopSave {
             // A machine of a game that now runs the room goes through the hook as any other, so that the round is said
             // to a partner in the room; one that only gave up on the word is let through. A controller whose parts the
             // other game shows, held in the fight, goes into the state it was held in afresh rather than on to the
-            // step it was held from, which was set going long ago: by the creature's word to send balls flying, which
-            // the copy passed on here.
+            // step it was held from, which was set going long ago: by the creature's word to send balls flying.
             if (FindDirector(fsm) is { } director) {
                 var goTo = director.ShowsParts && !director.OwnStateNames!.Contains(from.Name) ? from.Name : state.Name;
                 EnterDirectedState(fsm, null, null, () => fsm.SetState(goTo));

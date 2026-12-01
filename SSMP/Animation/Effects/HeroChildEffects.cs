@@ -502,14 +502,12 @@ internal class HeroChildEffects : AnimationEffect {
     }
 
     /// <summary>
-    /// The copy of a part of the hero on the character of another player that a creature of the room switches on or
-    /// off there, on that player's own character (see EntityFsmActions.HeroPartOnFigure), made from the local hero's
-    /// part when there is none yet, or null when the local hero has no such part.
+    /// The copy of a part of the hero on the character of another player, for a creature that looks for it there, like
+    /// the place under the hero that one is drawn to as it is extracted from (see CoopSave.OwnExtracts), made from the
+    /// local hero's part when there is none yet, or null when the local hero has no such part.
     ///
-    /// Such a part is not one of the watched parts: it may hold parts of its own that the creature switches on, like
-    /// the holder of the strike of a cross slash, which is on under the hero while its strike is off. The copy is on or
-    /// off as the local part is, and nothing on it hurts or is hit: the strike's damager would have struck the copies
-    /// of creatures here as if this game's player had, beside the strike that their game counts.
+    /// Such a part is not one of the watched parts. The copy is on or off as the local part is, and nothing on it hurts
+    /// or is hit: a damager on it would strike the creatures here as if this game's player had.
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     /// <param name="path">The path of the part under the hero.</param>

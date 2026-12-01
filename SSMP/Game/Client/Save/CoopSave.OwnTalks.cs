@@ -28,16 +28,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// creature ended later read it free (USER 11-20 "对话开始时有概率不被游戏锁住"). Once the fight is on here, nothing of
 /// a talk is looked at (see <see cref="BeforeFight"/>; USER 11-21 "这个开战前对话，只允许在开战前检查").
 ///
-/// The talk is over as the creature leaves the state that ended its dialogue with no more of the talk to come, as a
-/// talk with a copy is (see Entity.EndsTalk). That step waits in every game until every player is through their own
-/// talk, as the fight after the talk of a room does (BossRoomCoop.TryHoldFightGate; USER 11-17 "为啥房主读完就开打，
-/// 不应该都读完才开打吗"); then the creature here waits for the scene host's step out of the talk, or goes on from it if
-/// it came while the talk went on (see <see cref="WaitsAfterOwnTalk"/>), as for a leap at this game's player (see
-/// CoopSave.OwnCatches), and its fight is on. A player who comes in after the fight started joins it, on a way into the
-/// step of the scene host's that runs none of the lines of the talk (see OnOwnCreatureStep). Each game shows its own
-/// lines alone: the boss room shares none of them (BossRoomCoop.OnStartDialogue). The copy of the knight that the room
-/// had before played the talk of the player who woke it in their game, and the talk that the scene host's game started
-/// a moment later took the box from it (USER 11-16 "为啥我这里没有对话框").
+/// The talk is over as the creature leaves the state that ended its dialogue with no more of the talk to come (see
+/// Talks.Ends). That step waits in every game until every player is through their own talk, as the fight after the talk
+/// of a room does (BossRoomCoop.TryHoldFightGate; USER 11-17 "为啥房主读完就开打，不应该都读完才开打吗"); then the creature
+/// here waits for the scene host's step out of the talk, or goes on from it if it came while the talk went on (see
+/// <see cref="WaitsAfterOwnTalk"/>), as for a leap at this game's player (see CoopSave.OwnCatches), and its fight is
+/// on. A player who comes in after the fight started joins it, on a way into the step of the scene host's that runs
+/// none of the lines of the talk (see OnOwnCreatureStep). Each game shows its own lines alone (USER 11-16
+/// "为啥我这里没有对话框").
 ///
 /// The talk of the map seller comes again after each of her spars, in a state machine of hers that is no part of her
 /// fight, so that every state of it lies before the end of a talk: none of its steps waits for one of the scene
@@ -130,7 +128,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature that every game runs by itself, in a game that follows the scene host's, goes to a step of
     /// the scene host's before its fight here into a state where it waits for a player to talk to it (see
-    /// Entity.WaitsForTalk), as it is neither in a talk here nor in such a state, and gets to none by itself (see
+    /// Talks.WaitsForOne), as it is neither in a talk here nor in such a state, and gets to none by itself (see
     /// <see cref="ComesToTalkByItself"/>): the way there runs no line of a talk, and its fight is not on for it. The
     /// map seller comes into her room at the call of the pole that a player strikes, which came before a member who
     /// came in after it: her talk would never start for them, as she never got to it here. Her song, as a player plays
@@ -139,7 +137,7 @@ internal partial class CoopSave {
     /// </summary>
     private bool GoesToTalkAsThere(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
         if (!BeforeFight(fsm) || _ownLeaps.ContainsKey(fsm) || fsm.ActiveState is not { } here ||
-            fsm.GetState(update.StateName) is not { } there || !Entity.Entity.WaitsForTalk(there) ||
+            fsm.GetState(update.StateName) is not { } there || !Entity.Talks.WaitsForOne(there) ||
             ComesToTalkByItself(fsm)) {
             return false;
         }
@@ -153,7 +151,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine is in a state where its creature waits for a player to talk to it (see
-    /// Entity.WaitsForTalk), or gets to one by itself from there: by ways that the states take by what they do
+    /// Talks.WaitsForOne), or gets to one by itself from there: by ways that the states take by what they do
     /// themselves (see TakenByItself).
     /// </summary>
     private static bool ComesToTalkByItself(Fsm fsm) {
@@ -166,7 +164,7 @@ internal partial class CoopSave {
         next.Enqueue(from);
         while (next.Count > 0) {
             var state = next.Dequeue();
-            if (Entity.Entity.WaitsForTalk(state)) {
+            if (Entity.Talks.WaitsForOne(state)) {
                 return true;
             }
 
@@ -196,7 +194,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state of a state machine lies in or before the end of a talk: a way from it leads to a state that ends
-    /// its dialogue with a way out of it into no more of the talk (see Entity.EndsTalk), like the sleep of the knight,
+    /// its dialogue with a way out of it into no more of the talk (see Talks.Ends), like the sleep of the knight,
     /// the bow of a noise that woke it and every state of its talk. The knight has the one talk, before its fight; the
     /// map seller's comes again after her spar, so every state of the state machine of her talk lies before the end of
     /// one.
@@ -225,7 +223,7 @@ internal partial class CoopSave {
                     continue;
                 }
 
-                if (endsDialogue && !Entity.Entity.MoreTalkFollows(fsm, to)) {
+                if (endsDialogue && !Entity.Talks.MoreFollows(fsm, to)) {
                     before.Add(state.Name);
                 }
 

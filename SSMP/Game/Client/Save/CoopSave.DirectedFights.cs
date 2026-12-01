@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
-using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -18,11 +17,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// it tells them where to go on every beat, and itself puts up the ring and the glow in the middle, with their sound,
 /// that come before the two join in one move, and sets off the charges that cross the room while the two are away.
 ///
-/// The creatures run in the scene host's game and the other game shows copies of them, but the controller is no
-/// creature, so each game ran its own. The copies did what the host's controller told the host's creatures, while the
-/// ring, the glow and the charges came when the other game's own controller rolled them: the player whose game doesn't
-/// run the room saw the ring with no joined move after it, and later the joined move with no ring before it (USER
-/// 10-07), and charges crossed the room for them at other times than for the host.
+/// The controller is no creature, so each game ran its own, with its own dice, while the creatures did what the scene
+/// host's told them: the player whose game doesn't run the room saw the ring with no joined move after it, and later
+/// the joined move with no ring before it (USER 10-07), and charges crossed the room for them at other times than for
+/// the host.
 ///
 /// A controller whose only work is to put up parts, like the two of the fight on the stage, isn't followed in its
 /// states: the other game shows its parts the way they go up in the host's game (see CoopSave.ShownParts).
@@ -273,12 +271,11 @@ internal partial class CoopSave {
     /// <summary>
     /// Writes in the scene host's word of a state of a controller of a fight where the parts right under it stand that
     /// the state switched on or moved: their names in <see cref="CoopSaveUpdate.Names"/>, and the x and y of each in
-    /// <see cref="CoopSaveUpdate.Values"/>. A creature among them is left out, since its own sync puts it where it is.
+    /// <see cref="CoopSaveUpdate.Values"/>.
     /// </summary>
     private static void TellPartsMoved(CoopSaveUpdate word, List<(Transform Part, bool WasOn, Vector3 Was)> before) {
         foreach (var (part, wasOn, was) in before) {
-            if (part == null || !part.gameObject.activeSelf || (wasOn && part.position == was) ||
-                EntityProcessor.IsRegistered(part.gameObject)) {
+            if (part == null || !part.gameObject.activeSelf || (wasOn && part.position == was)) {
                 continue;
             }
 
@@ -303,7 +300,7 @@ internal partial class CoopSave {
 
         var controller = gameObject.transform;
         for (var i = 0; i < word.Names.Count; i++) {
-            if (controller.Find(word.Names[i]) is not { } part || EntityProcessor.IsRegistered(part.gameObject)) {
+            if (controller.Find(word.Names[i]) is not { } part) {
                 continue;
             }
 

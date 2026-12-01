@@ -132,32 +132,6 @@ internal class Packet : IPacket {
     }
 
     /// <summary>
-    /// Clears the packet buffer, allowing reuse for write-mode packets.
-    /// Resets length and read position to 0.
-    /// </summary>
-    /// <remarks>
-    /// Clear() is only supported for packets created with the parameterless constructor (write-mode).
-    /// It cannot be used on packets created from existing data or in read-only view mode.
-    /// </remarks>
-    public void Clear() {
-        if (_buffer == null) throw new InvalidOperationException("Cannot clear Read-Only Packet");
-        // In write-mode, the default constructor initializes _readableBuffer to an empty array.
-        // If _readableBuffer is non-empty, this packet was created from existing data and should not be cleared.
-        if (_readableBuffer.Length != 0) {
-            throw new InvalidOperationException(
-                "Clear() can only be used on write-mode packets created with the default constructor."
-            );
-        }
-
-        _buffer.Clear();
-        // Readable buffer assumes it mirrors _buffer in write mode, but usually _readableBuffer is a copy or view.
-        // In Write Mode (constructor Packet()), _readableBuffer is initialized to empty array.
-        // For writing, we operate on _buffer.
-        Length = 0;
-        _readPos = 0;
-    }
-
-    /// <summary>
     /// Copies the packet's content to the provided buffer.
     /// Avoids allocation when caller provides pre-allocated or pooled buffer.
     /// </summary>
@@ -628,17 +602,6 @@ internal class Packet : IPacket {
         }
 
         return set;
-    }
-
-    /// <inheritdoc />
-    public IPacket ReadPacketView(int length) {
-        if ((_buffer?.Count ?? Length) >= _readPos + length) {
-            var view = new Packet(_readableBuffer, _offset + _readPos, length);
-            _readPos += length;
-            return view;
-        }
-
-        throw new Exception($"Could not read packet view of length {length} (readPos: {_readPos}, length: {Length})");
     }
 
     #endregion

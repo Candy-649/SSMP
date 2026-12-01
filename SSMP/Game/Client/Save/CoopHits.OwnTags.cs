@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using SSMP.Game.Client.Entity;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -19,9 +19,8 @@ namespace SSMP.Game.Client.Save;
 /// barnacle, ticks in every game as any hurt by no player does.
 ///
 /// Before, what a blow brought with it ticked in every game by that game's own reckoning, and what an imbued needle or a
-/// cloud left on the creature ticked in the game of the player who left it alone, and showed nowhere else: it went to
-/// the others by the number of a copy, which a creature that every game runs by itself has none of (found in the code
-/// on 12-01; in no log at hand).
+/// cloud left on the creature ticked in the game of the player who left it alone, and showed nowhere else (found in the
+/// code on 12-01; in no log at hand).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -58,7 +57,7 @@ internal partial class CoopHits {
         AddHook(
             typeof(TagDamager).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<TagDamager, Collider2D>, TagDamager, Collider2D>(
-                (orig, self, other) => PutTags(HealthManagerComponent.IsOwnTagDamager(self), () => orig(self, other))
+                (orig, self, other) => PutTags(IsOwnTagDamager(self), () => orig(self, other))
             )
         );
         AddHook(
@@ -67,7 +66,7 @@ internal partial class CoopHits {
             ),
             new Action<Action<DamageEnemies, HealthManager, HitInstance>, DamageEnemies, HealthManager, HitInstance>(
                 (orig, self, creature, hit) => PutTags(
-                    HealthManagerComponent.IsOwnPlayerBlow(hit), () => orig(self, creature, hit)
+                    IsOwnPlayerBlow(hit), () => orig(self, creature, hit)
                 )
             )
         );
@@ -83,6 +82,44 @@ internal partial class CoopHits {
             ),
             new Action<Action<DamageTag, ITagDamageTakerOwner>, DamageTag, ITagDamageTakerOwner>(OnTagTick)
         );
+    }
+
+    /// <summary>
+    /// Whether a thing that leaves tag damage on what it touches is this game's player's: marked as one of their tools,
+    /// on their hero, or spawned. The census of the game (10-11) has only the things that the player's tools and
+    /// skills spawn - the dust of their bombs, the poison trail of their brew, the poison that bursts from their
+    /// health - and the dust of the barnacles of a few rooms, which is the room's. Those of other players are copies,
+    /// which leave none (see ToolCopies and FleaBrew).
+    /// </summary>
+    /// <param name="damager">The thing.</param>
+    private static bool IsOwnTagDamager(TagDamager damager) {
+        var gameObject = damager.gameObject;
+        if (RemoteAttackComponent.IsRemoteAttack(gameObject)) {
+            return false;
+        }
+
+        if (LocalToolComponent.IsLocalTool(gameObject) || gameObject.GetComponentInParent<HeroController>() != null) {
+            return true;
+        }
+
+        for (var transform = gameObject.transform; transform != null; transform = transform.parent) {
+            if (ObjectPool.IsSpawned(transform.gameObject)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a blow is one of this game's player: of their attacks, tools and what their skills leave in the world,
+    /// which the game marks as the player's (HitInstance.IsHeroDamage, as SSMP takes the player's hits), or of a thing
+    /// that they threw or set. Never of a copy of another player's attack, which the game marks as the player's too.
+    /// </summary>
+    /// <param name="hit">The blow.</param>
+    private static bool IsOwnPlayerBlow(HitInstance hit) {
+        return (hit.IsHeroDamage || LocalToolComponent.IsLocalTool(hit.Source)) &&
+               !RemoteAttackComponent.IsRemoteAttack(hit.Source);
     }
 
     /// <summary>

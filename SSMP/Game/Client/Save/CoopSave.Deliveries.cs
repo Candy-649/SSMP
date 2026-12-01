@@ -104,23 +104,22 @@ internal partial class CoopSave {
     public Func<bool>? IsHeroInWaitingBossRoom { get; set; }
 
     /// <summary>
-    /// Whether shared dialogue, the lines of a boss that the scene host shares, is shown to the local player and took
-    /// control from them.
+    /// Whether words of an end that the local player missed are shown to them and took control from them (see
+    /// BossRoomCoop.HeartEnds).
     /// </summary>
-    public Func<bool>? IsReadingSharedDialogue { get; set; }
+    public Func<bool>? IsReadingMissedWords { get; set; }
 
     /// <summary>
     /// Gives control back to the local player after the co-op save took it for a moment, like to bring them to a
-    /// delivery or to pull them up, or leaves it to shared dialogue that they still read, or null to give it back
-    /// directly.
+    /// delivery or to pull them up, or leaves it to words that they still read, or null to give it back directly.
     /// </summary>
     public Action<HeroController>? GiveBackHeroControl { get; set; }
 
     /// <summary>
-    /// Ends shared dialogue that is shown to the local player, counting it as read and closing its box, so that
-    /// something that has to have the box to itself can have it, or null.
+    /// Ends the words of an end that are shown to the local player, counting them as read and closing their box, so
+    /// that something that has to have the box to itself can have it, or null.
     /// </summary>
-    public Action? EndSharedDialogue { get; set; }
+    public Action? EndMissedWords { get; set; }
 
     /// <summary>
     /// The deliveries whose item broke for the local player during this session, by wish. The partner delivering such a

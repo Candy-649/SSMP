@@ -8,12 +8,12 @@ namespace SSMP.Game.Client.Save;
 /// A creature asking at a prompt of its own whether to fight, in a checked two-player save: a knight offering to
 /// spar, a guardian offering its challenge. The creature is one for both players - its fight is fought by both of
 /// them - so neither starts it alone (USER 10-10: "骑虫子的骑士两边都选是才开始吧"). Like asking for help in a fight,
-/// both say yes at their own prompt: each talks to the creature in their own game (a talk with a copy runs there, see
-/// Entity.TalkHere), and a no from either of them, or no answer in time, is a no for both.
+/// both say yes at their own prompt: each talks to the creature in their own game, and a no from either of them, or no
+/// answer in time, is a no for both.
 ///
-/// A prompt is one of these when it belongs to a creature of the room (a registered entity, or one that every game
-/// runs by itself), whatever it asks: the census of the game's prompts (10-10) found exactly the four fight offers and
-/// the asking for help, which is checked before this.
+/// A prompt is one of these when it belongs to a creature of the room (one that every game runs by itself), whatever
+/// it asks: the census of the game's prompts (10-10) found exactly the four fight offers and the asking for help, which
+/// is checked before this.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -36,19 +36,15 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The name of the creature of the room that a prompt belongs to, the same in every game, or null for any other
-    /// prompt: the entity of the room's own object, of the copy of it or of a part of either, or the place of one that
-    /// every game runs by itself, like the map seller who offers a spar (see OwnCreatures).
+    /// prompt: the place of one that every game runs by itself, like the map seller who offers a spar (see
+    /// OwnCreatures).
     /// </summary>
     private static string? GetOfferCreature(YesNoAction action) {
         if (action is not (DialogueYesNo or DialogueYesNoV2) || action.Fsm?.GameObject is not { } owner) {
             return null;
         }
 
-        if (Entity.OwnCreatures.Owning(owner) is { } own) {
-            return Entity.OwnCreatures.PlaceOf(own);
-        }
-
-        return Entity.Entity.FindByPart(owner) is { } entity ? entity.Id.ToString() : null;
+        return Entity.OwnCreatures.Owning(owner) is { } own ? Entity.OwnCreatures.PlaceOf(own) : null;
     }
 
     /// <summary>

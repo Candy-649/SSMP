@@ -112,11 +112,6 @@ internal partial class BossRoomCoop {
     private static readonly Dictionary<(Type, string), FieldInfo?> ActionFields = new();
 
     /// <summary>
-    /// The FSM whose event SSMP sends for the scene host, or null.
-    /// </summary>
-    private static Fsm? _networkSender;
-
-    /// <summary>
     /// The net client for sending room updates to other players.
     /// </summary>
     private readonly NetClient _netClient;
@@ -390,31 +385,6 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Sends an event of an FSM that the scene host's game sent, so that gates know which FSM closes them.
-    /// </summary>
-    /// <param name="fsm">The FSM that sends the event.</param>
-    /// <param name="eventTarget">The target of the event.</param>
-    /// <param name="eventName">The name of the event.</param>
-    public static void SendNetworkEvent(Fsm fsm, FsmEventTarget eventTarget, string eventName) {
-        RunAsNetworkSender(fsm, () => fsm.Event(eventTarget, eventName));
-    }
-
-    /// <summary>
-    /// Sends events for an FSM of the scene host's game, so that gates know which FSM closes them.
-    /// </summary>
-    /// <param name="fsm">The FSM that sends the events.</param>
-    /// <param name="send">What sends them.</param>
-    public static void RunAsNetworkSender(Fsm fsm, Action send) {
-        var previousSender = _networkSender;
-        _networkSender = fsm;
-        try {
-            send();
-        } finally {
-            _networkSender = previousSender;
-        }
-    }
-
-    /// <summary>
     /// Callback method for when another player sends something that happened in a room.
     /// </summary>
     /// <param name="update">The BossRoomUpdate packet data.</param>
@@ -429,14 +399,6 @@ internal partial class BossRoomCoop {
         if (update.Kind is BossRoomUpdateKind.WaitingAtStory or BossRoomUpdateKind.StartedStory or
             BossRoomUpdateKind.LeftStory) {
             OnStoryReport(update);
-            return;
-        }
-
-        // Word that a player finished reading is taken wherever they are now. It is stamped with the scene they were
-        // in when they sent it, and a player who reads the last line and walks out of the room in the same breath
-        // would otherwise never be heard - leaving whoever shared it standing there for the whole of the timeout.
-        if (update.Kind == BossRoomUpdateKind.DialogueDone) {
-            OnDialogueDone(update);
             return;
         }
 
@@ -484,12 +446,6 @@ internal partial class BossRoomCoop {
             case BossRoomUpdateKind.RecordSet:
                 OnRecordSet(update);
                 break;
-            case BossRoomUpdateKind.DialogueStarted:
-                OnDialogueStarted(update);
-                break;
-            case BossRoomUpdateKind.DialogueDone:
-                OnDialogueDone(update);
-                break;
             case BossRoomUpdateKind.Ready:
                 OnReady(update);
                 break;
@@ -504,12 +460,6 @@ internal partial class BossRoomCoop {
                 break;
             case BossRoomUpdateKind.ChallengeTold:
                 OnChallengeTold(update);
-                break;
-            case BossRoomUpdateKind.EndingTook:
-                OnEndingTook(update);
-                break;
-            case BossRoomUpdateKind.EndingGaveBack:
-                OnEndingGaveBack(update);
                 break;
             case BossRoomUpdateKind.TalkStoryPaid:
                 OnTalkStoryPaid(update);
@@ -529,10 +479,10 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Tells a player who entered the local scene which rooms the local player already reached and what their bosses
-    /// told them, and for which story scenes of the scene they handed over their share, and shares the dialogue that
-    /// is still being read. A player who told of a film of theirs before they came in is kept off the list of whom
-    /// creatures go after (see KeepInCutsceneOffTargets).
+    /// Tells a player who entered the local scene which rooms and fights the local player already reached and what
+    /// their bosses told them, and for which story scenes of the scene they handed over their share. A player who told
+    /// of a film of theirs before they came in is kept off the list of whom creatures go after (see
+    /// KeepInCutsceneOffTargets).
     /// </summary>
     public void OnPlayerEnterScene() {
         KeepInCutsceneOffTargets();
@@ -545,7 +495,7 @@ internal partial class BossRoomCoop {
         TellBossEventsToNewPlayer();
         TellUsedChallengeSpotsToNewPlayer();
         TellTalkStoriesPaid();
-        ShareDialoguesWithNewPlayers();
+        TellFightsReachedToNewPlayer();
         TellCutsceneToNewPlayer();
     }
 
@@ -576,7 +526,7 @@ internal partial class BossRoomCoop {
         }
 
         // A boss hears no sign of a player, nor what one sets off, before every player is in its room
-        if ((Entity.Entity.OwnSign != null || Entity.Entity.PlayerSigns.Contains(eventName)) &&
+        if ((Entity.PlayerSigns.IsGivingOne || Entity.PlayerSigns.Contains(eventName)) &&
             self.ActiveState is { } signState && ShutsOutSign(self, signState.Name)) {
             Logger.Info(
                 $"'{GetPath(self)}' does not hear '{eventName}' in '{signState.Name}': not every player is in its " +
@@ -588,10 +538,6 @@ internal partial class BossRoomCoop {
         // A room doesn't shut its gate on the local player while they are still in its doorway
         if (IsWalkInAtDoorway(self, eventName)) {
             return;
-        }
-
-        if (_sharedDialogues.Count > 0) {
-            ForgetEndedDialogue(self, eventName);
         }
 
         // A story scene that a talk sets off plays once every player has handed over their own share of what it takes
@@ -621,8 +567,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        // No FSM is on the execution stack while SSMP sends the events of the scene host's entities
-        var sender = _networkSender ?? FsmExecutionStack.ExecutingFsm;
+        var sender = FsmExecutionStack.ExecutingFsm;
         if (!IsCoopActive() || sender == null || sender == self || IsLocalHeroInRoom(sender)) {
             _closedGates[self] = sender;
             RemovePendingClose(self);
@@ -648,7 +593,7 @@ internal partial class BossRoomCoop {
 
         // When the boss of the room waits for every player, the room's own objects play their part of the intro for
         // each player as they come in
-        if (!GetInfo(fsm).IsEntity && GetBossRoom(fsm) is { HasBossStarts: true }) {
+        if (!GetInfo(fsm).IsCreature && GetBossRoom(fsm) is { HasBossStarts: true }) {
             return false;
         }
 
@@ -846,8 +791,7 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Shares a record that an FSM of a room or a boss wrote with the other players in the scene, and any other progress
-    /// that a boss writes, like an ability it gives. Bosses only run for the scene host, so the other players would never
-    /// get that progress otherwise.
+    /// that a boss writes, like an ability it gives.
     /// </summary>
     private void ShareRecord(string name, Fsm? fsm) {
         if (fsm == null || TryShareHeartEnd(name, fsm) || !IsCoopActive()) {
@@ -856,8 +800,8 @@ internal partial class BossRoomCoop {
 
         var info = GetInfo(fsm);
         var isRecord = IsSharedRecordName(name) &&
-                       (info.IsEntity || info.IsInBossScene || info.IsController || info.StartTriggers.Count > 0);
-        if (!isRecord && (!info.IsEntity || IsHeroStateName(name) || !IsBoss(fsm))) {
+                       (info.IsCreature || info.IsInBossScene || info.IsController || info.StartTriggers.Count > 0);
+        if (!isRecord && (!info.IsCreature || IsHeroStateName(name) || !IsBoss(fsm))) {
             return;
         }
 
@@ -1629,18 +1573,17 @@ internal partial class BossRoomCoop {
 
         var isInArena = gameObject.GetComponentInParent<BattleScene>(true) != null;
         var isBossScene = gameObject.name.StartsWith(BossSceneNamePrefix, StringComparison.Ordinal);
-        info.IsEntity = EntityRegistry.TryGetEntry(gameObject, out var entry);
-        info.IsOwn = entry is { OwnInEachGame: true };
+        info.IsCreature = EntityRegistry.TryGetEntry(gameObject, out var entry) && !entry.EachGameAlone;
         info.IsInBossScene = IsInBossScene(gameObject.transform);
         info.ClosesGates = closingStates.Count > 0;
         info.IsGate = !isInArena && hasCloseTransition && hasOpenTransition;
-        info.IsController = !isInArena && !info.IsEntity && (info.ClosesGates || isBossScene);
+        info.IsController = !isInArena && !info.IsCreature && (info.ClosesGates || isBossScene);
         if (isInArena || !readActions) {
             return info;
         }
 
         // Boss scenes without gates start their room with the first trigger that a player walks into
-        var preFightStates = isBossScene && !info.IsEntity ? GetPreFightStates(fsm, statesByName) : [];
+        var preFightStates = isBossScene && !info.IsCreature ? GetPreFightStates(fsm, statesByName) : [];
         foreach (var state in states) {
             foreach (var action in state.Actions ?? []) {
                 var kind = GetTriggerKind(action);
@@ -2002,7 +1945,7 @@ internal partial class BossRoomCoop {
         ClearCatchUps();
         ClearChallengeSpots();
         ClearHeartRecords();
-        ForgetEnding();
+        StopHidingOthers("the room changed");
         _lastHeroPosition = null;
         _sceneScanned = false;
         _madeFsms.Clear();
@@ -2061,15 +2004,9 @@ internal partial class BossRoomCoop {
         public bool IsGate;
 
         /// <summary>
-        /// Whether the FSM belongs to an entity, which only runs for the scene host.
+        /// Whether the FSM belongs to a creature.
         /// </summary>
-        public bool IsEntity;
-
-        /// <summary>
-        /// Whether the FSM belongs to a creature that every game runs by itself (see Entity.OwnCreatures), which talks
-        /// in every game as a room does.
-        /// </summary>
-        public bool IsOwn;
+        public bool IsCreature;
 
         /// <summary>
         /// Whether the object of the FSM is a boss scene or part of one.
@@ -2082,7 +2019,8 @@ internal partial class BossRoomCoop {
         public bool ClosesGates;
 
         /// <summary>
-        /// Whether the FSM controls a room outside arenas: it closes gates or runs a boss scene, and isn't an entity.
+        /// Whether the FSM controls a room outside arenas: it closes gates or runs a boss scene, and isn't a
+        /// creature's.
         /// </summary>
         public bool IsController;
 

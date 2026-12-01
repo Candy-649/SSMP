@@ -8,7 +8,6 @@ using MonoMod.RuntimeDetour;
 using SSMP.Animation.Effects;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
-using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
 using SSMP.Util;
 using UnityEngine;
@@ -113,11 +112,6 @@ internal partial class GamePatcher {
     private readonly NetClient _netClient;
 
     /// <summary>
-    /// The static EntityManager instance used by enemy targeting to avoid scene-wide object scans.
-    /// </summary>
-    private static EntityManager? _entityManagerInstance;
-
-    /// <summary>
     /// The hooks that are registered while connected to a server.
     /// </summary>
     private readonly List<Hook> _hooks = [];
@@ -128,9 +122,8 @@ internal partial class GamePatcher {
     /// </summary>
     private bool _suppressHeroKnockback;
 
-    public GamePatcher(NetClient netClient, EntityManager entityManager) {
+    public GamePatcher(NetClient netClient) {
         _netClient = netClient;
-        _entityManagerInstance = entityManager;
     }
 
     /// <summary>

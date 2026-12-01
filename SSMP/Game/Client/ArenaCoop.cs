@@ -98,12 +98,6 @@ internal partial class ArenaCoop {
     private static readonly FieldInfo? WavesField = typeof(BattleScene).GetField("waves", InstanceFlags);
 
     /// <summary>
-    /// Reflected field that tells whether a wave takes the rewards off the enemies it starts.
-    /// </summary>
-    private static readonly FieldInfo? ClearDeathDropsField =
-        typeof(BattleWave).GetField("clearDeathDrops", InstanceFlags);
-
-    /// <summary>
     /// How long, in seconds, a battle goes without a single enemy dying before this game writes down what every enemy
     /// of the waves that are running is doing. A battle that can no longer be won looks exactly like this, and nothing
     /// else afterwards can tell which enemy it was waiting for.
@@ -116,8 +110,7 @@ internal partial class ArenaCoop {
     internal const string WaveStartEvent = "BATTLE START";
 
     /// <summary>
-    /// Whether a wave of an arena calls its enemies out here at this moment, or an enemy is handed the call that it
-    /// could not hear (see <see cref="PayTheWaveStartsThatAreOwed"/>).
+    /// Whether a wave of an arena calls its enemies out here at this moment.
     /// </summary>
     internal static bool IsCallingWaveOut { get; private set; }
 
@@ -253,16 +246,6 @@ internal partial class ArenaCoop {
     private readonly List<Hook> _hooks = [];
 
     /// <summary>
-    /// The enemies that were switched off at the moment their wave called them out, and are still owed that call.
-    /// </summary>
-    private readonly HashSet<GameObject> _owedWaveStarts = [];
-
-    /// <summary>
-    /// Reused while paying the enemies that are owed a wave start, so that the set is not written while it is read.
-    /// </summary>
-    private readonly List<GameObject> _paidWaveStarts = [];
-
-    /// <summary>
     /// Where each enemy of a wave stood when its wave called it out, for putting back one that ended up somewhere it
     /// can never be reached.
     /// </summary>
@@ -392,7 +375,6 @@ internal partial class ArenaCoop {
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _arenas.Clear();
-        _owedWaveStarts.Clear();
         _remoteTarget = null;
     }
 
@@ -836,7 +818,7 @@ internal partial class ArenaCoop {
     /// since the scene host sends it.
     /// </summary>
     private void OnWaveStarted(WaveStartedOrig orig, BattleWave self, bool activateEnemies, ref int currentEnemies) {
-        NoteTheEnemiesThatCannotHearTheirWave(self);
+        NoteEnemiesOfWave(self);
         GamePatcher.AimMachinesOfWave(self);
 
         var arena = self.GetComponentInParent<BattleScene>(true);
@@ -853,131 +835,16 @@ internal partial class ArenaCoop {
         }
 
         NoteCalledOut(self);
-
-        TakeTheRewardsOffTheCopiesOfAWave(self);
     }
 
     /// <summary>
-    /// Writes down the enemies of a wave whose object is switched off just as the wave calls them out, so that the
-    /// call can be handed to them once they are switched on again.
-    /// A wave calls its enemies out with a single PlayMaker event, and **PlayMaker throws away an event sent to an
-    /// object that is off and never hands it over afterwards**. An enemy that lies in wait for that call has nothing
-    /// else to wake it: it stays buried, cannot be seen or hit, and still counts towards its wave, so the battle can
-    /// never be won by anyone. This game switches the room's own copy of every enemy off whenever the other game is
-    /// running them, and again for a moment while a room is being taken in, which is exactly when the call can fall.
+    /// Writes down the enemies of a wave as it calls them out: where each stands (see <see cref="_waveEnemyPlaces"/>),
+    /// and what it is made of, for the log.
     /// </summary>
-    private void NoteTheEnemiesThatCannotHearTheirWave(BattleWave wave) {
-        if (wave == null) {
-            return;
-        }
-
+    private void NoteEnemiesOfWave(BattleWave wave) {
         foreach (Transform child in wave.transform) {
             _waveEnemyPlaces[child.gameObject] = child.position;
-
-            if (!CanHearTheWave(child.gameObject) && _owedWaveStarts.Add(child.gameObject)) {
-                Logger.Info(
-                    $"Enemy '{child.name}' could not hear its wave call it out, and is owed the call until it is " +
-                    "switched on again"
-                );
-            }
-
             SayWhatAnEnemyIsMadeOf(child, "as its wave calls it out");
-        }
-    }
-
-    /// <summary>
-    /// Whether an enemy is in a state to hear an event at all: switched on, with an FSM that is running. PlayMaker
-    /// throws an event away in either case, and it is gone for good.
-    /// </summary>
-    private static bool CanHearTheWave(GameObject enemy) {
-        if (!enemy.activeInHierarchy) {
-            return false;
-        }
-
-        foreach (var fsm in enemy.GetComponents<PlayMakerFSM>()) {
-            if (fsm.enabled && fsm.Fsm is { Started: true }) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Hands the call of their wave to the enemies that could not hear it when it was made, as soon as each of them is
-    /// switched on again. Nothing is made up here: it is the same event the wave itself sent, to the same enemy, once.
-    /// </summary>
-    private void PayTheWaveStartsThatAreOwed() {
-        if (_owedWaveStarts.Count == 0) {
-            return;
-        }
-
-        _paidWaveStarts.Clear();
-
-        foreach (var enemy in _owedWaveStarts) {
-            if (enemy == null) {
-                // Destroyed in Unity's sense, which is not null to the compiler, so it is still a key to take out
-                _paidWaveStarts.Add(enemy!);
-                continue;
-            }
-
-            if (!CanHearTheWave(enemy)) {
-                continue;
-            }
-
-            _paidWaveStarts.Add(enemy);
-
-            Logger.Info(
-                $"Enemy '{enemy.name}' was switched off when its wave called it out, and is being told now that it is " +
-                "switched on again"
-            );
-
-            IsCallingWaveOut = true;
-            try {
-                foreach (var fsm in enemy.GetComponents<PlayMakerFSM>()) {
-                    fsm.Fsm.Event(WaveStartEvent);
-                }
-            } finally {
-                IsCallingWaveOut = false;
-            }
-        }
-
-        foreach (var enemy in _paidWaveStarts) {
-            _owedWaveStarts.Remove(enemy);
-        }
-
-        _paidWaveStarts.Clear();
-    }
-
-    /// <summary>
-    /// Takes the rewards off the copies of the enemies of a wave that the other player's game runs.
-    /// A wave that takes the rewards off its enemies does it to the room's own copy of each of them when the wave
-    /// starts, but the copy that stands in for an enemy of the other player's game was made when the room loaded, long
-    /// before that, and keeps the rewards it was born with. Whoever follows the other player kills that copy, so the
-    /// arena paid out for them and not for the player whose game ran the enemies.
-    /// </summary>
-    private void TakeTheRewardsOffTheCopiesOfAWave(BattleWave wave) {
-        if (ClearDeathDropsField?.GetValue(wave) is not true || wave == null) {
-            return;
-        }
-
-        foreach (var entity in _entityManager.ActiveEntities) {
-            var roomsOwn = entity.Object.Host;
-            var copy = entity.Object.Client;
-            if (roomsOwn == null || copy == null || roomsOwn.transform.parent != wave.transform) {
-                continue;
-            }
-
-            var health = copy.GetComponent<HealthManager>();
-            if (health == null) {
-                continue;
-            }
-
-            health.SetGeoSmall(0);
-            health.SetGeoMedium(0);
-            health.SetGeoLarge(0);
-            health.SetShellShards(0);
-            health.ClearItemDropsBattleScene();
         }
     }
 
@@ -992,10 +859,6 @@ internal partial class ArenaCoop {
 
         if (!_arenas.TryGetValue(self, out var state)) {
             return;
-        }
-
-        if (state.Started && !state.Ended && !IsCompleted(self)) {
-            PayTheWaveStartsThatAreOwed();
         }
 
         StartOwnArena(self, state);
@@ -1787,7 +1650,6 @@ internal partial class ArenaCoop {
         _lockingHatches.Clear();
         _heldBossEvents.Clear();
         OnRescueSceneChanged(newScene.name);
-        _owedWaveStarts.Clear();
         _waveEnemyPlaces.Clear();
         _putBackEnemies.Clear();
         _touchableAt.Clear();
@@ -1816,18 +1678,16 @@ internal partial class ArenaCoop {
 
         /// <summary>
         /// Whether something of its waves is no creature that every game runs by itself while others are, as found
-        /// while its battle ran, which keeps it an arena of copies for the stay in the room (see
+        /// while its battle ran, which the scene host's game leads for the stay in the room then (see
         /// <see cref="ArenaCoop.IsOwnArena"/>).
         /// </summary>
         public bool Mixed;
 
         /// <summary>
-        /// What each thing that its waves hold besides their creatures holds itself, as found once: its parts, the
-        /// creatures in it and whether a state machine of it makes creatures (see
-        /// <see cref="ArenaCoop.IsBattleMachine"/>).
+        /// What each thing that its waves hold besides their creatures holds itself, as found once: the creatures in it
+        /// and whether a state machine of it makes creatures (see <see cref="ArenaCoop.IsBattleMachine"/>).
         /// </summary>
-        public readonly Dictionary<Transform, (Transform[] Parts, HealthManager[] Creatures, bool Makes)> Things =
-            new();
+        public readonly Dictionary<Transform, (HealthManager[] Creatures, bool Makes)> Things = new();
 
         /// <summary>
         /// Whether this game follows the scene host's battle of such an arena, which ran already as the local player
@@ -1935,12 +1795,6 @@ internal partial class ArenaCoop {
         /// Whether what starts the fight of such an arena was switched off for the end that is played.
         /// </summary>
         public bool LiveEndStarterOff;
-
-        /// <summary>
-        /// Whether the end of an arena of a memory that the scene host won goes to a creature that the scene host runs,
-        /// so that this game leaves it to the scene host (see TryPlayMemoryEnd).
-        /// </summary>
-        public bool MemoryEndLeftToHost;
 
         /// <summary>
         /// The gates that were still on their way shut when the local player was let out, to be opened once they are

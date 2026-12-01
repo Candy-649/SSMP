@@ -6,7 +6,7 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// Keeps the creatures of a room that another game runs from hurting the local player for a moment once things come
 /// from the server again after a gap (USER 11-05: back from a link that broke, "突然被怪闪来闪去打死了"). In the gap
-/// the copies stood where they were last told of while the game that runs them went on; what comes then puts each
+/// the creatures here waited for what the scene host's game tells, while that game went on; what comes then puts each
 /// where it has got to at once, and the moves held up on the way play all together, onto a player who saw none of it
 /// coming. The harm of the room - spikes, acid, steam - still hurts: it did not move meanwhile.
 /// </summary>

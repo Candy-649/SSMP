@@ -113,7 +113,7 @@ internal static class WishDrops {
     private static string? WhyNoDrop(SpecialQuestItemVariant variant) {
         var quest = variant.activeQuest;
         if (variant.isInactive) {
-            return "it is switched off (the wave of an arena, or SSMP for a copy in one)";
+            return "it is switched off (the wave of an arena)";
         }
 
         if (quest == null) {

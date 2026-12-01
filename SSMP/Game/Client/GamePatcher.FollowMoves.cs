@@ -197,7 +197,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// Whether an action moves the object of its state machine after a player at every frame: a follow mover of its
     /// own object that is given a player, this game's or the figure of another (see
-    /// Entity.Action.EntityFsmActions.IsAPlayer), as the creature's target is put in its fields.
+    /// Entity.Action.FsmReader.IsAPlayer), as the creature's target is put in its fields.
     /// </summary>
     internal static bool MovesAfterAPlayer(FsmStateAction action) {
         if (!IsFollowMover(action)) {
@@ -221,7 +221,7 @@ internal partial class GamePatcher {
                     movesItsOwn &= action.Fsm.GetOwnerDefaultTarget(moved) == action.Fsm.GameObject;
                     break;
                 case FsmGameObject { Value: { } followed } when followed != null:
-                    afterAPlayer |= Entity.Action.EntityFsmActions.IsAPlayer(followed);
+                    afterAPlayer |= Entity.Action.FsmReader.IsAPlayer(followed);
                     break;
             }
         }

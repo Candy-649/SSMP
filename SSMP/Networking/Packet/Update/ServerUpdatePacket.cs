@@ -17,12 +17,6 @@ internal class ServerUpdatePacket : UpdatePacket<ServerUpdatePacketId> {
                 return new PlayerUpdate();
             case ServerUpdatePacketId.PlayerMapUpdate:
                 return new PlayerMapUpdate();
-            case ServerUpdatePacketId.EntitySpawn:
-                return new PacketDataCollection<EntitySpawn>();
-            case ServerUpdatePacketId.EntityUpdate:
-                return new PacketDataCollection<EntityUpdate>();
-            case ServerUpdatePacketId.ReliableEntityUpdate:
-                return new PacketDataCollection<ReliableEntityUpdate>();
             case ServerUpdatePacketId.PlayerEnterScene:
                 return new ServerPlayerEnterScene();
             case ServerUpdatePacketId.PlayerLeaveScene:

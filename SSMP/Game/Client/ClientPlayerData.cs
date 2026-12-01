@@ -41,7 +41,7 @@ internal class ClientPlayerData : IClientPlayer {
 
     /// <summary>
     /// Which positions of this player are newer than the one they are standing at. Kept for as long as they are
-    /// known, across rooms: unlike an entity, a player is not built again on walking into one.
+    /// known, across rooms.
     /// </summary>
     public PositionSequence PositionSequence => _positionSequence ??= new PositionSequence($"player {Username}");
 

@@ -55,21 +55,6 @@ internal enum ClientUpdatePacketId {
     PlayerMapUpdate = 9,
     
     /// <summary>
-    /// Notify that an entity has spawned.
-    /// </summary>
-    EntitySpawn = 10,
-
-    /// <summary>
-    /// Update of realtime entity values.
-    /// </summary>
-    EntityUpdate = 11,
-    
-    /// <summary>
-    /// Update of realtime reliable entity values.
-    /// </summary>
-    ReliableEntityUpdate = 12,
-
-    /// <summary>
     /// Notify that the player becomes scene host of their current scene.
     /// </summary>
     SceneHostTransfer = 13,

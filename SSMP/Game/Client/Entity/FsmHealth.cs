@@ -8,10 +8,8 @@ namespace SSMP.Game.Client.Entity;
 /// fight is first against the burning parts of its body, each with health of its own, and then against its core, which
 /// opens once they are all broken (census of every boss the user named, 11-10; USER 11-10 "你的血条要能覆盖这些boss",
 /// "一阶段是打几个着火的地方，二阶段才是boss本体好像"). Each breaks when its health is gone or after a number of blows,
-/// whichever comes first, and its bar shows what is left by the nearer of the two (see <see cref="LeftOf"/>). Read from
-/// those FSMs by the game that runs the boss's copy, which tells the other games (see Component.FsmHealthComponent),
-/// and by every game for a boss that every game runs by itself, whose parts take the blows of every player there (see
-/// OwnCreatures.FsmHealths).
+/// whichever comes first, and its bar shows what is left by the nearer of the two (see <see cref="LeftOf"/>). Every
+/// game reads it from those FSMs, whose parts take the blows of every player there (see OwnCreatures.FsmHealths).
 /// </summary>
 internal class FsmHealth {
     /// <summary>
@@ -108,14 +106,14 @@ internal class FsmHealth {
 
     /// <summary>
     /// What is left: of the burning parts together, or of the core once it is open (see <see cref="LeftOf"/>); -1
-    /// before it was read or told.
+    /// before it was read.
     /// </summary>
-    public int Health { get; set; } = -1;
+    public int Health { get; private set; } = -1;
 
     /// <summary>
     /// Whether the core is open, the second part of the fight.
     /// </summary>
-    public bool CoreOpen { get; set; }
+    public bool CoreOpen { get; private set; }
 
     /// <summary>
     /// Whether the boss is beaten: its core open and broken.

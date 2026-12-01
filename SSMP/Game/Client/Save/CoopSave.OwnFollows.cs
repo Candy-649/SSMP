@@ -14,15 +14,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The way of a creature that every game runs by itself through a move in which it keeps after a player where they
 /// are, at a distance from them or right at them (see GamePatcher.MovesAfterAPlayer), which goes by the scene host's
-/// game, as the way of a copy did (USER 11-28 "我觉得这个怪就按照之前副本那样发位置给其他人，因为这种怪招式也瞄人，也要
-/// 等房主说出什么招，往哪打"): that game tells the members in the room where its creature is and how fast it goes a few
-/// times a second, and in every other game the actions that move the creature after the player go on as the game has
-/// them, but move it by the motion that makes for where that game's is (see GamePatcher.SceneHostsMotion). Each game
-/// moved it by where it has the player, which is late for the other player in each game: the creatures went apart
-/// over the move, and each other game's was put where the scene host's was as the next move started, the spear
-/// thrower of the shell wood 5.2 units at a blow (Luminary's log of 11-28, 16:26:18.900; USER "我朋友说壳木林会扔长矛的
-/// 小怪打了以后会瞬移"). This is the one way that a creature is set where the scene host's is within a move (USER 11-18
-/// "位置校准只在出招时做"), and a knockback here plays out first, as there (see <see cref="OwnFollowAfterKnock"/>).
+/// game (USER 11-28 "我觉得这个怪就按照之前副本那样发位置给其他人，因为这种怪招式也瞄人，也要等房主说出什么招，往哪打"): that
+/// game tells the members in the room where its creature is and how fast it goes a few times a second, and in every
+/// other game the actions that move the creature after the player go on as the game has them, but move it by the motion
+/// that makes for where that game's is (see GamePatcher.SceneHostsMotion). Each game moved it by where it has the
+/// player, which is late for the other player in each game: the creatures went apart over the move, and each other
+/// game's was put where the scene host's was as the next move started, the spear thrower of the shell wood 5.2 units at
+/// a blow (Luminary's log of 11-28, 16:26:18.900; USER "我朋友说壳木林会扔长矛的小怪打了以后会瞬移"). This is the one way
+/// that a creature is set where the scene host's is within a move (USER 11-18 "位置校准只在出招时做"), and a knockback here
+/// plays out first, as there (see <see cref="OwnFollowAfterKnock"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -179,9 +179,9 @@ internal partial class CoopSave {
     /// The motion of the object of an action that moves after a player at every frame, a creature in the move that
     /// the scene host's game told it is in, which makes for where that game's was as it told it, gone on from there at
     /// its speed since the word came here, so that it does not stop between words: its speed there, and as much faster
-    /// as makes up the way between them. It goes a way behind that game's, by how long the word took, as a copy did:
-    /// nothing makes the moments of two games one (USER 11-29 "无论如何都不会同一时刻跳…还不如和位置一样一旦错开了就在下一招
-    /// 开头校准一下"). None if that game does not move it now (see GamePatcher.SceneHostsMotion). One that a blow knocks
+    /// as makes up the way between them. It goes a way behind that game's, by how long the word took: nothing makes the
+    /// moments of two games one (USER 11-29 "无论如何都不会同一时刻跳…还不如和位置一样一旦错开了就在下一招开头校准一下").
+    /// None if that game does not move it now (see GamePatcher.SceneHostsMotion). One that a blow knocks
     /// back here goes at its speed there alone through its knockback, and for a round trip after, as the word of where
     /// it is there tells of the knockback only then: put where that one was, its knockback was undone (USER 11-18 "检查
     /// 位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移").

@@ -10,7 +10,6 @@ using MonoMod.Cil;
 using Mono.Cecil.Cil;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity.Action;
-using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -20,11 +19,6 @@ namespace SSMP.Game.Client;
 /// Contains multiplayer-aware aggression, retargeting, and walking patches for enemy AI.
 /// </summary>
 internal partial class GamePatcher {
-    /// <summary>
-    /// Minimum interval, in seconds, between periodic refreshes of cached vanilla enemy target fields.
-    /// </summary>
-    private const float EnemyRetargetIntervalSeconds = 0.2f;
-
     /// <summary>
     /// Approved multiplayer target per enemy owner instance ID: whom each creature goes after, by the one rule for every
     /// creature, whatever looks for a player for it (see KeptTarget and TurnAtMoveStart).
@@ -98,18 +92,6 @@ internal partial class GamePatcher {
     private static readonly FieldInfo? WalkerWaitHeroXField =
         typeof(Walker).GetField("waitHeroX", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-    /// <summary>
-    /// Reflected private field storing the cached hero transform used by <see cref="WalkerV2"/>.
-    /// </summary>
-    private static readonly FieldInfo? WalkerV2HeroField =
-        typeof(WalkerV2).GetField("hero", InstanceNonPublicFlags);
-
-    /// <summary>
-    /// Reflected private field storing the cached hero transform or object used by <see cref="ScuttlerControl"/>.
-    /// </summary>
-    private static readonly FieldInfo? ScuttlerControlHeroField =
-        typeof(ScuttlerControl).GetField("hero", InstanceNonPublicFlags);
-
     private static readonly Func<Walker, HeroController?>? GetWalkerHero =
         CompileGetter<HeroController?>(WalkerHeroField);
 
@@ -147,11 +129,6 @@ internal partial class GamePatcher {
     /// Hooks registered on target-consuming FSM action <c>OnEnter</c> methods.
     /// </summary>
     private readonly List<Hook> _targetedFsmActionEnterHooks = [];
-
-    /// <summary>
-    /// Next unscaled time at which cached vanilla enemy target fields should be refreshed.
-    /// </summary>
-    private float _nextEnemyRetargetTime;
 
     /// <summary>
     /// Gets the currently approved multiplayer target for an enemy.
@@ -237,17 +214,6 @@ internal partial class GamePatcher {
 
             SayWhoAnEnemyGoesAfter(owner, target);
         }
-    }
-
-    /// <summary>
-    /// Has something that is no enemy go after a player wherever it looks at one, as an enemy that has chosen them
-    /// does: something a game sends in to throw at the player, which would otherwise only ever aim at the player of the
-    /// game that runs it.
-    /// </summary>
-    /// <param name="thing">The thing, or one of its parts.</param>
-    /// <param name="player">The player.</param>
-    public static void SetTargetOf(GameObject thing, GameObject player) {
-        ApproveEnemyTarget(thing, player);
     }
 
     /// <summary>
@@ -350,10 +316,9 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Has something of the room that the scene host's creature set off go after the player the creature went after
-    /// in the host's game, wherever it looks at a player, as it does in that game where the creature set it off itself
-    /// (<see cref="NoteWhatAnEnemySetsOff"/>): the copy of the creature here only passes on what the host's did, which
-    /// the creature's own actions never see (see ToldParts).
+    /// Has something of the room that a creature set off in the scene host's game go after the player the creature went
+    /// after there, wherever it looks at a player, as what a creature sets off here goes after the player that the
+    /// creature goes after (<see cref="NoteWhatAnEnemySetsOff"/>).
     /// </summary>
     /// <param name="thing">The thing, or one of its parts.</param>
     /// <param name="player">The player.</param>
@@ -420,9 +385,9 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Has a thing that a creature threw go after a player wherever it looks at one (see SetTargetOf), or takes that
-    /// away when the player is null, by its parts that are asked (see <see cref="ThrownTargetOwners"/>). Without a word
-    /// in the log, since things are thrown many at a time.
+    /// Has a thing that a creature threw go after a player wherever it looks at one, or takes that away when the player
+    /// is null, by its parts that are asked (see <see cref="ThrownTargetOwners"/>). Without a word in the log, since
+    /// things are thrown many at a time.
     /// </summary>
     /// <param name="owners">The parts of the thing that are asked whom they go after.</param>
     /// <param name="player">The player, or null.</param>
@@ -530,7 +495,6 @@ internal partial class GamePatcher {
         RegisterTargetedFsmActionEnterHooks();
         RegisterMoveStartHook();
 
-        MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdateRetargetEnemyTransforms;
         UnityEngine.SceneManagement.SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
 
@@ -546,10 +510,6 @@ internal partial class GamePatcher {
 
         DisposeTargetedFsmActionEnterHooks();
         DisposeMoveStartHook();
-
-        if (MonoBehaviourUtil.Instance != null) {
-            MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdateRetargetEnemyTransforms;
-        }
 
         UnityEngine.SceneManagement.SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         ClearTargetCaches();
@@ -612,11 +572,7 @@ internal partial class GamePatcher {
             EnemyApprovedTargets.Remove(owner);
         }
 
-        var turned = TurnEnemiesAwayFrom(player, owners);
-        Logger.Info(
-            $"{owners.Count} enemy(s) were going after a player who is now down, and have been let go; " +
-            $"{turned} aim(s) were turned to who still stands"
-        );
+        Logger.Info($"{owners.Count} enemy(s) were going after a player who is now down, and have been let go");
     }
 
     /// <summary>
@@ -665,155 +621,6 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Points what the given enemies aim at the given player, who went down, at whoever still stands nearest to each of
-    /// them instead, without settling the enemy on anyone. Letting an enemy go of a player clears whom it settled on,
-    /// but its actions stay pointed where they were until it settles on someone else, and only its own look around for
-    /// players does that: an enemy with nobody else in its reach or in its sight went on striking the cocoon. Pointed at
-    /// the player who still stands, it does what it does while it has settled on no one - what the game itself does
-    /// with its one player - and its own look around decides from there.
-    /// </summary>
-    /// <param name="player">The player who went down.</param>
-    /// <param name="owners">The instance IDs of the enemies that were going after them.</param>
-    /// <returns>How many aims were turned.</returns>
-    private static int TurnEnemiesAwayFrom(GameObject player, List<int> owners) {
-        if (_entityManagerInstance == null) {
-            return 0;
-        }
-
-        var turned = 0;
-        foreach (var entity in _entityManagerInstance.ActiveEntities) {
-            if (entity == null) {
-                continue;
-            }
-
-            foreach (var fsm in entity.HostFsms) {
-                turned += TurnAwayFrom(fsm, player, owners);
-            }
-
-            if (entity.ClientFsms != null) {
-                foreach (var fsm in entity.ClientFsms) {
-                    turned += TurnAwayFrom(fsm, player, owners);
-                }
-            }
-
-            foreach (var root in new[] { entity.Object.Host, entity.Object.Client }) {
-                turned += TurnCachedTargetAwayFrom<WalkerV2>(root, WalkerV2HeroField, player, owners);
-                turned += TurnCachedTargetAwayFrom<ScuttlerControl>(root, ScuttlerControlHeroField, player, owners);
-            }
-        }
-
-        return turned;
-    }
-
-    /// <summary>
-    /// Points what the actions of one FSM of an enemy that was going after a player who went down aim at that player at
-    /// whoever still stands nearest to the enemy (see <see cref="TurnEnemiesAwayFrom"/>), in every state of it: the
-    /// actions of a state are pointed as the state is gone into, and were pointed at the player while they were the one
-    /// the enemy had settled on, so a state it goes into later would still have aimed at them.
-    /// </summary>
-    /// <returns>How many aims were turned.</returns>
-    private static int TurnAwayFrom(PlayMakerFSM? fsm, GameObject player, List<int> owners) {
-        if (fsm == null || fsm.FsmStates == null) {
-            return 0;
-        }
-
-        var owner = GetEnemyTargetOwner(fsm.gameObject);
-        if (owner == null || !owners.Contains(owner.GetInstanceID())) {
-            return 0;
-        }
-
-        var standing = PlayerTargetRegistry.GetNearestPlayer(owner);
-        if (standing == null) {
-            return 0;
-        }
-
-        var turned = 0;
-        foreach (var state in fsm.FsmStates) {
-            if (state?.Actions == null) {
-                continue;
-            }
-
-            foreach (var action in state.Actions) {
-                if (action == null || !ActionRegistry.IsRetargeted(action.GetType().Name)) {
-                    continue;
-                }
-
-                foreach (var field in GetFsmGameObjectFields(action.GetType())) {
-                    if (field.GetValue(action) is FsmGameObject aim && aim.Value == player &&
-                        CanRetargetFsmGameObjectField(action, field, HeldAim(action, field, aim))) {
-                        PointAim(action, field, null, aim, standing);
-                        turned++;
-                    }
-                }
-
-                foreach (var field in GetFsmOwnerDefaultFields(action.GetType())) {
-                    if (field.GetValue(action) is FsmOwnerDefault {
-                            OwnerOption: OwnerDefaultOption.SpecifyGameObject, GameObject: { } aim
-                        } pair && aim.Value == player &&
-                        CanRetargetFsmGameObjectField(action, field, HeldAim(action, field, aim))) {
-                        PointAim(action, field, pair, aim, standing);
-                        turned++;
-                    }
-                }
-            }
-        }
-
-        return turned;
-    }
-
-    /// <summary>
-    /// Points the player that a creature's own component of the given type keeps at whoever still stands nearest to it,
-    /// when it is the player who went down and the creature was going after them (see
-    /// <see cref="TurnEnemiesAwayFrom"/>). The component is pointed at the player that the creature settled on every
-    /// little while, but only while it has settled on someone.
-    /// </summary>
-    /// <returns>1 when it was turned; otherwise 0.</returns>
-    private static int TurnCachedTargetAwayFrom<TComponent>(
-        GameObject? root,
-        FieldInfo? field,
-        GameObject player,
-        List<int> owners
-    ) where TComponent : Behaviour {
-        if (root == null || field == null) {
-            return 0;
-        }
-
-        var component = root.GetComponentInChildren<TComponent>();
-        if (component == null) {
-            return 0;
-        }
-
-        var aimedAt = field.GetValue(component) switch {
-            Transform transform when transform != null => transform.gameObject,
-            GameObject gameObject when gameObject != null => gameObject,
-            _ => null
-        };
-        if (aimedAt != player) {
-            return 0;
-        }
-
-        var owner = GetEnemyTargetOwner(component.gameObject);
-        if (owner == null || !owners.Contains(owner.GetInstanceID())) {
-            return 0;
-        }
-
-        var standing = PlayerTargetRegistry.GetNearestPlayer(owner);
-        if (standing == null) {
-            return 0;
-        }
-
-        if (field.FieldType == typeof(Transform)) {
-            field.SetValue(component, standing.transform);
-        } else if (field.FieldType == typeof(GameObject)) {
-            field.SetValue(component, standing);
-        } else {
-            return 0;
-        }
-
-        return 1;
-    }
-
-    /// <summary>
     /// Registers RuntimeDetour hooks for target-consuming FSM action OnEnter methods.
     /// </summary>
     private void RegisterTargetedFsmActionEnterHooks() {
@@ -856,6 +663,42 @@ internal partial class GamePatcher {
                     $"{e.GetType().Name}: {e.Message}"
                 );
             }
+        }
+
+        foreach (var actionType in new[] { typeof(SetParent), typeof(SetTransformParent) }) {
+            var onEnterMethod = actionType.GetMethod("OnEnter", InstancePublicFlags | InstanceNonPublicFlags);
+            if (onEnterMethod == null) {
+                continue;
+            }
+
+            try {
+                _targetedFsmActionEnterHooks.Add(new Hook(onEnterMethod, OnParentSetterEnter));
+            } catch (Exception e) {
+                Logger.Debug(
+                    $"Could not hook {actionType.Name}.OnEnter for whose targeting what it moves keeps: " +
+                    $"{e.GetType().Name}: {e.Message}"
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// Has whose targeting an object keeps found again from where it is now that an action has put it under another
+    /// parent (see <see cref="ForgetTargetOwnersUnder"/>).
+    /// </summary>
+    /// <param name="orig">The original action enter method.</param>
+    /// <param name="self">The FSM action instance.</param>
+    private static void OnParentSetterEnter(Action<FsmStateAction> orig, FsmStateAction self) {
+        orig(self);
+
+        var target = self switch {
+            SetParent action => action.gameObject,
+            SetTransformParent action => action.gameObject,
+            _ => null
+        };
+        var moved = target == null ? null : self.Fsm.GetOwnerDefaultTarget(target);
+        if (moved != null) {
+            ForgetTargetOwnersUnder(moved);
         }
     }
 
@@ -1286,30 +1129,6 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Refreshes enemy target references that need to follow the approved multiplayer target.
-    /// </summary>
-    private void OnUpdateRetargetEnemyTransforms() {
-        if (Time.unscaledTime < _nextEnemyRetargetTime) {
-            return;
-        }
-
-        _nextEnemyRetargetTime = Time.unscaledTime + EnemyRetargetIntervalSeconds;
-
-        UpdateTargetedFsmActions();
-        UpdateCachedTargetField<WalkerV2>(WalkerV2HeroField);
-        UpdateCachedTargetField<ScuttlerControl>(ScuttlerControlHeroField);
-    }
-
-    /// <summary>
-    /// Forces an immediate retargeting update for all targeted FSM actions and components.
-    /// </summary>
-    public static void ForceImmediateRetarget() {
-        UpdateTargetedFsmActions();
-        UpdateCachedTargetField<WalkerV2>(WalkerV2HeroField);
-        UpdateCachedTargetField<ScuttlerControl>(ScuttlerControlHeroField);
-    }
-
-    /// <summary>
     /// Whether an action is of a state machine that each game runs by itself for its own player, of a creature that
     /// every game runs by itself (see Entity.OwnCreatures.RunsInEachGame), which looks at that player as in a game of
     /// one, as its ranges do (see OnAlertRangeIsHeroInRange), and is pointed at no other. Pointed at the player that
@@ -1346,31 +1165,6 @@ internal partial class GamePatcher {
         var setOffTarget = GetTargetOfWhoSetItOff(requester);
         if (setOffTarget != null) {
             RetargetFsmActionGameObjectFields(action, setOffTarget, onlyWherePlayer: true);
-        }
-    }
-
-    /// <summary>
-    /// Updates active enemy FSM target-consuming actions so they use their approved multiplayer target.
-    /// </summary>
-    private static void UpdateTargetedFsmActions() {
-        if (_entityManagerInstance == null) {
-            return;
-        }
-
-        foreach (var entity in _entityManagerInstance.ActiveEntities) {
-            if (entity == null) {
-                continue;
-            }
-
-            var hostFsms = entity.HostFsms;
-            foreach (var fsm in hostFsms) {
-                RetargetActiveTargetedFsmActions(fsm);
-            }
-
-            var clientFsms = entity.ClientFsms;
-            foreach (var fsm in clientFsms) {
-                RetargetActiveTargetedFsmActions(fsm);
-            }
         }
     }
 
@@ -1645,7 +1439,7 @@ internal partial class GamePatcher {
         // caught player and a stand-in of them together, which is about the player caught, not the one gone after
         if (action is SetPositionToObject or SetPositionToObject2D or SetPositionToObject2DV2 &&
             (field.Name.Equals("gameObject", StringComparison.Ordinal) ||
-             action.State != null && EntityFsmActions.DealsWithThePlayerIn(action.State))) {
+             action.State != null && FsmReader.DealsWithThePlayerIn(action.State))) {
             return false;
         }
 
@@ -1762,59 +1556,6 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Updates a cached target field on all active behaviour instances of the given type.
-    /// </summary>
-    /// <typeparam name="TComponent">The behaviour type containing the cached target field.</typeparam>
-    /// <param name="field">The field that stores the cached target.</param>
-    private static void UpdateCachedTargetField<TComponent>(FieldInfo? field)
-        where TComponent : Behaviour {
-        if (field == null || _entityManagerInstance == null) {
-            return;
-        }
-
-        foreach (var entity in _entityManagerInstance.ActiveEntities) {
-            if (entity == null) {
-                continue;
-            }
-
-            if (entity.Object.Host != null) {
-                var component = entity.Object.Host.GetComponentInChildren<TComponent>();
-                if (component != null && component.isActiveAndEnabled) {
-                    UpdateComponentTarget(component, field);
-                }
-            }
-
-            if (entity.Object.Client != null) {
-                var component = entity.Object.Client.GetComponentInChildren<TComponent>();
-                if (component != null && component.isActiveAndEnabled) {
-                    UpdateComponentTarget(component, field);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Updates the target reference of a component instance with the approved enemy target.
-    /// </summary>
-    /// <typeparam name="TComponent">The behaviour type containing the cached target field.</typeparam>
-    /// <param name="component">The component instance to update.</param>
-    /// <param name="field">The target field to write the approved target to.</param>
-    private static void UpdateComponentTarget<TComponent>(TComponent component, FieldInfo field)
-        where TComponent : Behaviour {
-        // By the one rule for every creature, as for a walker (see MoverTarget)
-        var target = MoverTarget(component.gameObject, "as it moved");
-        if (target == null) {
-            return;
-        }
-
-        if (field.FieldType == typeof(Transform)) {
-            field.SetValue(component, target.transform);
-        } else if (field.FieldType == typeof(GameObject)) {
-            field.SetValue(component, target);
-        }
-    }
-
-    /// <summary>
     /// Resolves the enemy object that owns targeting state for the supplied object.
     /// </summary>
     /// <param name="obj">An object inside an enemy hierarchy.</param>
@@ -1871,7 +1612,7 @@ internal partial class GamePatcher {
     /// that did not run it alone, wherever the boss was (USER 11-09 "拿个丝针是不是只瞄本机（…就好像从来没有瞄我朋友").
     /// </summary>
     /// <param name="moved">The object that was put under another parent.</param>
-    internal static void ForgetTargetOwnersUnder(GameObject moved) {
+    private static void ForgetTargetOwnersUnder(GameObject moved) {
         if (TargetOwnerCache.Count == 0) {
             return;
         }
@@ -1879,18 +1620,5 @@ internal partial class GamePatcher {
         foreach (var part in moved.GetComponentsInChildren<Transform>(true)) {
             TargetOwnerCache.Remove(part.gameObject.GetInstanceID());
         }
-    }
-
-    /// <summary>
-    /// Removes cached targeting data for an entity GameObject that is being destroyed.
-    /// </summary>
-    public static void OnEntityDestroyed(GameObject? obj) {
-        if (obj == null) return;
-        var instanceId = obj.GetInstanceID();
-        EnemyApprovedTargets.Remove(instanceId);
-        TargetOwnerCache.Remove(instanceId);
-        SongTargets.Remove(instanceId);
-        PendingSongTargets.Remove(instanceId);
-        ForgetMoveStartTargets(instanceId);
     }
 }

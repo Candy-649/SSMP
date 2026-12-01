@@ -10,19 +10,17 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Entity;
 
 /// <summary>
-/// What a part of a creature set on one of the creature's FSMs along with the event that it told that FSM, like where
-/// the thing it caught was: a tendril puts that spot on the creature before it tells the creature to reel the thing in.
-/// When a part of a scene client's copy catches something of that player, the copy's FSM plays the catch at once with
-/// what the part set on it, and the scene host's FSM needs the same set before it plays the catch too (see
-/// <see cref="Entity.TakeInput"/>). Being there at all, even with nothing in it, says that an input is a catch. The
-/// same carries what the state that a creature that every game runs by itself leaves worked out, with the step of the
-/// scene host's creature (see CoopSave.OwnCreatures), and an object placed in the room that it picked, like the
-/// platform nearest the player that a creature comes up out of, by its path there (see <see cref="RoomObject"/>), and
-/// the creature that an ally fights (see <see cref="FoughtCreature"/>).
+/// The values of variables of a state machine that go along with what another game is told of it: what the state that a
+/// creature leaves worked out, with the step of the scene host's creature (see CoopSave.OwnCreatures); what a part of a
+/// creature set on one of its state machines along with the event that it told it, like where the thing it caught was,
+/// which a tendril puts on the creature before it tells the creature to reel the thing in (see <see cref="SetBy"/>); an
+/// object placed in the room that it picked, like the platform nearest the player that a creature comes up out of, by
+/// its path there (see <see cref="RoomObject"/>); and the creature that an ally fights (see
+/// <see cref="FoughtCreature"/>).
 /// </summary>
 internal sealed class ToldValues {
     /// <summary>
-    /// A catch with nothing set along with it.
+    /// No values.
     /// </summary>
     public static readonly ToldValues None = new([]);
 
@@ -62,17 +60,6 @@ internal sealed class ToldValues {
     /// The names of the variables that the values are of.
     /// </summary>
     public IEnumerable<string> Names => _values.Select(value => value.Name);
-
-    /// <summary>
-    /// Takes what a part set on an FSM in the state from which it told that FSM an event: the values that the actions
-    /// of that state which set variables of the FSM left in it.
-    /// </summary>
-    /// <param name="sender">The FSM of the part.</param>
-    /// <param name="target">The object of the FSM that was told.</param>
-    /// <param name="told">The FSM that was told.</param>
-    public static ToldValues From(HutongGames.PlayMaker.Fsm sender, GameObject target, PlayMakerFSM told) {
-        return Of(told.Fsm, SetBy(sender, target, told));
-    }
 
     /// <summary>
     /// The names of the variables of an FSM that a part set on it in the state from which it told that FSM an event:

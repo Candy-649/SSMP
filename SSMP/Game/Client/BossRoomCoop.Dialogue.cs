@@ -9,7 +9,6 @@ using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using SSMP.Util;
 using TeamCherry.Localization;
-using TMProOld;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -20,10 +19,10 @@ namespace SSMP.Game.Client;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// Dialogue rules for boss rooms. Dialogue of a boss only runs for the scene host, so the other players in the scene
-/// are shown the same lines, and nobody waits for them: each player reads at their own pace. A fight that comes after
-/// dialogue waits for every player to get to it: dialogue of a room runs for every player, so the room waits before
-/// its fight until every player got there, and so does a creature that every game runs by itself after its talk.
+/// Dialogue rules for boss rooms. The dialogue of a room and of its boss runs in every game, and each player reads it
+/// at their own pace. A fight that comes after dialogue waits for every player to get to it: the room waits before its
+/// fight until every player got there, and so does a creature after its talk. The words of an end that the local player
+/// missed are shown to them in the dialogue box too (see HeartEnds).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -32,17 +31,16 @@ internal partial class BossRoomCoop {
     private const string ConversationEndEventName = "CONVO_END";
 
     /// <summary>
-    /// The longest a player is held while reading dialogue that the scene host shared, in seconds, however unread it
-    /// still looks.
+    /// The longest a player is held while reading words that they missed, in seconds, however unread they still look.
     ///
     /// Long enough for anyone to read one box, and no longer:
     /// a player held here has no control and no pause menu, so every second past what it takes to read is a second
     /// of a game that can only be killed. It was a minute, and a minute of that per line is not a game.
     /// </summary>
-    private const float SharedDialogueReadTime = 12f;
+    private const float MissedWordsReadTime = 12f;
 
     /// <summary>
-    /// How long, in seconds, shared dialogue may take to open before it counts as ended.
+    /// How long, in seconds, words that the local player missed may take to open before they count as ended.
     /// </summary>
     private const float DialogueOpenTime = 1f;
 
@@ -69,24 +67,12 @@ internal partial class BossRoomCoop {
     );
 
     /// <summary>
-    /// Hooks for sharing dialogue of bosses with the other players.
+    /// Hooks for how dialogue starts.
     /// </summary>
     private readonly List<Hook> _startDialogueHooks = [];
 
     /// <summary>
-    /// The dialogue of bosses that other players read, by the FSM of the boss.
-    /// </summary>
-    private readonly Dictionary<Fsm, SharedDialogue> _sharedDialogues = new();
-
-    /// <summary>
-    /// Whether a boss of the current scene fell into the end that each game plays for its own player
-    /// (Entity.EachGamePartBegan). What a boss says from then on, each game shows its own player itself: shared as well,
-    /// it came to the other player twice, the shared copy taking the dialogue box and their control from their own.
-    /// </summary>
-    private bool _eachGamePartBegan;
-
-    /// <summary>
-    /// Dialogue that the scene host shared, which is shown to the local player in order.
+    /// The words that the local player missed, which are shown to them in order.
     /// </summary>
     private readonly Queue<BossRoomUpdate> _dialogueQueue = new();
 
@@ -124,27 +110,22 @@ internal partial class BossRoomCoop {
     private readonly HashSet<Fsm> _dialogueFsms = [];
 
     /// <summary>
-    /// How many starts of dialogue are running, as newer dialogue actions may start their dialogue through older ones.
-    /// </summary>
-    private int _startDialogueDepth;
-
-    /// <summary>
-    /// The shared dialogue that is shown to the local player, or null.
+    /// The words that the local player missed and are shown now, or null.
     /// </summary>
     private BossRoomUpdate? _shownDialogue;
 
     /// <summary>
-    /// Counts the shared dialogue that was shown, so that callbacks of an earlier conversation are ignored.
+    /// Counts the missed words that were shown, so that callbacks of an earlier conversation are ignored.
     /// </summary>
     private int _shownDialogueId;
 
     /// <summary>
-    /// When the shared dialogue that is shown opened, in unscaled seconds.
+    /// When the missed words that are shown opened, in unscaled seconds.
     /// </summary>
     private float _shownDialogueTime;
 
     /// <summary>
-    /// Whether control was taken from the local player to read shared dialogue.
+    /// Whether control was taken from the local player to read missed words.
     /// </summary>
     private bool _tookHeroControl;
 
@@ -161,56 +142,6 @@ internal partial class BossRoomCoop {
         AddStartDialogueHook<RunDialogueBase>();
         AddStartDialogueHook<RunDialogueV4>();
         AddStartDialogueHook<RunDialogueV5>();
-        Entity.Entity.EachGamePartBegan += OnEachGamePartBegan;
-    }
-
-    /// <summary>
-    /// Says that the local player got to the fight of a creature that another game runs, as a dialogue that sets it
-    /// going, like a shrine outside its room, sends the room's own creature the event that starts its fight here. That
-    /// one sleeps in this game, so the event never reaches its FSM, where the fight gate is asked otherwise (see
-    /// <see cref="TryHoldFightGate"/>): this game never said that it got there, and the scene host's game held the
-    /// fight for this player for good (USER 11-07 "我动不了", "我朋友直接跳击败了"). It is said of each FSM of the
-    /// creature that the event starts the fight of from the state the scene host says it is in, as the gate says it of
-    /// an FSM that takes the event.
-    /// </summary>
-    /// <param name="sender">The FSM of the dialogue that sends the event.</param>
-    /// <param name="eventTarget">Where the event goes.</param>
-    /// <param name="eventName">The event.</param>
-    private void NoteFightReachedForSleeper(Fsm sender, FsmEventTarget eventTarget, string eventName) {
-        if (eventTarget.target is not (FsmEventTarget.EventTarget.GameObject or
-                FsmEventTarget.EventTarget.GameObjectFSM) ||
-            sender.GetOwnerDefaultTarget(eventTarget.gameObject) is not { } target ||
-            !Entity.Entity.IsRoomObjectOfAnEntity(target)) {
-            return;
-        }
-
-        var fsmName = eventTarget.target == FsmEventTarget.EventTarget.GameObjectFSM ? eventTarget.fsmName?.Value : null;
-        foreach (var component in target.GetComponents<PlayMakerFSM>()) {
-            if ((fsmName != null && component.FsmName != fsmName) || component.Fsm is not { } fsm ||
-                _startedFights.Contains(fsm) || Entity.Entity.StateOfSleeper(component) is not { } state ||
-                GetBossRoom(fsm) is not { } room || !IsEventStart(room, fsm, state, eventName)) {
-                continue;
-            }
-
-            var readiness = GetFightReadiness(fsm);
-            if (readiness.Local) {
-                continue;
-            }
-
-            readiness.Local = true;
-            Logger.Info(
-                $"'{GetPath(sender)}' sends '{eventName}' to '{GetPath(fsm)}' in '{state.Name}', which another game " +
-                "runs: the local player got to its fight"
-            );
-            Send(BossRoomUpdateKind.Ready, fsm, "", "", "");
-        }
-    }
-
-    /// <summary>
-    /// Takes it that a boss of the current scene fell into the end that each game plays for its own player.
-    /// </summary>
-    private void OnEachGamePartBegan() {
-        _eachGamePartBegan = true;
     }
 
     /// <summary>
@@ -225,7 +156,7 @@ internal partial class BossRoomCoop {
             null
         );
         if (method == null) {
-            Logger.Warn($"Could not find how '{typeof(TAction).Name}' starts dialogue, its dialogue is not shared");
+            Logger.Warn($"Could not find how '{typeof(TAction).Name}' starts dialogue, which no fight waits for");
             return;
         }
 
@@ -249,7 +180,6 @@ internal partial class BossRoomCoop {
         }
 
         _startDialogueHooks.Clear();
-        Entity.Entity.EachGamePartBegan -= OnEachGamePartBegan;
     }
 
     /// <summary>
@@ -260,7 +190,7 @@ internal partial class BossRoomCoop {
     /// still read.
     /// </summary>
     private void BeginsNextFight(Fsm fsm) {
-        if (!_startedFights.Contains(fsm) || !GetInfo(fsm).IsOwn) {
+        if (!_startedFights.Contains(fsm) || !GetInfo(fsm).IsCreature) {
             return;
         }
 
@@ -270,69 +200,33 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Shares dialogue that a boss of the scene host starts with the other players in the scene.
+    /// Notes what starts dialogue for the local player, which the fight after it waits for.
     /// </summary>
     private void OnStartDialogue(Action startDialogue, RunDialogueBase action) {
-        _startDialogueDepth++;
-        try {
-            startDialogue();
-        } finally {
-            _startDialogueDepth--;
+        startDialogue();
+
+        if (action.Fsm is not { } fsm) {
+            return;
         }
 
-        var fsm = action.Fsm;
-        var state = action.State;
-        if (fsm != null) {
-            _dialogueFsms.Add(fsm);
-            BeginsNextFight(fsm);
+        _dialogueFsms.Add(fsm);
+        BeginsNextFight(fsm);
 
-            // The fight after the talk of a part of a creature is the creature's own (see AddTalkHandOvers). A part is
-            // its creature's also once the creature is gone (OwnCreatures.Owning), which has no fight then: the corpse
-            // of the second sentinel talks after the knight is gone, and reading the knight threw out of the first
-            // line, whose state never took the player, who ran and jumped through the talk in both games (USER 11-29
-            // "次席庶卫打完的对话为啥我这里还没点上他就演了")
-            if (fsm.GameObject is { } talker && Entity.OwnCreatures.Owning(talker) is { } creature &&
-                creature != talker && creature != null) {
-                foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
-                    BeginsNextFight(machine.Fsm);
-                }
+        // The fight after the talk of a part of a creature is the creature's own (see AddTalkHandOvers). A part is its
+        // creature's also once the creature is gone (OwnCreatures.Owning), which has no fight then: the corpse of the
+        // second sentinel talks after the knight is gone, and reading the knight threw out of the first line, whose
+        // state never took the player, who ran and jumped through the talk in both games (USER 11-29
+        // "次席庶卫打完的对话为啥我这里还没点上他就演了")
+        if (fsm.GameObject is { } talker && Entity.OwnCreatures.Owning(talker) is { } creature &&
+            creature != talker && creature != null) {
+            foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
+                BeginsNextFight(machine.Fsm);
             }
         }
-
-        if (_startDialogueDepth > 0 || fsm == null || state == null) {
-            return;
-        }
-
-        if (!IsCoopActive() || !_entityManager.IsSceneHost || _eachGamePartBegan) {
-            return;
-        }
-
-        // Entities that aren't bosses, like characters to talk to, keep their dialogue to the player who talks to them.
-        // A creature that every game runs by itself talks in each game, to each player as they read it (see
-        // CoopSave.OwnTalks): shared too, its lines came again in another game over the talk that played there
-        // (review)
-        var info = GetInfo(fsm);
-        if (!info.IsEntity || (!info.ClosesGates && !info.IsInBossScene) ||
-            fsm.GameObject != null && Entity.OwnCreatures.Owning(fsm.GameObject) != null) {
-            return;
-        }
-
-        BossRoomUpdate update;
-        try {
-            update = CreateDialogueUpdate(fsm, state.Name, action);
-        } catch (Exception e) {
-            Logger.Error($"Could not read the dialogue of '{GetPath(fsm)}' to share it:\n{e}");
-            return;
-        }
-
-        Logger.Info($"Sharing the dialogue of '{GetPath(fsm)}' with the other players in the scene");
-        var dialogue = new SharedDialogue(state.Name, update);
-        _sharedDialogues[fsm] = dialogue;
-        ShareDialogue(dialogue);
     }
 
     /// <summary>
-    /// Creates the update that shows the dialogue of an action to other players.
+    /// Creates the update that shows the words of a dialogue action to a player who missed them.
     /// </summary>
     private static BossRoomUpdate CreateDialogueUpdate(Fsm fsm, string stateName, RunDialogueBase action) {
         var actionType = action.GetType();
@@ -342,40 +236,20 @@ internal partial class BossRoomCoop {
         var sheet = usesCustomText ? "" : GetStringValue(GetActionField(action, "Sheet"));
         var key = usesCustomText ? "" : GetStringValue(GetActionField(action, "Key"));
 
-        // Without a sheet and a key, the text of the scene host is all there is to show
+        // Without a sheet and a key, the text of this game is all there is to show
         var text = sheet.Length > 0 && key.Length > 0
             ? ""
             : actionType.GetProperties(InstanceFlags)
                 .FirstOrDefault(property => property.Name == "DialogueText")
                 ?.GetValue(action) as string ?? "";
 
-        // The same options as the dialogue action shows its dialogue with
-        var options = new DialogueBox.DisplayOptions {
-            ShowDecorators = GetActionField(action, "HideDecorators") is not FsmBool { Value: true },
-            Alignment = GetActionField(action, "TextAlignment") is FsmEnum { Value: { } alignment }
-                ? (TextAlignmentOptions) Convert.ToInt32(alignment)
-                : DialogueBox.DisplayOptions.Default.Alignment,
-            OffsetY = GetActionField(action, "OffsetY") is FsmFloat offsetY ? offsetY.Value : 0f,
-            TextColor = Color.white
-        };
-        if (actionType.GetMethods(InstanceFlags)
-                .FirstOrDefault(method => method.Name == "GetDisplayOptions" && method.GetParameters().Length == 1)
-                ?.Invoke(action, [options]) is DialogueBox.DisplayOptions actionOptions) {
-            options = actionOptions;
-        }
-
         return new BossRoomUpdate {
-            Kind = BossRoomUpdateKind.DialogueStarted,
             Path = GetPath(fsm),
             FsmName = fsm.Name,
             FromState = stateName,
             DialogueSheet = sheet,
             DialogueKey = key,
-            DialogueText = text,
-            HideDecorators = !options.ShowDecorators,
-            OverrideContinue = GetActionField(action, "OverrideContinue") is FsmBool { IsNone: false, Value: true },
-            TextAlignment = (int) options.Alignment,
-            OffsetY = options.OffsetY
+            DialogueText = text
         };
     }
 
@@ -391,116 +265,22 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Sends shared dialogue to the players in the scene who didn't get it yet.
+    /// Tells a player who entered the local scene which fights the local player got to.
     /// </summary>
-    private void ShareDialogue(SharedDialogue dialogue) {
-        var hasNewReaders = false;
-        foreach (var playerData in _playerData.Values) {
-            if (playerData.IsInLocalScene && !dialogue.Done.Contains(playerData.Id)) {
-                hasNewReaders |= dialogue.Waiting.Add(playerData.Id);
-            }
-        }
-
-        if (hasNewReaders && _netClient.IsConnected) {
-            dialogue.Update.SceneName = SceneManager.GetActiveScene().name;
-            _netClient.UpdateManager.SetBossRoomUpdate(dialogue.Update);
-        }
-    }
-
-    /// <summary>
-    /// Shares dialogue that is still being read, and the fights that the local player got to, with a player who entered
-    /// the local scene.
-    /// </summary>
-    private void ShareDialoguesWithNewPlayers() {
-        foreach (var dialogue in _sharedDialogues.Values) {
-            ShareDialogue(dialogue);
-        }
-
+    private void TellFightsReachedToNewPlayer() {
         // But for the fight of a creature that every game runs by itself that started here, which went by already:
         // the newcomer held its word for the next one, which then went on for them as they were through their talk,
         // while the others still read (see BeginsNextFight; review)
         foreach (var pair in _fightReadiness) {
             if (pair.Value.Local && pair.Key.GameObject != null &&
-                !(_startedFights.Contains(pair.Key) && GetInfo(pair.Key).IsOwn)) {
+                !(_startedFights.Contains(pair.Key) && GetInfo(pair.Key).IsCreature)) {
                 Send(BossRoomUpdateKind.Ready, pair.Key, "", "", "");
             }
         }
     }
 
     /// <summary>
-    /// Forgets the shared dialogue of a boss once it ends. Its end is never held: each player reads at their own pace.
-    /// </summary>
-    private void ForgetEndedDialogue(Fsm fsm, string eventName) {
-        if (eventName == ConversationEndEventName) {
-            _sharedDialogues.Remove(fsm);
-        }
-    }
-
-    /// <summary>
-    /// Remembers that another player read shared dialogue.
-    /// </summary>
-    private void OnDialogueDone(BossRoomUpdate update) {
-        var fsm = FindFsm(update.Path, update.FsmName);
-        if (fsm == null || !_sharedDialogues.TryGetValue(fsm, out var dialogue) ||
-            dialogue.StateName != update.FromState) {
-            return;
-        }
-
-        dialogue.Waiting.Remove(update.PlayerId);
-        dialogue.Done.Add(update.PlayerId);
-    }
-
-    /// <summary>
-    /// Shows dialogue that a boss of the scene host started to the local player.
-    /// </summary>
-    private void OnDialogueStarted(BossRoomUpdate update) {
-        // Every way out of here says so. Nothing about what the reading side of this did ever reached a log, so a
-        // player standing still with a line of dialogue on their screen and a player standing still with nothing
-        // both left exactly the same trace: none at all.
-        var what = $"'{update.Path}' ({update.FromState})";
-
-        if (_entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost) {
-            Logger.Info($"Not showing the shared dialogue of {what}: this game hosts the scene it belongs to");
-            return;
-        }
-
-        var key = GetDialogueKey(update);
-        if ((_shownDialogue != null && GetDialogueKey(_shownDialogue) == key) ||
-            _dialogueQueue.Any(queued => GetDialogueKey(queued) == key)) {
-            Logger.Info($"Not showing the shared dialogue of {what} again: it is already shown or waiting");
-            return;
-        }
-
-        // A player who is in a conversation of their own is not shown this one. There is one box, and it is theirs:
-        // opening over it would take away what they are reading, and holding this line behind it keeps the player
-        // who shared it standing still for as long as that conversation runs. Their own conversation is also the
-        // one that fits where they are - two players at different points of the same wish are not even being told
-        // the same words - so the line is answered as read and let go.
-        //
-        // Only when the box is not already ours. Line after line of the same shared conversation arrives while the
-        // one before it is up, and those are what this is for.
-        if (_shownDialogue == null && IsDialogueRunning() == true) {
-            Logger.Info(
-                $"The shared dialogue of {what} counts as read: this player is in a conversation of their own"
-            );
-            SendDialogueDone(update);
-            return;
-        }
-
-        Logger.Info($"Taking in the shared dialogue of {what}, with {_dialogueQueue.Count} already waiting");
-        _dialogueQueue.Enqueue(update);
-        ShowNextDialogue();
-    }
-
-    /// <summary>
-    /// Gets what identifies shared dialogue: the state of the boss that started it.
-    /// </summary>
-    private static string GetDialogueKey(BossRoomUpdate update) {
-        return update.Path + "\n" + update.FsmName + "\n" + update.FromState;
-    }
-
-    /// <summary>
-    /// Shows the next shared dialogue to the local player, once no dialogue is shown.
+    /// Shows the next words that the local player missed, once no dialogue is shown.
     /// </summary>
     private void ShowNextDialogue() {
         // Dialogue that the local player is in already, like a talk with a character, is finished first
@@ -510,12 +290,11 @@ internal partial class BossRoomCoop {
             var scene = SceneManager.GetActiveScene().name;
             if (string.IsNullOrEmpty(text) || scene != update.SceneName) {
                 Logger.Info(
-                    $"The shared dialogue of '{update.Path}' counts as read without being shown: " +
+                    "Words that the local player missed count as read without being shown: " +
                     (string.IsNullOrEmpty(text)
-                        ? $"it has no text here (sheet '{update.DialogueSheet}', key '{update.DialogueKey}')"
-                        : $"it belongs to '{update.SceneName}' and this game is in '{scene}'")
+                        ? $"they have no text here (sheet '{update.DialogueSheet}', key '{update.DialogueKey}')"
+                        : $"they were to show in '{update.SceneName}' and this game is in '{scene}'")
                 );
-                SendDialogueDone(update);
                 continue;
             }
 
@@ -523,12 +302,11 @@ internal partial class BossRoomCoop {
             _shownDialogueTime = Time.unscaledTime;
             var dialogueId = ++_shownDialogueId;
 
+            // In a box of its own, as it shows over the room rather than over the black screen of the end
             var options = new DialogueBox.DisplayOptions {
-                ShowDecorators = !update.HideDecorators,
-                Alignment = update.TextAlignment >= 0
-                    ? (TextAlignmentOptions) update.TextAlignment
-                    : DialogueBox.DisplayOptions.Default.Alignment,
-                OffsetY = update.OffsetY,
+                ShowDecorators = true,
+                Alignment = DialogueBox.DisplayOptions.Default.Alignment,
+                OffsetY = 0f,
                 TextColor = Color.white
             };
 
@@ -536,49 +314,42 @@ internal partial class BossRoomCoop {
                 DialogueBox.StartConversation(
                     text,
                     null,
-                    // Never the sender's own answer to this, however it was written. It decides whether the last
-                    // line of a box shows the mark that says "press to go on", and a box without it answers to no
-                    // button at all: the game's own Update leaves without looking at the input unless the box is
-                    // still printing or waiting. The object that shared it closes its own box from its FSM, which is
-                    // why it can do without the mark. The player reading a copy of it has no such FSM, so a box
-                    // shared without the mark is one they cannot get out of, and the whole room stands waiting on
-                    // them for as long as the reading is allowed to take.
+                    // It decides whether the last line of a box shows the mark that says "press to go on", and a box
+                    // without it answers to no button at all: the game's own Update leaves without looking at the
+                    // input unless the box is still printing or waiting. The FSM of the end closes its own box, which
+                    // is why it can do without the mark. The player who reads its words later has no such FSM.
                     false,
                     options,
-                    () => OnSharedDialogueEnded(dialogueId),
-                    () => OnSharedDialogueEnded(dialogueId)
+                    () => OnMissedWordsEnded(dialogueId),
+                    () => OnMissedWordsEnded(dialogueId)
                 );
             } catch (Exception e) {
-                Logger.Error($"Could not show the dialogue that the scene host shared:\n{e}");
-                OnSharedDialogueEnded(dialogueId);
+                Logger.Error($"Could not show the words that the local player missed:\n{e}");
+                OnMissedWordsEnded(dialogueId);
                 continue;
             }
 
             // Control is taken only once the box is really up, and never before it. The game's own
             // StartConversation returns without a word when the box it draws into does not exist - no error, no
             // exception, nothing to catch - and taking control first turned that silence into a game that could
-            // only be killed: this player standing still with nothing to read, and the player who shared it waiting
-            // for word that this one had finished reading, which could now never come.
+            // only be killed: this player standing still with nothing to read.
             if (IsDialogueRunning() != true) {
-                Logger.Warn(
-                    "The dialogue that the scene host shared did not open, so it counts as read rather than " +
-                    "leaving both players waiting on it"
-                );
-                OnSharedDialogueEnded(dialogueId);
+                Logger.Warn("The words that the local player missed did not open, so they count as read");
+                OnMissedWordsEnded(dialogueId);
                 continue;
             }
 
-            Logger.Info($"Showing the shared dialogue of '{update.Path}' ({text.Length} characters)");
+            Logger.Info($"Showing the words that the local player missed ({text.Length} characters)");
             TakeHeroControl();
         }
     }
 
     /// <summary>
-    /// Ends shared dialogue that the local player is being shown, counting it as read and closing its box, for
+    /// Ends the missed words that the local player is being shown, counting them as read and closing their box, for
     /// something that has to have that box to itself and matters more than a line of dialogue.
     /// </summary>
-    /// <returns>Whether there was any to end.</returns>
-    public bool EndSharedDialogueNow() {
+    /// <returns>Whether there were any to end.</returns>
+    public bool EndMissedWordsNow() {
         if (_shownDialogue == null) {
             return false;
         }
@@ -590,35 +361,26 @@ internal partial class BossRoomCoop {
             DialogueBox.EndConversation();
         }
 
-        OnSharedDialogueEnded(_shownDialogueId);
+        OnMissedWordsEnded(_shownDialogueId);
 
         return true;
     }
 
     /// <summary>
-    /// Tells the scene host that the local player read shared dialogue, and shows the next one.
+    /// Gives the local player back once they read the words they missed, and shows the next ones.
     /// </summary>
-    private void OnSharedDialogueEnded(int dialogueId) {
+    private void OnMissedWordsEnded(int dialogueId) {
         if (dialogueId != _shownDialogueId || _shownDialogue == null) {
             return;
         }
 
-        var update = _shownDialogue;
         _shownDialogue = null;
         GiveHeroControlBack();
-        SendDialogueDone(update);
         ShowNextDialogue();
     }
 
     /// <summary>
-    /// Tells the scene host that the local player read shared dialogue.
-    /// </summary>
-    private void SendDialogueDone(BossRoomUpdate update) {
-        Send(BossRoomUpdateKind.DialogueDone, update.Path, update.FsmName, update.FromState, "", "");
-    }
-
-    /// <summary>
-    /// Gets the text of shared dialogue, in the language of the local player if it is localised.
+    /// Gets the text of words that the local player missed, in their language if it is localised.
     /// </summary>
     private static string GetDialogueText(BossRoomUpdate update) {
         return update.DialogueSheet.Length > 0 && update.DialogueKey.Length > 0
@@ -639,8 +401,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Takes control from the local player while they read shared dialogue, so that continuing the dialogue doesn't
-    /// also make them jump or attack. Control that something else took already is left alone.
+    /// Takes control from the local player while they read words they missed, so that continuing them doesn't also make
+    /// them jump or attack. Control that something else took already is left alone.
     /// </summary>
     private void TakeHeroControl() {
         var heroController = HeroController.instance;
@@ -659,7 +421,7 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Gives control back to the local player after they read shared dialogue.
+    /// Gives control back to the local player after they read words they missed.
     /// </summary>
     private void GiveHeroControlBack() {
         if (!_tookHeroControl) {
@@ -672,7 +434,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        // Giving back the control that shared dialogue took doesn't count as the game giving control back to a room
+        // Giving back the control that the words took doesn't count as the game giving control back to a room
         _changingHero = true;
         try {
             heroController.RegainControl();
@@ -682,13 +444,13 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether shared dialogue is shown to the local player and took control from them.
+    /// Whether words that the local player missed are shown to them and took control from them.
     /// </summary>
-    public bool HasSharedDialogueControl => _shownDialogue != null && _tookHeroControl;
+    public bool ShowsMissedWords => _shownDialogue != null && _tookHeroControl;
 
     /// <summary>
     /// Gives control back to the local player after something else took it for a moment, like bringing them to a
-    /// delivery of a two-player save. Shared dialogue that is shown keeps control until it is read instead. Giving
+    /// delivery of a two-player save. Missed words that are shown keep control until they are read instead. Giving
     /// control back this way doesn't count as the game giving it back to a room that waits.
     /// </summary>
     public void GiveBackTakenControl(HeroController heroController) {
@@ -733,7 +495,7 @@ internal partial class BossRoomCoop {
         } else if (sender != null && _dialogueFsms.Contains(sender) && GetBossRoom(fsm) is { } room &&
                    IsEventStart(room, fsm, state, eventName)) {
             isAfterDialogue = true;
-        } else if (sender != null && _dialogueFsms.Contains(sender) && GetInfo(fsm).IsOwn &&
+        } else if (sender != null && _dialogueFsms.Contains(sender) && GetInfo(fsm).IsCreature &&
                    IsFightTransition(GetFightTransitions(fsm), state.Name, eventName)) {
             // The talk of a part of a creature that every game runs by itself, out of a boss room too, that tells the
             // creature to fight as it ends, like that of the spar in the library (see AddTalkHandOvers)
@@ -916,8 +678,8 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// Gets the transitions of an FSM with dialogue that go into a state that closes gates, which is where its fight
     /// starts, or, for a creature that every game runs by itself, those out of its talk, and the ways into a step of
-    /// the story that waits for every player (see SharedSteps). FSMs of bosses that only the scene host's game runs and
-    /// of arenas, and other FSMs without dialogue, have none.
+    /// the story that waits for every player (see SharedSteps). FSMs of arenas, and other FSMs without dialogue, have
+    /// none.
     /// </summary>
     private HashSet<string> GetFightTransitions(Fsm fsm) {
         if (_fightTransitions.TryGetValue(fsm, out var transitions)) {
@@ -949,7 +711,7 @@ internal partial class BossRoomCoop {
         // What the talk of a part of a creature that every game runs by itself tells it as it ends (see
         // AddTalkHandOvers)
         var info = GetInfo(fsm);
-        if (info.IsOwn) {
+        if (info.IsCreature) {
             AddTalkHandOvers(fsm, transitions);
         }
 
@@ -959,13 +721,11 @@ internal partial class BossRoomCoop {
 
         // A creature that every game runs by itself talks in every game, as a room does (see CoopSave.OwnTalks), and
         // what comes after its talk, like its fight, starts by a way out of a state that ends its dialogue that leads
-        // to no more of the talk (see Entity.EndsTalk). Taken for a boss that only the scene host's game runs, it went
-        // into its fight there as the scene host's player was through the talk, while the others still read (USER
-        // 11-17 "为啥房主读完就开打，不应该都读完才开打吗", "所有对话框都各看各的，只在关键节点等对方看完/决策"). A way back
-        // to where the creature waits to be talked to again leads to nothing that comes after the talk, like the map
-        // seller's after a no to her spar, which would hold her stand until every player was through a talk, though
-        // nobody fights (see Entity.ComesBackToTalk)
-        if (info.IsOwn) {
+        // to no more of the talk (see Talks.Ends), and waits for every player (USER 11-17 "为啥房主读完就开打，不应该都
+        // 读完才开打吗", "所有对话框都各看各的，只在关键节点等对方看完/决策"). A way back to where the creature waits to be
+        // talked to again leads to nothing that comes after the talk, like the map seller's after a no to her spar,
+        // which would hold her stand until every player was through a talk, though nobody fights (see Talks.ComesBack)
+        if (info.IsCreature) {
             foreach (var state in states) {
                 if (!state.Actions.Any(action => action.Enabled && action is EndDialogue)) {
                     continue;
@@ -973,7 +733,7 @@ internal partial class BossRoomCoop {
 
                 foreach (var transition in state.Transitions) {
                     if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is { } to &&
-                        !Entity.Entity.MoreTalkFollows(fsm, to) && !Entity.Entity.ComesBackToTalk(fsm, to)) {
+                        !Entity.Talks.MoreFollows(fsm, to) && !Entity.Talks.ComesBack(fsm, to)) {
                         transitions.Add(GetTransitionKey(state.Name, transition.EventName));
                     }
                 }
@@ -983,7 +743,7 @@ internal partial class BossRoomCoop {
         }
 
         var gameObject = fsm.GameObject;
-        if (info.IsEntity || !info.ClosesGates || gameObject == null ||
+        if (!info.ClosesGates || gameObject == null ||
             gameObject.GetComponentInParent<BattleScene>(true) != null) {
             return transitions;
         }
@@ -1118,11 +878,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether the local player still has lines of a boss to get through that were shared with them.
-    ///
-    /// This is what the fight waits for now that the lines themselves no longer wait for anybody. A player who is
-    /// still reading has not got to the fight, however far the room of the player who read it first has come, and
-    /// saying so is the whole of what keeps the pair of them together.
+    /// Whether the local player still has words to get through that they missed: a player who is still reading has not
+    /// got to the fight.
     /// </summary>
     private bool StillReadingWhatTheFightWaitsFor() {
         return _shownDialogue != null || _dialogueQueue.Count > 0;
@@ -1189,22 +946,11 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Forgets shared dialogue of bosses that moved on from it, shows shared dialogue to the local player, and starts
-    /// fights of rooms with dialogue once every player got to them.
+    /// Shows the words that the local player missed, and starts fights of rooms with dialogue once every player got to
+    /// them.
     /// </summary>
     private void UpdateDialogues() {
-        if (_sharedDialogues.Count > 0) {
-            foreach (var pair in _sharedDialogues.ToList()) {
-                var fsm = pair.Key;
-                var dialogue = pair.Value;
-                if (fsm.GameObject == null || fsm.ActiveState?.Name != dialogue.StateName) {
-                    _sharedDialogues.Remove(fsm);
-                }
-            }
-        }
-
-        // Dialogue that couldn't open, or that closed without calling back, doesn't keep the player who shared it
-        // waiting.
+        // Words that couldn't open, or that closed without calling back, don't hold the local player.
         //
         // The second of these is the one that has to be time. Asking the game whether its box is still up answers
         // "yes" for a box that is stuck as surely as for one being read, and it answers neither when it cannot be
@@ -1215,11 +961,11 @@ internal partial class BossRoomCoop {
         if (_shownDialogue != null && Time.unscaledTime - _shownDialogueTime > DialogueOpenTime) {
             var waited = Time.unscaledTime - _shownDialogueTime;
             if (IsDialogueRunning() == false) {
-                Logger.Info($"The shared dialogue box closed without ending, after {waited:0.0}s");
-                OnSharedDialogueEnded(_shownDialogueId);
-            } else if (waited > SharedDialogueReadTime) {
-                Logger.Warn($"The shared dialogue was never got through in {waited:0.0}s, so it counts as read");
-                EndSharedDialogueNow();
+                Logger.Info($"The box of the missed words closed without ending, after {waited:0.0}s");
+                OnMissedWordsEnded(_shownDialogueId);
+            } else if (waited > MissedWordsReadTime) {
+                Logger.Warn($"The missed words were never got through in {waited:0.0}s, so they count as read");
+                EndMissedWordsNow();
             }
         }
 
@@ -1242,7 +988,7 @@ internal partial class BossRoomCoop {
                 continue;
             }
 
-            // A fight that the room got to while a shared line was still being read is got to once it is read. The
+            // A fight that the room got to while missed words were still being read is got to once they are read. The
             // room does not ask a second time, so this is the only place left to say so, and without it both players
             // waited for the rest of their stay: this one for the other's word, the other for this one's
             var readiness = GetFightReadiness(fsm);
@@ -1288,9 +1034,9 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void ClearDialogues() {
         // What the local player was reading goes with the rest of it. Nothing else ever let go of this: a player who
-        // changed rooms, or whose connection ended, while shared dialogue was open kept the control it had taken
-        // from them, and kept it for good. The count is stepped on so that a callback arriving afterwards finds
-        // nothing of its own left to end.
+        // changed rooms, or whose connection ended, while the words were open lost the control they had taken from
+        // them for good. The count is stepped on so that a callback arriving afterwards finds nothing of its own left
+        // to end.
         if (_shownDialogue != null) {
             _shownDialogue = null;
             _shownDialogueId++;
@@ -1299,8 +1045,6 @@ internal partial class BossRoomCoop {
 
         var heldFights = _heldFights.ToList();
 
-        _sharedDialogues.Clear();
-        _eachGamePartBegan = false;
         _dialogueQueue.Clear();
         _fightReadiness.Clear();
         _heldFights.Clear();
@@ -1325,36 +1069,6 @@ internal partial class BossRoomCoop {
             }
         } finally {
             _bypassGates = false;
-        }
-    }
-
-    /// <summary>
-    /// Dialogue of a boss of the scene host that other players read.
-    /// </summary>
-    private class SharedDialogue {
-        /// <summary>
-        /// The state of the boss that runs the dialogue.
-        /// </summary>
-        public readonly string StateName;
-
-        /// <summary>
-        /// The update that shows the dialogue to other players.
-        /// </summary>
-        public readonly BossRoomUpdate Update;
-
-        /// <summary>
-        /// The IDs of the players who still read the dialogue.
-        /// </summary>
-        public readonly HashSet<ushort> Waiting = [];
-
-        /// <summary>
-        /// The IDs of the players who read the dialogue.
-        /// </summary>
-        public readonly HashSet<ushort> Done = [];
-
-        public SharedDialogue(string stateName, BossRoomUpdate update) {
-            StateName = stateName;
-            Update = update;
         }
     }
 

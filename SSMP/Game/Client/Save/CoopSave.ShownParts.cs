@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
-using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -326,8 +325,7 @@ internal partial class CoopSave {
             if (fsmEvent?.Name is { Length: > 0 } eventName && eventTarget != null &&
                 self.GameObject is { } controller && controller != null &&
                 FindToldPart(self, eventTarget, controller.transform, out var fsmName, out var children) is { } told &&
-                !EntityProcessor.IsRegistered(told.gameObject) && TellsShownParts() &&
-                FindTaker(told, eventName, fsmName, children) is { } taker) {
+                TellsShownParts() && FindTaker(told, eventName, fsmName, children) is { } taker) {
                 part = told;
                 var place = part.position;
                 var controllerPlace = controller.transform.position;
@@ -498,11 +496,6 @@ internal partial class CoopSave {
         float first = 0f,
         float second = 0f
     ) {
-        // A creature among the parts goes where its own sync puts it
-        if (EntityProcessor.IsRegistered(part.gameObject)) {
-            return;
-        }
-
         if (change == PartChange.WentUp) {
             StartMachinesUnder(part);
         }
@@ -651,8 +644,7 @@ internal partial class CoopSave {
     /// </summary>
     private void ShowPart(Fsm fsm, ShownController shown, CoopSaveUpdate word) {
         if (fsm.GameObject is not { } controller || controller == null ||
-            controller.transform.Find(word.StateName) is not { } part ||
-            EntityProcessor.IsRegistered(part.gameObject)) {
+            controller.transform.Find(word.StateName) is not { } part) {
             return;
         }
 

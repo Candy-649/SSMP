@@ -6,7 +6,6 @@ using System.Linq;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
 using SSMP.Animation;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Hooks;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
@@ -640,8 +639,6 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterRescueHooks() {
         EventHooks.HeroControllerDieWrapper = WrapDeath;
-        Entity.Entity.EachGamePartBegan += EndFightOfFallenBoss;
-        HealthManagerComponent.Died += StandUpAsABossDies;
         _hazardRespawnHook = WatchForTheRoomPuttingThePlayerBack();
         _burnHook = WatchForBurns();
         _respawnResetHook = CreateHook(
@@ -1483,7 +1480,7 @@ internal partial class CoopSave {
         // Whatever the player was in the middle of - a swing, a skill, a tool - stops, as it does for a death. Before
         // control is taken, since some of what stops hands control back as it goes. So does the hold of a creature
         // that killed them in it, which only the room that a death loads would end.
-        Entity.Action.EntityFsmActions.EndTheHoldOfTheLocalPlayer();
+        EndTheHoldOfTheLocalPlayer();
         EventRegister.SendEvent(EventRegisterEvents.FsmCancel, null);
         hero.RelinquishControl();
         hero.StopAnimationControl();
@@ -1525,6 +1522,43 @@ internal partial class CoopSave {
         if (rescue.KnockedOut) {
             MoveKnockedOutBody(hero, rescue);
         }
+    }
+
+    /// <summary>
+    /// Ends the hold of a creature on the local player as they go down in it, the way the room that the game loads
+    /// after a death ends it (the hold's LEVEL LOADED), and takes back the invulnerability that the hold gave them, as
+    /// the game's own release does. A creature that kills the player it holds - the one that chews them in its mouth -
+    /// never lets go of them: the game counts on the room being loaded again. A player lying in their cocoon gets no
+    /// such load: pulled up, they would still be held, hidden every frame and out of reach of every blow until they
+    /// left the room, and the creature, letting go of them as its catch ends, would show their character in its mouth
+    /// while they lie.
+    /// </summary>
+    private static void EndTheHoldOfTheLocalPlayer() {
+        if (HoldOfTheLocalPlayer() is not { } hold) {
+            return;
+        }
+
+        Logger.Info("Ending the hold of a creature on the local player, who goes down in it");
+        hold.SendEvent("LEVEL LOADED");
+        PlayerData.instance.isInvincible = false;
+    }
+
+    /// <summary>
+    /// The FSM of the local player's character that keeps them in the hold of a creature, if it holds them now.
+    /// </summary>
+    private static PlayMakerFSM? HoldOfTheLocalPlayer() {
+        var hero = HeroController.instance;
+        if (hero == null) {
+            return null;
+        }
+
+        foreach (var fsm in hero.GetComponents<PlayMakerFSM>()) {
+            if (fsm.FsmName == "Roar and Wound States") {
+                return fsm.ActiveStateName == "Hero Grab" ? fsm : null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1733,8 +1767,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Ends the fight of a boss that fell, asked when the boss goes into the end that each game plays for its own
-    /// player (Entity.EachGamePartBegan), and for any boss once its save has it beaten. Its checkpoint ends: the boss
-    /// counts as beaten only once the local player has bound it, and a member dropping out in the middle of that
+    /// player (OwnCreatures.BeginsEachGamePart), and for any boss once its save has it beaten. Its checkpoint ends: the
+    /// boss counts as beaten only once the local player has bound it, and a member dropping out in the middle of that
     /// took them back to the door with the boss still holding them. And the local player is stood up if they lie in
     /// their cocoon, as at the blow that killed the boss (see <see cref="StandUpAsABossDies"/>).
     /// </summary>
@@ -1752,10 +1786,9 @@ internal partial class CoopSave {
     /// the fight is over, and nobody waits in a cocoon for it (USER 09-28 "下次遇到这种场景直接让她退出假死", and 11-05
     /// "如果她躺在茧里我打死boss，她应该立刻被释放出来"). What comes after a boss is for every player, and a game whose
     /// player still lay there had them miss it: they neither bound the boss nor followed the others into the memory it
-    /// sends them to, and found its room shut when they came back, and an end that takes the character of one who
-    /// plays it, which the others watch (BossRoomCoop.Endings), took it lying there. Each game stands up its own
-    /// player: the game that runs the boss as it dies there, the others as its copy is told so, and every game as a
-    /// boss that every game runs by itself dies there, of a blow or as told (see OnOwnCreatureDie).
+    /// sends them to, and found its room shut when they came back, and an end that takes the character (see
+    /// BossRoomCoop.Endings) took it lying there. Each game stands up its own player, as the boss dies there, of a blow
+    /// or as told (see OnOwnCreatureDie).
     /// </summary>
     private void StandUpAsABossDies(HealthManager creature) {
         if (_rescue is { Outcome: RescueOutcome.Waiting } && EnemyHealthBars.IsBoss(creature)) {

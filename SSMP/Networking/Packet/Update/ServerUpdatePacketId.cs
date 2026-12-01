@@ -30,21 +30,6 @@ public enum ServerUpdatePacketId {
     PlayerMapUpdate = 4,
     
     /// <summary>
-    /// Notify that an entity has spawned.
-    /// </summary>
-    EntitySpawn = 5,
-
-    /// <summary>
-    /// Update of realtime entity values.
-    /// </summary>
-    EntityUpdate = 6,
-    
-    /// <summary>
-    /// Update of realtime reliable entity values.
-    /// </summary>
-    ReliableEntityUpdate = 7,
-
-    /// <summary>
     /// Notify that the player has entered a new scene.
     /// </summary>
     PlayerEnterScene = 8,

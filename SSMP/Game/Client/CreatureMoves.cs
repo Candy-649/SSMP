@@ -18,9 +18,7 @@ namespace SSMP.Game.Client;
 /// as it leaves the state, with how long it was in it, where the creature (or the part of it with the state machine)
 /// was as it came into it and as it left, how far it went each way meanwhile, what took it on, its health and whom it
 /// goes after (USER 11-25 "所有怪，日志里面记录位置移动，出招之类的，日志量会很大"). The lines of two games side by side show
-/// where a creature that every game runs by itself went otherwise. A creature here is one that every game runs by
-/// itself, or an entity, of which only the state machines that run in this game are seen: those of its own object
-/// where this game runs it, and those that a copy plays by itself.
+/// where a creature went otherwise.
 /// </summary>
 internal static class CreatureMoves {
     /// <summary>
@@ -31,7 +29,7 @@ internal static class CreatureMoves {
 
     /// <summary>
     /// How long, in seconds, a state machine found to be of no creature is taken as such, before it is looked at again:
-    /// an object can become an entity once the room settles.
+    /// an object can be taken as a creature once the room settles.
     /// </summary>
     private const float NotCreatureTime = 2f;
 
@@ -106,23 +104,6 @@ internal static class CreatureMoves {
     }
 
     /// <summary>
-    /// Notes that the copy of an entity here was told that a state machine of the creature went into a state in the
-    /// game that runs it, which the copy shows rather than runs, and writes the line of the state that it leaves.
-    /// </summary>
-    internal static void NoteShown(HutongGames.PlayMaker.Fsm fsm, string state) {
-        // A state that the copy is in already: the same word again, or a state machine that the copy plays itself
-        if (Tracks.TryGetValue(fsm, out var track) && track.State == state) {
-            return;
-        }
-
-        try {
-            Note(fsm, state, static () => ", as the game that runs it told");
-        } catch (Exception e) {
-            Failed(e);
-        }
-    }
-
-    /// <summary>
     /// Says once that a line failed to be made.
     /// </summary>
     private static void Failed(Exception e) {
@@ -177,28 +158,20 @@ internal static class CreatureMoves {
     }
 
     /// <summary>
-    /// The track of a state machine on an object if the object is a creature or a part of one, or null: one that every
-    /// game runs by itself, named by its place in the room, or an entity, named by its kind and number.
+    /// The track of a state machine on an object if the object is a creature or a part of one, named by its place in
+    /// the room, or null.
     /// </summary>
     private static Track? Find(GameObject body) {
-        if (OwnCreatures.Owning(body) is { } own) {
-            var name = OwnCreatures.Has(body) || OwnCreatures.IsPart(body)
-                ? OwnCreatures.PlaceOf(body)
-                : $"{OwnCreatures.PlaceOf(own)}/{body.name}";
-            // The creature may be gone, like the one whose corpse goes on after it, which threw here (Luminary's log of
-            // 11-29, 14:31:36.983)
-            return new Track(body, name, own, own != null ? own.GetComponent<HealthManager>() : null);
+        if (OwnCreatures.Owning(body) is not { } own) {
+            return null;
         }
 
-        if (Entity.Entity.FindByPart(body) is { } entity) {
-            var copy = entity.Object.Client != null && body.transform.IsChildOf(entity.Object.Client.transform);
-            return new Track(
-                body, $"{entity.Type} {entity.Id}{(copy ? " (copy)" : "")} {body.name}", null,
-                body.GetComponentInParent<HealthManager>()
-            );
-        }
-
-        return null;
+        var name = OwnCreatures.Has(body) || OwnCreatures.IsPart(body)
+            ? OwnCreatures.PlaceOf(body)
+            : $"{OwnCreatures.PlaceOf(own)}/{body.name}";
+        // The creature may be gone, like the one whose corpse goes on after it, which threw here (Luminary's log of
+        // 11-29, 14:31:36.983)
+        return new Track(body, name, own, own != null ? own.GetComponent<HealthManager>() : null);
     }
 
     /// <summary>
@@ -215,7 +188,7 @@ internal static class CreatureMoves {
         foreach (var state in host.States) {
             foreach (var action in state.Actions) {
                 if (action is RunFSM { fsmTemplateControl.fsmTemplate: { } template } run &&
-                    Entity.Action.EntityFsmActions.SubFsmOf(run) == fsm) {
+                    Entity.Action.FsmReader.SubFsmOf(run) == fsm) {
                     return $"{host.Name}' > '{state.Name}' > '{template.name}";
                 }
             }
@@ -337,7 +310,7 @@ internal static class CreatureMoves {
         public readonly string Name = name;
 
         /// <summary>
-        /// The creature that every game runs by itself that it is, or is a part of, or null for an entity.
+        /// The creature that every game runs by itself that it is, or is a part of, or null for any other.
         /// </summary>
         public readonly GameObject? Own = own;
 

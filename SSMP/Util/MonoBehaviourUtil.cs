@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using HutongGames.PlayMaker;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -22,7 +22,9 @@ internal class MonoBehaviourUtil : MonoBehaviour {
     /// <inheritdoc cref="_update"/>
     private readonly TimedEvent _lateUpdate = new();
 
-    /// <inheritdoc cref="_update"/>
+    /// <summary>
+    /// Counts the steps of physics for <see cref="FrameWatch"/>; no handler hears them.
+    /// </summary>
     private readonly TimedEvent _fixedUpdate = new();
 
     /// <summary>
@@ -46,15 +48,6 @@ internal class MonoBehaviourUtil : MonoBehaviour {
         remove => _lateUpdate.Remove(value);
     }
 
-    /// <summary>
-    /// Event that is executed each step of physics, before the step moves anything - where the FSMs of the game run
-    /// the actions that work in steps of physics, like speeding a body up.
-    /// </summary>
-    public event Action? OnFixedUpdateEvent {
-        add => _fixedUpdate.Add(value);
-        remove => _fixedUpdate.Remove(value);
-    }
-
     public void Awake() {
         if (Instance != null) {
             Destroy(this);
@@ -63,13 +56,6 @@ internal class MonoBehaviourUtil : MonoBehaviour {
 
         Instance = this;
     }
-
-    /// <summary>
-    /// How many steps of physics the game has taken. What it is for is telling whether something set in motion has
-    /// had a chance to move yet: a great deal of the game only moves in a step of physics, so the frame that starts
-    /// a movement still has everything standing exactly where it was.
-    /// </summary>
-    public static uint FixedStep { get; private set; }
 
     public void Update() {
         FrameWatch.OnFrame(_update, _lateUpdate, _fixedUpdate);
@@ -103,7 +89,6 @@ internal class MonoBehaviourUtil : MonoBehaviour {
     }
 
     public void FixedUpdate() {
-        FixedStep++;
         _fixedUpdate.Invoke();
     }
 }

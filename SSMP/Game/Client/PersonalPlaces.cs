@@ -7,9 +7,9 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Parts of rooms that each player has to themselves. Nothing in them is shared between the two games: what moves there
-/// runs in each game on its own rather than as an entity that the scene host runs for both, a hit or touch of the local
-/// player there stays in this game, and the copies of the partner's attacks leave it alone. The places are the games
-/// that each player plays on their own, whose rounds hide the players from each other (see <see cref="MinigameCoop"/>).
+/// runs in each game with nothing of it told, a hit or touch of the local player there stays in this game, and the
+/// copies of the partner's attacks leave it alone. The places are the games that each player plays on their own, whose
+/// rounds hide the players from each other (see <see cref="MinigameCoop"/>).
 ///
 /// What is in a place is taken down once per loaded room, before anything in it has moved, since the things of a place
 /// can leave it while they are in use: the festival's fleas fly about without a parent and go back when they are done.

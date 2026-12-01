@@ -11,8 +11,7 @@ namespace SSMP.Game.Client;
 /// who came into the memory after that, or started it over after giving up, found the arena won there and so not to be
 /// fought, and nothing in their own game ever opened the way on, while the scene host waited for them at the boss further
 /// up, whose fight starts only once both players are there. Such a player now has the end played in their own game as
-/// they walk into the arena, without the fight, the way the arenas that save no win have theirs (see LiveEnds). An end
-/// that a creature plays, like a boss that its arena tells the fight is over, belongs to the scene host, which runs it.
+/// they walk into the arena, without the fight, the way the arenas that save no win have theirs (see LiveEnds).
 /// </summary>
 internal partial class ArenaCoop {
     /// <summary>
@@ -36,7 +35,7 @@ internal partial class ArenaCoop {
     /// <param name="walkedIn">Whether the local player is known to have walked in: the scene host answered them after
     /// they did, when they may stand anywhere, also just outside the trigger they went through.</param>
     private void TryPlayMemoryEnd(BattleScene battleScene, ArenaState state, bool walkedIn) {
-        if (state.LiveEndPlayed || state.MemoryEndLeftToHost || IsCompleted(battleScene) ||
+        if (state.LiveEndPlayed || IsCompleted(battleScene) ||
             state.HostUpdate?.Status != BattleSceneStatus.AlreadyWon || !IsInMemory(battleScene)) {
             return;
         }
@@ -55,15 +54,6 @@ internal partial class ArenaCoop {
             Logger.Info(
                 $"Arena '{state.Path}' of this memory was won by the scene host before the local player came, and has " +
                 "no end of its own to play here: it counts as won here as well"
-            );
-            return;
-        }
-
-        if (Entity.Entity.FindByPart(endScene.gameObject) != null) {
-            state.MemoryEndLeftToHost = true;
-            Logger.Info(
-                $"Arena '{state.Path}' of this memory was won by the scene host before the local player came; its end " +
-                $"goes to '{endScene.gameObject.name}', a creature that the scene host runs, so it is not played here"
             );
             return;
         }

@@ -95,15 +95,15 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        var sender = _networkSender ?? FsmExecutionStack.ExecutingFsm;
+        var sender = FsmExecutionStack.ExecutingFsm;
         if (sender == null || sender == self) {
             return;
         }
 
         // Only the FSM that runs the room catches up: what else in the room hears from the boss isn't waiting for it
-        var isBoss = GetInfo(self).IsEntity;
-        if (isBoss == GetInfo(sender).IsEntity || !GetInfo(isBoss ? sender : self).IsController ||
-            GetBossRoom(self) is not { HasBossStarts: true } room || !IsInRoomOrCopy(sender, room)) {
+        var isBoss = GetInfo(self).IsCreature;
+        if (isBoss == GetInfo(sender).IsCreature || !GetInfo(isBoss ? sender : self).IsController ||
+            GetBossRoom(self) is not { HasBossStarts: true } room || !IsOfRoom(sender, room)) {
             return;
         }
 
@@ -184,12 +184,10 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether an FSM is in a boss room, or belongs to the copy of a creature of it that runs in a game that isn't the
-    /// scene host's. Such a copy is made outside of the room, but it tells the room what the boss in the scene host's
-    /// game tells it there.
+    /// Whether an FSM is in a boss room, or belongs to a creature that is in none, like one that a creature made.
     /// </summary>
-    private bool IsInRoomOrCopy(Fsm fsm, BossRoom room) {
-        return GetBossRoom(fsm) is not { } fsmRoom ? GetInfo(fsm).IsEntity : fsmRoom == room;
+    private bool IsOfRoom(Fsm fsm, BossRoom room) {
+        return GetBossRoom(fsm) is not { } fsmRoom ? GetInfo(fsm).IsCreature : fsmRoom == room;
     }
 
     /// <summary>

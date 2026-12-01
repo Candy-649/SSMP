@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SSMP.Game;
-using SSMP.Game.Client.Entity;
 using SSMP.Game.Settings;
 using SSMP.Internals;
 using SSMP.Math;
@@ -203,30 +202,18 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     /// Add player already in scene data to the current packet.
     /// </summary>
     /// <param name="playerEnterSceneList">An enumerable of ClientPlayerEnterScene instances to add.</param>
-    /// <param name="entitySpawnList">An enumerable of EntitySpawn instances to add.</param>
-    /// <param name="entityUpdateList">An enumerable of EntityUpdate instances to add.</param>
-    /// <param name="reliableEntityUpdateList">An enumerable of ReliableEntityUpdate instances to add.</param>
     /// <param name="sceneHost">Whether the player is the scene host.</param>
-    /// <param name="sceneHostEpoch">The current scene host epoch.</param>
     /// <param name="sceneName">The name of the scene that this is the state of.</param>
     public void AddPlayerAlreadyInSceneData(
         IEnumerable<ClientPlayerEnterScene> playerEnterSceneList,
-        IEnumerable<EntitySpawn> entitySpawnList,
-        IEnumerable<EntityUpdate> entityUpdateList,
-        IEnumerable<ReliableEntityUpdate> reliableEntityUpdateList,
         bool sceneHost,
-        uint sceneHostEpoch,
         string sceneName
     ) {
         var alreadyInScene = new ClientPlayerAlreadyInScene {
             SceneHost = sceneHost,
-            SceneHostEpoch = sceneHostEpoch,
             SceneName = sceneName
         };
         alreadyInScene.PlayerEnterSceneList.AddRange(playerEnterSceneList);
-        alreadyInScene.EntitySpawnList.AddRange(entitySpawnList);
-        alreadyInScene.EntityUpdateList.AddRange(entityUpdateList);
-        alreadyInScene.ReliableEntityUpdateList.AddRange(reliableEntityUpdateList);
 
         lock (Lock) {
             CurrentUpdatePacket.SetSendingPacketData(ClientUpdatePacketId.PlayerAlreadyInScene, alreadyInScene);
@@ -337,193 +324,12 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     }
 
     /// <summary>
-    /// Set entity spawn data for an entity that spawned.
-    /// </summary>
-    /// <param name="id">The ID of the entity.</param>
-    /// <param name="spawningType">The type of the entity that spawned the new entity.</param>
-    /// <param name="spawnedType">The type of the entity that was spawned.</param>
-    /// <param name="position">Where it was made, or null for one that the room made (see EntitySpawn.Position).</param>
-    public void SetEntitySpawn(ushort id, EntityType spawningType, EntityType spawnedType, Math.Vector3? position) {
-        lock (Lock) {
-            var entitySpawnCollection = GetOrCreateCollection<EntitySpawn>(ClientUpdatePacketId.EntitySpawn);
-            entitySpawnCollection.DataInstances.Add(
-                new EntitySpawn {
-                    Id = id,
-                    SpawningType = spawningType,
-                    SpawnedType = spawnedType,
-                    Position = position
-                }
-            );
-        }
-    }
-
-    /// <summary>
-    /// Find or create an entity update instance in the current packet.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="packetId">The packet ID for the entity update type.</param>
-    /// <typeparam name="T">The type of the entity update. Either <see cref="EntityUpdate"/> or
-    /// <see cref="ReliableEntityUpdate"/>.</typeparam>
-    /// <returns>An instance of the entity update in the packet.</returns>
-    private T? FindOrCreateEntityUpdate<T>(ushort entityId, ClientUpdatePacketId packetId)
-        where T : BaseEntityUpdate, new() {
-        var entityUpdateCollection = GetOrCreateCollection<T>(packetId);
-
-        // Search for existing entity update, with a loop rather than a query: this runs for every creature that moves,
-        // every frame, and the query made a closure and two iterators each time
-        var dataInstances = entityUpdateCollection.DataInstances;
-        for (var i = 0; i < dataInstances.Count; i++) {
-            var existingUpdate = (T) dataInstances[i];
-            if (existingUpdate.Id == entityId) {
-                return existingUpdate;
-            }
-        }
-
-        // Create new entity update
-        var entityUpdate = new T { Id = entityId };
-        entityUpdateCollection.DataInstances.Add(entityUpdate);
-        return entityUpdate;
-    }
-
-    /// <summary>
-    /// Update an entity's position in the packet.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="position">The position of the entity.</param>
-    public void UpdateEntityPosition(ushort entityId, Vector3 position) {
-        lock (Lock) {
-            var entityUpdate = FindOrCreateEntityUpdate<EntityUpdate>(entityId, ClientUpdatePacketId.EntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.Position);
-            entityUpdate.Position = position;
-        }
-    }
-
-    /// <summary>
-    /// Update the angle of an entity as it turns in the current packet (see <see cref="EntityUpdateType.Rotation"/>).
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="rotation">The angle about its depth.</param>
-    public void UpdateEntityRotation(ushort entityId, float rotation) {
-        lock (Lock) {
-            var entityUpdate = FindOrCreateEntityUpdate<EntityUpdate>(entityId, ClientUpdatePacketId.EntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.Rotation);
-            entityUpdate.Rotation = rotation;
-        }
-    }
-
-    /// <summary>
-    /// Update how far the scene host has got through what the scene clients did to an entity before telling it.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="stamps">The number of the last thing the scene host has taken in of each scene client, and how far
-    /// that client's knockbacks have pushed the entity, by the tag of that client's game.</param>
-    public void UpdateEntityAnticipation(ushort entityId, IReadOnlyList<AnticipationReport> stamps) {
-        lock (Lock) {
-            var entityUpdate = FindOrCreateEntityUpdate<EntityUpdate>(entityId, ClientUpdatePacketId.EntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.Anticipation);
-            // Copied, since what it comes from goes back to its pool once read
-            entityUpdate.Anticipations.Clear();
-            entityUpdate.Anticipations.AddRange(stamps);
-        }
-    }
-
-    /// <summary>
-    /// Update an entity's scale in the packet.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="scale">The scale data of the entity.</param>
-    public void UpdateEntityScale(ushort entityId, EntityUpdate.ScaleData scale) {
-        lock (Lock) {
-            var entityUpdate = FindOrCreateEntityUpdate<EntityUpdate>(entityId, ClientUpdatePacketId.EntityUpdate);
-
-            // Added to a scale already waiting in this packet, not put in its place (ScaleData.TakeNewer), and into one
-            // of the packet's own: the one passed in is the one heard, which goes to every other player
-            if (entityUpdate!.UpdateTypes.Add(EntityUpdateType.Scale)) {
-                entityUpdate.Scale = new EntityUpdate.ScaleData();
-            }
-
-            entityUpdate.Scale.TakeNewer(scale);
-        }
-    }
-
-    /// <summary>
-    /// Update the clip that an entity started to play in the packet, which goes reliably (see
-    /// <see cref="ReliableEntityUpdate.AnimationId"/>).
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="animationId">The animation ID of the entity.</param>
-    /// <param name="animationWrapMode">The wrap mode of the animation of the entity.</param>
-    public void UpdateEntityAnimation(ushort entityId, byte animationId, byte animationWrapMode) {
-        lock (Lock) {
-            var entityUpdate =
-                FindOrCreateEntityUpdate<ReliableEntityUpdate>(entityId, ClientUpdatePacketId.ReliableEntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.Animation);
-            entityUpdate.AnimationId = animationId;
-            entityUpdate.AnimationWrapMode = animationWrapMode;
-        }
-    }
-
-    /// <summary>
-    /// Update whether an entity is active or not.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="isActive">Whether the entity is active or not.</param>
-    public void UpdateEntityIsActive(ushort entityId, bool isActive) {
-        lock (Lock) {
-            var entityUpdate =
-                FindOrCreateEntityUpdate<ReliableEntityUpdate>(entityId, ClientUpdatePacketId.ReliableEntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.Active);
-            entityUpdate.IsActive = isActive;
-        }
-    }
-
-    /// <summary>
-    /// Add data to an entity's update in the current packet.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="data">The list of entity network data to add.</param>
-    public void AddEntityData(ushort entityId, List<EntityNetworkData> data) {
-        lock (Lock) {
-            var entityUpdate =
-                FindOrCreateEntityUpdate<ReliableEntityUpdate>(entityId, ClientUpdatePacketId.ReliableEntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.Data);
-
-            foreach (var entityNetworkData in data) {
-                entityUpdate.GenericData.Add(entityNetworkData.Clone());
-            }
-        }
-    }
-
-    /// <summary>
-    /// Add host entity FSM data to the current packet.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity.</param>
-    /// <param name="data">The host FSM data to add.</param>
-    public void AddEntityHostFsmData(ushort entityId, byte fsmIndex, EntityHostFsmData data) {
-        lock (Lock) {
-            var entityUpdate =
-                FindOrCreateEntityUpdate<ReliableEntityUpdate>(entityId, ClientUpdatePacketId.ReliableEntityUpdate);
-            entityUpdate!.UpdateTypes.Add(EntityUpdateType.HostFsm);
-
-            if (entityUpdate.HostFsmData.TryGetValue(fsmIndex, out var existingData)) {
-                existingData.MergeData(data);
-            } else {
-                var pooledData = ObjectPool<EntityHostFsmData>.Get();
-                pooledData.MergeData(data);
-                entityUpdate.HostFsmData.Add(fsmIndex, pooledData);
-            }
-        }
-    }
-
-    /// <summary>
     /// Set that the receiving player should become scene host of their current scene.
     /// </summary>
     /// <param name="sceneName">The name of the scene in which the player becomes scene host.</param>
-    /// <param name="sceneHostEpoch">The scene-host epoch assigned by the server.</param>
     /// <param name="demote">If true, demotes the player from scene host to client.</param>
-    public void SetSceneHostTransfer(string sceneName, uint sceneHostEpoch, bool demote = false) {
-        var hostTransfer = new HostTransfer { SceneName = sceneName, Demote = demote, SceneHostEpoch = sceneHostEpoch };
+    public void SetSceneHostTransfer(string sceneName, bool demote = false) {
+        var hostTransfer = new HostTransfer { SceneName = sceneName, Demote = demote };
 
         lock (Lock) {
             CurrentUpdatePacket.SetSendingPacketData(ClientUpdatePacketId.SceneHostTransfer, hostTransfer);
@@ -581,11 +387,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                     VariableName = update.VariableName,
                     DialogueSheet = update.DialogueSheet,
                     DialogueKey = update.DialogueKey,
-                    DialogueText = update.DialogueText,
-                    HideDecorators = update.HideDecorators,
-                    OverrideContinue = update.OverrideContinue,
-                    TextAlignment = update.TextAlignment,
-                    OffsetY = update.OffsetY
+                    DialogueText = update.DialogueText
                 }
             );
         }

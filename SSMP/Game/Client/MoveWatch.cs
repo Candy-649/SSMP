@@ -26,7 +26,7 @@ namespace SSMP.Game.Client;
 /// The character of another player: each stretch of its moves in this game from where it stood still that stays on
 /// the spot, like going up and down, and each that this game draws while their positions hold it still, goes in one
 /// line, with how far their positions moved it and how far this game drew it from the latest of them: going on from it
-/// by itself, smoothing a step away, carrying it. A move that their positions make has its cause in their own log.
+/// by itself, smoothing a step away. A move that their positions make has its cause in their own log.
 /// </summary>
 internal static class MoveWatch {
     /// <summary>
@@ -562,10 +562,8 @@ internal static class MoveWatch {
         /// <param name="theirs">Where the latest position of the player has it.</param>
         /// <param name="onBy">How far it went on from there by itself.</param>
         /// <param name="smoothing">How far the smoothing draws it from where it goes.</param>
-        /// <param name="carried">How far this game carries it.</param>
         /// <param name="snapped">Whether it was put straight where a position has it since the last frame.</param>
-        public void Frame(Vector3 drawn, Vector3 theirs, Vector3 onBy, Vector3 smoothing, Vector3 carried,
-            bool snapped) {
+        public void Frame(Vector3 drawn, Vector3 theirs, Vector3 onBy, Vector3 smoothing, bool snapped) {
             var now = Time.time;
             if (!_has) {
                 _has = true;
@@ -586,8 +584,9 @@ internal static class MoveWatch {
             }
 
             if (_stretch != null) {
-                _stretch.Take(drawn, theirs, frame, (Vector2) theirs - _lastTheirs, onBy, smoothing, carried, snapped,
-                    moved, now);
+                _stretch.Take(
+                    drawn, theirs, frame, (Vector2) theirs - _lastTheirs, onBy, smoothing, snapped, moved, now
+                );
                 if (now - _stretch.LastMove >= StillEnds || now - _stretch.Start >= LongestStretch) {
                     var stretch = _stretch;
                     _stretch = null;
@@ -644,9 +643,9 @@ internal static class MoveWatch {
 
         /// <summary>
         /// How far it was drawn at most from where the latest position of the player had it, and how far at most each
-        /// part of that went: going on by itself, the smoothing and what this game carries it by, in units.
+        /// part of that went: going on by itself and the smoothing, in units.
         /// </summary>
-        private float _apart, _onBy, _smoothing, _carried;
+        private float _apart, _onBy, _smoothing;
 
         /// <summary>
         /// How many times it was put straight where a position had it.
@@ -662,7 +661,7 @@ internal static class MoveWatch {
         /// Takes a frame of the stretch.
         /// </summary>
         public void Take(Vector3 drawn, Vector3 theirs, Vector2 frame, Vector2 theirFrame, Vector3 onBy,
-            Vector3 smoothing, Vector3 carried, bool snapped, bool moved, float now) {
+            Vector3 smoothing, bool snapped, bool moved, float now) {
             if (moved) {
                 LastMove = now;
                 _to = drawn;
@@ -682,7 +681,6 @@ internal static class MoveWatch {
             _apart = Mathf.Max(_apart, ((Vector2) (drawn - theirs)).magnitude);
             _onBy = Mathf.Max(_onBy, ((Vector2) onBy).magnitude);
             _smoothing = Mathf.Max(_smoothing, ((Vector2) smoothing).magnitude);
-            _carried = Mathf.Max(_carried, ((Vector2) carried).magnitude);
             if (snapped) {
                 _snaps++;
             }
@@ -708,8 +706,7 @@ internal static class MoveWatch {
                    $"{_down:F2} down, {_left:F2} left and {_right:F2} right, turning between up and down {_turns} " +
                    $"time(s); their positions went {_theirPath:F2} (up to {_theirUp:F2} up and {_theirDown:F2} " +
                    $"down), and this game drew it up to {_apart:F2} from the latest of them (going on by itself up " +
-                   $"to {_onBy:F2}, smoothing up to {_smoothing:F2}, carried up to {_carried:F2}, put straight " +
-                   $"there {_snaps} time(s))";
+                   $"to {_onBy:F2}, smoothing up to {_smoothing:F2}, put straight there {_snaps} time(s))";
         }
     }
 }

@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using HutongGames.PlayMaker;
+using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -17,10 +19,10 @@ namespace SSMP.Game.Client;
 /// CoopSave.OnOwnCreature). It comes at the latest as the scene host's game has started it, and so does the win (see
 /// TakeOwnArenaWord). Whoever walks in starts the battle in their own game at once and tells the others, whose
 /// games start it too, with their gates left open until they walk in (USER 11-25 "就本地先演"). A member who comes
-/// into the room while the battle runs follows the scene host's waves, count and win for this battle, as they do in
-/// an arena of copies, and their creatures are their own all the same. One who walks into an arena that the scene
-/// host's game won already, or has no battle in, does not fight it, as in an arena of copies (see OnStartBattle): in
-/// one whose win is not shared, like a boss arena's, they would have fought it alone.
+/// into the room while the battle runs follows the scene host's waves, count and win for this battle, and their
+/// creatures are their own all the same. One who walks into an arena that the scene host's game won already, or has no
+/// battle in, does not fight it (see OnStartBattle): in one whose win is not shared, like a boss arena's, they would
+/// have fought it alone.
 /// </summary>
 internal partial class ArenaCoop {
     /// <summary>
@@ -77,12 +79,11 @@ internal partial class ArenaCoop {
     /// Whether something that a wave of an arena holds besides its creatures is a machine of the battle that does the
     /// same in every game, which every game runs by itself with the rest of the battle: what ends a wave a while after
     /// it starts, sets up the floors of a wave, lets out the creatures that wait in it, flings out the arena's reward,
-    /// calls an ally in or plays a scene in the back. They do it in every game in an arena of copies too, as things of
-    /// the room. One that holds a creature that every game does not run by itself, or a copy, or that makes creatures,
-    /// keeps the battle the scene host's (census of the 16 arenas whose waves held more than creatures, 11-27: all 16
-    /// hold only such machines; the sacks and the corpse of the pilgrims' last stand make only a corpse and the silk
-    /// that possesses it, which have no health, before they let out the creature that waits in their wave). What it
-    /// holds is found once.
+    /// calls an ally in or plays a scene in the back. One that holds a creature that every game does not run by itself,
+    /// or that makes creatures, keeps the battle the scene host's (census of the 16 arenas whose waves held more than
+    /// creatures, 11-27: all 16 hold only such machines; the sacks and the corpse of the pilgrims' last stand make only
+    /// a corpse and the silk that possesses it, which have no health, before they let out the creature that waits in
+    /// their wave). What it holds is found once.
     /// </summary>
     private static bool IsBattleMachine(ArenaState state, Transform thing) {
         if (!state.Things.TryGetValue(thing, out var held)) {
@@ -90,13 +91,12 @@ internal partial class ArenaCoop {
             foreach (var machine in thing.GetComponentsInChildren<PlayMakerFSM>(true)) {
                 foreach (var step in machine.FsmStates) {
                     foreach (var action in step.Actions) {
-                        makes |= EntitySpawner.SpawnsCreature(action);
+                        makes |= MakesCreature(action);
                     }
                 }
             }
 
-            held = (thing.GetComponentsInChildren<Transform>(true), thing.GetComponentsInChildren<HealthManager>(true),
-                makes);
+            held = (thing.GetComponentsInChildren<HealthManager>(true), makes);
             state.Things[thing] = held;
         }
 
@@ -112,18 +112,27 @@ internal partial class ArenaCoop {
             }
         }
 
-        foreach (var part in held.Parts) {
-            if (part != null && Entity.Entity.IsRoomObjectOfAnEntity(part.gameObject)) {
-                return false;
-            }
-        }
-
         return true;
     }
 
     /// <summary>
-    /// Whether the local player follows the battle of an arena in the scene host's game: one of copies, or one that
-    /// every game runs by itself whose battle ran already as the local player came into it.
+    /// Whether an action makes a creature: what it makes has health.
+    /// </summary>
+    private static bool MakesCreature(FsmStateAction action) {
+        var made = action switch {
+            CreateObject create => create.gameObject,
+            SpawnObjectFromGlobalPool spawn => spawn.gameObject,
+            FlingObjectsFromGlobalPool fling => fling.gameObject,
+            FlingObjectsFromGlobalPoolVel fling => fling.gameObject,
+            FlingObjectsFromGlobalPoolTime fling => fling.gameObject,
+            _ => null
+        };
+        return made?.Value is { } prefab && prefab != null && prefab.GetComponent<HealthManager>() != null;
+    }
+
+    /// <summary>
+    /// Whether the local player follows the battle of an arena in the scene host's game: one that not every game runs
+    /// by itself, or one whose battle ran already as the local player came into it.
     /// </summary>
     private bool FollowsHostIn(BattleScene battleScene) {
         return IsFollower() && (GetState(battleScene).FollowsTheHost || !IsOwnArena(battleScene));

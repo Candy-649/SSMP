@@ -157,8 +157,7 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Has what comes out of the pool now named if it is thrown: by a named thrown thing, whose state machines run in
-    /// every game alike, or by an action of a creature that this game runs, whose throw goes to the others with the
-    /// names. A replayed throw of a creature names what it makes by itself (EntityFsmActions).
+    /// every game alike, by a machine of the room, or by a creature, which every game runs by itself.
     /// </summary>
     /// <param name="prefab">What comes out of the pool.</param>
     /// <returns>What stops the naming once it is out, or null if it is not named.</returns>
@@ -172,13 +171,9 @@ internal partial class CoopHits {
             return ThrownThings.CanBeThrown(prefab) ? ThrownThings.ExpectChild(parent, prefab) : null;
         }
 
-        if (ThrownThings.IsExpecting) {
-            return null;
-        }
-
         // Only what the action itself throws, as it starts: the action stays the last one of its state for as long as
         // the state lasts, and what else comes out of the pool meanwhile - the effect that a black thread puts on each
-        // thing thrown, what the state spawns later - is not a part of the throw that the other game is sent
+        // thing thrown, what the state spawns later - is not a part of the throw
         var action = FsmExecutionStack.ExecutingAction;
         var thrownPrefab = action switch {
             SpawnObjectFromGlobalPool spawn => spawn.gameObject?.Value,
@@ -198,34 +193,28 @@ internal partial class CoopHits {
             return ThrownThings.ExpectRoundThrow(round, prefab);
         }
 
-        // The player the creature goes after, which its own actions are pointed at, and otherwise this game's player
-        var hero = HeroController.SilentInstance;
-
-        // What a creature that every game runs by itself throws is named alike in every game, each naming its own
-        if (SharedDice.NextOwnThrowKey(action) is { } ownKey) {
-            var ownCreature = Entity.OwnCreatures.Owning(action.Fsm.GameObject);
-            var goesAfter = (ownCreature != null ? GamePatcher.TargetOf(ownCreature) : null) ??
-                            (hero != null ? hero.gameObject : null);
-            return ThrownThings.ExpectOwnThrow(ownKey, prefab, goesAfter);
-        }
-
-        if (!Entity.Entity.TryGetThrower(action, out var thrower)) {
+        // What a creature that every game runs by itself throws is named alike in every game, each naming its own. It
+        // goes after the player the creature goes after, which its own actions are pointed at, and otherwise after this
+        // game's player
+        if (SharedDice.NextOwnThrowKey(action) is not { } ownKey) {
             return null;
         }
 
-        var target = GamePatcher.TargetOf(thrower) ?? (hero != null ? hero.gameObject : null);
-        return ThrownThings.ExpectHostThrow(action, prefab, target);
+        var hero = HeroController.SilentInstance;
+        var ownCreature = Entity.OwnCreatures.Owning(action.Fsm.GameObject);
+        var goesAfter = (ownCreature != null ? GamePatcher.TargetOf(ownCreature) : null) ??
+                        (hero != null ? hero.gameObject : null);
+        return ThrownThings.ExpectOwnThrow(ownKey, prefab, goesAfter);
     }
 
     /// <summary>
     /// Hook for the pool switching on what comes out of it, which gives a thrown thing its name first, so that the
-    /// first rolls of its state machines go by it, and notes an effect put out for a copy (Entity.NotePutOut).
+    /// first rolls of its state machines go by it.
     /// </summary>
     private void OnActivateSpawningObject(Action<GameObject, bool> orig, GameObject gameObject, bool alreadyActive) {
         try {
             ThrownThings.OnActivating(gameObject);
             RuneRolls.OnActivating(gameObject);
-            Entity.Entity.NotePutOut(gameObject);
         } catch (Exception e) {
             if (!_thrownFailed) {
                 _thrownFailed = true;
@@ -504,7 +493,7 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Whether an action of a thrown thing works on, or goes by, this game's player: one that acts on the character or
-    /// what it carries (EntityFsmActions), one named for the player or that calls on its controller by name, a state
+    /// what it carries (FsmReader), one named for the player or that calls on its controller by name, a state
     /// machine run inside the state, and a message to everything that listens. A thing setting how much it hurts the
     /// player only sets something of its own.
     /// </summary>
@@ -516,7 +505,7 @@ internal partial class CoopHits {
 
         return name.Contains("Hero") || action is RunFSM ||
                name.StartsWith("SendEventToRegister", StringComparison.Ordinal) || NamesThePlayer(action) ||
-               EntityFsmActions.WorksOnThePlayerCharacter(action, false);
+               FsmReader.WorksOnThePlayerCharacter(action);
     }
 
     /// <summary>
@@ -656,8 +645,7 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// What a throw of a creature that this game runs says of the player it goes after (see
-    /// <see cref="ThrownThings.CodeOf"/>).
+    /// How a message names a player to the other games (see <see cref="ThrownThings.CodeOf"/>).
     /// </summary>
     /// <param name="target">The player's object: this game's player or the figure of another.</param>
     private ushort CodeOfPlayer(GameObject? target) {
@@ -680,12 +668,12 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// The player here that a throw from another game says a thing goes after (see
-    /// <see cref="ThrownThings.FigureOf"/>): the figure of the player of that game, the figure of another, or this
-    /// game's player, whose number is not among those of the others.
+    /// The player here that a message from another game names (see <see cref="ThrownThings.FigureOf"/>): the figure of
+    /// the player of that game, the figure of another, or this game's player, whose number is not among those of the
+    /// others.
     /// </summary>
-    /// <param name="code">What the throw says.</param>
-    /// <param name="thrower">The player of the game that threw it.</param>
+    /// <param name="code">What the message says.</param>
+    /// <param name="thrower">The player of the game it came from.</param>
     private GameObject? FigureOfThrowTarget(ushort code, ushort thrower) {
         switch (code) {
             case ThrownThings.NoPlayer:

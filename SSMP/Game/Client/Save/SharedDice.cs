@@ -51,14 +51,14 @@ namespace SSMP.Game.Client.Save;
 /// its own player, so the same seed soon gives different numbers. Here the dice are lent for the one thing and handed
 /// back.
 ///
-/// Only an object that is given a name to roll under rolls the same later too, as the things that creatures throw do
-/// (<see cref="RollByName"/>): the game that names it for the others rolls a seed for each of the first uses of each of
-/// its actions that roll and sends them with the name, and past those each roll comes from the name and how many times
-/// that action rolled under it before, whatever the frame rate (see SharedDice.Seeds). A part that a controller of a
-/// fight sends off is given one by the word that tells the other game, for as long as it goes; so is a part of the room
-/// that a creature tells to go, by what goes with the creature's action (see ToldParts), and a machine of the room for
-/// each round that the scene host paces (see CoopSave.PacedMachines). What such a part tells in turn is named after it
-/// in every game alike, and rolls from the name alone.
+/// Only an object that is given a name to roll under rolls the same later too, as the creatures and the things that
+/// they throw do (<see cref="RollByName"/>): each roll comes from the name and how many times that action rolled under
+/// it before, whatever the frame rate. Where one game names it for the others, like what was struck, that game rolls a
+/// seed for each of the first uses of each of its actions that roll and sends them with the name, which come first (see
+/// <see cref="WaitingTables"/>). A part that a controller of a fight sends off is given a name by the word that tells
+/// the other game, for as long as it goes, and so is a machine of the room for each round that the scene host paces
+/// (see CoopSave.PacedMachines). What such a part tells in turn, and what a creature tells, is named after it in every
+/// game alike, and rolls from the name alone (see ToldParts).
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
@@ -178,24 +178,11 @@ internal static partial class SharedDice {
     private static readonly Type[] JudgingActionTypes = [typeof(CheckIfCrestEquipped), typeof(CheckIfToolEquipped)];
 
     /// <summary>
-    /// The state machine that plays here what a player of another game set off, with the game's name for the crest
-    /// that player wears, or null (see <see cref="JudgeFor"/>).
-    /// </summary>
-    private static (HutongGames.PlayMaker.Fsm Fsm, string Crest)? _setter;
-
-    /// <summary>
     /// The state machines found to have an action that rolls or that aims at a player (see <see cref="Rolls"/> and
     /// <see cref="Aims"/>), each with which of the two, kept until the room is left. Only what was found is kept: the
     /// actions of a state machine that hasn't woken yet may not be there to look at.
     /// </summary>
     private static readonly Dictionary<HutongGames.PlayMaker.Fsm, (bool Rolls, bool Aims)> FoundMachines = new();
-
-    /// <summary>
-    /// The state machine of an entity that rolls with the dice of what is being set off, or null for none. Otherwise
-    /// only the room's own state machines do: an entity rolls where the scene host runs it, except for something that
-    /// a strike or touch of the other player's has it do (see <see cref="Entity.Entity.PlayHere"/>).
-    /// </summary>
-    private static HutongGames.PlayMaker.Fsm? _entityFsm;
 
     /// <summary>
     /// Gets the hooks on the actions that roll as they start, for the hit replays to put in place.
@@ -234,25 +221,21 @@ internal static partial class SharedDice {
     /// Sets off something here that goes to the partner, writing the dice down as it goes.
     /// </summary>
     /// <param name="action">What is set off.</param>
-    /// <param name="entityFsm">The state machine of an entity that rolls with these dice too, or null for none.</param>
     /// <param name="byPlayer">Whether the local player set it off, so that what it checks of a player goes with the
     /// dice (see <see cref="RecordKind.Judgment"/>).</param>
     /// <returns>The dice, for <see cref="Throw"/> in the partner's game.</returns>
-    public static int[] Record(Action action, HutongGames.PlayMaker.Fsm? entityFsm = null, bool byPlayer = true) {
+    public static int[] Record(Action action, bool byPlayer = true) {
         var recording = new List<int>(TakeState());
-        var lastEntityFsm = _entityFsm;
         Recordings.Add(recording);
         if (!byPlayer) {
             Unjudged.Add(recording);
         }
 
-        _entityFsm = entityFsm ?? lastEntityFsm;
         try {
             action();
         } finally {
             Recordings.Remove(recording);
             Unjudged.Remove(recording);
-            _entityFsm = lastEntityFsm;
         }
 
         return recording.ToArray();
@@ -263,62 +246,30 @@ internal static partial class SharedDice {
     /// </summary>
     /// <param name="dice">The dice, or null or broken ones for none, which leaves the game to roll its own.</param>
     /// <param name="action">What the partner set off.</param>
-    /// <param name="entityFsm">The state machine of an entity that rolls with these dice too, or null for none.</param>
-    public static void Throw(IReadOnlyList<int>? dice, Action action, HutongGames.PlayMaker.Fsm? entityFsm = null) {
+    public static void Throw(IReadOnlyList<int>? dice, Action action) {
         if (dice == null || ReadRecords(dice) is not { } records) {
             action();
             return;
         }
 
         var own = Random.state;
-        var (lastThrown, lastRecords, lastTaken, lastEntityFsm) = (_thrown, _records, _taken, _entityFsm);
+        var (lastThrown, lastRecords, lastTaken) = (_thrown, _records, _taken);
         Random.state = ToState(dice, 0);
-        (_thrown, _records, _taken, _entityFsm) = (
-            dice, records, new bool[records.Length], entityFsm ?? lastEntityFsm
-        );
+        (_thrown, _records, _taken) = (dice, records, new bool[records.Length]);
         try {
             action();
         } finally {
-            (_thrown, _records, _taken, _entityFsm) = (lastThrown, lastRecords, lastTaken, lastEntityFsm);
+            (_thrown, _records, _taken) = (lastThrown, lastRecords, lastTaken);
             Random.state = own;
         }
     }
 
     /// <summary>
-    /// How many plays of what a player of another game set off are going on here (see <see cref="JudgeFor"/>).
-    /// </summary>
-    private static int _playsForOthers;
-
-    /// <summary>
     /// Whether what a player of another game set off is being played here, with the dice their game had (see
-    /// <see cref="Throw"/>) or as it is told (see <see cref="JudgeFor"/>): what it does plays out as it did there, and
-    /// nothing of this game's own should be decided in the middle of it.
+    /// <see cref="Throw"/>): what it does plays out as it did there, and nothing of this game's own should be decided
+    /// in the middle of it.
     /// </summary>
-    public static bool PlaysAnotherGame => _thrown != null || _playsForOthers > 0;
-
-    /// <summary>
-    /// Plays here what a player of another game set off on a state machine, where a check of the crest that player
-    /// wears that came with no answer of their game (see <see cref="RecordKind.Judgment"/>) is answered by the crest
-    /// that every game is told they wear: what their game sent without dice, because its copy could not play it there
-    /// at once, or what their copy did not come to there. While it plays, <see cref="PlaysAnotherGame"/> says so.
-    /// </summary>
-    /// <param name="fsm">The state machine, or null for none.</param>
-    /// <param name="crest">The game's name for the crest that the player wears, or null if it is not known.</param>
-    /// <param name="action">What the player set off.</param>
-    public static void JudgeFor(HutongGames.PlayMaker.Fsm? fsm, string? crest, Action action) {
-        _playsForOthers++;
-        var last = _setter;
-        if (fsm != null && crest != null) {
-            _setter = (fsm, crest);
-        }
-
-        try {
-            action();
-        } finally {
-            _setter = last;
-            _playsForOthers--;
-        }
-    }
+    public static bool PlaysAnotherGame => _thrown != null;
 
     /// <summary>
     /// Reads the records of dice: after the state as the thing was set off, each record says what it holds, for which
@@ -403,7 +354,7 @@ internal static partial class SharedDice {
         var table = TakeTable(name);
         var rolledHere = table == null && seeds != null;
         if (rolledHere) {
-            table = RollTable(gameObject, false, false);
+            table = SeedTable.Roll(RollersOf(gameObject));
         }
 
         if (table != null) {
@@ -958,7 +909,7 @@ internal static partial class SharedDice {
     /// Whether a state machine has an action that aims at whom its object goes after (see
     /// ActionRegistry.TargetedFsmActionTypes): where it looks at a player, it looks at that one. Not one of these kinds
     /// that looks at nothing but the creature that every game runs by itself that it is of (see
-    /// Entity.Action.EntityFsmActions.LooksOnlyAtItsCreature) and chooses no way by it: the two spires of coral that
+    /// Entity.Action.FsmReader.LooksOnlyAtItsCreature) and chooses no way by it: the two spires of coral that
     /// the brawler of the coral has come up beside it as it slams down read where they hang on it themselves, and came
     /// up at the scene host's step, where the brawler was then: in a game a moment behind it was still in the air, and
     /// they stood there, 3.2 to 8.0 above the ground, at four of its six slams (Luminary's log of 11-29, 19:45:45.211;
@@ -996,8 +947,8 @@ internal static partial class SharedDice {
                 var name = action.GetType().Name;
                 rolls |= RollingActionSet.Contains(name);
                 aims |= Entity.Action.ActionRegistry.TargetedFsmActionTypes.Contains(name) &&
-                        (Entity.Action.EntityFsmActions.ChoosesWhereItGoes(action) ||
-                         !Entity.Action.EntityFsmActions.LooksOnlyAtItsCreature(action));
+                        (Entity.Action.FsmReader.ChoosesWhereItGoes(action) ||
+                         !Entity.Action.FsmReader.LooksOnlyAtItsCreature(action));
             }
         }
 
@@ -1098,9 +1049,8 @@ internal static partial class SharedDice {
     /// are written down; while something the partner set off is done here, the action starts from the dice their game
     /// had as the same action started there.
     ///
-    /// Only the actions of objects of the room count. A hit also moves the player who struck and the enemies around,
-    /// whose state machines may roll in the same moment, and none of that is done again in the other game: the player
-    /// is that game's own, and the enemies roll where the scene host runs them.
+    /// Only the actions of objects of the room count. A hit also moves the player who struck, whose state machines may
+    /// roll in the same moment, and none of that is done again in the other game: the player is that game's own.
     /// </summary>
     private static void OnRollingActionEnter(Action<FsmStateAction> orig, FsmStateAction self) {
         // The start of the action as it would be is made into an action apart from this hook (EnterCall): a lambda in
@@ -1138,7 +1088,7 @@ internal static partial class SharedDice {
         }
 
         if (Recordings.Count == 0 && _thrown == null || self.Fsm?.FsmComponent is not { } fsm ||
-            self.Fsm != _entityFsm && !CoopHits.IsRoomObject(fsm)) {
+            !CoopHits.IsRoomObject(fsm)) {
             orig(self);
             return;
         }
@@ -1187,31 +1137,19 @@ internal static partial class SharedDice {
     /// Hook for an action that checks something that only the player of its own game has (see
     /// <see cref="JudgingActionTypes"/>). While something set off here is written down, what the check came to is
     /// written down with the dice; while something that the partner set off is done here, the check takes what the
-    /// same action came to in their game, of their player, rather than asking this game's player. A check of the crest
-    /// that came with no answer is answered by the crest they wear (see <see cref="JudgeFor"/>). Only the actions that
+    /// same action came to in their game, of their player, rather than asking this game's player. Only the actions that
     /// take dice count (see <see cref="OnRollingActionEnter"/>).
     /// </summary>
     private static bool OnJudge(Func<FsmStateAction, bool> orig, FsmStateAction self) {
-        if (Recordings.Count == 0 && _thrown == null && _setter == null || self.Fsm is not { } fsm ||
-            fsm.FsmComponent is not { } machine || machine == null) {
+        if (Recordings.Count == 0 && _thrown == null || self.Fsm?.FsmComponent is not { } machine || machine == null ||
+            !CoopHits.IsRoomObject(machine)) {
             return orig(self);
         }
 
-        var counts = fsm == _entityFsm || CoopHits.IsRoomObject(machine);
-        var action = counts ? Identify(self, machine) : 0;
-        bool answer;
-        if (counts && _thrown is { } thrown && TakeRecord(RecordKind.Judgment, action) is { Length: 1 } judged) {
-            answer = thrown[judged.Start] != 0;
-        } else if (_setter is { } setter && setter.Fsm == fsm && self is CheckIfCrestEquipped crestCheck) {
-            answer = crestCheck.Crest?.Value is ToolCrest crest && crest != null && crest.name == setter.Crest;
-        } else {
-            answer = orig(self);
-        }
-
-        if (!counts) {
-            return answer;
-        }
-
+        var action = Identify(self, machine);
+        var answer = _thrown is { } thrown && TakeRecord(RecordKind.Judgment, action) is { Length: 1 } judged
+            ? thrown[judged.Start] != 0
+            : orig(self);
         foreach (var recording in Recordings) {
             if (!Unjudged.Contains(recording) && recording.Count + RecordHeadSize + 1 <= MaxNumbers) {
                 recording.Add((int) RecordKind.Judgment);
@@ -1398,8 +1336,8 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// A number for an action that is the same in both games: from the name of its object, of its state machine, of its
-    /// state and its place in the state. The copy of an entity is named after the entity with "(Clone)" on the end,
-    /// which is left out, as many times as it is there: the copy of something spawned has it twice.
+    /// state and its place in the state. The "(Clone)" that the game puts on the end of the name of what it makes is
+    /// left out, as many times as it is there: what is made of something made has it twice.
     /// </summary>
     private static int Identify(FsmStateAction action, PlayMakerFSM fsm) {
         var state = action.State;
@@ -1440,7 +1378,7 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// The seed of a run of an action of an object of the room that rolls under a name, an action that rolls on a clock
-    /// for as long as its state lasts rather than as it starts (EntityFsmActions.TimedSpawns): from the name and how
+    /// for as long as its state lasts rather than as it starts (TimedThrows): from the name and how
     /// many runs of the action came before, the same in every game, each run counted as a roll of the action. Null for
     /// an object that rolls with the game's own dice, and for a creature that every game runs by itself: its steps are
     /// found by how many times its actions rolled (CoopSave.TakeOwnStep), which a run that one game left out, as its
@@ -1491,7 +1429,7 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// The seed of the next run of an action of a creature that every game runs by itself, or of a part of it, that
-    /// throws on a clock for as long as its state lasts (EntityFsmActions.TimedSpawns), the same in every game, as the
+    /// throws on a clock for as long as its state lasts (TimedThrows), the same in every game, as the
     /// name of a throw (see <see cref="NextOwnThrowKey"/>). The run is no roll of its own, as the steps of such a
     /// creature are found by how many times its actions rolled (CoopSave.TakeOwnStep), which a run that one game left
     /// out, as its state was left before it updated, would put off. Null for any other action.

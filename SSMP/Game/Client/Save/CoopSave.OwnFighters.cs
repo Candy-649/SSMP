@@ -88,7 +88,7 @@ internal partial class CoopSave {
     /// Whether an object is a part of a creature that fights the room's creatures that picks the one to go for by a
     /// state machine of its own and stands where that one is, like the cursor of the second sentinel, which the
     /// sentinel goes after in all that it does: a look at it is a look at the creature fought (see
-    /// Entity.Action.EntityFsmActions.LooksOnlyAtItsCreature).
+    /// Entity.Action.FsmReader.LooksOnlyAtItsCreature).
     /// </summary>
     internal static bool StandsForFought(GameObject thing) {
         return OwnCreatures.IsPart(thing) &&
@@ -158,12 +158,10 @@ internal partial class CoopSave {
     /// stands in is on, once in a stay in the room, and tells whether it did or waits so. What has it come out reads
     /// each player's own save or waits for each player's own touch: whether the player asked for its aid, where they
     /// have been, whether they walked into the part of the room where it waits, whether they broke the cage that
-    /// holds it. One game had it fight beside the players and another had it nowhere, and the copy of it that the
-    /// scene host's game ran had come out in every game. The word, and those that come after it, are taken once its
-    /// state machines run (see
-    /// <see cref="UpdateComingOut"/>): what the word of a member who has just come in tells it does there would be lost
-    /// otherwise, and a creature at the end of its fight there sends no more of them (review of c3c6288: it stood
-    /// unseen at its start).
+    /// holds it. One game would have it fight beside the players and another have it nowhere. The word, and those that
+    /// come after it, are taken once its state machines run (see <see cref="UpdateComingOut"/>): what the word of a
+    /// member who has just come in tells it does there would be lost otherwise, and a creature at the end of its fight
+    /// there sends no more of them (review of c3c6288: it stood unseen at its start).
     ///
     /// The words for a creature of a wave that has called it out there and not here yet wait too, until its wave does
     /// here: let go of, as it was not out here, they left it without what the scene host's game had picked for it since

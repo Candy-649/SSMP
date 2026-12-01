@@ -132,9 +132,7 @@ internal partial class CoopSave {
         new(["Fake Bench Collapser"], "Control", "FAKE BENCH SIT", "Antic", ["Idle"], ["Idle"], keepOffThePlayer: true),
 
         // Not a trap, but it goes the same way: a character cowering among creatures, who stops once none of them is
-        // left. The room counts what is still in the group of those creatures every few seconds, and in the game of the
-        // player who doesn't run the room the room's own creatures only sleep there while their copies fight and die,
-        // so it never counted down to none, and the character never got up to talk to that player. There is no event
+        // left. The room counts what is still in the group of those creatures every few seconds. There is no event
         // that takes it there from where it waits, so its state is set. It stays rescued until the room loads again,
         // so a partner who walks in later is told too, or they never have the conversation that follows.
         new(["Courier Scene"], "Save Courier", "", "Send Event", ["Count Enemies"], ["Idle", "Count Enemies"],

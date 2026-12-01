@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -35,14 +34,13 @@ using Trigger2dEventToParent = HutongGames.PlayMaker.Actions.Trigger2dEventToPar
 
 /// <summary>
 /// Replays hits between the players of a two-player save. When the local player hits an object of the room, such as a
-/// wall that breaks, a lever or a rock that explodes, the game of the partner replays the hit on its own copy of that
+/// wall that breaks, a lever or a rock that explodes, the game of the partner replays the hit on its own of that
 /// object, so that both worlds change in the same way. Many objects notice an attack by its touch rather than by its
 /// hit, and a touch that such an object answered is replayed the same way. The copies of the partner's attacks in the
 /// local game only show the attacks and leave those objects alone, so that nothing is hit twice and nothing is missed.
 /// A replayed hit gives the local player nothing: no knockback, no bounce, no silk and no hit pause. What the object
 /// drops is dropped in both games, so each player gets their own.
-/// Knockback of enemies is local first as well: a hit of the local player knocks back an enemy at once, also when the
-/// scene host controls the enemy, and the game of the scene host applies the same knockback when the hit arrives.
+/// A creature that every game runs by itself takes the hits of the partner the same way (see OwnCreatures).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -179,12 +177,6 @@ internal partial class CoopHits {
     private static readonly Queue<(float Time, string Scene, string Path, string Text)> Traffic = new();
 
     /// <summary>
-    /// The longest time that the entity is carried on for when it takes a strike or touch of the partner from where
-    /// their copy was, in seconds, so that a stalled network cannot throw it across the room.
-    /// </summary>
-    private const float MaxStrikeCatchUp = 0.5f;
-
-    /// <summary>
     /// The net client for sending hits.
     /// </summary>
     private readonly NetClient _netClient;
@@ -200,7 +192,7 @@ internal partial class CoopHits {
     private readonly GamePatcher _gamePatcher;
 
     /// <summary>
-    /// The entity manager, which knows the enemies that the scene host controls.
+    /// The entity manager, which knows whether this game runs the room.
     /// </summary>
     private readonly EntityManager _entityManager;
 
@@ -386,9 +378,9 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whose hit is being processed, for the knockback that it causes.
+    /// Whether a copy of an attack of another player is hitting something here, which pays this game's player nothing.
     /// </summary>
-    private HitContext _hitContext;
+    private bool _isMakingRemoteHit;
 
     /// <summary>
     /// Whether sending a hit threw, which is only logged once.
@@ -399,19 +391,6 @@ internal partial class CoopHits {
     /// Whether looking at what a pull holds threw, which is only logged once.
     /// </summary>
     private bool _pullFailed;
-
-    /// <summary>
-    /// The copies that a pull of the local player's own holds on this step of physics, with where each stood before
-    /// it, kept to tell which ones it moved (see <see cref="OnPullEnemies"/>).
-    /// </summary>
-    private readonly List<(Entity.Entity entity, Transform transform, Vector3 position)> _pulledCopies = [];
-
-    /// <summary>
-    /// The knockbacks of the local player's hits on copies of creatures that the scene host runs that are still going,
-    /// with the entity, whose copy is drawn by its positions while it waits for the scene host to have the knockback
-    /// too, the knockback carried on top (see <see cref="OnRecoilStep"/>).
-    /// </summary>
-    private readonly Dictionary<Recoil, Entity.Entity> _carriedHere = new();
 
     /// <summary>
     /// The state that each state machine was in before it first changed state during a hit or touch of the local
@@ -435,17 +414,6 @@ internal partial class CoopHits {
     /// Whether a hit or touch of the local player's attack is being made, while the states are written down.
     /// </summary>
     private bool _watchingStates;
-
-    /// <summary>
-    /// The entity whose copy the local player's hit is landing on, while the hit is made (see <see cref="HitCopy"/>).
-    /// </summary>
-    private Entity.Entity? _copyBeingHit;
-
-    /// <summary>
-    /// What the parts of <see cref="_copyBeingHit"/> told its state machines during the hit: the index of each state
-    /// machine and the event, in the order they were told.
-    /// </summary>
-    private List<(byte FsmIndex, string EventName)> _toldCopy = [];
 
     /// <summary>
     /// The state machine of the room that a tink of the local player's hit tells of it, while the hit is made (see
@@ -483,17 +451,10 @@ internal partial class CoopHits {
     private GameObject? _directionSource, _directionSourceRoot;
 
     /// <summary>
-    /// Whether an FSM of a boss room hears no sign of a player in a state, because not every player is in the room yet
-    /// (BossRoomCoop.ShutsOutSign).
-    /// </summary>
-    public Func<Fsm, string?, bool>? ShutsOutSign { get; set; }
-
-    /// <summary>
-    /// Event raised when a player's attack reaches a creature in this room: one of the local player's, or one of
-    /// another player's as this game hears of it - a copy of their attack that reaches the creature here, or what their
-    /// hit on a creature that both games keep looked like. With the creature and what struck the hit, if this game
-    /// knows, for the outline of the player's own hero in a fight (FightOutline), which goes on while a creature that
-    /// was hit is alive.
+    /// Event raised when an attack of a player reaches a creature in this room, one of the local player's or the copy
+    /// of one of another player's, and when a player's blow takes health off one, however it comes (see
+    /// <see cref="TakeLoss"/>). With the creature and what struck the hit, if this game knows, for the outline of the
+    /// player's own hero in a fight (FightOutline), which goes on while a creature that was hit is alive.
     /// </summary>
     public event Action<HealthManager, GameObject?>? CreatureHitEvent;
 
@@ -509,7 +470,6 @@ internal partial class CoopHits {
         _gamePatcher = gamePatcher;
         _entityManager = entityManager;
         _getMembers = getMembers;
-        Entity.Entity.FigureOf = FigureOf;
     }
 
     /// <summary>
@@ -548,9 +508,9 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Sends a hit to every checked member in this room: the first of them gets the update itself and every other one
-    /// a copy of its own, since an update is queued as it is and goes to the one player it names. A hit that only the
-    /// scene host takes, like a knockback, goes to all of them too, because nothing here knows which of them is the
-    /// scene host; the others leave it be (<see cref="ApplyKnockback"/>).
+    /// a copy of its own, since an update is queued as it is and goes to the one player it names. A block, which only
+    /// the scene host's game takes from another (see <see cref="CoopHitUpdate.FromSceneHost"/>), goes to all of them
+    /// too, because nothing here knows which of them is the scene host; the others leave it be.
     /// </summary>
     /// <param name="update">The update.</param>
     /// <param name="except">A member who is not sent it, like the player whose hit it is.</param>
@@ -580,16 +540,6 @@ internal partial class CoopHits {
     /// Registers the hooks that send, filter and replay hits.
     /// </summary>
     public void RegisterHooks() {
-        Entity.Component.HealthManagerComponent.OwnTagPut += OnOwnTagPut;
-        Entity.Entity.CopyTouchedLocalPlayer += OnCopyTouchedLocalPlayer;
-        Entity.Entity.CopyToldByLocalTalk += OnCopyToldByLocalTalk;
-        Entity.Entity.CopyWokenByLocalPlayer += OnCopyWokenByLocalPlayer;
-        Entity.Entity.CopyHeardOwnSign += OnCopyHeardOwnSign;
-        Entity.Entity.TalkLedTo += OnTalkLedTo;
-        Entity.Entity.CatchWentOn += OnCatchWentOn;
-        Entity.Entity.CopyPartStruck += OnCopyPartStruck;
-        Entity.Entity.LedCatchStruckFree += OnLedCatchStruckFree;
-
         AddILHook(
             typeof(DamageEnemies).GetMethod("ProcessDamageBuffer", InstanceFlags),
             DamageEnemiesOnProcessDamageBuffer
@@ -638,16 +588,6 @@ internal partial class CoopHits {
             ),
             new Action<Action<global::GameManager, FreezeMomentTypes, Action?>, global::GameManager, FreezeMomentTypes,
                 Action?>(OnFreezeMoment)
-        );
-        AddHook(
-            typeof(Recoil).GetMethod(
-                nameof(Recoil.RecoilByDirection), InstanceFlags, null, [typeof(int), typeof(float)], null
-            ),
-            new Action<Action<Recoil, int, float>, Recoil, int, float>(OnRecoilByDirection)
-        );
-        AddHook(
-            typeof(Recoil).GetMethod("UpdatePhysics", InstanceFlags, null, [typeof(float)], null),
-            new Action<Action<Recoil, float>, Recoil, float>(OnRecoilStep)
         );
         AddHook(
             typeof(RecoilEnemiesToRadius).GetMethod("FixedUpdate", InstanceFlags, null, Type.EmptyTypes, null),
@@ -733,7 +673,6 @@ internal partial class CoopHits {
         RegisterLossHooks();
         RegisterOwnTagHooks();
         RegisterBreakHooks();
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent += WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
     }
@@ -742,35 +681,23 @@ internal partial class CoopHits {
     /// Disposes the hooks and the objects that replayed hits come from.
     /// </summary>
     public void DeregisterHooks() {
-        Entity.Component.HealthManagerComponent.OwnTagPut -= OnOwnTagPut;
-        Entity.Entity.CopyTouchedLocalPlayer -= OnCopyTouchedLocalPlayer;
-        Entity.Entity.CopyToldByLocalTalk -= OnCopyToldByLocalTalk;
-        Entity.Entity.CopyWokenByLocalPlayer -= OnCopyWokenByLocalPlayer;
-        Entity.Entity.CopyHeardOwnSign -= OnCopyHeardOwnSign;
         GamePatcher.HitInDirectionDetour = null;
-        Entity.Entity.TalkLedTo -= OnTalkLedTo;
-        Entity.Entity.CatchWentOn -= OnCatchWentOn;
-        Entity.Entity.CopyPartStruck -= OnCopyPartStruck;
-        Entity.Entity.LedCatchStruckFree -= OnLedCatchStruckFree;
 
         foreach (var hook in _hooks) {
             hook.Dispose();
         }
 
         _hooks.Clear();
-        _carriedHere.Clear();
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
         _heldReplays.Clear();
         _earlyChases.Clear();
         _heldChasers.Clear();
         _releasingReplays.Clear();
-        _knockWatches.Clear();
         DeregisterThrownHooks();
         DeregisterBreakHooks();
         _isReplaying = false;
-        _hitContext = HitContext.None;
+        _isMakingRemoteHit = false;
         ReplayedRanges.Clear();
 
         if (_hitSource != null) {
@@ -797,8 +724,7 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Replays a hit or touch of the partner on the local copy of the object that they hit or touched, or applies the
-    /// knockback of their hit on an enemy.
+    /// Replays a hit or touch of the partner on this game's object of what they hit or touched.
     /// </summary>
     public void OnCoopHitUpdate(CoopHitUpdate update) {
         if (!_getMembers().Contains(update.PlayerId) || !_playerData.TryGetValue(update.PlayerId, out var member) ||
@@ -806,48 +732,13 @@ internal partial class CoopHits {
             return;
         }
 
-        if (update.Kind == CoopHitKind.EnemyKnockback) {
-            ApplyKnockback(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EnemyHitEffect) {
-            ApplyHitEffect(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EnemyBlockEffect) {
-            ApplyBlockEffect(update);
-            return;
-        }
-
         if (update.Kind == CoopHitKind.EnemyTag) {
-            ApplyTag(update);
+            ShowTagPut(update);
             return;
         }
 
         if (update.Kind == CoopHitKind.ObjectTouch) {
             ReplayTouch(update);
-            return;
-        }
-
-        if (update.Kind is CoopHitKind.EntityTouch or CoopHitKind.EntitySetOff) {
-            ApplyEntityTouch(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EntityInput) {
-            ApplyEntityInput(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EntityTalkEnd) {
-            ApplyEntityTalkEnd(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EntityCatchState) {
-            ApplyEntityCatchState(update);
             return;
         }
 
@@ -868,11 +759,6 @@ internal partial class CoopHits {
 
         if (update.Kind == CoopHitKind.ThrownChase) {
             ApplyThrownChase(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EntityStruckFree) {
-            ApplyStruckFree(update);
             return;
         }
 
@@ -961,9 +847,10 @@ internal partial class CoopHits {
             return;
         }
 
+        PutThrownWhereItWas(target, update);
+        PlaceAroundStruck(ref source, target.transform);
         var sourceObject = GetHitSource(source);
         hit.Source = sourceObject;
-        PutThrownWhereItWas(target, update);
 
         // A blow on a creature that every game runs by itself goes here as it went in the game of the player who
         // struck, which says whether the creature blocked it there or kept the nail off itself there, and is not judged
@@ -1284,7 +1171,7 @@ internal partial class CoopHits {
         // silk is handed out by the barrier itself, a piece at a time as it is cut, so one player cutting paid both
         // of them - and it cannot be taken out of the barrier, since the barrier here is the same one the player
         // whose swing it really is will cut through themselves.
-        if (_isReplaying || _hitContext == HitContext.Remote) {
+        if (_isReplaying || _isMakingRemoteHit) {
             return;
         }
 
@@ -1320,7 +1207,7 @@ internal partial class CoopHits {
     /// no longer tell whose hit it was, so it is not started for one at all.
     /// </summary>
     private IEnumerator OnThreadSpinnerAddSilkDelayed(Func<ThreadSpinner, IEnumerator> orig, ThreadSpinner self) {
-        return _isReplaying || _hitContext == HitContext.Remote ? Array.Empty<object>().GetEnumerator() : orig(self);
+        return _isReplaying || _isMakingRemoteHit ? Array.Empty<object>().GetEnumerator() : orig(self);
     }
 
     /// <summary>
@@ -1331,11 +1218,11 @@ internal partial class CoopHits {
     /// <see cref="HeroController.instance"/> - healing on a hit, the time a crest's own state is kept alive for, the
     /// effect that goes with it. In a game with one player that is the only player there is.
     ///
-    /// Enemies that both games keep a copy of never reach it from a copy of the partner's swing, because such a copy
-    /// is turned away before it touches them at all. Enemies that are not kept in step are a different matter: each
-    /// game runs its own, and the copy of the swing is exactly what makes the one here take the same hit as the one
-    /// over there. That is wanted. What is not wanted is that it pays for it twice - once over there to the player
-    /// who really swung, and once here to the player who did not.
+    /// Creatures whose hits are replayed never reach it from a copy of the partner's swing, because such a copy is
+    /// turned away before it touches them at all. Enemies that nothing is told of are a different matter: each game
+    /// runs its own, and the copy of the swing is exactly what makes the one here take the same hit as the one over
+    /// there. That is wanted. What is not wanted is that it pays for it twice - once over there to the player who
+    /// really swung, and once here to the player who did not.
     /// </summary>
     private void OnNailHitEnemy(
         Action<HeroController, HealthManager, HitInstance> orig,
@@ -1343,7 +1230,7 @@ internal partial class CoopHits {
         HealthManager target,
         HitInstance hit
     ) {
-        if (_isReplaying || _hitContext == HitContext.Remote) {
+        if (_isReplaying || _isMakingRemoteHit) {
             return;
         }
 
@@ -1359,7 +1246,7 @@ internal partial class CoopHits {
     /// critical hit or the strength of a taunt that this player had waiting (USER 10-29: "我朋友用猎手纹章，在我这里打出了
     /// 漫游者纹章的暴击效果，音效和特效。但是我朋友那边就没有"). While the copy works out its strike they are taken off this
     /// player and put back right after: nothing else runs in between, as the strike is only kept for later then. What
-    /// the partner's own crest did to their strike is shown from their game (<see cref="ShowCrestLooks"/>).
+    /// the partner's own crest did to their strike shows with the replay of their hit.
     /// </summary>
     private static bool OnDoDamage(
         Func<DamageEnemies, GameObject, bool, bool> orig,
@@ -1391,38 +1278,6 @@ internal partial class CoopHits {
             hero.warriorState = warrior;
             hero.hunterUpgState = hunter;
             hero.silkTauntEffectTimeLeft = taunt;
-        }
-    }
-
-    /// <summary>
-    /// Shows what the crest of the player who struck gave a hit of theirs that the game shows only as the enemy takes
-    /// the hit (HealthManager.TakeDamage), and so never in the other game, where the enemy takes no hit: the flash of a
-    /// critical hit, which carries its sound, and the flash of a combo of the hunter's crest, placed and turned as the
-    /// game places them. The rage of the beast's crest shows with the rest of the hit already (ReceiveHitEffect). The
-    /// short freeze of a critical hit is the feel of the game of the player who struck, and the larger combo flash of
-    /// the upgraded crest's full meter goes by a meter that only their game knows (USER 10-29: "那我触发暴击，她那边能
-    /// 看到吗").
-    /// </summary>
-    /// <param name="healthManager">The enemy that was hit.</param>
-    /// <param name="hit">The hit, with its source placed here.</param>
-    private static void ShowCrestLooks(HealthManager healthManager, HitInstance hit) {
-        var enemy = healthManager.transform;
-        var at = enemy.TransformPoint(healthManager.effectOrigin);
-
-        var critical = hit.CriticalHit ? GlobalSettings.Gameplay.WandererCritEffect : null;
-        if (critical != null) {
-            global::Extensions.SetRotation2D(
-                critical.Spawn(at).transform,
-                hit.GetOverriddenDirection(enemy, default)
-            );
-        }
-
-        var combo = hit.HunterCombo ? GlobalSettings.Gameplay.HunterComboDamageEffect : null;
-        if (combo != null) {
-            var flash = combo.Spawn(at).transform;
-            var direction = DirectionUtils.GetCardinalDirection(hit.GetActualDirection(enemy, default));
-            global::Extensions.SetRotation2D(flash, direction switch { 0 => 0f, 2 => 180f, _ => 90f });
-            flash.localScale = combo.transform.localScale;
         }
     }
 
@@ -1464,9 +1319,7 @@ internal partial class CoopHits {
         var response = MakeDamagerHit(responder, hit, damager);
 
         // Whatever took the hit, a block too. A copy of another player's attack counts as it reaches the creature,
-        // although a creature that both games keep turns it away: their game works out what their hit did, and sends
-        // along what it looked like (ApplyHitEffect, ApplyBlockEffect) only for the hero's own damage, which the hit
-        // of a tool is not always
+        // although the creature takes their hit as a replay of it rather than from the copy (see MakeDamagerHit)
         if (creature != null && (isRemote || response.response != IHitResponder.Response.None)) {
             CreatureHitEvent?.Invoke(creature, hit.Source);
         }
@@ -1632,111 +1485,22 @@ internal partial class CoopHits {
             return response;
         }
 
-        // An enemy that both games keep a copy of. A copy of the partner's attack doesn't touch it at all: their game
-        // works out what their own hit did and sends the result, so a copy of their swing finding its own targets
-        // here would be a second hit that never happened. What a copy used to do was take the whole hit and put the
-        // health back afterwards, which left behind everything a hit does apart from health - the event it sends to
-        // the enemy's own state machine, and the rounding that the co-op damage split carries to the next hit.
-        Entity.Entity? enemyEntity = null;
-        HealthManager? enemyHealth = null;
-        var struckCopy = false;
-        var isEnemyEntity = responder is Component enemyComponent &&
-                            enemyComponent.TryGetComponent<HealthManager>(out enemyHealth) &&
-                            TryGetEntity(enemyComponent.gameObject, out enemyEntity, out struckCopy);
-        var enemyId = enemyEntity?.Id ?? 0;
-
-        if (isEnemyEntity && isRemote) {
-            return IHitResponder.Response.None;
-        }
-
         // Nor one that each player has to themselves, like a fly to bounce off: the partner's is in their game, and
         // nothing of what they do to it shows here
         if (isRemote && responder is Component personal && PersonalPlaces.Contains(personal.gameObject)) {
             return IHitResponder.Response.None;
         }
 
-        SayWhatWasHit(responder, hit, isRemote, isEnemyEntity);
+        SayWhatWasHit(responder, hit, isRemote);
 
-        // A part of the copy of something that the scene host runs, like a falling bell, a creature's shield or a flea
-        // of a festival game that both players play with the same fleas. What it has for health goes by the hits of
-        // enemies instead
-        var copied = !isRemote && hit.IsHeroDamage && responder is Component part and not HealthManager
-            ? FindCopyHolding(part.gameObject)
-            : null;
-
-        // A copy that goes on behind the scene host's creature takes in all that it is behind with first, so that the
-        // blow lands on the creature where it is over there now, which is where the scene host plays it
-        // (Entity.CatchUpWithWhatCameSince)
-        if (!isRemote && (hit.IsHeroDamage || LocalToolComponent.IsLocalTool(hit.Source))) {
-            (struckCopy ? enemyEntity : copied)?.CatchUpWithWhatCameSince("the local player strikes it");
-        }
-
-        // Where the enemy stood as the hit landed, which is what the direction of a hit that spreads out from its
-        // source is worked out against
-        var enemyPosition = isEnemyEntity && responder is Component hitComponent
-            ? hitComponent.transform.position
-            : (Vector3?) null;
-
-        // Anything else, like an enemy, takes the hit as usual, and the hook of Recoil knows whose hit it is. A
-        // creature that this game runs answers a wound of this game's player at them, as it answers one of the
-        // partner's (see PlaySetOff)
-        var lastContext = _hitContext;
-        _hitContext = isRemote ? HitContext.Remote : hit.IsHeroDamage ? HitContext.Local : HitContext.None;
+        // Anything else takes the hit as usual, and a copy of the partner's attack pays this game's player nothing
+        var outer = _isMakingRemoteHit;
+        _isMakingRemoteHit = isRemote;
         try {
-            IHitResponder.HitResponse response;
-            if (copied == null && enemyHealth != null && enemyEntity != null && !struckCopy &&
-                _entityManager.IsSceneHost && (hit.IsHeroDamage || LocalToolComponent.IsLocalTool(hit.Source))) {
-                response = HitAnsweredHere(responder, hit, enemyHealth.gameObject);
-            } else {
-                response = copied != null ? HitCopy(copied, responder, hit) : responder.Hit(hit);
-            }
-
-            // Nothing of this hit happens in the partner's game any more, so what it looked like is sent to them. A hit
-            // that the enemy blocked showed only the spark of the block here, and that is what goes, not a wound.
-            if (isEnemyEntity && hit.IsHeroDamage && response.response != IHitResponder.Response.None) {
-                SendHitEffect(enemyId, hit, response.response == IHitResponder.Response.Invincible, enemyPosition);
-            }
-
-            // What a wound makes the creature do - turn, flinch, strike back - the copy does at once, and the creature
-            // in the scene host's game the same, for a blow of this game's player, of their attacks or their tools.
-            // The game tells a creature nothing of a blow that it is immune to, and only that it was extracted from of
-            // one that extracts (HealthManager.TakeDamage), and the scene host's game tells it of a blow that leaves it
-            // no health along with its death (HealthManagerComponent.ApplyHp)
-            if (enemyEntity != null && enemyHealth != null &&
-                response.response == IHitResponder.Response.DamageEnemy &&
-                (hit.IsHeroDamage || LocalToolComponent.IsLocalTool(hit.Source)) &&
-                !enemyHealth.IsImmuneTo(hit, false) && !HitCounters.Extracts(enemyHealth, hit) &&
-                !Entity.Component.HealthManagerComponent.DiesOfOwnBlow(enemyHealth)) {
-                SetOffByWound(enemyEntity);
-            }
-
-            return response;
-        } finally {
-            _hitContext = lastContext;
-        }
-    }
-
-    /// <summary>
-    /// Makes a hit of this game's player on a creature that this game runs, which answers the wound at them (see
-    /// GamePatcher.AnswerWound).
-    /// </summary>
-    /// <param name="responder">The creature's part that is hit.</param>
-    /// <param name="hit">The hit.</param>
-    /// <param name="creature">The creature.</param>
-    /// <returns>How the creature responded to the hit.</returns>
-    private static IHitResponder.HitResponse HitAnsweredHere(
-        IHitResponder responder,
-        HitInstance hit,
-        GameObject creature
-    ) {
-        var hero = HeroController.SilentInstance;
-        if (hero == null) {
             return responder.Hit(hit);
+        } finally {
+            _isMakingRemoteHit = outer;
         }
-
-        var response = default(IHitResponder.HitResponse);
-        GamePatcher.AnswerWound(creature, hero.gameObject, () => response = responder.Hit(hit));
-        return response;
     }
 
     /// <summary>
@@ -2430,8 +2194,7 @@ internal partial class CoopHits {
     private const float HitLogInterval = 1f;
 
     /// <summary>
-    /// Writes down a hit on something that is neither an enemy both games keep nor one of the kinds whose hits are
-    /// carried over - which is everything else in a room that answers a nail.
+    /// Writes down a hit on something that is none of the kinds whose hits are carried over.
     ///
     /// For the things that can be hit alone and cannot be hit together. Such an object is not turned away anywhere
     /// here and the hit is handed straight to it, so if it never reacts, either the hit never reached this at all -
@@ -2441,9 +2204,8 @@ internal partial class CoopHits {
     /// <param name="responder">What is being hit.</param>
     /// <param name="hit">The hit.</param>
     /// <param name="isRemote">Whether this is a copy of the partner's swing.</param>
-    /// <param name="isEnemyEntity">Whether it is an enemy both games keep a copy of.</param>
-    private static void SayWhatWasHit(IHitResponder responder, HitInstance hit, bool isRemote, bool isEnemyEntity) {
-        if (isEnemyEntity || responder is not Component component) {
+    private static void SayWhatWasHit(IHitResponder responder, HitInstance hit, bool isRemote) {
+        if (responder is not Component component) {
             return;
         }
 
@@ -2461,211 +2223,17 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Hook for <see cref="Recoil.RecoilByDirection"/>, which makes the knockback of enemies local first in a checked
-    /// two-player save. A hit of the local player knocks back an enemy at once, also a copy of an enemy that the scene
-    /// host controls, and the knockback goes to the partner, whose game applies it if it is the scene host. Copies of
-    /// attacks of the partner don't knock back enemies, since the partner's game sends its knockback.
-    /// </summary>
-    private void OnRecoilByDirection(Action<Recoil, int, float> orig, Recoil self, int direction, float magnitude) {
-        // Read before the knockback, because what it reads afterwards is the whole of how this tells whether the
-        // knockback happened at all
-        var recoilBefore = self.recoilTimeRemaining;
-
-        Entity.Entity? entity = null;
-        var isClientCopy = false;
-        if (_hitContext == HitContext.None || !TryGetEntity(self.gameObject, out entity, out isClientCopy) ||
-            !HasMembers) {
-            orig(self, direction, magnitude);
-
-            // A hit of the local player's on a creature with nobody to tell, which is the game's own knockback
-            if (_hitContext == HitContext.Local && entity != null && KnockbackStarted(self, recoilBefore)) {
-                WatchKnock(self, entity, isClientCopy, direction, magnitude, "this player's hit");
-            }
-
-            // Anything else that knocks back a creature this game runs as the scene host, a scene client's hit
-            // (ApplyKnockback) among them, stops a knockback of a scene client's that still goes on it
-            if (_hitContext == HitContext.None && HasMembers && KnockbackStarted(self, recoilBefore) &&
-                TryGetEntity(self.gameObject, out var knocked, out _)) {
-                knocked.KnockbackStartedHere();
-            }
-
-            return;
-        }
-
-        if (_hitContext == HitContext.Remote) {
-            return;
-        }
-
-        orig(self, direction, magnitude);
-
-        if (KnockbackStarted(self, recoilBefore)) {
-            WatchKnock(self, entity, isClientCopy, direction, magnitude, "this player's hit");
-        }
-
-        // This player's own hit on a creature this game runs as the scene host stops a knockback of a scene client's
-        // that still goes on it
-        if (!isClientCopy) {
-            if (KnockbackStarted(self, recoilBefore)) {
-                entity.KnockbackStartedHere();
-            }
-
-            return;
-        }
-
-        // The number goes on the knockback and comes back on the positions of the scene host, which is the whole of
-        // how the enemy stops being pulled back to where it was hit: until that number comes back, every position
-        // from over there was measured before the hit had arrived, and after it they all have the hit in them.
-        //
-        // Only taken when the knockback really did move the enemy here. The method above has six ways of doing
-        // nothing at all - the enemy already recoiling harder, one that holds it still where it stands, and each of
-        // the four directions being blocked, which is what a downward knockback into the ground is - and there is
-        // nothing to protect from the scene host's positions when nothing happened. Waiting anyway would be worse
-        // than the fault this is here to fix: the local knockback has not moved the enemy, the interpolation is held
-        // off while a number is outstanding, and the enemy would stand perfectly still for a whole round trip.
-        //
-        // The clock it runs on is what says so, rather than whether it is recoiling. Asking whether it is recoiling
-        // cannot tell a knockback that just landed from one still running from the swing before it, and in the
-        // middle of a combo that is the usual state - so every refused hit of a combo opened a wait of its own for
-        // a knockback that never happened. The clock is only ever wound back up by a knockback that was taken, and
-        // nothing winds it down between here and there.
-        var id = KnockbackStarted(self, recoilBefore) ? entity.BeginKnockbackAnticipation() : (byte) 0;
-
-        // Sent whatever happened here, since the scene host may be able to knock the enemy back when this game
-        // could not. A number of zero is one that nothing is waiting on, and the scene host answers it with nothing.
-        if (!SendKnockback(entity.Id, direction, magnitude, id) && id != 0) {
-            entity.EndAnticipation();
-            return;
-        }
-
-        // Each step of it is carried on top of where the copy's positions put it (OnRecoilStep)
-        if (id != 0) {
-            foreach (var gone in _carriedHere.Keys.Where(other => other == null).ToList()) {
-                _carriedHere.Remove(gone);
-            }
-
-            _carriedHere[self] = entity;
-        }
-    }
-
-    /// <summary>
-    /// Hook for the step of <see cref="Recoil"/>, which carries the enemy along on each step of physics while it is
-    /// knocked back: for the [Knock] lines (WatchKnock), and for a knockback of the local player's hit on a copy, which
-    /// is carried on top of where the copy's positions put it while the scene host takes it in.
-    /// </summary>
-    private void OnRecoilStep(Action<Recoil, float> orig, Recoil self, float deltaTime) {
-        var watch = _knockWatches.Count > 0 && _knockWatches.TryGetValue(self, out var watched) ? watched : null;
-        var carrier = _carriedHere.Count > 0 && _carriedHere.TryGetValue(self, out var carrying) ? carrying : null;
-        if (watch == null && carrier == null) {
-            orig(self, deltaTime);
-            return;
-        }
-
-        var before = PositionOf(self);
-        orig(self, deltaTime);
-        var moved = PositionOf(self) - before;
-
-        // How far a knockback that is watched moves the creature at each of its steps (WatchKnock)
-        if (watch != null && moved != Vector2.zero) {
-            watch.Pushed += moved;
-            watch.Steps++;
-        }
-
-        // Left on the copy alone, the step was drawn over in the next frame (Entity.CarryKnockedHere). The object is
-        // moved by the step along with its body: the interpolation set the object where it drew it, which puts the body
-        // back there at the start of the next step of physics, and until the interpolation drew it again, the object
-        // stood short of a step that was carried already (PredictiveInterpolation.DrawnFromItsPositions)
-        if (carrier == null) {
-            return;
-        }
-
-        if (moved != Vector2.zero) {
-            if (!carrier.CarryKnockedHere(moved)) {
-                _carriedHere.Remove(self);
-                return;
-            }
-
-            if (self.body != null) {
-                self.transform.position += (Vector3) moved;
-            }
-        }
-
-        // Played out: what the scene host said meanwhile is taken now (Entity.KnockedHereOver)
-        if (!self.IsRecoiling) {
-            _carriedHere.Remove(self);
-            carrier.KnockedHereOver();
-        }
-    }
-
-    /// <summary>
-    /// Where a knockback moves its creature: its body if it has one, and the object if not.
-    /// </summary>
-    /// <param name="recoil">The knockback.</param>
-    private static Vector2 PositionOf(Recoil recoil) {
-        return recoil.body != null ? recoil.body.position : recoil.transform.position;
-    }
-
-    /// <summary>
-    /// The layer of the ground, which is all that a knockback stops at (Recoil.UpdatePhysics).
-    /// </summary>
-    private const int TerrainMask = 1 << 8;
-
-    /// <summary>
-    /// Where a knockback that has just started takes its creature: as far as it goes in its time, or as far as the
-    /// ground lets it, checked as the game checks each step of it (Recoil.UpdatePhysics), with nothing for what the
-    /// creature does by itself meanwhile, which the positions show. Where it holds the creature still, where it is.
-    /// </summary>
-    /// <param name="recoil">The knockback.</param>
-    private static Vector2 WhereItLands(Recoil recoil) {
-        var at = (Vector2) recoil.transform.position;
-        if (!recoil.GetIsRecoiling()) {
-            return at;
-        }
-
-        // A step of the length the speed goes in one step of physics, and steps for as long as any time is left on its
-        // clock, counted down as the game counts it: worked out by division, it came a step short where the time was a
-        // whole number of steps, as what the game takes off at each step leaves a little over
-        var step = Time.fixedDeltaTime;
-        var steps = 0;
-        for (var left = recoil.recoilTimeRemaining; left > 0f; left -= step) {
-            steps++;
-        }
-
-        recoil.recoilSweep.Check(recoil.recoilSpeed * step * steps, TerrainMask, out var clear);
-        return at + recoil.recoilSweep.Direction * clear;
-    }
-
-    /// <summary>
     /// Hook for the step of physics of <see cref="RecoilEnemiesToRadius"/>, which moves the enemies in its reach to a
     /// ring around it, pushing out those inside and drawing in those just outside, like the storm of a silk skill does
-    /// around the player. With a partner, a pull of the local player's own (<see cref="IsLocalPull"/>) is local first,
-    /// like knockback: it moves the copies of enemies on show here at once, and a copy it moved leaves the scene host's
-    /// positions alone until shortly after (<see cref="Entity.Entity.NotePulledHere"/>). A copy that it can't move,
-    /// because the enemy doesn't take knockback or something is in the way, goes on following the scene host. The
-    /// scene host's game moves the enemies themselves with its copy of the same skill or thing. Every other pull - the
-    /// copy of the partner's skill, the machines of a room - leaves the copies to the scene host's positions, which
-    /// have it in already and in step with what pulls; copies of the partner's tools pull only in the scene host's
-    /// game (<see cref="ToolCopies.PrepareCopy"/>).
-    ///
-    /// An enemy that is gone while it is held, destroyed without ever leaving the reach, is let go of first. The game's
-    /// own step stops at the first one that is gone, so every enemy after it went unmoved for as long as the pull
-    /// lasted, every step throwing.
+    /// around the player. An enemy that is gone while it is held, destroyed without ever leaving the reach, is let go
+    /// of first. The game's own step stops at the first one that is gone, so every enemy after it went unmoved for as
+    /// long as the pull lasted, every step throwing.
     /// </summary>
     private void OnPullEnemies(Action<RecoilEnemiesToRadius> orig, RecoilEnemiesToRadius self) {
-        _pulledCopies.Clear();
         try {
-            var enemies = self.enemies;
-            var ownPull = enemies.Count > 0 && HasMembers && IsLocalPull(self);
-            for (var i = enemies.Count - 1; i >= 0; i--) {
-                var enemy = enemies[i];
-                if (enemy.Obj == null || enemy.Transform == null || enemy.Collider == null || enemy.Recoil == null) {
-                    enemies.RemoveAt(i);
-                    continue;
-                }
-
-                if (ownPull && TryGetEntity(enemy.Obj, out var entity, out var isClientCopy) && isClientCopy) {
-                    _pulledCopies.Add((entity, enemy.Transform, enemy.Transform.position));
-                }
-            }
+            self.enemies.RemoveAll(enemy =>
+                enemy.Obj == null || enemy.Transform == null || enemy.Collider == null || enemy.Recoil == null
+            );
         } catch (Exception e) {
             if (!_pullFailed) {
                 _pullFailed = true;
@@ -2674,217 +2242,14 @@ internal partial class CoopHits {
         }
 
         orig(self);
-
-        foreach (var (entity, transform, position) in _pulledCopies) {
-            if (transform != null && transform.position != position) {
-                entity.NotePulledHere();
-            }
-        }
-
-        _pulledCopies.Clear();
     }
 
     /// <summary>
-    /// Whether a pull on enemies is the local player's own: a part of their character, like the storm of a silk skill
-    /// or a crest's bind, or of a thing of their tools, like a shard they threw or a snare they set.
-    /// </summary>
-    private static bool IsLocalPull(RecoilEnemiesToRadius pull) {
-        var hero = HeroController.SilentInstance;
-        return hero != null && pull.transform.IsChildOf(hero.transform) ||
-               LocalToolComponent.IsLocalTool(pull.gameObject);
-    }
-
-    /// <summary>
-    /// Finds the entity whose host or client object is the given object.
-    /// </summary>
-    /// <param name="gameObject">The object.</param>
-    /// <param name="found">The entity.</param>
-    /// <param name="isClientCopy">Whether the object is the client object, which the scene host controls.</param>
-    /// <returns>Whether the object belongs to an entity.</returns>
-    private bool TryGetEntity(
-        GameObject gameObject,
-        [NotNullWhen(true)] out Entity.Entity? found,
-        out bool isClientCopy
-    ) {
-        found = null;
-        isClientCopy = false;
-
-        foreach (var entity in _entityManager.ActiveEntities) {
-            if (entity.Object.Client == gameObject) {
-                found = entity;
-                isClientCopy = true;
-                return true;
-            }
-
-            if (entity.Object.Host == gameObject) {
-                found = entity;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Finds the entity with the given ID.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <returns>The entity, or null if no entity in the scene has that ID.</returns>
-    private Entity.Entity? FindEntity(ushort entityId) {
-        foreach (var entity in _entityManager.ActiveEntities) {
-            if (entity.Id == entityId) {
-                return entity;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Sends the knockback of a hit of the local player on an enemy that the scene host controls to the members in the
-    /// room, whose scene host applies it.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity that was knocked back.</param>
-    /// <param name="direction">The way it was knocked.</param>
-    /// <param name="magnitude">How hard it was knocked.</param>
-    /// <param name="id">The number to send it under, which comes back stamped on the positions that have it.</param>
-    /// <returns>Whether it was sent, which is whether there is anyone there to make it happen.</returns>
-    private bool SendKnockback(ushort entityId, int direction, float magnitude, byte id) {
-        if (!_netClient.IsConnected || !IsAnyMemberInRoom()) {
-            return false;
-        }
-
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write(direction);
-        writer.Write(magnitude);
-        writer.Write(id);
-        writer.Write(Entity.Entity.RequestTag);
-        writer.Flush();
-
-        return SendToRoomMembers(new CoopHitUpdate {
-            Kind = CoopHitKind.EnemyKnockback,
-            EntityId = entityId,
-            Hit = stream.ToArray()
-        });
-    }
-
-    /// <summary>
-    /// Applies the knockback of a hit of the partner on an enemy, if the local game is the scene host and so controls
-    /// the enemy.
-    /// </summary>
-    private void ApplyKnockback(CoopHitUpdate update) {
-        int direction;
-        float magnitude;
-        byte id;
-        ushort tag;
-        try {
-            using var reader = new BinaryReader(new MemoryStream(update.Hit));
-            direction = reader.ReadInt32();
-            magnitude = reader.ReadSingle();
-            id = reader.ReadByte();
-            tag = reader.ReadUInt16();
-        } catch (IOException) {
-            Logger.Warn($"Could not read the knockback of a hit of the partner on entity {update.EntityId}");
-            return;
-        }
-
-        if (!_entityManager.IsSceneHost || FindEntity(update.EntityId) is not { } entity) {
-            return;
-        }
-
-        // Every way out from here notes the number, the ways that do nothing most of all. The game that sent this
-        // is holding the positions of that enemy back until this number comes back to it, and a knockback nobody
-        // applied is the one case where it would wait for something that is never coming - so it is sent back with
-        // the next position, which is where the enemy really is and always was.
-        var enemy = entity.Object.Host;
-        if (enemy == null || !enemy.activeInHierarchy || !enemy.TryGetComponent<Recoil>(out var recoil) ||
-            enemy.TryGetComponent<HealthManager>(out var healthManager) && healthManager.GetIsDead()) {
-            entity.NoteAnticipation(tag, id);
-            return;
-        }
-
-        var recoilBefore = recoil.recoilTimeRemaining;
-        recoil.RecoilByDirection(direction, magnitude);
-        // What is left on the knockback's clock is how much longer this game goes on carrying the enemy along, and
-        // the player waiting on this is told nothing until then. They have already watched their own copy go the
-        // whole way; a position from the first moment of the same knockback would only pull it back to the start.
-        // Where it lands they are told at once, beside every position until it is over, and their copy goes there
-        // (Entity.TakeWhileKnockedBack); only for one that started, as their game takes a number only for one that
-        // started there
-        Vector2? landsAt = KnockbackStarted(recoil, recoilBefore) ? WhereItLands(recoil) : null;
-        if (landsAt is { } landing) {
-            WatchKnock(recoil, entity, false, direction, magnitude, "the partner's hit");
-            if (id != 0) {
-                var watch = _knockWatches[recoil];
-                watch.ToldAlong = Vector2.Dot(landing - watch.From, watch.Axis);
-            }
-        }
-
-        entity.NoteAnticipation(tag, id, recoil.recoilTimeRemaining, landsAt);
-    }
-
-    /// <summary>
-    /// Finds the entity whose copy on show in this game is the given object or holds it as a part.
-    /// </summary>
-    /// <param name="part">The object.</param>
-    /// <returns>The entity, or null if the object is no part of a copy.</returns>
-    private Entity.Entity? FindCopyHolding(GameObject part) {
-        for (var transform = part.transform; transform != null; transform = transform.parent) {
-            if (TryGetEntity(transform.gameObject, out var entity, out var isClientCopy)) {
-                return isClientCopy ? entity : null;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Makes a hit of the local player on a part of the copy of something that the scene host runs, and sends the
-    /// scene host what the hit made the part tell the copy's state machines. The copy runs none of them, and a tink
-    /// tells them without a word to anyone else: a player whose game showed the copy struck a bell falling at them and
-    /// it fell on, while the same hit in the scene host's game knocked it away. The spark and the recoil of the hit
-    /// are this game's own and happen here as usual; the copy moves as the scene host's game then moves the thing.
-    /// </summary>
-    /// <param name="copied">The entity whose copy is hit.</param>
-    /// <param name="responder">The part that is hit.</param>
-    /// <param name="hit">The hit.</param>
-    /// <returns>How the part responded to the hit.</returns>
-    private IHitResponder.HitResponse HitCopy(Entity.Entity copied, IHitResponder responder, HitInstance hit) {
-        var (lastCopy, lastTold) = (_copyBeingHit, _toldCopy);
-        List<(byte FsmIndex, string EventName)> told = [];
-        (_copyBeingHit, _toldCopy) = (copied, told);
-
-        IHitResponder.HitResponse response;
-        try {
-            response = responder.Hit(hit);
-        } finally {
-            (_copyBeingHit, _toldCopy) = (lastCopy, lastTold);
-        }
-
-        foreach (var (fsmIndex, eventName) in told) {
-            PlayOrSend(copied, fsmIndex, eventName, "struck");
-        }
-
-        return response;
-    }
-
-    /// <summary>
-    /// Hook for <see cref="PlayMakerFSM.SendEvent(string)"/>. While the local player's hit lands on a copy (see
-    /// <see cref="HitCopy"/>), an event for one of the copy's own state machines is written down to go to the scene
-    /// host rather than told: the copy's state machines stay where the scene host says they are. While a tink of the
-    /// local player's hit tells a state machine of the room (see <see cref="HitRoomTink"/>), what it tells is told and
-    /// written down with what it rolled, to go to the partner.
+    /// Hook for <see cref="PlayMakerFSM.SendEvent(string)"/>. While a tink of the local player's hit tells a state
+    /// machine of the room (see <see cref="HitRoomTink"/>), what it tells is told and written down with what it rolled,
+    /// to go to the partner.
     /// </summary>
     private void OnFsmSendEvent(Action<PlayMakerFSM, string> orig, PlayMakerFSM self, string eventName) {
-        if (_copyBeingHit is { } copied) {
-            var fsmIndex = copied.ClientFsms.IndexOf(self);
-            if (fsmIndex >= 0) {
-                _toldCopy.Add(((byte) fsmIndex, eventName));
-                return;
-            }
-        }
-
         // Told here as usual, and written down with the dice it rolled, for the partner's game to be told the same with
         // the same dice. An event that leads nowhere from where the state machine is does nothing. What the state
         // machine tells itself on the way is not the tink's: over there it follows from this again by itself.
@@ -3333,508 +2698,7 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Says that the copy of an entity touched the local player (see <see cref="Entity.Entity.ListenForTouches"/>), or
-    /// that one of its parts caught them or a thing of theirs (see <see cref="Entity.Entity.CatchEvents"/>).
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity that the event is for.</param>
-    /// <param name="eventName">The event that the FSM sends itself for a touch, or that the part told it.</param>
-    /// <param name="caught">For a catch, what the part set on the FSM along with the event; null for a touch.</param>
-    /// <param name="grabbedThePlayer">Whether the part that told it grabbed the player themselves.</param>
-    private void OnCopyTouchedLocalPlayer(
-        Entity.Entity copied,
-        byte fsmIndex,
-        string eventName,
-        Entity.ToldValues? caught,
-        bool grabbedThePlayer
-    ) {
-        PlayOrSend(
-            copied, fsmIndex, eventName,
-            caught == null ? "touched" : grabbedThePlayer ? "was caught by" : "had something caught by", caught,
-            grabbedThePlayer
-        );
-    }
-
-    /// <summary>
-    /// Says that a talk of the local player with the copy of an entity told the creature to go on from it, as the knight
-    /// asked to spar is told to start (see Entity.HandOver). The creature runs in the scene host's game, so that is where
-    /// it goes.
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity that the event is for.</param>
-    /// <param name="eventName">The event.</param>
-    private void OnCopyToldByLocalTalk(Entity.Entity copied, byte fsmIndex, string eventName) {
-        PlayOrSend(copied, fsmIndex, eventName, "ended a talk that hands them over to");
-    }
-
-    /// <summary>
-    /// Says that the local player came into a range of the copy of an entity that wakes the creature (see
-    /// Entity.CheckWokenByLocalPlayer): the copy wakes here at once, and the creature in the scene host's game wakes the
-    /// same way, going after the local player.
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity that the event is for.</param>
-    /// <param name="eventName">The event that the range sends.</param>
-    private void OnCopyWokenByLocalPlayer(Entity.Entity copied, byte fsmIndex, string eventName) {
-        PlayOrSend(copied, fsmIndex, eventName, "came near", setOff: true);
-    }
-
-    /// <summary>
-    /// Plays at once what a wound of the local player makes the copy of an entity do, in each FSM of it that goes
-    /// somewhere on it (see Entity.FindWoundReactions), and sends the scene host the same, where the creature answers
-    /// it at the local player as the copy does (see PlaySetOff). One that takes the creature into a choice of what it
-    /// does next is only sent (see <see cref="PlayOrSend"/>).
-    /// </summary>
-    /// <param name="struck">The entity.</param>
-    private void SetOffByWound(Entity.Entity struck) {
-        var reactions = struck.FindWoundReactions();
-        if (reactions.Count == 0) {
-            return;
-        }
-
-        // Struck by this game's player, so it is this game's player that the copy goes after
-        if (HeroController.instance != null && struck.Object.Client != null) {
-            GamePatcher.SetTargetOf(struck.Object.Client, HeroController.instance.gameObject);
-        }
-
-        foreach (var (fsmIndex, eventName) in reactions) {
-            PlayOrSend(struck, fsmIndex, eventName, "wounded", setOff: true);
-        }
-    }
-
-    /// <summary>
-    /// Says that a sign of the local player reached the copy of an entity, whose own FSM listens for it or whose FSM
-    /// that each game runs by itself and that listens for it told the creature what to make of it (see
-    /// Entity.CopyHeardOwnSign): the copy plays it here at once, and the creature in the scene host's game the same
-    /// way. A creature that can be hurt goes after the local player there, as one that the player set off; one that
-    /// cannot, like an ally that fights beside them, keeps to what it goes after, which may be the creature it fights
-    /// rather than a player. The boss of a room that not every player is in yet hears nothing of it (see
-    /// <see cref="ShutsOutSign"/>), which is asked of the room's own creature in the state the scene host says.
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity that the event is for.</param>
-    /// <param name="eventName">The event: the sign itself, or what the listening FSM told the creature.</param>
-    /// <param name="sign">The sign of the local player that it heard.</param>
-    private void OnCopyHeardOwnSign(Entity.Entity copied, byte fsmIndex, string eventName, string sign) {
-        if (fsmIndex < copied.HostFsms.Count && copied.HostFsms[fsmIndex] is { } roomFsm && roomFsm != null &&
-            fsmIndex < copied.ClientFsms.Count && copied.ClientFsms[fsmIndex] is { } copyFsm && copyFsm != null &&
-            ShutsOutSign?.Invoke(roomFsm.Fsm, Entity.Action.EntityFsmActions.HostStateOf(copyFsm.Fsm)) == true) {
-            Logger.Info(
-                $"The local player's sign '{sign}' does not reach the copy of entity {copied.Id}: not every player " +
-                "is in its boss room yet"
-            );
-            return;
-        }
-
-        var canBeHurt = copied.Object.Client != null && copied.Object.Client.GetComponent<HealthManager>() != null;
-        PlayOrSend(copied, fsmIndex, eventName, $"gave the sign '{sign}' to", setOff: true, goAfter: canBeHurt);
-    }
-
-    /// <summary>
-    /// Plays at once what the local player's strike or touch told an FSM of the copy of an entity, where the entity
-    /// says so (see <see cref="Entity.Entity.PlayHere"/>), and sends the scene host all that it needs to play the same;
-    /// otherwise sends it only the event, and the copy shows what the scene host's game then does. A catch of the local
-    /// player is played here even while nobody is there to be sent it, as it waits for no answer: what catches a player
-    /// is their own game's to say. Anything else needs someone to send it to: played here alone, the copy would go off
-    /// by itself and wait for an answer that never comes. Anything but a catch that takes the creature into a choice
-    /// of what it does next is only sent: the creature chooses in the scene host's game, with its dice, if it still
-    /// leads anywhere there, and takes no notice of it otherwise (Entity.LeadsIntoAChoice; USER 11-12
-    /// "客机就不应该挑招啊", "挑招也不能让客机来啊").
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity that the event is for.</param>
-    /// <param name="eventName">The event.</param>
-    /// <param name="what">What the local player did to the copy, for the log.</param>
-    /// <param name="caught">For a catch, what the part that caught set on the FSM along with the event; null for a
-    /// strike or a touch.</param>
-    /// <param name="grabbedThePlayer">Whether the part that told it grabbed the player themselves.</param>
-    /// <param name="setOff">Whether the local player set the creature off themselves - woke it by coming near, told it
-    /// something with a state machine of their own, like the harpoon that hooks it (see <see cref="TellCopy"/>), or
-    /// gave a sign of their own that it heard (see <see cref="OnCopyHeardOwnSign"/>) - which plays here whatever the
-    /// creature, and has the creature go after them in the scene host's game.</param>
-    /// <param name="goAfter">Whether the creature goes after them in the scene host's game, where that is not what
-    /// <paramref name="setOff"/> says.</param>
-    private void PlayOrSend(
-        Entity.Entity copied,
-        byte fsmIndex,
-        string eventName,
-        string what,
-        Entity.ToldValues? caught = null,
-        bool grabbedThePlayer = false,
-        bool setOff = false,
-        bool? goAfter = null
-    ) {
-        if (!CanSendEntityTouch()) {
-            // A catch is played here all the same, and nothing of it sent: between the scene host leaving the room and
-            // this game taking the creature over, a player was let go of as soon as they were caught
-            if (caught != null && copied.PlayHere(fsmIndex, eventName, caught, setOff) is { } alone) {
-                Logger.Info(
-                    $"The local player {what} the copy of entity {copied.Id}, which took '{eventName}' here at once and " +
-                    $"went to '{alone.State}', with nobody in the room to be sent it"
-                );
-                return;
-            }
-
-            // The copy could not take it, so nothing would ever let go of a player that the part started it on already
-            if (grabbedThePlayer && !Entity.Entity.AnyLeadsACatch()) {
-                Entity.Action.EntityFsmActions.LetGoOfTheHeldLocalPlayer(
-                    $"the copy of entity {copied.Id} could not take the catch, with nobody in the room to be sent it"
-                );
-            }
-
-            return;
-        }
-
-        var chooses = caught == null && copied.LeadsIntoAChoice(fsmIndex, eventName);
-        if (chooses) {
-            Logger.Info(
-                $"'{eventName}' takes the copy of entity {copied.Id} into a choice of what it does next, which the " +
-                "scene host's game makes, so it is not played here"
-            );
-        }
-
-        var wentAfter = goAfter ?? setOff;
-        if (!chooses && copied.PlayHere(fsmIndex, eventName, caught, setOff) is { } input) {
-            Logger.Info(
-                $"The local player {what} the copy of entity {copied.Id}, which took '{eventName}' here at once and " +
-                $"went to '{input.State}', and the scene host is sent it with where the copy was"
-            );
-            SendEntityInput(copied.Id, fsmIndex, eventName, input, wentAfter);
-            return;
-        }
-
-        // What a creature does with a player that one of its parts grabbed or caught is up to that player's game
-        // (PlayHere), and nothing is sent of one that the copy could not take here: sent on its own, the scene host
-        // would hold nobody and wait on their struggles for good, or play a combo on a player nobody caught. A player
-        // that the part already held is let go, unless a copy plays a catch of them already, as nothing else ends a
-        // hold
-        if (grabbedThePlayer) {
-            Logger.Info(
-                $"The local player {what} the copy of entity {copied.Id}, which could not take '{eventName}' here, so " +
-                "nothing comes of it"
-            );
-            if (!Entity.Entity.AnyLeadsACatch()) {
-                Entity.Action.EntityFsmActions.LetGoOfTheHeldLocalPlayer(
-                    $"the copy of entity {copied.Id} could not take the catch"
-                );
-            }
-
-            return;
-        }
-
-        if (caught != null) {
-            Logger.Info(
-                $"The local player {what} the copy of entity {copied.Id}, which could not take '{eventName}' here, so " +
-                "nothing comes of it"
-            );
-            return;
-        }
-
-        Logger.Info($"The local player {what} the copy of entity {copied.Id}, so the scene host is sent '{eventName}'");
-
-        // One that the local player set off goes after them over there all the same
-        SendToRoomMembers(new CoopHitUpdate {
-            Kind = wentAfter ? CoopHitKind.EntitySetOff : CoopHitKind.EntityTouch,
-            EntityId = copied.Id,
-            Index = fsmIndex,
-            Responder = eventName,
-            Hit = []
-        });
-    }
-
-    /// <summary>
-    /// Sends the scene host a strike or touch of the local player on the copy of an entity that the copy's FSM played
-    /// at once (see <see cref="Entity.Entity.PlayHere"/>), with where the copy was and how it moved, the dice the FSM
-    /// rolled and this game's round trip to the server.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity.</param>
-    /// <param name="fsmIndex">The index of the FSM of the entity that the event is for.</param>
-    /// <param name="eventName">The event.</param>
-    /// <param name="input">What the copy's FSM played.</param>
-    /// <param name="setOff">Whether the local player set the creature off themselves, so that it goes after
-    /// them.</param>
-    private void SendEntityInput(
-        ushort entityId,
-        byte fsmIndex,
-        string eventName,
-        Entity.InputStart input,
-        bool setOff = false
-    ) {
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write(input.State);
-        writer.Write(input.From);
-        writer.Write(input.FromStep);
-        writer.Write(input.Position.x);
-        writer.Write(input.Position.y);
-        writer.Write(input.Anticipation);
-        writer.Write((ushort) Mathf.Clamp(_netClient.UpdateManager.AverageRtt, 0, ushort.MaxValue));
-        writer.Write(input.Motion.HasValue);
-        if (input.Motion is { } motion) {
-            writer.Write(motion.Velocity.x);
-            writer.Write(motion.Velocity.y);
-            writer.Write(motion.Angle);
-            writer.Write(motion.Spin);
-        }
-
-        SharedDice.Write(writer, input.Dice);
-
-        // Whether it was a catch, and what the part that caught set on the FSM along with it, and for one that this
-        // game leads the way it went here
-        writer.Write(input.Caught != null);
-        if (input.Caught != null) {
-            input.Caught.Write(writer);
-            var path = input.Path ?? [];
-            writer.Write((byte) path.Length);
-            foreach (var state in path) {
-                writer.Write(state);
-            }
-        }
-
-        // Whether the local player set the creature off themselves, by coming near or with the harpoon
-        writer.Write(setOff);
-
-        // The tag that the scene host's answer goes under
-        writer.Write(Entity.Entity.RequestTag);
-
-        writer.Flush();
-
-        SendToRoomMembers(new CoopHitUpdate {
-            Kind = CoopHitKind.EntityInput,
-            EntityId = entityId,
-            Index = fsmIndex,
-            Responder = eventName,
-            Hit = stream.ToArray()
-        });
-    }
-
-    /// <summary>
-    /// Takes a strike or touch of the partner on their copy of an entity that their game played at once, if this game
-    /// is the scene host and so runs it (see <see cref="Entity.Entity.TakeInput"/>).
-    /// </summary>
-    /// <param name="update">The update of the partner's strike or touch.</param>
-    private void ApplyEntityInput(CoopHitUpdate update) {
-        if (!_entityManager.IsSceneHost || FindEntity(update.EntityId) is not { } entity) {
-            return;
-        }
-
-        Entity.InputStart input;
-        int partnerRtt;
-        bool setOff;
-        try {
-            using var reader = new BinaryReader(new MemoryStream(update.Hit));
-            var state = reader.ReadString();
-            var from = reader.ReadString();
-            var fromStep = reader.ReadUInt16();
-            var position = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-            var anticipation = reader.ReadByte();
-            partnerRtt = reader.ReadUInt16();
-            Entity.InputStart.BodyMotion? motion = reader.ReadBoolean()
-                ? new Entity.InputStart.BodyMotion(
-                    new Vector2(reader.ReadSingle(), reader.ReadSingle()), reader.ReadSingle(), reader.ReadSingle()
-                )
-                : null;
-            var dice = SharedDice.Read(reader) ?? [];
-            var caught = reader.BaseStream.Position < reader.BaseStream.Length && reader.ReadBoolean()
-                ? Entity.ToldValues.Read(reader)
-                : null;
-            string[]? path = null;
-            if (caught != null && reader.BaseStream.Position < reader.BaseStream.Length) {
-                path = new string[reader.ReadByte()];
-                for (var i = 0; i < path.Length; i++) {
-                    path[i] = reader.ReadString();
-                }
-
-                if (path.Length == 0) {
-                    path = null;
-                }
-            }
-
-            setOff = reader.ReadBoolean();
-            var tag = reader.ReadUInt16();
-            input = new Entity.InputStart(
-                state, from, fromStep, position, motion, dice, anticipation, caught, path, tag
-            );
-        } catch (IOException e) {
-            Logger.Warn($"Could not read what the partner did to the copy of entity {update.EntityId}: {e.Message}");
-            return;
-        }
-
-        // What it checks of the player who did it is checked of the partner (SharedDice.JudgeFor)
-        var elapsed = Mathf.Min((partnerRtt + _netClient.UpdateManager.AverageRtt) / 1000f, MaxStrikeCatchUp);
-        var hostFsm = update.Index < entity.HostFsms.Count ? entity.HostFsms[update.Index] : null;
-        var sameWay = false;
-        void Take() => SharedDice.JudgeFor(hostFsm != null ? hostFsm.Fsm : null, CrestOf(update.PlayerId), () =>
-            sameWay = entity.TakeInput(
-                update.Index, update.Responder, input, elapsed, update.PlayerId, FigureOf(update.PlayerId)
-            )
-        );
-
-        if (setOff) {
-            PlaySetOff(entity, update, hostFsm, Take);
-        } else {
-            Take();
-        }
-
-        // Their copy may have played a strike from before this creature caught a player: it frees the one it holds
-        if (!sameWay && entity.StrikeFrees(update.Index, update.Responder, $"Player {update.PlayerId}")) {
-            return;
-        }
-
-        Logger.Info(
-            sameWay
-                ? $"The partner played '{update.Responder}' on the copy of entity {update.EntityId}, so it is played " +
-                  $"here from where their copy was with their dice, and went to '{input.State}' too, " +
-                  $"{elapsed:0.00} s on"
-                : $"The partner played '{update.Responder}' on the copy of entity {update.EntityId}, which went to " +
-                  $"'{input.State}' there, but not here"
-        );
-    }
-
-    /// <summary>
-    /// Has a creature that the partner set off - woke by coming near, hooked with the harpoon or heard a sign of
-    /// theirs - go after the partner, as it would have gone after the one player there is who set it off. Only when it
-    /// takes the event: one that is up already keeps whom it chose, and the boss of a room that not every player is in
-    /// yet never hears the sign (see <see cref="ShutsOutSign"/>). A wound is answered instead (see PlaySetOff).
-    /// </summary>
-    /// <param name="entity">The entity.</param>
-    /// <param name="update">The update, from the partner, with the index of the FSM and the event.</param>
-    private void GoAfterSetter(Entity.Entity entity, CoopHitUpdate update) {
-        if (update.Index < entity.HostFsms.Count && entity.HostFsms[update.Index] is { } fsm && fsm != null &&
-            fsm.Fsm?.ActiveState is { } state &&
-            Entity.Action.EntityFsmActions.FindTransition(fsm.Fsm, state, update.Responder) != null &&
-            _playerData.TryGetValue(update.PlayerId, out var setter) && setter.PlayerObject != null &&
-            entity.Object.Host != null && (!Entity.Entity.PlayerSigns.Contains(update.Responder) ||
-                                           ShutsOutSign?.Invoke(fsm.Fsm, state.Name) != true)) {
-            GamePatcher.SetTargetOf(entity.Object.Host, setter.PlayerObject);
-        }
-    }
-
-    /// <summary>
-    /// Sends the scene host a state that the copy of an entity went to in a catch that this game leads, or would go
-    /// out of it to (see <see cref="Entity.Entity.CatchWentOn"/>).
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM.</param>
-    /// <param name="catchNumber">The number that the catch went under.</param>
-    /// <param name="step">The number of the step.</param>
-    /// <param name="stateName">The state.</param>
-    private void OnCatchWentOn(Entity.Entity copied, byte fsmIndex, byte catchNumber, byte step, string stateName) {
-        if (!CanSendEntityTouch()) {
-            return;
-        }
-
-        SendToRoomMembers(new CoopHitUpdate {
-            Kind = CoopHitKind.EntityCatchState,
-            EntityId = copied.Id,
-            Index = fsmIndex,
-            Responder = stateName,
-            Hit = [catchNumber, step]
-        });
-    }
-
-    /// <summary>
-    /// Plays what the local player's strike on a part of the copy of an entity told the copy's FSM, as a strike of
-    /// theirs is played (see <see cref="PlayOrSend"/>), or sends it to the scene host, whose game frees with it the
-    /// player whom the creature holds (see <see cref="ApplyEntityTouch"/>).
-    /// </summary>
-    /// <param name="struck">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM.</param>
-    /// <param name="eventName">The event that the part told the FSM.</param>
-    private void OnCopyPartStruck(Entity.Entity struck, byte fsmIndex, string eventName) {
-        PlayOrSend(struck, fsmIndex, eventName, "struck a part of", setOff: true);
-    }
-
-    /// <summary>
-    /// Tells the game of the player whose catch an entity here follows that a strike freed them of it (see
-    /// <see cref="Entity.Entity.LedCatchStruckFree"/>).
-    /// </summary>
-    /// <param name="struck">The entity.</param>
-    /// <param name="leaderId">The ID of the player whose game leads the catch.</param>
-    /// <param name="fsmIndex">The index of the FSM.</param>
-    /// <param name="freeing">The event that lets them go.</param>
-    private void OnLedCatchStruckFree(Entity.Entity struck, ushort leaderId, byte fsmIndex, string freeing) {
-        if (!CanSendEntityTouch()) {
-            return;
-        }
-
-        _netClient.UpdateManager.SetCoopHitUpdate(new CoopHitUpdate {
-            TargetId = leaderId,
-            Kind = CoopHitKind.EntityStruckFree,
-            EntityId = struck.Id,
-            Index = fsmIndex,
-            Responder = freeing,
-            Hit = []
-        });
-    }
-
-    /// <summary>
-    /// Lets the local player go from a catch of an entity that this game leads, which a strike of another player freed
-    /// them of in the scene host's game (see <see cref="Entity.Entity.FreeFromTheCatch"/>).
-    /// </summary>
-    /// <param name="update">The update, with the index of the FSM and the event that lets them go.</param>
-    private void ApplyStruckFree(CoopHitUpdate update) {
-        if (FindEntity(update.EntityId) is { } entity) {
-            entity.FreeFromTheCatch(update.Index, update.Responder);
-        } else {
-            Logger.Info(
-                $"[Catches] Player {update.PlayerId} struck entity {update.EntityId} free of the local player, which " +
-                "is gone here"
-            );
-        }
-    }
-
-    /// <summary>
-    /// Sends the scene host where a talk of the local player with the copy of an entity took its FSM (see
-    /// <see cref="Entity.Entity.TalkLedTo"/>).
-    /// </summary>
-    /// <param name="copied">The entity.</param>
-    /// <param name="fsmIndex">The index of the FSM.</param>
-    /// <param name="fromState">The state the talk started in.</param>
-    /// <param name="toState">The state the talk led to.</param>
-    private void OnTalkLedTo(Entity.Entity copied, byte fsmIndex, string fromState, string toState) {
-        if (!CanSendEntityTouch()) {
-            return;
-        }
-
-        SendToRoomMembers(new CoopHitUpdate {
-            Kind = CoopHitKind.EntityTalkEnd,
-            EntityId = copied.Id,
-            Index = fsmIndex,
-            Path = fromState,
-            Responder = toState
-        });
-    }
-
-    /// <summary>
-    /// Takes where a talk of the partner with their copy of an entity took its FSM, if this game is the scene host and
-    /// so runs it (see <see cref="Entity.Entity.TakeTalkEnd"/>).
-    /// </summary>
-    /// <param name="update">The update.</param>
-    private void ApplyEntityTalkEnd(CoopHitUpdate update) {
-        if (!_entityManager.IsSceneHost || FindEntity(update.EntityId) is not { } entity) {
-            return;
-        }
-
-        entity.TakeTalkEnd(update.Index, update.Path, update.Responder, FigureOf(update.PlayerId));
-    }
-
-    /// <summary>
-    /// Takes a state that the partner's copy of an entity went to in a catch that their game leads, if this game is
-    /// the scene host and so runs it (see <see cref="Entity.Entity.TakeCatchState"/>).
-    /// </summary>
-    /// <param name="update">The update.</param>
-    private void ApplyEntityCatchState(CoopHitUpdate update) {
-        if (!_entityManager.IsSceneHost || FindEntity(update.EntityId) is not { } entity || update.Hit.Length < 2) {
-            return;
-        }
-
-        entity.TakeCatchState(update.PlayerId, update.Index, update.Hit[0], update.Hit[1], update.Responder);
-    }
-
-    /// <summary>
-    /// The figure of a player in this room that creatures go after, or null if they have none here: what a catch that
-    /// their game leads puts at the player it caught goes to it (see <see cref="Entity.Entity.PlayForPartner"/>).
+    /// The figure of a player in this room that creatures go after, or null if they have none here.
     /// </summary>
     /// <param name="playerId">The ID of the player.</param>
     private GameObject? FigureOf(ushort playerId) {
@@ -3845,403 +2709,15 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whether a member is there to be sent a touch or strike of the copy of an entity: connected and in this room.
-    /// </summary>
-    private bool CanSendEntityTouch() {
-        return _netClient.IsConnected && IsAnyMemberInRoom();
-    }
-
-    /// <summary>
-    /// Sends an entity the event that the partner's copy of it was touched or struck with, or set off by, if this game
-    /// is the scene host and so runs it (see <see cref="Entity.Entity.PlayForPartner"/>). An FSM that has already
-    /// moved on from where the event leads anywhere takes no notice of it, unless it holds a player there whom a
-    /// strike with it frees (see <see cref="Entity.Entity.StrikeFrees"/>). A catch never comes this way: the caught
-    /// player's game plays it, and sends it with what it played (see <see cref="PlayOrSend"/>).
-    /// </summary>
-    /// <param name="update">The update of the partner's touch.</param>
-    private void ApplyEntityTouch(CoopHitUpdate update) {
-        // The FSM is gone along with its creature once that died here, which a touch sent just before can reach after
-        if (!_entityManager.IsSceneHost || FindEntity(update.EntityId) is not { } entity ||
-            update.Index >= entity.HostFsms.Count || entity.HostFsms[update.Index] is not { } fsm || fsm == null ||
-            fsm.Fsm == null) {
-            return;
-        }
-
-        if (fsm.Fsm.ActiveState is not { } state ||
-            Entity.Action.EntityFsmActions.FindTransition(fsm.Fsm, state, update.Responder) == null) {
-            if (entity.StrikeFrees(update.Index, update.Responder, $"Player {update.PlayerId}")) {
-                return;
-            }
-
-            Logger.Info(
-                $"The partner touched or struck the copy of entity {update.EntityId} with '{update.Responder}', " +
-                $"which leads nowhere from its '{fsm.ActiveStateName}' here, so it takes no notice of it"
-            );
-            return;
-        }
-
-        Logger.Info(
-            $"The partner touched or struck the copy of entity {update.EntityId} in its '{state.Name}', so it is " +
-            $"sent '{update.Responder}' here too"
-        );
-
-        void Play() {
-            SharedDice.JudgeFor(fsm.Fsm, CrestOf(update.PlayerId), () => entity.PlayForPartner(
-                fsm, false, () => fsm.SendEvent(update.Responder)
-            ));
-        }
-
-        if (update.Kind == CoopHitKind.EntitySetOff) {
-            PlaySetOff(entity, update, fsm, Play);
-        } else {
-            Play();
-        }
-    }
-
-    /// <summary>
-    /// Plays what the partner set off on a creature here, which goes after the partner as it takes it (see
-    /// <see cref="GoAfterSetter"/>), so that what it measures of a player as it does is the partner. A sign of theirs
-    /// that comes to nothing - the FSM that hears it is back where it heard it, like a creature that lets a player in
-    /// one crest bind in peace - leaves it going after whom it went after before, as a sign of this game's player that
-    /// comes to nothing does (Entity.GoAfterOwnSign). A wound of theirs the creature answers at them, as it answers one
-    /// of this game's player (GamePatcher.AnswerWound): their copy of it answered it at them at once.
-    /// </summary>
-    /// <param name="entity">The entity.</param>
-    /// <param name="update">The update, from the partner, with the index of the FSM and the event.</param>
-    /// <param name="fsm">The FSM of the creature that takes it, or null.</param>
-    /// <param name="play">What plays it.</param>
-    private void PlaySetOff(Entity.Entity entity, CoopHitUpdate update, PlayMakerFSM? fsm, Action play) {
-        var creature = entity.Object.Host;
-        if (Entity.Entity.IsWoundEvent(update.Responder)) {
-            if (creature != null && _playerData.TryGetValue(update.PlayerId, out var striker) &&
-                striker.PlayerObject != null) {
-                GamePatcher.AnswerWound(creature, striker.PlayerObject, play);
-            } else {
-                play();
-            }
-
-            return;
-        }
-
-        var isSign = Entity.Entity.PlayerSigns.Contains(update.Responder);
-        var heardIn = fsm != null ? fsm.Fsm?.ActiveState : null;
-        var hold = isSign && creature != null ? GamePatcher.TargetHoldOf(creature) : null;
-        GoAfterSetter(entity, update);
-        play();
-
-        if (!isSign || creature == null || heardIn == null || fsm == null || fsm.Fsm?.ActiveState != heardIn) {
-            return;
-        }
-
-        GamePatcher.GiveBackTarget(creature, hold);
-        Logger.Info(
-            $"The partner's '{update.Responder}' came to nothing on entity {update.EntityId}, which goes after whom " +
-            "it went after before"
-        );
-    }
-
-    /// <summary>
-    /// The game's name for the crest that a player of another game wears, which every game is told, or null if it is
-    /// not known: what a creature checks of the player who set it off is checked of them (see SharedDice.JudgeFor).
-    /// </summary>
-    /// <param name="playerId">The ID of the player.</param>
-    private string? CrestOf(ushort playerId) {
-        if (!_playerData.TryGetValue(playerId, out var player)) {
-            return null;
-        }
-
-        try {
-            return SSMP.Internals.CrestTypeExt.ToInternal(player.CrestType);
-        } catch (InvalidOperationException) {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Sends what a hit of the local player on an enemy looked like to the members in the room, whose copies of the
-    /// attack no longer hit that enemy themselves.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity that was hit.</param>
-    /// <param name="hit">The hit, which decides which effect is played.</param>
-    /// <param name="blocked">Whether the enemy blocked the hit rather than took it.</param>
-    /// <param name="enemyPosition">Where the enemy stood as the hit landed.</param>
-    private void SendHitEffect(ushort entityId, HitInstance hit, bool blocked, Vector3? enemyPosition) {
-        if (!_netClient.IsConnected || !IsAnyMemberInRoom()) {
-            return;
-        }
-
-        SendToRoomMembers(new CoopHitUpdate {
-            Kind = blocked ? CoopHitKind.EnemyBlockEffect : CoopHitKind.EnemyHitEffect,
-            EntityId = entityId,
-            Hit = WriteHit(hit, hit.CircleDirection ? enemyPosition : null)
-        });
-    }
-
-    /// <summary>
-    /// Plays what a hit of the partner on an enemy looked like, without the hit itself. The enemy's own health comes
-    /// from whichever game controls it, so all that is left to do here is show that it was hit - and, in the game that
-    /// runs the enemy, to count it (<see cref="HitCounters"/>).
-    /// </summary>
-    /// <param name="update">The update of the partner's hit.</param>
-    private void ApplyHitEffect(CoopHitUpdate update) {
-        if (FindHitEnemy(update.EntityId) is not { } healthManager) {
-            return;
-        }
-
-        CreatureHitEvent?.Invoke(healthManager, null);
-
-        if (!TryReadHit(update.Hit, out var hit, out var source)) {
-            Logger.Warn($"Could not read the hit effect of the partner on entity {update.EntityId}");
-            return;
-        }
-
-        var type = FindEntity(update.EntityId)!.Type;
-
-        // A hit that the enemy is immune to does nothing to it but tell it of a blocked explosion, and one that
-        // extracts from it only tells it so (HealthManager.TakeDamage): neither shows anything. The partner's game
-        // sends them all the same, as the enemy takes them
-        if (healthManager.IsImmuneTo(hit, _entityManager.IsSceneHost)) {
-            return;
-        }
-
-        if (HitCounters.Extracts(healthManager, hit)) {
-            if (_entityManager.IsSceneHost) {
-                HitCounters.Extract(healthManager, type);
-            }
-
-            return;
-        }
-
-        if (_entityManager.IsSceneHost) {
-            HitCounters.Count(healthManager, hit, type);
-        }
-
-        // A state machine that each game runs by itself to show the enemy being hit, like the shaking and the sparks of
-        // a nest, hears of the partner's hit the way it heard of the local player's as that landed (see
-        // EntityRegistryEntry.EachGameFsms)
-        foreach (var eventName in HitCounters.EventsOf(healthManager, hit)) {
-            foreach (var fsm in healthManager.GetComponents<PlayMakerFSM>()) {
-                if (EntityRegistry.IsEachGameFsm(type, fsm.FsmName)) {
-                    fsm.SendEvent(eventName);
-                }
-            }
-        }
-
-        PlaceAroundEnemy(ref source, healthManager.transform);
-        hit.Source = GetHitSource(source);
-
-        // Shown as the enemy takes the hit, whether it has an effect of its own or not (HealthManager.TakeDamage)
-        ShowCrestLooks(healthManager, hit);
-
-        // The game leaves this one without an effect itself
-        var receiver = healthManager.hitEffectReceiver;
-        if (receiver == null || hit.AttackType == AttackTypes.RuinsWater) {
-            return;
-        }
-
-        receiver.ReceiveHitEffect(hit);
-    }
-
-    /// <summary>
-    /// Plays what a hit of the partner looked like that an enemy blocked: the spark where it struck and the clink,
-    /// placed the way the enemy's own blocked hit places them. In the game that runs the enemy, its state machines
-    /// hear of it too (<see cref="HitCounters.Block"/>): some block, bounce off or strike back at a blocked hit, which
-    /// they did for the hits of the scene host's player alone. The knockback of the player who struck and the shake of
-    /// their screen belong to their game.
-    /// </summary>
-    /// <param name="update">The update of the partner's hit.</param>
-    private void ApplyBlockEffect(CoopHitUpdate update) {
-        if (FindHitEnemy(update.EntityId) is not { } healthManager) {
-            return;
-        }
-
-        CreatureHitEvent?.Invoke(healthManager, null);
-
-        if (!TryReadHit(update.Hit, out var hit, out var source)) {
-            Logger.Warn($"Could not read the blocked hit of the partner on entity {update.EntityId}");
-            return;
-        }
-
-        PlaceAroundEnemy(ref source, healthManager.transform);
-        hit.Source = GetHitSource(source);
-        var enemy = healthManager.transform;
-        var direction = DirectionUtils.GetCardinalDirection(hit.GetActualDirection(enemy, default));
-
-        var clinks = Clinks(healthManager);
-        if (_entityManager.IsSceneHost && FindEntity(update.EntityId) is { } entity) {
-            HitCounters.Block(healthManager, hit, entity.Type, direction, clinks);
-        }
-
-        if (clinks) {
-            ShowBlock(healthManager, hit.Source.transform.position, direction);
-        }
-    }
-
-    /// <summary>
-    /// Whether a creature clinks at a blow that it blocks now: the game plays one block at a time for it, and none at
-    /// all for one that never clinks.
-    /// </summary>
-    private static bool Clinks(HealthManager healthManager) {
-        return healthManager.tinkTimer <= 0f && healthManager.GetComponent<DontClinkGates>() == null;
-    }
-
-    /// <summary>
-    /// Shows a blow that a creature blocked as the game shows one: the spark where it struck and the clink, one block
-    /// at a time.
-    /// </summary>
-    /// <param name="healthManager">The creature.</param>
-    /// <param name="from">Where the blow came from.</param>
-    /// <param name="direction">The way it came, as one of the four.</param>
-    private static void ShowBlock(HealthManager healthManager, Vector3 from, int direction) {
-        healthManager.tinkTimer = 0.1f;
-        if (healthManager.PreventInvincibleEffect || healthManager.blockHitPrefab == null) {
-            return;
-        }
-
-        GetBlockEffectPlace(healthManager, from, direction, out var position, out var angle);
-
-        var spark = healthManager.blockHitPrefab.Spawn();
-        spark.transform.position = position;
-        spark.transform.eulerAngles = new Vector3(0f, 0f, angle);
-
-        if (!healthManager.hasAlternateInvincibleSound) {
-            healthManager.regularInvincibleAudio.SpawnAndPlayOneShot(
-                healthManager.audioPlayerPrefab, healthManager.transform.position
-            );
-        } else if (healthManager.alternateInvincibleSound != null &&
-                   healthManager.TryGetComponent<AudioSource>(out var audioSource)) {
-            audioSource.PlayOneShot(healthManager.alternateInvincibleSound);
-        }
-    }
-
-    /// <summary>
-    /// Where the spark of a blocked hit goes and which way it faces, as the game works it out: on the side of the
-    /// enemy's box that the hit came from, level with where it came from.
-    /// </summary>
-    private static void GetBlockEffectPlace(
-        HealthManager healthManager,
-        Vector3 source,
-        int direction,
-        out Vector2 position,
-        out float angle
-    ) {
-        var enemy = healthManager.transform.position;
-        position = enemy;
-        angle = 0f;
-
-        var box = healthManager.boxCollider != null
-            ? healthManager.boxCollider
-            : healthManager.GetComponent<BoxCollider2D>();
-        if (box == null) {
-            return;
-        }
-
-        var left = enemy.x + box.offset.x - box.size.x * 0.5f;
-        var right = enemy.x + box.offset.x + box.size.x * 0.5f;
-        var bottom = enemy.y + box.offset.y - box.size.y * 0.5f;
-        var top = enemy.y + box.offset.y + box.size.y * 0.5f;
-        switch (direction) {
-            case 0:
-                position = new Vector2(left, source.y);
-                break;
-            case 1:
-                position = new Vector2(source.x, Mathf.Max(source.y, bottom));
-                angle = 90f;
-                break;
-            case 2:
-                position = new Vector2(right, source.y);
-                angle = 180f;
-                break;
-            case 3:
-                position = new Vector2(Mathf.Clamp(source.x, left, right), Mathf.Min(source.y, top));
-                angle = 270f;
-                break;
-        }
-    }
-
-    /// <summary>
     /// The tags of damage of the game by their name, as found (see <see cref="FindTag"/>), with null for a name that
     /// names none.
     /// </summary>
     private static readonly Dictionary<string, DamageTag?> TagsByName = new();
 
     /// <summary>
-    /// When a tag of damage that the local player put on an enemy went to the members last, by the entity of the
-    /// enemy and the name of the tag (see <see cref="OnOwnTagPut"/>).
-    /// </summary>
-    private static readonly Dictionary<(ushort Entity, string Tag), float> TagsSentAt = new();
-
-    /// <summary>
     /// How often a tag that is on an enemy already goes to the members as it is put on again, at most, in seconds.
     /// </summary>
     private const float TagAgainInterval = 0.5f;
-
-    /// <summary>
-    /// Sends a tag of damage that the local player put on an enemy, or put on again, to the members in the room, whose
-    /// games show it on their own of the enemy (see <see cref="ApplyTag"/>). The game puts it on only in the game of
-    /// the player whose tool or needle it came from, and the poison of the partner's tools never showed on the other
-    /// screen (USER 11-01: "她用带毒的工具，实际上我这边似乎连毒的效果都看不到，就是怪物被毒的效果"). A tag that
-    /// is on already, put on again - as the imbued needle does with every strike - goes at most every
-    /// <see cref="TagAgainInterval"/>: it only makes the stack there last as long again. One with no end of its own,
-    /// like the dust of a bomb, goes not at all, as nobody tells its end (see CoopHits.OwnTags).
-    /// </summary>
-    private void OnOwnTagPut(HealthManager healthManager, DamageTag tag, int hitAmountOverride, bool isNewStack) {
-        if (!_netClient.IsConnected || healthManager == null || tag == null || !IsAnyMemberInRoom() ||
-            hitAmountOverride <= 0 && tag.TotalHitLimit <= 0 ||
-            !TryGetEntity(healthManager.gameObject, out var entity, out _)) {
-            return;
-        }
-
-        var ticks = hitAmountOverride > 0 ? $"{hitAmountOverride} ticks" : "all its ticks";
-        var key = (entity.Id, tag.name);
-        var now = Time.unscaledTime;
-        if (!isNewStack && TagsSentAt.TryGetValue(key, out var sentAt) && now - sentAt < TagAgainInterval) {
-            Logger.Info(
-                $"[Tags] This player put '{tag.name}' on entity {entity.Id} ('{healthManager.name}') again, {ticks}; " +
-                $"not sent, as it went {now - sentAt:0.00} s ago"
-            );
-            return;
-        }
-
-        if (TagsSentAt.Count > 256) {
-            TagsSentAt.Clear();
-        }
-
-        TagsSentAt[key] = now;
-        SendToRoomMembers(new CoopHitUpdate {
-            Kind = CoopHitKind.EnemyTag,
-            EntityId = entity.Id,
-            Responder = tag.name,
-            Hit = BitConverter.GetBytes(hitAmountOverride)
-        });
-        Logger.Info(
-            $"[Tags] This player put '{tag.name}' on entity {entity.Id} ('{healthManager.name}')" +
-            $"{(isNewStack ? "" : " again")}, {ticks}; sent to the members in the room"
-        );
-    }
-
-    /// <summary>
-    /// Shows a tag of damage that the partner put on an enemy on the enemy here, with ticks that take no health, as the
-    /// partner's game counts them (see HealthManagerComponent.ShowTag).
-    /// </summary>
-    /// <param name="update">The update of the partner's tag.</param>
-    private void ApplyTag(CoopHitUpdate update) {
-        if (update.Path.Length > 0) {
-            ShowTagPut(update);
-            return;
-        }
-
-        if (FindHitEnemy(update.EntityId) is not { } healthManager || FindTag(update.Responder) is not { } tag) {
-            return;
-        }
-
-        var hitAmountOverride = update.Hit.Length >= 4 ? BitConverter.ToInt32(update.Hit, 0) : 0;
-        var shown = Entity.Component.HealthManagerComponent.ShowTag(healthManager, tag, hitAmountOverride, out var whyNot);
-        Logger.Info(
-            $"[Tags] The partner put '{tag.name}' on entity {update.EntityId} ('{healthManager.name}'): " +
-            (shown ? "shown here, its ticks taking no health" : $"not shown, as {whyNot}")
-        );
-    }
 
     /// <summary>
     /// A tag of damage of the game by its name, or null if there is none of that name.
@@ -4271,28 +2747,6 @@ internal partial class CoopHits {
         TagsByName[name] = null;
         Logger.Warn($"[Tags] There is no tag of damage '{name}' in this game to show");
         return null;
-    }
-
-    /// <summary>
-    /// The health of the enemy that a hit effect of the partner is about, or null when it is gone or dead here.
-    /// </summary>
-    /// <param name="entityId">The ID of the entity of the enemy.</param>
-    private HealthManager? FindHitEnemy(ushort entityId) {
-        GameObject? enemy = null;
-        foreach (var entity in _entityManager.ActiveEntities) {
-            if (entity.Id == entityId) {
-                // The scene host watches its own object, and everyone else the copy that follows it
-                enemy = _entityManager.IsSceneHost ? entity.Object.Host : entity.Object.Client;
-                break;
-            }
-        }
-
-        if (enemy == null || !enemy.activeInHierarchy ||
-            !enemy.TryGetComponent<HealthManager>(out var healthManager) || healthManager.GetIsDead()) {
-            return null;
-        }
-
-        return healthManager;
     }
 
     /// <summary>
@@ -4743,9 +3197,8 @@ internal partial class CoopHits {
         var countsWhenSpawned = isThrown || IsOfType(
             component.GetType(), ReplayedWhenSpawnedTypes, IsReplayedWhenSpawnedByType
         );
-        for (var current = component.transform; current != null; current = current.parent) {
-            if (!countsWhenSpawned && current.name.Contains("(Clone)") ||
-                EntityProcessor.IsRegistered(current.gameObject)) {
+        for (var current = component.transform; !countsWhenSpawned && current != null; current = current.parent) {
+            if (current.name.Contains("(Clone)")) {
                 return false;
             }
         }
@@ -4863,10 +3316,9 @@ internal partial class CoopHits {
     /// Writes a hit to bytes, with the state of the object that it came from.
     /// </summary>
     /// <param name="hit">The hit.</param>
-    /// <param name="enemyPosition">For a hit that goes the way from its source to the enemy, where the enemy stood.
-    /// </param>
-    /// <param name="rangesOf">For a hit on an object of the room, the object, whose ranges go with the hit.</param>
-    private static byte[] WriteHit(HitInstance hit, Vector3? enemyPosition = null, GameObject? rangesOf = null) {
+    /// <param name="struckAt">For a hit that goes the way from its source to what it struck, where that stood.</param>
+    /// <param name="rangesOf">The object of the room that it struck, whose ranges go with the hit, if any.</param>
+    private static byte[] WriteHit(HitInstance hit, Vector3? struckAt = null, GameObject? rangesOf = null) {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
 
@@ -4925,10 +3377,10 @@ internal partial class CoopHits {
         writer.Write(hit.IsNailTag);
         writer.Write(hit.IgnoreNailPosition);
         writer.Write(hit.IsHarpoon);
-        writer.Write(enemyPosition.HasValue);
-        writer.Write(enemyPosition?.x ?? 0f);
-        writer.Write(enemyPosition?.y ?? 0f);
-        writer.Write(enemyPosition?.z ?? 0f);
+        writer.Write(struckAt.HasValue);
+        writer.Write(struckAt?.x ?? 0f);
+        writer.Write(struckAt?.y ?? 0f);
+        writer.Write(struckAt?.z ?? 0f);
         WriteRanges(writer, rangesOf);
 
         writer.Flush();
@@ -4936,17 +3388,17 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Puts the source of a hit that spreads out from it where it was from the enemy in the partner's game, rather than
-    /// where it was in the world. Such a hit goes the way from its source to the enemy, and the enemy never stands in
-    /// quite the same spot in both games: a burst that pulls enemies onto itself has the source almost inside the
-    /// enemy, where the smallest difference turns the spray of the wound around - up out of the head here while it
-    /// went sideways over there.
+    /// Puts the source of a hit that spreads out from it where it was from what it struck in the partner's game, rather
+    /// than where it was in the world. Such a hit goes the way from its source to what it strikes, and a creature never
+    /// stands in quite the same spot in both games: a burst that pulls creatures onto itself has the source almost
+    /// inside them, where the smallest difference turns the knock and the spray of the wound around - up out of the
+    /// head here while it went sideways over there.
     /// </summary>
     /// <param name="source">The state of the source that was read, whose position is moved.</param>
-    /// <param name="enemy">The enemy here.</param>
-    private static void PlaceAroundEnemy(ref HitSourceState source, Transform enemy) {
-        if (source.EnemyPosition is { } enemyThere) {
-            source.Position = enemy.position + (source.Position - enemyThere);
+    /// <param name="struck">What was struck, here.</param>
+    private static void PlaceAroundStruck(ref HitSourceState source, Transform struck) {
+        if (source.StruckAt is { } struckThere) {
+            source.Position = struck.position + (source.Position - struckThere);
         }
     }
 
@@ -5012,9 +3464,9 @@ internal partial class CoopHits {
             hit.IsNailTag = reader.ReadBoolean();
             hit.IgnoreNailPosition = reader.ReadBoolean();
             hit.IsHarpoon = reader.ReadBoolean();
-            var hasEnemyPosition = reader.ReadBoolean();
-            var enemyPosition = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            source.EnemyPosition = hasEnemyPosition ? enemyPosition : null;
+            var hasStruckAt = reader.ReadBoolean();
+            var struckAt = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+            source.StruckAt = hasStruckAt ? struckAt : null;
             source.Ranges = ReadRanges(reader);
 
             // What a hit on an object of the room rolled in the game of the player who struck, after the hit, and the
@@ -5027,26 +3479,6 @@ internal partial class CoopHits {
         } catch (IOException) {
             return false;
         }
-    }
-
-    /// <summary>
-    /// Whose hit is being processed.
-    /// </summary>
-    private enum HitContext {
-        /// <summary>
-        /// No hit, or a hit that isn't from a player, like from a hazard.
-        /// </summary>
-        None,
-
-        /// <summary>
-        /// A hit of an attack of the local player.
-        /// </summary>
-        Local,
-
-        /// <summary>
-        /// A hit of the local copy of an attack of a remote player.
-        /// </summary>
-        Remote
     }
 
     /// <summary>
@@ -5079,10 +3511,10 @@ internal partial class CoopHits {
         public Vector2 Velocity;
 
         /// <summary>
-        /// For a hit that goes the way from its source to the enemy, where the enemy stood in the game of the player
+        /// For a hit that goes the way from its source to what it struck, where that stood in the game of the player
         /// who struck, or null.
         /// </summary>
-        public Vector3? EnemyPosition;
+        public Vector3? StruckAt;
 
         /// <summary>
         /// For a hit on an object of the room, what its ranges had inside them in the game of the player who struck.

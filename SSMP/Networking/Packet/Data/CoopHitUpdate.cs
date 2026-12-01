@@ -1,8 +1,8 @@
 namespace SSMP.Networking.Packet.Data;
 
 /// <summary>
-/// Packet data for a hit of a player in a two-player save, which the game of the other player replays on its copy of
-/// the object that was hit. It goes to one other player.
+/// Packet data for a hit of a player in a two-player save, which the game of the other player replays on its own of the
+/// object that was hit. It goes to one other player.
 /// </summary>
 internal class CoopHitUpdate : IPacketData {
     /// <inheritdoc />
@@ -25,11 +25,6 @@ internal class CoopHitUpdate : IPacketData {
     /// What the hit hit.
     /// </summary>
     public CoopHitKind Kind { get; set; }
-
-    /// <summary>
-    /// For the knockback of an enemy, the ID of its entity.
-    /// </summary>
-    public ushort EntityId { get; set; }
 
     /// <summary>
     /// For a hit on an object, the name of the scene of the object.
@@ -115,8 +110,7 @@ internal class CoopHitUpdate : IPacketData {
     public uint Strike { get; set; }
 
     /// <summary>
-    /// The hit itself, or the direction and magnitude of the knockback of an enemy, which only the games of the
-    /// players read.
+    /// The hit itself, which only the games of the players read.
     /// </summary>
     public byte[] Hit { get; set; } = [];
 
@@ -129,7 +123,6 @@ internal class CoopHitUpdate : IPacketData {
             PlayerId = PlayerId,
             TargetId = TargetId,
             Kind = Kind,
-            EntityId = EntityId,
             Scene = Scene,
             Path = Path,
             Responder = Responder,
@@ -152,7 +145,6 @@ internal class CoopHitUpdate : IPacketData {
         packet.Write(PlayerId);
         packet.Write(TargetId);
         packet.Write((byte) Kind);
-        packet.Write(EntityId);
         packet.Write(Scene);
         packet.Write(Path);
         packet.Write(Responder);
@@ -175,7 +167,6 @@ internal class CoopHitUpdate : IPacketData {
         PlayerId = packet.ReadUShort();
         TargetId = packet.ReadUShort();
         Kind = (CoopHitKind) packet.ReadByte();
-        EntityId = packet.ReadUShort();
         Scene = packet.ReadString();
         Path = packet.ReadString();
         Responder = packet.ReadString();
@@ -196,7 +187,7 @@ internal class CoopHitUpdate : IPacketData {
 /// <summary>
 /// What a hit in a two-player save hit.
 /// A kind travels as a byte. Every game in a session runs the same build (ModVersion), so the numbers only have to
-/// agree within one build; a kind no longer used keeps its place only so that the kinds after it keep their numbers.
+/// agree within one build.
 /// </summary>
 internal enum CoopHitKind : byte {
     /// <summary>
@@ -205,40 +196,10 @@ internal enum CoopHitKind : byte {
     Object,
 
     /// <summary>
-    /// An enemy, found by the ID of its entity, whose knockback the game of the scene host applies.
-    /// </summary>
-    EnemyKnockback,
-
-    /// <summary>
-    /// An enemy, found by the ID of its entity, whose hit effect the other game plays.
-    ///
-    /// A copy of an attack no longer hits enemies at all, so the other game has nothing left to show for a hit that
-    /// landed here. The hit itself is sent so that the effect it plays there is the one this hit really was, rather
-    /// than a generic one guessed from a direction.
-    /// </summary>
-    EnemyHitEffect,
-
-    /// <summary>
-    /// An enemy, found by the ID of its entity, that blocked a hit, whose block the other game shows.
-    ///
-    /// A blocked hit is not a wound. It only strikes a spark off the enemy and clinks, and showing it over there as
-    /// the effect of a hit that landed had the enemy bleeding every time it guarded.
-    /// </summary>
-    EnemyBlockEffect,
-
-    /// <summary>
     /// A shared object of the world, found by its path, that an attack touched and that answered the touch. The other
     /// game replays the touch through the same component that told the object of it.
     /// </summary>
     ObjectTouch,
-
-    /// <summary>
-    /// An entity, found by the ID of its entity, whose copy touched the player of the game that sends this, or was
-    /// struck by that player so that a part of it told one of its FSMs an event, which the sender's game did not play
-    /// on its copy. The game of the scene host sends the event named by <see cref="CoopHitUpdate.Responder"/> to the
-    /// FSM at <see cref="CoopHitUpdate.Index"/> of the entity, so that it happens where the entity is run.
-    /// </summary>
-    EntityTouch,
 
     /// <summary>
     /// A state machine of a shared object of the world that a tink told of an attack of the sender, like a bell struck
@@ -248,33 +209,6 @@ internal enum CoopHitKind : byte {
     /// the same dice.
     /// </summary>
     ObjectEvents,
-
-    /// <summary>
-    /// An entity, found by the ID of its entity, whose copy the sender struck or touched and whose FSM at
-    /// <see cref="CoopHitUpdate.Index"/> played the event named by <see cref="CoopHitUpdate.Responder"/> there at once.
-    /// <see cref="CoopHitUpdate.Hit"/> holds the state it went to, where the copy was, the number the sender waits on,
-    /// the sender's round trip to the server, how the body of the copy moved if it moves by itself and the dice the FSM
-    /// rolled; the game of the scene host plays the same from there with the same dice, and answers.
-    /// </summary>
-    EntityInput,
-
-    /// <summary>
-    /// An entity, found by the ID of its entity, whose copy plays a catch that the sender's game leads, because one of
-    /// the copy's parts felt the sender's player or a thing of theirs. Its FSM at <see cref="CoopHitUpdate.Index"/> went
-    /// to the state named by <see cref="CoopHitUpdate.Responder"/>, or would go out of the catch there.
-    /// <see cref="CoopHitUpdate.Hit"/> holds the number that the catch went under and the number of this step of it;
-    /// the game of the scene host takes its own FSM there too.
-    /// </summary>
-    EntityCatchState,
-
-    /// <summary>
-    /// An entity, found by the ID of its entity, that the sender's player talked to through its copy, whose FSM at
-    /// <see cref="CoopHitUpdate.Index"/> ran the talk in the sender's game: it started in the state named by
-    /// <see cref="CoopHitUpdate.Path"/>, and once over would go to the state named by
-    /// <see cref="CoopHitUpdate.Responder"/>. The game of the scene host takes its own FSM there, if it is still where
-    /// the talk started.
-    /// </summary>
-    EntityTalkEnd,
 
     /// <summary>
     /// A tink of the room, found by its path, its type in <see cref="CoopHitUpdate.Responder"/> and its place among
@@ -293,20 +227,6 @@ internal enum CoopHitKind : byte {
     ObjectHurtPlayer,
 
     /// <summary>
-    /// Unused: nothing sends it since the look of a struck pod or balloon stopped being shown (USER 10-30, "直接去掉样子同步").
-    /// It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    BounceLook,
-
-    /// <summary>
-    /// Like <see cref="EntityTouch"/>, for something with which the sender's player set the creature off themselves -
-    /// woke it, hooked it with the harpoon, gave a sign of theirs that it heard - which the sender's copy could not
-    /// play at once: the scene host's game plays it all the same, and the creature goes after the sender there, as it
-    /// would after the one player there is who set it off.
-    /// </summary>
-    EntitySetOff,
-
-    /// <summary>
     /// The state machines of the room that a sign of the sender's player moved in their game in the same breath as it
     /// was given - a taunt, a sprint into something - each found by its path, its name and its place among those of
     /// that name, with the state it waited in and the states it went to in turn. <see cref="CoopHitUpdate.Responder"/>
@@ -316,9 +236,9 @@ internal enum CoopHitKind : byte {
     ObjectSignWalk,
 
     /// <summary>
-    /// An enemy, found by the ID of its entity, or by its place where every game runs it by itself (see
-    /// CoopHits.OwnTags), on which the sender's player put a tag of damage that ends by itself - the poison of a tool,
-    /// the zap of a rod - or put it on again. <see cref="CoopHitUpdate.Responder"/> names the tag, and
+    /// A creature that every game runs by itself, found by its place (see CoopHits.OwnTags), on which the sender's
+    /// player put a tag of damage that ends by itself - the poison of a tool, the zap of a rod - or put it on again.
+    /// <see cref="CoopHitUpdate.Responder"/> names the tag, and
     /// <see cref="CoopHitUpdate.Hit"/> holds the number of ticks it was put on with, 0 for as many as the tag has. The
     /// other game shows the tag on its own of the enemy - its cloud, and the flash and spark of each tick - with ticks
     /// that take no health there: the sender's game counts them.
@@ -334,14 +254,6 @@ internal enum CoopHitKind : byte {
     /// there (CoopHits.Chasers).
     /// </summary>
     ThrownChase,
-
-    /// <summary>
-    /// An entity, found by the ID of its entity, whose copy in the receiver's game plays a catch of the receiver's
-    /// player that their game leads, which a strike of another player freed them of in the sender's game, the scene
-    /// host's (Entity.StrikeFrees): the copy's FSM at <see cref="CoopHitUpdate.Index"/> takes the event named by
-    /// <see cref="CoopHitUpdate.Responder"/>, which lets them go.
-    /// </summary>
-    EntityStruckFree,
 
     /// <summary>
     /// A thing of the room that breaks and that no save keeps broken, found by its path and its place among the

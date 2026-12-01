@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using SSMP.Game.Client.Entity;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -27,13 +26,13 @@ namespace SSMP.Game.Client.Save;
 /// A thing that can hurt a player is a DamageHero, which the game keeps a list of (DamageHero._damageHeroes); it comes
 /// up when it, its object and its collider are all switched on, after being off for more than a moment. Each thing has
 /// two names, both the same in every game: one that tells it apart, which pairs it with its twin in another game - the
-/// key of the thrown thing it is a part of (see <see cref="ThrownThings"/>), the ID of the creature it is a part of (a
-/// scene client shows a copy of it, whose parts are named the same), what was spawned, or its path in the room - and
-/// one for the log, which is the same for every throw or creature of a kind, so that the log counts them under one
-/// name rather than writing each down. The same thing comes up in two games a little apart, as a copy follows the game
-/// that runs the room by the time a word takes, and a game stands still for a moment when its player is hit; so the
-/// two count as one when they came up within a moment of each other, by the clocks of the two games set side by side
-/// with the words between them.
+/// key of the thrown thing it is a part of (see <see cref="ThrownThings"/>), the place of the creature it is a part of
+/// (see <see cref="OwnCreatures"/>), what was spawned, or its path in the room - and one for the log, which is the same
+/// for every throw or creature of a kind, so that the log counts them under one name rather than writing each down. The
+/// same thing comes up in two games a little apart, as a creature that follows the game that runs the room is behind it
+/// by the time a word takes, and a game stands still for a moment when its player is hit; so the two count as one when
+/// they came up within a moment of each other, by the clocks of the two games set side by side with the words between
+/// them.
 /// </summary>
 internal class CoopAttackCheck {
     /// <summary>
@@ -64,8 +63,8 @@ internal class CoopAttackCheck {
     private const float MaxRoundTrip = 1.5f;
 
     /// <summary>
-    /// How far apart the same thing may come up in two games, in units of the room. A copy of a creature that moves
-    /// fast is a little behind, and a thing that flies is a little further along in one of them.
+    /// How far apart the same thing may come up in two games, in units of the room. A creature that moves fast is a
+    /// little behind, and a thing that flies is a little further along in one of them.
     /// </summary>
     private const float PlaceTolerance = 3f;
 
@@ -588,7 +587,7 @@ internal class CoopAttackCheck {
     private static (string Pair, string Name, string What) NamesOf(GameObject gameObject) {
         // Each throw has a key of its own, which tells it apart; in the log the throws of a kind count as one
         if (ThrownThings.TryGetMark(gameObject, out var mark)) {
-            var part = PartsComponent.GetPath(mark.transform, gameObject.transform);
+            var part = ScenePath.GetUnder(mark.transform, gameObject.transform);
             return (
                 $"thrown {mark.Key}/{part}",
                 $"thrown {WithoutClone(mark.gameObject.name)}/{part}",
@@ -596,17 +595,13 @@ internal class CoopAttackCheck {
             );
         }
 
-        // A creature by its ID, which is the same in every game wherever each game keeps the creature, unlike the path
-        // of a summoned one; in the log the creatures of a kind count as one
-        if (EntityProcessor.TryGetEntityObject(gameObject, out var id, out var root, out var roomObject)) {
-            var part = PartsComponent.GetPath(root.transform, gameObject.transform);
-            var whose = ReferenceEquals(root, roomObject)
-                ? "a creature run in this game"
-                : "the shown copy of a creature";
+        // A creature by its place, which is the same in every game wherever each game keeps the creature and its parts
+        if (OwnCreatures.Owning(gameObject) is { } creature && creature != null &&
+            OwnCreatures.PathOf(gameObject) is { } at) {
             return (
-                $"creature #{id}|{part}",
-                $"creature {WithoutClone(roomObject.name)}|{part}",
-                $"a part of {whose}, #{id} at {ScenePath.Get(roomObject.transform)}"
+                $"creature {at.Scene}|{at.Path}",
+                $"creature {at.Scene}|{at.Path}",
+                $"a part of the creature '{OwnCreatures.PlaceOf(creature)}'"
             );
         }
 
@@ -620,7 +615,7 @@ internal class CoopAttackCheck {
 
         if (spawned != null) {
             var name = $"spawned {WithoutClone(spawned.name)}/" +
-                       WithoutClone(PartsComponent.GetPath(spawned, gameObject.transform));
+                       WithoutClone(ScenePath.GetUnder(spawned, gameObject.transform));
             return (name, name, "a part of something spawned");
         }
 

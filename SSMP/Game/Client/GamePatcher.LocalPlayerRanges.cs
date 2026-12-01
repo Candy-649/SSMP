@@ -154,7 +154,7 @@ internal partial class GamePatcher {
 
                 foreach (var sent in new[] { asks.sendEvent, asks.outOfRangeEvent }) {
                     if (sent is { IsNone: false } && !string.IsNullOrEmpty(sent.Value) &&
-                        EntityFsmActions.FindTransition(fsm.Fsm, state, sent.Value) is { } next &&
+                        FsmReader.FindTransition(fsm.Fsm, state, sent.Value) is { } next &&
                         PlacesThePlayer(next)) {
                         return true;
                     }

@@ -76,29 +76,9 @@ internal class ClientPlayerAlreadyInScene : IPacketData {
     public List<ClientPlayerEnterScene> PlayerEnterSceneList { get; }
 
     /// <summary>
-    /// List of entity spawn instances.
-    /// </summary>
-    public List<EntitySpawn> EntitySpawnList { get; }
-
-    /// <summary>
-    /// List of entity update instances.
-    /// </summary>
-    public List<EntityUpdate> EntityUpdateList { get; }
-    
-    /// <summary>
-    /// List of entity update instances.
-    /// </summary>
-    public List<ReliableEntityUpdate> ReliableEntityUpdateList { get; }
-
-    /// <summary>
     /// Whether the receiving player is scene host.
     /// </summary>
     public bool SceneHost { get; set; }
-
-    /// <summary>
-    /// The current scene host epoch.
-    /// </summary>
-    public uint SceneHostEpoch { get; set; }
 
     /// <summary>
     /// The scene that this is the state of. A player who leaves a scene right after entering it gets the answer for
@@ -111,9 +91,6 @@ internal class ClientPlayerAlreadyInScene : IPacketData {
     /// </summary>
     public ClientPlayerAlreadyInScene() {
         PlayerEnterSceneList = [];
-        EntitySpawnList = [];
-        EntityUpdateList = [];
-        ReliableEntityUpdateList = [];
     }
 
     /// <inheritdoc />
@@ -126,32 +103,7 @@ internal class ClientPlayerAlreadyInScene : IPacketData {
             PlayerEnterSceneList[i].WriteData(packet);
         }
 
-        length = System.Math.Min(byte.MaxValue, EntitySpawnList.Count);
-
-        packet.Write((byte) length);
-
-        for (var i = 0; i < length; i++) {
-            EntitySpawnList[i].WriteData(packet);
-        }
-
-        length = System.Math.Min(ushort.MaxValue, EntityUpdateList.Count);
-
-        packet.Write((ushort) length);
-
-        for (var i = 0; i < length; i++) {
-            EntityUpdateList[i].WriteData(packet);
-        }
-        
-        length = System.Math.Min(ushort.MaxValue, ReliableEntityUpdateList.Count);
-
-        packet.Write((ushort) length);
-
-        for (var i = 0; i < length; i++) {
-            ReliableEntityUpdateList[i].WriteData(packet);
-        }
-
         packet.Write(SceneHost);
-        packet.Write(SceneHostEpoch);
         packet.Write(SceneName);
     }
 
@@ -169,44 +121,7 @@ internal class ClientPlayerAlreadyInScene : IPacketData {
             PlayerEnterSceneList.Add(instance);
         }
 
-        length = packet.ReadByte();
-        for (var i = 0; i < length; i++) {
-            // Create new instance of entity update
-            var instance = new EntitySpawn();
-
-            // Read the packet data into the instance
-            instance.ReadData(packet);
-
-            // And add it to our already initialized list
-            EntitySpawnList.Add(instance);
-        }
-
-        length = packet.ReadUShort();
-        for (var i = 0; i < length; i++) {
-            // Get pooled instance of entity update
-            var instance = ObjectPool<EntityUpdate>.Get();
-
-            // Read the packet data into the instance
-            instance.ReadData(packet);
-
-            // And add it to our already initialized list
-            EntityUpdateList.Add(instance);
-        }
-        
-        length = packet.ReadUShort();
-        for (var i = 0; i < length; i++) {
-            // Get pooled instance of reliable entity update
-            var instance = ObjectPool<ReliableEntityUpdate>.Get();
-
-            // Read the packet data into the instance
-            instance.ReadData(packet);
-
-            // And add it to our already initialized list
-            ReliableEntityUpdateList.Add(instance);
-        }
-
         SceneHost = packet.ReadBool();
-        SceneHostEpoch = packet.ReadUInt();
         SceneName = packet.ReadString();
     }
 }

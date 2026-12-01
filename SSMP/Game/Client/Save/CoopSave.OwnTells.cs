@@ -219,9 +219,9 @@ internal partial class CoopSave {
         return OwnCreatures.FollowsSceneHost(creature) &&
                (!toState.Actions.Any(action => FeelsTouch(action, out _) && FeelsLeaving(action)) ||
                 GoesOnAtOnce(toState)) &&
-               !Entity.Action.EntityFsmActions.DealsWithThePlayerIn(toState) &&
+               !Entity.Action.FsmReader.DealsWithThePlayerIn(toState) &&
                StartsBossFight?.Invoke(fsm, from, way.EventName) != true &&
-               (sender == fsm || Entity.Entity.TouchesTheLocalPlayer(fsm.GameObject));
+               (sender == fsm || Entity.Catches.TouchesTheLocalPlayer(fsm.GameObject));
     }
 
     /// <summary>
@@ -292,7 +292,7 @@ internal partial class CoopSave {
 
             var toucher = trigger ? fsm.TriggerCollider2D : fsm.Collision2DInfo?.collider;
             if (toucher != null &&
-                (toucher.transform.IsChildOf(hero.transform) || Entity.Entity.IsStrikeOfTheLocalPlayer(toucher))) {
+                (toucher.transform.IsChildOf(hero.transform) || Entity.Catches.IsStrikeOfTheLocalPlayer(toucher))) {
                 return true;
             }
         }

@@ -16,8 +16,7 @@ namespace SSMP.Game.Client.Save;
 /// two patterns as the room loads. Each game picked by itself, and ran the creatures that it had let out: the worm
 /// that came out at the scene host's player was not out in another game, where the scene host's steps of it went
 /// nowhere, and the worm that game had let out waited underground there for steps of the scene host's that never came
-/// (d355194 ran the worms in every game). The copies of such a group were never under it, and came out as the scene
-/// host's game had them (see EntityManager.OnPickRandomChild).
+/// (d355194 ran the worms in every game; see EntityManager.OnPickRandomChild).
 ///
 /// So the scene host's game picks, as the game does, and tells the members in the room which of the group are out after
 /// each pick of it, and a member who comes in which are out of every group, before what the creatures here do (see

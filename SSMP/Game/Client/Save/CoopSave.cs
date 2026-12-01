@@ -310,7 +310,7 @@ internal partial class CoopSave {
         RegisterWorldRumbleHooks();
         RegisterJournalKillHooks();
         ToldParts.RegisterHooks();
-        Entity.LetGoParts.RegisterHooks();
+        TimedThrows.RegisterHooks();
         WishDrops.RegisterHooks();
         ToldParts.IsFollowedInEveryState = machine =>
             FindMachineKind(machine.gameObject, machine.FsmName) is { IsDirector: true };

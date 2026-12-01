@@ -2,11 +2,7 @@
   {
     "base_object_name": "Coral Conch Driller Giant Solo",
     "type": "GreatConchflies",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller Giant",
     "fsm_names": [
       "Control"
@@ -15,33 +11,17 @@
   {
     "base_object_name": "Garmond Black Threaded Fighter",
     "type": "LostGarmond",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Garmond",
     "fsm_names": [
       "Control",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Stagger": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Farmer Wisp Immolater Variant",
     "type": "Wisp",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Wisp",
     "fsm_names": [
       "Control",
@@ -51,11 +31,7 @@
   {
     "base_object_name": "Song Threaded Husk Spin New",
     "type": "Dregwheel",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk Spin",
     "fsm_names": [
       "Control"
@@ -64,11 +40,7 @@
   {
     "base_object_name": "White Palace Fly Red Memory",
     "type": "Wingmould",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "White Palace Fly",
     "fsm_names": [
       "Control"
@@ -77,11 +49,7 @@
   {
     "base_object_name": "Coral Conch Shooter Heavy",
     "type": "Driznarga",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Shooter Heavy",
     "fsm_names": [
       "Control",
@@ -91,11 +59,7 @@
   {
     "base_object_name": "Pilgrim Staff Understore",
     "type": "Undersweep",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Staff Understore",
     "fsm_names": [
       "Attack",
@@ -106,11 +70,7 @@
   {
     "base_object_name": "Slab Prisoner Leaper New",
     "type": "Penitent",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Prisoner Leaper New",
     "fsm_names": [
       "Control"
@@ -119,11 +79,7 @@
   {
     "base_object_name": "Song Automaton Fly Spike",
     "type": "CogworkSpine",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton Fly Spike",
     "fsm_names": [
       "Control"
@@ -132,11 +88,7 @@
   {
     "base_object_name": "Pilgrim Bellthrower Fly",
     "type": "WingedPilgrimBellbearer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Bellthrower Fly",
     "fsm_names": [
       "Control"
@@ -145,11 +97,7 @@
   {
     "base_object_name": "Understore Automaton EX",
     "type": "CogworkHauler",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Automaton EX",
     "fsm_names": [
       "Control",
@@ -159,11 +107,7 @@
   {
     "base_object_name": "Ward Corpse Projectile",
     "type": "DregHusk",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control"
@@ -172,11 +116,7 @@
   {
     "base_object_name": "Bone Goomba Bounce Fly",
     "type": "Skullwing",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Goomba Bounce Fly",
     "fsm_names": [
       "Control"
@@ -185,11 +125,7 @@
   {
     "base_object_name": "Shellwood Goomba Flyer",
     "type": "ShellwoodGnat",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shellwood Goomba Flyer",
     "fsm_names": [
       "Control"
@@ -198,11 +134,7 @@
   {
     "base_object_name": "Bone Hunter Fly Chief",
     "type": "LastClaw",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Chief",
     "fsm_names": [
       "Control",
@@ -212,11 +144,7 @@
   {
     "base_object_name": "Cloverstag White Boss",
     "type": "Palestag",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Cloverstag White",
     "fsm_names": [
       "Control",
@@ -233,11 +161,7 @@
   {
     "base_object_name": "Crystal Drifter Giant",
     "type": "Mnemonord",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crystal Drifter Giant",
     "fsm_names": [
       "Control"
@@ -246,11 +170,7 @@
   {
     "base_object_name": "Pilgrim 03 Understore",
     "type": "Underscrub",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 03 Understore",
     "fsm_names": [
       "Attack",
@@ -260,11 +180,7 @@
   {
     "base_object_name": "Roachkeeper Chef Tiny",
     "type": "Roachserver",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Roachkeeper Chef Tiny",
     "fsm_names": [
       "Control",
@@ -274,11 +190,7 @@
   {
     "base_object_name": "Slab Prisoner Fly New",
     "type": "PunyPenitent",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Prisoner Fly New",
     "fsm_names": [
       "Control"
@@ -287,11 +199,7 @@
   {
     "base_object_name": "Song Automaton Goomba",
     "type": "CogworkCrawler",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton Goomba",
     "fsm_names": [
       "Control",
@@ -301,11 +209,7 @@
   {
     "base_object_name": "Song Automaton Shield",
     "type": "CogworkDefender",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton Shield",
     "fsm_names": [
       "Control",
@@ -317,11 +221,7 @@
   {
     "base_object_name": "Swamp Mosquito Skinny",
     "type": "SpitSquit",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Mosquito Skinny",
     "fsm_names": [
       "Control",
@@ -331,11 +231,7 @@
   {
     "base_object_name": "Understore Mite Giant",
     "type": "GiantDrapemite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Mite Giant",
     "fsm_names": [
       "Control"
@@ -344,11 +240,7 @@
   {
     "base_object_name": "Weaver Servitor Large",
     "type": "ServitorBoran",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Weaver Servitor Large",
     "fsm_names": [
       "Control",
@@ -358,11 +250,7 @@
   {
     "base_object_name": "Bone Circler Vicious",
     "type": "ViciousCaranid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Circler Vicious",
     "fsm_names": [
       "Control"
@@ -374,11 +262,7 @@
   {
     "base_object_name": "Bone Worm BlueTurret",
     "type": "Plasmidas",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Worm BlueTurret",
     "fsm_names": [
       "Control"
@@ -387,11 +271,7 @@
   {
     "base_object_name": "Crowman Dagger Juror",
     "type": "SquatcrawJuror",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crowman Dagger Juror",
     "fsm_names": [
       "Control"
@@ -400,11 +280,7 @@
   {
     "base_object_name": "MossBone Crawler Fat",
     "type": "MassiveMossgrub",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "MossBone Crawler Fat",
     "fsm_names": [
       "Behaviour"
@@ -413,11 +289,7 @@
   {
     "base_object_name": "Pilgrim Fisher Enemy",
     "type": "Pondcatcher",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Fisher",
     "fsm_names": [
       "Control",
@@ -427,11 +299,7 @@
   {
     "base_object_name": "Pilgrim Moss Spitter",
     "type": "OvergrownPilgrim",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Moss Spitter",
     "fsm_names": [
       "Control"
@@ -440,11 +308,7 @@
   {
     "base_object_name": "Pilgrim StaffWielder",
     "type": "PilgrimGuide",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim StaffWielder",
     "fsm_names": [
       "Attack",
@@ -454,11 +318,7 @@
   {
     "base_object_name": "Pilgrim Stomper Song",
     "type": "ChoirElder",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Stomper Song",
     "fsm_names": [
       "Attack"
@@ -467,34 +327,17 @@
   {
     "base_object_name": "Slab Fly Broodmother",
     "type": "Broodmother",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Fly Broodmother",
     "fsm_names": [
       "Control",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Fall",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Slab Fly Small Fresh",
     "type": "Freshfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Fly Small Fresh",
     "fsm_names": [
       "Bouncer Control"
@@ -503,11 +346,7 @@
   {
     "base_object_name": "Song Pilgrim Maestro",
     "type": "Maestro",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Pilgrim Maestro",
     "fsm_names": [
       "Control",
@@ -518,11 +357,7 @@
   {
     "base_object_name": "Song Scholar Acolyte",
     "type": "Vaultborn",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Scholar Acolyte",
     "fsm_names": [
       "Control"
@@ -531,11 +366,7 @@
   {
     "base_object_name": "Stick Insect Charger",
     "type": "Splinterhorn",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Stick Insect Charger",
     "fsm_names": [
       "Attack",
@@ -545,11 +376,7 @@
   {
     "base_object_name": "Understore Automaton",
     "type": "CogworkUnderfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Automaton",
     "fsm_names": [
       "Control"
@@ -558,11 +385,7 @@
   {
     "base_object_name": "Giant Centipede Butt",
     "type": "BellEater",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Giant Centipede",
     "fsm_names": [
       "Control",
@@ -572,11 +395,7 @@
   {
     "base_object_name": "Giant Centipede Coil",
     "type": "BellEater",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Giant Centipede",
     "fsm_names": [
       "Control"
@@ -585,11 +404,7 @@
   {
     "base_object_name": "Giant Centipede Head",
     "type": "BellEater",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Giant Centipede",
     "fsm_names": [
       "Control",
@@ -599,11 +414,7 @@
   {
     "base_object_name": "Abyss Crawler Large",
     "type": "ShadowCharger",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Abyss Crawler Large",
     "fsm_names": [
       "Control"
@@ -612,34 +423,18 @@
   {
     "base_object_name": "Bone Hunter Trapper",
     "type": "GurrTheOutcast",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Trapper",
     "fsm_names": [
       "Control",
       "Stun Control",
       "hero_binding_check"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Bone Worm BlueBlood",
     "type": "Plasmid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Worm BlueBlood",
     "fsm_names": [
       "Control"
@@ -648,11 +443,7 @@
   {
     "base_object_name": "Coral Big Jellyfish",
     "type": "Yumama",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Big Jellyfish",
     "fsm_names": [
       "Control",
@@ -662,11 +453,7 @@
   {
     "base_object_name": "Coral Conch Driller Roar",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -679,11 +466,7 @@
   {
     "base_object_name": "Coral Conch Driller Giant Mourn",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -693,11 +476,7 @@
   {
     "base_object_name": "Coral Conch Driller",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -710,11 +489,7 @@
   {
     "base_object_name": "Coral Conch Shooter",
     "type": "Driznit",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Shooter",
     "fsm_names": [
       "Control",
@@ -724,11 +499,7 @@
   {
     "base_object_name": "Coral Conch Stabber",
     "type": "Pokenabbin",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Stabber",
     "fsm_names": [
       "Control"
@@ -737,11 +508,7 @@
   {
     "base_object_name": "Coral Swimmer Small",
     "type": "Yuma",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Swimmer Small",
     "fsm_names": [
       "Control"
@@ -750,11 +517,7 @@
   {
     "base_object_name": "Grasshopper Slasher",
     "type": "Verdanir",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Grasshopper Slasher",
     "fsm_names": [
       "Control",
@@ -768,11 +531,7 @@
   {
     "base_object_name": "Pilgrim BellThrower",
     "type": "PilgrimBellbearer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Bell Thrower",
     "fsm_names": [
       "Control"
@@ -781,11 +540,7 @@
   {
     "base_object_name": "Song Automaton Ball",
     "type": "CogworkClapper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton Ball",
     "fsm_names": [
       "Control",
@@ -799,11 +554,7 @@
   {
     "base_object_name": "Song Pilgrim Target",
     "type": "Choristor",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Pilgrim 03",
     "fsm_names": [
       "Attack"
@@ -812,11 +563,7 @@
   {
     "base_object_name": "Coral Spike Swimmer",
     "type": "SteelspineKai",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Spike Swimmer",
     "fsm_names": [
       "Control",
@@ -826,11 +573,7 @@
   {
     "base_object_name": "Song Automaton Tiny",
     "type": "SongAutomatonTiny",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton Tiny",
     "fsm_names": [
       "Control"
@@ -839,11 +582,7 @@
   {
     "base_object_name": "Bone Hopper Simple",
     "type": "HardboneHopper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hopper",
     "fsm_names": [
       "Control",
@@ -853,11 +592,7 @@
   {
     "base_object_name": "Bone Hunter Buzzer",
     "type": "Skarrwing",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Buzzer",
     "fsm_names": [
       "Control"
@@ -866,11 +601,7 @@
   {
     "base_object_name": "Coral Bubble Brute",
     "type": "CorrcrustKaraka",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Bubble Brute",
     "fsm_names": [
       "Control",
@@ -880,11 +611,7 @@
   {
     "base_object_name": "Coral Goomba Large",
     "type": "Crustcrag",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Goomba Large",
     "fsm_names": [
       "Behaviour"
@@ -893,11 +620,7 @@
   {
     "base_object_name": "Coral Spike Goomba",
     "type": "CoralFurm",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Spike Goomba",
     "fsm_names": [
       "Control"
@@ -906,35 +629,19 @@
   {
     "base_object_name": "Coral Warrior Grey",
     "type": "WatcherAtTheEdge",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Warrior Grey",
     "fsm_names": [
       "Control",
       "Battle Music",
       "Stun Control",
       "hero_binding_check"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Crowman Juror Tiny",
     "type": "CrawJuror",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crowman Juror Tiny",
     "fsm_names": [
       "Behaviour"
@@ -943,11 +650,7 @@
   {
     "base_object_name": "Dustroach Pollywog",
     "type": "Slubberlug",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dustroach Pollywog",
     "fsm_names": [
       "Control",
@@ -964,11 +667,7 @@
   {
     "base_object_name": "Coral Poke Swimmer",
     "type": "SpinebeakKai",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Poke Swimmer",
     "fsm_names": [
       "Control",
@@ -978,11 +677,7 @@
   {
     "base_object_name": "Shell Fossil Mimic",
     "type": "Shardillard",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shell Fossil Mimic",
     "fsm_names": [
       "Control",
@@ -992,11 +687,7 @@
   {
     "base_object_name": "Song Administrator",
     "type": "Minister",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Administrator",
     "fsm_names": [
       "Control"
@@ -1005,11 +696,7 @@
   {
     "base_object_name": "Song Automaton Fly",
     "type": "Cogworker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton Fly",
     "fsm_names": [
       "Control",
@@ -1027,11 +714,7 @@
   {
     "base_object_name": "Song Threaded Husk",
     "type": "DregHusk",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control",
@@ -1041,11 +724,7 @@
   {
     "base_object_name": "Stick Insect Flyer",
     "type": "Splinterbark",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Stick Insect Flyer",
     "fsm_names": [
       "Control",
@@ -1055,11 +734,7 @@
   {
     "base_object_name": "Swamp Muckman Tall",
     "type": "StilkinTrapper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Muckman Tall",
     "fsm_names": [
       "Control",
@@ -1069,11 +744,7 @@
   {
     "base_object_name": "Understore Thrower",
     "type": "Underloft",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Thrower",
     "fsm_names": [
       "Control"
@@ -1082,11 +753,7 @@
   {
     "base_object_name": "Dock Guard Thrower",
     "type": "ForebrothersSignisAndGron",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dock Guard Thrower",
     "fsm_names": [
       "Control",
@@ -1097,34 +764,18 @@
   {
     "base_object_name": "Dock Guard Slasher",
     "type": "ForebrothersSignisAndGron",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dock Guard Slasher",
     "fsm_names": [
       "Control",
       "Bomb Blacken",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Blade Spider Hang",
     "type": "PharlidDiver",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Blade Spider Hang",
     "fsm_names": [
       "Behaviour"
@@ -1133,11 +784,7 @@
   {
     "base_object_name": "Bone Goomba Large",
     "type": "SkullBrute",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Goomba Large",
     "fsm_names": [
       "Control"
@@ -1146,11 +793,7 @@
   {
     "base_object_name": "Bone Hopper Giant",
     "type": "HardboneElder",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hopper Giant",
     "fsm_names": [
       "Control",
@@ -1160,11 +803,7 @@
   {
     "base_object_name": "Bone Hunter Child",
     "type": "SkarrScout",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Child",
     "fsm_names": [
       "Control",
@@ -1175,11 +814,7 @@
   {
     "base_object_name": "Bone Hunter Throw",
     "type": "Skarrgard",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Throw",
     "fsm_names": [
       "Control",
@@ -1189,11 +824,7 @@
   {
     "base_object_name": "Citadel Bat Large",
     "type": "Drapelord",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Citadel Bat Large",
     "fsm_names": [
       "Control",
@@ -1205,11 +836,7 @@
   {
     "base_object_name": "Coral Flyer Throw",
     "type": "Yago",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Flyer Throw",
     "fsm_names": [
       "Control",
@@ -1219,11 +846,7 @@
   {
     "base_object_name": "Coral Swimmer Fat",
     "type": "Kai",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Swimmer Fat",
     "fsm_names": [
       "Control",
@@ -1233,11 +856,7 @@
   {
     "base_object_name": "Flower Queen Boss",
     "type": "Nyleth",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Flower Queen",
     "fsm_names": [
       "Control",
@@ -1247,11 +866,7 @@
   {
     "base_object_name": "Grasshopper Child",
     "type": "Kindanir",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Grasshopper Child",
     "fsm_names": [
       "Control",
@@ -1261,34 +876,18 @@
   {
     "base_object_name": "Hunter Queen Boss",
     "type": "SkarrsingerKarmelita",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Hunter Queen",
     "fsm_names": [
       "Control",
       "Music Start",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Roachfeeder Short",
     "type": "Roachcatcher",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Roachfeeder Short",
     "fsm_names": [
       "Control",
@@ -1298,11 +897,7 @@
   {
     "base_object_name": "Shield Dockworker",
     "type": "SmokerockSifter",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shield Dock Worker",
     "fsm_names": [
       "Behaviour"
@@ -1311,11 +906,7 @@
   {
     "base_object_name": "Song Automaton 01",
     "type": "CogworkChoirbug",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton 01",
     "fsm_names": [
       "Control",
@@ -1325,11 +916,7 @@
   {
     "base_object_name": "Song Automaton 02",
     "type": "CogworkCleanser",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Automaton 02",
     "fsm_names": [
       "Control",
@@ -1340,11 +927,7 @@
   {
     "base_object_name": "Song Heavy Sentry",
     "type": "ChoirClapper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Heavy Sentry",
     "fsm_names": [
       "Control",
@@ -1354,11 +937,7 @@
   {
     "base_object_name": "Tormented Trobbio",
     "type": "TormentedTrobbio",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Tormented Trobbio",
     "fsm_names": [
       "Control",
@@ -1366,14 +945,6 @@
       "Tornado Emission",
       "Tween Y Pos"
     ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    },
     "catch_events": [
       "MULTI HIT CONNECT"
     ]
@@ -1381,11 +952,7 @@
   {
     "base_object_name": "Lilypad Plat Trap",
     "type": "Nuphar",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Lilypad Trap",
     "fsm_names": [
       "Control"
@@ -1397,10 +964,7 @@
   {
     "base_object_name": "Lilypad Plat",
     "type": "BossLilypad",
-    "own_in_each_game": true,
     "parent_name": "Boss Scene",
-    "components": [
-    ],
     "fsm_names": [
       "Control"
     ]
@@ -1408,11 +972,7 @@
   {
     "base_object_name": "Bone Flyer Giant",
     "type": "SavageBeastfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Flyer Giant",
     "fsm_names": [
       "Control",
@@ -1421,23 +981,12 @@
       "Notify Boss Scene of Damage",
       "Stun Control",
       "Summon Cooldown"
-    ],
-    "runs_here": {
-      "Control": {
-        "Lava Burst Antic": [
-          "Lava Burst"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Bone Hunter Tiny",
     "type": "Skarrlid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Tiny",
     "fsm_names": [
       "Control"
@@ -1446,11 +995,7 @@
   {
     "base_object_name": "Farmer Centipede",
     "type": "ThreadRaker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Farmer Centipede",
     "fsm_names": [
       "Control"
@@ -1459,11 +1004,7 @@
   {
     "base_object_name": "Hornet Dragonfly",
     "type": "Pendra",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Hornet Dragonfly",
     "fsm_names": [
       "Control"
@@ -1472,11 +1013,7 @@
   {
     "base_object_name": "MossBone Crawler Summon",
     "type": "Mossgrub",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "MossBone Crawler Summon",
     "fsm_names": [
       "Noise Reaction",
@@ -1486,11 +1023,7 @@
   {
     "base_object_name": "MossBone Crawler",
     "type": "Mossgrub",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "MossBone Crawler",
     "fsm_names": [
       "Noise Reaction",
@@ -1500,11 +1033,7 @@
   {
     "base_object_name": "Roachfeeder Tall",
     "type": "Roachfeeder",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Roachfeeder Tall",
     "fsm_names": [
       "Control",
@@ -1517,33 +1046,17 @@
   {
     "base_object_name": "Roachkeeper Chef",
     "type": "DisgracedChefLugoli",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Roachkeeper Chef",
     "fsm_names": [
       "Control",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Spike Lazy Flyer",
     "type": "Imoba",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Spike Lazy Flyer",
     "fsm_names": [
       "Control",
@@ -1553,11 +1066,7 @@
   {
     "base_object_name": "Surface Scuttler",
     "type": "Skrill",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Surface Scuttler",
     "fsm_names": [
       "Behaviour"
@@ -1566,11 +1075,7 @@
   {
     "base_object_name": "Swamp Ductsucker",
     "type": "Ductsucker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Ductsucker",
     "fsm_names": [
       "Control",
@@ -1580,11 +1085,7 @@
   {
     "base_object_name": "Understore Heavy",
     "type": "Undercrank",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Heavy",
     "fsm_names": [
       "Behaviour"
@@ -1593,11 +1094,7 @@
   {
     "base_object_name": "Understore Poker",
     "type": "Underpoke",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Poker",
     "fsm_names": [
       "Control"
@@ -1606,11 +1103,7 @@
   {
     "base_object_name": "Understore Small",
     "type": "Underworker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Understore Small",
     "fsm_names": [
       "Behaviour"
@@ -1619,12 +1112,7 @@
   {
     "base_object_name": "Wisp Pyre Effigy",
     "type": "FatherOfTheFlame",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation",
-      "FsmHealth"
-    ],
     "internal_name": "Wisp Pyre Effigy",
     "fsm_names": [
       "Summon Control"
@@ -1633,11 +1121,7 @@
   {
     "base_object_name": "Shellwood Goomba",
     "type": "ShellwoodGnat",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shellwood Goomba",
     "fsm_names": [
       "Control"
@@ -1646,11 +1130,7 @@
   {
     "base_object_name": "Arborium Keeper",
     "type": "Memoria",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Arborium Keeper",
     "fsm_names": [
       "Control"
@@ -1659,11 +1139,7 @@
   {
     "base_object_name": "Aspid Collector",
     "type": "Aknid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Aspid Collector",
     "fsm_names": [
       "Control",
@@ -1673,11 +1149,7 @@
   {
     "base_object_name": "Bone Hunter Fly",
     "type": "SpearSkarr",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter Fly",
     "fsm_names": [
       "Control",
@@ -1688,11 +1160,7 @@
   {
     "base_object_name": "Dragonfly Large",
     "type": "Pendragor",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dragonfly Large",
     "fsm_names": [
       "Control"
@@ -1701,11 +1169,7 @@
   {
     "base_object_name": "Farmer Scissors",
     "type": "SilkSnipper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Farmer Scissors",
     "fsm_names": [
       "Control",
@@ -1719,11 +1183,7 @@
   {
     "base_object_name": "Grasshopper Fly",
     "type": "Escalion",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Grasshopper Fly",
     "fsm_names": [
       "Control",
@@ -1737,11 +1197,7 @@
   {
     "base_object_name": "Mossbone Mother",
     "type": "MossMother",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Mossbone Mother",
     "fsm_names": [
       "Control",
@@ -1752,11 +1208,7 @@
   {
     "base_object_name": "Mossbone Stalactite",
     "type": "MossboneStalactite",
-    "own_in_each_game": true,
     "parent_name": "Stals",
-    "components": [
-      "OwnMotion"
-    ],
     "fsm_names": [
       "Control"
     ],
@@ -1765,11 +1217,7 @@
   {
     "base_object_name": "Pilgrim 01 Song",
     "type": "ChoirPouncer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 01 Song",
     "fsm_names": [
       "Attack",
@@ -1779,11 +1227,7 @@
   {
     "base_object_name": "Pilgrim 02 Song",
     "type": "ChoirHornhead",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 02 Song",
     "fsm_names": [
       "Attack",
@@ -1793,11 +1237,7 @@
   {
     "base_object_name": "Pilgrim 03 Song",
     "type": "ChoirBellbearer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 03 Song",
     "fsm_names": [
       "Control",
@@ -1807,11 +1247,7 @@
   {
     "base_object_name": "Pilgrim 04 Song",
     "type": "ChoirFlyer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 04 Song",
     "fsm_names": [
       "Control"
@@ -1820,11 +1256,7 @@
   {
     "base_object_name": "Song Handmaiden",
     "type": "Clawmaiden",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Handmaiden",
     "fsm_names": [
       "Control",
@@ -1835,11 +1267,7 @@
   {
     "base_object_name": "Song Pilgrim 01",
     "type": "Envoy",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Pilgrim 01",
     "fsm_names": [
       "Attack",
@@ -1850,11 +1278,7 @@
   {
     "base_object_name": "Song Pilgrim 02",
     "type": "Surgeon",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Pilgrim 02",
     "fsm_names": [
       "Attack",
@@ -1867,11 +1291,7 @@
   {
     "base_object_name": "Song Pilgrim 03",
     "type": "Choristor",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Pilgrim 03",
     "fsm_names": [
       "Attack",
@@ -1881,11 +1301,7 @@
   {
     "base_object_name": "Song Reed Grand",
     "type": "GrandReed",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Reed Grand",
     "fsm_names": [
       "Control",
@@ -1895,11 +1311,7 @@
   {
     "base_object_name": "Weaver Servitor",
     "type": "ServitorIgnim",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Weaver Servitor",
     "fsm_names": [
       "Control"
@@ -1908,12 +1320,8 @@
   {
     "base_object_name": "Garmond Fighter",
     "type": "GarmondAndZaza",
-    "own_in_each_game": true,
     "fights_creatures": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Garmond_Zaza",
     "fsm_names": [
       "Control",
@@ -1923,24 +1331,12 @@
     ],
     "each_game_fsms": [
       "Bind Response"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stun Stagger": [
-          "Stun Air",
-          "Stun Land 2"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Mapper Spar NPC",
     "type": "MapperSparNPC",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Mapper Spar NPC",
     "fsm_names": [
       "Attack Enemies",
@@ -1952,11 +1348,7 @@
   {
     "base_object_name": "Coral Goomba L",
     "type": "Crustcrawler",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Goombas",
     "fsm_names": [
       "Behaviour"
@@ -1965,11 +1357,7 @@
   {
     "base_object_name": "Coral Goomba M",
     "type": "Crustcrawler",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Goombas",
     "fsm_names": [
       "Behaviour"
@@ -1978,11 +1366,7 @@
   {
     "base_object_name": "Crowman Dagger",
     "type": "Squatcraw",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crowman Dagger",
     "fsm_names": [
       "Control"
@@ -1991,11 +1375,7 @@
   {
     "base_object_name": "Farmer Catcher",
     "type": "DregCatcher",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Farmer Catcher",
     "fsm_names": [
       "Control"
@@ -2004,11 +1384,7 @@
   {
     "base_object_name": "Flower Drifter",
     "type": "Phacia",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Flower Drifter",
     "fsm_names": [
       "Control"
@@ -2017,11 +1393,7 @@
   {
     "base_object_name": "Lace Boss2 New",
     "type": "Lace",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Lace",
     "fsm_names": [
       "Control",
@@ -2033,11 +1405,7 @@
   {
     "base_object_name": "Pinstress Boss",
     "type": "Pinstress",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pinstress Boss",
     "fsm_names": [
       "Control",
@@ -2048,11 +1416,7 @@
   {
     "base_object_name": "Rosary Pilgrim",
     "type": "CovetousPilgrim",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Rosary Pilgrim",
     "fsm_names": [
       "Control",
@@ -2062,11 +1426,7 @@
   {
     "base_object_name": "Shellwood Gnat",
     "type": "ShellwoodGnat",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shellwood Gnat",
     "fsm_names": [
       "Control"
@@ -2075,11 +1435,7 @@
   {
     "base_object_name": "Shellwood Wasp",
     "type": "WoodWasp",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shellwood Wasp",
     "fsm_names": [
       "Control"
@@ -2088,9 +1444,7 @@
   {
     "base_object_name": "Control",
     "type": "ShellwoodHive",
-    "own_in_each_game": true,
     "parent_name": "Shellwood Hive",
-    "components": [],
     "fsm_names": [
       "Control"
     ],
@@ -2101,11 +1455,7 @@
   {
     "base_object_name": "Slab Fly Large",
     "type": "Wardenfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Fly Large",
     "fsm_names": [
       "Control",
@@ -2115,11 +1465,7 @@
   {
     "base_object_name": "Slab Fly Large Cage",
     "type": "Wardenfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Fly Large Cage",
     "fsm_names": [
       "Control",
@@ -2136,11 +1482,7 @@
   {
     "base_object_name": "Slab Fly Small",
     "type": "Scabfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Fly Small",
     "fsm_names": [
       "Bouncer Control"
@@ -2149,11 +1491,7 @@
   {
     "base_object_name": "Splinter Queen",
     "type": "SisterSplinter",
-    "own_in_each_game": true,
     "parent_name": "Boss Scene",
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Splinter Queen",
     "fsm_names": [
       "Control",
@@ -2165,11 +1503,7 @@
   {
     "base_object_name": "Splinter Queen Spike",
     "type": "SisterSplinter",
-    "own_in_each_game": true,
     "parent_name": "Spikes",
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Splinter Queen Spike",
     "fsm_names": [
       "Control",
@@ -2182,11 +1516,7 @@
   {
     "base_object_name": "Swamp Barnacle",
     "type": "Barnak",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Barnacle",
     "fsm_names": [
       "Control"
@@ -2195,13 +1525,6 @@
       "Detect Grab",
       "Detect Attack"
     ],
-    "runs_here": {
-      "Control": {
-        "Reset Tendril": [
-          "Reset"
-        ]
-      }
-    },
     "catch_events": [
       "GRAB HERO"
     ],
@@ -2212,11 +1535,7 @@
   {
     "base_object_name": "Swamp Mosquito",
     "type": "SwampSquit",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Mosquito",
     "fsm_names": [
       "Control",
@@ -2226,11 +1545,7 @@
   {
     "base_object_name": "Blue Assistant",
     "type": "PlasmifiedZango",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Blue Assistant",
     "fsm_names": [
       "Control",
@@ -2240,11 +1555,7 @@
   {
     "base_object_name": "Centipede Trap",
     "type": "Garpid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Centipede Trap",
     "fsm_names": [
       "Control",
@@ -2262,11 +1573,7 @@
   {
     "base_object_name": "Conductor Boss",
     "type": "TheUnravelled",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Conductor Boss",
     "fsm_names": [
       "Control",
@@ -2280,11 +1587,7 @@
   {
     "base_object_name": "Lost Lace Boss",
     "type": "LostLace",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Lost Lace",
     "fsm_names": [
       "Control",
@@ -2294,14 +1597,6 @@
       "Summon Bullets",
       "Tendril Cooldown"
     ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    },
     "catch_events": [
       "CS TELE",
       "CS READY"
@@ -2310,11 +1605,7 @@
   {
     "base_object_name": "Zap Core Enemy",
     "type": "Voltvyrm",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Zap Core Enemy",
     "fsm_names": [
       "Control"
@@ -2325,9 +1616,6 @@
     "type": "VoidTendrils",
     "each_game_alone": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Void Tendrils",
     "fsm_names": [
       "Control"
@@ -2336,11 +1624,7 @@
   {
     "base_object_name": "Abyss Crawler",
     "type": "ShadowCreeper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Abyss Crawler",
     "fsm_names": [
       "Fall"
@@ -2349,11 +1633,7 @@
   {
     "base_object_name": "Bloom Puncher",
     "type": "Gahlia",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bloom Puncher",
     "fsm_names": [
       "Control"
@@ -2362,11 +1642,7 @@
   {
     "base_object_name": "Bloom Shooter",
     "type": "Pollenica",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bloom Shooter",
     "fsm_names": [
       "Control"
@@ -2375,11 +1651,7 @@
   {
     "base_object_name": "Coral Brawler",
     "type": "KarakGor",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Brawler",
     "fsm_names": [
       "Control",
@@ -2389,11 +1661,7 @@
   {
     "base_object_name": "Coral Warrior",
     "type": "Karaka",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Warrior",
     "fsm_names": [
       "Control"
@@ -2402,11 +1670,7 @@
   {
     "base_object_name": "Crowman Juror",
     "type": "TallcrawJuror",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crowman Juror",
     "fsm_names": [
       "Control"
@@ -2415,11 +1679,7 @@
   {
     "base_object_name": "Fields Goomba",
     "type": "Fertid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Fields Goomba",
     "fsm_names": [
       "Behaviour",
@@ -2429,11 +1689,7 @@
   {
     "base_object_name": "Pilgrim Hiker",
     "type": "PilgrimHiker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Hiker",
     "fsm_names": [
       "Control",
@@ -2443,11 +1699,7 @@
   {
     "base_object_name": "Spine Floater",
     "type": "Hoker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Spine Floater",
     "fsm_names": [
       "Death Effect"
@@ -2456,11 +1708,7 @@
   {
     "base_object_name": "Swamp Drifter",
     "type": "MothleafLagnia",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Drifter",
     "fsm_names": [
       "Control"
@@ -2469,11 +1717,7 @@
   {
     "base_object_name": "Tar Slug Huge",
     "type": "Lavalarga",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Tar Slug Huge",
     "fsm_names": [
       "Control"
@@ -2482,11 +1726,7 @@
   {
     "base_object_name": "Swamp Muckman",
     "type": "Stilkin",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Muckman",
     "fsm_names": [
       "Control",
@@ -2496,11 +1736,7 @@
   {
     "base_object_name": "Blade Spider",
     "type": "Pharlid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Blade Spider",
     "fsm_names": [
       "Behaviour"
@@ -2509,11 +1745,7 @@
   {
     "base_object_name": "Bone Circler",
     "type": "Caranid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Circler",
     "fsm_names": [
       "Control"
@@ -2522,11 +1754,7 @@
   {
     "base_object_name": "Bone Crawler",
     "type": "Kilik",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Crawler",
     "fsm_names": [
       "Control"
@@ -2535,11 +1763,7 @@
   {
     "base_object_name": "Bone Spitter",
     "type": "Tarmite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Spitter",
     "fsm_names": [
       "Control"
@@ -2548,11 +1772,7 @@
   {
     "base_object_name": "Bone Thumper",
     "type": "Marrowmaw",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Thumper",
     "fsm_names": [
       "Control"
@@ -2561,11 +1781,7 @@
   {
     "base_object_name": "Coral Hunter",
     "type": "Alita",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Hunter",
     "fsm_names": [
       "Control",
@@ -2578,11 +1794,7 @@
   {
     "base_object_name": "Dock Charger",
     "type": "DeepDiver",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dock Charger",
     "fsm_names": [
       "Control",
@@ -2592,11 +1804,7 @@
   {
     "base_object_name": "Fields Flyer",
     "type": "FlappingFertid",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Fields Flyer",
     "fsm_names": [
       "Control"
@@ -2605,11 +1813,7 @@
   {
     "base_object_name": "Grass Goomba",
     "type": "LeafRoller",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Grass Goomba",
     "fsm_names": [
       "Control"
@@ -2618,11 +1822,7 @@
   {
     "base_object_name": "MossBone Fly",
     "type": "Mossmir",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "MossBone Fly",
     "fsm_names": [
       "Control"
@@ -2631,11 +1831,7 @@
   {
     "base_object_name": "Rosary Thief",
     "type": "Snitchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Rosary Thief",
     "fsm_names": [
       "Control",
@@ -2649,11 +1845,7 @@
   {
     "base_object_name": "Scrollkeeper",
     "type": "Scrollreader",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Scrollkeeper",
     "fsm_names": [
       "Control"
@@ -2662,11 +1854,7 @@
   {
     "base_object_name": "Slab Fly Mid",
     "type": "Guardfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Fly Mid",
     "fsm_names": [
       "Control",
@@ -2676,11 +1864,7 @@
   {
     "base_object_name": "Song Creeper",
     "type": "Mortician",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Creeper",
     "fsm_names": [
       "Control"
@@ -2689,11 +1873,7 @@
   {
     "base_object_name": "Stick Insect",
     "type": "Splinter",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Stick Insect",
     "fsm_names": [
       "Attack",
@@ -2703,11 +1883,7 @@
   {
     "base_object_name": "Swamp Goomba",
     "type": "Miremite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Goomba",
     "fsm_names": [
       "Control",
@@ -2717,11 +1893,7 @@
   {
     "base_object_name": "Vampire Gnat",
     "type": "Moorwing",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Vampire Gnat",
     "fsm_names": [
       "Control",
@@ -2730,15 +1902,6 @@
       "Stun Control",
       "Y Control"
     ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Fall",
-          "Stun Land"
-        ]
-      }
-    },
     "kept_names": [
       "Vampire Gnat Roosting"
     ]
@@ -2746,28 +1909,13 @@
   {
     "base_object_name": "First Weaver",
     "type": "FirstSinner",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "First Weaver",
     "fsm_names": [
       "Control",
       "Fake Death",
       "Stun Control"
     ],
-    "runs_here": {
-      "Control": {
-        "Slash 1": [
-          "Slash 2",
-          "Slash 3",
-          "Slash 4",
-          "Slash 5",
-          "Slash 6"
-        ]
-      }
-    },
     "kept_names": [
       "First Weaver Blast"
     ]
@@ -2775,11 +1923,7 @@
   {
     "base_object_name": "Spinner Boss",
     "type": "Widow",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Spinner Boss",
     "fsm_names": [
       "Control",
@@ -2788,28 +1932,12 @@
     ],
     "each_game_from": {
       "Control": "Death Stagger"
-    },
-    "runs_here": {
-      "Control": {
-        "DashCharge": [
-          "DashCharge End",
-          "Dash Audio End"
-        ],
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
     }
   },
   {
     "base_object_name": "Swamp Shaman",
     "type": "GroalTheGreat",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Swamp Shaman",
     "fsm_names": [
       "Control",
@@ -2818,24 +1946,12 @@
     "each_game_fsms": [
       "Detect Grab",
       "Suck Objects"
-    ],
-    "runs_here": {
-      "Control": {
-        "Dive": [
-          "Splash In",
-          "Underwater"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Bell Goomba",
     "type": "Furm",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bell Goomba",
     "fsm_names": [
       "Control"
@@ -2844,11 +1960,7 @@
   {
     "base_object_name": "Bloat Roach",
     "type": "Bloatroach",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bloat Roach",
     "fsm_names": [
       "Control"
@@ -2857,11 +1969,7 @@
   {
     "base_object_name": "Bone Goomba",
     "type": "SkullScuttler",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Goomba",
     "fsm_names": [
       "Control"
@@ -2870,11 +1978,7 @@
   {
     "base_object_name": "Bone Hunter",
     "type": "SkarrStalker",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Hunter",
     "fsm_names": [
       "Control",
@@ -2885,11 +1989,7 @@
   {
     "base_object_name": "Bone Roller",
     "type": "Mawling",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Roller",
     "fsm_names": [
       "Control"
@@ -2898,11 +1998,7 @@
   {
     "base_object_name": "Citadel Bat",
     "type": "Drapefly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Citadel Bat",
     "fsm_names": [
       "Control",
@@ -2917,11 +2013,7 @@
   {
     "base_object_name": "Coral Flyer",
     "type": "Kakri",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Flyer",
     "fsm_names": [
       "Behaviour",
@@ -2931,11 +2023,7 @@
   {
     "base_object_name": "Coral Judge",
     "type": "Judge",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Judge",
     "fsm_names": [
       "Control",
@@ -2947,11 +2035,7 @@
   {
     "base_object_name": "Dock Bomber",
     "type": "FlintflameFlyer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dock Bomber",
     "fsm_names": [
       "Behaviour",
@@ -2962,11 +2046,7 @@
   {
     "base_object_name": "Dock Worker",
     "type": "SmeltShoveller",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dock Worker",
     "fsm_names": [
       "Control",
@@ -2976,11 +2056,7 @@
   {
     "base_object_name": "Farmer Wisp",
     "type": "BurningBug",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Farmer Wisp",
     "fsm_names": [
       "Control",
@@ -2990,11 +2066,7 @@
   {
     "base_object_name": "Gloom Beast",
     "type": "GargantGloom",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Gloom Beast",
     "fsm_names": [
       "Control"
@@ -3003,11 +2075,7 @@
   {
     "base_object_name": "Lightbearer",
     "type": "Lampbearer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Lightbearer",
     "fsm_names": [
       "Control"
@@ -3016,11 +2084,7 @@
   {
     "base_object_name": "Lilypad Fly",
     "type": "LeafGlider",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Lilypad Fly",
     "fsm_names": [
       "Control"
@@ -3029,11 +2093,7 @@
   {
     "base_object_name": "Pilgrim Fly",
     "type": "WingedPilgrim",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim Fly",
     "fsm_names": [
       "Control"
@@ -3042,11 +2102,7 @@
   {
     "base_object_name": "Pond Skater",
     "type": "PondSkipper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pond Skater",
     "fsm_names": [
       "Control"
@@ -3055,11 +2111,7 @@
   {
     "base_object_name": "Roachkeeper",
     "type": "Roachkeeper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Roachkeeper",
     "fsm_names": [
       "Control",
@@ -3072,11 +2124,7 @@
   {
     "base_object_name": "Rock Roller",
     "type": "Flintbeetle",
-    "own_in_each_game": true,
     "parent_name": "Rock Roller Scene",
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Rock Roller",
     "fsm_names": [
       "Control",
@@ -3086,11 +2134,7 @@
   {
     "base_object_name": "Song Knight",
     "type": "SecondSentinel",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Knight",
     "fsm_names": [
       "Control",
@@ -3103,12 +2147,8 @@
   {
     "base_object_name": "Song Knight BattleEncounter",
     "type": "SecondSentinelAlly",
-    "own_in_each_game": true,
     "fights_creatures": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Knight",
     "fsm_names": [
       "Control"
@@ -3117,11 +2157,7 @@
   {
     "base_object_name": "Abyss Mass",
     "type": "SummonedSaviour",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Abyss Mass",
     "fsm_names": [
       "Control"
@@ -3130,11 +2166,7 @@
   {
     "base_object_name": "Bone Beast",
     "type": "BellBeast",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Beast",
     "fsm_names": [
       "Control"
@@ -3143,11 +2175,7 @@
   {
     "base_object_name": "Bone Flyer",
     "type": "Beastfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Flyer",
     "fsm_names": [
       "Control",
@@ -3157,11 +2185,7 @@
   {
     "base_object_name": "Bone Flyer Smn",
     "type": "Beastfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bone Flyer Smn",
     "fsm_names": [
       "Control"
@@ -3170,11 +2194,7 @@
   {
     "base_object_name": "Cloverstag",
     "type": "Cloverstag",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Cloverstag",
     "fsm_names": [
       "Control",
@@ -3184,11 +2204,7 @@
   {
     "base_object_name": "Coral King",
     "type": "CrustKingKhann",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral King",
     "fsm_names": [
       "Control",
@@ -3197,39 +2213,18 @@
     ],
     "each_game_from": {
       "Control": "Death Stagger"
-    },
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Fall",
-          "Stun Land"
-        ]
-      }
     }
   },
   {
     "base_object_name": "Crawfather",
     "type": "Crawfather",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crawfather",
     "fsm_names": [
       "Control",
       "Flap Sfx",
       "Stun Control"
     ],
-    "runs_here": {
-      "Control": {
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    },
     "catch_events": [
       "MULTI HIT CONNECT"
     ]
@@ -3237,11 +2232,7 @@
   {
     "base_object_name": "Crypt Worm",
     "type": "Gromling",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crypt Worm",
     "fsm_names": [
       "Control"
@@ -3250,11 +2241,7 @@
   {
     "base_object_name": "Dock Flyer",
     "type": "FlintstoneFlyer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dock Flyer",
     "fsm_names": [
       "Behaviour",
@@ -3265,11 +2252,7 @@
   {
     "base_object_name": "Gnat Giant",
     "type": "Mitemother",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Gnat Giant",
     "fsm_names": [
       "Behaviour",
@@ -3279,11 +2262,7 @@
   {
     "base_object_name": "Lace Boss1",
     "type": "Lace",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Lace",
     "fsm_names": [
       "Control",
@@ -3291,33 +2270,12 @@
       "Detect Lava Damage",
       "Escape CamLock Control",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Charge Break": [
-          "Charge",
-          "Charge Recover"
-        ],
-        "J Slash 1": [
-          "J Slash 2",
-          "J Slash 3",
-          "J Slash 4"
-        ],
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Mite Heavy",
     "type": "Drapemite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Mite Heavy",
     "fsm_names": [
       "Control"
@@ -3326,11 +2284,7 @@
   {
     "base_object_name": "Pilgrim 01",
     "type": "PilgrimPouncer",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 01",
     "fsm_names": [
       "Attack",
@@ -3340,11 +2294,7 @@
   {
     "base_object_name": "Pilgrim 02",
     "type": "PilgrimHulk",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 02",
     "fsm_names": [
       "Attack",
@@ -3354,11 +2304,7 @@
   {
     "base_object_name": "Pilgrim 03",
     "type": "PilgrimGroveller",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 03",
     "fsm_names": [
       "Attack",
@@ -3368,11 +2314,7 @@
   {
     "base_object_name": "Pilgrim 04",
     "type": "PilgrimHornfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 04",
     "fsm_names": [
       "Control"
@@ -3381,11 +2323,7 @@
   {
     "base_object_name": "Pilgrim 05",
     "type": "ElderPilgrim",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Pilgrim 05",
     "fsm_names": [
       "Attack"
@@ -3394,11 +2332,7 @@
   {
     "base_object_name": "Skull King",
     "type": "SkullTyrant",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Skull King",
     "fsm_names": [
       "Behaviour",
@@ -3413,11 +2347,7 @@
   {
     "base_object_name": "Small Crab",
     "type": "Cragglite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Small Crab",
     "fsm_names": [
       "Behaviour"
@@ -3426,12 +2356,8 @@
   {
     "base_object_name": "Giant Flea",
     "type": "HugeFlea",
-    "own_in_each_game": true,
     "comes_out_as_there": true,
     "parent_name": "Giant Flea Scene",
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Giant Flea",
     "fsm_names": [
       "Control"
@@ -3440,83 +2366,35 @@
   {
     "base_object_name": "Last Judge",
     "type": "LastJudge",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Last Judge",
     "fsm_names": [
       "Control",
       "Check Death",
       "Stun Control"
-    ],
-    "runs_here": {
-      "Control": {
-        "Charge Antic 2": [
-          "Charge Flame",
-          "Charge Start",
-          "Charge",
-          "Charge End"
-        ],
-        "Stun Start": [
-          "Stun Air",
-          "Stun Fall",
-          "Stun Land"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "song_golem",
     "type": "FourthChorus",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Cogwork Golem",
     "fsm_names": [
       "Control"
-    ],
-    "children": [
-      {
-        "base_object_name": "SG_head",
-        "type": "FourthChorus",
-        "parent_name": null,
-        "components": [],
-        "internal_name": "Song Golem",
-        "fsm_names": [
-          "Phase Control",
-          "Receive Explosion Dmg"
-        ]
-      }
     ]
   },
   {
     "base_object_name": "SG Lava Rock",
     "type": "FourthChorusLavaRock",
-    "own_in_each_game": true,
     "parent_name": "Rock Pool",
-    "components": [
-      "OwnMotion"
-    ],
     "fsm_names": [
       "Control"
-    ],
-    "touch_events": [
-      "BLOW"
-    ],
-    "local_first": true
+    ]
   },
   {
     "base_object_name": "Enemy Summon Cage",
     "type": "EnemySummonCage",
-    "own_in_each_game": true,
     "parent_name": "Summon Cages",
-    "components": [
-      "OwnMotion"
-    ],
     "fsm_names": [
       "Control"
     ]
@@ -3524,11 +2402,7 @@
   {
     "base_object_name": "Bone_Boulder SK",
     "type": "BattleBoneBoulder",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "OwnMotion"
-    ],
     "fsm_names": [
       "Control"
     ],
@@ -3537,11 +2411,7 @@
   {
     "base_object_name": "DropBell",
     "type": "DropBell",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "OwnMotion"
-    ],
     "fsm_names": [
       "Control"
     ],
@@ -3550,11 +2420,7 @@
   {
     "base_object_name": "BoneBeast AtkBell",
     "type": "AttackBell",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "OwnMotion"
-    ],
     "fsm_names": [
       "Control"
     ],
@@ -3563,12 +2429,7 @@
   {
     "base_object_name": "FW Pin Projectile",
     "type": "WeaverPin",
-    "own_in_each_game": true,
     "parent_name": "Pin Projectiles",
-    "components": [
-      "OwnMotion",
-      "Rotation"
-    ],
     "fsm_names": [
       "Control"
     ]
@@ -3576,12 +2437,7 @@
   {
     "base_object_name": "FW Loose Pin",
     "type": "WeaverLoosePin",
-    "own_in_each_game": true,
     "parent_name": "Loose Pins",
-    "components": [
-      "OwnMotion",
-      "Rotation"
-    ],
     "fsm_names": [
       "Control"
     ]
@@ -3589,12 +2445,7 @@
   {
     "base_object_name": "Bone Worm",
     "type": "Grom",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "OwnMotion",
-      "Rotation"
-    ],
     "internal_name": "Bone Worm",
     "fsm_names": [
       "Control",
@@ -3607,11 +2458,7 @@
   {
     "base_object_name": "Driller A",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": "Charge Drillers",
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -3624,11 +2471,7 @@
   {
     "base_object_name": "Driller A",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -3638,11 +2481,7 @@
   {
     "base_object_name": "Driller B",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": "Charge Drillers",
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -3655,11 +2494,7 @@
   {
     "base_object_name": "Driller B",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
@@ -3669,11 +2504,7 @@
   {
     "base_object_name": "Driller C",
     "type": "Conchfly",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control"
@@ -3685,11 +2516,7 @@
   {
     "base_object_name": "Dustroach",
     "type": "Muckroach",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Dustroach",
     "fsm_names": [
       "Control",
@@ -3707,11 +2534,7 @@
   {
     "base_object_name": "Roof Crab",
     "type": "Craggler",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Roof Crab",
     "fsm_names": [
       "Control"
@@ -3720,11 +2543,7 @@
   {
     "base_object_name": "Song Reed",
     "type": "Reed",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Reed",
     "fsm_names": [
       "Control",
@@ -3735,11 +2554,7 @@
   {
     "base_object_name": "Slasher 1",
     "type": "DregHusk",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control",
@@ -3749,11 +2564,7 @@
   {
     "base_object_name": "Slasher 2",
     "type": "DregHusk",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control",
@@ -3763,11 +2574,7 @@
   {
     "base_object_name": "Slammer 1",
     "type": "Dregwheel",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk Spin",
     "fsm_names": [
       "Control"
@@ -3776,11 +2583,7 @@
   {
     "base_object_name": "Slammer 2",
     "type": "Dregwheel",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Song Threaded Husk Spin",
     "fsm_names": [
       "Control"
@@ -3789,11 +2592,7 @@
   {
     "base_object_name": "Silk Boss",
     "type": "GrandMotherSilk",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Silk Boss",
     "fsm_names": [
       "Control",
@@ -3805,11 +2604,7 @@
   {
     "base_object_name": "Bell Fly",
     "type": "WingedFurm",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Bell Fly",
     "fsm_names": [
       "Behaviour",
@@ -3819,11 +2614,7 @@
   {
     "base_object_name": "Dancer A",
     "type": "CogworkDancers",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Clover Dancer",
     "fsm_names": [
       "Control",
@@ -3834,11 +2625,7 @@
   {
     "base_object_name": "Dancer B",
     "type": "CogworkDancers",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Clover Dancer",
     "fsm_names": [
       "Control",
@@ -3849,11 +2636,7 @@
   {
     "base_object_name": "Gloomfly",
     "type": "Gloomsac",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Gloomfly",
     "fsm_names": [
       "Control",
@@ -3866,9 +2649,7 @@
   {
     "base_object_name": "Gloomfly Cocoon",
     "type": "GloomflyCocoon",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [],
     "fsm_names": [
       "Control"
     ],
@@ -3877,11 +2658,7 @@
   {
     "base_object_name": "Tar Slug",
     "type": "Lavalug",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Tar Slug",
     "fsm_names": [
       "Behaviour",
@@ -3891,11 +2668,7 @@
   {
     "base_object_name": "Crowman",
     "type": "Tallcraw",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crowman",
     "fsm_names": [
       "Control"
@@ -3904,11 +2677,7 @@
   {
     "base_object_name": "Mitefly",
     "type": "Fluttermite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Mitefly",
     "fsm_names": [
       "Control",
@@ -3918,11 +2687,7 @@
   {
     "base_object_name": "Scholar",
     "type": "Vaultkeeper",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Scholar",
     "fsm_names": [
       "Control"
@@ -3931,11 +2696,7 @@
   {
     "base_object_name": "Phantom",
     "type": "Phantom",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Phantom",
     "fsm_names": [
       "Control",
@@ -3944,26 +2705,6 @@
       "Stun Control",
       "hero_binding_check"
     ],
-    "runs_here": {
-      "Control": {
-        "Stab 1": [
-          "Stab 2",
-          "Stab 3"
-        ],
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ],
-        "Parry Block": [
-          "Parry Swipe",
-          "Hero Swiped?",
-          "Parry Stab",
-          "Parry Miss",
-          "Parry Mock?",
-          "Parry End"
-        ]
-      }
-    },
     "each_game_from": {
       "Control": "Parry Facing"
     },
@@ -3979,33 +2720,13 @@
   {
     "base_object_name": "Trobbio",
     "type": "Trobbio",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Trobbio",
     "fsm_names": [
       "Control",
       "Stun Control",
       "Tornado Emission"
     ],
-    "runs_here": {
-      "Control": {
-        "Tornado Antic 2": [
-          "Tornado Start",
-          "Tornado",
-          "Tornado Turn",
-          "Tornado Slow",
-          "Tornado Shoot",
-          "Tornado End"
-        ],
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ]
-      }
-    },
     "catch_events": [
       "MULTI HIT CONNECT"
     ]
@@ -4013,11 +2734,7 @@
   {
     "base_object_name": "Wraith",
     "type": "Wraith",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Wraith",
     "fsm_names": [
       "Control",
@@ -4033,12 +2750,8 @@
   {
     "base_object_name": "Shakra",
     "type": "Shakra",
-    "own_in_each_game": true,
     "fights_creatures": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Shakra",
     "fsm_names": [
       "Control"
@@ -4051,11 +2764,7 @@
   {
     "base_object_name": "Rhino",
     "type": "Rhinogrund",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Rhino",
     "fsm_names": [
       "Control",
@@ -4065,11 +2774,7 @@
   {
     "base_object_name": "Crow",
     "type": "Craw",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Crow",
     "fsm_names": [
       "Behaviour"
@@ -4078,11 +2783,7 @@
   {
     "base_object_name": "Mite",
     "type": "Mite",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Mite",
     "fsm_names": [
       "Control",
@@ -4092,11 +2793,7 @@
   {
     "base_object_name": "Seth",
     "type": "ShrineGuardianSeth",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Seth",
     "fsm_names": [
       "Control",
@@ -4104,32 +2801,12 @@
       "Phase Control",
       "Shield Collider",
       "Stun"
-    ],
-    "runs_here": {
-      "Control": {
-        "Stab Launch": [
-          "Stab",
-          "Stab Recover"
-        ],
-        "Stun Start": [
-          "Stun Air",
-          "Stun Land"
-        ],
-        "Stun Start 2": [
-          "Stun Air 2",
-          "Stun Land 2"
-        ]
-      }
-    }
+    ]
   },
   {
     "base_object_name": "Black_Thread_Core",
     "type": "BlackThreadCore",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Black Thread Core",
     "fsm_names": [
       "FSM"
@@ -4138,11 +2815,7 @@
   {
     "base_object_name": "Slab Alarm Prisoner",
     "type": "SlabAlarmPrisoner",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Slab Alarm Prisoner",
     "fsm_names": [
       "Control",
@@ -4152,11 +2825,7 @@
   {
     "base_object_name": "MossBone Cocoon",
     "type": "MossBoneCocoon",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "MossBone Cocoon",
     "fsm_names": [
       "Control"
@@ -4165,22 +2834,14 @@
   {
     "base_object_name": "Fields Flock Flyer",
     "type": "Brushflit",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Fields Flock Flyers",
     "fsm_names": []
   },
   {
     "base_object_name": "Judge Child",
     "type": "Squirrm",
-    "own_in_each_game": true,
     "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
     "internal_name": "Coral Judge Child",
     "fsm_names": []
   }

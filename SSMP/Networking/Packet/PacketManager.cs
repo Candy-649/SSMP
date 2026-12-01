@@ -132,25 +132,10 @@ internal class PacketManager {
         UnpackPacketDataDict(
             packet.GetPacketData(), (id, data) => {
                 // Which packet it came in, handed to whoever applies it. Positions are what this is for: an older
-                // one arriving after a newer one is visible on the screen, as an enemy back where it stood before
-                // it was hit, or as the other player snapping backwards over ground they had already covered.
-                switch (data) {
-                    case EntityUpdate entityUpdate:
-                        entityUpdate.ReceivedSequence = packet.Sequence;
-                        break;
-                    case PlayerUpdate playerUpdate:
-                        playerUpdate.ReceivedSequence = packet.Sequence;
-                        break;
-                    case ClientPlayerAlreadyInScene alreadyInScene:
-                        // The state of everything already in a room on walking into it carries entity updates of its
-                        // own, one level down. They are as much a position as any other and they come out of a pool,
-                        // so leaving them unstamped hands them either nothing or the number of whatever they were
-                        // last used for.
-                        foreach (var entityUpdate in alreadyInScene.EntityUpdateList) {
-                            entityUpdate.ReceivedSequence = packet.Sequence;
-                        }
-
-                        break;
+                // one arriving after a newer one is visible on the screen, as the other player snapping backwards
+                // over ground they had already covered.
+                if (data is PlayerUpdate playerUpdate) {
+                    playerUpdate.ReceivedSequence = packet.Sequence;
                 }
 
                 _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
@@ -220,17 +205,8 @@ internal class PacketManager {
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet) {
         UnpackPacketDataDict(
-            packet.GetPacketData(), (packetId, data) => {
-                // Which packet of the sender's it came in, for the server to keep only what is newer than what it
-                // already took of an entity (ServerEntityData.TakesNewer). The way between the game that runs a room and
-                // the server orders what it carries no better than the way on from the server, and what the server sends
-                // on is numbered again by the server, so a stale one let through here is new to whoever gets it next.
-                if (data is EntityUpdate entityUpdate) {
-                    entityUpdate.ReceivedSequence = packet.Sequence;
-                }
-
-                _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler);
-            }
+            packet.GetPacketData(), (packetId, data) =>
+                _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler)
         );
 
         foreach (var pair in packet.GetAddonPacketData()) {

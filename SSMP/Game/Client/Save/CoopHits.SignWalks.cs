@@ -188,11 +188,10 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Whether a state machine is one of the room whose way a sign of a player takes in every game: one of the room's
-    /// own (see <see cref="IsRoomObject"/>), other than an arena itself, which follows the scene host's game its own
-    /// way while what lies inside it hears signs as anything else of the room (as the room's registers have it,
-    /// EntityFsmActions.IsLeftToTheSceneHost), what belongs to a boss fight, which the fight plays in every game, what
-    /// each player has to themselves (see <see cref="PersonalPlaces"/> and <see cref="PersonalTypes"/>), and what stays
-    /// with each game (see <see cref="OwnSignAnswers"/>).
+    /// own (see <see cref="IsRoomObject"/>), other than an arena itself, which goes its own way (see ArenaCoop) while
+    /// what lies inside it hears signs as anything else of the room, what belongs to a boss fight, which the fight
+    /// plays in every game, what each player has to themselves (see <see cref="PersonalPlaces"/> and
+    /// <see cref="PersonalTypes"/>), and what stays with each game (see <see cref="OwnSignAnswers"/>).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     private static bool TakesSignWalks(Fsm fsm) {

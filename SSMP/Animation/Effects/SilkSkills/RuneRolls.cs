@@ -234,12 +234,12 @@ internal static class RuneRolls {
 
         var rollers = new List<int>();
         foreach (var blastPrefab in plan.BlastPrefabs) {
-            rollers.AddRange(SharedDice.RollersOf(blastPrefab, false));
+            rollers.AddRange(SharedDice.RollersOf(blastPrefab));
         }
 
         for (var index = 0; index < plan.Blasts.Count; index++) {
             var name = BlastName(cluster, index);
-            var table = SeedTable.Roll(rollers, false);
+            var table = SeedTable.Roll(rollers);
             SharedDice.Expect(name, table);
             _castSeeds.Add(name, table);
         }

@@ -208,8 +208,6 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
             return false;
         }
 
-        StampReliableEntityUpdates(NormalPacketData, Sequence);
-
         try {
             // Read the length of the resend data
             var resendLength = packet.ReadUShort();
@@ -221,7 +219,6 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
                 // Create a new dictionary for the packet data and read the data from the packet into it
                 var packetData = new Dictionary<TPacketId, IPacketData>();
                 ReadPacketData(packet, packetData);
-                StampReliableEntityUpdates(packetData, seq);
 
                 // Input the data into the resend dictionary keyed by its sequence number
                 _resendPacketData[seq] = packetData;
@@ -251,24 +248,6 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     }
 
     /// <summary>
-    /// Puts on each reliable entity update in the given data the number of the packet it was first sent in (see
-    /// <see cref="ReliableEntityUpdate.ReceivedSequence"/>).
-    /// </summary>
-    /// <param name="packetData">The data.</param>
-    /// <param name="sequence">The number: of this packet for its own data, of the lost one for data sent again.</param>
-    private static void StampReliableEntityUpdates(Dictionary<TPacketId, IPacketData> packetData, ushort sequence) {
-        foreach (var data in packetData.Values) {
-            if (data is not PacketDataCollection<ReliableEntityUpdate> updates) {
-                continue;
-            }
-
-            foreach (var update in updates.DataInstances) {
-                ((ReliableEntityUpdate) update).ReceivedSequence = sequence;
-            }
-        }
-    }
-
-    /// <summary>
     /// Set the reliable packet data contained in the lost packet as resend data in this one.
     /// </summary>
     /// <param name="lostPacket">The update packet instance that was lost.</param>
@@ -281,44 +260,6 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
             lostPacketData,
             t => NormalPacketData.ContainsKey(t)
         );
-
-        foreach (var (packetId, lostData) in lostPacketData) {
-            if (lostData is not PacketDataCollection<ReliableEntityUpdate> lostEntityUpdates
-                || !NormalPacketData.TryGetValue(packetId, out var currentData)
-                || currentData is not PacketDataCollection<ReliableEntityUpdate> currentEntityUpdates) {
-                continue;
-            }
-
-            var resendEntityUpdates = new PacketDataCollection<ReliableEntityUpdate>();
-            var currentHostFsmDataByEntity = new Dictionary<ushort, IReadOnlyDictionary<byte, EntityHostFsmData>>();
-
-            foreach (var currentEntityUpdate in currentEntityUpdates.DataInstances) {
-                var reliableEntityUpdate = (ReliableEntityUpdate) currentEntityUpdate;
-                if (reliableEntityUpdate.UpdateTypes.Contains(EntityUpdateType.HostFsm)) {
-                    currentHostFsmDataByEntity[reliableEntityUpdate.Id] = reliableEntityUpdate.HostFsmData;
-                }
-            }
-
-            foreach (var lostEntityUpdate in lostEntityUpdates.DataInstances) {
-                var reliableEntityUpdate = (ReliableEntityUpdate) lostEntityUpdate;
-                if (!currentHostFsmDataByEntity.TryGetValue(reliableEntityUpdate.Id, out var newerHostFsmData)
-                    || !reliableEntityUpdate.UpdateTypes.Contains(EntityUpdateType.HostFsm)) {
-                    resendEntityUpdates.DataInstances.Add(reliableEntityUpdate);
-                    continue;
-                }
-
-                var reliableCopy = reliableEntityUpdate.CloneWithoutSupersededHostFsm(newerHostFsmData);
-                if (reliableCopy != null) {
-                    resendEntityUpdates.DataInstances.Add(reliableCopy);
-                }
-            }
-
-            if (resendEntityUpdates.DataInstances.Count > 0) {
-                reliablePacketData[packetId] = resendEntityUpdates;
-            } else {
-                reliablePacketData.Remove(packetId);
-            }
-        }
 
         _resendPacketData[lostPacket.Sequence] = reliablePacketData;
 

@@ -27,13 +27,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Most rooms keep the start of their fight in step between the games by themselves, as it closes gates or shows the
 /// title of the boss (see BossRoomCoop.Events). One room's challenge does neither: its spot tells an object of the room,
 /// which plays the intro - the camera, the passage that falls in behind the players, the cocoon - and tells the boss to
-/// rise. That played out in the game of the player who challenged alone. Made in a game that does not run the boss, it
-/// woke nobody, and the player who made it stood frozen until something hit them, as only the boss gives them back. A
-/// challenge there now waits until every player is in the room and past the passage, and the game that makes it tells
-/// the others what its spot told the intro, so that the intro plays in every game and the scene host's tells the boss
-/// to rise. What the intro does to the figure of the player who challenged is kept off the others, and one who
-/// challenged in a game that does not run the boss is handed over to its copy, which gives them back when the fight
-/// begins (see Entity.HandOver).
+/// rise. That played out in the game of the player who challenged alone. A challenge there now waits until every player
+/// is in the room and past the passage, and the game that makes it tells the others what its spot told the intro, so
+/// that the intro plays in every game. What the intro does to the figure of the player who challenged is kept off the
+/// others.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -73,12 +70,6 @@ internal partial class BossRoomCoop {
     private const float ToldChallengeRetryTime = 0.25f;
 
     /// <summary>
-    /// How long, in seconds, after the local player's challenge what its receiver tells a creature hands the local
-    /// player over to it. The intro of the challenge tells the boss to rise about twelve seconds in.
-    /// </summary>
-    private const float ChallengeHandOverTime = 30f;
-
-    /// <summary>
     /// How far, in units, a player must be inside a gate that the intro of a challenge shuts for it to start: one who
     /// stands right by it could step into it before the other game's intro shuts it.
     /// </summary>
@@ -116,11 +107,6 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<string, List<string>> _localChallengeTells = new();
 
     /// <summary>
-    /// The receivers that a challenge of the local player set going in this visit, with when, in unscaled time.
-    /// </summary>
-    private readonly Dictionary<GameObject, float> _challengedReceivers = new();
-
-    /// <summary>
     /// What other players' challenges told the receivers of their spots, to be told to this game's receivers, by the
     /// path of the receiver.
     /// </summary>
@@ -153,7 +139,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void NoteChallengeSpotUse(Fsm fsm) {
         if (fsm.Name != ChallengeFsmName || fsm.GameObject is not { } spot || !spot ||
-            spot.GetComponent<Collider2D>() is not { enabled: false } || GetInfo(fsm).IsEntity) {
+            spot.GetComponent<Collider2D>() is not { enabled: false } || GetInfo(fsm).IsCreature) {
             return;
         }
 
@@ -301,41 +287,17 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Notes what an FSM tells another object, for challenges that are told to every game: what the local player's
-    /// challenge spot tells its receiver goes to the other players in the scene, and what that receiver tells a creature
-    /// that another game runs, while the challenge holds the local player, hands them over to the creature. The
-    /// receiver hands over only for a while after the challenge, as later on something else holds the player.
+    /// challenge spot tells its receiver goes to the other players in the scene.
     /// </summary>
     private void NoteChallengeTell(Fsm fsm, FsmEventTarget eventTarget, string eventName) {
         // Cheap tests first, as this hears every event that an FSM sends to another object
-        var isSpot = fsm.Name == ChallengeFsmName;
-        if ((!isSpot && _challengedReceivers.Count == 0) || fsm.GameObject is not { } owner) {
+        if (fsm.Name != ChallengeFsmName || fsm.GameObject is not { } owner) {
             return;
         }
 
-        if (!isSpot) {
-            if (!_challengedReceivers.TryGetValue(owner, out var challengedAt)) {
-                return;
-            }
-
-            if (Time.unscaledTime - challengedAt > ChallengeHandOverTime) {
-                _challengedReceivers.Remove(owner);
-                return;
-            }
-        }
-
         try {
-            if (GetTarget(fsm, eventTarget) is not { } target) {
-                return;
-            }
-
-            if (!isSpot) {
-                Entity.Entity.HandOverTheLocalPlayerTo(
-                    target, $"intro of the challenge ('{eventName}' from '{GetPath(fsm)}')"
-                );
-                return;
-            }
-
-            if (GetReceiver(fsm) != target || GetBossRoom(fsm) is not { } room || !TellsEveryGame(fsm, room)) {
+            if (GetTarget(fsm, eventTarget) is not { } target || GetReceiver(fsm) != target ||
+                GetBossRoom(fsm) is not { } room || !TellsEveryGame(fsm, room)) {
                 return;
             }
 
@@ -346,10 +308,6 @@ internal partial class BossRoomCoop {
             }
 
             told.Add(eventName);
-            if (!_challengedReceivers.ContainsKey(target)) {
-                _challengedReceivers[target] = Time.unscaledTime;
-            }
-
             Logger.Info(
                 $"The local player's challenge at '{GetPath(fsm)}' told '{path}' '{eventName}', telling the other players"
             );
@@ -394,10 +352,9 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Tells this game's receivers of challenge spots what other players' challenges told theirs, each word once an FSM
-    /// of the receiver takes it, so that the intro of the room plays here as well and the scene host's tells its boss to
-    /// rise. What the intro does to the figure of the player who challenged is kept off the local player first. A word
-    /// that nothing takes in time, like when the local player challenged too and the intro went on from theirs, is let
-    /// go of with what came after it.
+    /// of the receiver takes it, so that the intro of the room plays here as well. What the intro does to the figure of
+    /// the player who challenged is kept off the local player first. A word that nothing takes in time, like when the
+    /// local player challenged too and the intro went on from theirs, is let go of with what came after it.
     /// </summary>
     private void DeliverToldChallenges() {
         if (_toldChallenges.Count == 0 || Time.unscaledTime < _nextToldChallengeTry) {
@@ -478,7 +435,7 @@ internal partial class BossRoomCoop {
     /// <param name="isFree">Whether the local player has what is being given back.</param>
     private bool IsGiveBackForTheChallenger(bool isFree) {
         if (_roomsChallengedElsewhere.Count == 0 || !isFree || FsmExecutionStack.ExecutingFsm is not { } sender ||
-            !GetInfo(sender).IsEntity || GetBossRoom(sender) is not { } room ||
+            !GetInfo(sender).IsCreature || GetBossRoom(sender) is not { } room ||
             !_roomsChallengedElsewhere.Contains(room)) {
             return false;
         }
@@ -491,13 +448,11 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Finds the FSMs of this game's receiver at a path that take an event in the state they are in. A receiver that is
-    /// a creature takes nothing here, as it moves only in the game that runs it.
+    /// Finds the FSMs of this game's receiver at a path that take an event in the state they are in.
     /// </summary>
     private static List<Fsm> FindToldChallengeTakers(string path, string sceneName, string eventName) {
         var takers = new List<Fsm>();
-        if (ScenePath.Find(path, sceneName) is not { } receiver || !receiver.activeInHierarchy ||
-            Entity.Entity.FindByPart(receiver) != null) {
+        if (ScenePath.Find(path, sceneName) is not { } receiver || !receiver.activeInHierarchy) {
             return takers;
         }
 
@@ -554,7 +509,7 @@ internal partial class BossRoomCoop {
                 name.StartsWith("SetFsm", StringComparison.Ordinal) ||
                 name.StartsWith("SetPosition", StringComparison.Ordinal) ||
                 name.StartsWith("SetVelocity", StringComparison.Ordinal)) &&
-               EntityFsmActions.WorksOnThePlayerCharacter(action, false);
+               FsmReader.WorksOnThePlayerCharacter(action);
     }
 
     /// <summary>
@@ -568,10 +523,10 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// Whether a challenge at a spot is told to every game, which plays the intro of the room there (see
     /// OnChallengeTold): the room does not keep the start of its fight in step by itself, as nothing of it closes gates
-    /// or shows a title, and the spot tells an object of the room, which every game runs, rather than a creature.
+    /// or shows a title, and the spot tells an object of the room.
     /// </summary>
     private static bool TellsEveryGame(Fsm spot, BossRoom room) {
-        return !HasFightStates(room) && GetReceiver(spot) is { } receiver && Entity.Entity.FindByPart(receiver) == null;
+        return !HasFightStates(room) && GetReceiver(spot) != null;
     }
 
     /// <summary>
@@ -658,7 +613,6 @@ internal partial class BossRoomCoop {
         _challengeSpotsToSwitchOff.Clear();
         _nextChallengeSpotTry = 0f;
         _localChallengeTells.Clear();
-        _challengedReceivers.Clear();
         _toldChallenges.Clear();
         _roomsChallengedElsewhere.Clear();
         _nextToldChallengeTry = 0f;

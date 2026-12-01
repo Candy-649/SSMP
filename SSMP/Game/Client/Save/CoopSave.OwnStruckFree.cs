@@ -213,7 +213,7 @@ internal partial class CoopSave {
     /// </summary>
     private bool LetGoOwed(Fsm fsm) {
         var (freeing, told) = _freesOwed[fsm];
-        if (fsm.ActiveState is not { } at || EntityFsmActions.FindTransition(fsm, at, freeing) == null) {
+        if (fsm.ActiveState is not { } at || FsmReader.FindTransition(fsm, at, freeing) == null) {
             return false;
         }
 

@@ -120,7 +120,7 @@ internal partial class BossRoomCoop {
 
         orig(self, allowInput);
         ForgetTakenControl();
-        NoteControlGivenBack();
+        StopHidingOthers("this player's character has control again");
     }
 
     /// <summary>
@@ -134,7 +134,7 @@ internal partial class BossRoomCoop {
 
         orig(self);
         ForgetTakenControl();
-        NoteControlGivenBack();
+        StopHidingOthers("this player's character has control again");
     }
 
     /// <summary>
@@ -192,7 +192,7 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Starts waiting in a boss room for the other players. The local player gets control back right away if an
-    /// interaction of theirs in the room took it, and a boss of the scene host can't be hurt while it waits.
+    /// interaction of theirs in the room took it, and a boss can't be hurt while it waits.
     /// </summary>
     /// <param name="room">The boss room.</param>
     /// <param name="shape">The part of the room that players must be in, or null to find it from the FSM that waits.
@@ -216,10 +216,7 @@ internal partial class BossRoomCoop {
             FreeHero(wait);
         }
 
-        // The other players hit the boss through the scene host, but one that every game runs by itself, which takes
-        // their blows in every game
-        if (fsm?.GameObject == null || !GetInfo(fsm).IsEntity ||
-            !_entityManager.IsSceneHost && !Entity.OwnCreatures.FollowsSceneHost(fsm.GameObject)) {
+        if (fsm?.GameObject == null || !GetInfo(fsm).IsCreature) {
             return;
         }
 

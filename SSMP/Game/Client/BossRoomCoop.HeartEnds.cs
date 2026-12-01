@@ -166,10 +166,10 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Shows the words of the ends of memories that the local player missed, the way dialogue that another player
-    /// shares is shown. Reading takes control from them, which a creature's hit would take back, so the words wait for a
-    /// calm place: the room the memory sends its players back to, where a player who died in it stands, or wherever
-    /// the local player is free to move once they rested on a bench.
+    /// Shows the words of the ends of memories that the local player missed. Reading takes control from them, which a
+    /// creature's hit would take back, so the words wait for a calm place: the room the memory sends its players back
+    /// to, where a player who died in it stands, or wherever the local player is free to move once they rested on a
+    /// bench.
     /// </summary>
     private void ShowHeartEndTexts() {
         if (_heartEndTexts.Count == 0) {
@@ -181,7 +181,7 @@ internal partial class BossRoomCoop {
             _restedSinceHeartEndText = true;
         }
 
-        // Only into an empty queue of shared dialogue, which a change of scene empties: words still waiting here are kept
+        // Only into an empty queue, which a change of scene empties: words still waiting here are kept
         if (_shownDialogue != null || _dialogueQueue.Count > 0 || !IsLocalHeroFree()) {
             return;
         }
@@ -202,20 +202,11 @@ internal partial class BossRoomCoop {
         foreach (var words in due) {
             Logger.Info($"Showing the words of the end of the memory '{words.SceneName}' to the local player");
 
-            // As dialogue of no object of this room: reading it answers nobody. In a box of its own, as it shows over the
-            // room rather than over the black screen of the end
             _dialogueQueue.Enqueue(new BossRoomUpdate {
                 SceneName = scene,
-                Kind = BossRoomUpdateKind.DialogueStarted,
-                Path = "",
-                FsmName = "",
-                FromState = HeartEndTemplateName + "\n" + words.SceneName + "\n" + words.DialogueKey,
                 DialogueSheet = words.DialogueSheet,
                 DialogueKey = words.DialogueKey,
-                DialogueText = words.DialogueText,
-                HideDecorators = false,
-                TextAlignment = -1,
-                OffsetY = 0f
+                DialogueText = words.DialogueText
             });
         }
 

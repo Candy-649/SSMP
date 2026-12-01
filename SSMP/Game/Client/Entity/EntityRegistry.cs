@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using Newtonsoft.Json;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -30,62 +29,49 @@ internal static class EntityRegistry {
     private static readonly List<EntityRegistryEntry> Entries;
 
     /// <summary>
-    /// The types of entity whose entry says that the local player's strikes and touches are played at once on the copy
-    /// (see <see cref="EntityRegistryEntry.LocalFirst"/>).
-    /// </summary>
-    private static readonly HashSet<EntityType> LocalFirstTypes = [];
-
-    /// <summary>
-    /// The types of entity whose entry says that they fight the room's creatures beside the players (see
+    /// The types of creature whose entry says that they fight the room's creatures beside the players (see
     /// <see cref="EntityRegistryEntry.FightsCreatures"/>).
     /// </summary>
     private static readonly HashSet<EntityType> FighterTypes = [];
 
     /// <summary>
-    /// The types of entity whose entry says that they come out in every game where they are out in another (see
+    /// The types of creature whose entry says that they come out in every game where they are out in another (see
     /// <see cref="EntityRegistryEntry.ComesOutAsThere"/>), with those that fight the room's creatures.
     /// </summary>
     private static readonly HashSet<EntityType> ComingOutTypes = [];
 
     /// <summary>
-    /// For each type of entity whose entry names any, the FSMs that each game runs by itself (see
+    /// For each type of creature whose entry names any, the FSMs that each game runs by itself (see
     /// <see cref="EntityRegistryEntry.EachGameFsms"/>).
     /// </summary>
     private static readonly Dictionary<EntityType, HashSet<string>> EachGameFsms = new();
 
     /// <summary>
-    /// Every event that an entry names as one by which a part of its entity tells it that it grabbed the player (see
+    /// Every event that an entry names as one by which a part of its creature tells it that it grabbed the player (see
     /// <see cref="EntityRegistryEntry.GrabEvents"/>), by which an event that none names is told at once.
     /// </summary>
     private static readonly HashSet<string> AnyGrabEvents = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every event that an entry names as one with which its entity catches whoever touches what it watches (see
+    /// Every event that an entry names as one with which its creature catches whoever touches what it watches (see
     /// <see cref="EntityRegistryEntry.CatchEvents"/>), by which an event that none names is told at once.
     /// </summary>
     private static readonly HashSet<string> AnyCatchEvents = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// For each type of entity whose entry names any, the FSMs that each game runs by itself from a state on, with that
-    /// state (see <see cref="EntityRegistryEntry.EachGameFrom"/>).
+    /// For each type of creature whose entry names any, the FSMs that each game runs by itself from a state on, with
+    /// that state (see <see cref="EntityRegistryEntry.EachGameFrom"/>).
     /// </summary>
     private static readonly Dictionary<EntityType, Dictionary<string, string>> EachGameFrom = new();
 
     /// <summary>
-    /// For each type of entity whose entry names any, the states of its FSMs where each player has a try of their own,
-    /// by FSM and then by state, with the event of a success (see <see cref="EntityRegistryEntry.Tries"/>).
+    /// For each type of creature whose entry names any, the states of its FSMs where each player has a try of their
+    /// own, by FSM and then by state, with the event of a success (see <see cref="EntityRegistryEntry.Tries"/>).
     /// </summary>
     private static readonly Dictionary<EntityType, Dictionary<string, Dictionary<string, string>>> Tries = new();
 
     /// <summary>
-    /// For each type of entity whose entry names any, the moves that the copy plays by itself, by FSM and then by the
-    /// state each starts in, with every state of it, that one too (see <see cref="EntityRegistryEntry.RunsHere"/>).
-    /// </summary>
-    private static readonly Dictionary<EntityType, Dictionary<string, Dictionary<string, HashSet<string>>>> RunsHere =
-        new();
-
-    /// <summary>
-    /// For each type of entity whose entry names any, the events that a part of it struck by a player tells it, each
+    /// For each type of creature whose entry names any, the events that a part of it struck by a player tells it, each
     /// with the event that frees the player it holds then (see <see cref="EntityRegistryEntry.StruckFree"/>).
     /// </summary>
     private static readonly Dictionary<EntityType, Dictionary<string, string>> StruckFree = new();
@@ -98,25 +84,19 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Whether the local player's strikes and touches on the copy of an entity of the given type are played there at
-    /// once by the copy's own FSMs (see <see cref="EntityRegistryEntry.LocalFirst"/>).
-    /// </summary>
-    public static bool IsLocalFirst(EntityType type) => LocalFirstTypes.Contains(type);
-
-    /// <summary>
-    /// Whether an entity of the given type fights the room's creatures beside the players (see
+    /// Whether a creature of the given type fights the room's creatures beside the players (see
     /// <see cref="EntityRegistryEntry.FightsCreatures"/>).
     /// </summary>
     public static bool FightsCreatures(EntityType type) => FighterTypes.Contains(type);
 
     /// <summary>
-    /// Whether an entity of the given type comes out in every game where it is out in another (see
+    /// Whether a creature of the given type comes out in every game where it is out in another (see
     /// <see cref="EntityRegistryEntry.ComesOutAsThere"/>).
     /// </summary>
     public static bool ComesOutAsThere(EntityType type) => ComingOutTypes.Contains(type);
 
     /// <summary>
-    /// Whether an FSM of an entity of the given type is one that each game runs by itself (see
+    /// Whether an FSM of a creature of the given type is one that each game runs by itself (see
     /// <see cref="EntityRegistryEntry.EachGameFsms"/>).
     /// </summary>
     public static bool IsEachGameFsm(EntityType type, string fsmName) {
@@ -124,7 +104,7 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Whether an event is one that the entry of any kind names as one by which a part of its entity tells it that it
+    /// Whether an event is one that the entry of any kind names as one by which a part of its creature tells it that it
     /// grabbed the player (see <see cref="EntityRegistryEntry.GrabEvents"/>).
     /// </summary>
     public static bool IsAnyGrabEvent(string eventName) => AnyGrabEvents.Contains(eventName);
@@ -138,7 +118,7 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Whether an event is one that the entry of any kind names as one with which its entity catches whoever touches
+    /// Whether an event is one that the entry of any kind names as one with which its creature catches whoever touches
     /// what it watches (see <see cref="EntityRegistryEntry.CatchEvents"/>).
     /// </summary>
     public static bool IsAnyCatchEvent(string eventName) => AnyCatchEvents.Contains(eventName);
@@ -152,7 +132,7 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Gets the state from which each game runs an FSM of an entity of the given type by itself, if it does (see
+    /// Gets the state from which each game runs an FSM of a creature of the given type by itself, if it does (see
     /// <see cref="EntityRegistryEntry.EachGameFrom"/>).
     /// </summary>
     public static bool TryGetEachGameFrom(EntityType type, string fsmName, [NotNullWhen(true)] out string? stateName) {
@@ -161,7 +141,7 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Gets the states of an FSM of an entity of the given type where each player has a try of their own, with the
+    /// Gets the states of an FSM of a creature of the given type where each player has a try of their own, with the
     /// event of a success out of each, if it has any (see <see cref="EntityRegistryEntry.Tries"/>).
     /// </summary>
     public static bool TryGetTries(
@@ -174,35 +154,7 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Gets the states of a move that the copy of an entity of the given type plays by itself, if the state of the FSM
-    /// of the given name starts one, that state among them (see <see cref="EntityRegistryEntry.RunsHere"/>).
-    /// </summary>
-    public static bool TryGetRunHere(
-        EntityType type,
-        string fsmName,
-        string stateName,
-        [NotNullWhen(true)] out HashSet<string>? states
-    ) {
-        states = null;
-        return RunsHere.TryGetValue(type, out var fsms) && fsms.TryGetValue(fsmName, out var moves) &&
-               moves.TryGetValue(stateName, out states);
-    }
-
-    /// <summary>
-    /// Gets the moves that the copy of an entity of the given type plays by itself in the FSM of the given name, by the
-    /// state each starts in, with every state of it, that one too (see <see cref="EntityRegistryEntry.RunsHere"/>).
-    /// </summary>
-    public static bool TryGetRunsHere(
-        EntityType type,
-        string fsmName,
-        [NotNullWhen(true)] out Dictionary<string, HashSet<string>>? moves
-    ) {
-        moves = null;
-        return RunsHere.TryGetValue(type, out var fsms) && fsms.TryGetValue(fsmName, out moves);
-    }
-
-    /// <summary>
-    /// The event that frees the player whom an entity of the given type holds, as another player strikes a part of it
+    /// The event that frees the player whom a creature of the given type holds, as another player strikes a part of it
     /// that tells it the given event, or null (see <see cref="EntityRegistryEntry.StruckFree"/>).
     /// </summary>
     public static string? StruckFreeBy(EntityType type, string eventName) {
@@ -212,7 +164,7 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// The event that frees the player whom an entity of the given type holds as another player strikes it free of
+    /// The event that frees the player whom a creature of the given type holds as another player strikes it free of
     /// them (see <see cref="StruckFreeBy"/>), the first that its entry gives, or null if no strike frees them.
     /// </summary>
     public static string? FreeingOf(EntityType type) {
@@ -221,7 +173,7 @@ internal static class EntityRegistry {
 
     /// <summary>
     /// Filters out entries whose <see cref="EntityRegistryEntry.TypeName"/> has no mapping in
-    /// <see cref="EntityType"/>, and recursively validates children.
+    /// <see cref="EntityType"/>.
     /// </summary>
     /// <param name="entries">The raw loaded entries.</param>
     /// <returns>A validated list of entries.</returns>
@@ -234,14 +186,6 @@ internal static class EntityRegistry {
                     $"Ignoring entity registry entry '{entry.BaseObjectName}' with unmapped type '{entry.TypeName}'"
                 );
                 continue;
-            }
-
-            if (entry.Children != null) {
-                entry.Children = GetValidEntries(entry.Children);
-            }
-
-            if (entry.LocalFirst) {
-                LocalFirstTypes.Add(entry.Type);
             }
 
             if (entry.FightsCreatures) {
@@ -284,23 +228,6 @@ internal static class EntityRegistry {
                 StruckFree[entry.Type] = new Dictionary<string, string>(struckFree, StringComparer.Ordinal);
             }
 
-            if (entry.RunsHere is { Count: > 0 } runsHere) {
-                if (!RunsHere.TryGetValue(entry.Type, out var fsms)) {
-                    RunsHere[entry.Type] = fsms =
-                        new Dictionary<string, Dictionary<string, HashSet<string>>>(StringComparer.Ordinal);
-                }
-
-                foreach (var fsm in runsHere) {
-                    if (!fsms.TryGetValue(fsm.Key, out var moves)) {
-                        fsms[fsm.Key] = moves = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-                    }
-
-                    foreach (var move in fsm.Value) {
-                        moves[move.Key] = new HashSet<string>(move.Value, StringComparer.Ordinal) { move.Key };
-                    }
-                }
-            }
-
             validEntries.Add(entry);
         }
 
@@ -308,61 +235,22 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// Finds the best-matching entry for <paramref name="gameObject"/> within the top-level registry.
-    /// Matching prefers the entry with the longest <see cref="EntityRegistryEntry.BaseObjectName"/>
-    /// that is a substring of the object's name, optionally filtered by FSM and parent name.
+    /// Finds the best-matching entry for <paramref name="gameObject"/>: an object of the room or a prefab. Matching
+    /// prefers the entry with the longest <see cref="EntityRegistryEntry.BaseObjectName"/> that is a substring of the
+    /// object's name, optionally filtered by FSM and parent name.
     ///
     /// An object whose name has more words than the entry's, and that has no health of its own or above it, is
     /// something named after the creature rather than the creature: a boss's strands, a fight's floor bumps, a trap
     /// named after what it catches, a crowd or a dig effect. It is not that entry's, and runs in each game as the
-    /// room's own (D95, USER 11-08 "可以都改"): the strands of one boss, copied from the scene host's, were drawn at
-    /// the wrong slant on a pattern flipped on one axis, and only the scene host's player could be caught by them. An
-    /// entry whose creature has no health by nature keeps such names (<see cref="EntityRegistryEntry.WithoutHealth"/>),
-    /// and so does a name an entry keeps (<see cref="EntityRegistryEntry.KeptNames"/>). A part under a creature has
-    /// the creature's health above it, and stays.
+    /// room's own (D95, USER 11-08 "可以都改"). An entry whose creature has no health by nature keeps such names
+    /// (<see cref="EntityRegistryEntry.WithoutHealth"/>), and so does a name an entry keeps
+    /// (<see cref="EntityRegistryEntry.KeptNames"/>). A part under a creature has the creature's health above it, and
+    /// stays.
     /// </summary>
     /// <param name="gameObject">The game object to find an entry for.</param>
     /// <param name="foundEntry">The matched entry, or <c>null</c> if none matched.</param>
     /// <returns><c>true</c> if a matching entry was found.</returns>
     public static bool TryGetEntry(GameObject gameObject, [NotNullWhen(true)] out EntityRegistryEntry? foundEntry) {
-        return TryGetEntry(Entries, gameObject, true, out foundEntry);
-    }
-
-    /// <summary>
-    /// Finds the best-matching entry for <paramref name="gameObject"/> within
-    /// <paramref name="entries"/>. Useful for searching within a parent entry's children.
-    /// </summary>
-    /// <remarks>
-    /// Known limitation: entries that share the same <see cref="EntityRegistryEntry.BaseObjectName"/>
-    /// and FSM names are ambiguous. The type field is not part of the selection criteria.
-    /// Example: GreatConchfly vs RagingConchfly under Coral Conch Driller Giant Solo.
-    /// </remarks>
-    /// <param name="entries">The set of entries to search.</param>
-    /// <param name="gameObject">The game object to find an entry for.</param>
-    /// <param name="foundEntry">The matched entry, or <c>null</c> if none matched.</param>
-    /// <returns><c>true</c> if a matching entry was found.</returns>
-    public static bool TryGetEntry(
-        IEnumerable<EntityRegistryEntry> entries,
-        GameObject gameObject,
-        [NotNullWhen(true)] out EntityRegistryEntry? foundEntry
-    ) {
-        return TryGetEntry(entries, gameObject, false, out foundEntry);
-    }
-
-    /// <summary>
-    /// Finds the best-matching entry for an object within the given entries (see the overloads).
-    /// </summary>
-    /// <param name="entries">The set of entries to search.</param>
-    /// <param name="gameObject">The game object to find an entry for.</param>
-    /// <param name="ofTheRoom">Whether the entries are the top of the registry, for an object of the room or a
-    /// prefab, where a name with more words and no health is not the entry's.</param>
-    /// <param name="foundEntry">The matched entry, or <c>null</c> if none matched.</param>
-    private static bool TryGetEntry(
-        IEnumerable<EntityRegistryEntry> entries,
-        GameObject gameObject,
-        bool ofTheRoom,
-        [NotNullWhen(true)] out EntityRegistryEntry? foundEntry
-    ) {
         foundEntry = null;
         var longestBaseName = 0;
 
@@ -379,13 +267,12 @@ internal static class EntityRegistry {
         // Whether the object has health of its own or above it, asked of the game only once a name has more words
         bool? hasHealth = null;
 
-        foreach (var entry in entries) {
+        foreach (var entry in Entries) {
             if (!name.Contains(entry.BaseObjectName)) {
                 continue;
             }
 
-            if (ofTheRoom && !entry.WithoutHealth && HasMoreWords(name, entry.BaseObjectName) &&
-                !entry.KeepsName(name) &&
+            if (!entry.WithoutHealth && HasMoreWords(name, entry.BaseObjectName) && !entry.KeepsName(name) &&
                 !(hasHealth ??= gameObject.GetComponentInParent<HealthManager>(true) != null)) {
                 if (SaidNamedAfter.Add(gameObject.GetInstanceID())) {
                     Logger.Info(
@@ -498,7 +385,7 @@ internal static class EntityRegistry {
 }
 
 /// <summary>
-/// A single entry in the entity registry, describing how to identify and construct an entity.
+/// A single entry in the entity registry, describing how to identify a creature and what is its own about it.
 /// Instances are created by JSON deserialization and treated as read-only after initialization.
 /// </summary>
 internal class EntityRegistryEntry {
@@ -540,17 +427,9 @@ internal class EntityRegistryEntry {
     public bool WithoutHealth { get; set; }
 
     /// <summary>
-    /// Whether every game runs the room's own creature of this kind by itself, with no copy made of it, and shares only
-    /// what decides it: what it rolls, the hits it takes and the state that the scene host's game has it in (see
-    /// OwnCreatures). A trial (USER 11-14, "用游戏本身那只，更像是一种白名单", "先微微试一下").
-    /// </summary>
-    [JsonProperty("own_in_each_game")]
-    public bool OwnInEachGame { get; set; }
-
-    /// <summary>
     /// Whether the creature is a part of the room rather than something to fight, with no health of its own, which
-    /// each game runs by itself, with no copy made of it and nothing told of it: what it does follows from what each
-    /// game knows of every player (see GamePatcher.ReadPlayerOf), its rolls go by the room's visit (see
+    /// each game runs by itself, with nothing told of it: what it does follows from what each game knows of every
+    /// player (see GamePatcher.ReadPlayerOf), its rolls go by the room's visit (see
     /// OwnCreatures.RoomRollName), and the hurt that it does is each game's own (USER 11-30 "触须最好本地化了，各自游戏判断
     /// 所有玩家的位置就行了，这个触须和怪完全不一样，它更像场景物体，也没有血条").
     /// </summary>
@@ -558,22 +437,20 @@ internal class EntityRegistryEntry {
     public bool EachGameAlone { get; set; }
 
     /// <summary>
-    /// Whether the creature fights the room's creatures beside the players, as the allies of some fights do, and every
-    /// game runs it by itself (see <see cref="OwnInEachGame"/>): which creature it goes for, and what it does by where
-    /// that creature is, are the scene host's game's, as what a creature does by where a player is (see
-    /// CoopSave.OwnFighters; USER 11-27 "这么定行").
+    /// Whether the creature fights the room's creatures beside the players, as the allies of some fights do: which
+    /// creature it goes for, and what it does by where that creature is, are the scene host's game's, as what a
+    /// creature does by where a player is (see CoopSave.OwnFighters; USER 11-27 "这么定行").
     /// </summary>
     [JsonProperty("fights_creatures")]
     public bool FightsCreatures { get; set; }
 
     /// <summary>
-    /// Whether the creature, which every game runs by itself (see <see cref="OwnInEachGame"/>), comes out in every game
-    /// where it is out in another, as one that fights the room's creatures does (see CoopSave.OwnFighters): what lets
-    /// it out reads each player's own save or waits for each player's own touch, like the cage of the flea that fights
-    /// the players once they break it, which every game breaks as the hits of both players count in each, but which a
-    /// member who comes in after it broke still has whole, their flag of having let it out unset: its flea would fight
-    /// the others where that member could not see it, where the copy that the scene host's game ran came out in every
-    /// game (11-27 research, USER "不对啊，现在笼子是一起破的吧").
+    /// Whether the creature comes out in every game where it is out in another, as one that fights the room's
+    /// creatures does (see CoopSave.OwnFighters): what lets it out reads each player's own save or waits for each
+    /// player's own touch, like the cage of the flea that fights the players once they break it, which every game
+    /// breaks as the hits of both players count in each, but which a member who comes in after it broke still has
+    /// whole, their flag of having let it out unset: its flea would fight the others where that member could not see
+    /// it (11-27 research, USER "不对啊，现在笼子是一起破的吧").
     /// </summary>
     [JsonProperty("comes_out_as_there")]
     public bool ComesOutAsThere { get; set; }
@@ -593,12 +470,6 @@ internal class EntityRegistryEntry {
     public string? ParentName { get; set; }
 
     /// <summary>
-    /// Additional component types to initialize when this entity is created.
-    /// </summary>
-    [JsonProperty("components")]
-    public EntityComponentType[]? ComponentTypes { get; set; }
-
-    /// <summary>
     /// Alert range name fragments that identify ranges which may validate an existing approved target,
     /// but must not acquire or switch to a new target.
     /// </summary>
@@ -606,83 +477,50 @@ internal class EntityRegistryEntry {
     public List<string>? NonAcquiringRanges { get; set; }
 
     /// <summary>
-    /// Events that the FSMs of the entity send themselves when the player touches it, like a rock that bursts on the
-    /// player it hits. The copy on a scene client runs none of its FSMs and so never notices its own player: with
-    /// these listed, it plays what the event leads to at once and has the scene host send the event to the entity
-    /// (see <see cref="Entity.ListenForTouches"/>).
-    /// </summary>
-    [JsonProperty("touch_events")]
-    public List<string>? TouchEvents { get; set; }
-
-    /// <summary>
-    /// Events with which an FSM of the entity catches the player who touches what the FSM itself watches for them,
-    /// and carries them off, like the cage that a creature drops on the player to take them away. The copy on a scene
-    /// client runs none of its FSMs and never caught its own player: with these listed, the local player touching
-    /// what the copy's FSM watches in the state the scene host says it is in is a catch that their game leads, and
-    /// the scene host takes it from that state even when its creature has gone on since (see
-    /// <see cref="Entity.ListenForCatches"/>).
+    /// Events with which an FSM of the creature catches the player who touches what the FSM itself watches for them,
+    /// and carries them off, like the cage that a creature drops on the player to take them away: a catch of the
+    /// player of the game that it happens in, which that game leads (see CoopSave.OwnCatches).
     /// </summary>
     [JsonProperty("catch_events")]
     public List<string>? CatchEvents { get; set; }
 
     /// <summary>
-    /// Events by which a part of the entity, of a kind that every game runs by itself (see
-    /// <see cref="OwnInEachGame"/>), tells it that it grabbed the player, under names that other creatures give to
-    /// other things: the ghost of the maze that charges at the player and drains their silk is told GRAB by the part
-    /// of its charge that grabbed them, the name of a move of the large fly of the prison. Its grab goes as the grabs
-    /// of the game's own names do (CoopSave.OwnCatches): the game of the player grabbed leads it, and the creature
-    /// grabs only the player it goes after.
+    /// Events by which a part of the creature tells it that it grabbed the player, under names that other creatures
+    /// give to other things: the ghost of the maze that charges at the player and drains their silk is told GRAB by the
+    /// part of its charge that grabbed them, the name of a move of the large fly of the prison. Its grab goes as the
+    /// grabs of the game's own names do (CoopSave.OwnCatches): the game of the player grabbed leads it, and the
+    /// creature grabs only the player it goes after.
     /// </summary>
     [JsonProperty("grab_events")]
     public List<string>? GrabEvents { get; set; }
 
     /// <summary>
-    /// Events that a part of the entity tells it as a player strikes the part, each with the event that frees the
-    /// player the entity holds then, which its FSM takes wherever it holds a player and lets them go on a hurt of
+    /// Events that a part of the creature tells it as a player strikes the part, each with the event that frees the
+    /// player the creature holds then, which its FSM takes wherever it holds a player and lets them go on a hurt of
     /// theirs: the tendril of a vine pulling one player up lets go of them as the other strikes it (USER 11-14 "加",
     /// asked whether a strike should free the one it holds). The player held does not free themselves; in the game
-    /// itself nobody else is there to strike it (Entity.StrikeFrees).
+    /// itself nobody else is there to strike it (CoopSave.OwnStruckFree).
     /// </summary>
     [JsonProperty("struck_free")]
     public Dictionary<string, string>? StruckFree { get; set; }
 
     /// <summary>
-    /// Whether what the player of a scene client does to the copy of the entity - a strike that tells its FSM
-    /// something, or a touch (see <see cref="TouchEvents"/>) - is played at once in that player's game by the copy's
-    /// own FSM, and the scene host plays the same from there (see <see cref="Entity.PlayHere"/>). For something whose
-    /// answer to the player is all in how it moves: a juggled flea that flies off, a bell knocked away, a rock that
-    /// bursts. What such an FSM does to anything both games share is left to the scene host either way.
-    /// </summary>
-    [JsonProperty("local_first")]
-    public bool LocalFirst { get; set; }
-
-    /// <summary>
-    /// FSMs of the entity that each game runs by itself, on the copy of a scene client as well as on the room's own
-    /// entity, and none of whose doings is sent.
-    /// Some only ever do something to the player who runs into the entity, like the fleas of a game of the festival
+    /// FSMs of the creature that each game runs by itself, with none of their steps told and none taken.
+    /// Some only ever do something to the player who runs into the creature, like the fleas of a game of the festival
     /// that knock the player aside. The player of the other game is not the one who ran into the flea, and the one who
-    /// did is knocked aside at once rather than a round trip later - the way the copy of a creature already hurts the
-    /// local player. The FSM of the scene host was sent, and its knock was about the scene host's player alone: a scene
-    /// client ran through the fleas untouched.
-    /// Others only show the hits the entity takes, like the shaking and the sparks of a nest, which is what the
+    /// did is knocked aside at once rather than a round trip later.
+    /// Others only show the hits the creature takes, like the shaking and the sparks of a nest, which is what the
     /// components of most creatures do: each game shows the hits of its own player as they land, and those of the
-    /// partner as their game sends them (CoopHits.ApplyHitEffect). Run by the scene host alone, the nest showed only
-    /// the blows of the scene host's player, and to the other player striking it felt like striking a thing of the
-    /// room rather than a creature.
+    /// partner as their game sends them.
     /// And some watch for the player to grab, like the grab box of a creature that pounces on the player whole and
     /// carries them off: each game's notices its own player, and the game of the player it caught leads what the
-    /// creature does with them (Entity.HearCopyTold). Run by the scene host alone, it never noticed the other player,
-    /// and the creature went through them.
+    /// creature does with them (CoopSave.OwnCatches).
     /// And some listen for a sign that only the player's own game gives - the harpoon thrown, a taunt, a bind - and
     /// tell the creature what to make of it from where that player is: to leap out of the harpoon's way, to turn on the
-    /// one who taunted it, an ally to get up when the player binds beside it. Each game's hears its own player, and
-    /// what it tells the creature plays at once in that game and in the scene host's (Entity.OwnSign). Run by the scene
-    /// host alone, it heard only the scene host's player, and the creature never dodged the other player's harpoon.
+    /// one who taunted it, an ally to get up when the player binds beside it (see PlayerSigns).
     /// And some keep the nail off the creature by where the player stands, like the guard of the keeper of the roaches
     /// against blows from below: each game's keeps off the blows of its own player, at whom it looks rather than at the
-    /// player the creature goes after (GamePatcher.LooksAtOwnPlayer), and a blow of another player goes as their game
-    /// judged it (CoopHits.TakeAsWound). Run by the scene host alone, the guard went up and down by where the player
-    /// whom the creature went after stood, and kept off the blows of the other one standing over it.
+    /// player the creature goes after (GamePatcher.LooksAtOwnPlayer).
     /// And one pulls in what comes into its reach, the players' bombs among it, as the shaman of the swamp sucks: each
     /// game's pulls what that game has there. Taken by the scene host's steps, it waited here in its pull for a minute,
     /// as something came into its reach in the user's game that did not in Luminary's, and pulled in nothing more (the
@@ -692,52 +530,24 @@ internal class EntityRegistryEntry {
     public List<string>? EachGameFsms { get; set; }
 
     /// <summary>
-    /// FSMs of the entity that each game runs by itself from a state on, by name, with that state: the end of a boss
+    /// FSMs of the creature that each game runs by itself from a state on, by name, with that state: the end of a boss
     /// that the game plays for one player. The player is taken to the boss and binds it with their own button, gets
     /// what it gives and is sent into the memory it keeps; or hears its last words and is sent out of the memory it was
-    /// fought in. The scene host's game plays it for its own player as it always did, and the copy of a scene client
-    /// plays it for theirs, from that state, from the moment the scene host says the FSM is in it or any state it leads
-    /// to (Entity.RunEachGamePart). Played by the scene host alone, only its player did the binding, and the other
-    /// stood by and watched it, or was left in the memory. Of a kind that every game runs by itself (see
-    /// <see cref="OwnInEachGame"/>), each game runs the FSM by itself from the moment it goes into that state, telling
-    /// and taking no step of it until the room is left (OwnCreatures.BeginsEachGamePart).
+    /// fought in. Each game runs the FSM by itself from the moment it goes into that state, telling and taking no step
+    /// of it until the room is left (OwnCreatures.BeginsEachGamePart).
     /// </summary>
     [JsonProperty("each_game_from")]
     public Dictionary<string, string>? EachGameFrom { get; set; }
 
     /// <summary>
-    /// States of FSMs of the entity, of a kind that every game runs by itself (see <see cref="OwnInEachGame"/>), where
-    /// each player has a try of their own at what the moment asks of them, by FSM name and then by state, with the
-    /// event by which a success takes the FSM out of the state: the parry at the prompt in the last clash with the boss
-    /// of the organ, which each game plays with its own player's character. One success, in any game, is everyone's,
-    /// and any other way out of the state waits until every player in the room missed (CoopSave.OwnTries).
+    /// States of FSMs of the creature where each player has a try of their own at what the moment asks of them, by FSM
+    /// name and then by state, with the event by which a success takes the FSM out of the state: the parry at the
+    /// prompt in the last clash with the boss of the organ, which each game plays with its own player's character. One
+    /// success, in any game, is everyone's, and any other way out of the state waits until every player in the room
+    /// missed (CoopSave.OwnTries).
     /// </summary>
     [JsonProperty("tries")]
     public Dictionary<string, Dictionary<string, string>>? Tries { get; set; }
-
-    /// <summary>
-    /// Moves of the entity that the copy of a scene client plays by itself, by FSM name and then by the state each
-    /// starts in, with the states that follow it in the move: a spin across the room that turns at the walls, a charge
-    /// that ends where its time or a wall ends it. Once the scene host says its FSM went into the first state, the
-    /// copy's own FSM goes into it too and on through the rest, and the copy moves by its own body as the room's own
-    /// creature does; where the scene host's FSM goes out of the move, the copy follows it again (Entity.RunMoveHere).
-    /// Followed by its positions alone, the copy shook all through such a move, as the positions came in unevenly
-    /// over the relay (USER 10-17 "旋风那个动作轨迹一直在抖", "尽量不要用位置同步了").
-    ///
-    /// Only for a move that goes the same way from the same start in both games: no dice and nothing about a player
-    /// in any of its states, which a move that turns to face the player first starts only after it has turned, so
-    /// that the copy faces the way the scene host's creature does. The state it starts in has to last a moment, as
-    /// only the latest state of the scene host's FSM is sent, and the move never goes back to it.
-    /// </summary>
-    [JsonProperty("runs_here")]
-    public Dictionary<string, Dictionary<string, List<string>>>? RunsHere { get; set; }
-
-    /// <summary>
-    /// Child entries nested under this entry. Populated from the registry file and validated
-    /// during startup. Null if no children are defined.
-    /// </summary>
-    [JsonProperty("children")]
-    public List<EntityRegistryEntry>? Children { get; set; }
 
     /// <summary>
     /// True if this entry requires FSM-based filtering during lookup.

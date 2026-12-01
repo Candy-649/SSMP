@@ -32,9 +32,8 @@ namespace SSMP.Game.Client;
 /// have other larvae out. They rolled under the visit alone, the same each time in it, until then (ad5f84b; USER 12-01
 /// "为啥幼虫只抽一次(").
 ///
-/// Before, the games that did not run the room showed copies of the scene host's, which went by the scene host's player
-/// alone (USER 12-01 "不同步的怪为啥还要保持复制品的形式"); for a moment, 662a9ba, they were each game's own with nothing
-/// shared, which was never asked of them ("什么会飞走的成群小飞虫，幼虫，为啥改回单机").
+/// For a moment, 662a9ba, they were each game's own with nothing shared, which was never asked of them (USER 12-01
+/// "什么会飞走的成群小飞虫，幼虫，为啥改回单机").
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

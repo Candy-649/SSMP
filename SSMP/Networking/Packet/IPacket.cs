@@ -225,13 +225,6 @@ public interface IPacket {
     ISet<TEnum> ReadBitFlag<TEnum>() where TEnum : Enum;
 
     /// <summary>
-    /// Reads a sub-packet view of the specified length from the current read position without allocating or copying buffers.
-    /// </summary>
-    /// <param name="length">The length of the sub-packet view.</param>
-    /// <returns>A read-only packet view.</returns>
-    IPacket ReadPacketView(int length);
-
-    /// <summary>
     /// Read an array of bytes of the given length from the packet.
     /// </summary>
     /// <param name="length">The length to read.</param>

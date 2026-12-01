@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Text;
 using MonoMod.RuntimeDetour;
 using SSMP.Api.Server;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Game.Client.Save;
 using SSMP.Util;
 using UnityEngine;
@@ -106,8 +105,7 @@ internal class EnemyHealthCoop {
 
     /// <summary>
     /// Hook for scaling what a hit does to the stance of a creature, which all goes through
-    /// <c>HealthManager.ApplyStunDamage</c>: the game's own hits (TakeDamage) and those of the partner that the game
-    /// which runs the creature counts (HitCounters.Count).
+    /// <c>HealthManager.ApplyStunDamage</c>.
     /// </summary>
     private Hook? _applyStunDamageHook;
 
@@ -116,12 +114,6 @@ internal class EnemyHealthCoop {
     /// instance ID, for the line of the hit in the log: what it was given, the multiplier, and what came of it.
     /// </summary>
     private readonly Dictionary<int, (float From, float By, float To)> _stunScaled = new();
-
-    /// <summary>
-    /// How deep the game is in taking a hit of its own (HealthManager.TakeDamage), whose line in the log says what it
-    /// did to the creature's stance: what the partner's hits do to it is written down by itself.
-    /// </summary>
-    private int _takingHitDepth;
 
     /// <summary>
     /// What the co-op scaling made of the damage that a creature is taking now, by the creature's instance ID, for its
@@ -237,7 +229,6 @@ internal class EnemyHealthCoop {
     private void OnApplyExtraDamage(Action<HealthManager, int> orig, HealthManager self, int damageAmount) {
         var hpBefore = self.hp;
         _scaled.Remove(self.GetInstanceID());
-        HealthManagerComponent.ForgetPutBack();
         orig(self, ScaleDamage(self, damageAmount));
         WriteDamage(self, hpBefore, "extra damage", damageAmount, null, false);
     }
@@ -245,22 +236,13 @@ internal class EnemyHealthCoop {
     /// <summary>
     /// Writes down what a hit took from a creature. The game takes the health in TakeDamage, after the scaling of
     /// ApplyDamageScaling and its own changes for some blows (repeated rapid hits, critical hits), so the health
-    /// before and after is what the hit really took. A copy that the hit put back at the health last told is written
-    /// down with the health the hit left it (HealthManagerComponent.HealthBeforePutBack): this hook runs around that
-    /// one in a game that connected again, as hooks made later run first, and each line said the hit took nothing.
+    /// before and after is what the hit really took.
     /// </summary>
     private void OnTakeDamage(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
         var hpBefore = self.hp;
         _scaled.Remove(self.GetInstanceID());
         _stunScaled.Remove(self.GetInstanceID());
-        HealthManagerComponent.ForgetPutBack();
-        _takingHitDepth++;
-        try {
-            orig(self, hit);
-        } finally {
-            _takingHitDepth--;
-        }
-
+        orig(self, hit);
         WriteDamage(self, hpBefore, "a hit", hit.DamageDealt, hit.Source, hit.IsHeroDamage);
     }
 
@@ -269,24 +251,14 @@ internal class EnemyHealthCoop {
     /// "联机需要处理怪物韧性，按照血条一样的处理"). A creature loses its stance once what the hits do to it adds up to a
     /// number of its own, and players together, who had to strike it as many times more as its health was more, dazed
     /// it as many times more in the fight than one player alone. Each hit adds less instead, and the number stays the
-    /// game's. Written down with the line of the hit, or by itself for a hit of the partner, which the game that runs
-    /// the creature counts without one (HitCounters.Count).
+    /// game's. Written down with the line of the hit.
     /// </summary>
     private void OnApplyStunDamage(Action<HealthManager, float> orig, HealthManager self, float stunDamage) {
         var multiplier = GetHealthMultiplier();
         var scaled = stunDamage / multiplier;
         orig(self, scaled);
-        if (stunDamage <= 0f || self.stunControlFsm == null) {
-            return;
-        }
-
-        if (_takingHitDepth > 0) {
+        if (stunDamage > 0f && self.stunControlFsm != null) {
             _stunScaled[self.GetInstanceID()] = (stunDamage, multiplier, scaled);
-        } else {
-            Logger.Info(
-                $"[Damage] '{self.name}' takes {stunDamage:0.##} to its stance from a hit of the partner; co-op: " +
-                $"{stunDamage:0.##} / {multiplier:0.###} = {scaled:0.##}"
-            );
         }
     }
 
@@ -296,7 +268,6 @@ internal class EnemyHealthCoop {
     private void OnApplyExtraHitDamage(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
         var hpBefore = self.hp;
         _scaled.Remove(self.GetInstanceID());
-        HealthManagerComponent.ForgetPutBack();
         orig(self, hit);
         WriteDamage(self, hpBefore, "extra damage of a hit", hit.DamageDealt, hit.Source, hit.IsHeroDamage);
     }
@@ -304,9 +275,8 @@ internal class EnemyHealthCoop {
     /// <summary>
     /// Writes a line to the log of what damage took from a creature in this game: its health before and after, the
     /// damage as given, what the co-op scaling made of it, and whose it was. USER 2026-10-20: "日志里有log伤害多少吗".
-    /// Each game writes down the damage that it takes from creatures itself: the hits of its own player, and those of
-    /// copies of other players' attacks where they take health (not on creatures that both games of a two-player save
-    /// keep, which take another player's hit in that player's game).
+    /// Each game writes down the damage that it takes from creatures itself: the hits of its own player, those of
+    /// another player that it replays, and those of copies of other players' attacks where they take health.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="hpBefore">Its health before the damage.</param>
@@ -328,8 +298,7 @@ internal class EnemyHealthCoop {
         var stanceTook = _stunScaled.TryGetValue(id, out var stance);
         _stunScaled.Remove(id);
         var line = new StringBuilder();
-        var hpAfter = HealthManagerComponent.HealthBeforePutBack(creature);
-        line.Append($"[Damage] '{creature.name}' {hpBefore} -> {hpAfter} from {kind} of {damage}");
+        line.Append($"[Damage] '{creature.name}' {hpBefore} -> {creature.hp} from {kind} of {damage}");
         if (source != null) {
             line.Append(" by ");
             line.Append(

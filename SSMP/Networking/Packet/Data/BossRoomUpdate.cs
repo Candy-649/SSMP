@@ -36,7 +36,7 @@ internal class BossRoomUpdate : IPacketData {
     public string FsmName { get; set; } = "";
 
     /// <summary>
-    /// The state that the FSM left, for a room that started, or the state that runs shared dialogue.
+    /// The state that the FSM left, for a room that started, or the state that shows the words of an end.
     /// </summary>
     public string FromState { get; set; } = "";
 
@@ -57,39 +57,19 @@ internal class BossRoomUpdate : IPacketData {
     public string VariableName { get; set; } = "";
 
     /// <summary>
-    /// The sheet of the localised text of shared dialogue, or empty if the dialogue isn't localised.
+    /// The sheet of the localised words of an end, or empty if they aren't localised.
     /// </summary>
     public string DialogueSheet { get; set; } = "";
 
     /// <summary>
-    /// The key of the localised text of shared dialogue, or empty if the dialogue isn't localised.
+    /// The key of the localised words of an end, or empty if they aren't localised.
     /// </summary>
     public string DialogueKey { get; set; } = "";
 
     /// <summary>
-    /// The text of shared dialogue that isn't localised.
+    /// The words of an end that aren't localised.
     /// </summary>
     public string DialogueText { get; set; } = "";
-
-    /// <summary>
-    /// Whether shared dialogue hides the decorations of the dialogue box.
-    /// </summary>
-    public bool HideDecorators { get; set; }
-
-    /// <summary>
-    /// Whether shared dialogue overrides how the dialogue box continues.
-    /// </summary>
-    public bool OverrideContinue { get; set; }
-
-    /// <summary>
-    /// The text alignment of shared dialogue, or -1 for the default alignment.
-    /// </summary>
-    public int TextAlignment { get; set; } = -1;
-
-    /// <summary>
-    /// The vertical offset of the dialogue box of shared dialogue.
-    /// </summary>
-    public float OffsetY { get; set; }
 
     /// <inheritdoc />
     public void WriteData(IPacket packet) {
@@ -105,10 +85,6 @@ internal class BossRoomUpdate : IPacketData {
         packet.Write(DialogueSheet);
         packet.Write(DialogueKey);
         packet.Write(DialogueText);
-        packet.Write(HideDecorators);
-        packet.Write(OverrideContinue);
-        packet.Write(TextAlignment);
-        packet.Write(OffsetY);
     }
 
     /// <inheritdoc />
@@ -125,10 +101,6 @@ internal class BossRoomUpdate : IPacketData {
         DialogueSheet = packet.ReadString();
         DialogueKey = packet.ReadString();
         DialogueText = packet.ReadString();
-        HideDecorators = packet.ReadBool();
-        OverrideContinue = packet.ReadBool();
-        TextAlignment = packet.ReadInt();
-        OffsetY = packet.ReadFloat();
     }
 }
 
@@ -166,16 +138,6 @@ internal enum BossRoomUpdateKind : byte {
     /// A room or a boss wrote a defeat or encounter record, which the other players in the scene write too.
     /// </summary>
     RecordSet,
-
-    /// <summary>
-    /// A boss of the scene host started dialogue, which the other players in the scene read too before it continues.
-    /// </summary>
-    DialogueStarted,
-
-    /// <summary>
-    /// A player read dialogue that the scene host shared.
-    /// </summary>
-    DialogueDone,
 
     /// <summary>
     /// A player got to the fight of a room with dialogue, which only starts once every player got there.
@@ -234,19 +196,6 @@ internal enum BossRoomUpdateKind : byte {
     /// scene tell their own, with all that it told so far.
     /// </summary>
     ChallengeTold,
-
-    /// <summary>
-    /// An action of the FSM of a creature with no health left took the sender's character to play the creature's end,
-    /// which the other players in the scene watch (see BossRoomCoop.Endings): <see cref="BossRoomUpdate.Path"/> is the
-    /// creature, and <see cref="BossRoomUpdate.FsmName"/> and <see cref="BossRoomUpdate.FromState"/> the FSM and state.
-    /// </summary>
-    EndingTook,
-
-    /// <summary>
-    /// The sender's character has control again after a creature's end took it, so the other players in the scene stop
-    /// watching.
-    /// </summary>
-    EndingGaveBack,
 
     /// <summary>
     /// The sender went into a film of the game, so they are not in any room of the scene yet (see

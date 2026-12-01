@@ -133,8 +133,7 @@ internal partial class GamePatcher {
     private static GameObject? ReadPlayerOf(Fsm fsm) {
         var read = PlayerReads.GetValue(fsm, NewPlayerRead);
         var creature = fsm.GameObject;
-        if (!read.ReadsEachPlayer || read.Frame == Time.frameCount ||
-            !(Entity.Entity.IsEntityObject(creature) || Entity.OwnCreatures.IsAlone(creature))) {
+        if (!read.ReadsEachPlayer || read.Frame == Time.frameCount || !Entity.OwnCreatures.IsAlone(creature)) {
             return read.Player;
         }
 

@@ -10,9 +10,7 @@ namespace SSMP.Game.Client;
 /// Has a creature that this game runs answer a wound at the player who dealt it, whichever player it goes after (USER
 /// 10-22: "问题是主机那边也应该朝打它的那个人那里飞啊，凭啥改客机的反应啊"). What a wound takes a creature to - a turn to the
 /// one who struck it, a flight off to a distance from them, a dodge away - aims at the player it goes after, and one
-/// that went after one player answered the other one's blows at the first: in the game of the player who struck it,
-/// its copy flew off from them at once (Entity.PlayHere), while the creature here flew off from the other player, and
-/// the copy was put back where the creature was as soon as it went on.
+/// that went after one player answered the other one's blows at the first.
 ///
 /// Now the creature goes after the player who dealt a wound from the moment the wound plays. One that the wound took
 /// nowhere goes back to whom it went after at once. One that fought no player yet goes on after them, as one does in a

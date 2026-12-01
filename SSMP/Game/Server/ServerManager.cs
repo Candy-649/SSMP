@@ -11,7 +11,6 @@ using SSMP.Api.Eventing.ServerEvents;
 using SSMP.Api.Server;
 using SSMP.Eventing;
 using SSMP.Eventing.ServerEvents;
-using SSMP.Game.Client.Entity.Component;
 using SSMP.Game.Command.Server;
 using SSMP.Game.Server.Auth;
 using SSMP.Game.Settings;
@@ -66,16 +65,6 @@ internal abstract class ServerManager : IServerManager {
     /// who left.
     /// </summary>
     private ushort _settingVersion;
-
-    /// <summary>
-    /// Dictionary mapping entity keys to their server entity data instances.
-    /// </summary>
-    private readonly ConcurrentDictionary<ServerEntityKey, ServerEntityData> _entityData;
-
-    /// <summary>
-    /// Dictionary mapping scene names to their current scene host epochs.
-    /// </summary>
-    private readonly ConcurrentDictionary<string, uint> _sceneHostEpochs;
 
     /// <summary>
     /// What the name of a room that is over has after the name of its scene, followed by its number (see
@@ -228,8 +217,6 @@ internal abstract class ServerManager : IServerManager {
         _packetManager = packetManager;
         InternalServerSettings = serverSettings;
         _playerData = new ConcurrentDictionary<ushort, ServerPlayerData>();
-        _entityData = new ConcurrentDictionary<ServerEntityKey, ServerEntityData>();
-        _sceneHostEpochs = new ConcurrentDictionary<string, uint>();
 
         CommandManager = new ServerCommandManager();
         var eventAggregator = new EventAggregator();
@@ -250,15 +237,6 @@ internal abstract class ServerManager : IServerManager {
         _kickCommand = new KickCommand(this);
         _teamCommand = new TeamCommand(this);
         _helpCommand = new HelpCommand(this);
-    }
-
-    /// <summary>
-    /// Gets the next scene host epoch for the given scene name, incrementing it if it already exists.
-    /// </summary>
-    /// <param name="sceneName">The name of the scene.</param>
-    /// <returns>The next scene host epoch.</returns>
-    private uint GetNextSceneHostEpoch(string sceneName) {
-        return _sceneHostEpochs.AddOrUpdate(sceneName, 1, (_, current) => current + 1);
     }
 
     #region Internal server manager methods
@@ -381,19 +359,6 @@ internal abstract class ServerManager : IServerManager {
             ServerUpdatePacketId.PlayerSetting,
             OnPlayerSettingUpdate
         );
-
-        _packetManager.RegisterServerUpdatePacketHandler<EntitySpawn>(
-            ServerUpdatePacketId.EntitySpawn,
-            OnEntitySpawn
-        );
-        _packetManager.RegisterServerUpdatePacketHandler<EntityUpdate>(
-            ServerUpdatePacketId.EntityUpdate,
-            OnEntityUpdate
-        );
-        _packetManager.RegisterServerUpdatePacketHandler<ReliableEntityUpdate>(
-            ServerUpdatePacketId.ReliableEntityUpdate,
-            OnReliableEntityUpdate
-        );
     }
 
     /// <summary>
@@ -417,10 +382,6 @@ internal abstract class ServerManager : IServerManager {
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.ChatMessage);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.ServerSettings);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerSetting);
-
-        _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.EntitySpawn);
-        _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.EntityUpdate);
-        _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.ReliableEntityUpdate);
     }
 
     /// <summary>
@@ -469,7 +430,6 @@ internal abstract class ServerManager : IServerManager {
         DeregisterPacketHandlers();
 
         _playerData.Clear();
-        _entityData.Clear();
     }
 
     /// <summary>
@@ -499,7 +459,7 @@ internal abstract class ServerManager : IServerManager {
 
     /// <summary>
     /// Tells every other player which room a player is in now. The room goes to whoever is in it first, so this is
-    /// how a game walking into a room knows beforehand whether it will be the one running it.
+    /// how a game walking into a room knows beforehand whether there is someone in it.
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="sceneName">The name of the scene the player is in, or empty while they are in none.</param>
@@ -597,114 +557,19 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        var entitySpawnList = new List<EntitySpawn>();
-        var entityUpdateList = new List<EntityUpdate>();
-        var reliableEntityUpdateList = new List<ReliableEntityUpdate>();
-        var makeEnteringPlayerHost = false;
-        var sceneHostEpoch = 0u;
-
-        foreach (var (entityKey, entityData) in _entityData) {
-            // Check which entities are actually in the scene that the player is entering
-            if (!entityKey.Scene.Equals(playerData.CurrentScene)) {
-                continue;
-            }
-
-            if (entityData.Spawned) {
-                Logger.Info(
-                    $"Sending that entity '{entityKey.EntityId}' has spawned in the scene to '{playerData.Id}'"
-                );
-
-                var entitySpawn = new EntitySpawn {
-                    Id = entityKey.EntityId,
-                    SpawningType = entityData.SpawningType,
-                    SpawnedType = entityData.SpawnedType,
-                    Position = entityData.SpawnPosition
-                };
-
-                entitySpawnList.Add(entitySpawn);
-            }
-
-            var entityUpdate = new EntityUpdate {
-                Id = entityKey.EntityId
-            };
-
-            if (entityData.Position != null) {
-                entityUpdate.UpdateTypes.Add(EntityUpdateType.Position);
-                entityUpdate.Position = entityData.Position;
-            }
-
-            // Copies of what is kept, here and for the FSMs below: the packet is written on another thread, while
-            // what is kept goes on changing on this one as it is heard
-            if (!entityData.Scale.IsEmpty) {
-                entityUpdate.UpdateTypes.Add(EntityUpdateType.Scale);
-                entityUpdate.Scale = new EntityUpdate.ScaleData();
-                entityUpdate.Scale.Merge(entityData.Scale);
-            }
-
-            if (entityData.AnimationId.HasValue) {
-                entityUpdate.UpdateTypes.Add(EntityUpdateType.Animation);
-
-                entityUpdate.AnimationId = entityData.AnimationId.Value;
-                entityUpdate.AnimationWrapMode = entityData.AnimationWrapMode;
-            }
-
-            var reliableEntityUpdate = new ReliableEntityUpdate {
-                Id = entityKey.EntityId
-            };
-
-            if (entityData.IsActive.HasValue) {
-                reliableEntityUpdate.UpdateTypes.Add(EntityUpdateType.Active);
-                reliableEntityUpdate.IsActive = entityData.IsActive.Value;
-            }
-
-            if (entityData.GenericData.Count > 0) {
-                reliableEntityUpdate.UpdateTypes.Add(EntityUpdateType.Data);
-
-                foreach (var genericData in entityData.GenericData) {
-                    reliableEntityUpdate.GenericData.Add(genericData.Clone());
-                }
-            }
-
-            if (entityData.HostFsmData.Count > 0) {
-                reliableEntityUpdate.UpdateTypes.Add(EntityUpdateType.HostFsm);
-
-                foreach (var pair in entityData.HostFsmData) {
-                    var fsmData = new EntityHostFsmData();
-                    fsmData.MergeData(pair.Value);
-                    reliableEntityUpdate.HostFsmData[pair.Key] = fsmData;
-                }
-            }
-
-            entityUpdateList.Add(entityUpdate);
-            reliableEntityUpdateList.Add(reliableEntityUpdate);
-        }
-
-        if (entityUpdateList.Count > 0) {
-            Logger.Info(
-                $"Sending the {entityUpdateList.Count} entities already in '{playerData.CurrentScene}' to " +
-                $"'{playerData.Id}'"
-            );
-        }
-
         // Answering again decides nothing again: the room keeps whoever has been running it, and this player
         // keeps whatever they already were. Running the choice a second time would hand the room to the player
         // whose first answer went missing, taking it off the one that has been playing it all along.
-        makeEnteringPlayerHost = resync ? playerData.IsSceneHost : !alreadyPlayersInScene;
+        var makeEnteringPlayerHost = resync ? playerData.IsSceneHost : !alreadyPlayersInScene;
 
         if (makeEnteringPlayerHost) {
             Logger.Debug($"Making {playerData.Id} the scene host");
             playerData.IsSceneHost = true;
         }
 
-        sceneHostEpoch = _sceneHostEpochs.GetOrAdd(playerData.CurrentScene, 0u);
-
         _netServer.GetUpdateManagerForClient(playerData.Id)?.AddPlayerAlreadyInSceneData(
             enterSceneList,
-            entitySpawnList,
-            entityUpdateList,
-            reliableEntityUpdateList,
             makeEnteringPlayerHost,
-            sceneHostEpoch,
             playerData.CurrentScene
         );
     }
@@ -886,285 +751,6 @@ internal abstract class ServerManager : IServerManager {
     }
 
     /// <summary>
-    /// Callback method for when an entity spawn is received from a player.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="entitySpawn">The EntitySpawn packet data.</param>
-    private void OnEntitySpawn(ushort id, EntitySpawn entitySpawn) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Info($"Received EntitySpawn data, but player with ID {id} is not in mapping");
-            return;
-        }
-
-        // If the player is not the scene host, ignore this data
-        if (!playerData.IsSceneHost) {
-            return;
-        }
-
-        // Create the key for the entity data
-        var serverEntityKey = new ServerEntityKey(
-            playerData.CurrentScene,
-            entitySpawn.Id
-        );
-
-        // Check with the created key whether we have an existing entry
-        if (!_entityData.TryGetValue(serverEntityKey, out var entityData)) {
-            // If the entry for this entity did not yet exist, we insert a new one
-            entityData = new ServerEntityData();
-            _entityData[serverEntityKey] = entityData;
-        }
-
-        Logger.Info(
-            $"Received EntitySpawn from {id}, with entity {entitySpawn.Id}, {entitySpawn.SpawningType}, {entitySpawn.SpawnedType}"
-        );
-
-        entityData.Spawned = true;
-        entityData.SpawningType = entitySpawn.SpawningType;
-        entityData.SpawnedType = entitySpawn.SpawnedType;
-        entityData.SpawnPosition = entitySpawn.Position;
-
-        SendDataInSameScene(
-            id,
-            playerData.CurrentScene,
-            otherId => {
-                _netServer.GetUpdateManagerForClient(otherId)?.SetEntitySpawn(
-                    entitySpawn.Id,
-                    entitySpawn.SpawningType,
-                    entitySpawn.SpawnedType,
-                    entitySpawn.Position
-                );
-            }
-        );
-    }
-
-    /// <summary>
-    /// Callback method for when an entity update is received from a player.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="entityUpdate">The EntityUpdate packet data.</param>
-    private void OnEntityUpdate(ushort id, EntityUpdate entityUpdate) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received EntityUpdate data, but player with ID {id} is not in mapping");
-            return;
-        }
-
-        // Create the key for the entity data
-        var serverEntityKey = new ServerEntityKey(
-            playerData.CurrentScene,
-            entityUpdate.Id
-        );
-
-        // Check with the created key whether we have an existing entry
-        if (!_entityData.TryGetValue(serverEntityKey, out var entityData)) {
-            // If the entry for this entity did not yet exist, we insert a new one
-            entityData = new ServerEntityData();
-            _entityData[serverEntityKey] = entityData;
-        }
-
-        // Each kind only when it is newer than the one of that kind last taken from this player
-        // (ServerEntityData.TakesNewer). What is passed on is numbered again on the way out, so the game it goes to
-        // cannot tell a stale one from a new one any more.
-        var sequence = entityUpdate.ReceivedSequence;
-        var positionTaken = entityUpdate.UpdateTypes.Contains(EntityUpdateType.Position) &&
-                            entityData.TakesNewer(id, HeardPosition, sequence);
-        if (positionTaken) {
-            SendDataInSameScene(
-                id,
-                playerData.CurrentScene,
-                entityUpdate,
-                static (updateManager, update) => updateManager.UpdateEntityPosition(update.Id, update.Position)
-            );
-
-            entityData.Position = entityUpdate.Position;
-        }
-
-        // Not kept for players who walk in later, unlike the position: this says how far the scene host has got
-        // through what somebody else asked of the entity, which is nothing to a player who asked for none of it.
-        // Everyone in the room gets all of it, and each game takes only what is under the tag of its own.
-        //
-        // It rides with a position, from the same moment, so it goes when that position goes.
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.Anticipation) &&
-            (positionTaken || !entityUpdate.UpdateTypes.Contains(EntityUpdateType.Position))) {
-            SendDataInSameScene(
-                id,
-                playerData.CurrentScene,
-                entityUpdate,
-                static (updateManager, update) =>
-                    updateManager.UpdateEntityAnticipation(update.Id, update.Anticipations)
-            );
-        }
-
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.Scale) &&
-            entityData.TakesNewer(id, HeardScale, sequence)) {
-            SendDataInSameScene(
-                id,
-                playerData.CurrentScene,
-                entityUpdate,
-                static (updateManager, update) => updateManager.UpdateEntityScale(update.Id, update.Scale)
-            );
-
-            // Taken in rather than put in place of what is kept, which a facing alone, riding with every position,
-            // would otherwise strip of the size it was kept with (ScaleData.TakeNewer)
-            entityData.Scale.TakeNewer(entityUpdate.Scale);
-        }
-
-        // A turn as it goes on, the newest only, like a position. None is kept for the players who walk in later: the
-        // angle it ends up at goes with its data, which is (RotationComponent)
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.Rotation) &&
-            entityData.TakesNewer(id, HeardRotation, sequence)) {
-            SendDataInSameScene(
-                id,
-                playerData.CurrentScene,
-                entityUpdate,
-                static (updateManager, update) => updateManager.UpdateEntityRotation(update.Id, update.Rotation)
-            );
-        }
-    }
-
-    /// <summary>
-    /// Callback method for when a reliable entity update is received from a player.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="entityUpdate">The ReliableEntityUpdate packet data.</param>
-    private void OnReliableEntityUpdate(ushort id, ReliableEntityUpdate entityUpdate) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received ReliableEntityUpdate data, but player with ID {id} is not in mapping");
-            return;
-        }
-
-        // Create the key for the entity data
-        var serverEntityKey = new ServerEntityKey(
-            playerData.CurrentScene,
-            entityUpdate.Id
-        );
-
-        // Check with the created key whether we have an existing entry
-        if (!_entityData.TryGetValue(serverEntityKey, out var entityData)) {
-            // If the entry for this entity did not yet exist, we insert a new one
-            entityData = new ServerEntityData();
-            _entityData[serverEntityKey] = entityData;
-        }
-
-        // The clip that the entity started to play first, as the copy takes it in (EntityManager), and only when it is
-        // newer than the one last taken from this player (ServerEntityData.TakesNewer), by the packet it was first sent
-        // in (ReliableEntityUpdate.ReceivedSequence): over a transport that does not keep order, one sent again because
-        // it was lost can come after a newer one
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.Animation) &&
-            entityData.TakesNewer(id, HeardClip, entityUpdate.ReceivedSequence)) {
-            SendDataInSameScene(
-                id,
-                playerData.CurrentScene,
-                entityUpdate,
-                static (updateManager, update) =>
-                    updateManager.UpdateEntityAnimation(update.Id, update.AnimationId, update.AnimationWrapMode)
-            );
-
-            entityData.AnimationId = entityUpdate.AnimationId;
-            entityData.AnimationWrapMode = entityUpdate.AnimationWrapMode;
-        }
-
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.Active)) {
-            SendDataInSameScene(
-                id,
-                playerData.CurrentScene,
-                otherId => {
-                    _netServer.GetUpdateManagerForClient(otherId)?.UpdateEntityIsActive(
-                        entityUpdate.Id,
-                        entityUpdate.IsActive
-                    );
-                }
-            );
-
-            // Who says a creature is on, besides the game that runs its room: flyers that were off in both games came
-            // on for a player from what the server kept, and nothing said who had said they were on (USER 10-24)
-            if (!playerData.IsSceneHost && entityData.IsActive != entityUpdate.IsActive) {
-                Logger.Info(
-                    $"[Room state] ({id}, {playerData.Username}), who does not run '{playerData.CurrentScene}', " +
-                    $"said entity {entityUpdate.Id} is {(entityUpdate.IsActive ? "on" : "off")}, which was " +
-                    $"{DescribeActive(entityData.IsActive)}"
-                );
-            }
-
-            entityData.IsActive = entityUpdate.IsActive;
-        }
-
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.Data)) {
-            var filteredGenericData = new List<EntityNetworkData>(entityUpdate.GenericData.Count);
-
-            foreach (var updateData in entityUpdate.GenericData) {
-                updateData.SenderId = id;
-
-                // An angle that the creature turned to goes by the packet it was first sent in, in one order with its
-                // turn as it goes on (OnEntityUpdate): one sent again after a newer one went is neither passed on nor
-                // kept, and one that came beside the newest is the newer (RotationComponent)
-                if (updateData.Type == EntityComponentType.Rotation &&
-                    !entityData.TakesNewer(id, HeardRotation, entityUpdate.ReceivedSequence, true)) {
-                    continue;
-                }
-
-                // The health of a creature is told by the game that runs it alone; the other games send the damage
-                // that their copies took, which goes on to it (HealthManagerComponent)
-                if (updateData.Type == EntityComponentType.Health && !playerData.IsSceneHost &&
-                    HealthMessage.IsState(updateData)) {
-                    Logger.Info(
-                        $"Ignoring the health of entity {entityUpdate.Id} told by player {id}, whose game does not " +
-                        $"run '{playerData.CurrentScene}'"
-                    );
-                    continue;
-                }
-
-                filteredGenericData.Add(updateData);
-            }
-
-            if (filteredGenericData.Count > 0) {
-                SendDataInSameScene(
-                    id,
-                    playerData.CurrentScene,
-                    otherId => {
-                        _netServer.GetUpdateManagerForClient(otherId)?.AddEntityData(
-                            entityUpdate.Id,
-                            filteredGenericData
-                        );
-                    }
-                );
-            }
-
-            if (filteredGenericData.Count > 0) {
-                foreach (var updateData in filteredGenericData) {
-                    if (updateData.Type == EntityComponentType.Health) {
-                        KeepNewerHealthState(entityData, updateData);
-                    } else if (updateData.Type > EntityComponentType.Death) {
-                        KeepGenericData(entityData, updateData);
-                    }
-                }
-            }
-        }
-
-        if (entityUpdate.UpdateTypes.Contains(EntityUpdateType.HostFsm)) {
-            foreach (var (fsmIndex, data) in entityUpdate.HostFsmData) {
-                if (!entityData.HostFsmData.TryGetValue(fsmIndex, out var existingData)) {
-                    existingData = new EntityHostFsmData();
-                    entityData.HostFsmData[fsmIndex] = existingData;
-                }
-
-                existingData.MergeData(data);
-
-                SendDataInSameScene(
-                    id,
-                    playerData.CurrentScene,
-                    otherId => {
-                        _netServer.GetUpdateManagerForClient(otherId)?.AddEntityHostFsmData(
-                            entityUpdate.Id,
-                            fsmIndex,
-                            data
-                        );
-                    }
-                );
-            }
-        }
-    }
-
-    /// <summary>
     /// Callback method for when a player disconnect is received.
     /// </summary>
     /// <param name="id">The ID of the player.</param>
@@ -1228,12 +814,9 @@ internal abstract class ServerManager : IServerManager {
 
         var username = playerData.Username;
 
-        // Keep track of whether the scene that the player has left is now empty
-        var isSceneNowEmpty = true;
         var scenePlayers = new List<KeyValuePair<ushort, ServerPlayerData>>();
         foreach (var pair in _playerData) {
             if (pair.Key != id && pair.Value.CurrentScene == room) {
-                isSceneNowEmpty = false;
                 scenePlayers.Add(pair);
             }
         }
@@ -1258,19 +841,8 @@ internal abstract class ServerManager : IServerManager {
         // player's status of scene host
         playerData.IsSceneHost = false;
 
-        // If the scene is now empty, we can remove all data from stored entities in that scene
-        if (isSceneNowEmpty) {
-            foreach (var keyDataPair in _entityData) {
-                if (keyDataPair.Key.Scene == room) {
-                    _entityData.TryRemove(keyDataPair.Key, out _);
-                }
-            }
-
-            if (room != SceneOf(room)) {
-                _sceneHostEpochs.TryRemove(room, out _);
-            }
-        } else if (newHost == null && room.Length > 0 && room == SceneOf(room)) {
-            // Everyone left in it died there for good
+        // Everyone left in it died there for good
+        if (scenePlayers.Count > 0 && newHost == null && room.Length > 0 && room == SceneOf(room)) {
             EndRoom(room);
         }
 
@@ -1329,10 +901,10 @@ internal abstract class ServerManager : IServerManager {
 
     /// <summary>
     /// Ends the room of a scene that nobody alive is in any more, as each game's own death ends it, which brings its
-    /// player back into a room loaded anew: what was kept of it is forgotten, and whoever comes into the scene next runs
-    /// it from the start, as their game has it. The players still in it, who died there, are kept in it under a name of
-    /// its own until their games leave it, and what they send goes to each other and is kept under that name: it is
-    /// still the room on their screens, and nothing of it reaches the scene that the others come back into.
+    /// player back into a room loaded anew: whoever comes into the scene next runs it from the start, as their game has
+    /// it. The players still in it, who died there, are kept in it under a name of its own until their games leave it,
+    /// and what they send goes to each other alone: it is still the room on their screens, and nothing of it reaches
+    /// the scene that the others come back into.
     /// </summary>
     /// <param name="sceneName">The name of the scene.</param>
     private void EndRoom(string sceneName) {
@@ -1343,23 +915,15 @@ internal abstract class ServerManager : IServerManager {
                 player.CurrentScene = ended;
                 names.Add(player.Username);
 
-                // Out of the room for the games of the others too: one that comes into it next runs it at once rather
-                // than wait to hear who does (EntityManager)
+                // Out of the room for the games of the others too: one that comes into it next starts another visit of
+                // it (CoopSave.RoomVisits)
                 SendPlayerRoom(player.Id, "");
             }
         }
 
-        var forgotten = 0;
-        foreach (var key in _entityData.Keys) {
-            if (key.Scene == sceneName && _entityData.TryRemove(key, out _)) {
-                forgotten++;
-            }
-        }
-
         Logger.Info(
-            $"Nobody alive is in '{sceneName}' any more, so the room is over: the {forgotten} creature(s) kept of it " +
-            $"are forgotten, whoever comes in next runs it anew, and {string.Join(", ", names)} go(es) on in it as " +
-            $"'{ended}' until they leave"
+            $"Nobody alive is in '{sceneName}' any more, so the room is over: whoever comes in next runs it anew, " +
+            $"and {string.Join(", ", names)} go(es) on in it as '{ended}' until they leave"
         );
     }
 
@@ -1378,16 +942,13 @@ internal abstract class ServerManager : IServerManager {
         List<ServerPlayerData> told,
         string why
     ) {
-        var epoch = GetNextSceneHostEpoch(sceneName);
         to.IsSceneHost = true;
         from.IsSceneHost = false;
 
-        Logger.Info($"Player {from.Id} {why}. Host transferred to {to.Id} in scene {sceneName} (epoch {epoch})");
+        Logger.Info($"Player {from.Id} {why}. Host transferred to {to.Id} in scene {sceneName}");
 
         foreach (var player in told) {
-            _netServer.GetUpdateManagerForClient(player.Id)?.SetSceneHostTransfer(
-                sceneName, epoch, demote: player != to
-            );
+            _netServer.GetUpdateManagerForClient(player.Id)?.SetSceneHostTransfer(sceneName, demote: player != to);
         }
     }
 
@@ -1444,8 +1005,8 @@ internal abstract class ServerManager : IServerManager {
 
         // Taken out of the mapping by what is called next, and not here. Here was too early: the first thing it does
         // is look the player up, so it found nothing, said so and gave up - on every disconnect there has ever been.
-        // What it gave up on was handing the scene host to whoever is left, telling the other player that this one
-        // has left the room, and letting go of the entity data of a room that now has nobody in it.
+        // What it gave up on was handing the scene host to whoever is left, and telling the other player that this one
+        // has left the room.
         HandlePlayerLeaveScene(id, true, timeout);
 
         try {
@@ -1453,74 +1014,6 @@ internal abstract class ServerManager : IServerManager {
         } catch (Exception e) {
             Logger.Error($"Exception thrown while invoking PlayerDisconnect event:\n{e}");
         }
-    }
-
-    /// <summary>
-    /// Keeps the data of a kind about an entity in place of what was kept of that kind before, for a player who walks in
-    /// later.
-    /// </summary>
-    /// <param name="entityData">What the server keeps of the entity.</param>
-    /// <param name="updateData">The data.</param>
-    private static void KeepGenericData(ServerEntityData entityData, EntityNetworkData updateData) {
-        if (updateData.Type == EntityComponentType.Health) {
-            KeepNewerHealthState(entityData, updateData);
-            return;
-        }
-
-        KeepAs(entityData, updateData);
-    }
-
-    /// <summary>
-    /// Keeps the health of an entity told by the game that runs it, for players who walk in, if it was told later than
-    /// what is kept: in a later count of who runs the room, or later in the same. The damage that a copy took is not
-    /// kept: the game that runs the creature takes it in, and its health says so.
-    /// </summary>
-    private static void KeepNewerHealthState(ServerEntityData entityData, EntityNetworkData health) {
-        if (!HealthMessage.IsState(health)) {
-            return;
-        }
-
-        var kept = entityData.GenericData.Find(data => data.Type == EntityComponentType.Health);
-        if (kept != null && HealthMessage.IsState(kept)) {
-            var (epoch, number) = HealthMessage.StateOrder(health);
-            var (keptEpoch, keptNumber) = HealthMessage.StateOrder(kept);
-            if (epoch < keptEpoch || epoch == keptEpoch && number <= keptNumber) {
-                return;
-            }
-        }
-
-        KeepAs(entityData, health);
-    }
-
-    /// <summary>
-    /// Keeps the data of an entity in place of what was kept of its kind.
-    /// </summary>
-    private static void KeepAs(ServerEntityData entityData, EntityNetworkData updateData) {
-        var existingData = entityData.GenericData.Find(d => d.Type == updateData.Type);
-        if (existingData == null) {
-            entityData.GenericData.Add(updateData.Clone());
-        } else {
-            existingData.Packet = new Packet(updateData.Packet.ToArray());
-            existingData.SenderId = updateData.SenderId;
-        }
-    }
-
-    /// <summary>
-    /// The kinds of things heard of an entity that are taken only when newer than the last one of their kind (see
-    /// <see cref="ServerEntityData.TakesNewer"/>): its clip, its scale, where it stands, and its turn as it goes on.
-    /// </summary>
-    private const int HeardClip = -2, HeardScale = -3, HeardPosition = -4, HeardRotation = -5;
-
-    /// <summary>
-    /// Whether the server has a creature on or off, as it reads in a log line: on, off, or not heard of yet.
-    /// </summary>
-    /// <param name="isActive">What the server keeps of it.</param>
-    private static string DescribeActive(bool? isActive) {
-        return isActive switch {
-            true => "on",
-            false => "off",
-            null => "not heard of yet"
-        };
     }
 
     /// <summary>
@@ -2198,34 +1691,6 @@ internal abstract class ServerManager : IServerManager {
             }
 
             dataAction(idPlayerDataPair.Key);
-        }
-    }
-
-    /// <summary>
-    /// Has the update managers of the other players in the given scene send what <paramref name="send"/> takes from
-    /// <paramref name="state"/>, as <see cref="SendDataInSameScene(ushort, string, Action{ushort})"/> does, but
-    /// without a closure: the updates of the creatures that pass through here dozens of times a second each made one,
-    /// and a delegate for each kind of thing they carried.
-    /// </summary>
-    /// <param name="sourceId">The ID of the player it came from, who is skipped.</param>
-    /// <param name="sceneName">The scene.</param>
-    /// <param name="state">What is sent.</param>
-    /// <param name="send">Puts it in the update of a player, a delegate that captures nothing.</param>
-    private void SendDataInSameScene<TState>(
-        ushort sourceId,
-        string sceneName,
-        TState state,
-        Action<ServerUpdateManager, TState> send
-    ) {
-        foreach (var idPlayerDataPair in _playerData) {
-            if (idPlayerDataPair.Key == sourceId || !string.Equals(idPlayerDataPair.Value.CurrentScene, sceneName)) {
-                continue;
-            }
-
-            var updateManager = _netServer.GetUpdateManagerForClient(idPlayerDataPair.Key);
-            if (updateManager != null) {
-                send(updateManager, state);
-            }
         }
     }
 
