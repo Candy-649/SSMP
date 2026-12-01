@@ -157,12 +157,12 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// A creature that takes a step that another game took, with a stand-in for the player that it goes after, put
-    /// where that game had them beside it as it took the step (see CoopSave.OwnCreatures). As the step starts, the
-    /// creature's looks at where that player is, its turn to them, a distance, an aim, look at the stand-in (see
-    /// GamePatcher.EnemyTargeting): a judgment by where the players are is the scene host's game's, and each game has
-    /// the players a little elsewhere. Set into its stun, the knight turned to the player that it went after and
-    /// sprang off backwards; where Luminary's game had the user on its other side, it sprang off the other way
-    /// (Luminary's log of 11-19, 20:39:14.575; USER "确定这个瘫痪的函数没有什么我们没能接管的看玩家位置的变量？").
+    /// where that game had them as it took the step, or as far beside the creature as there (see CoopSave's
+    /// SeeTargetAsTold). As the step starts, the creature's looks at where that player is, its turn to them, a
+    /// distance, an aim, look at the stand-in (see GamePatcher.EnemyTargeting): a judgment by where the players are is
+    /// the scene host's game's, and each game has the players a little elsewhere. Set into its stun, the knight turned
+    /// to the player that it went after and sprang off backwards; where Luminary's game had the user on its other side,
+    /// it sprang off the other way (Luminary's log of 11-19, 20:39:14.575; USER "确定这个瘫痪的函数没有什么我们没能接管的看玩家位置的变量？").
     /// </summary>
     public static (GameObject Creature, GameObject There)? TargetThere { get; private set; }
 

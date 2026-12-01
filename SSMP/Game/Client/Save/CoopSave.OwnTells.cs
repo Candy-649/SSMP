@@ -543,7 +543,7 @@ internal partial class CoopSave {
         }
 
         var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
-        var stays = StaysNear(creature, update);
+        var stays = move == 0 && StaysNear(creature, update);
         Logger.Info(
             $"[Own creatures] {told}, and is told the same here, from '{fsm.ActiveStateName}' into '{way.ToState}', " +
             $"where it {(stays || !MovesAt(fsm, update) ? "is here" : "was there")}, {away:F1} away" +

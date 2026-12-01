@@ -875,8 +875,8 @@ internal partial class CoopSave {
 
         // The way into a step of the scene host's, which plays as it came: nothing holds it back, and the step itself
         // is that one, which nothing here keeps to be found again (see TakeOwnStep). On a way through the states
-        // between, the first state of the part that the step goes round in that it comes to is the step, where it is
-        // put again as the scene host's was, as the states on the way may have moved it or rolled (see WalkInto)
+        // between, the first state of the part that the step goes round in that it comes to is the step, where it goes
+        // on again as the scene host's did, as the states on the way may have moved it or rolled (see WalkInto)
         if (OwnCreatures.PlaysSceneHostsStep(self)) {
             var hostsStep = OwnCreatures.SceneHostsStep!.Value.State;
             if (_wayInLoop != null && toState.Name != hostsStep) {
@@ -2280,13 +2280,15 @@ internal partial class CoopSave {
             }
 
             // Where it is here (see StaysNear), but one whose state machines play its death, like the boss that falls,
-            // talks and leaps away after the fight, where it died there if it is far from there (USER 11-20 "感觉有位置不一致，
-            // 比如说boss死的位置不一致": the knight that Luminary's pins killed in her game, before it came at her, died in the
-            // user's game in its dash at her), and one that lies dead, for a member who came in, where it lies
+            // talks and leaps away after the fight, where it died there if it is far from there (USER 11-20 "感觉有位置不一致，比
+            // 如说boss死的位置不一致": the knight that Luminary's pins killed in her game, before it came at her, died in the
+            // user's game in its dash at her), one out of sight here, like a driller under the ground, where it died
+            // there too, as its corpse comes out where it is, and one that lies dead, for a member who came in, where
+            // it lies
             var dying = creature.transform;
             var diedAt = new Vector3(update.Values[0], update.Values[1], dying.position.z);
             var lay = update.Key == OwnLyingDeadKey;
-            var isPut = lay || update.Key == 0 && !StaysNear(creature, update);
+            var isPut = lay || IsUnseen(creature) || update.Key == 0 && !StaysNear(creature, update);
             var lookedAt = update.Part != ThrownThings.NoPlayer;
             Logger.Info(
                 $"[Own creatures] '{place}' died in {player.Username}'s game, its death {update.Sequence} there, and " +
@@ -2771,9 +2773,9 @@ internal partial class CoopSave {
         _waySkipsTalk = intoFight || toTalk;
         try {
             if (way != null) {
-                // Put again as the scene host's was as it gets to the step, as on a way through the states between (see
-                // WalkInto): a state that finishes into the step does what it does on the way, and a hand of a boss
-                // worked out there again where to strike by where this game has the player
+                // It goes on again as the scene host's did as it gets to the step, as on a way through the states
+                // between (see WalkInto): a state that finishes into the step does what it does on the way, and a hand
+                // of a boss worked out there again where to strike by where this game has the player
                 _wayInStep = update;
                 fsm.Event(way);
             } else {
@@ -4269,8 +4271,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself makes moves of it: one with a state that
-    /// goes by where the players are, whose steps tell where the creature is as it makes a move, which is where it is
-    /// put where the scene host's is (USER 11-18 "不如位置校准只在出招时做", "因为出招的时候必定携带位置信息"). One that makes
+    /// goes by where the players are, whose steps tell where the creature is as it makes a move, the only ones that may
+    /// put it where the scene host's is (USER 11-18 "不如位置校准只在出招时做", "因为出招的时候必定携带位置信息"). One that makes
     /// none, like the count of the knight's stun, took a step of the scene host's at each blow, which put the creature
     /// where the scene host's was as it counted the blow there, a moment on in its move and before the knockback of a
     /// blow of this game's player there (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部
@@ -4357,15 +4359,15 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature that every game runs by itself takes a step of the scene host's that it goes on from as that
     /// one did (see <see cref="MovesAt"/>) where it is here: a step that a blow of the scene host's player set off
-    /// there or that strikes back at a blow, one that is near where that one was (see <see cref="StaysNear"/>), but in
-    /// a catch (see <see cref="IsOfACatch"/>), and one whose move puts it at a place of its own (see
-    /// <see cref="KeepsItsPlace"/>). The knight that a slash of the user's stunned in its run-up had run on past the
-    /// user in Luminary's game, faced the other way there and was thrown off the other way into its stun (Luminary's
-    /// log of 11-19, 20:39:14.575; USER "第一次瘫痪，我是向右飞针的，但是我朋友那边boss是向左弹开虚弱的"): it faces as there now, and looks at the
-    /// player beside it as there.
+    /// there or that strikes back at a blow, but of one out of sight here (see <see cref="IsUnseen"/>), one that is
+    /// near where that one was (see <see cref="StaysNear"/>), but in a catch (see <see cref="IsOfACatch"/>), and one
+    /// whose move puts it at a place of its own (see <see cref="KeepsItsPlace"/>). The knight that a slash of the
+    /// user's stunned in its run-up had run on past the user in Luminary's game, faced the other way there and was
+    /// thrown off the other way into its stun (Luminary's log of 11-19, 20:39:14.575; USER "第一次瘫痪，我是向右飞针的，但是我朋友那边boss是向
+    /// 左弹开虚弱的"): it faces as there now, and looks at the player beside it as there.
     /// </summary>
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
-        return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart ||
+        return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
                StaysNear(fsm.GameObject, update) && !IsOfACatch(fsm, update) || KeepsItsPlace(fsm, update);
     }
 
@@ -4380,14 +4382,23 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a creature that every game runs by itself is near enough to where that of another game was, as that game
-    /// tells of it, to go on from where it is here (see <see cref="OwnCreatureNear"/>; USER 12-01 "着重于演出的，就并不需要卡的
-    /// 这么死"). Not one out of sight, whose place nobody sees change, nor one that a member who has just come in is told
-    /// of. What is wrong of where it is does not grow: one that is far is put there as it makes its next move.
+    /// tells of it, to go on from where it is here (see <see cref="OwnCreatureNear"/>; USER 12-01 "着重于演出的，就并不需要卡的这么死").
+    /// Not one out of sight here (see <see cref="IsUnseen"/>), nor one that a member who has just come in is told of.
+    /// What is wrong of where it is does not grow: one that is far is put there as it makes its next move.
     /// </summary>
     private static bool StaysNear(GameObject creature, CoopSaveUpdate update) {
         return update.PartCount != OwnToldPart &&
                Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1])) <=
-               OwnCreatureNear && !(creature.TryGetComponent<Renderer>(out var look) && !look.enabled);
+               OwnCreatureNear && !IsUnseen(creature);
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself is out of sight here, its picture switched off, like one under
+    /// the ground or in the middle of a leap out of the room: nobody sees it put where the scene host's was, and what
+    /// it does next comes out there, as a stun or a corpse.
+    /// </summary>
+    private static bool IsUnseen(GameObject creature) {
+        return creature.TryGetComponent<Renderer>(out var look) && !look.enabled;
     }
 
     /// <summary>
@@ -5248,7 +5259,7 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, {update.StayedThere:F2}s after it went to '{update.LeftThere}' there, " +
-                $"where it has been for {fsm.ActiveState.StateTime:F2}s here, still on its way: it plays that " +
+                $"where it has been for {TimeIn(fsm.ActiveState):F2}s here, still on its way: it plays that " +
                 "through first"
             );
             return true;
@@ -5312,20 +5323,30 @@ internal partial class CoopSave {
     /// step, which cut its way short and put it there: of the 208 times that a creature was put more than 3 away in the
     /// logs of 11-29, 72 were out of a state that it had not been in for as long, as with a boss's jump of 0.4 s, to
     /// the end of which it was put as it began, 7.4 away (the user's log, 20:58:48.355; USER 11-23 "都说了多少遍了让客机一招演完").
-    /// Not one that waits for the step, nor one that catches a player with it (see <see cref="IsOfACatch"/>), nor one
-    /// that keeps after a player, which goes by where that one is all along (see CoopSave.OwnFollows).
+    /// Not one that waits for the step, nor one out of sight here, nor one that catches a player with it (see
+    /// <see cref="IsOfACatch"/>), nor one that keeps after a player, which goes by where that one is all along (see
+    /// CoopSave.OwnFollows).
     /// </summary>
     private bool StillOnItsWay(Fsm fsm, CoopSaveUpdate step) {
         if (step.PartCount != 0 || fsm.ActiveState is not { } state || state.Name != step.LeftThere ||
-            state.StateTime >= step.StayedThere || Time.unscaledTime - step.CameAt >= MoveThroughWait ||
+            TimeIn(state) >= step.StayedThere || Time.unscaledTime - step.CameAt >= MoveThroughWait ||
             _heldOwnSteps.ContainsKey(fsm) || OwnCreatures.IsPart(fsm.GameObject) || KeepsAfterAPlayer(state) ||
-            !MovesAt(fsm, step) || StaysWhereItIs(fsm, step) || IsOfACatch(fsm, step) ||
+            !MovesAt(fsm, step) || StaysWhereItIs(fsm, step) || IsOfACatch(fsm, step) || IsUnseen(fsm.GameObject) ||
             !fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body)) {
             return false;
         }
 
         var way = new Vector2(step.Values[0], step.Values[1]) - (Vector2) fsm.GameObject.transform.position;
         return body.linearVelocity.magnitude >= RunsPastSpeed && Vector2.Dot(body.linearVelocity, way) > 0f;
+    }
+
+    /// <summary>
+    /// How long a state machine has been in a state that it is in, in seconds of real time, as the steps of the scene
+    /// host's come. The time that the game keeps of a state stands still once its actions are through, and while the
+    /// game does.
+    /// </summary>
+    private static float TimeIn(FsmState state) {
+        return FsmTime.RealtimeSinceStartup - state.RealStartTime;
     }
 
     /// <summary>
