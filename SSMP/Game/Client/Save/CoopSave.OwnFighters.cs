@@ -26,15 +26,23 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// step and fight that one. What it does by where that creature is already went so, as the actions of the kinds that
 /// look at a player look at anything else than the creature itself (see LooksAtPlayers). Whether that creature is still
 /// there is each game's own look, which needs no wait in a move: its death goes to every game, as any death does, and
-/// the next pick is the scene host's again. Its blows land in each game on that game's creatures. It comes out in every
-/// game where it is out in another, and so does a creature of another kind whose entry says so (see ComesOutAsThere).
+/// the next pick is the scene host's again. One of them picks it by a part that it lets go of and goes after, which
+/// stands where that creature is all along (see StandsForFought). Its blows land in each game on that game's creatures.
+/// It comes out in every game where it is out in another, and so does a creature of another kind whose entry says so
+/// (see ComesOutAsThere).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// The kind of action by which a creature that fights the room's creatures picks the one it goes for: the nearest
-    /// of those in its range.
+    /// The kind of action by which two of the creatures that fight the room's creatures pick the one they go for: the
+    /// nearest of those in their range.
     /// </summary>
     private const string FightPickActionType = "GetTrackTriggerClosestObject";
+
+    /// <summary>
+    /// The tag that the game marks the creatures with that the second sentinel fights beside the players, of which the
+    /// cursor that it goes after picks the nearest to itself, wherever in the room (FindClosest).
+    /// </summary>
+    private const string FoughtTag = "Song Knight Target";
 
     /// <summary>
     /// The variables in which each state machine of a creature that fights the room's creatures keeps the creature
@@ -68,10 +76,23 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether an action is a pick of the creature to fight (see <see cref="FightPickActionType"/>).
+    /// Whether an action is a pick of the creature to fight (see <see cref="FightPickActionType"/>,
+    /// <see cref="FoughtTag"/>).
     /// </summary>
     private static bool IsFightPick(FsmStateAction action) {
-        return action.GetType().Name == FightPickActionType;
+        return action.GetType().Name == FightPickActionType ||
+               action is HutongGames.PlayMaker.Actions.FindClosest { withTag.Value: FoughtTag };
+    }
+
+    /// <summary>
+    /// Whether an object is a part of a creature that fights the room's creatures that picks the one to go for by a
+    /// state machine of its own and stands where that one is, like the cursor of the second sentinel, which the
+    /// sentinel goes after in all that it does: a look at it is a look at the creature fought (see
+    /// Entity.Action.EntityFsmActions.LooksOnlyAtItsCreature).
+    /// </summary>
+    internal static bool StandsForFought(GameObject thing) {
+        return OwnCreatures.IsPart(thing) &&
+               thing.GetComponents<PlayMakerFSM>().Any(machine => FoughtBy(machine.Fsm).Count > 0);
     }
 
     /// <summary>
@@ -95,6 +116,32 @@ internal partial class CoopSave {
     /// stay in the room: one that the room switches off again stays so.
     /// </summary>
     private readonly HashSet<GameObject> _broughtOut = [];
+
+    /// <summary>
+    /// The creatures that are gone from the room here without having died here, for the rest of a stay in it: those of
+    /// the kinds that come out as in another game that left it by themselves (see <see cref="NoteLeaving"/>), and those
+    /// that were taken away as another game told that they are dead or gone there (see <see cref="TellTakenAway"/>). A
+    /// word of another game does not bring them out, and a member who comes in is told that they are gone.
+    /// </summary>
+    private readonly HashSet<GameObject> _gone = [];
+
+    /// <summary>
+    /// Notes that a creature that comes out as in another game (see <see cref="ComesOutAsThere"/>) leaves the room, as
+    /// it goes into a state that switches it off, like the second sentinel, which leaps away once there is nothing left
+    /// to fight. Every game has it leave, and the word of its last step there, which comes about when it leaves here,
+    /// would bring it out once more.
+    /// </summary>
+    private void NoteLeaving(Fsm fsm, FsmState state) {
+        var creature = fsm.GameObject;
+        if (OwnCreatures.ComesOutAsThere(creature) && Array.Exists(
+                state.Actions,
+                action => action is HutongGames.PlayMaker.Actions.ActivateGameObject {
+                              Enabled: true, activate.Value: false
+                          } leaves && fsm.GetOwnerDefaultTarget(leaves.gameObject) == creature
+            )) {
+            _gone.Add(creature);
+        }
+    }
 
     /// <summary>
     /// How long, in seconds, the words of a state machine of a creature that is not out here yet are kept past a later
@@ -159,7 +206,7 @@ internal partial class CoopSave {
         // them had a member who came in then bring it out only to have it taken away again (review of 3f3cad7)
         if (creature.activeSelf || !OwnCreatures.ComesOutAsThere(creature) || _deathsOwed.ContainsKey(creature) ||
             creature.transform.parent is { } stand && !stand.gameObject.activeInHierarchy ||
-            !_broughtOut.Add(creature)) {
+            _gone.Contains(creature) || !_broughtOut.Add(creature)) {
             return false;
         }
 

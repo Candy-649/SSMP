@@ -912,6 +912,7 @@ internal partial class CoopSave {
         _deathsOwed.Clear();
         _wordsAsItComesOut.Clear();
         _broughtOut.Clear();
+        _gone.Clear();
         _catchStates.Clear();
         _refusedCatches.Clear();
         _lookStates.Clear();

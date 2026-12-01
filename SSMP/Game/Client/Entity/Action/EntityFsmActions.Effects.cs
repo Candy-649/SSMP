@@ -1155,7 +1155,8 @@ internal static partial class EntityFsmActions {
     /// whose FSM runs it, or a part of that creature (see OwnCreatures.Owning). A needle of the boss at the end of the
     /// second act reads where it is itself as it flies to where it strikes from, and where its hand is as it flies
     /// back, with the kind of action by which a creature reads where a player is, and looks at no player either way.
-    /// One that is given no object, or a name that holds none, is not.
+    /// One that is given no object, or a name that holds none, is not, nor is one that is given a part that stands
+    /// where a creature is that this one fights beside the players (see CoopSave.StandsForFought).
     /// </summary>
     internal static bool LooksOnlyAtItsCreature(FsmStateAction action) {
         if (action.Fsm?.GameObject is not { } owner || OwnCreatures.Owning(owner) is not { } creature) {
@@ -1170,7 +1171,8 @@ internal static partial class EntityFsmActions {
                 continue;
             }
 
-            if (ObjectIn(action, field) is not { } thing || OwnCreatures.Owning(thing) != creature) {
+            if (ObjectIn(action, field) is not { } thing || OwnCreatures.Owning(thing) != creature ||
+                Save.CoopSave.StandsForFought(thing)) {
                 return false;
             }
 

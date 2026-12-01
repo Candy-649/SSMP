@@ -171,6 +171,7 @@ internal enum EntityType {
     Minister,
     Maestro,
     SecondSentinel,
+    SecondSentinelAlly,
     DregHusk,
     Dregwheel,
     Surgeon,

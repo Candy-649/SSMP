@@ -1921,9 +1921,11 @@ internal partial class CoopSave {
             // had made it, and it flew about there, as nothing told it what it does (review of 3653911). One that has
             // not come out yet, which never ran, like the fly that a cocoon keeps until it lets it out, waits there as
             // here, as their maker made it so too: taken away, it died there as it came out (see UpdateDeathsOwed). A
-            // flyer of a flock that flew off here is taken away there too, where it has come out as the room loaded it
+            // flyer of a flock that flew off here is taken away there too, where it has come out as the room loaded it,
+            // and so is an ally that left the room here, which waits there to fight (see NoteLeaving)
             if (!creature.activeInHierarchy) {
-                if (GamePatcher.IsFlyerGone(creature) || OwnCreatures.MakerOf(creature) != null &&
+                if (_gone.Contains(creature) || GamePatcher.IsFlyerGone(creature) ||
+                    OwnCreatures.MakerOf(creature) != null &&
                     creature.GetComponents<PlayMakerFSM>().Any(machine => machine.Fsm.Started)) {
                     Logger.Info($"[Own creatures] {player.Username} is told that '{pair.Value.Place}' is gone here");
                     TellTakenAway(player, pair.Value.Scene, pair.Value.Place);
@@ -2231,7 +2233,10 @@ internal partial class CoopSave {
 
         // Dead there before the member came in: taken away, as the room has it there
         if (update.PartCount == 1) {
-            Logger.Info($"[Own creatures] '{place}' is dead in {player.Username}'s game and is taken away here");
+            Logger.Info(
+                $"[Own creatures] '{place}' is dead or gone in {player.Username}'s game and is taken away here"
+            );
+            _gone.Add(creature);
             creature.SetActive(false);
             return;
         }
@@ -4834,11 +4839,13 @@ internal partial class CoopSave {
     /// Whether a part of a creature that every game runs by itself takes the steps of a state machine of its own as the
     /// creature does (see <see cref="OnOwnCreatureStep"/>): one that looks at a player, like a hand of the boss at the
     /// end of the second act, which aims its blades where the player it goes after stands, and might take the other
-    /// side of them in another game, which has them a little elsewhere. The rest of them, which roll the same in every
-    /// game and do what the creature tells them, go as the game has them.
+    /// side of them in another game, which has them a little elsewhere, or that picks the creature that its creature
+    /// fights (see StandsForFought). The rest of them, which roll the same in every game and do what the creature tells
+    /// them, go as the game has them.
     /// </summary>
     private static bool TakesOwnSteps(PlayMakerFSM machine) {
-        return OwnCreatures.IsPart(machine.gameObject) && SharedDice.Aims(machine);
+        return OwnCreatures.IsPart(machine.gameObject) &&
+               (SharedDice.Aims(machine) || FoughtBy(machine.Fsm).Count > 0);
     }
 
     /// <summary>
