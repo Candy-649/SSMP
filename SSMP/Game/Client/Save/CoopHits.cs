@@ -1285,7 +1285,8 @@ internal partial class CoopHits {
     /// <summary>
     /// Hook for <see cref="global::GameManager.FreezeMoment(FreezeMomentTypes, Action)"/>, which keeps a replayed hit,
     /// and what another player's blow set off (see <see cref="TakesAnothersBlow"/>), from pausing the game of the local
-    /// player for a moment.
+    /// player for a moment. Not the slow motion of what the blow ended - a battle, a boss, a race - which is everyone's
+    /// as the end is: it played for the player of the last blow alone (USER 12-01 "这个遭遇战没有结算慢放是正常的吗").
     /// </summary>
     private void OnFreezeMoment(
         Action<global::GameManager, FreezeMomentTypes, Action?> orig,
@@ -1293,7 +1294,9 @@ internal partial class CoopHits {
         FreezeMomentTypes type,
         Action? onFinish
     ) {
-        if (_isReplaying || TakesAnothersBlow) {
+        if ((_isReplaying || TakesAnothersBlow) && type is not (
+                FreezeMomentTypes.BossDeathStrike or FreezeMomentTypes.BossDeathSlow or
+                FreezeMomentTypes.EnemyBattleEndSlow or FreezeMomentTypes.RaceWinSlow)) {
             onFinish?.Invoke();
             return;
         }
