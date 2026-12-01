@@ -648,6 +648,11 @@ internal class HeroRoomFigure : AnimationEffect {
     }
 
     /// <summary>
+    /// Whether the room shows the local hero by a figure of its own, as the other players were last told.
+    /// </summary>
+    internal static bool ShowsLocalHero => _watcher != null && _watcher.IsShown;
+
+    /// <summary>
     /// Whether the room shows another player by a figure of its own, as far as that player said, so that their
     /// character hides.
     /// </summary>
@@ -836,6 +841,11 @@ internal class HeroRoomFigureWatcher : MonoBehaviour {
     /// </summary>
     [NonSerialized]
     private bool _shown;
+
+    /// <summary>
+    /// Whether the other players were last told that the room shows the hero.
+    /// </summary>
+    public bool IsShown => _shown;
 
     /// <summary>
     /// When the other players are told again what the figure plays, in unscaled time.

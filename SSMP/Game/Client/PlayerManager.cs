@@ -1605,6 +1605,7 @@ internal class PlayerManager : IPlayerManager {
         nameObject.transform.localScale = new Vector3(0.25f, 0.25f, nameObject.transform.localScale.z);
 
         nameObject.AddComponent<KeepWorldScalePositive>();
+        nameObject.AddComponent<NameWhileHidden>();
 
         // Add a TextMeshPro component to it, so we can render text
         var textMeshObject = nameObject.AddComponent<TextMeshPro>();

@@ -66,9 +66,20 @@ internal class HeroHidden : AnimationEffect {
     private const float NewcomerHiddenFor = 0.25f;
 
     /// <summary>
-    /// The effect info that says a player is hidden.
+    /// The effect info that says a player is hidden, held by a creature.
     /// </summary>
     internal static readonly byte[] Hidden = [1];
+
+    /// <summary>
+    /// What <see cref="HiddenByRoom"/> says.
+    /// </summary>
+    private const byte RoomHides = 2;
+
+    /// <summary>
+    /// The effect info that says a player is hidden by the room, which hides the name over their head as well (see
+    /// <see cref="HidesNameOf"/>).
+    /// </summary>
+    internal static readonly byte[] HiddenByRoom = [RoomHides];
 
     /// <summary>
     /// The effect info that says a player shows again.
@@ -100,6 +111,24 @@ internal class HeroHidden : AnimationEffect {
     /// Whether the local hero is hidden now, as the other players were last told.
     /// </summary>
     internal static bool LocalHeroHidden => _watcher != null && _watcher.IsHidden;
+
+    /// <summary>
+    /// Whether the room hides the local hero now and shows nobody in their place, as it does for a film that it plays:
+    /// the names over the heads of all players are out of sight then (see <see cref="HidesNameOf"/>; USER 12-01
+    /// "黑寡妇的梦境里有一段看演示的，把人隐藏结果名字还在（").
+    /// </summary>
+    internal static bool RoomHidesLocalHero =>
+        _watcher != null && _watcher.IsHiddenByTheRoom && !HeroRoomFigure.ShowsLocalHero;
+
+    /// <summary>
+    /// Whether the name over the head of another player is out of sight: the room hides them, as far as they said, and
+    /// shows no figure of its own for them. While a creature holds them, their name says whom it holds.
+    /// </summary>
+    /// <param name="playerObject">The character of the other player.</param>
+    internal static bool HidesNameOf(GameObject playerObject) {
+        return playerObject.TryGetComponent<HiddenFigure>(out var figure) && figure.ByTheRoom &&
+               figure.HiddenUntil > Time.unscaledTime && !HeroRoomFigure.IsShown(playerObject);
+    }
 
     /// <summary>
     /// Notes that the room or a creature just hid the local hero: an FSM that is not the hero's own switched its sprite
@@ -164,9 +193,16 @@ internal class HeroHidden : AnimationEffect {
         GameObject hero,
         MeshRenderer? body
     ) {
-        return (body == null || !body.enabled) &&
-               (hiddenByTheRoom || (holdFsm != null && Array.IndexOf(HeldStates, holdFsm.ActiveStateName) >= 0)) &&
+        return (body == null || !body.enabled) && (hiddenByTheRoom || HoldsTheLocalHero(holdFsm)) &&
                !PlayerTargetRegistry.IsPlayerDown(hero);
+    }
+
+    /// <summary>
+    /// Whether a creature holds the local hero, as the FSM that holds it says (see <see cref="HoldFsmName"/>).
+    /// </summary>
+    /// <param name="holdFsm">The FSM that holds the hero, or null if it has none.</param>
+    internal static bool HoldsTheLocalHero(PlayMakerFSM? holdFsm) {
+        return holdFsm != null && Array.IndexOf(HeldStates, holdFsm.ActiveStateName) >= 0;
     }
 
     /// <inheritdoc/>
@@ -188,7 +224,8 @@ internal class HeroHidden : AnimationEffect {
             figure = playerObject.AddComponent<HiddenFigure>();
         }
 
-        figure.HiddenUntil = hidden == 1 ? Time.unscaledTime + HiddenFor : 0f;
+        figure.HiddenUntil = hidden != 0 ? Time.unscaledTime + HiddenFor : 0f;
+        figure.ByTheRoom = hidden == RoomHides;
         HeroChildEffects.ShowBodyUnlessHidden(playerObject);
     }
 
@@ -260,6 +297,11 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     public bool IsHidden => _hidden;
 
     /// <summary>
+    /// Whether the other players were last told that the hero is hidden by the room, rather than held by a creature.
+    /// </summary>
+    public bool IsHiddenByTheRoom => _hidden && !HeroHidden.HoldsTheLocalHero(_fsm);
+
+    /// <summary>
     /// When the other players are told again that the hero is still hidden, in unscaled time.
     /// </summary>
     [NonSerialized]
@@ -323,7 +365,7 @@ internal class HeroHiddenWatcher : MonoBehaviour {
         _sayAgainAt = Time.unscaledTime + (Time.unscaledTime < _sayOftenUntil
             ? HeroHidden.SayOftenEvery
             : HeroHidden.SayAgainAfter);
-        _send(hidden ? HeroHidden.Hidden : HeroHidden.Shown);
+        _send(!hidden ? HeroHidden.Shown : IsHiddenByTheRoom ? HeroHidden.HiddenByRoom : HeroHidden.Hidden);
     }
 }
 
@@ -338,6 +380,12 @@ internal class HiddenFigure : MonoBehaviour {
     /// </summary>
     [NonSerialized]
     public float HiddenUntil;
+
+    /// <summary>
+    /// Whether the room hides the player, rather than a creature that holds them.
+    /// </summary>
+    [NonSerialized]
+    public bool ByTheRoom;
 
     /// <summary>
     /// When the creatures near the player are looked at again, in unscaled time, or 0 while they are not.
@@ -378,5 +426,39 @@ internal class HiddenFigure : MonoBehaviour {
 
     private void OnDisable() {
         StopLooking();
+    }
+}
+
+/// <summary>
+/// Keeps the name over the head of a player out of sight while the room hides them, or plays the local player a film
+/// (see <see cref="HeroHidden.HidesNameOf"/>, <see cref="HeroHidden.RoomHidesLocalHero"/>), on the name.
+/// </summary>
+internal class NameWhileHidden : MonoBehaviour {
+    /// <summary>
+    /// The character of the other player whose name it is, or null for the local player's, and until it is found.
+    /// </summary>
+    [NonSerialized]
+    private HiddenFigure? _figure;
+
+    /// <summary>
+    /// Whether the name is out of sight.
+    /// </summary>
+    [NonSerialized]
+    private bool _hides;
+
+    private void LateUpdate() {
+        if (_figure == null) {
+            _figure = transform.parent.GetComponentInChildren<HiddenFigure>(true);
+        }
+
+        var hides = HeroHidden.RoomHidesLocalHero || _figure != null && HeroHidden.HidesNameOf(_figure.gameObject);
+        if (hides == _hides) {
+            return;
+        }
+
+        _hides = hides;
+        foreach (var part in GetComponentsInChildren<Renderer>(true)) {
+            part.enabled = !hides;
+        }
     }
 }
