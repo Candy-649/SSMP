@@ -830,7 +830,7 @@ internal partial class CoopSave {
             if ((CatchToldIn(toState) ?? GrabFeltBy(self, toState)) is { } told &&
                 OwnCreatures.Owning(machine.gameObject) is { } owner && !GoesAfterLocalPlayer(owner) &&
                 !CatchesWhoeverTouches(owner, told)) {
-                RefuseCatch(self, owner, toState);
+                RefuseCatch(self, owner, toState, "whom the creature does not go after");
                 return;
             }
 
@@ -874,10 +874,17 @@ internal partial class CoopSave {
         // goes after, as a part of it that tells it so does (see RefuseCatch), but for a catch of whoever touches what
         // it watches (see CatchesWhoeverTouches)
         if (CatchesLocalPlayer(self, toState, creature) &&
-            OwnCreatures.Owning(Fsm.EventData?.SentByFsm?.GameObject ?? creature) is { } catching &&
-            !GoesAfterLocalPlayer(catching) && !CatchesWhoeverTouches(catching, self.LastTransition!.EventName)) {
-            RefuseCatch(self, catching, toState);
-            return;
+            OwnCreatures.Owning(Fsm.EventData?.SentByFsm?.GameObject ?? creature) is { } catching) {
+            var caughtBy = self.LastTransition!.EventName;
+            if (!GoesAfterLocalPlayer(catching) && !CatchesWhoeverTouches(catching, caughtBy)) {
+                RefuseCatch(self, catching, toState, "whom the creature does not go after");
+                return;
+            }
+
+            if (IsFeltCombo(self.ActiveState, caughtBy, toState) && !HeroController.instance.CanTakeDamage()) {
+                RefuseCatch(self, catching, toState, "who cannot be hurt now");
+                return;
+            }
         }
 
         // The way into a step of the scene host's, which plays as it came: nothing holds it back, and the step itself
