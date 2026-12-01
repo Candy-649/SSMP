@@ -608,6 +608,13 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // The creatures that wait in a check for the scene host's step, which are held still there
+        try {
+            UpdateHeldStill();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // The beats of the machines that every game runs to a beat of its own, where they are apart from the scene
         // host's (see CoopSave.BeatMachines)
         try {
@@ -874,6 +881,8 @@ internal partial class CoopSave {
         _statesBehind.Clear();
         _ownSwitches.Clear();
         _heldOwnSteps.Clear();
+        _cameInFrame.Clear();
+        _heldStill.Clear();
         ForgetOwnFollows();
         _playerWayValues.Clear();
         _lookedUpBy.Clear();
