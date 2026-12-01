@@ -403,28 +403,51 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Points what a thrown thing does now that aims at a player at the player it goes after (see
-    /// <see cref="AimThrownAt"/>), as each of its actions is pointed as it starts (see
-    /// <see cref="ForceApprovedTargetOnFsmAction"/>): a fireball turned to another player in the middle of its chase
-    /// would go on after the one before until its state ended.
+    /// <see cref="AimThrownAt"/>): a fireball turned to another player in the middle of its chase would go on after the
+    /// one before until its state ended.
     /// </summary>
     /// <param name="thing">The thing.</param>
     public static void PointThrownNow(GameObject thing) {
-        foreach (var fsm in thing.GetComponentsInChildren<PlayMakerFSM>()) {
-            if (fsm.Fsm?.ActiveState?.Actions is not { } actions ||
-                GetFsmActionTarget(fsm.gameObject) is not { } target) {
+        foreach (var machine in thing.GetComponentsInChildren<PlayMakerFSM>()) {
+            PointNow(machine);
+        }
+    }
+
+    /// <summary>
+    /// Points what a state machine does now that aims at a player at the player whom its creature, or the thing that
+    /// it is of, goes after, as each of its actions is pointed as it starts (see
+    /// <see cref="ForceApprovedTargetOnFsmAction"/>).
+    /// </summary>
+    /// <param name="machine">The state machine.</param>
+    public static void PointNow(PlayMakerFSM machine) {
+        if (machine.Fsm?.ActiveState?.Actions is not { } actions ||
+            GetFsmActionTarget(machine.gameObject) is not { } target) {
+            return;
+        }
+
+        foreach (var action in actions) {
+            if (action is not { Enabled: true } || !ActionRegistry.IsRetargeted(action.GetType().Name)) {
                 continue;
             }
 
-            foreach (var action in actions) {
-                if (action is not { Enabled: true } || !ActionRegistry.IsRetargeted(action.GetType().Name)) {
-                    continue;
-                }
-
-                RetargetFsmActionGameObjectFields(
-                    action, target, ActionRegistry.TargetedWherePlayerActionTypes.Contains(action.GetType().Name)
-                );
-            }
+            RetargetFsmActionGameObjectFields(
+                action, target, ActionRegistry.TargetedWherePlayerActionTypes.Contains(action.GetType().Name)
+            );
         }
+    }
+
+    /// <summary>
+    /// Has a state machine that moves its creature after a player all along, in the scene host's game, look whom the
+    /// creature goes after by the one rule for every creature (see <see cref="LookAsItAims"/>), and go after them with
+    /// what it does now. Pointed only as the state started, it went on after the one before to the end of the state: a
+    /// slasher of the ward turned to the user 0.5 s into its chase and flew on after Luminary for 4.0 s, whom its
+    /// attack, which asks about the one it goes after, did not see beside it (Luminary's log of 11-29, 20:36:11.432
+    /// and 20:36:14.899; 35 times in the two logs of that day, 17 of them for more than 0.3 s).
+    /// </summary>
+    /// <param name="machine">The state machine.</param>
+    public static void KeepAfterTarget(PlayMakerFSM machine) {
+        LookAsItAims(machine);
+        PointNow(machine);
     }
 
     /// <summary>
@@ -614,7 +637,7 @@ internal partial class GamePatcher {
 
             foreach (var machine in part.GetComponents<PlayMakerFSM>()) {
                 if (!Entity.OwnCreatures.RunsInEachGame(machine)) {
-                    RetargetActiveTargetedFsmActions(machine);
+                    PointNow(machine);
                 }
             }
         }
@@ -1165,55 +1188,6 @@ internal partial class GamePatcher {
         var setOffTarget = GetTargetOfWhoSetItOff(requester);
         if (setOffTarget != null) {
             RetargetFsmActionGameObjectFields(action, setOffTarget, onlyWherePlayer: true);
-        }
-    }
-
-    /// <summary>
-    /// Retargets the currently active target-consuming actions of one enemy FSM to the enemy's approved target.
-    /// </summary>
-    /// <param name="fsm">The FSM to inspect.</param>
-    private static void RetargetActiveTargetedFsmActions(PlayMakerFSM fsm) {
-        if (fsm == null || !fsm.isActiveAndEnabled) {
-            return;
-        }
-
-        if (fsm.GetComponentInParent<HealthManager>() == null) {
-            return;
-        }
-
-        if (PlayerTargetRegistry.GetTrackedPlayerRoot(fsm.gameObject) != null) {
-            return;
-        }
-
-        var activeState = fsm.Fsm?.ActiveState;
-        if (activeState?.Actions == null) {
-            return;
-        }
-
-        // A creature that stays in a state where it aims at a player keeps going after one, or looks for one, there too
-        // (see LookAsItAims)
-        if (AimsAtAPlayerNow(activeState)) {
-            LookAsItAims(fsm);
-        }
-
-        var approvedTarget = GetFsmActionTarget(fsm.gameObject);
-        if (approvedTarget == null) {
-            return;
-        }
-
-        foreach (var action in activeState.Actions) {
-            if (action == null || !action.Enabled) {
-                continue;
-            }
-
-            var typeName = action.GetType().Name;
-            if (!ActionRegistry.IsRetargeted(typeName)) {
-                continue;
-            }
-
-            RetargetFsmActionGameObjectFields(
-                action, approvedTarget, ActionRegistry.TargetedWherePlayerActionTypes.Contains(typeName)
-            );
         }
     }
 
