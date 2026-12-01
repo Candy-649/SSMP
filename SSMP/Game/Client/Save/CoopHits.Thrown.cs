@@ -21,10 +21,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// The things that creatures throw, which every game knows by the same name (see <see cref="ThrownThings"/>). This part
 /// names them as they come out of the pool, rolls their bounces by their names, and sends what the local player does to
 /// them to the others like what they do to an object of the room, under the thing's name rather than its place: a
-/// strike, a touch of their attack, a touch of their body and a hurt. Each goes with where the thing was and how it
-/// moved as it happened, which its twin is put at first, and the thing goes after that player from then on. What a
-/// thing does in a replay of the partner's never works on this game's own player (see
-/// <see cref="OnThrownTransition"/>).
+/// strike, a touch of their attack, a touch of their body and a hurt. Its twin takes each where it is, and the thing
+/// goes after that player from then on. What a thing does in a replay of the partner's never works on this game's own
+/// player (see <see cref="OnThrownTransition"/>).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -260,10 +259,8 @@ internal partial class CoopHits {
             return;
         }
 
-        // Its name and where it was as it hurt the player: what it does on it can put it back into the pool, which
-        // takes its name off it
+        // Its name as it hurt the player: what it does on it can put it back into the pool, which takes its name off it
         var key = mark.Key;
-        var place = ThrownThings.PlaceOf(mark);
         var index = Array.IndexOf(self.GetComponents<DamageHero>(), self);
         TurnThrownToLocalPlayer(self.gameObject, out _);
 
@@ -277,7 +274,7 @@ internal partial class CoopHits {
             var update = new CoopHitUpdate {
                 Kind = CoopHitKind.ObjectHurtPlayer,
                 Scene = SceneManager.GetActiveScene().name,
-                Path = ThrownThings.PathOf(key, mark, self.gameObject, place),
+                Path = ThrownThings.PathOf(key, mark, self.gameObject),
                 Responder = nameof(DamageHero),
                 Index = (byte) index
             };
@@ -293,10 +290,9 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Tells the twin here of a thing that a creature threw that it hurt the partner's player, as their game told it:
-    /// the same event to its state machine, the same that a script of it hears, put where it was in their game as it
-    /// hurt them. A rock whose blast hurt them, its time up, bursts there where it flies on here: the lava rock of a
-    /// flyer of the docks burst in the air above Luminary in her game, and flew on to the ground here, where its blast
-    /// hurt a creature that it did not there (the user's log of 11-29, 20:20:03.601). What it does on it to the player
+    /// the same event to its state machine, the same that a script of it hears. A rock whose blast hurt them, its time
+    /// up, bursts where it flies on here: the lava rock of a flyer of the docks burst in the air above Luminary in her
+    /// game, and flew on to the ground here (the user's log of 11-29, 20:20:03.601). What it does on it to the player
     /// it hurt does not happen here (see <see cref="OnThrownTransition"/>).
     /// </summary>
     private void ReplayHurt(CoopHitUpdate update) {
@@ -320,7 +316,7 @@ internal partial class CoopHits {
             return;
         }
 
-        PutThrownWhereItWas(target, update);
+        TurnThrownToStriker(target, update);
 
         _isReplaying = true;
         try {
@@ -344,11 +340,11 @@ internal partial class CoopHits {
     /// Hooks for the scripts of the game's projectiles that burst as a player's hit box goes into them, which they tell
     /// by its tag, like the bullets, or by its layer, like the bombs of the docks, whether it hurts the player or not.
     /// One that a creature threw bursts so on the local player alone here, as the figure of another has no hit box, and
-    /// that goes to the others, whose twin bursts where it did here. Told as it hurt the player, as it was before, one
+    /// that goes to the others, whose twin bursts too, where it is. Told as it hurt the player, as it was before, one
     /// that burst on a player who could not be hurt, as just after a hurt, flew on in the other games. Before that, the
     /// twin was only put where it hurt them, and flew on, or hung there and fell straight down (USER 11-14
-    /// "它这个弹有时候碰到什么东西会垂直下去", "还不如直接队友被击中的时候放到那个位置炸开呢", "那其他用类似的投射物的呢"). The
-    /// game's other projectile scripts look only at the ground they land on.
+    /// "它这个弹有时候碰到什么东西会垂直下去", "那其他用类似的投射物的呢"). The game's other projectile scripts look only at the
+    /// ground they land on.
     /// </summary>
     private void OnBulletTouch(Action<EnemyBullet, Collider2D> orig, EnemyBullet self, Collider2D other) {
         if (ThrownThings.Count > 0 && FliesOn(self) && IsBodyTouchOnThrown(self, other, out var thrown)) {
@@ -397,7 +393,7 @@ internal partial class CoopHits {
     /// state machine of it did or it burst, goes to the others like a touch of an attack, with what touched it - its
     /// name, kind and place - for their twin of it to be told of a touch of the same through the same component (see
     /// <see cref="ReplayTouch"/>). The update is made after the touch, which only answers now and then while the player
-    /// stands on the thing, from its name and place as they were before it.
+    /// stands on the thing, from its name as it was before it.
     /// </summary>
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="receiver">The component that tells the thing of the touch.</param>
@@ -412,7 +408,6 @@ internal partial class CoopHits {
         string? callback = null
     ) {
         var key = mark.Key;
-        var place = ThrownThings.PlaceOf(mark);
         var turned = TurnThrownToLocalPlayer(receiver.gameObject, out var before);
         var flew = FliesOn(receiver);
         int[] dice = [];
@@ -422,7 +417,7 @@ internal partial class CoopHits {
         }
 
         if (key == null || !_netClient.IsConnected ||
-            CreateTouchUpdate(receiver, body, ThrownThings.PathOf(key, mark, receiver.gameObject, place), callback) is
+            CreateTouchUpdate(receiver, body, ThrownThings.PathOf(key, mark, receiver.gameObject), callback) is
                 not { } update) {
             return;
         }
@@ -581,26 +576,21 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Puts the twin here of a thing that a creature threw where it was in the partner's game as they struck,
-    /// touched or were hurt by it, moving as it moved there, and has it go after their figure from now on, as it goes
-    /// after them there.
+    /// Has the twin here of a thing that a creature threw go after the figure of the partner who struck it, touched it
+    /// or was hurt by it from now on, as it goes after them in their game.
     /// </summary>
     /// <param name="target">The object of the thing that the update is for.</param>
     /// <param name="update">The update of the partner.</param>
-    private void PutThrownWhereItWas(GameObject target, CoopHitUpdate update) {
-        if (!ThrownThings.IsPath(update.Path) || !ThrownThings.TryGetMark(target, out var mark)) {
-            return;
+    private void TurnThrownToStriker(GameObject target, CoopHitUpdate update) {
+        if (ThrownThings.IsPath(update.Path) && ThrownThings.TryGetMark(target, out var mark)) {
+            ThrownThings.TurnTo(mark, FigureOf(update.PlayerId));
         }
-
-        ThrownThings.PutAt(mark, update.Path);
-        ThrownThings.TurnTo(mark, FigureOf(update.PlayerId));
     }
 
     /// <summary>
     /// The scene and path that find an object in the others' games: its place in the room, for a part of a thing that
-    /// a creature threw its name and where it is (see <see cref="ThrownThings.PathOf(GameObject)"/>), and for a creature
-    /// that every game runs by itself, or something of one, the name that it has in every game (see
-    /// OwnCreatures.PathOf).
+    /// a creature threw its name (see <see cref="ThrownThings.PathOf(GameObject)"/>), and for a creature that every
+    /// game runs by itself, or something of one, the name that it has in every game (see OwnCreatures.PathOf).
     /// </summary>
     /// <param name="target">The object.</param>
     /// <param name="scene">The scene.</param>

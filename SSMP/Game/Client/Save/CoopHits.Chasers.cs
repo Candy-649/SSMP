@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -18,9 +19,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// game's own player. Now the game of the scene host picks whom each goes after by the one rule for creatures
 /// (GamePatcher.ChooseThrownTarget, D19), as it starts its chase and each time it asks to rush, and its own alone says
 /// when one that circles notices a player, when one rushes, and when one dies away or bursts: the other games take
-/// those steps on the host's word, with where it was and whom it goes after, so that every game shows the same fireball
-/// after the same player, rushing and ending at the same moment (USER 11-14 "按照A吧", D107). A shot that only flies the
-/// way it was sent never starts a chase, and keeps the aim of what sent it (D20).
+/// those steps on the host's word, with whom it goes after, so that every game shows the same fireball after the same
+/// player, rushing and ending at the same moment (USER 11-14 "按照A吧", D107). One that is far from where the host's
+/// was is put there as it starts its chase or rushes, and otherwise goes on, and bursts or dies away, where it is (USER
+/// 12-01 "着重于演出的，就并不需要卡的这么死…一直闪来闪去观感很差的"). A shot that only flies the way it was sent never
+/// starts a chase, and keeps the aim of what sent it (D20).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -36,6 +39,7 @@ internal partial class CoopHits {
             noticeStateName: "Alert",
             noticedFromStateNames: ["Follow Start", "Follow"],
             endStateNames: ["Explode", "Water", "End"],
+            goingStateNames: ["Dissipate", "Explode", "Water", "End"],
             beforeStateNames: ["Pause", "Init", "To Summon Point"]
         )
     ];
@@ -45,6 +49,12 @@ internal partial class CoopHits {
     /// the hook this serves is called for every change of state in the game.
     /// </summary>
     private static readonly HashSet<string> ChaserFsmNames = BuildChaserFsmNames();
+
+    /// <summary>
+    /// How far a thing that chases may be from where the scene host's was and go on from where it is, as a creature may
+    /// as it makes a move (see CoopSave.OwnCreatures).
+    /// </summary>
+    private const float ChaserNear = 3f;
 
     /// <summary>
     /// How long a word of the scene host's about a thing that chases waits here at most for its thing to be here and
@@ -118,7 +128,7 @@ internal partial class CoopHits {
             try {
                 var step = kind.IsToldStep(from, to) ? to : "";
                 if (turned || step.Length > 0) {
-                    SendChase(mark, step);
+                    SendChase(mark, kind, step);
                 }
             } catch (Exception e) {
                 SayChaseFailed(e);
@@ -156,23 +166,35 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Sends the members in the room whom a thing that chases goes after in this game, the scene host's, with where it
-    /// is, and the step it takes by this game's own say, or none.
+    /// Sends the members in the room whom a thing that chases goes after in this game, the scene host's, and the step
+    /// it takes by this game's own say, or none, with where it is and how it moves unless it goes away with the step.
     /// </summary>
     /// <param name="mark">The mark of the thing.</param>
+    /// <param name="kind">What kind of thing that chases it is.</param>
     /// <param name="step">The state it goes into, or "" for whom it goes after alone.</param>
-    private void SendChase(ThrownMark mark, string step) {
+    private void SendChase(ThrownMark mark, ChaserKind kind, string step) {
         if (mark.Key is not { } key || !_netClient.IsConnected) {
             return;
         }
 
-        var code = CodeOfPlayer(mark.Target);
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream)) {
+            writer.Write(CodeOfPlayer(mark.Target));
+            if (!kind.GoesWith(step)) {
+                var speed = mark.TryGetComponent<Rigidbody2D>(out var body) ? body.linearVelocity : Vector2.zero;
+                writer.Write(mark.transform.position.x);
+                writer.Write(mark.transform.position.y);
+                writer.Write(speed.x);
+                writer.Write(speed.y);
+            }
+        }
+
         var update = new CoopHitUpdate {
             Kind = CoopHitKind.ThrownChase,
             Scene = SceneManager.GetActiveScene().name,
-            Path = ThrownThings.PathOf(key, mark, mark.gameObject, ThrownThings.PlaceOf(mark)),
+            Path = ThrownThings.PathOf(key, mark, mark.gameObject),
             Responder = step,
-            Hit = [(byte) code, (byte) (code >> 8)]
+            Hit = stream.ToArray()
         };
         if (SendToRoomMembers(update)) {
             Logger.Info(
@@ -183,15 +205,15 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Takes the scene host's word about a thing that chases: the twin here is put where the host's was and goes after
-    /// whom the host's goes after, and takes the step the host's took if it is where that step is taken from. A word
-    /// that comes before its thing, or before its thing came out far enough for the step, waits for it for a moment
-    /// (see <see cref="_earlyChases"/>).
+    /// Takes the scene host's word about a thing that chases: the twin here goes after whom the host's goes after, and
+    /// takes the step the host's took if it is where that step is taken from, put where the host's was if it goes on
+    /// after them and is far from there. A word that comes before its thing, or before its thing came out far enough
+    /// for the step, waits for it for a moment (see <see cref="_earlyChases"/>).
     /// </summary>
     /// <param name="update">The word.</param>
     /// <param name="since">When the word came, for one that waited; null for one that has just come.</param>
     private void ApplyThrownChase(CoopHitUpdate update, float? since = null) {
-        if (_entityManager.IsSceneHost || update.Hit.Length < 2) {
+        if (_entityManager.IsSceneHost) {
             return;
         }
 
@@ -217,8 +239,12 @@ internal partial class CoopHits {
             return;
         }
 
-        var code = (ushort) (update.Hit[0] | update.Hit[1] << 8);
-        ThrownThings.PutAt(mark, update.Path);
+        using var reader = new BinaryReader(new MemoryStream(update.Hit));
+        var code = reader.ReadUInt16();
+        if (!kind.GoesWith(step)) {
+            PutChaserIfFar(mark, reader);
+        }
+
         ThrownThings.TurnTo(mark, FigureOfThrowTarget(code, update.PlayerId));
         mark.Chasing = true;
         mark.ToldChase = true;
@@ -232,6 +258,29 @@ internal partial class CoopHits {
         Logger.Info(
             $"[Thrown] '{mark.Key}' goes into '{step}' after {DescribeChased(mark.Target)}, as the scene host's did"
         );
+    }
+
+    /// <summary>
+    /// Puts a thing that chases where the scene host's was as that game told of it (see <see cref="SendChase"/>),
+    /// moving as it moved there, if it is far from there (see <see cref="ChaserNear"/>).
+    /// </summary>
+    private static void PutChaserIfFar(ThrownMark mark, BinaryReader reader) {
+        var there = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+        var speed = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+        var transform = mark.transform;
+        var away = Vector2.Distance(transform.position, there);
+        if (away <= ChaserNear) {
+            return;
+        }
+
+        Logger.Info($"[Thrown] '{mark.Key}' is put where the scene host's was, {away:F1} away");
+        transform.position = new Vector3(there.x, there.y, transform.position.z);
+        if (mark.TryGetComponent<Rigidbody2D>(out var body)) {
+            body.position = there;
+            if (body.bodyType == RigidbodyType2D.Dynamic) {
+                body.linearVelocity = speed;
+            }
+        }
     }
 
     /// <summary>
@@ -359,6 +408,8 @@ internal partial class CoopHits {
     /// <param name="noticedFromStateNames">The states in which it circles.</param>
     /// <param name="endStateNames">The states in which it bursts or goes away, which the host's says as well, for a
     /// twin that waits still.</param>
+    /// <param name="goingStateNames">The states with which it bursts, goes away or dies away, which a twin does where
+    /// it is.</param>
     /// <param name="beforeStateNames">The states it is in as it comes out, before it is in one it waits in.</param>
     private sealed class ChaserKind(
         string prefabName,
@@ -370,6 +421,7 @@ internal partial class CoopHits {
         string noticeStateName,
         string[] noticedFromStateNames,
         string[] endStateNames,
+        string[] goingStateNames,
         string[] beforeStateNames
     ) {
         public readonly string PrefabName = prefabName;
@@ -403,6 +455,13 @@ internal partial class CoopHits {
 
             return Array.IndexOf(waitStateNames, from) >= 0 && Array.IndexOf(waitStateNames, to) < 0 ||
                    Array.IndexOf(endStateNames, to) >= 0;
+        }
+
+        /// <summary>
+        /// Whether it bursts, goes away or dies away with a step.
+        /// </summary>
+        public bool GoesWith(string step) {
+            return Array.IndexOf(goingStateNames, step) >= 0;
         }
 
         /// <summary>

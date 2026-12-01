@@ -27,9 +27,13 @@ namespace SSMP.Game.Client.Save;
 ///   game rolls the same;
 /// - the player it goes after: the one the creature that threw it went after, and from then on whoever touched it last;
 /// - what the players do to it: a player who strikes it, touches it or is hurt by it plays that in their own game at
-///   once and sends it under its name, with where the thing was and how it moved, and the other game puts its own
-///   there and does the same to it (CoopHits). The partner's swing as it is shown here does not touch it.
+///   once and sends it under its name, and the other game does the same to its own where that one is (CoopHits). The
+///   partner's swing as it is shown here does not touch it.
 /// A thing thrown before a player came into the room has no twin in that player's game.
+///
+/// That it happened is shared, not where: put where it was in the game of the player it burst on, the twin jumped there
+/// first, a word on the network late (USER 12-01 "很多不一定要精准到一定要挪到当时房主的角度之类的程度，比如说受击，比如说怪扔出去的东西砸
+/// 到人之类的"; "着重于演出的，就并不需要卡的这么死").
 /// </summary>
 internal static class ThrownThings {
     /// <summary>
@@ -52,18 +56,6 @@ internal static class ThrownThings {
     /// What stands between the key of a thrown thing and the path of one of its parts under it.
     /// </summary>
     private const char PartStart = '|';
-
-    /// <summary>
-    /// What stands between the path of a part of a thrown thing and where the thing was (see <see cref="PathOf(string,
-    /// ThrownMark, GameObject, ThrownPlace)"/>).
-    /// </summary>
-    private const char PlaceStart = '@';
-
-    /// <summary>
-    /// How many characters where a thrown thing was takes in a path: four numbers as eight hexadecimal digits each, the
-    /// same in every game.
-    /// </summary>
-    private const int PlaceLength = 4 * 8;
 
     /// <summary>
     /// The thrown things with a name, by their keys.
@@ -150,40 +142,27 @@ internal static class ThrownThings {
     }
 
     /// <summary>
-    /// The path that names an object of a thrown thing in every game, with where the thing is now (see
-    /// <see cref="PathOf(string, ThrownMark, GameObject, ThrownPlace)"/>).
+    /// The path that names an object of a thrown thing in every game.
     /// </summary>
     /// <param name="gameObject">The object.</param>
     /// <returns>The path, or null if the object is not a part of a named thrown thing.</returns>
     public static string? PathOf(GameObject gameObject) {
-        return TryGetMark(gameObject, out var mark) ? PathOf(mark.Key!, mark, gameObject, PlaceOf(mark)) : null;
+        return TryGetMark(gameObject, out var mark) ? PathOf(mark.Key!, mark, gameObject) : null;
     }
 
     /// <summary>
-    /// The path that names an object of a thrown thing in every game: the key of the thing, the path of the object
-    /// under it, and where the thing was and how it moved as the player did what the path goes with, which its twin is
-    /// put at first (see <see cref="PutAt"/>). Taken apart again by <see cref="Find"/>.
+    /// The path that names an object of a thrown thing in every game: the key of the thing and the path of the object
+    /// under it. Taken apart again by <see cref="Find"/>.
     /// </summary>
-    /// <param name="key">The key of the thing, as it was then.</param>
+    /// <param name="key">The key of the thing, as it was when the player did what the path goes with.</param>
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="part">The object of the thing.</param>
-    /// <param name="place">Where the thing was then (see <see cref="PlaceOf"/>).</param>
-    public static string PathOf(string key, ThrownMark mark, GameObject part, ThrownPlace place) {
-        return $"{PathStart}{key}{PartStart}{ScenePath.GetUnder(mark.transform, part.transform)}{PlaceStart}" +
-               $"{Hex(place.Position.x)}{Hex(place.Position.y)}{Hex(place.Velocity.x)}{Hex(place.Velocity.y)}";
+    public static string PathOf(string key, ThrownMark mark, GameObject part) {
+        return $"{PathStart}{key}{PartStart}{ScenePath.GetUnder(mark.transform, part.transform)}";
     }
 
     /// <summary>
-    /// Where a thrown thing is and how it moves now.
-    /// </summary>
-    public static ThrownPlace PlaceOf(ThrownMark mark) {
-        var body = mark.GetComponent<Rigidbody2D>();
-        return new ThrownPlace(mark.transform.position, body != null ? body.linearVelocity : Vector2.zero);
-    }
-
-    /// <summary>
-    /// Finds the object of a thrown thing that a path names (see <see cref="PathOf(string, ThrownMark, GameObject,
-    /// ThrownPlace)"/>).
+    /// Finds the object of a thrown thing that a path names (see <see cref="PathOf(string, ThrownMark, GameObject)"/>).
     /// </summary>
     /// <returns>The object, or null if no thrown thing here has that name.</returns>
     public static GameObject? Find(string path) {
@@ -193,67 +172,13 @@ internal static class ThrownThings {
             return null;
         }
 
-        var placeStart = path.LastIndexOf(PlaceStart);
-        var partEnd = placeStart > partStart && path.Length - placeStart - 1 == PlaceLength ? placeStart : path.Length;
-        var part = path.Substring(partStart + 1, partEnd - partStart - 1);
+        var part = path.Substring(partStart + 1);
         if (part.Length == 0) {
             return mark.gameObject;
         }
 
         var found = mark.transform.Find(part);
         return found == null ? null : found.gameObject;
-    }
-
-    /// <summary>
-    /// Puts a thrown thing where a path says it was in the game it came from, moving as it moved there (see
-    /// <see cref="PathOf(string, ThrownMark, GameObject, ThrownPlace)"/>). A thing that something holds still, like a
-    /// javelin stuck in a wall, keeps how it moves.
-    /// </summary>
-    /// <param name="mark">The mark of the thing.</param>
-    /// <param name="path">The path.</param>
-    public static void PutAt(ThrownMark mark, string path) {
-        var placeStart = path.LastIndexOf(PlaceStart);
-        if (placeStart < 0 || path.Length - placeStart - 1 != PlaceLength ||
-            !TryReadHex(path, placeStart + 1, out var x) || !TryReadHex(path, placeStart + 9, out var y) ||
-            !TryReadHex(path, placeStart + 17, out var velocityX) ||
-            !TryReadHex(path, placeStart + 25, out var velocityY)) {
-            return;
-        }
-
-        var transform = mark.transform;
-        transform.position = new Vector3(x, y, transform.position.z);
-
-        var body = mark.GetComponent<Rigidbody2D>();
-        if (body == null) {
-            return;
-        }
-
-        body.position = new Vector2(x, y);
-        if (body.bodyType == RigidbodyType2D.Dynamic) {
-            body.linearVelocity = new Vector2(velocityX, velocityY);
-        }
-    }
-
-    /// <summary>
-    /// Writes a number as the eight hexadecimal digits of its bits.
-    /// </summary>
-    private static string Hex(float number) {
-        return BitConverter.SingleToInt32Bits(number).ToString("x8");
-    }
-
-    /// <summary>
-    /// Reads a number that <see cref="Hex"/> wrote, from a place in a text.
-    /// </summary>
-    private static bool TryReadHex(string text, int start, out float number) {
-        number = 0f;
-        if (!int.TryParse(
-                text.Substring(start, 8), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var bits
-            )) {
-            return false;
-        }
-
-        number = BitConverter.Int32BitsToSingle(bits);
-        return !float.IsNaN(number) && !float.IsInfinity(number);
     }
 
     /// <summary>
@@ -438,11 +363,6 @@ internal static class ThrownThings {
         _pending = pending;
         return new Ending(() => _pending = last);
     }
-
-    /// <summary>
-    /// Where a thrown thing was and how it moved.
-    /// </summary>
-    public readonly record struct ThrownPlace(Vector2 Position, Vector2 Velocity);
 
     /// <summary>
     /// The names of what an action of a creature throws on a clock in a run of its state: a spray of spit, a cloud of

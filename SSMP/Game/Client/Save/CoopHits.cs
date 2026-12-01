@@ -847,8 +847,7 @@ internal partial class CoopHits {
             return;
         }
 
-        PutThrownWhereItWas(target, update);
-        PlaceAroundStruck(ref source, target.transform);
+        TurnThrownToStriker(target, update);
         var sourceObject = GetHitSource(source);
         hit.Source = sourceObject;
 
@@ -2338,9 +2337,9 @@ internal partial class CoopHits {
         PlayMakerFSM told,
         HitInstance hit
     ) {
-        // A thing that a creature threw goes after the player who struck it, and goes by its name and where it was as
-        // they struck: what the tink tells it can put it back into the pool, which takes its name off it. The tink is
-        // a strike of this game's player, to what it tells too (see IsMakingLocalStrike)
+        // A thing that a creature threw goes after the player who struck it, and goes by its name as they struck: what
+        // the tink tells it can put it back into the pool, which takes its name off it. The tink is a strike of this
+        // game's player, to what it tells too (see IsMakingLocalStrike)
         using var strike = new LocalStrike(true);
         var turned = TurnThrownToLocalPlayer(tink.gameObject, out var before);
         var thrownPath = turned != null ? ThrownThings.PathOf(told.gameObject) : null;
@@ -2560,7 +2559,7 @@ internal partial class CoopHits {
 
         _directionSourceRoot.transform.position = rootPosition;
         _directionSource.transform.position = sourcePosition;
-        PutThrownWhereItWas(target, update);
+        TurnThrownToStriker(target, update);
 
         _replayingDirection = true;
         try {
@@ -2673,7 +2672,7 @@ internal partial class CoopHits {
             return;
         }
 
-        PutThrownWhereItWas(target, update);
+        TurnThrownToStriker(target, update);
 
         var answered = false;
         _isReplaying = true;
@@ -2774,7 +2773,7 @@ internal partial class CoopHits {
             Path = path,
             Responder = type.FullName,
             Index = (byte) index,
-            Hit = WriteHit(hit, hit.CircleDirection ? target.transform.position : null, target)
+            Hit = WriteHit(hit, target)
         };
     }
 
@@ -2893,7 +2892,7 @@ internal partial class CoopHits {
         }
 
         var attack = GetTouchSource(touch);
-        PutThrownWhereItWas(target, update);
+        TurnThrownToStriker(target, update);
 
         var flew = FliesOn(receiver);
         bool answered;
@@ -3231,8 +3230,8 @@ internal partial class CoopHits {
     /// only while the player is near goes by these. A range of a creature under the object is left out: asking it
     /// whether a player is near picks whom the creature goes after, and the creature is kept in step by its own sync.
     /// </summary>
-    private static void WriteRanges(BinaryWriter writer, GameObject? target) {
-        var ranges = target != null ? GetRanges(target) : [];
+    private static void WriteRanges(BinaryWriter writer, GameObject target) {
+        var ranges = GetRanges(target);
         var count = Mathf.Min(ranges.Count, byte.MaxValue);
         writer.Write((byte) count);
         for (var i = 0; i < count; i++) {
@@ -3316,9 +3315,8 @@ internal partial class CoopHits {
     /// Writes a hit to bytes, with the state of the object that it came from.
     /// </summary>
     /// <param name="hit">The hit.</param>
-    /// <param name="struckAt">For a hit that goes the way from its source to what it struck, where that stood.</param>
-    /// <param name="rangesOf">The object of the room that it struck, whose ranges go with the hit, if any.</param>
-    private static byte[] WriteHit(HitInstance hit, Vector3? struckAt = null, GameObject? rangesOf = null) {
+    /// <param name="rangesOf">The object of the room that it struck, whose ranges go with the hit.</param>
+    private static byte[] WriteHit(HitInstance hit, GameObject rangesOf) {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
 
@@ -3377,29 +3375,10 @@ internal partial class CoopHits {
         writer.Write(hit.IsNailTag);
         writer.Write(hit.IgnoreNailPosition);
         writer.Write(hit.IsHarpoon);
-        writer.Write(struckAt.HasValue);
-        writer.Write(struckAt?.x ?? 0f);
-        writer.Write(struckAt?.y ?? 0f);
-        writer.Write(struckAt?.z ?? 0f);
         WriteRanges(writer, rangesOf);
 
         writer.Flush();
         return stream.ToArray();
-    }
-
-    /// <summary>
-    /// Puts the source of a hit that spreads out from it where it was from what it struck in the partner's game, rather
-    /// than where it was in the world. Such a hit goes the way from its source to what it strikes, and a creature never
-    /// stands in quite the same spot in both games: a burst that pulls creatures onto itself has the source almost
-    /// inside them, where the smallest difference turns the knock and the spray of the wound around - up out of the
-    /// head here while it went sideways over there.
-    /// </summary>
-    /// <param name="source">The state of the source that was read, whose position is moved.</param>
-    /// <param name="struck">What was struck, here.</param>
-    private static void PlaceAroundStruck(ref HitSourceState source, Transform struck) {
-        if (source.StruckAt is { } struckThere) {
-            source.Position = struck.position + (source.Position - struckThere);
-        }
     }
 
     /// <summary>
@@ -3464,9 +3443,6 @@ internal partial class CoopHits {
             hit.IsNailTag = reader.ReadBoolean();
             hit.IgnoreNailPosition = reader.ReadBoolean();
             hit.IsHarpoon = reader.ReadBoolean();
-            var hasStruckAt = reader.ReadBoolean();
-            var struckAt = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            source.StruckAt = hasStruckAt ? struckAt : null;
             source.Ranges = ReadRanges(reader);
 
             // What a hit on an object of the room rolled in the game of the player who struck, after the hit, and the
@@ -3509,12 +3485,6 @@ internal partial class CoopHits {
         /// The velocity of that body.
         /// </summary>
         public Vector2 Velocity;
-
-        /// <summary>
-        /// For a hit that goes the way from its source to what it struck, where that stood in the game of the player
-        /// who struck, or null.
-        /// </summary>
-        public Vector3? StruckAt;
 
         /// <summary>
         /// For a hit on an object of the room, what its ranges had inside them in the game of the player who struck.
