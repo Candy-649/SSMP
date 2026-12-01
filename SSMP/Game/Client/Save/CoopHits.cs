@@ -2774,7 +2774,7 @@ internal partial class CoopHits {
             Path = path,
             Responder = type.FullName,
             Index = (byte) index,
-            Hit = WriteHit(hit, null, target)
+            Hit = WriteHit(hit, hit.CircleDirection ? target.transform.position : null, target)
         };
     }
 
