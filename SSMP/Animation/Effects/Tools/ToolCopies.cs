@@ -264,11 +264,6 @@ internal static class ToolCopies {
     private static bool? _pouchOverride;
 
     /// <summary>
-    /// Whether the local player runs the enemies of the room, which is where a copy can pull them.
-    /// </summary>
-    public static Func<bool>? IsSceneHost { get; set; }
-
-    /// <summary>
     /// Called with each message about a thing of the local player's tools, for the partner.
     /// </summary>
     public static event Action<byte[]>? MessageReady;
@@ -1393,8 +1388,8 @@ internal static class ToolCopies {
 
     /// <summary>
     /// Sets up a copy of something of the partner's once it is switched on: the thrower's equipment instead of this
-    /// player's, nothing that freezes or shakes this player's screen, makes a noise, writes this player's data or hurts
-    /// them, and a pull on enemies only where this game runs them.
+    /// player's, and nothing that freezes or shakes this player's screen, makes a noise, writes this player's data or
+    /// hurts them. One that pulls creatures pulls this game's, as the thrower's own pulls those of theirs.
     /// </summary>
     /// <param name="copy">The copy.</param>
     /// <param name="prefabName">The name of the prefab of the thing it copies.</param>
@@ -1405,13 +1400,6 @@ internal static class ToolCopies {
 
         foreach (var tint in copy.GetComponentsInChildren<PoisonTintBase>(true)) {
             tint.SetPoisoned(poisoned);
-        }
-
-        // The game pulls enemies where it runs them, and the room is run in one game only: here, if this player runs
-        // it, and otherwise in the other game, where the thrower's own tool is the one that pulls
-        var pulls = IsSceneHost?.Invoke() ?? true;
-        foreach (var sucker in copy.GetComponentsInChildren<RecoilEnemiesToRadius>(true)) {
-            sucker.enabled = pulls;
         }
 
         foreach (var fsm in copy.GetComponentsInChildren<PlayMakerFSM>(true)) {

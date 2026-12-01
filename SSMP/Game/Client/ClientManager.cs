@@ -5,7 +5,6 @@ using GlobalEnums;
 using Steamworks;
 using SSMP.Animation;
 using SSMP.Animation.Effects;
-using SSMP.Animation.Effects.Tools;
 using SSMP.Api.Client;
 using SSMP.Api.Server;
 using SSMP.Eventing;
@@ -418,7 +417,6 @@ internal class ClientManager : IClientManager {
         _mapManager = new MapManager(netClient, serverSettings, modSettings);
 
         _entityManager = new EntityManager(netClient);
-        ToolCopies.IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost;
         OwnCreatures.SceneRole = () => _entityManager.IsSceneRoleDetermined ? _entityManager.IsSceneHost : null;
 
         _pauseManager = new PauseManager(netClient);
