@@ -11,11 +11,12 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// What the players leave on the creatures that every game runs by itself, which hurts them on by and by (a tag of
-/// damage): the poison of a tool, the zap of a rod, the burning of an imbued needle, the dust of a bomb. The game of the
+/// damage): the poison of a tool, the zap of a rod, the venom of an imbued needle, the dust of a bomb. The game of the
 /// player who left it counts its ticks, and each goes to the others as a blow of theirs, which the creature loses in
-/// every game as much by as there (see CoopHits.Losses), with the flash and the spark of it; in the others it shows on
-/// the creature and ticks by nothing but those. What a room leaves on them, like the dust of a barnacle, ticks in every
-/// game as any hurt by no player does.
+/// every game as much by as there (see CoopHits.Losses), with the flash and the spark of it; in the others one that
+/// ends by itself shows on the creature and ticks by nothing but those. The fire of an imbued needle strikes again by
+/// itself, and goes as any blow of that kind (see CoopHits.LagHits). What a room leaves on them, like the dust of a
+/// barnacle, ticks in every game as any hurt by no player does.
 ///
 /// Before, what a blow brought with it ticked in every game by that game's own reckoning, and what an imbued needle or a
 /// cloud left on the creature ticked in the game of the player who left it alone, and showed nowhere else: it went to
@@ -109,7 +110,7 @@ internal partial class CoopHits {
         DamageTag tag,
         int ticks
     ) {
-        if (tag == null || self.owner is not HealthManager creature || !IsShared(creature)) {
+        if (tag == null || self.owner is not HealthManager creature || !GoesAlike(creature)) {
             orig(self, tag!, ticks);
             return;
         }
@@ -150,12 +151,16 @@ internal partial class CoopHits {
     /// <summary>
     /// Tells the members in the room of a tag that the local player put on a creature that every game runs by itself,
     /// whose games show it (see <see cref="ShowTagPut"/>). One that is on already goes at most every
-    /// <see cref="TagAgainInterval"/>: it only lasts as long again.
+    /// <see cref="TagAgainInterval"/>: it only lasts as long again. One with no end of its own, like the dust of a
+    /// bomb, which lasts as long as the creature is in it, goes not at all: it has no look but those of its ticks, and
+    /// stayed on in the other games, where the next that their own player left on the creature then never ended either
+    /// (review of 74d457b).
     /// </summary>
     private void TellTagPut(HealthManager creature, DamageTag tag, int ticks, bool isNew) {
         var key = (creature, tag);
         var now = Time.unscaledTime;
-        if (!_netClient.IsConnected || !TryGetPlace(creature.gameObject, out var scene, out var path) ||
+        if (ticks <= 0 && tag.TotalHitLimit <= 0 || !IsAnyMemberInRoom() ||
+            !TryGetPlace(creature.gameObject, out var scene, out var path) ||
             !isNew && OwnTagsSentAt.TryGetValue(key, out var sentAt) && now - sentAt < TagAgainInterval) {
             return;
         }
@@ -204,7 +209,7 @@ internal partial class CoopHits {
     /// <see cref="PlayTick"/>).
     /// </summary>
     private void OnTagTick(Action<DamageTag, ITagDamageTakerOwner> orig, DamageTag self, ITagDamageTakerOwner owner) {
-        if (_playingTick || owner is not HealthManager { isDead: false } creature || !IsShared(creature) ||
+        if (_playingTick || owner is not HealthManager { isDead: false } creature || !GoesAlike(creature) ||
             creature.tagDamageTaker is not { } taker || !OwnTags.TryGetValue(taker, out var tags) ||
             !tags.TryGetValue(self, out var isOwn)) {
             orig(self, owner);
@@ -212,6 +217,11 @@ internal partial class CoopHits {
         }
 
         if (!isOwn) {
+            return;
+        }
+
+        if (!IsAnyMemberInRoom()) {
+            orig(self, owner);
             return;
         }
 
@@ -229,7 +239,8 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Plays a tick of a tag of another player on a creature, as their game told, returning whether there is one of
-    /// that name.
+    /// that name. One full of lifeblood, which the game keeps from healing while a tag is on it, waits to heal anew
+    /// from it on, as the tag may not be on it here (see <see cref="TellTagPut"/>).
     /// </summary>
     private static bool PlayTick(HealthManager creature, string name) {
         if (FindTag(name) is not { } tag) {
@@ -241,6 +252,10 @@ internal partial class CoopHits {
             tag.OnHit(creature);
         } finally {
             _playingTick = false;
+        }
+
+        if (creature.TryGetComponent<LifebloodState>(out var lifeblood)) {
+            lifeblood.timer = 0f;
         }
 
         return true;

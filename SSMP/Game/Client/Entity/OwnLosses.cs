@@ -14,8 +14,11 @@ namespace SSMP.Game.Client.Entity;
 /// with the number that the game which worked it out had heard of then: one from before the health that the creature
 /// was given last there is let go of in every game, and one that comes before the word of the health that it is of
 /// waits for it (USER 12-01 "让游戏自己改，转阶段也核对，转阶段前收到的就丢掉"). Health that a step of a state machine adds or
-/// takes goes the same way in every game, whenever the losses of the other games come. A member who comes into the room
-/// is told the health of each creature there, and its number.
+/// takes goes the same way in every game, whenever the losses of the other games come, and so does what one full of
+/// lifeblood heals, which goes as a loss the other way round. A member who comes into the room is told the health of
+/// each creature there, and its number. What comes for one that has not started here yet, or for a summon that is not
+/// made here yet, it takes as it has: it takes the health that it starts with, and the third act gives it as much
+/// again, only then (review of 74d457b).
 /// </summary>
 internal static class OwnLosses {
     /// <summary>
@@ -56,20 +59,32 @@ internal static class OwnLosses {
         public string? Late;
 
         /// <summary>
-        /// What it lost in other games, as they told, of health that this game has not heard of yet.
+        /// What it lost in other games, as they told, of health that this game has not heard of yet, or before it
+        /// started here.
         /// </summary>
         public readonly List<(ushort Sets, int Amount)> Owed = [];
 
         /// <summary>
-        /// How many times it healed by itself in the scene host's game, as that told, and not yet here.
+        /// The word of the health that it was given in the scene host's game last, for one that has not started here
+        /// yet, or null (see <see cref="TakeSet"/>).
         /// </summary>
-        public int Heals;
+        public (ushort Sets, int To, string? Step)? ToStart;
     }
 
     /// <summary>
     /// How the health of each creature goes here, of those that lost some or were given some anew.
     /// </summary>
     private static readonly Dictionary<HealthManager, Kept> Keeps = new();
+
+    /// <summary>
+    /// The creatures that have not started here yet for which something came.
+    /// </summary>
+    private static readonly HashSet<HealthManager> Starting = [];
+
+    /// <summary>
+    /// What summons that are not made here yet lost in other games, as they told, by their places.
+    /// </summary>
+    private static readonly Dictionary<string, List<(ushort Sets, int Amount)>> OwedToSummons = new();
 
     /// <summary>
     /// How many times a creature was given its health anew in the scene host's game, as this game knows.
@@ -87,15 +102,15 @@ internal static class OwnLosses {
 
     /// <summary>
     /// Takes in what a creature lost in another game, as it told, returning how much of it comes off here now: all of
-    /// it, or none where the creature was given its health anew since, or where this game has not heard yet that it was
-    /// before, after which it comes off.
+    /// it, or none where the creature was given its health anew since, or where it has not started here yet, or this
+    /// game has not heard yet that it was given its health anew before, after which it comes off.
     /// </summary>
     /// <param name="health">The health of the creature.</param>
     /// <param name="amount">How much it lost there.</param>
     /// <param name="sets">How many times it had been given its health anew, as that game knew.</param>
     public static int Take(HealthManager health, int amount, ushort sets) {
         var kept = KeptOf(health);
-        if (sets == kept.Sets) {
+        if (sets == kept.Sets && health.hasStarted) {
             kept.Lost += amount;
             return amount;
         }
@@ -104,10 +119,15 @@ internal static class OwnLosses {
             Logger.Info(
                 $"[Own creatures] '{health.name}' lost {amount} in another game of the health that it was given the " +
                 $"{sets}. time, and has that of the {kept.Sets}. here: " +
-                (sets > kept.Sets ? "it comes off as the word of that comes" : "let go of")
+                (sets < kept.Sets ? "let go of"
+                    : health.hasStarted ? "it comes off as the word of that comes"
+                    : "it comes off once it has started here")
             );
-            if (sets > kept.Sets) {
+            if (sets >= kept.Sets) {
                 kept.Owed.Add((sets, amount));
+                if (!health.hasStarted) {
+                    Starting.Add(health);
+                }
             }
         }
 
@@ -167,6 +187,29 @@ internal static class OwnLosses {
     /// the local player comes into the room.</param>
     public static void TakeSet(HealthManager health, ushort sets, int to, string? step) {
         var kept = KeptOf(health);
+
+        // What came before the word of a member who comes in is in it
+        if (step == null) {
+            kept.Owed.RemoveAll(owed => owed.Sets <= sets);
+        }
+
+        if (health.hasStarted) {
+            Give(health, kept, sets, to, step);
+            return;
+        }
+
+        kept.ToStart = (sets, to, step);
+        Starting.Add(health);
+        Logger.Info(
+            $"[Own creatures] '{health.name}' has {to} health in the scene host's game, time {sets}, which it has " +
+            "here once it has started"
+        );
+    }
+
+    /// <summary>
+    /// Has a creature have the health that it was given in the scene host's game (see <see cref="TakeSet"/>).
+    /// </summary>
+    private static void Give(HealthManager health, Kept kept, ushort sets, int to, string? step) {
         var had = health.hp;
         var given = kept.Early is { } early && early.Step == step ? early : ((string, int To, int LostBefore)?) null;
         health.hp = given is { } here ? had + to - here.To + kept.Lost - here.LostBefore : to;
@@ -182,6 +225,56 @@ internal static class OwnLosses {
         kept.Told = to;
         kept.Lost = 0;
         TakeOwed(health, kept);
+        OwnThreads.TookHealth(health.gameObject);
+    }
+
+    /// <summary>
+    /// Has the creatures that have started here meanwhile take what came for them before.
+    /// </summary>
+    public static void UpdateStarting() {
+        if (Starting.Count > 0) {
+            Starting.RemoveWhere(health => health == null || health.hasStarted && TakeAsStarted(health));
+        }
+    }
+
+    /// <summary>
+    /// Has a creature that has started here take what came for it before.
+    /// </summary>
+    private static bool TakeAsStarted(HealthManager health) {
+        var kept = KeptOf(health);
+        if (kept.ToStart is { } told) {
+            kept.ToStart = null;
+            Give(health, kept, told.Sets, told.To, told.Step);
+        } else {
+            TakeOwed(health, kept);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps what a summon that is not made here yet lost in another game, as it told, until it is (see
+    /// <see cref="TakeOwedToSummon"/>).
+    /// </summary>
+    public static void OweToSummon(string place, int amount, ushort sets) {
+        if (!OwedToSummons.TryGetValue(place, out var owed)) {
+            owed = [];
+            OwedToSummons[place] = owed;
+        }
+
+        Logger.Info($"[Own creatures] '{place}' lost {amount} in another game, which comes off once it is made here");
+        owed.Add((sets, amount));
+    }
+
+    /// <summary>
+    /// Has a summon that is made here now take what it lost in other games before (see <see cref="OweToSummon"/>).
+    /// </summary>
+    public static void TakeOwedToSummon(HealthManager health, string place) {
+        if (OwedToSummons.Remove(place, out var owed)) {
+            foreach (var (sets, amount) in owed) {
+                TakeOff(health, amount, sets);
+            }
+        }
     }
 
     /// <summary>
@@ -202,36 +295,12 @@ internal static class OwnLosses {
     }
 
     /// <summary>
-    /// Takes in that a creature healed by itself in the scene host's game, as it told, which it does here too (see
-    /// <see cref="TakeHeal"/>).
-    /// </summary>
-    public static void OweHeal(HealthManager health) {
-        KeptOf(health).Heals++;
-    }
-
-    /// <summary>
-    /// Has a creature heal as it did in the scene host's game, if it has not yet. One that has all its health here, as
-    /// what it lost there is still on its way, heals once it has come.
-    /// </summary>
-    /// <param name="health">The health of the creature.</param>
-    /// <param name="heal">Has the game heal it.</param>
-    public static void TakeHeal(HealthManager health, System.Action heal) {
-        if (!Keeps.TryGetValue(health, out var kept) || kept.Heals == 0) {
-            return;
-        }
-
-        var had = health.hp;
-        heal();
-        if (health.hp > had) {
-            kept.Heals--;
-        }
-    }
-
-    /// <summary>
     /// Forgets the creatures, as the room is left.
     /// </summary>
     public static void Clear() {
         Keeps.Clear();
+        Starting.Clear();
+        OwedToSummons.Clear();
     }
 
     /// <summary>
@@ -246,7 +315,8 @@ internal static class OwnLosses {
     }
 
     /// <summary>
-    /// Takes off a creature that was given its health anew what it lost of it in other games, as they told before.
+    /// Takes off a creature that was given its health anew, or has started here, what it lost of it in other games, as
+    /// they told before.
     /// </summary>
     private static void TakeOwed(HealthManager health, Kept kept) {
         foreach (var (sets, amount) in kept.Owed) {
