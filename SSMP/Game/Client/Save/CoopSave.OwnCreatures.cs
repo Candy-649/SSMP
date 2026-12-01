@@ -710,6 +710,9 @@ internal partial class CoopSave {
                 HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool>(OnOwnCreatureDie)
         ));
 
+        // What it switches on of the room for a catch of a player (see CoopSave.OwnCatchThings)
+        _ownCreatureHooks.Add(CatchThingHook());
+
         // Its look at its health (see CoopSave.OwnHealth), and its health given anew and healed (see
         // CoopSave.OwnLosses)
         _ownCreatureHooks.Add(OwnHealthHook());
