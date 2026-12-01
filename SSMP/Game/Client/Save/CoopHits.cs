@@ -4182,10 +4182,12 @@ internal partial class CoopHits {
     /// the player whose tool or needle it came from, and the poison of the partner's tools never showed on the other
     /// screen (USER 11-01: "她用带毒的工具，实际上我这边似乎连毒的效果都看不到，就是怪物被毒的效果"). A tag that
     /// is on already, put on again - as the imbued needle does with every strike - goes at most every
-    /// <see cref="TagAgainInterval"/>: it only makes the stack there last as long again.
+    /// <see cref="TagAgainInterval"/>: it only makes the stack there last as long again. One with no end of its own,
+    /// like the dust of a bomb, goes not at all, as nobody tells its end (see CoopHits.OwnTags).
     /// </summary>
     private void OnOwnTagPut(HealthManager healthManager, DamageTag tag, int hitAmountOverride, bool isNewStack) {
         if (!_netClient.IsConnected || healthManager == null || tag == null || !IsAnyMemberInRoom() ||
+            hitAmountOverride <= 0 && tag.TotalHitLimit <= 0 ||
             !TryGetEntity(healthManager.gameObject, out var entity, out _)) {
             return;
         }
