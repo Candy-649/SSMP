@@ -730,6 +730,8 @@ internal partial class CoopHits {
         RegisterThrownHooks();
         RegisterSignalHooks();
         RegisterLagHitHooks();
+        RegisterLossHooks();
+        RegisterOwnTagHooks();
         RegisterBreakHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
@@ -922,7 +924,12 @@ internal partial class CoopHits {
             return;
         }
 
+        // One that is not out here yet loses what it lost there all the same
         if (component is Behaviour { isActiveAndEnabled: false }) {
+            if (component is HealthManager notOut && OwnCreatures.OwningHealth(notOut) != null) {
+                OwnLosses.TakeOff(notOut, update.Took, update.Sets);
+            }
+
             NotReplayed(update, "hit", "the object is switched off here");
             return;
         }
@@ -970,7 +977,7 @@ internal partial class CoopHits {
 
         // A blow of the partner on a creature that every game runs by itself counts for this player's journal too, as a
         // blow of the player does (see OwnCreatures.AwardJournalKill)
-        if (component is HealthManager ownHealth && OwnCreatures.Has(ownHealth.gameObject)) {
+        if (component is HealthManager ownHealth && OwnCreatures.OwningHealth(ownHealth) != null) {
             OwnCreatures.AwardJournalKill(ownHealth);
         }
 
@@ -984,12 +991,13 @@ internal partial class CoopHits {
             // An object that takes a hit only while the player is near goes by where the partner stood in their game
             SetReplayedRanges(target, source.Ranges);
             var striker = _playerData.TryGetValue(update.PlayerId, out var partner) ? partner.PlayerObject : null;
+            using var loss = new Loss(component as HealthManager, update);
             Func<IHitResponder.HitResponse> strike = component is not HealthManager creature
                 ? () => responder.Hit(hit)
                 : update.Blocked
                     ? () => TakeAsBlock(creature, hit)
                     : update.ExtraDamage
-                        ? () => TakeAsExtraDamage(creature, hit)
+                        ? () => TakeAsExtraDamage(creature, hit, update.Tag)
                         : update.Immune
                             ? () => TakeAsImmune(creature)
                             : HitCounters.Extracts(creature, hit) && OwnCreatures.Has(creature.gameObject)
@@ -1542,7 +1550,10 @@ internal partial class CoopHits {
             // the player who threw it only). A creature that every game runs by itself also counts what the local
             // player threw or set with a tool, as any creature does (see OwnCreatures).
             var own = hit.IsHeroDamage || HeroHarpoon.IsLocalNeedlePart(damager.transform) ||
-                      OwnCreatures.Has(component.gameObject) && LocalToolComponent.IsLocalTool(hit.Source);
+                      (component is HealthManager ownHealth
+                          ? OwnCreatures.OwningHealth(ownHealth) != null
+                          : OwnCreatures.Has(component.gameObject)) &&
+                      LocalToolComponent.IsLocalTool(hit.Source);
 
             // A tink that tells a state machine of the room of being struck is no longer the hitter's alone: the bell
             // that it knocks away fell on in the other game
@@ -1560,6 +1571,7 @@ internal partial class CoopHits {
             // machines moved on to another state. A thing that a creature threw goes after the player who struck it.
             // While both are made, a piece of the world asks about this player alone (see IsMakingLocalStrike).
             using var strike = new LocalStrike(own);
+            using var loss = new Loss(own ? responder as HealthManager : null);
             var update = own ? CreateUpdate(component, hit) : null;
             GameObject? before = null;
             var turned = update != null ? TurnThrownToLocalPlayer(component.gameObject, out before) : null;
@@ -1594,6 +1606,7 @@ internal partial class CoopHits {
                                  response.response == IHitResponder.Response.Invincible;
                 update.Immune = !update.Blocked && nailGuarded;
                 update.FromSceneHost = update.Blocked && OwnCreatures.RunsHere(component.gameObject);
+                loss.WriteTo(update);
                 update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
                 update.Strike = LocalStrikeNumber;
                 SendToRoomMembers(update);
@@ -1757,7 +1770,8 @@ internal partial class CoopHits {
     /// guard against the nail here, which a state machine that each game runs by itself for its own player raises by
     /// where that player stands, like the guard of the keeper of the roaches against blows from below (see
     /// CoopHitUpdate.Immune): it kept off the blows of the other player standing over it as this game's stood below it.
-    /// One that died here already takes none, as the game has it (HealthManager.Hit).
+    /// It takes off the creature what it took there (see CoopHits.Losses). One that died here already takes none, as the
+    /// game has it (HealthManager.Hit).
     /// </summary>
     private static IHitResponder.HitResponse TakeAsWound(HealthManager creature, HitInstance hit) {
         if (creature.isDead) {
@@ -1827,17 +1841,19 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Has a creature that every game runs by itself take damage without a hit that the game dealt by itself after a
-    /// blow of another player, as it took it in their game (see CoopHits.LagHits). One that died here already takes
-    /// none.
+    /// blow of another player, as it took it in their game (see CoopHits.LagHits), or a tick of what they left on it
+    /// (see CoopHits.OwnTags). One that died here already takes none.
     /// </summary>
-    private static IHitResponder.HitResponse TakeAsExtraDamage(HealthManager creature, HitInstance hit) {
+    private static IHitResponder.HitResponse TakeAsExtraDamage(HealthManager creature, HitInstance hit, string tag) {
         if (creature.isDead) {
             return IHitResponder.Response.None;
         }
 
         ReplayFoundNoHealth = creature.hp <= 0;
         try {
-            creature.ApplyExtraDamage(hit);
+            if (tag.Length == 0 || !PlayTick(creature, tag)) {
+                creature.ApplyExtraDamage(hit);
+            }
         } finally {
             ReplayFoundNoHealth = false;
         }
@@ -4201,6 +4217,11 @@ internal partial class CoopHits {
     /// </summary>
     /// <param name="update">The update of the partner's tag.</param>
     private void ApplyTag(CoopHitUpdate update) {
+        if (update.Path.Length > 0) {
+            ShowTagPut(update);
+            return;
+        }
+
         if (FindHitEnemy(update.EntityId) is not { } healthManager || FindTag(update.Responder) is not { } tag) {
             return;
         }
@@ -4692,7 +4713,9 @@ internal partial class CoopHits {
     /// Whether an object is a part of the room itself, which both games have in the same place: in a scene rather than
     /// kept across scenes, placed there rather than spawned, and neither a creature nor a part of one, since enemy
     /// sync takes care of creatures. A creature that every game runs by itself is one, with its parts, and takes hits
-    /// as the room's objects do (see OwnCreatures). The kinds that were replayed before the others count when spawned too (see
+    /// as the room's objects do (see OwnCreatures); so is a part of one with health of its own, like the chomper under
+    /// the lily pad of the clover woods, which took the blows of each player in their own game alone (to 12-01). The
+    /// kinds that were replayed before the others count when spawned too (see
     /// <see cref="ReplayedWhenSpawnedTypes"/>), and so does a thing that a creature threw, which both games know by
     /// its name (see <see cref="ThrownThings"/>).
     /// </summary>
@@ -4700,11 +4723,11 @@ internal partial class CoopHits {
         // A thing that a creature threw, which every game knows by its name rather than by a place in the room, and so
         // a creature that a creature that every game runs by itself made, its summon (see OwnCreatures.TakeSummon)
         var isThrown = ThrownThings.Count > 0 && ThrownThings.IsThrown(component.gameObject) ||
-                       OwnCreatures.SummonPathOf(component.gameObject) != null;
+                       OwnCreatures.IsOfSummon(component.gameObject);
         var scene = component.gameObject.scene;
         if (!isThrown && (!scene.IsValid() || scene.name == "DontDestroyOnLoad") ||
             component.GetComponentInParent<HealthManager>(true) is { } creature &&
-            !OwnCreatures.Has(creature.gameObject)) {
+            OwnCreatures.OwningHealth(creature) == null) {
             return false;
         }
 

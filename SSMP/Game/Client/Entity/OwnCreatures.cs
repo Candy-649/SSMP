@@ -927,6 +927,64 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// The scene and path that name an object in every game, wherever it hangs now, for a creature that every game runs
+    /// by itself, for what hung under one as the room loaded it or as it was made, and for what came under those since;
+    /// null for anything else (see <see cref="FindPath"/>). By the path that it has now, a creature that left its wave
+    /// in one game and hung under it still in another was not found there: six blows on a handmaiden of an arena took
+    /// nothing in the user's game, where it had all its health until it was told dead (both logs of 11-29, 20:32:47).
+    /// </summary>
+    public static (string Scene, string Path)? PathOf(GameObject thing) {
+        if (Creatures.Count == 0) {
+            return null;
+        }
+
+        for (var current = thing.transform; current != null; current = current.parent) {
+            if (Creatures.TryGetValue(current.gameObject, out var at) ||
+                Pieces.TryGetValue(current.gameObject, out at)) {
+                return (
+                    at.Scene,
+                    current == thing.transform
+                        ? at.Place
+                        : at.Place + SummonPartStart + Component.PartsComponent.GetPath(current, thing.transform)
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The object that a path names (see <see cref="PathOf"/>), or null where there is none here.
+    /// </summary>
+    public static GameObject? FindPath(string scene, string path) {
+        if (Creatures.Count == 0) {
+            return null;
+        }
+
+        if ((FindPiece(scene, path) ?? Find(scene, path)) is { } found) {
+            return found;
+        }
+
+        var start = path.LastIndexOf(SummonPartStart);
+        if (start < 0 || FindPath(scene, path.Substring(0, start)) is not { } above) {
+            return null;
+        }
+
+        var under = above.transform.Find(path.Substring(start + 1));
+        return under != null ? under.gameObject : null;
+    }
+
+    /// <summary>
+    /// The creature that every game runs by itself whose health goes down as something is struck: one that it is, or is
+    /// a part of, or that it passes what it takes on to, as the part of the skull king that takes the piercing blows
+    /// does, which leaves him as the room starts; null for none.
+    /// </summary>
+    public static GameObject? OwningHealth(HealthManager health) {
+        return Owning(health.gameObject) ??
+               (health.sendDamageTo != null ? Owning(health.sendDamageTo.gameObject) : null);
+    }
+
+    /// <summary>
     /// Whether an object under a creature is, or hangs under, a creature of its own between them (see
     /// <see cref="CreaturesUnder"/>), which is noted as one.
     /// </summary>
@@ -960,44 +1018,10 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// The path that names an object of a summon in every game (see <see cref="TakeSummon"/>): the place of the summon,
-    /// and the path of the object under it, or null for an object of no summon.
+    /// Whether an object is a summon or of one (see <see cref="TakeSummon"/>), which every game names alike.
     /// </summary>
-    public static string? SummonPathOf(GameObject target) {
-        if (Creatures.Count == 0) {
-            return null;
-        }
-
-        if (Parts.TryGetValue(target, out var part)) {
-            return IsSummonPlace(part.Place) ? part.Place : null;
-        }
-
-        for (var current = target.transform; current != null; current = current.parent) {
-            if (Creatures.TryGetValue(current.gameObject, out var at)) {
-                return !IsSummonPlace(at.Place) ? null
-                    : current == target.transform ? at.Place
-                    : at.Place + SummonPartStart + Component.PartsComponent.GetPath(current, target.transform);
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// The object of a summon that a path names (see <see cref="SummonPathOf"/>), or null where there is none here.
-    /// </summary>
-    public static GameObject? FindSummonPath(string scene, string path) {
-        if (Find(scene, path) is { } found) {
-            return found;
-        }
-
-        var start = path.IndexOf(SummonPartStart);
-        if (start < 0 || Find(scene, path.Substring(0, start)) is not { } summon) {
-            return null;
-        }
-
-        var under = summon.transform.Find(path.Substring(start + 1));
-        return under != null ? under.gameObject : null;
+    public static bool IsOfSummon(GameObject thing) {
+        return PathOf(thing) is { } at && IsSummonPlace(at.Path);
     }
 
     /// <summary>
@@ -1325,6 +1349,7 @@ internal static class OwnCreatures {
         Dead.Clear();
         Deaths.Clear();
         DeathLooks.Clear();
+        OwnLosses.Clear();
         OwnThreads.Clear();
         GamePatcher.ForgetOwnWalks();
     }

@@ -609,9 +609,9 @@ internal partial class CoopHits {
 
     /// <summary>
     /// The scene and path that find an object in the others' games: its place in the room, for a part of a thing that
-    /// a creature threw its name and where it is (see <see cref="ThrownThings.PathOf(GameObject)"/>), and for an
-    /// object of a creature that a creature that every game runs by itself made, the name that every game gave it
-    /// (see OwnCreatures.SummonPathOf), with the room it is in.
+    /// a creature threw its name and where it is (see <see cref="ThrownThings.PathOf(GameObject)"/>), and for a creature
+    /// that every game runs by itself, or something of one, the name that it has in every game (see
+    /// OwnCreatures.PathOf).
     /// </summary>
     /// <param name="target">The object.</param>
     /// <param name="scene">The scene.</param>
@@ -624,9 +624,8 @@ internal partial class CoopHits {
             return true;
         }
 
-        if (Entity.OwnCreatures.SummonPathOf(target) is { } summonPath) {
-            scene = target.scene.name;
-            path = summonPath;
+        if (Entity.OwnCreatures.PathOf(target) is { } own) {
+            (scene, path) = own;
             return true;
         }
 
@@ -644,10 +643,16 @@ internal partial class CoopHits {
     /// Finds the object that an update of the partner names (see <see cref="TryGetPlace"/>).
     /// </summary>
     private static GameObject? FindPlace(CoopHitUpdate update) {
-        return ThrownThings.IsPath(update.Path) ? ThrownThings.Find(update.Path)
-            : Entity.OwnCreatures.IsSummonPlace(update.Path)
-                ? Entity.OwnCreatures.FindSummonPath(update.Scene, update.Path)
-                : ScenePath.Find(update.Path, update.Scene);
+        return FindPlace(update.Scene, update.Path);
+    }
+
+    /// <summary>
+    /// Finds the object that a scene and path from another game name (see <see cref="TryGetPlace"/>).
+    /// </summary>
+    private static GameObject? FindPlace(string scene, string path) {
+        return ThrownThings.IsPath(path)
+            ? ThrownThings.Find(path)
+            : Entity.OwnCreatures.FindPath(scene, path) ?? ScenePath.Find(path, scene);
     }
 
     /// <summary>

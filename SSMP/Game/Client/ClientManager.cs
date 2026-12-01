@@ -427,7 +427,9 @@ internal class ClientManager : IClientManager {
         _benchCoop = new BenchCoop(
             netClient, _playerData, () => _isHostingServer, () => AuthUtil.GetSaveKey(_modSettings.AuthKey)
         );
-        _enemyHealthCoop = new EnemyHealthCoop(_playerData, _serverSettings);
+        _enemyHealthCoop = new EnemyHealthCoop(
+            _playerData, _serverSettings, health => _coopHits!.WorksOutLoss(health)
+        );
         _fightOutline = new FightOutline(modSettings, _playerData);
         _bindCoop = new BindCoop();
         _arenaCoop = new ArenaCoop(

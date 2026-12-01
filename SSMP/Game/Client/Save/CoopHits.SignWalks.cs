@@ -397,8 +397,7 @@ internal partial class CoopHits {
         int[] leftAt,
         string sign
     ) {
-        // A part of a thing that a creature threw is found by its name and where it is (TryGetPlace)
-        var target = ThrownThings.IsPath(path) ? ThrownThings.Find(path) : ScenePath.Find(path, scene);
+        var target = FindPlace(scene, path);
         if (target == null) {
             return null;
         }

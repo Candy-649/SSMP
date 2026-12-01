@@ -898,7 +898,7 @@ internal class HealthManagerComponent : EntityComponent {
     /// which leave none (see ToolCopies and FleaBrew).
     /// </summary>
     /// <param name="damager">The thing.</param>
-    private static bool IsOwnTagDamager(TagDamager damager) {
+    internal static bool IsOwnTagDamager(TagDamager damager) {
         var gameObject = damager.gameObject;
         if (RemoteAttackComponent.IsRemoteAttack(gameObject)) {
             return false;
@@ -1065,7 +1065,7 @@ internal class HealthManagerComponent : EntityComponent {
     /// that they threw or set. Never of a copy of another player's attack, which the game marks as the player's too.
     /// </summary>
     /// <param name="hitInstance">The blow.</param>
-    private static bool IsOwnPlayerBlow(HitInstance hitInstance) {
+    internal static bool IsOwnPlayerBlow(HitInstance hitInstance) {
         return (hitInstance.IsHeroDamage || LocalToolComponent.IsLocalTool(hitInstance.Source)) &&
                !RemoteAttackComponent.IsRemoteAttack(hitInstance.Source);
     }
