@@ -1256,7 +1256,18 @@ internal partial class CoopHits {
         bool isFirstHit
     ) {
         var hero = HeroController.instance;
-        if (hero == null || !RemoteAttackComponent.IsRemoteAttack(self.gameObject)) {
+        if (hero == null) {
+            return orig(self, target, isFirstHit);
+        }
+
+        if (!RemoteAttackComponent.IsRemoteAttack(self.gameObject)) {
+            // An attack works out whether it is the hero's as it starts, which the game does the frame after it first
+            // came out: a blow of the hero's own before that was no player's, and took no health where this game isn't
+            // the scene host's (the friend's first dash of the harpoon that evening, log of 12-01 20:14:53.447)
+            if (!self.started && self.transform.IsChildOf(hero.transform)) {
+                self.sourceIsHero = true;
+            }
+
             return orig(self, target, isFirstHit);
         }
 
