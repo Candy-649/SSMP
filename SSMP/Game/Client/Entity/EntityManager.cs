@@ -569,7 +569,7 @@ internal class EntityManager {
     /// <summary>
     /// Gathers all GameObjects in the scene that are candidates for entity registration.
     /// Handles EnemyDeathEffects owners and several component-driven object types
-    /// (Climber, Walker, BigCentipede, CameraLockArea, DreamPlatform).
+    /// (Climber, Walker, BigCentipede, CameraLockArea, DreamPlatform, FlockFlyer).
     /// </summary>
     private static IEnumerable<GameObject> CollectEntityCandidates(Scene scene) {
         var fromDeathEffects = Object.FindObjectsOfType<EnemyDeathEffects>()
@@ -586,6 +586,8 @@ internal class EntityManager {
             Object.FindObjectsOfType<BigCentipede>(true).Select(c => c.gameObject),
             Object.FindObjectsOfType<CameraLockArea>(true).Select(c => c.gameObject),
             Object.FindObjectsOfType<DreamPlatform>(true).Select(c => c.gameObject),
+            // Also the ones not out yet: many wait in a part of the room that is only switched on after this
+            Object.FindObjectsOfType<FlockFlyer>(true).Select(c => c.gameObject),
         }.SelectMany(x => x);
 
         // What the shell of a creature makes ahead of time to let out when the creature dies is not in the room until

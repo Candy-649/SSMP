@@ -4171,5 +4171,27 @@
     "fsm_names": [
       "Control"
     ]
+  },
+  {
+    "base_object_name": "Fields Flock Flyer",
+    "type": "Brushflit",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "components": [
+      "Rotation"
+    ],
+    "internal_name": "Fields Flock Flyers",
+    "fsm_names": []
+  },
+  {
+    "base_object_name": "Judge Child",
+    "type": "Squirrm",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "components": [
+      "Rotation"
+    ],
+    "internal_name": "Coral Judge Child",
+    "fsm_names": []
   }
 ]
