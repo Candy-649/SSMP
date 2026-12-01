@@ -834,7 +834,8 @@ internal partial class GamePatcher {
         ForceApprovedTargetOnFsmAction(self);
 
         // Where a creature that every game runs by itself starts a step that another game took, a look at where the
-        // player that it goes after is looks where that game had them, and at the player again once it has looked
+        // player that it goes after is looks where that game had them, and at the player again once it has looked. So
+        // do the first looks of what it throws in that step
         if (LooksThere(self) is { } there) {
             RetargetFsmActionGameObjectFields(
                 self, there, ActionRegistry.TargetedWherePlayerActionTypes.Contains(self.GetType().Name)
@@ -870,14 +871,21 @@ internal partial class GamePatcher {
     /// the creature starts here now (see Entity.OwnCreatures.TargetThere), for an action of that start which looks once
     /// at where the player is: its turn to them, a distance, an aim. Not for one that goes on looking, which looks at
     /// the player where they are from the next frame on, nor for one that keeps the player in a variable or reads
-    /// which way they face, which is about whom it goes after.
+    /// which way they face, which is about whom it goes after. What the creature throws in that start has one for its
+    /// first looks as well (see Save.ThrownThings.LookOf).
     /// </summary>
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksThere(FsmStateAction action) {
-        return Entity.OwnCreatures.TargetThere is { } there && action.Fsm?.GameObject == there.Creature &&
-               action is not (SetGameObject or GetScale) && LooksOnce(action) &&
-               GetFsmActionTarget(there.Creature) != null
-            ? there.There
+        if (action.Fsm?.GameObject is not { } looker || looker == null) {
+            return null;
+        }
+
+        var there = Entity.OwnCreatures.TargetThere is { } seen && seen.Creature == looker
+            ? seen.There
+            : Save.ThrownThings.LookOf(looker);
+        return there != null && action is not (SetGameObject or GetScale) && LooksOnce(action) &&
+               GetFsmActionTarget(looker) != null
+            ? there
             : null;
     }
 
