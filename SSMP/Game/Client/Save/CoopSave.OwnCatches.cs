@@ -1251,7 +1251,7 @@ internal partial class CoopSave {
             ComeOut(fsm);
         }
 
-        PutAtSceneHostsStep(fsm, update);
+        PutAtSceneHostsStep(fsm, update, false);
         if (ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } figure && figure != null) {
             GamePatcher.GoAfterGrabbed(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
         }
@@ -1266,7 +1266,7 @@ internal partial class CoopSave {
 
         // It turns to the player it caught where their game had them (see SeeTargetAsTold), as every other game then
         // does from here
-        SeeTargetAsTold(creature, update);
+        SeeTargetAsTold(fsm, update);
 
         // Taken at once, as the state machine runs: played as the creature gets to the state that the catch came from
         // there (see TakeEarlyCatch), the way waited for the step in which it was taken to end, and the led steps of a

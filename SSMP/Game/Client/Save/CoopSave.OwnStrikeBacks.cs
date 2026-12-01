@@ -110,8 +110,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes a strike back of a creature that every game runs by itself at a blow of the player of another member's
     /// game (see <see cref="TellOwnStrikeBack"/>). In the scene host's game, the creature goes into it too, after that
-    /// player, at the rolls and from the place that theirs struck back at, from wherever it is: on the guard that theirs
-    /// struck back from, or past it, as it let go of it in the moment that the word took (USER 11-17 "房主跟着反击吧").
+    /// player, at the rolls that theirs struck back at, where it is (see StaysWhereItIs), from wherever it is in its
+    /// moves: on the guard that theirs struck back from, or past it, as it let go of it in the moment that the word
+    /// took (USER 11-17 "房主跟着反击吧").
     /// One that struck back here already at those rolls goes on with that, and one that rolled since it was past that
     /// guard is long past it and plays none of it. Every other game takes it from there as a step of the scene host's.
     /// </summary>
@@ -159,7 +160,7 @@ internal partial class CoopSave {
             $"[Own creatures] '{place}' struck back at a blow of {player.Username} in their game from " +
             $"'{update.StateName}', and goes from '{fsm.ActiveStateName}' into '{into}' of '{fsm.Name}' here too"
         );
-        PutAtSceneHostsStep(fsm, update);
+        PutAtSceneHostsStep(fsm, update, StaysWhereItIs(fsm, update));
         if (figure != null) {
             GamePatcher.GoAfterStriker(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
         }
@@ -168,7 +169,7 @@ internal partial class CoopSave {
         // blow of the player struck back at (see CoopHits.TakesAnothersBlow), and turns to that player where their game
         // had them (see SeeTargetAsTold), as every other game then does from here
         CoopHits.TakesAnothersBlow = true;
-        SeeTargetAsTold(creature, update);
+        SeeTargetAsTold(fsm, update);
         try {
             fsm.SetStateAsItRuns(into);
         } finally {
