@@ -19,7 +19,8 @@ namespace SSMP.Game.Client;
 /// 所有怪都过完了", "还有boss战也是，/1传送boss战，/2传送遭遇战（确信"). It takes the place of /2 for the one encounter
 /// (ae5ae80), and is to be taken out again once the fights are gone through.
 ///
-/// /0 with the key turns the commands on (see DebugFightCommand). /1 takes every player to the next boss fight (see
+/// /0 with the key turns the commands on for every player of the session (see <see cref="DebugIsOn"/>), and from then
+/// on no player runs out of silk eaters (see KeepDebugSilkEater). /1 takes every player to the next boss fight (see
 /// DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks random,
 /// or to the one of the number given after it. A fight need not be won to go on to the next (USER 11-29 "因为主要收集
 /// 数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
@@ -122,17 +123,23 @@ internal partial class BossRoomCoop {
         typeof(SceneAdditiveLoadConditional).GetField("otherLoaderBlacklist", BattleFieldFlags);
 
     /// <summary>
-    /// The item that takes back what the cocoon of a death holds from anywhere, which a game that went on a trip of /1
-    /// or /2 in this run always has one of (USER 11-29 "然后下个版本debug给一下无限噬丝虫"): the players die a lot on
-    /// the trips, far from where their cocoon was left.
+    /// The item that takes back what the cocoon of a death holds from anywhere, of which every player has as many as
+    /// they had, and at least one, while the debug commands are on (USER 11-29 "然后下个版本debug给一下无限噬丝虫"; with one
+    /// alone given back once there were none left, USER 12-01 "调试模式无限噬丝虫忘记加了"): the players die a lot on the
+    /// trips, far from where their cocoon was left.
     /// </summary>
     private const string DebugSilkEaterName = "Silk Grub";
 
     /// <summary>
-    /// How often, in seconds, a game that went on a trip looks whether its player has the item of
-    /// <see cref="DebugSilkEaterName"/> still.
+    /// How often, in seconds, how many of the item of <see cref="DebugSilkEaterName"/> the local player has is looked
+    /// at.
     /// </summary>
     private const float DebugSilkEaterCheckTime = 1f;
+
+    /// <summary>
+    /// The number of the debug chat command that turns the others on, as it is sent (see <see cref="TurnDebugOn"/>).
+    /// </summary>
+    private const string DebugOnCommand = "0";
 
     /// <summary>
     /// The number of the debug chat command that gives every player shell shards, as it is sent (see
@@ -144,6 +151,21 @@ internal partial class BossRoomCoop {
     /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in.
     /// </summary>
     private Hook? _debugLoaderHook;
+
+    /// <summary>
+    /// Hook for how a creature that the third act changes makes itself ready for that as it starts.
+    /// </summary>
+    private Hook? _debugThreadHook;
+
+    /// <summary>
+    /// Whether the local player gave /0 the key in this run of the game.
+    /// </summary>
+    private bool _debugOnHere;
+
+    /// <summary>
+    /// Whether another player of this session gave /0 the key.
+    /// </summary>
+    private bool _debugOnByOther;
 
     /// <summary>
     /// The number in its list of the fight that /1 and /2 without a number take every player to next, by the command,
@@ -193,10 +215,15 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Whether this game went on a trip of /1 or /2 in this run, after which the win of a boss whose win leads to an
-    /// ending leads back to the start of its fight (see SkipsDebugEnd) and the local player always has a silk eater
-    /// (see KeepDebugSilkEater).
+    /// ending leads back to the start of its fight (see SkipsDebugEnd).
     /// </summary>
     private bool _wentOnDebugTrip;
+
+    /// <summary>
+    /// How many silk eaters the local player has had in this session since the debug commands are on, at the most, and
+    /// at least one (see KeepDebugSilkEater).
+    /// </summary>
+    private int _debugSilkEaters;
 
     /// <summary>
     /// When, by Time.unscaledTime, the local player's silk eater is looked at next (see KeepDebugSilkEater).
@@ -213,12 +240,25 @@ internal partial class BossRoomCoop {
         (_debugTravelling || _debugPlacing) && SceneManager.GetActiveScene().handle == _debugTravelScene;
 
     /// <summary>
+    /// Whether the debug commands are on: once any player of the session gave /0 the key (USER 12-01 "可是都进调试模式了就
+    /// 不能只要有人输过就可以吗"), for that player until their game is closed and for the others as long as they are in the
+    /// session.
+    /// </summary>
+    public bool DebugIsOn => _debugOnHere || _debugOnByOther;
+
+    /// <summary>
     /// Registers the hooks of the debug commands.
     /// </summary>
     private void RegisterDebugHooks() {
         _debugLoaderHook = CreateHook(
             typeof(SceneAdditiveLoadConditional).GetMethod("TryTestLoad", InstanceFlags, null, Type.EmptyTypes, null),
             new Func<Func<SceneAdditiveLoadConditional, bool>, SceneAdditiveLoadConditional, bool>(OnTryTestLoad)
+        );
+        _debugThreadHook = CreateHook(
+            typeof(BlackThreadState).GetMethod(
+                nameof(BlackThreadState.OnStart), InstanceFlags, null, Type.EmptyTypes, null
+            ),
+            new Func<Func<BlackThreadState, bool>, BlackThreadState, bool>(OnThreadStart)
         );
     }
 
@@ -228,6 +268,12 @@ internal partial class BossRoomCoop {
     private void DeregisterDebugHooks() {
         _debugLoaderHook?.Dispose();
         _debugLoaderHook = null;
+
+        _debugThreadHook?.Dispose();
+        _debugThreadHook = null;
+
+        _debugOnByOther = false;
+        _debugSilkEaters = 0;
     }
 
     /// <summary>
@@ -239,6 +285,27 @@ internal partial class BossRoomCoop {
     /// The fights of a command, 1 for the bosses and 2 for the encounters.
     /// </summary>
     private static DebugFight[] DebugFightsOf(int command) => command == 1 ? DebugBosses : DebugEncounters;
+
+    /// <summary>
+    /// Turns the debug commands on for every player of the session, as the local player gave /0 the key.
+    /// </summary>
+    public void TurnDebugOn() {
+        _debugOnHere = true;
+        TellDebugIsOn();
+    }
+
+    /// <summary>
+    /// Tells the other players that the debug commands are on, if they are: as they are turned on, and as a player
+    /// comes into the session.
+    /// </summary>
+    public void TellDebugIsOn() {
+        if (!DebugIsOn) {
+            return;
+        }
+
+        Logger.Info("Debug: the other players are told that the debug commands are on");
+        Send(BossRoomUpdateKind.DebugCommand, "", "", "", "", DebugOnCommand);
+    }
 
     /// <summary>
     /// Carries out the debug chat command /1 or /2 that the local player typed, in every player's game.
@@ -283,30 +350,48 @@ internal partial class BossRoomCoop {
         var playerData = PlayerData.instance;
         var cap = GlobalSettings.Gameplay.GetCurrencyCap(CurrencyType.Shard);
         var add = System.Math.Min(amount ?? cap, cap - playerData.ShellShards);
+
+        // The game adds them a moment later, after which the player has this many
+        var has = playerData.ShellShards + System.Math.Max(add, 0);
         if (add > 0) {
             HeroController.instance.AddShards(add);
         }
 
         Logger.Info(
-            $"Debug: shell shards for every player, by {by ?? "the local player"}: {add} more here, " +
-            $"{playerData.ShellShards} of {cap}"
+            $"Debug: shell shards for every player, by {by ?? "the local player"}: {add} more here, {has} of {cap}"
         );
         UiManager.InternalChatBox.AddMessage(by == null
             ? Lang.Pick(
-                $"Debug: shell shards for everyone; you have {playerData.ShellShards} of {cap}.",
-                $"调试：给大家加了甲壳碎片，你现在有 {playerData.ShellShards} 个（最多 {cap} 个）。"
+                $"Debug: shell shards for everyone; you have {has} of {cap}.",
+                $"调试：给大家加了甲壳碎片，你现在有 {has} 个（最多 {cap} 个）。"
             )
             : Lang.Pick(
-                $"{by} gave everyone shell shards (debug); you have {playerData.ShellShards} of {cap}.",
-                $"{by} 用调试命令给大家加了甲壳碎片，你现在有 {playerData.ShellShards} 个（最多 {cap} 个）。"
+                $"{by} gave everyone shell shards (debug); you have {has} of {cap}.",
+                $"{by} 用调试命令给大家加了甲壳碎片，你现在有 {has} 个（最多 {cap} 个）。"
             ));
     }
 
     /// <summary>
-    /// Another player typed the debug chat command /1, /2 or /3, which this game carries out for its own player.
+    /// Another player typed the debug chat command /1, /2 or /3, which this game carries out for its own player, or
+    /// turned these commands on.
     /// </summary>
     private void OnDebugCommand(BossRoomUpdate update) {
         var name = _playerData.TryGetValue(update.PlayerId, out var sender) ? sender.Username : $"#{update.PlayerId}";
+        if (update.EventName == DebugOnCommand) {
+            if (DebugIsOn) {
+                return;
+            }
+
+            _debugOnByOther = true;
+            Logger.Info($"Debug: {name} turned the debug commands on, for this game's player too");
+            UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                $"{name} turned the debug commands on, for you too: /1 for a boss fight, /2 for an encounter, /3 for " +
+                "shell shards.",
+                $"{name} 打开了调试命令，你也能用：/1 去一场 boss 战，/2 去一场遭遇战，/3 把大家的甲壳碎片加满。"
+            ));
+            return;
+        }
+
         if (update.EventName == DebugShardsCommand) {
             Logger.Info($"Debug: {name} typed /{DebugShardsCommand} {update.FsmName}, which this game carries out");
             GiveDebugShards(
@@ -480,22 +565,26 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Gives the local player a silk eater whenever they have none, once a second, in a game that went on a trip of /1
-    /// or /2 in this run (see <see cref="DebugSilkEaterName"/>), without the game's word of an item got.
+    /// Gives the local player back the silk eaters that they used, once a second, while the debug commands are on (see
+    /// <see cref="DebugSilkEaterName"/>), without the game's word of an item got.
     /// </summary>
     private void KeepDebugSilkEater() {
-        if (!_wentOnDebugTrip || Time.unscaledTime < _debugSilkEaterCheckAt) {
+        if (!DebugIsOn || Time.unscaledTime < _debugSilkEaterCheckAt) {
             return;
         }
 
         _debugSilkEaterCheckAt = Time.unscaledTime + DebugSilkEaterCheckTime;
         var item = CollectableItemManager.GetItemByName(DebugSilkEaterName);
-        if (item == null || item.CollectedAmount > 0) {
+        if (item == null) {
             return;
         }
 
-        item.Collect(1, false);
-        Logger.Info("Debug: the local player had no silk eater, and has one again");
+        var has = item.CollectedAmount;
+        _debugSilkEaters = System.Math.Max(System.Math.Max(_debugSilkEaters, has), 1);
+        if (has < _debugSilkEaters) {
+            item.Collect(_debugSilkEaters - has, false);
+            Logger.Info($"Debug: the local player had {has} silk eater(s), and has {item.CollectedAmount} again");
+        }
     }
 
     /// <summary>
@@ -597,7 +686,8 @@ internal partial class BossRoomCoop {
     /// its objects read what the save holds of them (in Start): its win, the creatures of its waves that stay dead
     /// until a rest, a floor that gives way as it starts. Not before the trip: a game that leaves that room has its
     /// objects write into the save what they are as it goes (GameManager.SaveLevelState). So has it the hatch of the
-    /// scene around that room hold as shut, as that scene loads before the room.
+    /// scene around that room hold as shut, as that scene loads before the room, and what of that scene the game has
+    /// off for the fight is switched off.
     /// </summary>
     private void ClearDebugFight(Scene scene, LoadSceneMode mode) {
         if (_debugFight is not { } fight) {
@@ -606,6 +696,11 @@ internal partial class BossRoomCoop {
 
         if (fight.Hatch is { } path && IsScene(scene.name, fight.Scene) && FindIn(scene, path) is { } hatch) {
             ForgetDebugSaves(hatch);
+        }
+
+        if (fight.Off is { } off && IsScene(scene.name, fight.Scene) && FindIn(scene, off) is { } part) {
+            part.SetActive(false);
+            Logger.Info($"Debug: '{off}' of '{scene.name}' is off for the fight");
         }
 
         if (!IsScene(scene.name, fight.Room)) {
@@ -806,6 +901,28 @@ internal partial class BossRoomCoop {
             $"Debug: '{ScenePath.Get(gate.transform)}' ({gate.GetType().Name}) would switch the fight by this save, " +
             $"and leaves '{on.name}' on" + (off != null ? $" and '{off.name}' off" : "")
         );
+    }
+
+    /// <summary>
+    /// Hook for how a creature that the third act changes makes itself ready for that as it starts (BlackThreadState),
+    /// its look, its health and its attacks of that act, which it does only in a save of the third act. The creatures
+    /// of a fight that a trip opened in the part of a room that is there in the third act alone do so as well (USER
+    /// 12-01 "还有虚空侵蚀在我这里似乎怪没有变颜色？").
+    /// </summary>
+    private bool OnThreadStart(Func<BlackThreadState, bool> orig, BlackThreadState self) {
+        var playerData = PlayerData.instance;
+        if (self.hasStarted || playerData.blackThreadWorld || _debugFight is not { IsOfThirdAct: true } fight ||
+            FindDebugFight(fight) is not { } thing || !self.transform.IsChildOf(thing.transform)) {
+            return orig(self);
+        }
+
+        Logger.Info($"Debug: '{ScenePath.Get(self.transform)}' starts as in the third act");
+        playerData.blackThreadWorld = true;
+        try {
+            return orig(self);
+        } finally {
+            playerData.blackThreadWorld = false;
+        }
     }
 
     /// <summary>

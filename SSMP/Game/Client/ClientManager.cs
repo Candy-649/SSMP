@@ -1215,6 +1215,7 @@ internal class ClientManager : IClientManager {
         ));
         _uiManager.OnPlayerJoined(playerData.Username);
         _coopSave.OnPlayerConnect(playerData);
+        _bossRoomCoop.TellDebugIsOn();
 
         try {
             PlayerConnectEvent?.Invoke(playerData);

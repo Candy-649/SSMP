@@ -14,8 +14,12 @@ namespace SSMP.Game.Client;
 /// same room and the rooms loaded into it, is left out, and the last of the list takes its number (USER 11-29
 /// "38重复了"): the golem's camera and its rest, and the hatch of the conductor of the ward with the husks it calls. So
 /// are two encounters of the game that nobody can fight: one that nothing switches on (Dust_03), and one whose four
-/// waves hold no creature (Under_07c). What keeps a fight from its place in a save that went past it, and how it
-/// starts, was read room by room for those that were not fought on 11-29 (USER 11-30 "昨天的log我们没打成的你都改过了吗？").
+/// waves hold no creature (Under_07c). And a boss that another room has the same fight of, or that only helps the
+/// players there or lies there for nothing (USER 12-01 "boss 35重复了", "45打不了", "这个次席怎么哪都能打"): the flying one
+/// of Greymoor_05, which Greymoor_08 has, the knights of Song_27, Song_25, Song_02 and Hang_07, whose fight is that of
+/// Hang_17b, and the encounter of Bone_18 of its third act, which is the one of its quest. What keeps a fight from its
+/// place in a save that went past it, and how it starts, was read room by room for those that were not fought on 11-29
+/// (USER 11-30 "昨天的log我们没打成的你都改过了吗？").
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -46,7 +50,10 @@ internal partial class BossRoomCoop {
     /// another one is fought before it, where the player is put, and the point over the ground there. And where a
     /// state machine of the room chooses what of it there is, the one that is to choose the fight, and where a hatch of
     /// the scene around the fight's room is shut until the fight is won, that hatch, whose save is to hold it as shut
-    /// too (USER 11-30 "还有失敷怨魂也没关门").
+    /// too (USER 11-30 "还有失敷怨魂也没关门"). And what of that scene the game has off for the fight, which this save has
+    /// on: the husks that come to the ward once its boss is dead (USER 12-01 "场上一直出小怪"), and the floor of the
+    /// room's other fight, in the same place as this one's, of which one stayed as the other broke (USER 12-01
+    /// "地板不会没掉").
     /// </summary>
     private sealed record DebugFight(
         string Scene,
@@ -57,8 +64,14 @@ internal partial class BossRoomCoop {
         DebugPlace Place,
         Vector2 StandOver,
         DebugDirector? Director = null,
-        string? Hatch = null
-    );
+        string? Hatch = null,
+        string? Off = null
+    ) {
+        /// <summary>
+        /// Whether the fight is in the part of its room that is there in the third act alone.
+        /// </summary>
+        public bool IsOfThirdAct => Path.Contains("Black Thread World") || Path.Contains("Act 3 ");
+    }
 
     /// <summary>
     /// A state machine of a room that chooses by the save, the wishes or the door what of the room there is (see
@@ -70,7 +83,7 @@ internal partial class BossRoomCoop {
     private static readonly DebugFight[] DebugBosses = [
         new(
             "Bone_01", "top2 extra", "Bone_01", "Rock Roller Scene/Rock Roller", ["rockRollerDefeated_bone01"],
-            DebugPlace.Point, new Vector2(92.4f, 67.6f)
+            DebugPlace.Point, new Vector2(76.0f, 72.0f)
         ),
         new(
             "Slab_10b", "left1", "Slab_10b", "Boss Scene", ["encounteredFirstWeaver"], DebugPlace.Point,
@@ -84,7 +97,7 @@ internal partial class BossRoomCoop {
         new(
             "Ward_02", "bot1", "Ward_02_boss", "Boss Scene", ["wardBossDefeated", "wardBossEncountered",
             "wardBossHatchOpened"], DebugPlace.Point, new Vector2(50.2f, 8.7f), null,
-            "Boss Scene Parent/Pipe_Vent_Hatch"
+            "Boss Scene Parent/Pipe_Vent_Hatch", "Boss Scene Parent/Respawn Scene"
         ),
         new(
             "Bone_15", "bot1", "Bone_15", "Boss Scene", ["nuuEncountered_skullKing", "skullKingDefeated",
@@ -130,7 +143,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_04", "bot2", "Bone_04", "Rock Roller Scene/Rock Roller", ["rockRollerDefeated_bone06"],
-            DebugPlace.Point, new Vector2(170.7f, 14.9f)
+            DebugPlace.Point, new Vector2(164.0f, 14.9f)
         ),
         new(
             "Library_13", "right2", "Library_13", "Grand Stage Scene/Boss Scene TormentedTrobbio",
@@ -144,7 +157,8 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_East_08", "right1", "Bone_East_08_boss_beastfly", "Boss Scene Beastfly",
-            ["defeatedBoneFlyerGiantGolemScene", "encounteredSongGolem"], DebugPlace.Point, new Vector2(83.2f, 17.8f)
+            ["defeatedBoneFlyerGiantGolemScene", "encounteredSongGolem"], DebugPlace.Point, new Vector2(83.2f, 17.8f),
+            Off: "Boss Scene/Lava Plats"
         ),
         new(
             "Shellwood_11b_Memory", "door_wakeInMemory", "Shellwood_11b_Memory", "Boss Scene", ["defeatedFlowerQueen",
@@ -181,18 +195,16 @@ internal partial class BossRoomCoop {
             "encounteredLace1Grotto"], DebugPlace.Point, new Vector2(94.0f, 15.8f)
         ),
         new(
-            "Song_27", "right1", "Song_27", "Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
-            ["encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], DebugPlace.Beside,
-            new Vector2(161.2f, 5.2f)
+            "Crawl_10", "right1", "Crawl_10", "Area_States/Infected/Blue Assistant", ["BlueAssistantEnemyEncountered"],
+            DebugPlace.Beside, new Vector2(16.8f, 8.0f)
         ),
         new(
             "Memory_Coral_Tower", "door_wakeInMemory", "Memory_Coral_Tower", "Boss Scene", ["defeatedCoralKing",
             "encounteredCoralKing"], DebugPlace.Point, new Vector2(50.6f, 558.2f)
         ),
         new(
-            "Song_25", "right1", "Song_25", "Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
-            ["encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], DebugPlace.Beside,
-            new Vector2(176.7f, 7.4f)
+            "Abyss_Cocoon", "door_entry", "Abyss_Cocoon", "Boss Control", ["EncounteredLostLace"], DebugPlace.Door,
+            new Vector2(31.7f, 11.6f)
         ),
         new(
             "Hang_17b", "left1", "Hang_17b", "Boss Scene - To Additive Load", ["defeatedSongChevalierBoss",
@@ -201,7 +213,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_07", "right1", "Bone_07", "Rock Roller Scene/Rock Roller", ["rockRollerDefeated_bone07"],
-            DebugPlace.Point, new Vector2(67.2f, 24.9f)
+            DebugPlace.Point, new Vector2(64.0f, 24.9f)
         ),
         new(
             "Bone_East_25", "door1", "Bone_East_25", "Battle Scene/Wave 1/Bone Hunter Throw",
@@ -217,8 +229,8 @@ internal partial class BossRoomCoop {
             new Vector2(27.6f, 55.7f)
         ),
         new(
-            "Greymoor_05", "left1", "Greymoor_05_boss", "Vampire Gnat Boss Scene/Vampire Gnat",
-            ["defeatedVampireGnatBoss"], DebugPlace.Point, new Vector2(50.8f, 10.9f)
+            "Coral_39", "right1", "Coral_39", "Coral Warrior Grey", ["defeatedGreyWarrior", "+wokeGreyWarrior"],
+            DebugPlace.Beside, new Vector2(126.1f, 7.6f)
         ),
         new(
             "Shellwood_18", "left1", "Shellwood_18", "Boss Scene Parent", ["defeatedSplinterQueen",
@@ -226,7 +238,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_06", "bot1", "Bone_06", "Rock Roller Scene/Rock Roller", ["rockRollerDefeated_bone06"],
-            DebugPlace.Point, new Vector2(71.2f, 35.6f)
+            DebugPlace.Point, new Vector2(80.5f, 35.6f)
         ),
         new(
             "Bone_East_08", "right1", "Bone_East_08_boss_golem", "Boss Scene", ["defeatedSongGolem",
@@ -256,29 +268,6 @@ internal partial class BossRoomCoop {
         new(
             "Cradle_03", "left2", "Cradle_03", "Boss Scene", ["encounteredSilk"], DebugPlace.Point,
             new Vector2(40.3f, 139.7f)
-        ),
-        new(
-            "Song_02", "left2", "Song_02",
-            "Black Thread States/Black Thread World/Song Knight Control/Song Knight Present/Song Knight BattleEncounter",
-            ["encounteredSongChevalierBoss", "garmondEncounterCooldown", "songChevalierEncounterCooldown"],
-            DebugPlace.Beside, new Vector2(52.2f, 16.3f)
-        ),
-        new(
-            "Abyss_Cocoon", "door_entry", "Abyss_Cocoon", "Boss Control", ["EncounteredLostLace"], DebugPlace.Door,
-            new Vector2(31.7f, 11.6f)
-        ),
-        new(
-            "Coral_39", "right1", "Coral_39", "Coral Warrior Grey", ["defeatedGreyWarrior", "+wokeGreyWarrior"],
-            DebugPlace.Beside, new Vector2(126.1f, 7.6f)
-        ),
-        new(
-            "Crawl_10", "right1", "Crawl_10", "Area_States/Infected/Blue Assistant", ["BlueAssistantEnemyEncountered"],
-            DebugPlace.Beside, new Vector2(16.8f, 8.0f)
-        ),
-        new(
-            "Hang_07", "bot1", "Hang_07", "Song Reed Scene/Chevalier/Song Knight", ["defeatedSongChevalierBoss",
-            "encounteredSongChevalierBoss", "songChevalierEncounterCooldown"], DebugPlace.Beside,
-            new Vector2(82.0f, 7.2f)
         ),
     ];
 
@@ -370,8 +359,8 @@ internal partial class BossRoomCoop {
             DebugPlace.Point, new Vector2(147.9f, 20.9f)
         ),
         new(
-            "Bone_18", "left1", "Bone_18", "Black Thread States/Black Thread World/Battle Scene", [], DebugPlace.Point,
-            new Vector2(38.4f, 24.6f)
+            "Hang_04", "left1", "Hang_04_boss", "Battle Scene", ["hang04Battle"], DebugPlace.Point,
+            new Vector2(33.7f, 5.2f)
         ),
         new(
             "Ant_04_mid", "right1", "Ant_04_mid",
@@ -467,10 +456,6 @@ internal partial class BossRoomCoop {
         new(
             "Cog_10_Destroyed", "bot1", "Cog_10_Destroyed", "Battle Scene", ["completedCog10_abyssBattle"],
             DebugPlace.Point, new Vector2(12.3f, 77.4f)
-        ),
-        new(
-            "Hang_04", "left1", "Hang_04_boss", "Battle Scene", ["hang04Battle"], DebugPlace.Point,
-            new Vector2(33.7f, 5.2f)
         ),
     ];
 }

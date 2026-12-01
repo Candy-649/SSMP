@@ -12,8 +12,8 @@ namespace SSMP.Game.Command.Client;
 /// <summary>
 /// TEMPORARY debug commands /0, /1, /2 and /3, for going through the boss fights and the encounters of the game (see
 /// BossRoomCoop.DebugCommands), and shell shards for them (/3). To be taken out again once they are gone through. /1,
-/// /2 and /3 work only once /0 came with the key after it in this run of the game, which only the players who test
-/// with them know (see <see cref="KeyHash"/>).
+/// /2 and /3 work only once /0 came with the key after it, which only the players who test with them know (see
+/// <see cref="KeyHash"/>), in this run of the game or from any player of the session (see BossRoomCoop.DebugIsOn).
 /// </summary>
 internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     /// <summary>
@@ -23,13 +23,6 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     /// key, USER 11-21 "密钥换个简单点的吧").
     /// </summary>
     private const string KeyHash = "57f87ef6d90c2cfacd36767db1db1735cd832aa266c9543195bf71b8e6d681da";
-
-    /// <summary>
-    /// Whether /0 came with the key in this run of the game: from then on until the game is closed, /1 and /2 need no
-    /// key
-    /// (USER 11-09 "要不然改成/0后面要加密钥，/1和/2只有本次游戏输入过/0才能用"; 11-21 "/0开启调试").
-    /// </summary>
-    private static bool _unlocked;
 
     /// <summary>
     /// The boss rooms, which carry out the command in every player's game.
@@ -67,21 +60,22 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     public void Execute(string[] arguments) {
         if (_command == 0) {
             // The command itself comes first
-            if (!_unlocked && (arguments.Length < 2 || !IsTheKey(arguments[1]))) {
+            if (!_bossRoomCoop.DebugIsOn && (arguments.Length < 2 || !IsTheKey(arguments[1]))) {
                 return;
             }
 
-            _unlocked = true;
+            _bossRoomCoop.TurnDebugOn();
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                "Debug: the debug commands are on until the game is closed. Type /1 for a boss fight and /2 for an " +
-                "encounter, with a number after it for that one, and /3 for shell shards, with a number for that many.",
-                "调试：调试命令已打开，关游戏之前一直有效。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去那一场；" +
-                "/3 把大家的甲壳碎片加满，后面加数字就加那么多。"
+                "Debug: the debug commands are on for everyone until the game is closed. Type /1 for a boss fight " +
+                "and /2 for an encounter, with a number after it for that one, and /3 for shell shards, with a " +
+                "number for that many.",
+                "调试：调试命令已打开，大家都能用，关游戏之前一直有效。输入 /1 去一场 boss 战，/2 去一场遭遇战，后面加编号就去" +
+                "那一场；/3 把大家的甲壳碎片加满，后面加数字就加那么多。"
             ));
             return;
         }
 
-        if (!_unlocked) {
+        if (!_bossRoomCoop.DebugIsOn) {
             return;
         }
 
