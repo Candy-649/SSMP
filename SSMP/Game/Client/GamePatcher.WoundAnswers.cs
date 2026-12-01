@@ -92,8 +92,12 @@ internal partial class GamePatcher {
             return;
         }
 
+        // Where the creature sees them, where their game had them beside its own, for a blow of another player (see
+        // CoopHits.HitRoomObject)
         var id = owner.GetInstanceID();
-        WoundPlaces[id] = striker.transform.position;
+        WoundPlaces[id] = Entity.OwnCreatures.TargetSeen is { } seen && seen.Creature == owner
+            ? seen.Place
+            : striker.transform.position;
         WoundAnswers.TryGetValue(id, out var answer);
         if (answer == null && (GetFsmActionTarget(owner) ?? LocalPlayerObject()) == striker) {
             play();

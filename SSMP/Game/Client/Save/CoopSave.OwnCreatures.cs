@@ -1387,6 +1387,7 @@ internal partial class CoopSave {
               OwnCreatures.Owning(tellerObject) is { } telling && telling != creature
                 ? GamePatcher.WoundLookOf(telling)
                 : null;
+        var outer = OwnCreatures.TargetSeen;
         if (lookAt is { } there) {
             OwnCreatures.SeeTargetThere(creature, there);
         } else if (kept != null) {
@@ -1397,7 +1398,7 @@ internal partial class CoopSave {
             EnterOwnState(orig, self, toState);
         } finally {
             if (lookAt != null || kept != null) {
-                OwnCreatures.SeeTargetHere();
+                OwnCreatures.SeeTargetHere(outer);
             }
         }
 
@@ -2279,16 +2280,16 @@ internal partial class CoopSave {
                 TakeStepsBeforeDeath(creature);
             }
 
-            // Where it is here (see StaysNear), but one whose state machines play its death, like the boss that falls,
-            // talks and leaps away after the fight, where it died there if it is far from there (USER 11-20 "感觉有位置不一致，比
-            // 如说boss死的位置不一致": the knight that Luminary's pins killed in her game, before it came at her, died in the
-            // user's game in its dash at her), one out of sight here, like a driller under the ground, where it died
-            // there too, as its corpse comes out where it is, and one that lies dead, for a member who came in, where
-            // it lies
+            // Where it is here, turned as there, and it falls the way that it fell there (see below), also one whose
+            // state machines play its death, like the boss that falls, talks and leaps away after the fight: that the
+            // two games' went apart was that each fell its own way (USER 11-20 "感觉有位置不一致，比如说boss死的位置不一致", "可是我们两边boss向相
+            // 反的方向弹出去了"; USER 12-01 "但是11-20号那次不一致不是因为boss没有正确的朝着玩家命中它时候的方向倒吗"). One out of sight here, like a driller
+            // under the ground, dies where it died there, as its corpse comes out where it is, and one that lies dead,
+            // for a member who came in, where it lies
             var dying = creature.transform;
             var diedAt = new Vector3(update.Values[0], update.Values[1], dying.position.z);
             var lay = update.Key == OwnLyingDeadKey;
-            var isPut = lay || IsUnseen(creature) || update.Key == 0 && !StaysNear(creature, update);
+            var isPut = lay || IsUnseen(creature);
             var lookedAt = update.Part != ThrownThings.NoPlayer;
             Logger.Info(
                 $"[Own creatures] '{place}' died in {player.Username}'s game, its death {update.Sequence} there, and " +
@@ -2857,8 +2858,8 @@ internal partial class CoopSave {
     /// there, so that a move made from a little elsewhere comes at them all the same, or, where it stands on another
     /// side of that place here, as far beside it as there, as its move goes the way that it went there. One whose move
     /// takes it to a place of its own, or that puts something where they are, looks where they stood all the same (see
-    /// KeepsItsPlace, PlacesByPlayer). At a blow, a catch or a strike back, which plays where it is or where it was
-    /// put, beside it, so that it falls the way that it fell there.
+    /// KeepsItsPlace, PlacesByPlayer). At a blow, a catch, a strike back or what something outside it told it, which
+    /// plays where it is or where it was put, beside it, so that it falls the way that it fell there.
     /// </summary>
     /// <param name="fsm">The state machine of the creature that starts the step.</param>
     /// <param name="step">The step.</param>
@@ -2872,14 +2873,9 @@ internal partial class CoopSave {
         var seen = here + beside;
         if (step.PartCount == 0 && MovesAt(fsm, step)) {
             var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
-            var goesByPlace = KeepsItsPlace(fsm, step) || PlacesByPlayer(fsm.GetState(step.StateName));
-            if (goesByPlace || (stood.x - here.x) * beside.x > 0f) {
-                seen.x = stood.x;
-            }
-
-            if (goesByPlace || (stood.y - here.y) * beside.y > 0f) {
-                seen.y = stood.y;
-            }
+            seen = KeepsItsPlace(fsm, step) || PlacesByPlayer(fsm.GetState(step.StateName))
+                ? stood
+                : OwnCreatures.OnTheSideTold(here, stood, beside);
         }
 
         OwnCreatures.SeeTargetThere(fsm.GameObject, seen);
