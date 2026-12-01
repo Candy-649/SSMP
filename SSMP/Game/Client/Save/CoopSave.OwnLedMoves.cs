@@ -68,10 +68,10 @@ internal partial class CoopSave {
         new();
 
     /// <summary>
-    /// Whether the scene host's game takes a step of a move that another game leads now (see
-    /// <see cref="TakeLedStep"/>).
+    /// The step of a move that another game leads that the scene host's game takes now, until it is taken (see
+    /// <see cref="TakeLedStepHere"/>), or null.
     /// </summary>
-    private bool _takingLedStep;
+    private (Fsm Fsm, string Into)? _ledStep;
 
     /// <summary>
     /// A move of another player's that a state machine of a creature that every game runs by itself here follows,
@@ -169,10 +169,15 @@ internal partial class CoopSave {
         var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
         var place = OwnCreatures.PlaceOf(fsm.GameObject);
         var dies = creature.TryGetComponent<HealthManager>(out var health) && (health.isDead || health.hp <= 0);
-        if (OwnCreatures.PlaysSceneHostsStep(fsm) || _takingLedStep || dies) {
+        var isLedStep = _ledStep is { } step && step.Fsm == fsm && step.Into == toState.Name;
+        if (isLedStep) {
+            _ledStep = null;
+        }
+
+        if (OwnCreatures.PlaysSceneHostsStep(fsm) || isLedStep || dies) {
             if (!move.States.Contains(toState)) {
                 StopFollowing(fsm, move);
-                var why = _takingLedStep ? "as the game that leads it tells"
+                var why = isLedStep ? "as the game that leads it tells"
                     : dies ? "as it dies"
                     : "as the scene host's game tells";
                 Logger.Info(
@@ -304,14 +309,17 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a state machine of the scene host's creature go into the state of a step of a move that another game leads,
-    /// as it runs (see <see cref="TakeLedStep"/>).
+    /// as it runs (see <see cref="TakeLedStep"/>). Where that state goes on by itself at once, it waits for the step
+    /// that comes with, as anywhere in the move: it went on, and each of the steps that came after had it go through
+    /// those states again, so that a struggle of the player in a maw was played there three times (both logs of 11-29,
+    /// 20:22:19.367 in Luminary's).
     /// </summary>
     private void TakeLedStepHere(Fsm fsm, string into) {
-        _takingLedStep = true;
+        _ledStep = (fsm, into);
         try {
             fsm.SetStateAsItRuns(into);
         } finally {
-            _takingLedStep = false;
+            _ledStep = null;
         }
     }
 
