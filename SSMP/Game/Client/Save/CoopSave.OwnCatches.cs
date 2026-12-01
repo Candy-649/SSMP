@@ -533,6 +533,11 @@ internal partial class CoopSave {
         ForgetFreeOwed(fsm, toState);
         LetGoOfOwnFollow(fsm);
         NoteLeaving(fsm, toState);
+        if (!_statesBehind.TryGetValue(fsm, out var behind)) {
+            _statesBehind[fsm] = behind = [];
+        }
+
+        behind.Add(toState.Name);
         if (_keptOutTold.TryGetValue(fsm, out var told) &&
             (!told.States.Contains(toState) || GoesAfterLocalPlayer(fsm.GameObject))) {
             foreach (var action in told.Muted) {
