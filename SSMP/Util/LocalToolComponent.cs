@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace SSMP.Util;
@@ -8,6 +9,13 @@ namespace SSMP.Util;
 /// one off either, the same way as the local player's attacks must not set off the partner's.
 /// </summary>
 internal class LocalToolComponent : MonoBehaviour {
+    /// <summary>
+    /// How many times the pool gave the object out as a thing of the local player's tools, by which one that stays is
+    /// told apart from one that was taken back and let out again (see ThrownTool.SayIfItStays).
+    /// </summary>
+    [NonSerialized]
+    public int TimesOut;
+
     /// <summary>
     /// Whether the given GameObject is part of something that the local player threw or set with a tool. Also checks
     /// the parents of the object, since a tool has child objects that do their own collision handling.

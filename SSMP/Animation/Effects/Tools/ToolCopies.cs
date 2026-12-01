@@ -1089,7 +1089,10 @@ internal static class ToolCopies {
             } else if (owner != null) {
                 // Only something that can be touched can be set off; a sound or a puff of dust is left unmarked
                 if (spawned.GetComponentInChildren<Collider2D>(true) != null && IsLocalToolSpawner(owner)) {
-                    spawned.AddComponentIfNotPresent<LocalToolComponent>();
+                    var mark = spawned.AddComponentIfNotPresent<LocalToolComponent>();
+                    if (!IsHeroToolsFsm()) {
+                        ThrownTool.SayIfItStays(spawned, prefab!.name, mark);
+                    }
                 }
 
                 if (IsHeroToolsFsm()) {

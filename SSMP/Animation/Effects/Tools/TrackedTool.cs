@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Animation.Effects.Tools;
 
@@ -189,6 +190,9 @@ internal class TrackedTool : MonoBehaviour {
         var snapshot = ToolSnapshot.Of(gameObject);
         foreach (var (fsmIndex, state, floats) in _changes) {
             Post(ToolMessages.WriteState(Id, fsmIndex, state, snapshot, floats));
+            if (ThrownTool.SaysPictures(PrefabName)) {
+                Logger.Info($"[Tools] This player's '{PrefabName}' ({Id}) goes to '{state}', as the partner is told");
+            }
         }
 
         _changes.Clear();
@@ -209,6 +213,10 @@ internal class TrackedTool : MonoBehaviour {
         SendStateChanges();
         if (_announced) {
             Send?.Invoke(ToolMessages.WriteSimple(ToolMessageKind.End, Id));
+        }
+
+        if (ThrownTool.SaysPictures(PrefabName)) {
+            Logger.Info($"[Tools] This player's '{PrefabName}' ({Id}) is gone");
         }
 
         Live = false;

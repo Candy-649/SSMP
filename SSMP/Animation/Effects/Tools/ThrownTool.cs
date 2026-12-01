@@ -210,6 +210,43 @@ internal class ThrownTool : BaseAttackTool {
     }
 
     /// <summary>
+    /// How long, in seconds, a thing that a tool of the local player lets out is there at the most, as the game has them
+    /// burst, break or fade before that, like the spines of the barb, which fly for 5 or stick for 2 (see
+    /// <see cref="SayIfItStays"/>).
+    /// </summary>
+    private const float LetOutStaysFor = 8f;
+
+    /// <summary>
+    /// Says where a thing that a tool of the local player let out is and what it does, if it is still there long after
+    /// the game takes it back (USER 12-01 "我朋友说她的工具的刺还炸一半剩下的留屏幕上了").
+    /// </summary>
+    /// <param name="thing">The thing.</param>
+    /// <param name="name">The name of its prefab.</param>
+    /// <param name="mark">What says that it is the local player's.</param>
+    internal static void SayIfItStays(GameObject thing, string name, LocalToolComponent mark) {
+        var time = ++mark.TimesOut;
+        MonoBehaviourUtil.Instance.StartCoroutine(SayLater());
+
+        IEnumerator SayLater() {
+            yield return new WaitForSeconds(LetOutStaysFor);
+            if (thing == null || !thing.activeInHierarchy || mark.TimesOut != time) {
+                yield break;
+            }
+
+            var states = new List<string>();
+            foreach (var machine in thing.GetComponents<PlayMakerFSM>()) {
+                states.Add($"'{machine.ActiveStateName}' of '{machine.FsmName}'");
+            }
+
+            var place = thing.transform.position;
+            Logger.Info(
+                $"[Tools] '{name}', let out by a tool of this player, is still there {LetOutStaysFor:0} s later, at " +
+                $"({place.x:0.00}, {place.y:0.00}), in {string.Join(", ", states)}: {DescribePictures(thing)}"
+            );
+        }
+    }
+
+    /// <summary>
     /// What each picture of a copy of a partner's thing is drawn from: the frame, its sheet, and the texture and shader
     /// of its material. A picture drawn from the wrong sheet or texture is a broken look, and nothing else can tell
     /// afterwards which it was (USER 10-31: "这个渲染问题实际上是道具刺团上出现的").
