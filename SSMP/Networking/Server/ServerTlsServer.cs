@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Org.BouncyCastle.Asn1.Pkcs;
 using Org.BouncyCastle.Asn1.X509;
@@ -15,6 +16,7 @@ using Org.BouncyCastle.Tls.Crypto.Impl.BC;
 using Org.BouncyCastle.Utilities.IO.Pem;
 using Org.BouncyCastle.X509;
 using SSMP.Logging;
+using SSMP.Networking.Transport.UDP;
 using SSMP.Util;
 using PemReader = Org.BouncyCastle.OpenSsl.PemReader;
 using PemWriter = Org.BouncyCastle.OpenSsl.PemWriter;
@@ -65,6 +67,7 @@ internal class ServerTlsServer : AbstractTlsServer {
     /// X509 certificate for the server. Reported to clients to validate they are connecting to the correct server.
     /// </summary>
     private readonly X509Certificate _certificate;
+    private readonly bool _advertiseUdpFraming;
 
     public ServerTlsServer(TlsCrypto crypto) : base(crypto) {
         KeyPairFilePath = Path.Combine(FileUtil.GetCurrentPath(), KeyPairFileName);
@@ -73,6 +76,22 @@ internal class ServerTlsServer : AbstractTlsServer {
         _keyPair = LoadOrGenerateECDHKeyPair();
         _certificate = LoadOrGenerateCertificate();
     }
+
+    private ServerTlsServer(ServerTlsServer credentials) : base(new BcTlsCrypto()) {
+        KeyPairFilePath = credentials.KeyPairFilePath;
+        CertificateFilePath = credentials.CertificateFilePath;
+        _keyPair = credentials._keyPair;
+        _certificate = credentials._certificate;
+        _advertiseUdpFraming = true;
+    }
+
+    public ServerTlsServer CreateFramedHandshake() => new(this);
+
+    public bool UsesUdpFraming =>
+        m_context?.SecurityParameters.ApplicationProtocol?.GetUtf8Decoding() == UdpMessageFraming.ApplicationProtocol;
+
+    protected override IList<ProtocolName>? GetProtocolNames() =>
+        _advertiseUdpFraming ? [ProtocolName.AsUtf8Encoding(UdpMessageFraming.ApplicationProtocol)] : null;
 
     /// <summary>
     /// Loads the ECDH key pair from file if it exists, otherwise generates the key pair and stores it to a file.

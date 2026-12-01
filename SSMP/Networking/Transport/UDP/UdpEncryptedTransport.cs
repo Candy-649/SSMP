@@ -7,16 +7,12 @@ namespace SSMP.Networking.Transport.UDP;
 /// <summary>
 /// UDP+DTLS implementation of <see cref="IEncryptedTransport"/> that wraps DtlsClient.
 /// </summary>
-internal class UdpEncryptedTransport : IEncryptedTransport {
-    /// <summary>
-    /// Maximum UDP packet size to avoid fragmentation.
-    /// </summary>
-    private const int UdpMaxPacketSize = 1200;
-
+internal class UdpEncryptedTransport : IEncryptedTransport, ITransportFragmentation {
     /// <summary>
     /// The underlying DTLS client.
     /// </summary>
     private readonly DtlsClient _dtlsClient;
+    private UdpMessageFraming _framing = new();
 
     /// <inheritdoc />
     public event Action<byte[], int>? DataReceivedEvent;
@@ -32,25 +28,28 @@ internal class UdpEncryptedTransport : IEncryptedTransport {
     public int? Ping => null;
 
     /// <inheritdoc />
-    public int MaxPacketSize => UdpMaxPacketSize;
+    public int MaxPacketSize => UdpMessageFraming.DatagramLimit;
+    public bool HandlesFragmentation => _dtlsClient.UsesUdpFraming;
 
     public UdpEncryptedTransport() {
-        _dtlsClient = new DtlsClient();
+        _dtlsClient = new DtlsClient(advertiseUdpFraming: true);
         _dtlsClient.DataReceivedEvent += OnDataReceived;
     }
 
     /// <inheritdoc />
     public void Connect(string address, int port) {
+        _framing = new UdpMessageFraming();
         _dtlsClient.Connect(address, port);
     }
 
     /// <inheritdoc />
     public void Send(byte[] buffer, int offset, int length) {
-        if (_dtlsClient.DtlsTransport == null) {
-            throw new InvalidOperationException("Not connected");
+        var transport = _dtlsClient.DtlsTransport ?? throw new InvalidOperationException("Not connected");
+        if (HandlesFragmentation) {
+            _framing.Send(buffer, offset, length, transport.GetSendLimit(), transport.Send);
+        } else {
+            transport.Send(buffer, offset, length);
         }
-
-        _dtlsClient.DtlsTransport.Send(buffer, offset, length);
     }
 
     /// <inheritdoc />
@@ -62,6 +61,10 @@ internal class UdpEncryptedTransport : IEncryptedTransport {
     /// Raises the <see cref="DataReceivedEvent"/> with the given data.
     /// </summary>
     private void OnDataReceived(byte[] data, int length) {
-        DataReceivedEvent?.Invoke(data, length);
+        if (!HandlesFragmentation) {
+            DataReceivedEvent?.Invoke(data, length);
+        } else if (_framing.Receive(data.AsSpan(0, length), Environment.TickCount) is { } message) {
+            DataReceivedEvent?.Invoke(message, message.Length);
+        }
     }
 }

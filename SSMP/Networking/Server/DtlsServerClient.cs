@@ -12,6 +12,7 @@ internal class DtlsServerClient {
     /// The DTLS transport instance.
     /// </summary>
     public required DtlsTransport DtlsTransport { get; init; }
+    public bool UsesUdpFraming { get; init; }
     /// <summary>
     /// The server datagram transport. 
     /// </summary>

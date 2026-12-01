@@ -37,6 +37,7 @@ internal class DtlsServer {
     /// The TLS client for communicating supported cipher suites and handling certificates.
     /// </summary>
     private ServerTlsServer? _tlsServer;
+    private readonly bool _advertiseUdpFraming;
 
     // Threading & State
     /// <summary>
@@ -62,7 +63,8 @@ internal class DtlsServer {
     /// <summary>
     /// Constructs a new DtlsServer instance.
     /// </summary>
-    public DtlsServer() {
+    public DtlsServer(bool advertiseUdpFraming = false) {
+        _advertiseUdpFraming = advertiseUdpFraming;
         _connections = new ConcurrentDictionary<IPEndPoint, ConnectionInfo>();
     }
 
@@ -144,7 +146,8 @@ internal class DtlsServer {
     /// Disconnect the client with the given IP endpoint from the server.
     /// </summary>
     /// <param name="endPoint">The IP endpoint of the client to disconnect.</param>
-    public void DisconnectClient(IPEndPoint endPoint) {
+    /// <param name="expectedClient">The session to disconnect if the endpoint has been reused.</param>
+    public void DisconnectClient(IPEndPoint endPoint, DtlsServerClient? expectedClient = null) {
         if (!_connections.TryGetValue(endPoint, out var connInfo)) {
             Logger.Warn("Could not find connection to disconnect");
             return;
@@ -153,6 +156,10 @@ internal class DtlsServer {
         lock (connInfo.SyncRoot) {
             if (connInfo.State != ConnectionState.Connected || connInfo.Client == null) {
                 Logger.Warn($"Connection {endPoint} not in connected state");
+                return;
+            }
+
+            if (expectedClient != null && connInfo.Client != expectedClient) {
                 return;
             }
 
@@ -404,10 +411,11 @@ internal class DtlsServer {
         var handshakeSucceeded = false;
 
         var serverProtocol = new DtlsServerProtocol();
+        var tlsServer = _advertiseUdpFraming ? _tlsServer!.CreateFramedHandshake() : _tlsServer!;
 
         try {
             var handshakeTask = Task.Run(
-                () => serverProtocol.Accept(_tlsServer, connInfo.DatagramTransport), 
+                () => serverProtocol.Accept(tlsServer, connInfo.DatagramTransport),
                 cancellationToken
             );
 
@@ -451,8 +459,14 @@ internal class DtlsServer {
                 return;
             }
 
+            var usesUdpFraming = _advertiseUdpFraming && tlsServer.UsesUdpFraming;
+            if (_advertiseUdpFraming) {
+                Logger.Info($"{endPoint}: {(usesUdpFraming ? "UDP framing v1 negotiated" : "Using legacy UDP framing")}");
+            }
+
             var dtlsServerClient = new DtlsServerClient {
                 DtlsTransport = dtlsTransport,
+                UsesUdpFraming = usesUdpFraming,
                 DatagramTransport = connInfo.DatagramTransport,
                 EndPoint = endPoint,
                 ReceiveLoopTokenSource = new CancellationTokenSource()
