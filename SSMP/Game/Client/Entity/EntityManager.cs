@@ -71,12 +71,6 @@ internal class EntityManager {
     private readonly HashSet<HealthManager> _dead = [];
 
     /// <summary>
-    /// Detour hooks for a flock flyer waking up and coming out, which roll the same in both games
-    /// (<see cref="RollAlike"/>).
-    /// </summary>
-    private Hook? _flockFlyerAwakeHook, _flockFlyerEnableHook;
-
-    /// <summary>
     /// Detour hook for a room picking which one of a group of its creatures comes out (<see cref="OnPickRandomChild"/>).
     /// </summary>
     private Hook? _pickRandomChildHook;
@@ -202,17 +196,11 @@ internal class EntityManager {
         );
         HealthManagerComponent.Dying += EndTheLoopsOfTheDying;
 
-        const BindingFlags instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-        _flockFlyerAwakeHook = new Hook(
-            typeof(FlockFlyer).GetMethod("Awake", instance),
-            (Action<FlockFlyer> orig, FlockFlyer self) => RollAlike(orig, self, "Awake")
-        );
-        _flockFlyerEnableHook = new Hook(
-            typeof(FlockFlyer).GetMethod("OnEnable", instance),
-            (Action<FlockFlyer> orig, FlockFlyer self) => RollAlike(orig, self, "OnEnable")
-        );
         _pickRandomChildHook = new Hook(
-            typeof(ActivateRandomChild).GetMethod("DoActivateRandomChildren", instance),
+            typeof(ActivateRandomChild).GetMethod(
+                "DoActivateRandomChildren",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            ),
             OnPickRandomChild
         );
 
@@ -238,11 +226,6 @@ internal class EntityManager {
         _cancelShakeHook?.Dispose();
         _cancelShakeHook = null;
         HealthManagerComponent.Dying -= EndTheLoopsOfTheDying;
-
-        _flockFlyerAwakeHook?.Dispose();
-        _flockFlyerAwakeHook = null;
-        _flockFlyerEnableHook?.Dispose();
-        _flockFlyerEnableHook = null;
 
         _pickRandomChildHook?.Dispose();
         _pickRandomChildHook = null;
@@ -586,7 +569,7 @@ internal class EntityManager {
     /// <summary>
     /// Gathers all GameObjects in the scene that are candidates for entity registration.
     /// Handles EnemyDeathEffects owners and several component-driven object types
-    /// (Climber, Walker, BigCentipede, CameraLockArea, DreamPlatform, FlockFlyer).
+    /// (Climber, Walker, BigCentipede, CameraLockArea, DreamPlatform).
     /// </summary>
     private static IEnumerable<GameObject> CollectEntityCandidates(Scene scene) {
         var fromDeathEffects = Object.FindObjectsOfType<EnemyDeathEffects>()
@@ -603,9 +586,6 @@ internal class EntityManager {
             Object.FindObjectsOfType<BigCentipede>(true).Select(c => c.gameObject),
             Object.FindObjectsOfType<CameraLockArea>(true).Select(c => c.gameObject),
             Object.FindObjectsOfType<DreamPlatform>(true).Select(c => c.gameObject),
-            // Also the ones not out yet: many wait in a part of the room that is only switched on after this, and
-            // were left to each game to run on its own
-            Object.FindObjectsOfType<FlockFlyer>(true).Select(c => c.gameObject),
         }.SelectMany(x => x);
 
         // What the shell of a creature makes ahead of time to let out when the creature dies is not in the room until
@@ -997,28 +977,6 @@ internal class EntityManager {
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Has a flock flyer roll the same in both games as it wakes up (its look, and with it how high it sits) and as it
-    /// comes out (whether it is there at all, which way it faces, how big it is). Each game rolled its own, so much
-    /// of a flock that one player saw was not there for the other: a flyer that sat higher in one game was not taken
-    /// for the same creature, since the ID of a creature comes from where it sits; one that stayed away in one game
-    /// was not taken in there at all; and a copy with the other look played the wrong animations. The dice come from
-    /// the flyer's room and name, which its copy shares, and the number of the visit of the room, the same in every
-    /// game, so that a flock is not the same at every visit (see CoopSave.RoomVisits), and the game gets its own back
-    /// afterwards.
-    /// </summary>
-    private static void RollAlike(Action<FlockFlyer> orig, FlockFlyer self, string when) {
-        var own = UnityEngine.Random.state;
-        var dice = self.gameObject.scene.name + self.name.Replace("(Clone)", "") + when +
-                   OwnCreatures.VisitOf?.Invoke(self.gameObject);
-        UnityEngine.Random.InitState(dice.GetHashCode());
-        try {
-            orig(self);
-        } finally {
-            UnityEngine.Random.state = own;
-        }
     }
 
     /// <summary>

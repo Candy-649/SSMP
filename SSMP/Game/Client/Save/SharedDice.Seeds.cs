@@ -17,8 +17,7 @@ namespace SSMP.Game.Client.Save;
 /// each action of the thing that rolls, and for its first bounces, and sends them with the name. Every game rolls those
 /// uses from those seeds, so what the thing does by the dice comes from the dice of one game. A use past the table, or
 /// of an action that it did not foresee, every game rolls from the name, as before (see <see cref="RollByName"/>), and
-/// so does what was named in every game alike without a word: what a named thing tells or throws in turn, the flyers of a
-/// flock.
+/// so does what was named in every game alike without a word: what a named thing tells or throws in turn.
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>

@@ -42,9 +42,10 @@ internal enum EnemyHealthMode : byte {
 /// rounding carries over to the enemy's next hit, so the total stays the same. A multiplier below one makes the
 /// damage larger the same way.
 ///
-/// One thing is left out of it: a blow that would kill an untouched creature outright still kills it. Creatures built
+/// Two things are left out of it. A blow that would kill an untouched creature outright still kills it: creatures built
 /// to die to a single hit of a particular weapon are used that way by the game, and some wishes only work if they do.
-/// Since it is asked only of a creature at full health, nothing that takes more than one hit is made any easier.
+/// Since it is asked only of a creature at full health, nothing that takes more than one hit is made any easier. And
+/// what each player has to themselves (see <see cref="PersonalPlaces"/>) is struck by one player alone.
 /// </summary>
 internal class EnemyHealthCoop {
     /// <summary>
@@ -364,7 +365,7 @@ internal class EnemyHealthCoop {
     /// <param name="damage">The damage before co-op scaling.</param>
     /// <returns>The scaled damage.</returns>
     private int ScaleDamage(HealthManager healthManager, int damage) {
-        var multiplier = GetHealthMultiplier();
+        var multiplier = PersonalPlaces.Contains(healthManager.gameObject) ? 1f : GetHealthMultiplier();
         var id = healthManager.GetInstanceID();
         if (damage <= 0 || Mathf.Approximately(multiplier, 1f)) {
             _scaled[id] = (damage, multiplier, damage, false);

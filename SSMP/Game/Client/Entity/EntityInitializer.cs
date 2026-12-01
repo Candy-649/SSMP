@@ -241,13 +241,6 @@ internal static class EntityInitializer {
             }
         }
 
-        // A copy's flock flyer flew off from this game's player and put itself away, while the scene host's stayed
-        // where the partner saw it. The copy follows the scene host's instead. It is only switched off, since its
-        // triggers call back into it
-        foreach (var flyer in gameObject.GetComponentsInChildren<FlockFlyer>(true)) {
-            flyer.enabled = false;
-        }
-
         // A creature that sways where it floats puts itself every few frames about the place where it began, which for
         // a copy is where the copy was made, and the copy was pulled back to where the scene host has it each time: it
         // jumped to and fro between the two places, two units apart (USER 10-25, "一种虫子在两个位置反复闪"). Where

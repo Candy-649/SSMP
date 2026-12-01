@@ -13,10 +13,10 @@ namespace SSMP.Game.Client.Save;
 /// The visits of the rooms. What a room rolls as it starts, and what its things that go by no player roll after, rolls
 /// under a name of the room and of the number of its visit, the same in every game, which every game rolls by itself:
 /// how its people start (see CoopSave.StartPicks), what its parts make of the creatures that every game runs by itself
-/// (see RoomCreatures), what those creatures roll (see OwnCreatures.RollName) and the flocks of little flyers (USER
-/// 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷，如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"). Before, those
-/// names were of the place alone, and their rolls started from the first at every visit, so that a room rolled the
-/// same each time; or the scene host's game told how its people started, and a game that came in waited for the word.
+/// (see RoomCreatures) and what those creatures roll (see OwnCreatures.RollName; USER 11-30
+/// "如果进的房间还没有定房主，那就两个人都用骰子掷，如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"). Before, those names
+/// were of the place alone, and their rolls started from the first at every visit, so that a room rolled the same each
+/// time; or the scene host's game told how its people started, and a game that came in waited for the word.
 ///
 /// A visit of a room starts as a player comes into it with nobody else in it, and goes on while anyone is in it. Every
 /// game counts the visits of every room alike: the game of the player who starts one tells every member its number

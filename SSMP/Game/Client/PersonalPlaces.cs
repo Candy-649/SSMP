@@ -20,8 +20,9 @@ namespace SSMP.Game.Client;
 /// The things of <see cref="Things"/> and the pods and balloons (see CoopHits.PersonalTypes) are what was made each
 /// player's own so that playing together is not too hard, and nothing of what the partner does to theirs shows here
 /// (USER 10-30, "直接去掉样子同步，在任何地方都不要留样子同步但是各用各的了"). A switch may share them all again later
-/// (USER 10-30, "我计划后面加个按键可以一键打开这些为了不要太难而改成各用各的物品的同步"). A round of a place shows to a
-/// player who watches it instead of playing (see <see cref="MinigameMirror"/>).
+/// (USER 10-30, "我计划后面加个按键可以一键打开这些为了不要太难而改成各用各的物品的同步"), but for the two kinds of creature
+/// that the game runs by plain code, which are left as the game has them. A round of a place shows to a player who
+/// watches it instead of playing (see <see cref="MinigameMirror"/>).
 /// </summary>
 internal static class PersonalPlaces {
     /// <summary>
@@ -80,7 +81,15 @@ internal static class PersonalPlaces {
         // The ice crystals that float on the icy water of the peaks, which a player can't stand on but strikes from
         // above to bounce off, and which form again a few seconds after they shatter (USER 10-26, "那个冰水上的冰块共享，
         // 改成不要共享", "一种可以下劈但是无法站立的场景物体"). A strike of the partner shattered them here too
-        "Float Crystal"
+        "Float Crystal",
+
+        // The little flyers of the flocks that fly off as a player comes near, and the larvae of one room that come out
+        // as a player does: two kinds that the game runs by plain code rather than by state machines, in whose place
+        // the games that did not run the room showed copies of the scene host's. Each game's are its own now, as the
+        // game has them, and take no blow of the partner's (USER 12-01, "不同步的怪为啥还要保持复制品的形式", "不同步的怪也不
+        // 需要接收对方的伤害，所以这个不需要因为对方的伤害扣血", "就单纯让这几种怪回到游戏本来的形式就可以")
+        "Fields Flock Flyer",
+        "Judge Child"
     ];
 
     /// <summary>

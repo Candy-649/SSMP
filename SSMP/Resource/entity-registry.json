@@ -143,17 +143,6 @@
     ]
   },
   {
-    "base_object_name": "Sand Centipede Attacker",
-    "type": "Sandcarver",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Sand Centipede",
-    "fsm_names": [],
-    "without_health": true
-  },
-  {
     "base_object_name": "Understore Automaton EX",
     "type": "CogworkHauler",
     "own_in_each_game": true,
@@ -973,16 +962,6 @@
     ]
   },
   {
-    "base_object_name": "Fields Flock Flyer",
-    "type": "Brushflit",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Fields Flock Flyers",
-    "fsm_names": []
-  },
-  {
     "base_object_name": "Coral Poke Swimmer",
     "type": "SpinebeakKai",
     "own_in_each_game": true,
@@ -1707,18 +1686,6 @@
     ]
   },
   {
-    "base_object_name": "Crystal Drifter",
-    "type": "Mnemonid",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Crystal Drifter",
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
     "base_object_name": "Dragonfly Large",
     "type": "Pendragor",
     "own_in_each_game": true,
@@ -1934,18 +1901,6 @@
       "Rotation"
     ],
     "internal_name": "Weaver Servitor",
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
-    "base_object_name": "Aspid Hatchling",
-    "type": "AspidHatchling",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Aspid Hatchling",
     "fsm_names": [
       "Control"
     ]
@@ -2472,18 +2427,6 @@
     ]
   },
   {
-    "base_object_name": "Peaks Drifter",
-    "type": "Driftlin",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Peaks Drifter",
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
     "base_object_name": "Pilgrim Hiker",
     "type": "PilgrimHiker",
     "own_in_each_game": true,
@@ -2548,18 +2491,6 @@
     "fsm_names": [
       "Control",
       "Detect Moss Plat"
-    ]
-  },
-  {
-    "base_object_name": "Health Flyer",
-    "type": "WingedLifeseed",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Lifeblood Fly",
-    "fsm_names": [
-      "Fly Behaviour"
     ]
   },
   {
@@ -3012,16 +2943,6 @@
       "Escape Patrol Range",
       "Shield Collider"
     ]
-  },
-  {
-    "base_object_name": "Judge Child",
-    "type": "Squirrm",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Coral Judge Child",
-    "fsm_names": []
   },
   {
     "base_object_name": "Dock Bomber",
@@ -4210,107 +4131,6 @@
         ]
       }
     }
-  },
-  {
-    "base_object_name": "Bellflea Bouncer",
-    "type": "BellfleaBouncer",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Bellflea Bouncer",
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
-    "base_object_name": "Bellflea Bouncer Giant",
-    "type": "BellfleaBouncerGiant",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Bellflea Bouncer Giant",
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
-    "base_object_name": "Bellflea Juggler",
-    "type": "BellfleaJuggler",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Bellflea Juggler",
-    "fsm_names": [
-      "Control"
-    ],
-    "local_first": true
-  },
-  {
-    "base_object_name": "Bellflea Juggler Giant",
-    "type": "BellfleaJugglerGiant",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Bellflea Juggler Giant",
-    "fsm_names": [
-      "Control"
-    ],
-    "local_first": true
-  },
-  {
-    "base_object_name": "Bellflea Swooper",
-    "type": "BellfleaSwooper",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Bellflea Swooper",
-    "fsm_names": [
-      "Control"
-    ],
-    "each_game_fsms": [
-      "Bonk Hero"
-    ]
-  },
-  {
-    "base_object_name": "Bellflea Game Start",
-    "type": "BellfleaGameStart",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "Bellflea Game Start",
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
-    "base_object_name": "Flea Hunter",
-    "type": "FleaHunter",
-    "parent_name": null,
-    "internal_name": "Flea Hunter",
-    "fsm_names": [
-      "Control"
-    ],
-    "without_health": true
-  },
-  {
-    "base_object_name": "JuggleGame",
-    "type": "JuggleGameGuest",
-    "parent_name": null,
-    "components": [
-      "Rotation"
-    ],
-    "internal_name": "JuggleGame",
-    "fsm_names": [
-      "Control"
-    ],
-    "local_first": true,
-    "without_health": true
   },
   {
     "base_object_name": "Black_Thread_Core",
