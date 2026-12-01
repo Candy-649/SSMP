@@ -178,6 +178,18 @@ internal class CoopSaveUpdate : IPacketData {
     public float CameAt { get; set; }
 
     /// <summary>
+    /// For a step of a creature that every game runs by itself, the state that its state machine went to with the step
+    /// before it that came here, or null for the first that came. It is not sent.
+    /// </summary>
+    public string? LeftThere { get; set; }
+
+    /// <summary>
+    /// For a step of a creature that every game runs by itself, how long after the step before it of its state machine
+    /// it came here, in seconds of real time. It is not sent.
+    /// </summary>
+    public float StayedThere { get; set; }
+
+    /// <summary>
     /// A copy of this update with lists of its own, for sending the same update to one more player.
     /// </summary>
     public CoopSaveUpdate Copy() {

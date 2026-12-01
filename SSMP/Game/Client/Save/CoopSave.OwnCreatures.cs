@@ -504,12 +504,19 @@ internal partial class CoopSave {
     /// <summary>
     /// The steps of the scene host's, with whose game they came from, that came for a state machine of a creature that
     /// every game runs by itself while it was still on its way to steps of the scene host's that it gets to by itself
-    /// (see <see cref="_keptOwnSteps"/>), from the first one that it does not get to by itself on, as they came, with
-    /// what that game told of what its steps did there, and every step after them of the creature's other state
-    /// machines and of its parts: it plays its move through, and takes them then (see
-    /// <see cref="KeepsForAfterMove"/>). A creature has them for one of its state machines at a time.
+    /// (see <see cref="_keptOwnSteps"/>), or to where that one was (see <see cref="StillOnItsWay"/>), from the first
+    /// one that it does not get to by itself on, as they came, with what that game told of what its steps did there,
+    /// and every step after them of the creature's other state machines and of its parts: it plays its move through,
+    /// and takes them then (see <see cref="KeepsForAfterMove"/>). A creature has them for one of its state machines at
+    /// a time.
     /// </summary>
     private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step)>> _stepsAfterMove = new();
+
+    /// <summary>
+    /// The state of the last step of each state machine of a creature that every game runs by itself that came from
+    /// each player's game, as the scene host's, and when it came here (see <see cref="NoteStay"/>).
+    /// </summary>
+    private readonly Dictionary<(ushort Player, string Place, string Fsm), (string State, float At)> _stepsCame = new();
 
     /// <summary>
     /// How long after a step of the scene host's came here, in seconds of real time, a state machine of a creature
@@ -517,7 +524,8 @@ internal partial class CoopSave {
     /// creature is set onto the scene host's latest (see <see cref="UpdateKeptSteps"/>). A move that the game plays
     /// by itself ends within moments, and one that has not by then waits in a state for what does not come here, like
     /// a place that it never gets to (review of 06e0bad), and a game that stopped for a moment is that much behind
-    /// from then on (USER 11-23 "迟了1秒就直接跳到房主传过来最新的状态").
+    /// from then on (USER 11-23 "迟了1秒就直接跳到房主传过来最新的状态"). For as long may one be on its way to where the scene
+    /// host's was as it took the step (see <see cref="StillOnItsWay"/>).
     /// </summary>
     private const float MoveThroughWait = 1f;
 
@@ -5221,14 +5229,32 @@ internal partial class CoopSave {
     /// CoopHits.WaitsForAMove). Taken
     /// as it came, after the steps before it, all at once, the map seller, still in the air in her stomp here a moment
     /// behind, was put down where the scene host's had landed, 6.7 away, and set into her next move (Luminary's log of
-    /// 11-22, 20:39:03.332; USER 11-23 "都说了多少遍了让客机一招演完，怎么还会有沙克拉被直接拉到地上的道理？"). Not one
-    /// on a way of its own from a blow or a hurt here, nor one that does not get to the first of the steps before it by
-    /// itself any more, whose steps are taken as they came at once (see <see cref="TakeKeptSteps"/>). Whether it keeps
-    /// the step.
+    /// 11-22, 20:39:03.332; USER 11-23 "都说了多少遍了让客机一招演完，怎么还会有沙克拉被直接拉到地上的道理？"). So does one that
+    /// is still on its way to where the scene host's was (see <see cref="StillOnItsWay"/>). Not one on a way of its own
+    /// from a blow or a hurt here, nor one that does not get to the first of the steps before it by itself any more,
+    /// whose steps are taken as they came at once (see <see cref="TakeKeptSteps"/>). Whether it keeps the step.
     /// </summary>
     private bool KeepsForAfterMove(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
-        if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart || _ownWays.Contains(fsm) ||
-            !_keptOwnSteps.TryGetValue(fsm, out var kept) || !ReachesByItself(fsm, kept[0].Step.StateName)) {
+        if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart || _ownWays.Contains(fsm)) {
+            return false;
+        }
+
+        if (!_keptOwnSteps.TryGetValue(fsm, out var kept)) {
+            if (!StillOnItsWay(fsm, update)) {
+                return false;
+            }
+
+            _stepsAfterMove[fsm] = [(player, update)];
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
+                $"{player.Username}'s game, {update.StayedThere:F2}s after it went to '{update.LeftThere}' there, " +
+                $"where it has been for {fsm.ActiveState.StateTime:F2}s here, still on its way: it plays that " +
+                "through first"
+            );
+            return true;
+        }
+
+        if (!ReachesByItself(fsm, kept[0].Step.StateName)) {
             return false;
         }
 
@@ -5258,6 +5284,48 @@ internal partial class CoopSave {
             $"'{kept[0].Step.StateName}', a step there before it: it plays its move through first"
         );
         return true;
+    }
+
+    /// <summary>
+    /// Notes of a step of the scene host's that came here the step of its state machine that came before it, with how
+    /// long after that it came: as long as the scene host's creature was in the state between them (see
+    /// <see cref="StillOnItsWay"/>).
+    /// </summary>
+    private void NoteStay(ClientPlayerData player, CoopSaveUpdate update) {
+        if (update.PartCount is not (0 or OwnToldPart or OwnStruckPart or OwnHostStruckPart)) {
+            return;
+        }
+
+        var machine = (player.Id, update.ObjectPath, update.FsmName);
+        if (_stepsCame.TryGetValue(machine, out var last)) {
+            update.LeftThere = last.State;
+            update.StayedThere = update.CameAt - last.At;
+        }
+
+        _stepsCame[machine] = (update.StateName, update.CameAt);
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself is still on its way here, in the state that its state machine
+    /// is in, to where the scene host's was as it took a step out of that state: far from there, it goes there at
+    /// speed, and has not been in the state for as long as that one was. It plays that through before it takes the
+    /// step, which cut its way short and put it there: of the 208 times that a creature was put more than 3 away in the
+    /// logs of 11-29, 72 were out of a state that it had not been in for as long, as with a boss's jump of 0.4 s, to
+    /// the end of which it was put as it began, 7.4 away (the user's log, 20:58:48.355; USER 11-23 "都说了多少遍了让客机一招演完").
+    /// Not one that waits for the step, nor one that catches a player with it (see <see cref="IsOfACatch"/>), nor one
+    /// that keeps after a player, which goes by where that one is all along (see CoopSave.OwnFollows).
+    /// </summary>
+    private bool StillOnItsWay(Fsm fsm, CoopSaveUpdate step) {
+        if (step.PartCount != 0 || fsm.ActiveState is not { } state || state.Name != step.LeftThere ||
+            state.StateTime >= step.StayedThere || Time.unscaledTime - step.CameAt >= MoveThroughWait ||
+            _heldOwnSteps.ContainsKey(fsm) || OwnCreatures.IsPart(fsm.GameObject) || KeepsAfterAPlayer(state) ||
+            !MovesAt(fsm, step) || StaysWhereItIs(fsm, step) || IsOfACatch(fsm, step) ||
+            !fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body)) {
+            return false;
+        }
+
+        var way = new Vector2(step.Values[0], step.Values[1]) - (Vector2) fsm.GameObject.transform.position;
+        return body.linearVelocity.magnitude >= RunsPastSpeed && Vector2.Dot(body.linearVelocity, way) > 0f;
     }
 
     /// <summary>
@@ -5472,7 +5540,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Has each state machine that plays its move through here take the steps of the scene host's that came meanwhile
     /// (see <see cref="KeepsForAfterMove"/>), as they came, a frame after it got by itself to the last of the steps
-    /// before them, outside of the step of its state machine (USER 11-23 "一招演完立刻演下一招"). One that went on a
+    /// before them, outside of the step of its state machine (USER 11-23 "一招演完立刻演下一招"), or once it is no longer on
+    /// its way to where that one was as it took the first of them (see <see cref="StillOnItsWay"/>). One that went on a
     /// way of its own from a blow or a hurt here meanwhile, or that does not get to the first of those by itself any
     /// more, takes them now as well, after those, as before (see <see cref="TakeKeptSteps"/>), and one that does not
     /// get to those in time is set onto them and these (see <see cref="UpdateKeptSteps"/>). Where one of them is a
@@ -5491,7 +5560,9 @@ internal partial class CoopSave {
             }
 
             var onItsWay = _keptOwnSteps.TryGetValue(fsm, out var kept);
-            if (onItsWay && !_ownWays.Contains(fsm) && ReachesByItself(fsm, kept![0].Step.StateName)) {
+            if (!_ownWays.Contains(fsm) && (onItsWay
+                    ? ReachesByItself(fsm, kept![0].Step.StateName)
+                    : StillOnItsWay(fsm, pair.Value[0].Step))) {
                 continue;
             }
 
