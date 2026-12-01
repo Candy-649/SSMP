@@ -138,6 +138,7 @@ internal abstract class BaseSilkSkill : DamageAnimationEffect {
 
         skill = HeroCopies.Make(localSkill, skills.transform);
         skill.name = name;
+        TeammateEffects.FaintEachTime(skill);
         return true;
     }
 

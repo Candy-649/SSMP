@@ -1068,6 +1068,10 @@ internal static class ToolCopies {
                 marker.Poisoned = poisoned;
                 marker.Thrower = copy.Thrower;
                 PrepareCopy(spawned, prefab!.name, poisoned, copy.Thrower);
+                TeammateEffects.Faint(
+                    spawned,
+                    spawned.TryGetComponent<Rigidbody2D>(out var body) && body.bodyType == RigidbodyType2D.Dynamic
+                );
                 var place = spawned.transform.position;
                 Logger.Info(
                     $"[Tools] The copy of the partner's '{copy.PrefabName}' lets out its own '{prefab!.name}' at " +
@@ -1077,6 +1081,9 @@ internal static class ToolCopies {
                 ThrownTool.SayPicturesLater(
                     spawned, $"The partner's '{prefab.name}' let out by the copy of their '{copy.PrefabName}'"
                 );
+            } else if (copy != null) {
+                // A puff or a spark of the game's, which comes out for this player's own tools as well
+                TeammateEffects.Faint(spawned, false);
             } else if (ToolCopyRules.LanternSpawns.Contains(prefab!.name)) {
                 // The wisps that the lantern the hero wears sends, which its own code spawns rather than the state
                 // machine that uses their tools; their blows are counted already, as the hero's
