@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
@@ -18,11 +19,18 @@ namespace SSMP.Game.Client;
 /// state machine: the flyers of the flocks (FlockFlyer), which fly off as a player comes near, and the larvae of one
 /// room (RangeAttacker with health), which are out while no player is near. Their ranges lie on a layer that meets the
 /// player of their game and never the partner's figure. Every player counts in them in every game, by where that game
-/// has them, as in the zones of NPCs (see GamePatcher.NpcZones), so that nothing of it needs telling, and a flyer flies
+/// has them, as in the zones of NPCs (see GamePatcher.NpcZones), so that none of it needs telling, and a flyer flies
 /// off from the player nearest to it. How the flyers look, which of them are there, which of the larvae come out and
 /// how long after the start of a song they come out to sing, every game rolls alike, under the visit of the room (see
 /// Save.CoopSave.RoomVisits). Their health and their deaths go as those of every creature that every game runs by
 /// itself.
+///
+/// The larvae roll anew each time, as the game has them, and so under the round that they are at too: how many times a
+/// player came into their range with nobody else in it, as the scene host's game counts them and tells the members
+/// (USER 11-30 "如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"; see <see cref="LarvaRange.Round"/>). Counted by each
+/// game, which sees another player step into the range for a moment or not, the rounds would part, and the games would
+/// have other larvae out. They rolled under the visit alone, the same each time in it, until then (ad5f84b; USER 12-01
+/// "为啥幼虫只抽一次(").
 ///
 /// Before, the games that did not run the room showed copies of the scene host's, which went by the scene host's player
 /// alone (USER 12-01 "不同步的怪为啥还要保持复制品的形式"); for a moment, 662a9ba, they were each game's own with nothing
@@ -54,6 +62,12 @@ internal partial class GamePatcher {
         typeof(RangeAttacker).GetMethod("OnInsideStateChanged", InstanceNonPublicFlags, null, [typeof(bool)], null);
 
     /// <summary>
+    /// Whether a larva is to be out.
+    /// </summary>
+    private static readonly FieldInfo? LarvaIsToBeOutField =
+        typeof(RangeAttacker).GetField("isTargetTrigger", InstanceNonPublicFlags);
+
+    /// <summary>
     /// The flyers of the flocks that are out, with the colliders of the range of each.
     /// </summary>
     private static readonly Dictionary<FlockFlyer, Collider2D[]> Flyers = new();
@@ -64,14 +78,28 @@ internal partial class GamePatcher {
     private static readonly List<FlockFlyer> FlyersGone = [];
 
     /// <summary>
-    /// The larvae of the room.
+    /// The ranges whose players have the larvae of the room go in.
     /// </summary>
-    private static readonly Dictionary<RangeAttacker, Larva> Larvae = new();
+    private static readonly Dictionary<TrackTriggerObjects, LarvaRange> LarvaRanges = new();
 
     /// <summary>
-    /// The larvae that went with their room, to be let go of.
+    /// The ranges that went with their room, to be let go of.
     /// </summary>
-    private static readonly List<RangeAttacker> LarvaeGone = [];
+    private static readonly List<TrackTriggerObjects> LarvaRangesGone = [];
+
+    /// <summary>
+    /// Tells the members in the room which round the larvae of a range are at in this game, the scene host's, and
+    /// whether a player is in it; set by the CoopSave.
+    /// </summary>
+    internal static Action<GameObject, int, bool>? TellsLarvaRound { get; set; }
+
+    /// <summary>
+    /// The ranges of the larvae of the room where a round began, with the round that their larvae are at and whether a
+    /// player is in them.
+    /// </summary>
+    internal static IEnumerable<(GameObject Range, int Round, bool Holds)> LarvaRounds =>
+        LarvaRanges.Values.Where(range => range.Trigger != null && range.Round > 0)
+            .Select(range => (range.Trigger.gameObject, range.Round, range.Holds));
 
     /// <summary>
     /// The other players in the room (see <see cref="OnPlainCreaturesUpdate"/>).
@@ -113,7 +141,7 @@ internal partial class GamePatcher {
         _plainCreatureHooks.Clear();
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnPlainCreaturesUpdate;
         Flyers.Clear();
-        Larvae.Clear();
+        LarvaRanges.Clear();
     }
 
     private void AddPlainCreatureHook(IDisposable? hook) {
@@ -184,22 +212,104 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Tells a larva whether there is a player in its range, any player, as it is told that the player of this game
-    /// came in or left, and has it roll whether it comes out once nobody is in it as every other game does: the same
-    /// each time in a visit of the room, which a member who comes in later rolls too.
+    /// came in or left, and has it roll whether it comes out once nobody is in it as every other game does.
     /// </summary>
     private static void OnLarvaInside(Action<RangeAttacker, bool> orig, RangeAttacker self, bool isInside) {
         // The others of the kind, with no health, strike each player in that player's own game
-        if (!self.TryGetComponent<HealthManager>(out _) ||
-            LarvaRangeField?.GetValue(self) is not TrackTriggerObjects range || range == null) {
+        if (LarvaRangeOf(self) is not { } range) {
             orig(self, isInside);
             return;
         }
 
-        if (!Larvae.TryGetValue(self, out var larva)) {
-            Larvae[self] = larva = new Larva(range);
+        range.Larvae.Add(self);
+        var holds = isInside || range.HoldsOthers;
+        SetHolds(range, holds);
+        RollAlike(self.gameObject, "OnInsideStateChanged", () => orig(self, holds), range.Round);
+    }
+
+    /// <summary>
+    /// The range of a larva, or null for the others of the kind, which have no health.
+    /// </summary>
+    private static LarvaRange? LarvaRangeOf(RangeAttacker attacker) {
+        return attacker.TryGetComponent<HealthManager>(out _) &&
+               LarvaRangeField?.GetValue(attacker) is TrackTriggerObjects trigger && trigger != null
+            ? LarvaRangeOf(trigger)
+            : null;
+    }
+
+    private static LarvaRange LarvaRangeOf(TrackTriggerObjects trigger) {
+        if (!LarvaRanges.TryGetValue(trigger, out var range)) {
+            LarvaRanges[trigger] = range = new LarvaRange(trigger);
         }
 
-        RollAlike(self.gameObject, "OnInsideStateChanged", () => orig(self, isInside || larva.HoldsOthers));
+        return range;
+    }
+
+    /// <summary>
+    /// Notes that a range holds a player, or that nobody is in it any more. As a player comes into it with nobody else
+    /// in it, a new round of its larvae begins in the scene host's game, which tells the members in the room of it, and
+    /// tells them again as the larvae roll for it there.
+    /// </summary>
+    private static void SetHolds(LarvaRange range, bool holds) {
+        if (range.Holds == holds) {
+            return;
+        }
+
+        range.Holds = holds;
+        var leads = OwnCreatures.SceneRole?.Invoke() == true;
+        if (!holds) {
+            range.Rolled = range.Round;
+        } else if (leads) {
+            range.Round++;
+        }
+
+        Logger.Info(
+            $"[Larvae] {(holds ? "A player is" : "Nobody is")} in '{range.Trigger.name}' " +
+            $"{(holds ? "and its larvae go in" : "any more and its larvae roll")}, round {range.Round}"
+        );
+        if (leads) {
+            TellsLarvaRound?.Invoke(range.Trigger.gameObject, range.Round, holds);
+        }
+    }
+
+    /// <summary>
+    /// Takes the round that the larvae of a range are at in the scene host's game, which the larvae here roll for as
+    /// the last player leaves it here. Once they have rolled for it there, with nobody in the range here, they roll for
+    /// it here too: a player was in it there who was not in it here, who had left again here before the word that the
+    /// round began came, or who was in it before the player of this game came into the room.
+    /// </summary>
+    /// <param name="trigger">The range.</param>
+    /// <param name="round">The round.</param>
+    /// <param name="holds">Whether a player is in the range there, so that the larvae have not rolled for it.</param>
+    internal static void TakeLarvaRound(TrackTriggerObjects trigger, int round, bool holds) {
+        var range = LarvaRangeOf(trigger);
+        if (round < range.Round) {
+            return;
+        }
+
+        range.Round = round;
+        if (holds || range.Holds || range.Rolled == round) {
+            return;
+        }
+
+        Logger.Info($"[Larvae] Nobody is in '{trigger.name}' and its larvae roll as told, round {round}");
+        range.Rolled = round;
+        foreach (var larva in range.Larvae) {
+            LarvaIsToBeOutField?.SetValue(larva, false);
+        }
+
+        TellLarvae(range);
+    }
+
+    /// <summary>
+    /// Tells the larvae of a range anew whether there is a player in it, where the player of this game is not.
+    /// </summary>
+    private static void TellLarvae(LarvaRange range) {
+        foreach (var larva in range.Larvae) {
+            if (larva != null && larva.isActiveAndEnabled) {
+                LarvaInsideMethod?.Invoke(larva, [false]);
+            }
+        }
     }
 
     /// <summary>
@@ -215,8 +325,8 @@ internal partial class GamePatcher {
     /// every other game does. The others of the kind, with no health, roll as the game has them.
     /// </summary>
     private static void RollSongAlike(RangeAttacker attacker, Action hear) {
-        if (attacker.TryGetComponent<HealthManager>(out _)) {
-            RollAlike(attacker.gameObject, "OnHeroStartedPerforming", hear);
+        if (LarvaRangeOf(attacker) is { } range) {
+            RollAlike(attacker.gameObject, "OnHeroStartedPerforming", hear, range.Round);
         } else {
             hear();
         }
@@ -227,7 +337,7 @@ internal partial class GamePatcher {
     /// who come into their range or leave it.
     /// </summary>
     private static void OnPlainCreaturesUpdate() {
-        if (Flyers.Count == 0 && Larvae.Count == 0 ||
+        if (Flyers.Count == 0 && LarvaRanges.Count == 0 ||
             global::GameManager.instance is { } gameManager && gameManager.IsInSceneTransition) {
             return;
         }
@@ -252,26 +362,26 @@ internal partial class GamePatcher {
             Flyers.Remove(flyer);
         }
 
-        LarvaeGone.Clear();
-        foreach (var (attacker, larva) in Larvae) {
-            if (attacker == null) {
-                LarvaeGone.Add(attacker!);
+        LarvaRangesGone.Clear();
+        foreach (var (trigger, range) in LarvaRanges) {
+            if (trigger == null) {
+                LarvaRangesGone.Add(trigger!);
                 continue;
             }
 
-            var holds = HoldsOther(larva.Colliders);
-            if (larva.HoldsOthers == holds) {
+            var holds = HoldsOther(range.Colliders);
+            if (range.HoldsOthers == holds) {
                 continue;
             }
 
-            larva.HoldsOthers = holds;
-            if (!larva.Range.IsInside) {
-                LarvaInsideMethod?.Invoke(attacker, [false]);
+            range.HoldsOthers = holds;
+            if (!trigger.IsInside) {
+                TellLarvae(range);
             }
         }
 
-        foreach (var attacker in LarvaeGone) {
-            Larvae.Remove(attacker);
+        foreach (var trigger in LarvaRangesGone) {
+            LarvaRanges.Remove(trigger);
         }
     }
 
@@ -297,13 +407,15 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Does what rolls by dice that every game has alike, those of what rolls, what it rolls and the visit of its room,
-    /// and gives the game its own dice back after. It goes by its name, which no other of its kind in the room has.
+    /// Does what rolls by dice that every game has alike, those of what rolls, what it rolls, the visit of its room
+    /// and, for a larva, its round, and gives the game its own dice back after. It goes by its name, which no other of
+    /// its kind in the room has.
     /// </summary>
-    private static void RollAlike(GameObject thing, string what, Action roll) {
+    private static void RollAlike(GameObject thing, string what, Action roll, int round = 0) {
         var own = Random.state;
         var visit = OwnCreatures.VisitOf?.Invoke(thing).ToString(CultureInfo.InvariantCulture);
-        Random.InitState(unchecked((int) StableHash.Of($"{thing.scene.name}/{thing.name} {what} {visit}")));
+        var name = $"{thing.scene.name}/{thing.name} {what} {visit} {round.ToString(CultureInfo.InvariantCulture)}";
+        Random.InitState(unchecked((int) StableHash.Of(name)));
         try {
             roll();
         } finally {
@@ -312,23 +424,45 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// A larva of the room, with the range whose players have it go in.
+    /// A range whose players have the larvae of the room go in.
     /// </summary>
-    /// <param name="range">The range.</param>
-    private sealed class Larva(TrackTriggerObjects range) {
+    /// <param name="trigger">The range.</param>
+    private sealed class LarvaRange(TrackTriggerObjects trigger) {
         /// <summary>
         /// The range.
         /// </summary>
-        public TrackTriggerObjects Range { get; } = range;
+        public TrackTriggerObjects Trigger { get; } = trigger;
 
         /// <summary>
         /// The colliders of the range.
         /// </summary>
-        public Collider2D[] Colliders { get; } = range.GetComponents<Collider2D>();
+        public Collider2D[] Colliders { get; } = trigger.GetComponents<Collider2D>();
+
+        /// <summary>
+        /// The larvae that go in for the players in the range.
+        /// </summary>
+        public HashSet<RangeAttacker> Larvae { get; } = [];
 
         /// <summary>
         /// Whether another player is in the range.
         /// </summary>
         public bool HoldsOthers { get; set; }
+
+        /// <summary>
+        /// Whether a player is in the range, any player.
+        /// </summary>
+        public bool Holds { get; set; }
+
+        /// <summary>
+        /// The round that its larvae are at, which the scene host's game counts: how many times a player came into it
+        /// with nobody else in it. It goes up as a player comes in rather than as they leave, so that the word of it is
+        /// here before the larvae roll.
+        /// </summary>
+        public int Round { get; set; }
+
+        /// <summary>
+        /// The round that its larvae rolled for last.
+        /// </summary>
+        public int Rolled { get; set; }
     }
 }

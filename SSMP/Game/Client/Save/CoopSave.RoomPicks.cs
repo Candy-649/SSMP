@@ -32,6 +32,10 @@ namespace SSMP.Game.Client.Save;
 /// whether they met the ally there, or anywhere, since time passed last. A player who had met it there before, alone,
 /// or who came back in while another was still there, had the room without it and with other creatures, and the other
 /// had it with it (see HoldsAlly; review of 8941c6d).
+///
+/// The scene host's game tells too which round of their dice the larvae of a room are at (see
+/// GamePatcher.PlainCreatures): the members in the room as it begins and as the larvae roll for it, and a member who
+/// comes in.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -160,6 +164,42 @@ internal partial class CoopSave {
             if (HoldsAlly(test.transform)) {
                 TellRoomPick(test.transform, ScenePath.Get(test.transform), player);
             }
+        }
+
+        foreach (var (range, round, holds) in GamePatcher.LarvaRounds) {
+            var update = LarvaRound(range, round, holds);
+            update.TargetId = player.Id;
+            Send(update);
+        }
+    }
+
+    /// <summary>
+    /// The word of which round of their dice the larvae of a range are at here, and of whether a player is in it (see
+    /// GamePatcher.PlainCreatures).
+    /// </summary>
+    private static CoopSaveUpdate LarvaRound(GameObject range, int round, bool holds) {
+        return new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.LarvaRound,
+            Scene = range.scene.name,
+            ObjectPath = ScenePath.Get(range.transform),
+            Amounts = [round, holds ? 1 : 0]
+        };
+    }
+
+    /// <summary>
+    /// Takes the word of the scene host's game of which round of their dice the larvae of a range are at there, and of
+    /// whether a player is in it (see <see cref="LarvaRound"/>).
+    /// </summary>
+    private static void OnLarvaRound(ClientPlayerData player, CoopSaveUpdate update) {
+        var round = update.Amounts[0];
+        var holds = update.Amounts[1] != 0;
+        Logger.Info(
+            $"[Larvae] The larvae of '{update.ObjectPath}' are at round {round} in {player.Username}'s game, with " +
+            (holds ? "a player in there" : "nobody in there")
+        );
+        if (ScenePath.Find(update.ObjectPath, update.Scene) is { } range &&
+            range.TryGetComponent<TrackTriggerObjects>(out var trigger)) {
+            GamePatcher.TakeLarvaRound(trigger, round, holds);
         }
     }
 

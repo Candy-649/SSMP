@@ -669,6 +669,7 @@ internal partial class CoopSave {
         SharedDice.RoomRollName = RoomRollNameOf;
         GamePatcher.OrderOfPlayer = OrderOf;
         GamePatcher.RoomTime = () => RoomTime;
+        GamePatcher.TellsLarvaRound = (range, round, holds) => SendToRoomMembers(LarvaRound(range, round, holds));
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.SceneHostsMotion = MotionBySceneHost;
         ToldParts.OwnPick = OwnPickOf;

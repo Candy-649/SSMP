@@ -972,5 +972,13 @@ internal enum CoopSaveUpdateKind : byte {
     /// the sender's player came into the room with nobody else in it and started that visit; with 1, they are how many
     /// visits each room had in the sender's game, of which every member keeps the higher.
     /// </summary>
-    RoomVisit
+    RoomVisit,
+
+    /// <summary>
+    /// Which round of their dice the larvae of a range are at in the scene host's game (see
+    /// GamePatcher.PlainCreatures): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name
+    /// the range, and <see cref="CoopSaveUpdate.Amounts"/> holds the round and 1 if a player is in the range there, so
+    /// that the larvae have not rolled for it yet, or else 0.
+    /// </summary>
+    LarvaRound
 }
