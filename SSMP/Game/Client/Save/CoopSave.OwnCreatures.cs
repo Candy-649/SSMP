@@ -5936,10 +5936,15 @@ internal partial class CoopSave {
             return;
         }
 
+        // A blow of another player at a step that it goes past, whose replay here waits for it (see
+        // CoopHits.WaitsForAMove), sets it off no more, as one at a step taken there does (see TookBlowAsThere;
+        // review of 1b2e587: the replay would have set it off once more)
         var rest = new List<(ClientPlayerData Player, CoopSaveUpdate Step)>();
         for (var i = 0; i < steps.Count; i++) {
             if (i >= start || !IsStateStepOf(fsm, steps[i].Step)) {
                 rest.Add(steps[i]);
+            } else if (IsAtOthersBlow(steps[i].Player, steps[i].Step)) {
+                _blowsAsThere[fsm] = BlowOf(steps[i].Player, steps[i].Step);
             }
         }
 
@@ -5965,48 +5970,48 @@ internal partial class CoopSave {
     /// <summary>
     /// Where a state machine that plays a way of its own here (see <see cref="_ownWayEnds"/>) goes on among the steps
     /// of the scene host's that wait behind it, and how, for the log, or -1 while it is still on its way or has none to
-    /// go on from yet: after the latest into the state that it is in, or from the latest out of it, where both ways
-    /// meet; from the latest that it gets to by itself from there; from the latest into which any state of it goes;
-    /// or, once it waits for the scene host's step, from the latest that the scene host's took by a pick or at a blow,
-    /// the start of its latest move, rather than its middle (USER 11-23 "一招演完立刻演下一招"). The lace of the tower
-    /// that flashed back here, where she landed there, goes on from her guard there out of her rest, past her landing
-    /// and her pose there.
+    /// go on from yet: after the latest into the state that it is in, from the latest out of it, or from the latest at
+    /// a blow there that cut that state short (see <see cref="CutShortThere"/>), where both ways meet; from the latest
+    /// that it gets to by itself from there; from the latest that the scene host's took out of any state, like a stun,
+    /// if none of those came after it (see <see cref="CameOutOfAnyState"/>); or, once it waits for the scene host's
+    /// step, from the latest that the scene host's took by a pick or at a blow, the start of its latest move, rather
+    /// than its middle (USER 11-23 "一招演完立刻演下一招"). The lace of the tower that flashed back here, where she landed
+    /// there, goes on from her guard there out of her rest, past her landing and her pose there.
     /// </summary>
     private (int Start, string How) RejoinAt(Fsm fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step)> steps) {
+        var (start, how) = (-1, "");
         var at = fsm.ActiveStateName;
-        for (var i = steps.Count - 1; i >= 0; i--) {
+        for (var i = steps.Count - 1; i >= 0 && start < 0; i--) {
             var step = steps[i].Step;
             if (!IsStateStepOf(fsm, step)) {
                 continue;
             }
 
             if (step.StateName == at) {
-                return (i + 1, $"after '{at}', where it is as there");
-            }
-
-            if (step.LeftThere == at) {
-                return (i, $"from '{step.StateName}', out of '{at}' as there");
+                (start, how) = (i + 1, $"after '{at}', where it is as there");
+            } else if (step.LeftThere == at) {
+                (start, how) = (i, $"from '{step.StateName}', out of '{at}' as there");
+            } else if (CutShortThere(fsm, step)) {
+                (start, how) = (i, $"from '{step.StateName}', into which a blow there cut '{at}' short");
             }
         }
 
-        for (var i = steps.Count - 1; i >= 0; i--) {
+        for (var i = steps.Count - 1; i >= 0 && start < 0; i--) {
             if (IsStateStepOf(fsm, steps[i].Step) && ReachesByItself(fsm, steps[i].Step.StateName)) {
-                return (i, $"to '{steps[i].Step.StateName}', which it gets to by itself");
+                (start, how) = (i, $"to '{steps[i].Step.StateName}', which it gets to by itself");
             }
         }
 
-        // A way that any state of it takes, like a stun or its death, cuts its own way short as well, as in a game of
-        // one: the falls, stuns and wakes are the scene host's (USER 11-30 "包括倒地，眩晕之类的…还是让房主传过来")
-        for (var i = steps.Count - 1; i >= 0; i--) {
-            var step = steps[i].Step;
-            if (IsStateStepOf(fsm, step) &&
-                Array.Exists(fsm.GlobalTransitions, way => way.ToState == step.StateName)) {
-                return (i, $"from '{step.StateName}', into which any state of it goes");
-            }
+        // A way that any state of it takes that the scene host's took, like a stun, cuts its own way short as well, as
+        // in a game of one, unless both ways meet after it: the falls, stuns and wakes are the scene host's (USER 11-30
+        // "包括倒地，眩晕之类的…还是让房主传过来"; review of 1b2e587: one behind where they met before it would wait)
+        var cut = steps.FindLastIndex(each => IsStateStepOf(fsm, each.Step) && CameOutOfAnyState(fsm, each.Step));
+        if (cut >= 0 && cut >= start) {
+            return (cut, $"from '{steps[cut].Step.StateName}', into which the scene host's went out of any state");
         }
 
-        if (!_heldOwnSteps.ContainsKey(fsm)) {
-            return (-1, "");
+        if (start >= 0 || !_heldOwnSteps.ContainsKey(fsm)) {
+            return (start, how);
         }
 
         for (var i = steps.Count - 1; i >= 0; i--) {
@@ -6018,6 +6023,18 @@ internal partial class CoopSave {
         }
 
         return (-1, "");
+    }
+
+    /// <summary>
+    /// Whether the scene host's took a step of a state machine by a way that any state of it takes, like a stun: one
+    /// into a state that such a way leads to, out of a state that has no way of its own there. A step into such a state
+    /// by a way of the state that it left is a move like any (review of 1b2e587: an attack that another state machine
+    /// starts too, and a bump at a wall, would have cut the way of its own short).
+    /// </summary>
+    private static bool CameOutOfAnyState(Fsm fsm, CoopSaveUpdate step) {
+        return step.LeftThere is { } left && fsm.GetState(left) is { } from &&
+               Array.Exists(fsm.GlobalTransitions, way => way.ToState == step.StateName) &&
+               !Array.Exists(from.Transitions, way => way.ToState == step.StateName);
     }
 
     /// <summary>
