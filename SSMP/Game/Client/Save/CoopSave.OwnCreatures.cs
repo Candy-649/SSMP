@@ -104,9 +104,8 @@ internal partial class CoopSave {
     /// The <see cref="CoopSaveUpdate.Key"/> of a step of a creature that every game runs by itself that a machine of
     /// the room told it which picks whom it tells (see PicksWhomItTells), and which puts it where it starts from there
     /// first, like a needle of the weaver's that it lays out round the player, or a rock over them: every other game
-    /// has it start from there as well. Such a machine picks and puts nothing in a game that follows (see
-    /// HoldsRoomPick), where the one that the scene host's picked lies where it was last: a needle flew from where the
-    /// machine of that game had last put it, as it still picked and put its own (USER 12-01 "更有问题的是背景的
+    /// has it start from there as well. The machine of each game puts the one that it picks, so that a needle that the
+    /// scene host's picked flew here from where the machine of this game had last put it (USER 12-01 "更有问题的是背景的
     /// 武器织针的位置").
     /// </summary>
     private const ulong OwnPutByRoomKey = 1;
@@ -868,11 +867,6 @@ internal partial class CoopSave {
                 OwnCreatures.Owning(machine.gameObject) is { } owner && !GoesAfterLocalPlayer(owner) &&
                 !CatchesWhoeverTouches(owner, told)) {
                 RefuseCatch(self, owner, toState, "whom the creature does not go after");
-                return;
-            }
-
-            if (HoldsRoomPick(machine, toState)) {
-                MachineSwitchToStateField?.SetValue(self, null);
                 return;
             }
 
