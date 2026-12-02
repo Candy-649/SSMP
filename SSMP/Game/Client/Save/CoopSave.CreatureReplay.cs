@@ -59,9 +59,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The state of the last step of each state machine of a creature that every game runs by itself that came from
-    /// each player's game, as the scene host's, and when it came here (see <see cref="NoteStay"/>).
+    /// each player's game, as the scene host's, and when it came here (see <see cref="AcceptCreatureStep"/>).
     /// </summary>
-    private readonly Dictionary<(ushort Player, string Place, string Fsm), (string State, float At)> _stepsCame = new();
+    private readonly CreatureStepHistory<ClientPlayerData> _stepsCame = new();
+    private int _nextCreatureStep;
 
     /// <summary>
     /// How long after a step of the scene host's came here, in seconds of real time, a state machine of a creature
@@ -627,19 +628,28 @@ internal partial class CoopSave {
     /// long after that it came: as long as the scene host's creature was in the state between them (see
     /// <see cref="StillOnItsWay"/>).
     /// </summary>
-    private void NoteStay(ClientPlayerData player, CoopSaveUpdate update) {
-        if (update.PartCount is not (0 or OwnToldPart or OwnStruckPart or OwnHostStruckPart)) {
-            return;
+    private bool AcceptCreatureStep(ClientPlayerData player, CoopSaveUpdate update) {
+        if (!IsCreatureStateStep(update)) {
+            return true;
         }
 
-        var machine = (player.Id, update.ObjectPath, update.FsmName);
-        if (_stepsCame.TryGetValue(machine, out var last)) {
+        int? number = update.FlagValues.Count == 1 ? update.FlagValues[0] : null;
+        if (!_stepsCame.TryRecord(player, update.Scene, update.ObjectPath, update.FsmName, number,
+                update.StateName, update.CameAt, out var previous)) {
+            return false;
+        }
+
+        if (previous is { } last) {
             update.LeftThere = last.State;
             update.StayedThere = update.CameAt - last.At;
         }
 
-        _stepsCame[machine] = (update.StateName, update.CameAt);
+        return true;
     }
+
+    private static bool IsCreatureStateStep(CoopSaveUpdate update) =>
+        update.Kind == CoopSaveUpdateKind.OwnCreature &&
+        update.PartCount is 0 or OwnToldPart or OwnStruckPart or OwnHostStruckPart;
 
     /// <summary>
     /// Whether a creature that every game runs by itself is still on its way here, in the state that its state machine

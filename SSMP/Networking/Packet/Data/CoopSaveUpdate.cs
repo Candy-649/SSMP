@@ -39,6 +39,7 @@ internal class CoopSaveUpdate : IPacketData {
     /// <summary>
     /// For a hello, the save key that the co-op save of the sender has for the player it goes to. For the layout of a
     /// room of the maze and a door taken in it, the save key of the player who came in or went through first.
+    /// For an authoritative creature transition, the state it left.
     /// </summary>
     public string PartnerKey { get; set; } = "";
 
@@ -87,7 +88,7 @@ internal class CoopSaveUpdate : IPacketData {
 
     /// <summary>
     /// The values of the flags of the player data in <see cref="FlagNames"/>, with 1 and 0 for booleans and the numbers
-    /// of enum values.
+    /// of enum values. For an authoritative creature state step, its sender's step number (absent on older clients).
     /// </summary>
     public List<int> FlagValues { get; set; } = [];
 

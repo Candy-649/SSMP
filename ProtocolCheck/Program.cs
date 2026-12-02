@@ -28,6 +28,7 @@ internal static class Program {
         ("--creature-recovery", CreatureRecoveryCheck.Run),
         ("--rescue-cocoon", RescueCocoonCheck.Run),
         ("--creature-replay-snapshot", CreatureReplaySnapshotCheck.Run),
+        ("--creature-step-targets", CreatureStepTargetCheck.Run),
         ("--encounter-catchup", EncounterCatchUpCheck.Run),
         ("--first-hit-source", FirstHitSourceCheck.Run),
         ("--wound-targeting", WoundTargetingCheck.Run),

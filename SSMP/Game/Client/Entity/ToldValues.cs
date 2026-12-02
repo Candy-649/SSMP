@@ -18,7 +18,7 @@ namespace SSMP.Game.Client.Entity;
 /// its path there (see <see cref="RoomObject"/>); and the creature that an ally fights (see
 /// <see cref="FoughtCreature"/>).
 /// </summary>
-internal sealed class ToldValues {
+internal sealed partial class ToldValues {
     /// <summary>
     /// No values.
     /// </summary>
@@ -35,12 +35,6 @@ internal sealed class ToldValues {
     /// </summary>
     private static readonly Dictionary<Type, (FieldInfo Target, FieldInfo FsmName, FieldInfo VariableName)?>
         SetterFields = new();
-
-    /// <summary>
-    /// The fields of each kind of action in which it stores an object that it found, by type (see
-    /// <see cref="ObjectsStoredBy"/>).
-    /// </summary>
-    private static readonly Dictionary<Type, FieldInfo[]> ObjectStoreFields = new();
 
     /// <summary>
     /// The fields of each kind of action in which it is given an object, by type (see <see cref="OwnPiecesHeldBy"/>).
@@ -181,28 +175,6 @@ internal sealed class ToldValues {
 
                     variable.Value = here;
                     break;
-            }
-        }
-    }
-
-    /// <summary>
-    /// The names of the variables of its FSM in which an action stores an object that it found, like the nearest of a
-    /// kind (see CoopSave.OwnCreatures).
-    /// </summary>
-    public static IEnumerable<string> ObjectsStoredBy(FsmStateAction action) {
-        var type = action.GetType();
-        if (!ObjectStoreFields.TryGetValue(type, out var fields)) {
-            fields = Array.FindAll(
-                type.GetFields(BindingFlags.Instance | BindingFlags.Public),
-                field => field.FieldType == typeof(FsmGameObject) &&
-                         field.Name.StartsWith("store", StringComparison.OrdinalIgnoreCase)
-            );
-            ObjectStoreFields[type] = fields;
-        }
-
-        foreach (var field in fields) {
-            if (field.GetValue(action) is FsmGameObject { UseVariable: true, Name.Length: > 0 } variable) {
-                yield return variable.Name;
             }
         }
     }
