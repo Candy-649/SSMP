@@ -815,7 +815,7 @@ internal partial class CoopSave {
     /// that gets that far also hands control back to the player. Nothing can hurt a player who is already lying in
     /// their death, so the whole hurt is left out.
     /// </summary>
-    private static void OnTakeDamage(
+    private void OnTakeDamage(
         Action<HeroController, GameObject, GlobalEnums.CollisionSide, int, GlobalEnums.HazardType,
             GlobalEnums.DamagePropertyFlags> orig,
         HeroController self,

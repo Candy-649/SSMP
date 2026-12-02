@@ -41,6 +41,11 @@ internal static class Program {
             return 0;
         }
 
+        if (args.Contains("--creature-recovery")) {
+            CreatureRecoveryCheck.Run();
+            return 0;
+        }
+
         var limit = 5_000_000;
         var walks = 0;
         var steps = 400;
