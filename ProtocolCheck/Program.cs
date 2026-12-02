@@ -18,6 +18,11 @@ namespace ProtocolCheck;
 /// </summary>
 internal static class Program {
     private static int Main(string[] args) {
+        if (args.Contains("--rosary-loans")) {
+            RosaryLoanCheck.Run();
+            return 0;
+        }
+
         if (args.Contains("--udp-framing")) {
             UdpFramingCheck.Run();
             return 0;
