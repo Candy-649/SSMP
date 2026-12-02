@@ -18,6 +18,7 @@
 
     <ItemGroup>
         <Compile Include="../SSMP/Networking/Transport/UDP/UdpMessageFraming.cs" Link="UdpMessageFraming.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/CreatureRecoveryProtection.cs" Link="CreatureRecoveryProtection.cs"/>
     </ItemGroup>
 
 </Project>

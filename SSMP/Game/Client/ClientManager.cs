@@ -1361,8 +1361,8 @@ internal class ClientManager : IClientManager {
         }
 
         var keptOffText = Lang.Pick(
-            $"for the next {CoopSave.KeptOffAfterGap:0.#} s the creatures cannot hurt you",
-            $"接下来 {CoopSave.KeptOffAfterGap:0.#} 秒里怪伤不到你"
+            $"creatures cannot hurt you for at least {CoopSave.KeptOffAfterGap:0.#} s while the room catches up",
+            $"房间正在同步，至少 {CoopSave.KeptOffAfterGap:0.#} 秒内怪伤不到你"
         );
         if (_linkStallTold) {
             _linkStallTold = false;

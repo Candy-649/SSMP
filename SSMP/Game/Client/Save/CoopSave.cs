@@ -357,6 +357,7 @@ internal partial class CoopSave {
             // anything of the local save is looked at or sent
             TakeUpdatesOutOfRoom();
             TakeHeldBeastLocation();
+            UpdateCreatureRecovery();
             UpdateSession(hero);
         } catch (Exception e) {
             if (!_updateFailed) {
@@ -855,6 +856,7 @@ internal partial class CoopSave {
     /// when the local player leaves the scene of its fight.
     /// </summary>
     private void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
+        _creatureRecovery.Clear();
         _activeSceneName = newScene.name;
 
         // The load that a new save starts with the opening in has ended by now, either way
@@ -1113,6 +1115,7 @@ internal partial class CoopSave {
     /// Called when the local player disconnects from the server.
     /// </summary>
     public void OnLocalDisconnect() {
+        _creatureRecovery.Clear();
         // Leaving the server while the save holds the player has to give them back, or they stay frozen with nothing
         // left that could ever free them: the hold only lifts when a partner checks in, and there is no partner any
         // more. Reloading the save does not help either, since a save whose partner is missing holds them again.
