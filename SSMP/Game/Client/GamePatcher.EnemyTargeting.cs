@@ -856,6 +856,8 @@ internal partial class GamePatcher {
             RetargetFsmActionGameObjectFields(
                 self, there, ActionRegistry.TargetedWherePlayerActionTypes.Contains(self.GetType().Name)
             );
+        } else if (LooksWhereStood(self) is { } stood) {
+            RetargetFsmActionGameObjectFields(self, stood, onlyWherePlayer: true);
         }
 
         // So does the first look at the player of a death that another game told of (see

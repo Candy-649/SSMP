@@ -997,6 +997,7 @@ internal partial class CoopSave {
     /// Called when a player disconnects, after which the loaded save waits for them again if they are a member of it.
     /// </summary>
     public void OnPlayerDisconnect(ushort id, string username) {
+        _stepsCame.Forget(id);
         _hostSaveRequests.Remove(id);
         _hostSaveWaitTold.Remove(id);
         _declinedBy.Remove(id);

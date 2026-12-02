@@ -1208,6 +1208,7 @@
   {
     "base_object_name": "Mossbone Stalactite",
     "type": "MossboneStalactite",
+    "each_game_alone": true,
     "parent_name": "Stals",
     "fsm_names": [
       "Control"
@@ -2386,6 +2387,7 @@
   {
     "base_object_name": "SG Lava Rock",
     "type": "FourthChorusLavaRock",
+    "each_game_alone": true,
     "parent_name": "Rock Pool",
     "fsm_names": [
       "Control"
@@ -2402,6 +2404,7 @@
   {
     "base_object_name": "Bone_Boulder SK",
     "type": "BattleBoneBoulder",
+    "each_game_alone": true,
     "parent_name": null,
     "fsm_names": [
       "Control"
@@ -2429,6 +2432,7 @@
   {
     "base_object_name": "FW Pin Projectile",
     "type": "WeaverPin",
+    "each_game_alone": true,
     "parent_name": "Pin Projectiles",
     "fsm_names": [
       "Control"
@@ -2437,6 +2441,7 @@
   {
     "base_object_name": "FW Loose Pin",
     "type": "WeaverLoosePin",
+    "each_game_alone": true,
     "parent_name": "Loose Pins",
     "fsm_names": [
       "Control"

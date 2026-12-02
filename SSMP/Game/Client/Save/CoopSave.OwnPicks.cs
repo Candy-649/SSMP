@@ -66,6 +66,7 @@ internal partial class CoopSave {
     /// game, from just before the action tells it to just after (see <see cref="OwnPickOf"/>).
     /// </summary>
     private int _pickTells;
+    private int _nextRoomPick;
 
     /// <summary>
     /// The children that a state machine of a creature that every game runs by itself, or of a part of it, picks at
@@ -141,6 +142,7 @@ internal partial class CoopSave {
             FsmName = fsm.Name,
             StateName = action.State.Name,
             PartCount = OwnPickPart,
+            FlagValues = [unchecked(++_nextRoomPick)],
             Amounts = [_pickTells],
             Names = [path, variable],
             Values = [Array.IndexOf(action.State.Actions, action)]

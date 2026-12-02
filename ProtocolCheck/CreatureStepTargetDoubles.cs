@@ -1,6 +1,7 @@
 namespace HutongGames.PlayMaker {
     internal class FsmStateAction {
         public bool Enabled { get; set; } = true;
+        public Fsm? Fsm { get; set; }
     }
 
     internal sealed class FsmGameObject(string name) {
@@ -17,12 +18,12 @@ namespace HutongGames.PlayMaker {
     }
 
     internal sealed class FsmState(string name, params FsmStateAction[] actions) {
-        public FsmTransition[] Transitions { get; set; } = [];
         public string Name => name;
         public FsmStateAction[] Actions => actions;
     }
 
     internal sealed class Fsm {
+        public UnityEngine.GameObject? GameObject { get; init; }
         public FsmState? PreviousActiveState { get; set; }
         public FsmState? ActiveState { get; set; }
     }
