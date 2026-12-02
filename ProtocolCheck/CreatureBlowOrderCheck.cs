@@ -20,6 +20,7 @@ internal static class CreatureBlowOrderCheck {
         CheckWaitingSteps();
         CheckReplaysBeforeTheirTurn();
         CheckUnnumberedReplayIsNotRemembered();
+        CheckReplayDuringDrain();
         Console.WriteLine("Creature blow order passed: both delivery orders, delayed messages, " +
                           "interleaved strikers, local-step matching, waiting-step groups and early replays.");
     }
@@ -155,6 +156,16 @@ internal static class CreatureBlowOrderCheck {
         Expect(queue.TakeReadySteps().Select(step => step.State).SequenceEqual(
                 new[] { "third reaction", "fourth reaction" }) && queue.Count == 0,
             "After the timeout a step whose replay came early should be released as well");
+    }
+
+    private static void CheckReplayDuringDrain() {
+        var queue = new CreatureBlowQueue<CreatureBlow>(FirstBlow, FirstBlow, 0, static step => step);
+        queue.Add(SecondBlow, 0.1f);
+        Expect(queue.OnReplay(FirstBlow) && queue.TakeReadySteps().Single() == FirstBlow, "Release the first group");
+        Expect(!queue.HeadReplayed && queue.OnReplay(SecondBlow) && queue.HeadReplayed,
+            "A replay triggered while applying the first group must be available to the same drain");
+        Expect(queue.TakeReadySteps().Single() == SecondBlow && !queue.HeadReplayed && queue.Count == 0,
+            "The newly released group is delivered exactly once");
     }
 
     private static void CheckUnnumberedReplayIsNotRemembered() {

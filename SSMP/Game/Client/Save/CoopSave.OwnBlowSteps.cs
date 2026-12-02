@@ -139,10 +139,11 @@ internal partial class CoopSave {
         }
 
         var replayed = new CreatureBlow(striker, strike);
-        using var pending = CreatureReplaySnapshot.Copy(_stepsForBlows.Keys);
-        foreach (var fsm in pending.Items) {
-            if (fsm.GameObject == struck && _stepsForBlows.TryGetValue(fsm, out var waiting) &&
-                waiting.OnReplay(replayed)) {
+        using var pending = CreatureReplaySnapshot.Copy(_stepsForBlows);
+        foreach (var pair in pending.Items) {
+            var fsm = pair.Key;
+            if (CreatureReplaySnapshot.IsCurrent(_stepsForBlows, pair) && fsm.FsmComponent != null &&
+                fsm.GameObject == struck && pair.Value.OnReplay(replayed)) {
                 TakeStepsForBlow(fsm, $"as the replay of blow {strike} of the player {striker} is made here");
             }
         }
@@ -154,33 +155,37 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeStepsForBlow(Fsm fsm, string why) {
         var waiting = _stepsForBlows[fsm];
-        _stepsForBlows.Remove(fsm);
-        var steps = waiting.TakeReadySteps();
+        if (waiting.IsDraining) {
+            return;
+        }
 
-        Logger.Info(
-            $"[Own creatures] '{steps[0].Step.ObjectPath}' takes {steps.Count} step(s) of '{fsm.Name}' of the scene host's " +
-            $"from a blow there, {why}: " + string.Join(", ", steps.Select(
-                each => $"'{each.Step.StateName}'"
-            ))
-        );
         var before = _takingStepsForBlow;
         var generation = _creatureReplayGeneration;
         _takingStepsForBlow = fsm;
+        waiting.IsDraining = true;
         try {
-            foreach (var (player, step) in steps) {
-                if (generation != _creatureReplayGeneration) {
-                    return;
+            do {
+                var steps = waiting.TakeReadySteps();
+                if (waiting.Count == 0) {
+                    _stepsForBlows.Remove(fsm);
                 }
 
-                OnOwnCreature(player, step);
-            }
-        } finally {
-            _takingStepsForBlow = before;
-        }
+                Logger.Info(
+                    $"[Own creatures] '{steps[0].Step.ObjectPath}' takes {steps.Count} step(s) of '{fsm.Name}' of " +
+                    $"the scene host's from a blow there, {why}: " +
+                    string.Join(", ", steps.Select(each => $"'{each.Step.StateName}'"))
+                );
+                foreach (var (player, step) in steps) {
+                    if (generation != _creatureReplayGeneration) {
+                        return;
+                    }
 
-        // The next unavailable blow waits for its replay, with those after it
-        if (generation == _creatureReplayGeneration && waiting.Count > 0) {
-            _stepsForBlows[fsm] = waiting;
+                    OnOwnCreature(player, step);
+                }
+            } while (generation == _creatureReplayGeneration && waiting.HeadReplayed);
+        } finally {
+            waiting.IsDraining = false;
+            _takingStepsForBlow = before;
         }
     }
 
@@ -194,9 +199,10 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
-        using var pending = CreatureReplaySnapshot.Copy(_stepsForBlows.Keys);
-        foreach (var fsm in pending.Items) {
-            if (!_stepsForBlows.TryGetValue(fsm, out var waiting)) {
+        using var pending = CreatureReplaySnapshot.Copy(_stepsForBlows);
+        foreach (var pair in pending.Items) {
+            var fsm = pair.Key;
+            if (!CreatureReplaySnapshot.IsCurrent(_stepsForBlows, pair)) {
                 continue;
             }
 
@@ -205,7 +211,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            if (waiting.HasTimedOut(now, MoveThroughWait)) {
+            if (pair.Value.HasTimedOut(now, MoveThroughWait)) {
                 TakeStepsForBlow(fsm, $"as no replay of the blow came here within {MoveThroughWait:F0}s");
             }
         }
