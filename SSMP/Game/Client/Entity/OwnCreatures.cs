@@ -172,12 +172,29 @@ internal static class OwnCreatures {
     private static GameObject? _targetThere;
 
     /// <summary>
+    /// A stand-in for the player that the creature of <see cref="TargetThere"/> goes after, put where the game whose
+    /// step it takes had them stand as it took the step, for the parts of the room that the creature sets off as the
+    /// step starts: what such a part lays out round that player as it is set off, like the needles of the weaver or
+    /// the spears of the conductor, goes where that game laid it out (see GamePatcher.EnemyTargeting; USER 12-02
+    /// "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置", "做吧"). Null while no creature starts such a step,
+    /// or where the step says no place.
+    /// </summary>
+    public static GameObject? TargetStood { get; private set; }
+
+    /// <summary>
+    /// The stand-in of <see cref="TargetStood"/>, made once.
+    /// </summary>
+    private static GameObject? _targetStood;
+
+    /// <summary>
     /// Has a creature look at a place for the player that it goes after, as it starts a step that another game took
-    /// (see <see cref="TargetThere"/>), until <see cref="SeeTargetHere"/>.
+    /// (see <see cref="TargetThere"/>), and what it sets off where that game had them stand, if it says (see
+    /// <see cref="TargetStood"/>), until <see cref="SeeTargetHere"/>.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="place">Where that game had the player.</param>
-    public static void SeeTargetThere(GameObject creature, Vector3 place) {
+    /// <param name="stood">Where that game had the player stand, or null for a look of no step.</param>
+    public static void SeeTargetThere(GameObject creature, Vector3 place, Vector3? stood = null) {
         if (_targetThere == null) {
             _targetThere = new GameObject("Where another game had the player");
             UnityEngine.Object.DontDestroyOnLoad(_targetThere);
@@ -185,6 +202,18 @@ internal static class OwnCreatures {
 
         _targetThere.transform.position = place;
         TargetThere = (creature, _targetThere);
+        TargetStood = null;
+        if (stood is not { } at) {
+            return;
+        }
+
+        if (_targetStood == null) {
+            _targetStood = new GameObject("Where another game had the player stand");
+            UnityEngine.Object.DontDestroyOnLoad(_targetStood);
+        }
+
+        _targetStood.transform.position = at;
+        TargetStood = _targetStood;
     }
 
     /// <summary>
@@ -192,20 +221,26 @@ internal static class OwnCreatures {
     /// <see cref="SeeTargetThere"/>), or one look at the place again that it looked at before that (see
     /// <see cref="TargetSeen"/>).
     /// </summary>
-    /// <param name="outer">The creature that looked at a place before, and the place, or null for none.</param>
-    public static void SeeTargetHere((GameObject Creature, Vector3 Place)? outer = null) {
+    /// <param name="outer">The creature that looked at a place before, the place, and where the player stood there, or
+    /// null for none.</param>
+    public static void SeeTargetHere((GameObject Creature, Vector3 Place, Vector3? Stood)? outer = null) {
         TargetThere = null;
+        TargetStood = null;
         if (outer is { } seen) {
-            SeeTargetThere(seen.Creature, seen.Place);
+            SeeTargetThere(seen.Creature, seen.Place, seen.Stood);
         }
     }
 
     /// <summary>
-    /// The creature that looks at a place now for the player that it goes after, with the place (see
-    /// <see cref="TargetThere"/>), to look there again after another has looked (see <see cref="SeeTargetHere"/>).
+    /// The creature that looks at a place now for the player that it goes after, with the place and where the player
+    /// stood there (see <see cref="TargetThere"/>, <see cref="TargetStood"/>), to look there again after another has
+    /// looked (see <see cref="SeeTargetHere"/>).
     /// </summary>
-    public static (GameObject Creature, Vector3 Place)? TargetSeen =>
-        TargetThere is { } there ? (there.Creature, there.There.transform.position) : null;
+    public static (GameObject Creature, Vector3 Place, Vector3? Stood)? TargetSeen =>
+        TargetThere is { } there
+            ? (there.Creature, there.There.transform.position,
+               TargetStood != null ? TargetStood.transform.position : null)
+            : null;
 
     /// <summary>
     /// Where a creature looks here for a player whom another game had beside its own: where they stood, on each way of
