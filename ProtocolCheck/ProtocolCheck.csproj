@@ -17,6 +17,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="../SSMP/Game/Client/Save/RosaryLoanAccount.cs" Link="RosaryLoanAccount.cs"/>
         <Compile Include="../SSMP/Networking/Transport/UDP/UdpMessageFraming.cs" Link="UdpMessageFraming.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureRecoveryProtection.cs" Link="CreatureRecoveryProtection.cs"/>
     </ItemGroup>

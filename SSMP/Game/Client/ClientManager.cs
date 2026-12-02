@@ -463,6 +463,7 @@ internal class ClientManager : IClientManager {
             IsLeavingOnDebugTrip = () => _bossRoomCoop.IsLeavingOnDebugTrip,
             StartsBossFight = _bossRoomCoop.StartsFight
         };
+        uiManager.BindLoans(_coopSave);
         _bossRoomCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
 
         // What the scene host's game tells a player who walks in, for those who walked in before it was settled that
