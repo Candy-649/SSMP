@@ -70,7 +70,7 @@ public class Lobby(
             }
 
             _portMapping = value is { } port
-                ? new PortMapping(port, LobbyType == "matchmaking" ? $"{HostAddress}:{port}" : ConnectionData)
+                ? new PortMapping(port, LobbyType.Equals("matchmaking", StringComparison.OrdinalIgnoreCase) ? $"{HostAddress}:{port}" : ConnectionData)
                 : null;
         }
     }
