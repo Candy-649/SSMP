@@ -33,6 +33,11 @@ internal static class Program {
             return 0;
         }
 
+        if (args.Contains("--udp-ack-window")) {
+            ReceivedSequenceWindowCheck.Run();
+            return 0;
+        }
+
         var traces = !args.Contains("--no-traces");
         var deep = args.Contains("--deep");
         var beforeFixes = args.Contains("--before-fixes");

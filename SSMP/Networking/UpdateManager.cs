@@ -102,11 +102,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private const int PacketMtu = 1200;
 
     /// <summary>
-    /// Threshold for sequence number wrap-around detection.
-    /// </summary>
-    private const ushort SequenceWrapThreshold = 32768;
-
-    /// <summary>
     /// The RTT tracker for measuring round-trip times.
     /// Lazily initialized only when transport requires sequencing.
     /// </summary>
@@ -232,11 +227,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// </summary>
     private CongestionManager<TOutgoing, TPacketId>? _congestionManager;
 
-    /// <summary>
-    /// List containing sequence numbers that have been received within the ACK window.
-    /// Lazily initialized only when transport requires sequencing.
-    /// </summary>
-    private List<ushort>? _receivedSequences;
+    private ReceivedSequenceWindow _receivedSequences;
 
     /// <summary>
     /// Thread for running the precise send loop.
@@ -577,11 +568,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private ushort _localSequence;
 
     /// <summary>
-    /// The last received sequence number.
-    /// </summary>
-    private ushort _remoteSequence;
-
-    /// <summary>
     /// How many stretches of time what arrives is counted in for <see cref="LossShare"/>, and how long each is, in
     /// seconds: the share is of the last few seconds, which a stretch that ends lets go of.
     /// </summary>
@@ -742,7 +728,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         }
 
         _rttTracker ??= new RttTracker();
-        _receivedSequences ??= [];
         _congestionManager ??= new CongestionManager<TOutgoing, TPacketId>(this, _rttTracker);
 
         if (RequiresReliability) {
@@ -890,10 +875,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // interval - and fed that to the tracker as though it were the distance to the other player. Such a transport
         // reports its own ping instead. It only notes the newest packet that came, which this side's packets say (Ack).
         if (!_requiresSequencing) {
-            if (IsSequenceGreaterThan(packet.Sequence, _remoteSequence)) {
-                _remoteSequence = packet.Sequence;
-            }
-
+            _receivedSequences.RecordLatest(packet.Sequence);
             return;
         }
 
@@ -910,15 +892,13 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         }
 
         _congestionManager?.OnReceivePacket();
-        var sequence = packet.Sequence;
-
-        // Add sequence to received set and manage window size
-        AddReceivedSequence(sequence);
-
-        packet.DropDuplicateResendData(_receivedSequences!);
-
-        if (IsSequenceGreaterThan(sequence, _remoteSequence)) {
-            _remoteSequence = sequence;
+        lock (Lock) {
+            _receivedSequences.Record(packet.Sequence);
+            packet.DropDuplicateResendData(
+                _receivedSequences.Latest,
+                _receivedSequences.AckField,
+                _receivedSequences.HasLatest
+            );
         }
     }
 
@@ -941,11 +921,11 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
             // The newest packet that came from the other side, on every transport, by which the other side tells when
             // anything new of what it sent last got here (NoteSeen)
-            CurrentUpdatePacket.Ack = _remoteSequence;
+            CurrentUpdatePacket.Ack = _receivedSequences.Latest;
 
             // Transports requiring sequencing: Configure ACK data
             if (_requiresSequencing) {
-                CurrentUpdatePacket.AckField = BuildAckField(CurrentUpdatePacket.Ack);
+                CurrentUpdatePacket.AckField = _receivedSequences.AckField;
             }
 
             try {
@@ -1506,41 +1486,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
-    /// Builds the ACK field while the caller holds <see cref="Lock"/>.
-    /// </summary>
-    private ulong BuildAckField(ushort ack) {
-        ulong ackField = 0;
-        foreach (var sequence in _receivedSequences!) {
-            var offset = unchecked((ushort) (ack - sequence - 1));
-            if (offset < ConnectionManager.AckSize) {
-                ackField |= 1UL << offset;
-            }
-        }
-
-        return ackField;
-    }
-
-    /// <summary>
-    /// Adds a received sequence number to the tracking set and maintains window size.
-    /// Removes sequences outside the ACK window to prevent unbounded growth.
-    /// </summary>
-    /// <param name="sequence">The sequence number to add.</param>
-    private void AddReceivedSequence(ushort sequence) {
-        lock (Lock) {
-            _receivedSequences!.Add(sequence);
-
-            // Prune sequences outside the ACK window to prevent unbounded growth
-            // Keep sequences within (remoteSequence - AckSize) to remoteSequence
-            if (_receivedSequences.Count > ConnectionManager.AckSize) {
-                var threshold = (ushort) (_remoteSequence - ConnectionManager.AckSize);
-                _receivedSequences.RemoveAll(seq =>
-                    !IsSequenceGreaterThan(seq, threshold) && seq != _remoteSequence
-                );
-            }
-        }
-    }
-
-    /// <summary>
     /// Sends a packet, fragmenting it into smaller chunks if it exceeds the MTU size.
     /// Fragments are sent sequentially to ensure they can be reassembled by the receiver.
     /// Uses CopyTo to avoid an extra full-buffer ToArray() allocation when fragmenting.
@@ -1640,7 +1585,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                 return;
             }
 
-            if (IsSequenceGreaterThan(sequence, _lossNewest)) {
+            if (ReceivedSequenceWindow.IsNewer(sequence, _lossNewest)) {
                 _lossSent[_lossStretch] += (ushort) (sequence - _lossNewest);
                 _lossNewest = sequence;
             }
@@ -1681,9 +1626,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         _timeoutGraceTold = false;
 
         lock (Lock) {
-            _receivedSequences?.Clear();
+            _receivedSequences = default;
             _localSequence = 0;
-            _remoteSequence = 0;
 
             // A new connection numbers its packets from 0 again
             Array.Clear(_lossSent, 0, LossStretches);
@@ -2177,19 +2121,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
-    /// Check whether the first given sequence number is greater than the second given sequence number.
-    /// Accounts for sequence number wrap-around, by inverse comparison if differences are larger than half
-    /// of the sequence number space.
-    /// </summary>
-    /// <param name="sequence1">The first sequence number to compare.</param>
-    /// <param name="sequence2">The second sequence number to compare.</param>
-    /// <returns>True if the first sequence number is greater than the second sequence number.</returns>
-    private static bool IsSequenceGreaterThan(ushort sequence1, ushort sequence2) {
-        return (sequence1 > sequence2 && sequence1 - sequence2 <= SequenceWrapThreshold) ||
-               (sequence1 < sequence2 && sequence2 - sequence1 > SequenceWrapThreshold);
-    }
-
-    /// <summary>
     /// Resend the given packet that was (supposedly) lost by adding data that needs to be reliable to the
     /// current update packet.
     /// </summary>
@@ -2330,8 +2261,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         lock (Lock) {
             if (_requiresSequencing) {
                 slicePacket.Sequence = _localSequence;
-                slicePacket.Ack = _remoteSequence;
-                slicePacket.AckField = BuildAckField(slicePacket.Ack);
+                slicePacket.Ack = _receivedSequences.Latest;
+                slicePacket.AckField = _receivedSequences.AckField;
             }
 
             try {

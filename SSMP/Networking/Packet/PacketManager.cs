@@ -103,11 +103,12 @@ internal class PacketManager {
     /// Unpacks a dictionary of packet data and executes the given action for each.
     /// </summary>
     /// <param name="packetDataDict">The dictionary of packet data.</param>
+    /// <param name="state">The state passed to each handler invocation.</param>
     /// <param name="handlerAction">The action to execute for each packet data.</param>
-    /// <typeparam name="TPacketId">The enum type of the packet ID.</typeparam>
-    private static void UnpackPacketDataDict<TPacketId>(
+    private static void UnpackPacketDataDict<TPacketId, TState>(
         Dictionary<TPacketId, IPacketData> packetDataDict,
-        Action<TPacketId, IPacketData> handlerAction
+        TState state,
+        Action<TState, TPacketId, IPacketData> handlerAction
     ) where TPacketId : notnull {
         foreach (var packetDataPair in packetDataDict) {
             var packetId = packetDataPair.Key;
@@ -116,10 +117,10 @@ internal class PacketManager {
             // Check if this is a collection and if so, execute the handler for each instance in it
             if (packetData is RawPacketDataCollection rawPacketDataCollection) {
                 foreach (var dataInstance in rawPacketDataCollection.DataInstances) {
-                    handlerAction(packetId, dataInstance);
+                    handlerAction(state, packetId, dataInstance);
                 }
             } else {
-                handlerAction(packetId, packetData);
+                handlerAction(state, packetId, packetData);
             }
         }
     }
@@ -130,10 +131,11 @@ internal class PacketManager {
 
     public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
         var packetData = packet.GetPacketData();
-        var reentries = FindSceneReentries(packetData);
         UnpackPacketDataDict(
-            packetData, (id, data) => {
-                if (data is ClientPlayerEnterScene entry && reentries?.ContainsValue(entry) == true) {
+            packetData,
+            (Registry: _clientUpdateRegistry, Sequence: packet.Sequence, Reentries: FindSceneReentries(packetData)),
+            static (state, id, data) => {
+                if (data is ClientPlayerEnterScene entry && state.Reentries?.ContainsValue(entry) == true) {
                     return;
                 }
 
@@ -141,12 +143,13 @@ internal class PacketManager {
                 // one arriving after a newer one is visible on the screen, as the other player snapping backwards
                 // over ground they had already covered.
                 if (data is PlayerUpdate playerUpdate) {
-                    playerUpdate.ReceivedSequence = packet.Sequence;
+                    playerUpdate.ReceivedSequence = state.Sequence;
                 }
 
-                _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
-                if (data is ClientPlayerLeaveScene leave && reentries?.TryGetValue(leave, out var reentry) == true) {
-                    _clientUpdateRegistry.Execute(ClientUpdatePacketId.PlayerEnterScene, 0, reentry, InvokeClientHandler);
+                state.Registry.Execute(id, 0, data, InvokeClientHandler);
+                if (data is ClientPlayerLeaveScene leave &&
+                    state.Reentries?.TryGetValue(leave, out var reentry) == true) {
+                    state.Registry.Execute(ClientUpdatePacketId.PlayerEnterScene, 0, reentry, InvokeClientHandler);
                 }
             }
         );
@@ -211,8 +214,9 @@ internal class PacketManager {
 
     public void HandleClientConnectionPacket(ClientConnectionPacket packet) {
         UnpackPacketDataDict(
-            packet.GetPacketData(), (id, data) =>
-                _clientConnectionRegistry.Execute(id, handler => handler(data))
+            packet.GetPacketData(),
+            _clientConnectionRegistry,
+            static (registry, id, data) => registry.Execute(id, 0, data, InvokeClientHandler)
         );
 
         foreach (var pair in packet.GetAddonPacketData()) {
@@ -246,8 +250,9 @@ internal class PacketManager {
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet) {
         UnpackPacketDataDict(
-            packet.GetPacketData(), (packetId, data) =>
-                _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler)
+            packet.GetPacketData(),
+            (Registry: _serverUpdateRegistry, ClientId: id),
+            static (state, packetId, data) => state.Registry.Execute(packetId, state.ClientId, data, InvokeServerHandler)
         );
 
         foreach (var pair in packet.GetAddonPacketData()) {
@@ -278,8 +283,9 @@ internal class PacketManager {
 
     public void HandleServerConnectionPacket(ushort id, ServerConnectionPacket packet) {
         UnpackPacketDataDict(
-            packet.GetPacketData(), (packetId, data) =>
-                _serverConnectionRegistry.Execute(packetId, handler => handler(id, data))
+            packet.GetPacketData(),
+            (Registry: _serverConnectionRegistry, ClientId: id),
+            static (state, packetId, data) => state.Registry.Execute(packetId, state.ClientId, data, InvokeServerHandler)
         );
 
         foreach (var pair in packet.GetAddonPacketData()) {
@@ -327,8 +333,9 @@ internal class PacketManager {
         }
 
         UnpackPacketDataDict(
-            packetDataDict, (packetId, data) =>
-                registry.Execute(packetId, handler => handler(data))
+            packetDataDict,
+            registry,
+            static (state, packetId, data) => state.Execute(packetId, 0, data, InvokeClientHandler)
         );
     }
 
@@ -397,8 +404,9 @@ internal class PacketManager {
         }
 
         UnpackPacketDataDict(
-            packetDataDict, (packetId, data) =>
-                registry.Execute(packetId, handler => handler(clientId, data))
+            packetDataDict,
+            (Registry: registry, ClientId: clientId),
+            static (state, packetId, data) => state.Registry.Execute(packetId, state.ClientId, data, InvokeServerHandler)
         );
     }
 
