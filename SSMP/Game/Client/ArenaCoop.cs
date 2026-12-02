@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HutongGames.PlayMaker;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Client;
@@ -69,11 +70,11 @@ internal partial class ArenaCoop {
     private const string StartBattleMessage = "StartBattle";
 
     /// <summary>
-    /// Names of the arena methods that count enemies or end waves. Players who follow the scene host skip them, since
+    /// Names of the arena methods that count enemies. Players who follow the scene host skip them, since
     /// the scene host sends them the number of enemies and the waves.
     /// </summary>
     private static readonly string[] ProgressMethodNames =
-        ["WaveEnd", "DecrementEnemy", "DecrementBigEnemy", "DoCheckEnemiesNew"];
+        ["DecrementEnemy", "DecrementBigEnemy", "DoCheckEnemiesNew"];
 
     /// <summary>
     /// Reflected field that tells whether the battle of an arena was won.
@@ -348,6 +349,7 @@ internal partial class ArenaCoop {
             AddHook(typeof(BattleScene), methodName, new Action<Action<BattleScene>, BattleScene>(OnProgress));
         }
 
+        AddHook(typeof(BattleScene), "WaveEnd", new Action<Action<BattleScene>, BattleScene>(OnWaveEnd));
         AddHook(
             typeof(BattleScene),
             "DoDecrementBigEnemy",
@@ -794,21 +796,25 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Counts the death of a big enemy, which the game does a second after it, unless another wave has started since.
-    /// The enemy itself is gone before that, and where it was the last one of its wave, the wave ends by what it still
-    /// holds and the next one starts, counted on from that: the game then counts the death on top of it, and starts
-    /// the same wave a second time, which counts its enemies twice and so makes up for it. No wave starts twice here
-    /// (see <see cref="OnStartWave"/>), which left the next wave with one enemy fewer than it has: its battle was won
-    /// with one of them alive (USER 11-29 "27遭遇战的打赢判定有问题，出胜利慢放的时候场上还有一只怪").
+    /// A previous wave's machine may finish the current wave after dealing the final blow.
     /// </summary>
+    private void OnWaveEnd(Action<BattleScene> orig, BattleScene self) {
+        if (FsmExecutionStack.ExecutingFsm?.GameObject is { } machine && machine != null &&
+            GetState(self).Progress.IsStaleWaveEnd(machine, self.currentWave)) {
+            return;
+        }
+
+        OnProgress(orig, self);
+    }
+
     private IEnumerator OnDoDecrementBigEnemy(Func<BattleScene, IEnumerator> orig, BattleScene self) {
         var state = GetState(self);
-        var wave = state.Wave;
+        var waveAtDeath = self.currentWave;
         var routine = orig(self);
         while (routine.MoveNext()) {
             yield return routine.Current;
 
-            if (state.Wave != wave) {
+            if (state.Progress.DeathAlreadyCounted(waveAtDeath, state.Wave, GetCurrentEnemies(self))) {
                 Logger.Info(
                     $"Arena '{state.Path}' started wave {state.Wave} within a second of the death of a big enemy of " +
                     "the one before, which is not counted again"
@@ -827,6 +833,11 @@ internal partial class ArenaCoop {
         GamePatcher.AimMachinesOfWave(self);
 
         var arena = self.GetComponentInParent<BattleScene>(true);
+        if (arena != null && WavesField!.GetValue(arena) is IList waves &&
+            waves.IndexOf(self) is var index && index >= 0) {
+            RecordWaveMembers(GetState(arena), self, index);
+        }
+
         IsCallingWaveOut = true;
         try {
             if (!(arena != null ? FollowsHostIn(arena) : IsFollower())) {
@@ -840,6 +851,16 @@ internal partial class ArenaCoop {
         }
 
         NoteCalledOut(self);
+    }
+
+    private static void RecordWaveMembers(ArenaState state, BattleWave wave, int index) {
+        foreach (Transform child in wave.transform) {
+            if (child.TryGetComponent<HealthManager>(out var health)) {
+                state.Progress.AddCreature(health);
+            } else {
+                state.Progress.AddMachine(child.gameObject, index);
+            }
+        }
     }
 
     /// <summary>
@@ -1080,6 +1101,7 @@ internal partial class ArenaCoop {
         if (WavesField!.GetValue(battleScene) is IList waves) {
             for (var i = state.Wave + 1; i < waveNumber && i < waves.Count; i++) {
                 if (waves[i] is BattleWave wave && wave != null) {
+                    RecordWaveMembers(state, wave, i);
                     CallArenaMethod(WaveSetActiveMethod!, wave, true);
                     NoteCalledOut(wave);
                 }
@@ -1715,6 +1737,9 @@ internal partial class ArenaCoop {
         /// The last wave that this game started, or -1 if it didn't start one yet.
         /// </summary>
         public int Wave = -1;
+
+        public readonly ArenaWaveProgress<HealthManager, GameObject> Progress =
+            new(health => health != null && !health.isDead);
 
         /// <summary>
         /// Whether this game won the battle.

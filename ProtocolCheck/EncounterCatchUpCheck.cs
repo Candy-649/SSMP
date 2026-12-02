@@ -7,8 +7,9 @@ namespace ProtocolCheck;
 internal static class EncounterCatchUpCheck {
     public static void Run() {
         CheckArena();
+        CheckDelayedArenaCallbacks();
         CheckBoss();
-        Console.WriteLine("Encounter catch-up passed: late victory, stale and duplicate waves, last hit and phase reset.");
+        Console.WriteLine("Encounter catch-up passed: late victory, stale waves and callbacks, last hit and phase reset.");
     }
 
     private static void CheckArena() {
@@ -27,6 +28,36 @@ internal static class EncounterCatchUpCheck {
         Check(!ArenaCatchUpOrder.IsStaleWave(BattleSceneStatus.Running, 2, BattleSceneStatus.Running, 2) &&
               !ArenaCatchUpOrder.StartsNewWave(2, 2) && ArenaCatchUpOrder.StartsNewWave(2, 3),
             "Same-wave enemy counts can change, but only a later wave starts");
+    }
+
+    private static void CheckDelayedArenaCallbacks() {
+        const int waveAtDeath = 3;
+        const int startedWave = 4;
+        var living = new HashSet<string> { "big enemy" };
+        var progress = new ArenaWaveProgress<string, string>(living.Contains);
+        progress.AddCreature("big enemy");
+        progress.AddMachine("spikes", waveAtDeath);
+        living.Remove("big enemy");
+        living.Add("survivor");
+        progress.AddCreature("survivor");
+        progress.AddCreature("survivor");
+        progress.AddMachine("current machine", startedWave);
+
+        Check(progress.DeathAlreadyCounted(waveAtDeath, startedWave, enemies: 1),
+            "The delayed death must leave the one counted survivor alive after a newer wave starts");
+        Check(!progress.DeathAlreadyCounted(waveAtDeath, startedWave, enemies: 2),
+            "An outstanding death still reduces the count to one even if the survivor was registered twice");
+        Check(progress.IsStaleWaveEnd("spikes", startedWave),
+            "A previous wave's machine must not skip the survivor or win the final wave");
+        Check(!progress.IsStaleWaveEnd("current machine", startedWave) &&
+              !progress.IsStaleWaveEnd("unknown machine", startedWave),
+            "Only a machine known to belong to an earlier wave is stale");
+
+        living.Remove("survivor");
+        Check(!progress.DeathAlreadyCounted(startedWave, startedWave, enemies: 1),
+            "The current wave's last big enemy must decrement its counter");
+        Check(!progress.IsStaleWaveEnd("spikes", startedWave),
+            "The old spikes may deliver the last blow and end the cleared wave");
     }
 
     private static void CheckBoss() {
