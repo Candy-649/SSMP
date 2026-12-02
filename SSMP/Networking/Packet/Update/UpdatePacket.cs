@@ -21,10 +21,9 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public ushort Ack { get; set; }
 
     /// <summary>
-    /// An array containing booleans that indicate whether sequence number (Ack - x) is also acknowledged
-    /// for the x-th value in the array.
+    /// Bit i acknowledges sequence number (Ack - i - 1).
     /// </summary>
-    public bool[] AckField { get; private set; } = new bool[ConnectionManager.AckSize];
+    public ulong AckField { get; set; }
 
     /// <summary>
     /// What the numbering of the packets with reliable data says in this packet, on a transport that keeps them
@@ -77,18 +76,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     private void WriteHeaders(Packet packet) {
         packet.Write(Sequence);
         packet.Write(Ack);
-
-        ulong ackFieldInt = 0;
-        ulong currentFieldValue = 1;
-        for (var i = 0; i < ConnectionManager.AckSize; i++) {
-            if (AckField[i]) {
-                ackFieldInt |= currentFieldValue;
-            }
-
-            currentFieldValue *= 2;
-        }
-
-        packet.Write(ackFieldInt);
+        packet.Write(AckField);
 
         // Written as nothing here and filled in once the packet is made, when it is known whether it carries reliable
         // data at all (UpdateManager.CreateAndSendPacket)
@@ -105,21 +93,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     private void ReadHeaders(Packet packet) {
         Sequence = packet.ReadUShort();
         Ack = packet.ReadUShort();
-
-        // Reuse the AckField array if it's already allocated with the correct size.
-        // This avoids allocating a new bool array on every single received packet, greatly reducing GC pressure.
-        if (AckField.Length != ConnectionManager.AckSize) {
-            AckField = new bool[ConnectionManager.AckSize];
-        }
-
-        var ackFieldInt = packet.ReadULong();
-        ulong currentFieldValue = 1;
-        for (var i = 0; i < ConnectionManager.AckSize; i++) {
-            AckField[i] = (ackFieldInt & currentFieldValue) != 0;
-
-            currentFieldValue *= 2;
-        }
-
+        AckField = packet.ReadULong();
         Numbering = (NumberingFlags) packet.ReadByte();
         ReliableNumber = packet.ReadUShort();
         ReliableAck = packet.ReadUShort();

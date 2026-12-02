@@ -605,7 +605,7 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Position)) {
             playerData.Position = playerUpdate.Position;
 
             foreach (var (otherId, otherPd) in _playerData) {
@@ -621,7 +621,7 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Scale)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Scale)) {
             playerData.Scale = playerUpdate.Scale;
 
             foreach (var (otherId, otherPd) in _playerData) {
@@ -638,7 +638,7 @@ internal abstract class ServerManager : IServerManager {
         }
 
         // Not a return when there is no map icon to move, which dropped the player's animations that came with it
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.MapPosition)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.MapPosition)) {
             playerData.MapPosition = playerUpdate.MapPosition;
 
             // If the player does not have an active map icon, we do not send the map position update. If the map
@@ -656,7 +656,7 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        var animationInfos = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Animation)
+        var animationInfos = playerUpdate.HasUpdate(PlayerUpdateType.Animation)
             ? playerUpdate.AnimationInfos
             : null;
 
@@ -673,7 +673,7 @@ internal abstract class ServerManager : IServerManager {
         }
 
         // What the player's character plays now goes with their animations (see PlayerUpdateType.ClipState)
-        var clipState = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.ClipState) ? playerUpdate : null;
+        var clipState = playerUpdate.HasUpdate(PlayerUpdateType.ClipState) ? playerUpdate : null;
         if (animationInfos is not { Count: > 0 } && clipState == null) {
             return;
         }

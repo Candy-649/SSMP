@@ -1636,24 +1636,24 @@ internal class ClientManager : IClientManager {
         }
 
         // Update the values of the player objects in the packet
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Position)) {
             _playerManager.UpdatePosition(playerUpdate.Id, playerUpdate.Position, playerUpdate.ReceivedSequence);
         }
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Scale)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Scale)) {
             _playerManager.UpdateScale(playerUpdate.Id, playerUpdate.Scale);
         }
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.MapPosition)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.MapPosition)) {
             _mapManager.UpdatePlayerIcon(playerUpdate.Id, playerUpdate.MapPosition);
         }
 
         // The clip changes of an update that came after a newer one of the same player are left out, and only their
         // effects are shown: the clip that they started is over in the player's game (see AnimationManager)
-        var clipState = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.ClipState);
+        var clipState = playerUpdate.HasUpdate(PlayerUpdateType.ClipState);
         var clipsShown = !clipState || _animationManager.ShowsClipChanges(playerUpdate.Id, playerUpdate.ClipChanges);
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Animation)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Animation)) {
             foreach (var animationInfo in playerUpdate.AnimationInfos) {
                 _animationManager.OnPlayerAnimationUpdate(
                     playerUpdate.Id,

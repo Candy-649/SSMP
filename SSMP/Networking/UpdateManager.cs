@@ -234,7 +234,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// List containing sequence numbers that have been received within the ACK window.
-    /// Uses linear lookups which is faster than HashSet for small collections (N=64).
     /// Lazily initialized only when transport requires sequencing.
     /// </summary>
     private List<ushort>? _receivedSequences;
@@ -903,11 +902,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // Notify RTT tracker and reliability manager of received ACKs
         NotifyAckReceived(packet.Ack);
 
-        // Process ACK field efficiently with cached reference
         var ackField = packet.AckField;
-        for (ushort i = 0; i < ConnectionManager.AckSize; i++) {
-            if (ackField[i]) {
-                var sequenceToCheck = (ushort) (packet.Ack - i - 1);
+        for (var i = 0; ackField != 0; i++, ackField >>= 1) {
+            if ((ackField & 1) != 0) {
+                var sequenceToCheck = unchecked((ushort) (packet.Ack - i - 1));
                 NotifyAckReceived(sequenceToCheck);
             }
         }
@@ -918,7 +916,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // Add sequence to received set and manage window size
         AddReceivedSequence(sequence);
 
-        // Check for duplicate resend data using O(1) HashSet lookup
         packet.DropDuplicateResendData(_receivedSequences!);
 
         if (IsSequenceGreaterThan(sequence, _remoteSequence)) {
@@ -949,9 +946,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
             // Transports requiring sequencing: Configure ACK data
             if (_requiresSequencing) {
-                // TODO: PopulateAckField is called while Lock is already held and still re-locks internally.
-                // TODO: Flatten this re-entrant lock boundary in a dedicated concurrency cleanup pass.
-                PopulateAckField();
+                CurrentUpdatePacket.AckField = BuildAckField(CurrentUpdatePacket.Ack);
             }
 
             try {
@@ -1519,20 +1514,18 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
-    /// Populates the ACK field with acknowledgment bits for recently received packets.
-    /// Each bit indicates whether a packet with that sequence number was received.
-    /// Only used for UDP/HolePunch transports.
-    /// Uses linear search (Contains) which is efficient for small size (N=64).
+    /// Builds the ACK field while the caller holds <see cref="Lock"/>.
     /// </summary>
-    private void PopulateAckField() {
-        var ackField = CurrentUpdatePacket.AckField;
-
-        lock (Lock) {
-            for (ushort i = 0; i < ConnectionManager.AckSize; i++) {
-                var pastSequence = (ushort) (_remoteSequence - i - 1);
-                ackField[i] = _receivedSequences!.Contains(pastSequence);
+    private ulong BuildAckField(ushort ack) {
+        ulong ackField = 0;
+        foreach (var sequence in _receivedSequences!) {
+            var offset = unchecked((ushort) (ack - sequence - 1));
+            if (offset < ConnectionManager.AckSize) {
+                ackField |= 1UL << offset;
             }
         }
+
+        return ackField;
     }
 
     /// <summary>
@@ -2346,12 +2339,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             if (_requiresSequencing) {
                 slicePacket.Sequence = _localSequence;
                 slicePacket.Ack = _remoteSequence;
-
-                var ackField = slicePacket.AckField;
-                for (ushort i = 0; i < ConnectionManager.AckSize; i++) {
-                    var pastSequence = (ushort) (_remoteSequence - i - 1);
-                    ackField[i] = _receivedSequences!.Contains(pastSequence);
-                }
+                slicePacket.AckField = BuildAckField(slicePacket.Ack);
             }
 
             try {

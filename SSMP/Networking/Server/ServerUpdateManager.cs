@@ -252,7 +252,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     public void UpdatePlayerPosition(ushort id, Vector2 position) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Position);
+            playerUpdate.AddUpdate(PlayerUpdateType.Position);
             playerUpdate.Position = position;
         }
     }
@@ -265,7 +265,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     public void UpdatePlayerScale(ushort id, bool scale) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Scale);
+            playerUpdate.AddUpdate(PlayerUpdateType.Scale);
             playerUpdate.Scale = scale;
         }
     }
@@ -278,7 +278,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     public void UpdatePlayerMapPosition(ushort id, Vector2 mapPosition) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.MapPosition);
+            playerUpdate.AddUpdate(PlayerUpdateType.MapPosition);
             playerUpdate.MapPosition = mapPosition;
         }
     }
@@ -307,7 +307,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
         lock (Lock) {
             var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
             if (animationInfos is { Count: > 0 }) {
-                playerUpdate.UpdateTypes.Add(PlayerUpdateType.Animation);
+                playerUpdate.AddUpdate(PlayerUpdateType.Animation);
                 foreach (var animationInfo in animationInfos) {
                     playerUpdate.AnimationInfos.Add(
                         new AnimationInfo {

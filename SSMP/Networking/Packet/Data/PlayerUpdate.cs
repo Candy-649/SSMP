@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SSMP.Math;
 
@@ -7,16 +8,10 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for the player update data.
 /// </summary>
 internal class PlayerUpdate : GenericClientData {
-    /// <summary>
-    /// The number of distinct update types in the <see cref="PlayerUpdateType"/> enumeration.
-    /// Used during packet serialization to avoid Enum.GetNames allocations.
-    /// </summary>
-    private static readonly int PlayerUpdateTypeCount = Util.EnumCache<PlayerUpdateType>.Count;
+    private const PlayerUpdateType KnownUpdateTypes = PlayerUpdateType.Position | PlayerUpdateType.Scale |
+        PlayerUpdateType.MapPosition | PlayerUpdateType.Animation | PlayerUpdateType.ClipState;
 
-    /// <summary>
-    /// Set containing the update types that this packet contains.
-    /// </summary>
-    public HashSet<PlayerUpdateType> UpdateTypes { get; }
+    private PlayerUpdateType _updateTypes;
 
     /// <summary>
     /// The position of the player.
@@ -72,12 +67,15 @@ internal class PlayerUpdate : GenericClientData {
     /// Construct the player update data.
     /// </summary>
     public PlayerUpdate() {
-        UpdateTypes = new HashSet<PlayerUpdateType>();
         AnimationInfos = new List<AnimationInfo>();
 
         IsReliable = false;
         DropReliableDataIfNewerExists = false;
     }
+
+    public bool HasUpdate(PlayerUpdateType type) => (_updateTypes & type) != PlayerUpdateType.None;
+
+    public void AddUpdate(PlayerUpdateType type) => _updateTypes |= type;
 
     /// <summary>
     /// Says what the player's character plays now (see <see cref="PlayerUpdateType.ClipState"/>), unless this update
@@ -88,11 +86,11 @@ internal class PlayerUpdate : GenericClientData {
     /// <param name="clipTime">How far into it the character is, in milliseconds.</param>
     /// <param name="effectInfo">Its effect info, when what its effect sets holds while it plays.</param>
     public void SetClipState(ushort clipChanges, ushort clipId, ushort clipTime, byte[]? effectInfo) {
-        if (UpdateTypes.Contains(PlayerUpdateType.ClipState) && (short) (clipChanges - ClipChanges) < 0) {
+        if (HasUpdate(PlayerUpdateType.ClipState) && (short) (clipChanges - ClipChanges) < 0) {
             return;
         }
 
-        UpdateTypes.Add(PlayerUpdateType.ClipState);
+        AddUpdate(PlayerUpdateType.ClipState);
         ClipChanges = clipChanges;
         StateClipId = clipId;
         StateClipTime = clipTime;
@@ -103,7 +101,7 @@ internal class PlayerUpdate : GenericClientData {
     /// Says in another update what this one says the player's character plays, if it says it.
     /// </summary>
     public void CopyClipStateTo(PlayerUpdate other) {
-        if (UpdateTypes.Contains(PlayerUpdateType.ClipState)) {
+        if (HasUpdate(PlayerUpdateType.ClipState)) {
             other.SetClipState(ClipChanges, StateClipId, StateClipTime, StateEffectInfo);
         }
     }
@@ -113,38 +111,22 @@ internal class PlayerUpdate : GenericClientData {
         // Write the player update information
         packet.Write(Id);
 
-        // Construct the byte flag representing update types
-        byte updateTypeFlag = 0;
-        // Keep track of value of current bit
-        byte currentTypeValue = 1;
-
-        for (var i = 0; i < PlayerUpdateTypeCount; i++) {
-            // Cast the current index of the loop to a PlayerUpdateType and check if it is
-            // contained in the update type list, if so, we add the current bit to the flag
-            if (UpdateTypes.Contains((PlayerUpdateType) i)) {
-                updateTypeFlag |= currentTypeValue;
-            }
-
-            currentTypeValue *= 2;
-        }
-
-        // Write the update type flag
-        packet.Write(updateTypeFlag);
+        packet.Write((byte) _updateTypes);
 
         // Conditionally write the position, scale, map position and animation info
-        if (UpdateTypes.Contains(PlayerUpdateType.Position)) {
+        if (HasUpdate(PlayerUpdateType.Position)) {
             packet.Write(Position);
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.Scale)) {
+        if (HasUpdate(PlayerUpdateType.Scale)) {
             packet.Write(Scale);
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.MapPosition)) {
+        if (HasUpdate(PlayerUpdateType.MapPosition)) {
             packet.Write(MapPosition);
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.Animation)) {
+        if (HasUpdate(PlayerUpdateType.Animation)) {
             // First write the number of infos we are writing
             // We also limit this to a byte, if the list is larger than 255 animations,
             // we just don't send them the rest ¯\_(ツ)_/¯
@@ -173,7 +155,7 @@ internal class PlayerUpdate : GenericClientData {
             }
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.ClipState)) {
+        if (HasUpdate(PlayerUpdateType.ClipState)) {
             packet.Write(ClipChanges);
             packet.Write(StateClipId);
             packet.Write(StateClipTime);
@@ -191,35 +173,22 @@ internal class PlayerUpdate : GenericClientData {
     public override void ReadData(IPacket packet) {
         Id = packet.ReadUShort();
 
-        // Read the byte flag representing update types and reconstruct it
-        var updateTypeFlag = packet.ReadByte();
-        // Keep track of value of current bit
-        var currentTypeValue = 1;
-
-        for (var i = 0; i < PlayerUpdateTypeCount; i++) {
-            // If this bit was set in our flag, we add the type to the list
-            if ((updateTypeFlag & currentTypeValue) != 0) {
-                UpdateTypes.Add((PlayerUpdateType) i);
-            }
-
-            // Increase the value of current bit
-            currentTypeValue *= 2;
-        }
+        _updateTypes |= (PlayerUpdateType) packet.ReadByte() & KnownUpdateTypes;
 
         // Based on the update types, we read the corresponding values
-        if (UpdateTypes.Contains(PlayerUpdateType.Position)) {
+        if (HasUpdate(PlayerUpdateType.Position)) {
             Position = packet.ReadVector2();
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.Scale)) {
+        if (HasUpdate(PlayerUpdateType.Scale)) {
             Scale = packet.ReadBool();
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.MapPosition)) {
+        if (HasUpdate(PlayerUpdateType.MapPosition)) {
             MapPosition = packet.ReadVector2();
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.Animation)) {
+        if (HasUpdate(PlayerUpdateType.Animation)) {
             // We first read how many animations are in the packet
             var numAnimations = packet.ReadByte();
 
@@ -249,7 +218,7 @@ internal class PlayerUpdate : GenericClientData {
             }
         }
 
-        if (UpdateTypes.Contains(PlayerUpdateType.ClipState)) {
+        if (HasUpdate(PlayerUpdateType.ClipState)) {
             ClipChanges = packet.ReadUShort();
             StateClipId = packet.ReadUShort();
             StateClipTime = packet.ReadUShort();
@@ -270,11 +239,13 @@ internal class PlayerUpdate : GenericClientData {
 /// <summary>
 /// Enumeration of player update types.
 /// </summary>
-internal enum PlayerUpdateType {
-    Position = 0,
-    Scale,
-    MapPosition,
-    Animation,
+[Flags]
+internal enum PlayerUpdateType : byte {
+    None = 0,
+    Position = 1 << 0,
+    Scale = 1 << 1,
+    MapPosition = 1 << 2,
+    Animation = 1 << 3,
 
     /// <summary>
     /// What the player's character plays now, said with every update of theirs whether it changed or not. A clip
@@ -282,7 +253,7 @@ internal enum PlayerUpdateType {
     /// of another player on the clip before it - running on the spot, or frozen on the end of a slash - until their
     /// next change (USER 10-16 "直接把动作放在包里传输不可以嘛"). The next update that arrives puts it right.
     /// </summary>
-    ClipState,
+    ClipState = 1 << 4,
 }
 
 /// <summary>
