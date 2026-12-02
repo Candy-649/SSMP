@@ -23,6 +23,11 @@ internal static class Program {
             return 0;
         }
 
+        if (args.Contains("--scene-reentry")) {
+            SceneReentryCheck.Run();
+            return 0;
+        }
+
         if (args.Contains("--udp-framing")) {
             UdpFramingCheck.Run();
             return 0;

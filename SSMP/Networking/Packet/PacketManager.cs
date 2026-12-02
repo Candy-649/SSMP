@@ -129,8 +129,14 @@ internal class PacketManager {
     #region Client-related update packet handling
 
     public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
+        var packetData = packet.GetPacketData();
+        var reentries = FindSceneReentries(packetData);
         UnpackPacketDataDict(
-            packet.GetPacketData(), (id, data) => {
+            packetData, (id, data) => {
+                if (data is ClientPlayerEnterScene entry && reentries?.ContainsValue(entry) == true) {
+                    return;
+                }
+
                 // Which packet it came in, handed to whoever applies it. Positions are what this is for: an older
                 // one arriving after a newer one is visible on the screen, as the other player snapping backwards
                 // over ground they had already covered.
@@ -139,6 +145,9 @@ internal class PacketManager {
                 }
 
                 _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
+                if (data is ClientPlayerLeaveScene leave && reentries?.TryGetValue(leave, out var reentry) == true) {
+                    _clientUpdateRegistry.Execute(ClientUpdatePacketId.PlayerEnterScene, 0, reentry, InvokeClientHandler);
+                }
             }
         );
 
@@ -147,6 +156,38 @@ internal class PacketManager {
                 pair.Key, pair.Value.PacketData, _clientAddonUpdateRegistries, "client addon update"
             );
         }
+    }
+
+    private static Dictionary<ClientPlayerLeaveScene, ClientPlayerEnterScene>? FindSceneReentries(
+        Dictionary<ClientUpdatePacketId, IPacketData> packetData
+    ) {
+        if (!packetData.TryGetValue(ClientUpdatePacketId.PlayerEnterScene, out var entries) ||
+            entries is not RawPacketDataCollection entered ||
+            !packetData.TryGetValue(ClientUpdatePacketId.PlayerLeaveScene, out var leaves) ||
+            leaves is not RawPacketDataCollection left ||
+            !packetData.TryGetValue(ClientUpdatePacketId.PlayerRoom, out var rooms) ||
+            rooms is not RawPacketDataCollection currentRooms) {
+            return null;
+        }
+
+        Dictionary<ClientPlayerLeaveScene, ClientPlayerEnterScene>? reentries = null;
+        foreach (ClientPlayerEnterScene entry in entered.DataInstances) {
+            var room = currentRooms.DataInstances.FindLast(data => ((ClientPlayerRoom) data).Id == entry.Id)
+                as ClientPlayerRoom;
+            if (room == null || room.SceneName != entry.SceneName) {
+                continue;
+            }
+
+            var departure = left.DataInstances.FindLast(data =>
+                data is ClientPlayerLeaveScene leave && leave.Id == entry.Id &&
+                SceneReentryOrder.EnterFollowsLeave(entry.SceneName, leave.SceneName, room.SceneName)
+            ) as ClientPlayerLeaveScene;
+            if (departure != null) {
+                (reentries ??= new())[departure] = entry;
+            }
+        }
+
+        return reentries;
     }
 
     private void RegisterClientUpdatePacketHandler(ClientUpdatePacketId packetId, ClientPacketHandler handler) =>

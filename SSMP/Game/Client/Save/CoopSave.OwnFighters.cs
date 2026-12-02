@@ -285,6 +285,7 @@ internal partial class CoopSave {
     /// </summary>
     public void OnBecomeSceneHost() {
         _wordsAsItComesOut.Clear();
+        TellEarlyComers();
     }
 
     /// <summary>
