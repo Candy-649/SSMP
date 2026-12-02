@@ -92,11 +92,13 @@ public sealed class UdpDiscoveryService : BackgroundService {
 
         var token = Encoding.UTF8.GetString(buffer);
 
-        _logger.LogDebug(
-            "Received discovery packet {TokenFingerprint} from {EndPoint}",
-            GetTokenFingerprint(token),
-            PrivacyFormatter.Format(remoteEndPoint)
-        );
+        if (_logger.IsEnabled(LogLevel.Debug)) {
+            _logger.LogDebug(
+                "Received discovery packet {TokenFingerprint} from {EndPoint}",
+                GetTokenFingerprint(token),
+                PrivacyFormatter.Format(remoteEndPoint)
+            );
+        }
 
         if (!await _joinSessionService.ValidateDiscoveredClientIpAsync(
                 token,

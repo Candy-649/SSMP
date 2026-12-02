@@ -17,6 +17,7 @@ public class Lobby(
     string? hostDiscoveryToken = null
 ) {
     private static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromSeconds(60);
+    private volatile PortMapping? _portMapping;
     private volatile bool _removed;
 
     internal bool IsRemoved => _removed;
@@ -52,23 +53,38 @@ public class Lobby(
 
     internal bool IsExpiredAt(DateTime now) => now - LastHeartbeat > HeartbeatTimeout;
 
+    internal ReadOnlySpan<char> HostAddress {
+        get {
+            var address = ConnectionData.AsSpan();
+            var separator = address.IndexOf(':');
+            return separator < 0 ? address : address[..separator];
+        }
+    }
+
     /// <summary>Discovered external port for NAT traversal.</summary>
-    public int? ExternalPort { get; internal set; }
+    public int? ExternalPort {
+        get => _portMapping?.Port;
+        internal set {
+            if (_portMapping?.Port == value) {
+                return;
+            }
+
+            _portMapping = value is { } port
+                ? new PortMapping(port, LobbyType == "matchmaking" ? $"{HostAddress}:{port}" : ConnectionData)
+                : null;
+        }
+    }
 
     /// <summary>Token used for UDP port discovery.</summary>
     public string? HostDiscoveryToken { get; } = hostDiscoveryToken;
 
     /// <summary>Connection data that should be advertised to clients.</summary>
-    public string AdvertisedConnectionData {
-        get {
-            if (ExternalPort == null || LobbyType != "matchmaking") return ConnectionData;
-            var ip = ConnectionData.Split(':')[0];
-            return $"{ip}:{ExternalPort}";
-        }
-    }
+    public string AdvertisedConnectionData => _portMapping?.ConnectionData ?? ConnectionData;
 
     /// <summary>
     /// WebSocket connection from the host for push notifications.
     /// </summary>
     public WebSocket? HostWebSocket { get; set; }
+
+    private sealed record PortMapping(int Port, string ConnectionData);
 }
