@@ -42,9 +42,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// before, the scene host's step, taken once what tells it is as far here (see ToldOnTheWay): what one of them tells
 /// another there may go by where the players are.
 ///
-/// A machine of the room that picks at random which creature it tells picks in each game by itself, another than in the
-/// next one, as the creatures that lie there differ: what it tells is the scene host's step too (see
-/// <see cref="PicksWhomItTells"/>). Taken as told, the rocks and boulders that some fights let fall fell twice over in
+/// A machine of the room that picks at random which creature it tells, which would pick another in each game, as the
+/// creatures that lie there differ, goes into no move of such picks in a game that follows the scene host's: what it
+/// does there is the scene host's choice from the first of it, and its creatures go by the scene host's steps (see
+/// <see cref="HoldsRoomPick"/>). Taken as told, the rocks and boulders that some fights let fall fell twice over in
 /// every game, those that this game picked and those that the scene host's did (46 of the 56 that fell so in the game
 /// that followed on 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的").
 ///
@@ -116,8 +117,7 @@ internal partial class CoopSave {
     /// CoopSave.PacedMachines): the scene host's tells the scene host's creature, whose step every other game takes. A
     /// game that follows has the start of a fight by itself, as its player walks in, and its controller told the great
     /// centipede to strike at the end of it, which went at once, and went to the scene host's game, whose centipede was
-    /// in the fight long since and was sent into a strike out of turn (review of e499a84). Nor one that picks at random
-    /// which creature it tells (see <see cref="PicksWhomItTells"/>).
+    /// in the fight long since and was sent into a strike out of turn (review of e499a84).
     /// </summary>
     private static bool ToldFromOutside(Fsm fsm, FsmState toState, GameObject creature) {
         return Fsm.EventData?.SentByFsm is { } teller && teller != fsm && fsm.LastTransition is { } way &&
@@ -136,9 +136,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a machine of the room told a creature that it picked at random, like the one that lets a boulder of its
-    /// own fall near the player that the boss goes after, or a rock at one of its places: each game's picks another, as
-    /// the creatures that lie under it come and go at other moments in each. Not one that sends creatures at the player
-    /// of each game (see GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, whose pick comes
+    /// own fall near the player that the boss goes after, or a rock at one of its places, which the scene host's game
+    /// tells the others it put where it starts (see OwnPutByRoomKey). Not one that sends creatures at the player of
+    /// each game (see GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, whose pick comes
     /// with the scene host's step that makes it (see CoopSave.OwnPicks).
     /// </summary>
     private static bool PicksWhomItTells(Fsm teller, GameObject creature) {
@@ -156,6 +156,79 @@ internal partial class CoopSave {
         foreach (var name in kept) {
             if (teller.Variables.GetFsmGameObject(name).Value == creature) {
                 return !GamePatcher.SendsAtPlayers(thing);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a machine of the room, in a game that follows the scene host's, stays where it is rather than going into
+    /// a move in which it would pick at random which creature that every game runs by itself it tells (see
+    /// <see cref="PicksOnTheWay"/>): what the move does is the scene host's choice from the first of it, before it
+    /// picks anything, and the creatures go by the steps of the scene host's, which tell which one it picked there,
+    /// where it put it and when (see OwnPutByRoomKey; USER 12-02 "这个挑东西，总要是决定要做什么了再挑东西吧，就不能做成如果决定做的招式是需要房主决定的就当即等房主，如果是
+    /// 自己投骰子就直接投骰子吗", "拦的更上游一点"). The controller of the needles of the weaver, which a step of hers tells to cast,
+    /// picked its pattern, the needles and their places by itself here as well, and the needles that it picked waited
+    /// for the scene host's steps: the one that the scene host's picked flew from where the controller here had last
+    /// put it, up to 23.1 away (Luminary's log of 12-01, 20:14:53.382). Nothing else of such a move is lost: the
+    /// machines of the weaver's needles and of the rocks, boulders and stalactites that fights let fall do nothing in
+    /// it but roll, pick, put, tell and wait, and a tell of one of them to a creature that it did not pick, like the
+    /// fall of all the stalactites at once, is the scene host's step as well. Not a machine that the scene host paces
+    /// (see CoopSave.PacedMachines), nor one that sends creatures at the player of each game (see
+    /// GamePatcher.SendsAtPlayers), nor one that every game runs to a beat of its own (see CoopSave.BeatMachines),
+    /// which go their own ways.
+    /// </summary>
+    private bool HoldsRoomPick(PlayMakerFSM machine, FsmState toState) {
+        var thing = machine.gameObject;
+        if (OwnCreatures.SceneRole?.Invoke() != false || OwnCreatures.Owning(thing) != null ||
+            !PicksOnTheWay(machine.Fsm, toState) || FindMachineKind(thing, machine.FsmName) != null ||
+            BeatMachineOf(machine) != null || GamePatcher.SendsAtPlayers(thing)) {
+            return false;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{thing.name}' would go from '{machine.Fsm.ActiveStateName}' to '{toState.Name}' of " +
+            $"'{machine.FsmName}' here, into a move in which it picks at random which of the room's own creatures it " +
+            "tells, which the scene host's game picks: it stays, and they go by the scene host's steps"
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// For each state of the machines of the room that has been asked about, the objects of which the states that it
+    /// goes on into by itself pick a child at random, through a variable that a later action on the same path tells
+    /// something (see <see cref="PicksOnTheWay"/>), found the first time.
+    /// </summary>
+    private static readonly ConditionalWeakTable<FsmState, FsmOwnerDefault[]> PickSourcesAhead = new();
+
+    /// <summary>
+    /// Whether a machine of the room, going into a state, goes on by itself into a state where it picks at random which
+    /// creature that every game runs by itself it tells: from that state along a single autonomous path, up to a branch or
+    /// one where it rests and waits for something outside it (see FsmReader.Rests), which is counted in too.
+    /// </summary>
+    private static bool PicksOnTheWay(Fsm fsm, FsmState toState) {
+        if (!PickSourcesAhead.TryGetValue(toState, out var sources)) {
+            sources = RoomPickPath.FindSources(toState, action => PickedVariable(action, true), Entity.Action.FsmReader.Rests);
+            PickSourcesAhead.Add(toState, sources);
+        }
+
+        foreach (var source in sources) {
+            if (fsm.GetOwnerDefaultTarget(source) is { } from && HasOwnCreatureChild(from)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether an object has a creature that every game runs by itself among its children.
+    /// </summary>
+    private static bool HasOwnCreatureChild(GameObject parent) {
+        foreach (Transform child in parent.transform) {
+            if (OwnCreatures.Has(child.gameObject)) {
+                return true;
             }
         }
 
