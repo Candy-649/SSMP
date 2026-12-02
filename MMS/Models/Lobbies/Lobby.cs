@@ -16,6 +16,13 @@ public class Lobby(
     bool isPublic = true,
     string? hostDiscoveryToken = null
 ) {
+    private static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromSeconds(60);
+    private volatile bool _removed;
+
+    internal bool IsRemoved => _removed;
+
+    internal void MarkRemoved() => _removed = true;
+
     /// <summary>Stable connection data used as the lobby identity and storage key.</summary>
     public string ConnectionData { get; } = connectionData;
 
@@ -41,7 +48,9 @@ public class Lobby(
     public DateTime LastHeartbeat { get; set; } = DateTime.UtcNow;
 
     /// <summary>True if no heartbeat received in the last 60 seconds.</summary>
-    public bool IsDead => DateTime.UtcNow - LastHeartbeat > TimeSpan.FromSeconds(60);
+    public bool IsDead => IsExpiredAt(DateTime.UtcNow);
+
+    internal bool IsExpiredAt(DateTime now) => now - LastHeartbeat > HeartbeatTimeout;
 
     /// <summary>Discovered external port for NAT traversal.</summary>
     public int? ExternalPort { get; internal set; }
