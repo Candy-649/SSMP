@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -169,7 +170,7 @@ internal class DtlsServer {
             connInfo.State = ConnectionState.Disconnected;
         }
 
-        _connections.TryRemove(endPoint, out _);
+        RemoveConnection(endPoint, connInfo);
     }
 
     /// <summary>
@@ -271,10 +272,7 @@ internal class DtlsServer {
                 return;
 
             // Connection was in a terminal or broken state -> evict and fall through to treat as new
-            _connections.TryRemove(ipEndPoint, out _);
-
-            if (connInfo.Client != null)
-                Task.Run(() => InternalDisconnectClient(connInfo.Client), cancellationToken);
+            RemoveConnection(ipEndPoint, connInfo);
         }
 
         StartNewConnection(ipEndPoint, buffer, numReceived, cancellationToken);
@@ -306,6 +304,8 @@ internal class DtlsServer {
                         return true;
                     }
 
+                    connInfo.State = ConnectionState.Disconnected;
+                    connInfo.DatagramTransport.Close();
                     Logger.Warn($"Failed to enqueue datagram for handshaking connection {ipEndPoint}. Evicting.");
                     return false;
 
@@ -358,13 +358,13 @@ internal class DtlsServer {
             $"ProcessReceivedPacket(new-connection, endpoint={ipEndPoint})"
         )) {
             Logger.Warn($"Failed to enqueue first datagram for new connection {ipEndPoint}. Aborting handshake.");
-            _connections.TryRemove(ipEndPoint, out _);
+            RemoveConnection(ipEndPoint, newConnInfo);
             transport.Dispose();
             return;
         }
 
         Task.Factory.StartNew(
-            () => PerformHandshake(ipEndPoint, cancellationToken),
+            () => PerformHandshake(ipEndPoint, newConnInfo, cancellationToken),
             cancellationToken,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default
@@ -398,13 +398,9 @@ internal class DtlsServer {
     /// Performs the DTLS handshake for a new connection.
     /// </summary>
     /// <param name="endPoint">The IP endpoint of the connecting client.</param>
+    /// <param name="connInfo">The session which accepted the first datagram.</param>
     /// <param name="cancellationToken">The cancellation token for checking whether this task is requested to cancel.</param>
-    private void PerformHandshake(IPEndPoint endPoint, CancellationToken cancellationToken) {
-        if (!_connections.TryGetValue(endPoint, out var connInfo)) {
-            Logger.Error($"Connection info not found for {endPoint}");
-            return;
-        }
-
+    private void PerformHandshake(IPEndPoint endPoint, ConnectionInfo connInfo, CancellationToken cancellationToken) {
         Logger.Info($"Starting handshake for {endPoint}");
 
         DtlsTransport? dtlsTransport = null;
@@ -446,7 +442,9 @@ internal class DtlsServer {
         }
 
         if (!handshakeSucceeded || dtlsTransport == null || cancellationToken.IsCancellationRequested) {
-            CleanupFailedHandshake(endPoint);
+            if (RemoveConnection(endPoint, connInfo)) {
+                connInfo.DatagramTransport.Close();
+            }
             return;
         }
 
@@ -455,7 +453,7 @@ internal class DtlsServer {
             if (connInfo.State != ConnectionState.Handshaking) {
                 Logger.Warn($"Connection {endPoint} no longer in handshaking state");
                 dtlsTransport.Close();
-                CleanupFailedHandshake(endPoint);
+                RemoveConnection(endPoint, connInfo);
                 return;
             }
 
@@ -487,15 +485,8 @@ internal class DtlsServer {
         }
     }
 
-    /// <summary>
-    /// Clean up a failed handshake attempt.
-    /// </summary>
-    /// <param name="endPoint">The IP endpoint of the failed connection.</param>
-    private void CleanupFailedHandshake(IPEndPoint endPoint) {
-        if (_connections.TryRemove(endPoint, out var connInfo)) {
-            connInfo.DatagramTransport.Close();
-        }
-    }
+    private bool RemoveConnection(IPEndPoint endPoint, ConnectionInfo expected) =>
+        ((ICollection<KeyValuePair<IPEndPoint, ConnectionInfo>>) _connections).Remove(new(endPoint, expected));
 
     /// <summary>
     /// Start a loop for the given DTLS server client that will continuously check whether new data is available
