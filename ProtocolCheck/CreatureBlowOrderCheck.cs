@@ -17,8 +17,10 @@ internal static class CreatureBlowOrderCheck {
         CheckAppliedHistory();
         CheckExactStepBeforeFallback();
         CheckWaitingSteps();
+        CheckReplaysBeforeTheirTurn();
+        CheckUnnumberedReplayIsNotRemembered();
         Console.WriteLine("Creature blow order passed: both delivery orders, delayed messages, " +
-                          "interleaved strikers, local-step matching and waiting-step groups.");
+                          "interleaved strikers, local-step matching, waiting-step groups and early replays.");
     }
 
     private static void CheckBossOrder(bool stepFirst, bool delayed) {
@@ -110,6 +112,47 @@ internal static class CreatureBlowOrderCheck {
         Expect(queue.HasTimedOut(11.5f, 1), "A missing replay must eventually allow the host step to run");
         Expect(queue.TakeReadySteps().Single().State == "second hit counted" &&
                queue.WaitingFor == null && queue.Count == 0, "Releasing an expired blow should empty its group");
+    }
+
+    private static void CheckReplaysBeforeTheirTurn() {
+        var thirdBlow = FirstBlow with { Number = 19 };
+        var fourthBlow = SecondBlow with { Number = 19 };
+        var queue = new CreatureBlowQueue<(string State, CreatureBlow? Blow)>(
+            ("first reaction", FirstBlow), FirstBlow, 10, static step => step.Blow
+        );
+        queue.Add(("second reaction", SecondBlow), 10.1f);
+        queue.Add(("after second", null), 10.2f);
+        queue.Add(("third reaction", thirdBlow), 10.5f);
+        queue.Add(("fourth reaction", fourthBlow), 10.6f);
+
+        Expect(!queue.OnReplay(fourthBlow) && !queue.OnReplay(SecondBlow),
+            "Early replays must wait behind the head blow");
+        Expect(!queue.OnReplay(SecondBlow), "A repeated early replay must still wait behind the head");
+        Expect(queue.OnReplay(FirstBlow), "The first replay should release the head");
+        Expect(queue.TakeReadySteps().Select(step => step.State).SequenceEqual(
+                new[] { "first reaction", "second reaction", "after second" }),
+            "A replay that arrived early was forgotten when its step reached the head");
+
+        Expect(queue.WaitingFor == thirdBlow && !queue.HasTimedOut(11.4f, 1),
+            "The missing replay must keep its own deadline and hold the steps behind it");
+        Expect(queue.HasTimedOut(11.5f, 1), "The missing replay must still time out");
+        Expect(queue.TakeReadySteps().Select(step => step.State).SequenceEqual(
+                new[] { "third reaction", "fourth reaction" }) && queue.Count == 0,
+            "After the timeout a step whose replay came early should be released as well");
+    }
+
+    private static void CheckUnnumberedReplayIsNotRemembered() {
+        var unnumbered = SecondBlow with { Number = 0 };
+        var queue = new CreatureBlowQueue<(string State, CreatureBlow? Blow)>(
+            ("first reaction", FirstBlow), FirstBlow, 10, static step => step.Blow
+        );
+        queue.Add(("unnumbered reaction", unnumbered), 10.1f);
+
+        Expect(!queue.OnReplay(unnumbered) && queue.OnReplay(FirstBlow),
+            "An unnumbered replay must not release an earlier blow");
+        Expect(queue.TakeReadySteps().Count == 1 && queue.WaitingFor == unnumbered,
+            "An unnumbered replay is not proof that a later step's blow already ran");
+        Expect(queue.OnReplay(unnumbered), "An unnumbered replay can still release a matching head");
     }
 
     private static int FindLocalStep(IReadOnlyList<Step> steps, Step remote) =>
