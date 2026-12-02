@@ -244,29 +244,34 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
         }
     }
 
-    /// <summary>
-    /// Update a player's position in the current packet.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="position">The position of the player.</param>
-    public void UpdatePlayerPosition(ushort id, Vector2 position) {
+    public void QueuePlayerUpdate(ushort id, PlayerUpdate update, PlayerUpdateType fields) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
-            playerUpdate.AddUpdate(PlayerUpdateType.Position);
-            playerUpdate.Position = position;
-        }
-    }
+            playerUpdate.AddUpdate(fields & ~PlayerUpdateType.ClipState);
 
-    /// <summary>
-    /// Update a player's scale in the current packet.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="scale">The scale of the player.</param>
-    public void UpdatePlayerScale(ushort id, bool scale) {
-        lock (Lock) {
-            var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
-            playerUpdate.AddUpdate(PlayerUpdateType.Scale);
-            playerUpdate.Scale = scale;
+            if ((fields & PlayerUpdateType.Position) != 0) {
+                playerUpdate.Position = update.Position;
+            }
+            if ((fields & PlayerUpdateType.Scale) != 0) {
+                playerUpdate.Scale = update.Scale;
+            }
+            if ((fields & PlayerUpdateType.MapPosition) != 0) {
+                playerUpdate.MapPosition = update.MapPosition;
+            }
+            if ((fields & PlayerUpdateType.Animation) != 0) {
+                foreach (var animationInfo in update.AnimationInfos) {
+                    playerUpdate.AnimationInfos.Add(
+                        new AnimationInfo {
+                            ClipId = animationInfo.ClipId,
+                            Frame = animationInfo.Frame,
+                            EffectInfo = animationInfo.EffectInfo
+                        }
+                    );
+                }
+            }
+            if ((fields & PlayerUpdateType.ClipState) != 0) {
+                update.CopyClipStateTo(playerUpdate);
+            }
         }
     }
 
@@ -292,34 +297,6 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
         lock (Lock) {
             var playerMapUpdate = FindOrCreatePacketData<PlayerMapUpdate>(id, ClientUpdatePacketId.PlayerMapUpdate);
             playerMapUpdate.HasIcon = hasIcon;
-        }
-    }
-
-    /// <summary>
-    /// Update a player's animations in the current packet, with what their character plays from then on if they said
-    /// it (see <see cref="PlayerUpdateType.ClipState"/>) in one go, so that the packet that carries a change also says
-    /// that it is the newest.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="animationInfos">Their animations, or null for none.</param>
-    /// <param name="clipState">The update of theirs that said what their character plays, or null if it did not.</param>
-    public void UpdatePlayerAnimations(ushort id, List<AnimationInfo>? animationInfos, PlayerUpdate? clipState) {
-        lock (Lock) {
-            var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
-            if (animationInfos is { Count: > 0 }) {
-                playerUpdate.AddUpdate(PlayerUpdateType.Animation);
-                foreach (var animationInfo in animationInfos) {
-                    playerUpdate.AnimationInfos.Add(
-                        new AnimationInfo {
-                            ClipId = animationInfo.ClipId,
-                            Frame = animationInfo.Frame,
-                            EffectInfo = animationInfo.EffectInfo
-                        }
-                    );
-                }
-            }
-
-            clipState?.CopyClipStateTo(playerUpdate);
         }
     }
 
