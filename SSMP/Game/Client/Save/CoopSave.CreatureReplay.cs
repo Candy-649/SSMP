@@ -168,7 +168,10 @@ internal partial class CoopSave {
     /// </summary>
     private const double LinkHeldUpAfter = 0.5;
 
+    private ulong _creatureReplayGeneration;
+
     private void ResetCreatureReplay() {
+        _creatureReplayGeneration++;
         _creatureRecovery.Clear();
         _ownSteps.Clear();
         _ownWays.Clear();
@@ -247,10 +250,15 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var pair in _deathsOwed.ToList()) {
+        using var pending = CreatureReplaySnapshot.Copy(_deathsOwed);
+        foreach (var pair in pending.Items) {
             var creature = pair.Key;
             if (creature != null &&
                 (!creature.activeInHierarchy || ArenaCoop.WaitsForItsWave(creature) || CagesLocalPlayer(creature))) {
+                continue;
+            }
+
+            if (!CreatureReplaySnapshot.IsCurrent(_deathsOwed, pair)) {
                 continue;
             }
 
@@ -349,16 +357,15 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
-        var heldUp = _netClient.UpdateManager.UntakenSeconds > LinkHeldUpAfter || GetCheckedMembers().Exists(
-            member => member.IsInLocalScene && now - member.HeardAt > LinkHeldUpAfter
-        );
-        foreach (var pair in _awaitedBlows.ToList()) {
+        var heldUp = IsCreatureLinkHeldUp(now);
+        using var pending = CreatureReplaySnapshot.Copy(_awaitedBlows);
+        foreach (var pair in pending.Items) {
             if (heldUp) {
                 _awaitedBlows[pair.Key] = pair.Value with { Until = now + LocalBlowAnswerWait };
                 continue;
             }
 
-            if (now < pair.Value.Until) {
+            if (now < pair.Value.Until || !CreatureReplaySnapshot.IsCurrent(_awaitedBlows, pair)) {
                 continue;
             }
 
@@ -374,6 +381,21 @@ internal partial class CoopSave {
             );
             OnOwnCreature(newest.Player, newest.Step);
         }
+    }
+
+    private bool IsCreatureLinkHeldUp(float now) {
+        if (_netClient.UpdateManager.UntakenSeconds > LinkHeldUpAfter) {
+            return true;
+        }
+
+        foreach (var id in _checkedMembers) {
+            if (_playerData.TryGetValue(id, out var member) && member.IsInLocalScene &&
+                now - member.HeardAt > LinkHeldUpAfter) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -673,7 +695,13 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
-        foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
+        var generation = _creatureReplayGeneration;
+        using var pending = CreatureReplaySnapshot.Copy(_keptOwnSteps.Keys);
+        foreach (var fsm in pending.Items) {
+            if (generation != _creatureReplayGeneration) {
+                break;
+            }
+
             if (fsm.FsmComponent == null) {
                 _keptOwnSteps.Remove(fsm);
                 continue;
@@ -756,6 +784,10 @@ internal partial class CoopSave {
             try {
                 TakeKeptSteps(fsm);
                 foreach (var (player, step) in after) {
+                    if (generation != _creatureReplayGeneration) {
+                        break;
+                    }
+
                     OnOwnCreature(player, step);
                 }
             } finally {
@@ -875,7 +907,17 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var pair in _stepsAfterMove.ToList()) {
+        var generation = _creatureReplayGeneration;
+        using var pending = CreatureReplaySnapshot.Copy(_stepsAfterMove);
+        foreach (var pair in pending.Items) {
+            if (generation != _creatureReplayGeneration) {
+                break;
+            }
+
+            if (!CreatureReplaySnapshot.IsCurrent(_stepsAfterMove, pair)) {
+                continue;
+            }
+
             var fsm = pair.Key;
             if (fsm.FsmComponent == null) {
                 _stepsAfterMove.Remove(fsm);
@@ -905,8 +947,16 @@ internal partial class CoopSave {
             try {
                 for (var i = 0; i < steps.Count; i++) {
                     OnOwnCreature(steps[i].Player, steps[i].Step);
+                    if (generation != _creatureReplayGeneration) {
+                        break;
+                    }
+
                     if (PlaysMoveThrough(fsm.GameObject) is { } again) {
-                        _stepsAfterMove[again].AddRange(steps.Skip(i + 1));
+                        var next = _stepsAfterMove[again];
+                        for (var j = i + 1; j < steps.Count; j++) {
+                            next.Add(steps[j]);
+                        }
+
                         break;
                     }
                 }
@@ -922,17 +972,28 @@ internal partial class CoopSave {
     /// came, so that none of them takes it out of its death.
     /// </summary>
     private void TakeStepsBeforeDeath(GameObject creature) {
+        var generation = _creatureReplayGeneration;
         _takingStepsAfterMove = true;
         _settingOntoLatest = true;
         try {
-            foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
+            using var pending = CreatureReplaySnapshot.Copy(_keptOwnSteps.Keys);
+            foreach (var fsm in pending.Items) {
+                if (generation != _creatureReplayGeneration) {
+                    return;
+                }
+
                 if (fsm.FsmComponent != null && OwnCreatures.Owning(fsm.GameObject) == creature) {
                     TakeKeptSteps(fsm);
                 }
             }
 
-            if (PlaysMoveThrough(creature) is { } waiting && _stepsAfterMove.Remove(waiting, out var after)) {
+            if (generation == _creatureReplayGeneration && PlaysMoveThrough(creature) is { } waiting &&
+                _stepsAfterMove.Remove(waiting, out var after)) {
                 foreach (var (player, step) in after) {
+                    if (generation != _creatureReplayGeneration) {
+                        break;
+                    }
+
                     OnOwnCreature(player, step);
                 }
             }

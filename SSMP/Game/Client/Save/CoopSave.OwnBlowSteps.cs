@@ -139,7 +139,8 @@ internal partial class CoopSave {
         }
 
         var replayed = new CreatureBlow(striker, strike);
-        foreach (var fsm in _stepsForBlows.Keys.ToList()) {
+        using var pending = CreatureReplaySnapshot.Copy(_stepsForBlows.Keys);
+        foreach (var fsm in pending.Items) {
             if (fsm.GameObject == struck && _stepsForBlows.TryGetValue(fsm, out var waiting) &&
                 waiting.OnReplay(replayed)) {
                 TakeStepsForBlow(fsm, $"as the replay of blow {strike} of the player {striker} is made here");
@@ -163,9 +164,14 @@ internal partial class CoopSave {
             ))
         );
         var before = _takingStepsForBlow;
+        var generation = _creatureReplayGeneration;
         _takingStepsForBlow = fsm;
         try {
             foreach (var (player, step) in steps) {
+                if (generation != _creatureReplayGeneration) {
+                    return;
+                }
+
                 OnOwnCreature(player, step);
             }
         } finally {
@@ -173,7 +179,7 @@ internal partial class CoopSave {
         }
 
         // The next unavailable blow waits for its replay, with those after it
-        if (waiting.Count > 0) {
+        if (generation == _creatureReplayGeneration && waiting.Count > 0) {
             _stepsForBlows[fsm] = waiting;
         }
     }
@@ -188,7 +194,8 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
-        foreach (var fsm in _stepsForBlows.Keys.ToList()) {
+        using var pending = CreatureReplaySnapshot.Copy(_stepsForBlows.Keys);
+        foreach (var fsm in pending.Items) {
             if (!_stepsForBlows.TryGetValue(fsm, out var waiting)) {
                 continue;
             }

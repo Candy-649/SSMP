@@ -26,6 +26,7 @@ internal static class Program {
         ("--creature-blow-order", CreatureBlowOrderCheck.Run),
         ("--creature-lifecycle", CreatureLifecycleCheck.Run),
         ("--creature-recovery", CreatureRecoveryCheck.Run),
+        ("--creature-replay-snapshot", CreatureReplaySnapshotCheck.Run),
         ("--encounter-catchup", EncounterCatchUpCheck.Run),
     ];
 
