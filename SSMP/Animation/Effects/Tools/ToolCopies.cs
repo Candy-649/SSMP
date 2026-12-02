@@ -1100,6 +1100,12 @@ internal static class ToolCopies {
                     ToolPlacements.Note(spawned);
                 }
             }
+
+            if (copy != null && (twinned || !IsCopyPrefab(prefab!))) {
+                var keepsBody = twinned && spawned.TryGetComponent<Rigidbody2D>(out var body) &&
+                                body.bodyType != RigidbodyType2D.Static;
+                TeammateEffects.Faint(spawned, keepsBody);
+            }
         } catch (Exception e) {
             Logger.Warn($"Could not sort out whose '{spawned.name}' was spawned: {e.Message}");
         }

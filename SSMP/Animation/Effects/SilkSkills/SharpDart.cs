@@ -157,6 +157,7 @@ internal class SharpDart : BaseSilkSkill {
 
         particles = HeroCopies.Make(localParticles, effects.transform);
         particles.name = VoltParticlesName;
+        TeammateEffects.FaintEachTime(particles);
 
         // Set up components
         if (particles.TryGetComponent<ParticleSystem>(out var system)) {

@@ -30,6 +30,7 @@ internal static class Program {
         ("--encounter-catchup", EncounterCatchUpCheck.Run),
         ("--first-hit-source", FirstHitSourceCheck.Run),
         ("--wound-targeting", WoundTargetingCheck.Run),
+        ("--teammate-effects", TeammateEffectsCheck.Run),
     ];
 
     private static int Main(string[] args) {

@@ -174,6 +174,18 @@ internal class ModSettings : IModSettings {
     }
 
     /// <summary>
+    /// Local opacity preset for teammates' tool and Silk Skill effects.
+    /// </summary>
+    public string TeammateEffects {
+        get;
+        set {
+            if (field == value) return;
+            field = value;
+            ChangedEvent?.Invoke(nameof(TeammateEffects));
+        }
+    } = "normal";
+
+    /// <summary>
     /// What this player's own slashes are drawn from (Game.Client.Skin.SlashSkin): empty for the skin that Hornet wears,
     /// "*" for the game's own art, or else the name of the folder of a skin of Silksong Customizer. Only the look of
     /// this player's own slashes, which the other players see if they have the same skin.

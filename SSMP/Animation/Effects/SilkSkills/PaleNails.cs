@@ -230,6 +230,7 @@ internal class PaleNails : BaseSilkSkill {
             // Spawn it in
             var nail = EffectUtils.SpawnGlobalPoolObject(localNail, playerObject.transform, 10)!;
             nail.transform.localScale = Vector3.one;
+            TeammateEffects.Faint(nail, true);
 
             // Set the damage state
             var damager = nail.FindGameObjectInChildren("Enemy Damager");
@@ -485,6 +486,7 @@ internal class PaleNails : BaseSilkSkill {
         // Set name and remove components
         antic = HeroCopies.Make(localAntic, effects.transform);
         antic.name = AnticName;
+        TeammateEffects.FaintEachTime(antic);
 
         antic.DestroyComponent<ToolEquipChecker>();
 
