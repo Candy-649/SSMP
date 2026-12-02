@@ -170,8 +170,8 @@ internal partial class GamePatcher {
         }
 
         // Set off here for the player that the game running the creature said it went after
-        if (SetOffForPlayer.TryGetValue(owner.GetInstanceID(), out var player) && player != null &&
-            player.activeInHierarchy) {
+        if (SetOffForPlayer.TryGetValue(owner.GetInstanceID(), out var player) &&
+            PlayerTargetRegistry.CanRetargetTo(player)) {
             return player;
         }
 
@@ -179,9 +179,9 @@ internal partial class GamePatcher {
             return null;
         }
 
-        var hero = HeroController.instance;
-        var heroObject = hero == null ? null : hero.gameObject;
-        return enemy == null ? heroObject : GetFsmActionTarget(enemy) ?? heroObject;
+        var inherited = enemy != null ? GetFsmActionTarget(enemy) : null;
+        var fallback = inherited != null ? inherited : LocalPlayerObject();
+        return PlayerTargetRegistry.CanRetargetTo(fallback) ? fallback : null;
     }
 
     /// <summary>
@@ -205,7 +205,9 @@ internal partial class GamePatcher {
         var id = owner.GetInstanceID();
         var changed = !EnemyApprovedTargets.TryGetValue(id, out var last) || last != target;
 
-        EnemyApprovedTargets[id] = target;
+        if (!TrySetApprovedTarget(id, target)) {
+            return;
+        }
 
         if (changed) {
             // Only on a change: the hold after a turn (see IsHolding) starts again with each one, and one started every
@@ -300,19 +302,31 @@ internal partial class GamePatcher {
             return;
         }
 
-        var id = owner.GetInstanceID();
-        if (hold?.Turns is { } before && Turns.TryGetValue(id, out var turns)) {
-            turns.PutBack(before);
-        }
+        var target = hold?.Target is { } held && held != null ? held : LocalPlayerObject();
+        RestoreCombatTarget(owner.GetInstanceID(), target, hold);
+    }
 
-        var hero = HeroController.SilentInstance;
-        var target = hold?.Target is { } held && held != null ? held : hero != null ? hero.gameObject : null;
-        if (target == null) {
-            EnemyApprovedTargets.Remove(id);
+    private static void RestoreCombatTarget(int id, GameObject? target, TargetHold? hold) {
+        if (target != null && !TrySetApprovedTarget(id, target)) {
             return;
         }
 
-        EnemyApprovedTargets[id] = target;
+        if (target == null) {
+            EnemyApprovedTargets.Remove(id);
+        }
+
+        if (hold?.Turns is { } before && Turns.TryGetValue(id, out var turns)) {
+            turns.PutBack(before);
+        }
+    }
+
+    private static bool TrySetApprovedTarget(int id, GameObject player) {
+        if (!PlayerTargetRegistry.CanRetargetTo(player)) {
+            return false;
+        }
+
+        EnemyApprovedTargets[id] = player;
+        return true;
     }
 
     /// <summary>
@@ -324,7 +338,7 @@ internal partial class GamePatcher {
     /// <param name="player">The player.</param>
     public static void SetOffFor(GameObject thing, GameObject player) {
         var owner = GetEnemyTargetOwner(thing);
-        if (owner != null) {
+        if (owner != null && PlayerTargetRegistry.CanRetargetTo(player)) {
             SetOffForPlayer[owner.GetInstanceID()] = player;
         }
     }
@@ -555,6 +569,7 @@ internal partial class GamePatcher {
     /// </summary>
     private static void ClearTargetCaches() {
         EnemyApprovedTargets.Clear();
+        _nextRejectedWoundLog = 0f;
         TargetOwnerCache.Clear();
         SetOffByEnemy.Clear();
         SetOffForPlayer.Clear();
@@ -802,7 +817,9 @@ internal partial class GamePatcher {
         // creature then, and this one may run it now
         var id = setOff.GetInstanceID();
         if (player != null) {
-            SetOffForPlayer[id] = player;
+            if (PlayerTargetRegistry.CanRetargetTo(player)) {
+                SetOffForPlayer[id] = player;
+            }
         } else {
             SetOffByEnemy[id] = enemy!;
             SetOffForPlayer.Remove(id);

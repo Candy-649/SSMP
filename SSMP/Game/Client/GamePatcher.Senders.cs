@@ -314,9 +314,10 @@ internal partial class GamePatcher {
     /// <param name="local">The local player.</param>
     private static bool AnswerForSender(Sender sender, AlertRange range, GameObject local) {
         if (FsmExecutionStack.ExecutingState is { } state && Aims(state)) {
-            return sender.SendsAt is { } player
-                ? LiesIn(sender.Pool, sender.Taken) && IsValidTargetForAlertRange(range, player)
-                : IsValidTargetForAlertRange(range, local);
+            var target = sender.Round < 0 ? local : sender.SendsAt;
+            return PlayerTargetRegistry.CanRetargetTo(target) &&
+                   (sender.SendsAt == null || LiesIn(sender.Pool, sender.Taken)) &&
+                   IsValidTargetForAlertRange(range, target);
         }
 
         if (OwnCreatures.SceneRole?.Invoke() == null) {
@@ -353,8 +354,14 @@ internal partial class GamePatcher {
         var player = sender.Shared
             ? among[SharedDice.RollAs(name + Text(sender.Round), 0, () => Random.Range(0, among.Count))]
             : local;
+        var id = sender.Thing.GetInstanceID();
+        if (!TrySetApprovedTarget(id, player)) {
+            sender.SendsAt = null;
+            EnemyApprovedTargets.Remove(id);
+            return;
+        }
+
         sender.SendsAt = player;
-        EnemyApprovedTargets[sender.Thing.GetInstanceID()] = player;
         SharedDice.RollByName(sender.Thing, name + Text(sender.Round) + " " + Text(OrderOf(player)));
         Logger.Info(
             $"[Senders] '{sender.Thing.name}' sends round {sender.Round} at {DescribePlayer(player)}" +
@@ -441,10 +448,17 @@ internal partial class GamePatcher {
             StartRound(sender, local);
         }
 
+        var target = sender.Round < 0 ? local : sender.SendsAt;
+        if (!PlayerTargetRegistry.CanRetargetTo(target)) {
+            sender.Taken = null;
+            action.storeResult.Value = null;
+            return true;
+        }
+
         var pool = sender.Pool;
         var creatures = pool.Creatures ??= CreaturesOf(pool.Pool);
         var each = creatures.Length / SenderPoolPlayers;
-        var share = OrderOf(sender.SendsAt!) % SenderPoolPlayers * each;
+        var share = OrderOf(target!) % SenderPoolPlayers * each;
         var number = sender.Round * sender.Takes.Length + take;
         var picked = creatures[share + number % each];
         if (!sender.Shared) {

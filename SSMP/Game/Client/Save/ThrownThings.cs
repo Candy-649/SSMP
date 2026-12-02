@@ -188,6 +188,10 @@ internal static class ThrownThings {
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="player">The player, or null for no one.</param>
     public static void TurnTo(ThrownMark mark, GameObject? player) {
+        if (player != null && !PlayerTargetRegistry.CanRetargetTo(player)) {
+            return;
+        }
+
         mark.Target = player;
         GamePatcher.AimThrownAt(mark.Owners, player);
         GamePatcher.PointThrownNow(mark.gameObject);
@@ -274,9 +278,10 @@ internal static class ThrownThings {
             Forget(other);
         }
 
-        mark.Begin(key, pending.Target);
+        var target = PlayerTargetRegistry.CanRetargetTo(pending.Target) ? pending.Target : null;
+        mark.Begin(key, target);
         ByKey[key] = mark;
-        GamePatcher.AimThrownAt(mark.Owners, pending.Target);
+        GamePatcher.AimThrownAt(mark.Owners, target);
     }
 
     /// <summary>

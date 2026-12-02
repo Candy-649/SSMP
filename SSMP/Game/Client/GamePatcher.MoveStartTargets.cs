@@ -1065,7 +1065,7 @@ internal partial class GamePatcher {
         HashSet<FsmState>? move = null
     ) {
         var owner = GetEnemyTargetOwner(creature);
-        if (owner == null) {
+        if (owner == null || !PlayerTargetRegistry.CanRetargetTo(player)) {
             return;
         }
 
@@ -1105,7 +1105,7 @@ internal partial class GamePatcher {
         HashSet<FsmState> move
     ) {
         var owner = GetEnemyTargetOwner(creature);
-        if (owner == null) {
+        if (owner == null || !PlayerTargetRegistry.CanRetargetTo(player)) {
             return;
         }
 

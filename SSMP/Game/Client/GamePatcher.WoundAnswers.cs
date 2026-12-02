@@ -82,16 +82,10 @@ internal partial class GamePatcher {
     /// Plays a wound of a player on a creature that this game runs, which the creature answers at that player (see
     /// above). Nothing changes for one that goes after them already.
     /// </summary>
-    /// <param name="creature">The creature, or one of its parts.</param>
+    /// <param name="owner">The creature.</param>
     /// <param name="striker">The player who dealt the wound: this game's player, or the figure of another one.</param>
     /// <param name="play">What plays the wound.</param>
-    internal static void AnswerWound(GameObject creature, GameObject striker, Action play) {
-        var owner = GetEnemyTargetOwner(creature);
-        if (owner == null || striker == null || _woundedNow != null) {
-            play();
-            return;
-        }
-
+    private static void AnswerAtStriker(GameObject owner, GameObject striker, Action play) {
         // Where the creature sees them, where their game had them beside its own, for a blow of another player (see
         // CoopHits.HitRoomObject)
         var id = owner.GetInstanceID();
@@ -162,7 +156,7 @@ internal partial class GamePatcher {
         // turned to them as it started the move
         if (!fights || startedAMove) {
             WoundAnswers.Remove(id);
-            PutBackWhomItWentAfter(id, answer.Hold);
+            RestoreCombatTarget(id, answer.Hold.Target, answer.Hold);
             Logger.Info(
                 $"{owner.name} goes after {DescribePlayer(striker)}, whose wound " +
                 (startedAMove ? "took it into a new move" : "set it off while it fought no player")
@@ -177,6 +171,32 @@ internal partial class GamePatcher {
                 $"{DescribeHeld(answer.Hold)} again as it starts its next move"
             );
         }
+    }
+
+    private static float _nextRejectedWoundLog;
+
+    private static void LogRejectedWoundTarget(GameObject owner, GameObject striker) {
+        var now = Time.unscaledTime;
+        if (now < _nextRejectedWoundLog) {
+            return;
+        }
+
+        _nextRejectedWoundLog = now + 1f;
+        var kept = GetApprovedEnemyTarget(owner);
+        var strike = "unknown";
+        if (Save.CoopHits.IsReplayingPartnersStrike) {
+            var blow = new Save.CreatureBlow(Save.CoopHits.ReplayedStriker, Save.CoopHits.ReplayedStrikeNumber);
+            strike = $"{blow.Striker}/{blow.Number}";
+        } else if (Save.CoopHits.IsMakingLocalStrike) {
+            strike = $"local/{Save.CoopHits.LocalStrikeNumber}";
+        }
+
+        var (scene, path) = Entity.OwnCreatures.PathOf(owner) ?? (owner.scene.name, ScenePath.Get(owner.transform));
+        Logger.Info(
+            $"[Target] {scene}/{path} rejected wound retarget to " +
+            $"{DescribePlayer(striker)} (unavailable), kept {(kept != null ? DescribePlayer(kept) : "no target")}, " +
+            $"strike={strike}"
+        );
     }
 
     /// <summary>
@@ -246,24 +266,6 @@ internal partial class GamePatcher {
 
         foreach (var id in ids ?? []) {
             WoundAnswers.Remove(id);
-        }
-    }
-
-    /// <summary>
-    /// Puts back whom a creature went after and how it had turned, as a hold says, without
-    /// pointing what it aims at anywhere: for a creature that is turned to a player at once after.
-    /// </summary>
-    /// <param name="id">The instance ID of the creature.</param>
-    /// <param name="hold">Whom it went after (see <see cref="TargetHoldOf"/>).</param>
-    private static void PutBackWhomItWentAfter(int id, TargetHold hold) {
-        if (hold.Turns is { } before && Turns.TryGetValue(id, out var turns)) {
-            turns.PutBack(before);
-        }
-
-        if (hold.Target is { } target && target != null) {
-            EnemyApprovedTargets[id] = target;
-        } else {
-            EnemyApprovedTargets.Remove(id);
         }
     }
 
