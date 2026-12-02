@@ -14,6 +14,8 @@ namespace SSMP.Networking.Client;
 /// Specialization of <see cref="UpdateManager{TOutgoing,TPacketId}"/> for client to server packet sending.
 /// </summary>
 internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpdatePacketId> {
+    internal volatile DirectJoinDiagnostics? DirectJoin;
+
     /// <inheritdoc />
     protected override int RenewalHoldMs => 8000;
 
@@ -29,6 +31,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
 
         lock (Lock) {
             CurrentUpdatePacket.SetLostReliableData(lostPacket);
+            DirectJoin?.NoteScheduledResend();
         }
     }
 

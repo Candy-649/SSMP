@@ -30,6 +30,7 @@ internal class NetClient : INetClient {
     /// The client update manager for this net client.
     /// </summary>
     public ClientUpdateManager UpdateManager { get; }
+    public DirectJoinDiagnostics? DirectJoin => UpdateManager.DirectJoin;
 
     /// <summary>
     /// Event that is called when the client connects to a server.
@@ -124,13 +125,15 @@ internal class NetClient : INetClient {
     /// <param name="authKey">The authentication key to use.</param>
     /// <param name="addonData">A list of addon data that the client has.</param>
     /// <param name="transport">The transport to use.</param>
+    /// <param name="reportDirectJoin">Whether to collect diagnostics for a manual UDP connection.</param>
     public void Connect(
         string address,
         int port,
         string username,
         string authKey,
         List<AddonData> addonData,
-        IEncryptedTransport transport
+        IEncryptedTransport transport,
+        bool reportDirectJoin = false
     ) {
         var disconnectExisting = false;
 
@@ -164,6 +167,9 @@ internal class NetClient : INetClient {
             }
         }
 
+        var directJoin = reportDirectJoin ? DirectJoinDiagnostics.ForAddress(address) : null;
+        UpdateManager.DirectJoin = directJoin;
+
         // Start a new thread for establishing the connection, otherwise Unity will hang
         new Thread(() => {
                 try {
@@ -180,6 +186,7 @@ internal class NetClient : INetClient {
                         }
 
                         UpdateManager.Transport = _transport;
+                        directJoin?.HandshakeCompleted(transport is ITransportFragmentation { HandlesFragmentation: true });
                         UpdateManager.Reset();
                         UpdateManager.StartUpdates();
                         _chunkSender.Start();
@@ -238,6 +245,7 @@ internal class NetClient : INetClient {
             ConnectionStatus = ClientConnectionStatus.NotConnected;
             transportToDisconnect = _transport;
             _transport = null;
+            UpdateManager.DirectJoin = null;
             _leftoverData = null;
             _cameBeforeAccepted.Clear();
         }
@@ -295,6 +303,10 @@ internal class NetClient : INetClient {
             try {
                 var clientUpdatePacket = new ClientUpdatePacket();
                 if (clientUpdatePacket.ReadPacket(packet)) {
+                    if (clientUpdatePacket.ContainsResentData) {
+                        DirectJoin?.NoteReceivedResend();
+                    }
+
                     // Route all transports through UpdateManager for sequence/ACK tracking
                     // UpdateManager will skip UDP-specific logic for Steam transports
                     UpdateManager.OnReceivePacket<ClientUpdatePacket, ClientUpdatePacketId>(clientUpdatePacket);
@@ -451,6 +463,8 @@ internal class NetClient : INetClient {
             if (ConnectionStatus != ClientConnectionStatus.Connecting) {
                 return;
             }
+
+            result.DirectJoin = DirectJoin;
         }
 
         InternalDisconnect();

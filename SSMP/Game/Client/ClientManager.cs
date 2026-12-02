@@ -539,7 +539,7 @@ internal class ClientManager : IClientManager {
 
         UiManager.ChatInputEvent += OnChatInput;
 
-        _netClient.ConnectEvent += _ => _uiManager.OnSuccessfulConnect();
+        _netClient.ConnectEvent += _ => _uiManager.OnSuccessfulConnect(_netClient.DirectJoin?.Describe());
         _netClient.ConnectFailedEvent += OnConnectFailed;
 
         // Register client connect and timeout handler
@@ -841,7 +841,8 @@ internal class ClientManager : IClientManager {
             username,
             _modSettings.AuthKey!,
             _addonManager.GetNetworkedAddonData(),
-            transport
+            transport,
+            reportDirectJoin: transportType == TransportType.Udp && !_autoConnect
         );
     }
 
@@ -1300,6 +1301,7 @@ internal class ClientManager : IClientManager {
         var start = Stopwatch.GetTimestamp();
         if (TakePlayerAlreadyInScene(alreadyInScene)) {
             LoadWatch.OnRoomState(Stopwatch.GetTimestamp() - start, alreadyInScene.PlayerEnterSceneList.Count);
+            _coopSave.ReportDirectJoinScene(ready: true);
         }
     }
 
@@ -1582,6 +1584,7 @@ internal class ClientManager : IClientManager {
 
         if (_sceneResyncsAsked >= SceneResyncLimit) {
             _sceneResyncDueAt = -1f;
+            _coopSave.ReportDirectJoinScene(ready: false);
             Logger.Warn(
                 "Never heard what is in this room, so the partner and everything in it stay unseen until it is left"
             );
