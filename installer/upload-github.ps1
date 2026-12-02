@@ -43,7 +43,7 @@ param(
     [string] $NotesFile,
 
     # The repository that takes the release, as owner/name.
-    [string] $Repo = 'Candy-649/SSMP',
+    [string] $Repo = 'liangyuR/SSMP',
 
     [switch] $WithoutUpdater,
 

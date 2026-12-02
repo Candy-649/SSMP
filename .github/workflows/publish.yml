@@ -50,4 +50,4 @@ jobs:
       - name: Publish the installer ZIP
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./installer/upload-github.ps1 -Repo $env:GITHUB_REPOSITORY -WithoutUpdater
+        run: ./installer/upload-github.ps1 -Repo $env:GITHUB_REPOSITORY
