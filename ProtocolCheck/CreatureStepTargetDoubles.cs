@@ -17,6 +17,7 @@ namespace HutongGames.PlayMaker {
     }
 
     internal sealed class FsmState(string name, params FsmStateAction[] actions) {
+        public FsmTransition[] Transitions { get; set; } = [];
         public string Name => name;
         public FsmStateAction[] Actions => actions;
     }

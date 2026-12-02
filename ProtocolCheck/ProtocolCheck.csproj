@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
+        <Compile Include="../SSMP/Game/Client/Save/RoomPickPath.cs" Link="RoomPickPath.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureBlowOrder.cs" Link="CreatureBlowOrder.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureStepHistory.cs" Link="CreatureStepHistory.cs"/>
         <Compile Include="../SSMP/Game/Client/Entity/ToldValues.ObjectTargets.cs" Link="ToldValues.ObjectTargets.cs"/>

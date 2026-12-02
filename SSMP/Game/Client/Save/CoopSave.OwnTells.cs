@@ -123,7 +123,7 @@ internal partial class CoopSave {
         return Fsm.EventData?.SentByFsm is { } teller && teller != fsm && fsm.LastTransition is { } way &&
                way.ToState == toState.Name &&
                (teller.GameObject is not { } tellerObject ||
-                FindMachineKind(tellerObject, teller.Name) == null &&
+                FindMachineKind(tellerObject, teller.Name) == null && !PicksWhomItTells(teller, creature) &&
                 (!OwnCreatures.AreKin(OwnCreatures.Owning(tellerObject), OwnCreatures.Owning(creature)) ||
                  teller.FsmComponent is { } heard && OwnCreatures.RunsInEachGame(heard)));
     }
@@ -197,19 +197,19 @@ internal partial class CoopSave {
 
     /// <summary>
     /// For each state of the machines of the room that has been asked about, the objects of which the states that it
-    /// goes on into by itself pick a child at random, through a variable that a later action of the state tells
+    /// goes on into by itself pick a child at random, through a variable that a later action on the same path tells
     /// something (see <see cref="PicksOnTheWay"/>), found the first time.
     /// </summary>
     private static readonly ConditionalWeakTable<FsmState, FsmOwnerDefault[]> PickSourcesAhead = new();
 
     /// <summary>
     /// Whether a machine of the room, going into a state, goes on by itself into a state where it picks at random which
-    /// creature that every game runs by itself it tells: from that state through the ways out of each state, up to
+    /// creature that every game runs by itself it tells: from that state along a single autonomous path, up to a branch or
     /// one where it rests and waits for something outside it (see FsmReader.Rests), which is counted in too.
     /// </summary>
     private static bool PicksOnTheWay(Fsm fsm, FsmState toState) {
         if (!PickSourcesAhead.TryGetValue(toState, out var sources)) {
-            sources = FindPickSourcesAhead(toState);
+            sources = RoomPickPath.FindSources(toState, action => PickedVariable(action, true), Entity.Action.FsmReader.Rests);
             PickSourcesAhead.Add(toState, sources);
         }
 
@@ -220,48 +220,6 @@ internal partial class CoopSave {
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The objects of which a machine of the room picks a child at random through a variable that a later action of the
-    /// state tells something, in the states that it goes on into by itself from a state (see
-    /// <see cref="PicksOnTheWay"/>).
-    /// </summary>
-    private static FsmOwnerDefault[] FindPickSourcesAhead(FsmState first) {
-        var found = new List<FsmOwnerDefault>();
-        var seen = new HashSet<FsmState> { first };
-        var next = new Queue<FsmState>();
-        next.Enqueue(first);
-        while (next.Count > 0) {
-            var state = next.Dequeue();
-            var actions = state.Actions;
-            for (var i = 0; i < actions.Length; i++) {
-                if (actions[i] is not GetRandomChild {
-                    Enabled: true, storeResult: { UseVariable: true, Name.Length: > 0 } kept
-                } pick) {
-                    continue;
-                }
-
-                for (var j = i + 1; j < actions.Length; j++) {
-                    if (actions[j].Enabled && PickedVariable(actions[j], true) == kept.Name) {
-                        found.Add(pick.gameObject);
-                        break;
-                    }
-                }
-            }
-
-            if (Entity.Action.FsmReader.Rests(state)) {
-                continue;
-            }
-
-            foreach (var way in state.Transitions) {
-                if (way.ToFsmState is { } to && seen.Add(to)) {
-                    next.Enqueue(to);
-                }
-            }
-        }
-
-        return found.ToArray();
     }
 
     /// <summary>
