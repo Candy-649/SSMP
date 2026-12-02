@@ -30,6 +30,7 @@
         <Compile Include="../SSMP/Game/Client/ArenaCatchUpOrder.cs" Link="ArenaCatchUpOrder.cs"/>
         <Compile Include="../SSMP/Game/Client/GamePatcher.WoundTargeting.cs" Link="GamePatcher.WoundTargeting.cs"/>
         <Compile Include="../SSMP/Game/Client/PlayerTargetRegistry.cs" Link="PlayerTargetRegistry.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/CoopHits.AttackSource.cs" Link="CoopHits.AttackSource.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/BossPhaseHealth.cs" Link="BossPhaseHealth.cs"/>
         <Compile Include="../SSMP/Networking/Packet/Data/BattleSceneStatus.cs" Link="BattleSceneStatus.cs"/>
     </ItemGroup>
