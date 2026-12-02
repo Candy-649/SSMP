@@ -97,7 +97,7 @@ internal static partial class FsmReader {
     /// that it takes by itself, as the actions of the state are through, or by an event that one of them is given.
     /// </summary>
     /// <param name="state">The state.</param>
-    private static bool Rests(FsmState state) {
+    internal static bool Rests(FsmState state) {
         foreach (var transition in state.Transitions) {
             if (transition.EventName == "FINISHED") {
                 return false;
