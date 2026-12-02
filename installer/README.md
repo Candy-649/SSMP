@@ -1,14 +1,13 @@
 # One-click installer
 
-The installer that is shipped to players, so that someone who does not build the mod can get it running by
-double-clicking one file.
+Player instructions: [简体中文](../README.md) · [English](../README.en.md). This page covers the scripts and how to package them.
 
 | File | What it is |
 | --- | --- |
-| `INSTALL.bat` | What the player double-clicks. Runs `install.ps1` with `-ExecutionPolicy Bypass` for that one run, preferring `pwsh` over `powershell`. |
+| `INSTALL.bat` | Starts `install.ps1`, preferring `pwsh` over `powershell`. Accepts `-GameDir` and returns the installer's exit code after the pause. |
 | `install.ps1` | Finds the game, backs up the saves, installs the BepInEx loader and copies the plugin in, then checks the result. |
 | `UPDATE.bat` / `update.ps1` | Updates an existing installation from the latest stable release of `liangyuR/SSMP`. |
-| `INSTALL.txt` | What the player reads. Deliberately in Chinese; everything else here is English. |
+| `INSTALL.txt` | Offline player guide in Chinese, included in the release ZIP. |
 
 ## Building a release archive
 
@@ -62,8 +61,7 @@ DLL and shader under `BepInEx/plugins/` and the textures under `Hollow Knight Si
 other language turns into mojibake on a machine that has not been set up for it. `INSTALL.txt` carries the readable
 explanation instead, and is Chinese on purpose.
 
-**`INSTALL.txt` is the only place that describes how to play.** The script used to print a short version of it too,
-which went stale twice while the flow changed. If the flow changes again, change `INSTALL.txt` and nothing else.
+**Keep the full play instructions in `INSTALL.txt`.** If the first-session flow changes, update the quick starts in both repository READMEs as well.
 
 ## Publishing a version
 

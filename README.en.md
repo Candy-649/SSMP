@@ -1,0 +1,177 @@
+# Silksong Multiplayer · SSMP <img src="res/round_icon.svg" width="52" align="right" alt="">
+
+[简体中文](README.md) · **English**
+
+Play *Hollow Knight: Silksong* with friends in the host's world. Bosses, mechanisms and quest progress stay in sync. Each player keeps their own rosaries, consumables and loadout. This fork builds on [Extremelyd1's multiplayer mod](https://github.com/Extremelyd1/SSMP) and [Candy-649's shared-save version](https://github.com/Candy-649/SSMP).
+
+[Installer releases](https://github.com/liangyuR/SSMP/releases) · [Player guide in Chinese](installer/INSTALL.txt) · [Installer source](installer/install.ps1)
+
+## Install on Windows
+
+1. Close the game. Under **Assets** on this fork's Releases page, download `silksong-coop-mod-<version>.zip`. Everyone needs the same package. If no release is listed yet, use a complete offline package supplied by the maintainer. GitHub's **Source code** archives lack the compiled plugin and loader.
+2. Extract the entire ZIP to a folder, keeping `SSMP`, `BepInEx_win_x64_*` and `PlayerColor` together. Double-click **`INSTALL.bat`** to install offline. If prompted for the game folder, right-click Silksong in your Steam library, choose **Manage → Browse local files**, and paste the folder path.
+3. Once the installer prints **Done**, launch Silksong from Steam and select **Start Multiplayer**. The installed plugin lives at `BepInEx\plugins\SSMP\SSMP.dll` inside the game folder.
+
+To select a particular Steam library, open PowerShell in the **extracted package folder** and run:
+
+```powershell
+.\INSTALL.bat -GameDir "D:\SteamLibrary\steamapps\common\Hollow Knight Silksong"
+```
+
+## Play together
+
+1. The host selects **Start Multiplayer → Steam → Create Lobby**, then **Invite Friend** in the waiting room. Accept the Steam invitation and have everyone select **I'm Ready**.
+2. The host chooses the save that the group will play. If you're joining for the first time, choose an **empty slot**. If you pick an existing save, the mod backs it up and aligns its bosses, quests and world mechanisms with the host. Use another slot to keep a separate solo run.
+3. To continue later, have the host load the same world. In chat (`Y` by default), `/coopsave` shows the current save and party. Use `/help` for available commands.
+
+You can also join via a matchmaking room ID or connect directly to the host's IP and port on a LAN. For an internet game over direct IP, the host may need to forward the selected UDP port (default `26960`).
+
+## Updates and troubleshooting
+
+| Situation | What to do |
+| --- | --- |
+| Update to this fork's latest stable release | Close the game and run the fork package's `UPDATE.bat`. It checks GitHub Releases online. If your old package lacks this updater or you're adding Player Color for the first time, extract the new full ZIP and run its `INSTALL.bat`. |
+| Version mismatch | Reinstall the same fork package on every player's machine, then host again. |
+| Missing multiplayer menu | Look for `winhttp.dll` beside the game executable, then check `BepInEx\plugins\SSMP\SSMP.dll` and `BepInEx\LogOutput.log`. |
+| Find a save backup | The installer attempts to back up existing saves to `save-backups\` beside the script and keeps the latest three archives. Copy any backups you need before deleting the extracted package. In-game backups made before joining are under `ssmp\coop-backups\` in the save profile. |
+
+Send problems with this fork to its maintainer with steps to reproduce and the affected players' logs. The installer includes PDE26jjk's Player Color plugin and masks. See the [Player Color credits](installer/vendor/player-color/CREDITS.txt) and [build and packaging guide](installer/README.md).
+
+For the original mod's Thunderstore setup, Discord and contribution process, see the [upstream README](https://github.com/Extremelyd1/SSMP#readme). The [local contributing guide](CONTRIBUTING.md) documents the inherited code style.
+
+## Command and settings reference
+
+### Commands
+The mod features a chat window that allows users to enter commands.
+The chat input can be opened with a key-bind (`Y` by default), which features the following commands:
+- `/help`: Show the list of available commands.
+- `/list`: List the names of the currently connected players.
+- `/invite` or `/inv`: Open Steam's invite dialog to invite friends to your lobby.
+- `/addon <enable|disable|list> [addon(s)]`: Enable, disable, or list client addons.
+- `/set <setting name> [value]`: Read or write a setting with the given name and value.
+- `/skin <skin ID>`: Change the currently used skin ID for the player.
+- `/team <None|Moss|Hive|Grimm|Lifeblood>`: Change the team that the player is on.
+- `/announce <message>`: Broadcast a chat message to all connected players (Admin only).
+- `/kick <auth key|username|ip address>`: Kick a player (Admin only).
+- `/ban <auth key|username>`: Ban a player (Admin only).
+- `/unban <auth key>`: Unban a player (Admin only).
+- `/banip <auth key|username|ip address>`: Ban an IP address (Admin only).
+- `/unbanip <ip address>`: Unban an IP address (Admin only).
+- `/copysave <from> <to>`: Copy save data from one player to another (Currently disabled).
+- `/debug`: Output various debug information to the log.
+
+### Authentication/authorization
+Each user will locally generate an auth key for authentication and authorization.
+This key can be used to whitelist and authorize specific users to allow them to join
+the server or execute commands that require higher permission.
+
+- `/whitelist [args]`: Manage the whitelist with following options:
+    - `on|off`: Enable/disable the whitelist.
+    - `add|remove [name|auth key]`: Add/remove a user.
+    - `clear [prelist]`: Clear the whitelist.
+- `/auth <name|auth key>`: Authorize a player.
+- `/deauth <name|auth key>`: De-authorize a player.
+
+### Settings
+There are a lot of configurable settings that can change how the mod functions.
+
+The values below can be read and modified by the `/set` command described above.
+All names for the settings are case-insensitive, but are written in case for clarity.
+- `IsPvpEnabled`: whether player vs. player damage is enabled.
+    - Aliases: `pvp`
+- `AlwaysShowMapIcons`: whether player's map locations are always shared on the in-game map.
+    - Aliases: `globalmapicons`
+- `OnlyBroadcastMapIconWithWaywardCompass`: whether a player's map location is only shared when they have the Wayward Compass charm equipped.
+  Note that if map locations are always shared, this setting has no effect.
+    - Aliases: `compassicon`, `compassicons`, `waywardicon`, `waywardicons`
+- `DisplayNames`: Whether overhead names should be displayed.
+    - Aliases: `names`
+- `TeamsEnabled`: Whether player teams are enabled.
+  Players on the same team cannot damage each other.
+  Teams can be selected from the client settings menu.
+    - Aliases: `teams`
+- `AllowSkins`: Whether player skins are allowed.
+  If disabled, players will not be able to use a skin locally, nor will it be transmitted to other players.
+    - Aliases: `skins`
+- `NeedleDamage`: The number of masks of damage that a player's needle swing deals.
+    - Aliases: `needledmg`
+    - Default: 1
+- `NeedleStrikeDamage`: The number of masks of damage that Needle Strikes deal.
+    - Aliases: `needlestrikedmg`, `strikedmg`, `artdmg`
+    - Default: 2
+- `VoltFilamentDamage`: The number of extra half-masks of damage that silk skills with volt filament should deal.
+  Damage is rounded down after modifiers.
+    - Aliases: `voltfilamentdmg`, `voltdmg`, `filamentdmg`, `voltmodifier`, `voltmod`
+    - Default: 1
+- `ShamanDamage`: The number of extra half-masks of damage that silk skills on shaman crest should deal.
+  Damage is rounded down after modifiers.
+    - Aliases: `shamandmg`, `shamanmodifier`, `shamanmod`
+    - Default: 1
+- `CrossStitchDamage`: The number of masks of damage that Cross Stitch deals.
+    - Aliases: `crossstitchdmg`, `stitchdmg`, `parrydmg`
+    - Default: 1
+- `PaleNailsDamage`: The number of masks of damage that Pale Nails deals.
+    - Aliases: `palenailsdmg`, `palenaildmg`, `paledmg`
+    - Default: 1
+- `RuneRageDamage`: The number of masks of damage that Rune Rage deals.
+    - Aliases: `runeragedmg`
+    - Default: 1
+- `SharpDartDamage`: The number of masks of damage that Sharpdart deals.
+    - Aliases: `sharpdartdmg`, `dartdmg`
+    - Default: 1
+- `SilkSpearDamage`: The number of masks of damage that Silk Spear deals.
+    - Aliases: `silkspeardmg`, `speardmg`
+    - Default: 1
+- `ThreadStormDamage`: The number of masks of damage that Thread Storm deals.
+    - Aliases: `threadstormdmg`, `stormdmg`
+    - Default: 1
+- `WardingBellDamage`: The number of masks of damage that the Warding Bell deals.
+    - Aliases: `wardingbelldmg`, `bindbelldmg`, `belldmg`
+    - Default: 1
+- `ClawMirrorDamage`: The number of masks of damage that the base Claw Mirror deals.
+    - Aliases: `clawmirrordmg`, `mirrordmg`, `mirror1dmg`
+    - Default: 1
+- `ClawMirrorUpgradedDamage`: The number of masks of damage that the upgraded Claw Mirrors deal.
+    - Aliases: `clawmirrorupgradeddmg`, `mirror2dmg`
+    - Default: 1
+- `SawtoothCircletDamage`: The number of masks of damage that Sawtooth Circlet deals.
+    - Aliases: `sawtoothcircletdmg`, `circletdmg`, `umbrelladmg`
+    - Default: 1
+- `PoisonBrewDamage`: The number of masks of damage that a cloud from the poisoned Flea Brew deals.
+    - Aliases: `poisonbrewdmg`, `brewdmg`, `fleabrewdmg`
+    - Default: 1
+- `StraightPinDamage`: The number of masks of damage that a Straight Pin deals.
+    - Aliases: `straightpindmg`, `pindmg`, `pindamage`
+    - Default: 1
+- `ThreefoldPinDamage`: The number of masks of damage that a Threefold Pin deals.
+    - Aliases: `threefoldpindmg`, `threepindmg`, `threepindamage`
+    - Default: 1
+- `LongpinDamage`: The number of masks of damage that a Longpin deals.
+    - Aliases: `longpindmg`
+    - Default: 1
+- `TacksDamage`: The number of masks of damage that Tacks deal.
+    - Aliases: `tackdmg`, `tacksdmg`, `tackdamage`
+    - Default: 1
+
+### Skins
+The system for skins is currently not implemented entirely.
+While it is possible to change skin IDs using the command system, it will most likely not work correctly.
+
+## Copyright and license
+HKMP is a game modification for Hollow Knight that adds multiplayer.
+Copyright (C) 2026  Extremelyd1
+
+    This library is free software; you can redistribute it and/or
+    modify it under the terms of the GNU Lesser General Public
+    License as published by the Free Software Foundation; either
+    version 2.1 of the License, or (at your option) any later version.
+
+    This library is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    Lesser General Public License for more details.
+
+    You should have received a copy of the GNU Lesser General Public
+    License along with this library; if not, write to the Free Software
+    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301
+    USA
