@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using SSMP.Networking.Packet.Update;
 
@@ -22,7 +23,10 @@ internal class ReliabilityManager<TOutgoing, TPacketId>(
     /// </summary>
     public void OnSendPacket(ushort sequence, TOutgoing packet) {
         CheckForLostPackets();
-        _sentPackets[sequence] = new TrackedPacket { Packet = packet };
+        _sentPackets[sequence] = new TrackedPacket(
+            packet.ContainsReliableData ? packet : null,
+            Stopwatch.GetTimestamp()
+        );
     }
 
     /// <summary>
@@ -34,34 +38,26 @@ internal class ReliabilityManager<TOutgoing, TPacketId>(
 
     /// <summary>
     /// Checks all sent packets for those exceeding maximum expected RTT.
-    /// Marks them as lost and resends reliable data if needed.
+    /// Removes expired entries, queuing reliable data for the next update.
     /// </summary>
     private void CheckForLostPackets() {
         var maxExpectedRtt = rttTracker.MaximumExpectedRtt;
-        long currentTimestamp = Stopwatch.GetTimestamp();
+        var currentTimestamp = Stopwatch.GetTimestamp();
+        var sentPackets = (ICollection<KeyValuePair<ushort, TrackedPacket>>) _sentPackets;
 
-        foreach (var (key, tracked) in _sentPackets) {
-            long elapsedTicks = currentTimestamp - tracked.Timestamp;
-            long elapsedMs = elapsedTicks * 1000 / Stopwatch.Frequency;
-
-            if (tracked.Lost || elapsedMs <= maxExpectedRtt) {
+        foreach (var entry in _sentPackets) {
+            var elapsedTicks = currentTimestamp - entry.Value.Timestamp;
+            var elapsedMs = elapsedTicks * 1000 / Stopwatch.Frequency;
+            if (elapsedMs <= maxExpectedRtt || !sentPackets.Remove(entry)) {
                 continue;
             }
 
-            tracked.Lost = true;
-            rttTracker.StopTracking(key);
-            if (tracked.Packet.ContainsReliableData) {
-                updateManager.ResendReliableData(tracked.Packet);
+            rttTracker.StopTracking(entry.Key);
+            if (entry.Value.Packet is { } packet) {
+                updateManager.ResendReliableData(packet);
             }
         }
     }
 
-    /// <summary>
-    /// Tracks a sent packet with its stopwatch and lost status.
-    /// </summary>
-    private class TrackedPacket {
-        public TOutgoing Packet { get; init; } = null!;
-        public long Timestamp { get; } = Stopwatch.GetTimestamp();
-        public bool Lost { get; set; }
-    }
+    private readonly record struct TrackedPacket(TOutgoing? Packet, long Timestamp);
 }

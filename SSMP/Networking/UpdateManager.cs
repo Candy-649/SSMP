@@ -734,17 +734,16 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
-    /// Lazily initializes managers only when the transport requires them.
-    /// RttTracker is always initialized for ping display, even for Steam.
+    /// Initializes the managers for transports that use the update packet ACKs.
     /// </summary>
     private void InitializeManagersIfNeeded() {
-        // Always initialize RTT tracker for ping display (all transports)
-        _rttTracker ??= new RttTracker();
-
-        if (_requiresSequencing) {
-            _receivedSequences ??= [];
-            _congestionManager ??= new CongestionManager<TOutgoing, TPacketId>(this, _rttTracker);
+        if (!_requiresSequencing) {
+            return;
         }
+
+        _rttTracker ??= new RttTracker();
+        _receivedSequences ??= [];
+        _congestionManager ??= new CongestionManager<TOutgoing, TPacketId>(this, _rttTracker);
 
         if (RequiresReliability) {
             _reliabilityManager ??= new ReliabilityManager<TOutgoing, TPacketId>(this, _rttTracker);
@@ -977,25 +976,18 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             // but keep the original instance for reliability data re-sending
             packetToSend = CurrentUpdatePacket;
             CurrentUpdatePacket = new TOutgoing();
+            NoteSent(packetToSend.Sequence);
+            _localSequence++;
 
             // Pulse to wake up any threads waiting to set new slice data
             Monitor.PulseAll(Lock);
         }
 
-        // Track send time for RTT measurement (all transports)
-        _rttTracker?.OnSendPacket(_localSequence);
-
-        // Transports requiring sequencing: reliability and sequence increment
         if (_requiresSequencing) {
+            _rttTracker?.OnSendPacket(packetToSend.Sequence);
             if (RequiresReliability) {
-                _reliabilityManager!.OnSendPacket(_localSequence, packetToSend);
+                _reliabilityManager!.OnSendPacket(packetToSend.Sequence, packetToSend);
             }
-        }
-
-        // For Steam: increment sequence for RTT tracking purposes only
-        lock (Lock) {
-            NoteSent(packetToSend.Sequence);
-            _localSequence++;
         }
 
         if (NumbersReliable) {
