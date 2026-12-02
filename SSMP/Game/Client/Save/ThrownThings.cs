@@ -189,6 +189,11 @@ internal static class ThrownThings {
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="player">The player, or null for no one.</param>
     public static void TurnTo(ThrownMark mark, GameObject? player) {
+        // Not to a player whom nothing goes after now, like one who lies down (see GamePatcher.MayTurnTo)
+        if (player != null && !GamePatcher.MayTurnTo(mark.gameObject, player)) {
+            return;
+        }
+
         mark.Target = player;
         GamePatcher.AimThrownAt(mark.Owners, player);
         GamePatcher.PointThrownNow(mark.gameObject);
