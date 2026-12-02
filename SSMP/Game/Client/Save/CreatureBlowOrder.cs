@@ -25,11 +25,20 @@ internal sealed class CreatureBlowQueue<TStep>(
     TStep firstStep, CreatureBlow firstBlow, float firstArrival, Func<TStep, CreatureBlow?> otherBlowOf
 ) {
     private readonly List<(TStep Step, float ArrivedAt)> _steps = [(firstStep, firstArrival)];
+    private readonly HashSet<CreatureBlow> _replayed = new();
 
     public int Count => _steps.Count;
     public CreatureBlow? WaitingFor { get; private set; } = firstBlow;
 
     public void Add(TStep step, float arrivedAt) => _steps.Add((step, arrivedAt));
+
+    public bool OnReplay(CreatureBlow blow) {
+        if (blow.Number != 0 && IsPending(blow)) {
+            _replayed.Add(blow);
+        }
+
+        return WaitingFor == blow;
+    }
 
     public bool HasTimedOut(float now, float wait) => _steps.Count > 0 && now - _steps[0].ArrivedAt >= wait;
 
@@ -40,16 +49,24 @@ internal sealed class CreatureBlowQueue<TStep>(
 
         foreach (var entry in _steps) {
             if (ready.Count > 0 && otherBlowOf(entry.Step) is { } nextBlow && nextBlow != blow) {
-                WaitingFor = nextBlow;
-                break;
+                if (!_replayed.Contains(nextBlow)) {
+                    WaitingFor = nextBlow;
+                    break;
+                }
+
+                blow = nextBlow;
             }
 
             ready.Add(entry.Step);
         }
 
         _steps.RemoveRange(0, ready.Count);
+        _replayed.RemoveWhere(replayed => !IsPending(replayed));
         return ready;
     }
+
+    private bool IsPending(CreatureBlow blow) =>
+        WaitingFor == blow || _steps.Exists(entry => otherBlowOf(entry.Step) == blow);
 }
 
 internal static class CreatureStepOrder {

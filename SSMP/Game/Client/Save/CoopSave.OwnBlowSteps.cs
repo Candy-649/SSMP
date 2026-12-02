@@ -130,11 +130,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes the steps of the scene host's of each state machine of a thing that waited for the replay of a blow on it,
-    /// as it is made here (see <see cref="TookOthersBlow"/>): only that blow's, by the player who struck and its
-    /// number, which a step at another blow waits for no more. Freed by another player's blow whose replay came first,
-    /// the step went into the state that that replay left the thing waiting in, the scene host's step at that blow
-    /// then found it past there, and the replay of the blow of the step, which came later, left it waiting there for
-    /// a step that never came (review of 638a2ec).
+    /// as it is made here (see <see cref="TookOthersBlow"/>). A replay can be remembered for a later queued blow,
+    /// but only the replay of the head blow releases steps before its timeout.
     /// </summary>
     private void TakeStepsForBlow(GameObject struck, ushort striker, uint strike) {
         if (_stepsForBlows.Count == 0) {
@@ -144,15 +141,15 @@ internal partial class CoopSave {
         var replayed = new CreatureBlow(striker, strike);
         foreach (var fsm in _stepsForBlows.Keys.ToList()) {
             if (fsm.GameObject == struck && _stepsForBlows.TryGetValue(fsm, out var waiting) &&
-                waiting.WaitingFor == replayed) {
+                waiting.OnReplay(replayed)) {
                 TakeStepsForBlow(fsm, $"as the replay of blow {strike} of the player {striker} is made here");
             }
         }
     }
 
     /// <summary>
-    /// Takes the steps of the scene host's of a state machine that waited for the replay of a blow, as they came, up to
-    /// the first one at another blow, which waits for its own.
+    /// Takes the steps of the scene host's of a state machine that waited for the replay of a blow, up to the first
+    /// later blow whose replay is still missing.
     /// </summary>
     private void TakeStepsForBlow(Fsm fsm, string why) {
         var waiting = _stepsForBlows[fsm];
@@ -175,7 +172,7 @@ internal partial class CoopSave {
             _takingStepsForBlow = before;
         }
 
-        // The next one at a blow waits for its own replay, with those after it
+        // The next unavailable blow waits for its replay, with those after it
         if (waiting.Count > 0) {
             _stepsForBlows[fsm] = waiting;
         }
