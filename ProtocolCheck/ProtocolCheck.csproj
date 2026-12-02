@@ -2,6 +2,7 @@
 
     <ItemGroup>
         <Compile Include="../SSMP/Game/Client/Save/CreatureBlowOrder.cs" Link="CreatureBlowOrder.cs"/>
+        <Compile Include="../SSMP/Networking/Packet/SceneReentryOrder.cs" Link="SceneReentryOrder.cs"/>
     </ItemGroup>
 
     <PropertyGroup>
