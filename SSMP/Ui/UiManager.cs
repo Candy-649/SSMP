@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using GlobalEnums;
 using MonoMod.RuntimeDetour;
 using SSMP.Api.Client;
+using SSMP.Game.Client.Save;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
@@ -322,6 +323,12 @@ internal class UiManager : IUiManager {
     /// </summary>
     public CoopPromptInterface CoopPrompt => _coopPromptInterface;
 
+    private CoopSave? _loans;
+    private LoanInterface? _loanInterface;
+    public Func<int>? ShopLoanShortage { get; set; }
+    public Func<bool>? ShopLoanContextValid { get; set; }
+    public void BindLoans(CoopSave loans) => _loans = loans;
+
     /// <summary>
     /// The line in game, at the bottom of the screen, that says whose round of a game a player watches, and how to
     /// watch another player's or stop.
@@ -560,6 +567,7 @@ internal class UiManager : IUiManager {
     /// Handles scene changes to manage UI visibility and event system state.
     /// </summary>
     private void OnSceneChanged(UnityEngine.SceneManagement.Scene oldScene, UnityEngine.SceneManagement.Scene newScene) {
+        _loanInterface?.Reset();
         var isNonGameplayScene = SceneUtil.IsNonGameplayScene(newScene.name);
 
         if (_eventSystem != null) {
@@ -711,6 +719,9 @@ internal class UiManager : IUiManager {
         _minigamePromptInterface = new CoopPromptInterface(
             minigamePromptGroup, CoopPromptInterface.BottomLineTopMargin
         );
+        if (_loans != null) {
+            _loanInterface = new LoanInterface(this, _loans, _netClient, _modSettings);
+        }
     }
 
     /// <summary>
@@ -1406,6 +1417,7 @@ internal class UiManager : IUiManager {
     /// Called every frame by Unity's update system.
     /// </summary>
     private void CheckKeyBinds() {
+        _loanInterface?.Tick();
         if (!_connectGroup.IsActive()) {
             return;
         }
