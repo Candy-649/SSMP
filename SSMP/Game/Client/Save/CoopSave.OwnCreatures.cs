@@ -2322,6 +2322,13 @@ internal partial class CoopSave {
             return;
         }
 
+        // Where the player that it goes after was as a tell of it with a delay reached a part of the room in the scene
+        // host's game, which the tell here may wait for (see CoopSave.DelayedLooks)
+        if (update.PartCount == OwnDelayedLookPart) {
+            OnDelayedLook(update);
+            return;
+        }
+
         // A summon that is not made or started here yet waits for it (see CoopSave.OwnSummons)
         if (OwnCreatures.IsSummonPlace(place) && KeepsSummonWord(player, update)) {
             return;
