@@ -24,6 +24,7 @@
         <Compile Include="../SSMP/Networking/Transport/UDP/UdpMessageFraming.cs" Link="UdpMessageFraming.cs"/>
         <Compile Include="../SSMP/Networking/ReceivedSequenceWindow.cs" Link="ReceivedSequenceWindow.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureRecoveryProtection.cs" Link="CreatureRecoveryProtection.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/RescueCocoonPlacement.cs" Link="RescueCocoonPlacement.cs"/>
     </ItemGroup>
 
     <ItemGroup>
