@@ -28,11 +28,6 @@ public class LobbyNameService {
     private readonly ConcurrentDictionary<string, byte> _usedLobbyNames = [];
 
     /// <summary>
-    /// Random instance to use for generating lobby names.
-    /// </summary>
-    private readonly Random _random = new();
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="LobbyNameService"/> class.
     /// Loads the lobby name data from the embedded JSON resource.
     /// </summary>
@@ -58,29 +53,19 @@ public class LobbyNameService {
     /// <returns>The lobby name as a string.</returns>
     public string GenerateLobbyName() {
         const int maxTries = 100;
-        
-        string lobbyName;
-        // Keep track of the number of tries of randomly generating lobby name
-        var tryCount = 1;
-
-        do {
-            var adjective = _lobbyNameData.Adjectives[_random.Next(_lobbyNameData.Adjectives.Count)];
-            var noun = _lobbyNameData.Nouns[_random.Next(_lobbyNameData.Nouns.Count)];
-            var verb = _lobbyNameData.Verbs[_random.Next(_lobbyNameData.Verbs.Count)];
-            var adverb = _lobbyNameData.Adverbs[_random.Next(_lobbyNameData.Adverbs.Count)];
-
-            lobbyName = adjective + noun + verb + adverb;
-        } while (_usedLobbyNames.ContainsKey(lobbyName) && tryCount++ < maxTries);
-        
-        if (tryCount > maxTries) {
-            // tryCount has increased past maxTries and failed the check in the while loop, so we exited the while
-            // loop due to running out of attempts. Fall back to a generic lobby name
-            lobbyName = "Generic Lobby";
-        } else {
-            _usedLobbyNames.TryAdd(lobbyName, 0);
+        var random = Random.Shared;
+        for (var attempt = 0; attempt < maxTries; attempt++) {
+            var adjective = _lobbyNameData.Adjectives[random.Next(_lobbyNameData.Adjectives.Count)];
+            var noun = _lobbyNameData.Nouns[random.Next(_lobbyNameData.Nouns.Count)];
+            var verb = _lobbyNameData.Verbs[random.Next(_lobbyNameData.Verbs.Count)];
+            var adverb = _lobbyNameData.Adverbs[random.Next(_lobbyNameData.Adverbs.Count)];
+            var lobbyName = adjective + noun + verb + adverb;
+            if (_usedLobbyNames.TryAdd(lobbyName, 0)) {
+                return lobbyName;
+            }
         }
 
-        return lobbyName;
+        return "Generic Lobby";
     }
 
     /// <summary>

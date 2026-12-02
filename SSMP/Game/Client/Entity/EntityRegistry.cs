@@ -23,10 +23,10 @@ internal static class EntityRegistry {
     private const string EntityRegistryFilePath = "SSMP.Resource.entity-registry.json";
 
     /// <summary>
-    /// List of all entity registry entries that are loaded from the embedded file.
+    /// All entity registry entries in file order, with a mask of the characters their base name requires.
     /// Read-only after static constructor completes. Concurrent reads are safe.
     /// </summary>
-    private static readonly List<EntityRegistryEntry> Entries;
+    private static readonly (EntityRegistryEntry Entry, ulong NameCharacters)[] Entries;
 
     /// <summary>
     /// The types of creature whose entry says that they fight the room's creatures beside the players (see
@@ -80,7 +80,9 @@ internal static class EntityRegistry {
         var loadedEntries = FileUtil.LoadObjectFromEmbeddedJson<List<EntityRegistryEntry>>(EntityRegistryFilePath)
                             ?? throw new InvalidDataException("Could not deserialize entries from embedded JSON.");
 
-        Entries = GetValidEntries(loadedEntries);
+        Entries = GetValidEntries(loadedEntries)
+            .Select(entry => (entry, GetNameCharacterMask(entry.BaseObjectName)))
+            .ToArray();
     }
 
     /// <summary>
@@ -263,16 +265,23 @@ internal static class EntityRegistry {
         // new string, and a room change asked it of every object of the room for every entry; the mod's part of a
         // room change took up to 1.7 s on a slow computer (USER 10-16 "我原版可没有这么长的黑屏时间")
         var name = gameObject.name;
+        var nameCharacters = GetNameCharacterMask(name);
 
         // Whether the object has health of its own or above it, asked of the game only once a name has more words
         bool? hasHealth = null;
 
-        foreach (var entry in Entries) {
-            if (!name.Contains(entry.BaseObjectName)) {
+        foreach (var (entry, requiredCharacters) in Entries) {
+            if ((nameCharacters & requiredCharacters) != requiredCharacters) {
                 continue;
             }
 
-            if (!entry.WithoutHealth && HasMoreWords(name, entry.BaseObjectName) && !entry.KeepsName(name) &&
+            var baseName = entry.BaseObjectName;
+            var nameOffset = name.IndexOf(baseName, StringComparison.Ordinal);
+            if (nameOffset < 0) {
+                continue;
+            }
+
+            if (!entry.WithoutHealth && HasMoreWords(name, nameOffset, baseName.Length) && !entry.KeepsName(name) &&
                 !(hasHealth ??= gameObject.GetComponentInParent<HealthManager>(true) != null)) {
                 if (SaidNamedAfter.Add(gameObject.GetInstanceID())) {
                     Logger.Info(
@@ -297,7 +306,7 @@ internal static class EntityRegistry {
                 }
             }
 
-            var nameLength = entry.BaseObjectName.Length;
+            var nameLength = baseName.Length;
             if (nameLength <= longestBaseName) {
                 continue;
             }
@@ -317,17 +326,22 @@ internal static class EntityRegistry {
     /// </summary>
     private static readonly HashSet<int> SaidNamedAfter = [];
 
+    private static ulong GetNameCharacterMask(string name) {
+        ulong result = 0;
+        foreach (var character in name) {
+            result |= 1UL << (character & 63);
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Whether the name of an object says more than the base name of an entry: anything but spaces, digits, "(n)" and
     /// "(Clone)" around the first place it holds the base name, which only tell one object of a kind from another.
     /// </summary>
-    private static bool HasMoreWords(string name, string baseName) {
-        if (name.Length == baseName.Length) {
-            return false;
-        }
-
-        var at = name.IndexOf(baseName, StringComparison.Ordinal);
-        return !IsPlain(name, 0, at) || !IsPlain(name, at + baseName.Length, name.Length);
+    private static bool HasMoreWords(string name, int nameOffset, int baseNameLength) {
+        return name.Length != baseNameLength &&
+               (!IsPlain(name, 0, nameOffset) || !IsPlain(name, nameOffset + baseNameLength, name.Length));
     }
 
     /// <summary>
@@ -395,7 +409,7 @@ internal class EntityRegistryEntry {
     /// Matching uses <see cref="string.Contains(string)"/> against the live object's name.
     /// </summary>
     [JsonProperty("base_object_name")]
-    public string BaseObjectName { get; set; } = null!;
+    public string BaseObjectName { get; private set; } = null!;
 
     /// <summary>The resolved entity type. Valid only when <see cref="HasValidType"/> is true.</summary>
     [JsonIgnore]

@@ -270,8 +270,7 @@ internal static class LobbyEndpointHandlers {
         if (string.IsNullOrEmpty(lobby.HostLanIp))
             return null;
 
-        var hostWanIp = lobby.ConnectionData.Split(':')[0];
-        if (clientIp != hostWanIp)
+        if (!lobby.HostAddress.SequenceEqual(clientIp.AsSpan()))
             return null;
 
         ProgramState.Logger.LogInformation(

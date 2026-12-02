@@ -605,64 +605,31 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
+        var sceneFields = PlayerUpdateType.None;
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Position)) {
             playerData.Position = playerUpdate.Position;
-
-            foreach (var (otherId, otherPd) in _playerData) {
-                if (otherId == id) {
-                    continue;
-                }
-
-                if (!string.Equals(otherPd.CurrentScene, playerData.CurrentScene)) {
-                    continue;
-                }
-
-                _netServer.GetUpdateManagerForClient(otherId)?.UpdatePlayerPosition(id, playerUpdate.Position);
-            }
+            sceneFields |= PlayerUpdateType.Position;
         }
 
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Scale)) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Scale)) {
             playerData.Scale = playerUpdate.Scale;
-
-            foreach (var (otherId, otherPd) in _playerData) {
-                if (otherId == id) {
-                    continue;
-                }
-
-                if (!string.Equals(otherPd.CurrentScene, playerData.CurrentScene)) {
-                    continue;
-                }
-
-                _netServer.GetUpdateManagerForClient(otherId)?.UpdatePlayerScale(id, playerUpdate.Scale);
-            }
+            sceneFields |= PlayerUpdateType.Scale;
         }
 
-        // Not a return when there is no map icon to move, which dropped the player's animations that came with it
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.MapPosition)) {
+        var globalFields = PlayerUpdateType.None;
+        if (playerUpdate.HasUpdate(PlayerUpdateType.MapPosition)) {
             playerData.MapPosition = playerUpdate.MapPosition;
-
-            // If the player does not have an active map icon, we do not send the map position update. If the map
-            // icons need to be broadcast, we add the data to the next packet
             if (playerData.HasMapIcon && (InternalServerSettings.AlwaysShowMapIcons ||
                                           InternalServerSettings.OnlyBroadcastMapIconWithCompass)) {
-                foreach (var idPlayerDataPair in _playerData) {
-                    if (idPlayerDataPair.Key == id) {
-                        continue;
-                    }
-
-                    _netServer.GetUpdateManagerForClient(idPlayerDataPair.Key)?
-                        .UpdatePlayerMapPosition(id, playerUpdate.MapPosition);
-                }
+                globalFields = PlayerUpdateType.MapPosition;
             }
         }
-
-        var animationInfos = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Animation)
-            ? playerUpdate.AnimationInfos
-            : null;
 
         // Find the last animation clip that is not a custom clip to set as the players animation ID
         // Since that is the last clip that the player updated
-        if (animationInfos != null) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.Animation) && playerUpdate.AnimationInfos.Count > 0) {
+            sceneFields |= PlayerUpdateType.Animation;
+            var animationInfos = playerUpdate.AnimationInfos;
             for (var i = animationInfos.Count - 1; i >= 0; i--) {
                 var clipId = animationInfos[i].ClipId;
                 if (clipId < (ushort) AnimationClip.DashEnd) {
@@ -672,23 +639,28 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        // What the player's character plays now goes with their animations (see PlayerUpdateType.ClipState)
-        var clipState = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.ClipState) ? playerUpdate : null;
-        if (animationInfos is not { Count: > 0 } && clipState == null) {
+        if (playerUpdate.HasUpdate(PlayerUpdateType.ClipState)) {
+            sceneFields |= PlayerUpdateType.ClipState;
+        }
+
+        if ((sceneFields | globalFields) == PlayerUpdateType.None) {
             return;
         }
 
-        // Set the animation data for each player in the same scene
+        var scene = playerData.CurrentScene;
         foreach (var (otherId, otherPd) in _playerData) {
             if (otherId == id) {
                 continue;
             }
 
-            if (!string.Equals(otherPd.CurrentScene, playerData.CurrentScene)) {
-                continue;
+            var fields = globalFields;
+            if (sceneFields != PlayerUpdateType.None && string.Equals(otherPd.CurrentScene, scene)) {
+                fields |= sceneFields;
             }
 
-            _netServer.GetUpdateManagerForClient(otherId)?.UpdatePlayerAnimations(id, animationInfos, clipState);
+            if (fields != PlayerUpdateType.None) {
+                _netServer.GetUpdateManagerForClient(otherId)?.QueuePlayerUpdate(id, playerUpdate, fields);
+            }
         }
     }
 

@@ -22,9 +22,8 @@ public sealed class JoinSessionStore {
 
     /// <summary>
     /// Secondary index for efficient lookup of join sessions by lobby connection data.
-    /// Values are dummy bytes to use <see cref="ConcurrentDictionary{TKey, TValue}"/> as a set.
     /// </summary>
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _joinIdsByLobby = new();
+    private readonly Dictionary<string, HashSet<string>> _joinIdsByLobby = new();
 
     /// <summary>
     /// Secondary index for efficient lookup of expired sessions.
@@ -32,17 +31,20 @@ public sealed class JoinSessionStore {
     private readonly SortedSet<(DateTime expiresAtUtc, string joinId)> _expiryIndex = [];
 
     /// <summary>
-    /// Lock for thread-safe access to <see cref="_expiryIndex"/>.
+    /// Keeps session writes and both secondary indexes consistent.
     /// </summary>
     private readonly Lock _indexLock = new();
 
     /// <summary>Adds or replaces the session keyed by <see cref="JoinSession.JoinId"/>.</summary>
     public void Add(JoinSession session) {
-        if (_joinSessions.TryGetValue(session.JoinId, out var previous))
-            RemoveIndexes(previous);
+        lock (_indexLock) {
+            if (_joinSessions.TryGetValue(session.JoinId, out var previous)) {
+                RemoveIndexes(previous);
+            }
 
-        _joinSessions[session.JoinId] = session;
-        AddIndexes(session);
+            _joinSessions[session.JoinId] = session;
+            AddIndexes(session);
+        }
     }
 
     /// <summary>Attempts to retrieve a session by its join identifier.</summary>
@@ -51,33 +53,39 @@ public sealed class JoinSessionStore {
 
     /// <summary>Removes a session and returns it. Returns <see langword="false"/> if not found.</summary>
     public bool Remove(string joinId, out JoinSession? session) {
-        if (!_joinSessions.TryRemove(joinId, out session))
-            return false;
+        lock (_indexLock) {
+            if (!_joinSessions.TryRemove(joinId, out session)) {
+                return false;
+            }
 
-        RemoveIndexes(session);
-
-        return true;
+            RemoveIndexes(session);
+            return true;
+        }
     }
 
     /// <summary>Returns the join identifiers for all sessions belonging to the given lobby.</summary>
-    public IReadOnlyList<string> GetJoinIdsForLobby(string lobbyConnectionData) =>
-        _joinIdsByLobby.TryGetValue(lobbyConnectionData, out var joinIds)
-            ? joinIds.Keys.ToList()
-            : [];
+    public IReadOnlyList<string> GetJoinIdsForLobby(string lobbyConnectionData) {
+        lock (_indexLock) {
+            return _joinIdsByLobby.TryGetValue(lobbyConnectionData, out var joinIds)
+                ? joinIds.ToArray()
+                : [];
+        }
+    }
 
     /// <summary>Returns the join identifiers of all sessions expired before <paramref name="nowUtc"/>.</summary>
     public IReadOnlyList<string> GetExpiredJoinIds(DateTime nowUtc) {
-        var expiredJoinIds = new List<string>();
-
+        List<string>? expiredJoinIds = null;
         lock (_indexLock) {
-            expiredJoinIds.AddRange(
-                _expiryIndex
-                    .TakeWhile(entry => entry.expiresAtUtc < nowUtc)
-                    .Select(entry => entry.joinId)
-            );
+            foreach (var (expiresAtUtc, joinId) in _expiryIndex) {
+                if (expiresAtUtc >= nowUtc) {
+                    break;
+                }
+
+                (expiredJoinIds ??= []).Add(joinId);
+            }
         }
 
-        return expiredJoinIds;
+        return expiredJoinIds is null ? [] : expiredJoinIds;
     }
 
     /// <summary>Inserts or replaces the metadata associated with a discovery token.</summary>
@@ -136,14 +144,13 @@ public sealed class JoinSessionStore {
     /// </summary>
     /// <param name="session">The session to index.</param>
     private void AddIndexes(JoinSession session) {
-        var lobbyJoinIds = _joinIdsByLobby.GetOrAdd(
-            session.LobbyConnectionData, _ => new ConcurrentDictionary<string, byte>()
-        );
-        lobbyJoinIds[session.JoinId] = 0;
-
-        lock (_indexLock) {
-            _expiryIndex.Add((session.ExpiresAtUtc, session.JoinId));
+        if (!_joinIdsByLobby.TryGetValue(session.LobbyConnectionData, out var joinIds)) {
+            joinIds = [];
+            _joinIdsByLobby.Add(session.LobbyConnectionData, joinIds);
         }
+
+        joinIds.Add(session.JoinId);
+        _expiryIndex.Add((session.ExpiresAtUtc, session.JoinId));
     }
 
     /// <summary>
@@ -151,12 +158,14 @@ public sealed class JoinSessionStore {
     /// </summary>
     /// <param name="session">The session to de-index.</param>
     private void RemoveIndexes(JoinSession session) {
-        if (_joinIdsByLobby.TryGetValue(session.LobbyConnectionData, out var lobbyJoinIds))
-            lobbyJoinIds.TryRemove(session.JoinId, out _);
-
-        lock (_indexLock) {
-            _expiryIndex.Remove((session.ExpiresAtUtc, session.JoinId));
+        if (_joinIdsByLobby.TryGetValue(session.LobbyConnectionData, out var joinIds)) {
+            joinIds.Remove(session.JoinId);
+            if (joinIds.Count == 0) {
+                _joinIdsByLobby.Remove(session.LobbyConnectionData);
+            }
         }
+
+        _expiryIndex.Remove((session.ExpiresAtUtc, session.JoinId));
     }
 
     /// <summary>

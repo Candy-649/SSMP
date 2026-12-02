@@ -529,7 +529,7 @@ internal partial class GamePatcher {
         if (forced) {
             // Out of its reach or unnoticed, it lets them go once its hold of TurnHoldTime is over, as everything else
             // that looks for a player for it does (see KeepsTarget); down or gone, at once
-            if (IsHeldByTime(turns, now) && PlayerTargetRegistry.GetTrackedPlayers().Contains(held)) {
+            if (IsHeldByTime(turns, now) && PlayerTargetRegistry.IsTrackedPlayer(held)) {
                 return;
             }
         } else {
@@ -780,7 +780,7 @@ internal partial class GamePatcher {
 
         turns.KeptAt = now;
         turns.KeepTarget = target;
-        turns.Keeps = PlayerTargetRegistry.GetTrackedPlayers().Contains(target) &&
+        turns.Keeps = PlayerTargetRegistry.IsTrackedPlayer(target) &&
                       (IsHeldByTime(turns, now) ||
                        IsWithinReach(owner.transform.position, target) && IsNoticedBy(owner, target));
         return turns.Keeps;

@@ -108,7 +108,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public void UpdatePlayerPosition(Vector2 position) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePlayerUpdate();
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Position);
+            playerUpdate.AddUpdate(PlayerUpdateType.Position);
             playerUpdate.Position = position;
         }
     }
@@ -120,7 +120,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public void UpdatePlayerScale(bool scale) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePlayerUpdate();
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Scale);
+            playerUpdate.AddUpdate(PlayerUpdateType.Scale);
             playerUpdate.Scale = scale;
         }
     }
@@ -132,7 +132,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public void UpdatePlayerMapPosition(Vector2 mapPosition) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePlayerUpdate();
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.MapPosition);
+            playerUpdate.AddUpdate(PlayerUpdateType.MapPosition);
             playerUpdate.MapPosition = mapPosition;
         }
     }
@@ -164,7 +164,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public void UpdatePlayerAnimation(AnimationClip clip, int frame = 0, byte[]? effectInfo = null) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePlayerUpdate();
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Animation);
+            playerUpdate.AddUpdate(PlayerUpdateType.Animation);
             playerUpdate.AnimationInfos.Add(
                 new AnimationInfo {
                     ClipId = (ushort) clip,
@@ -197,7 +197,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     ) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePlayerUpdate();
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Animation);
+            playerUpdate.AddUpdate(PlayerUpdateType.Animation);
             playerUpdate.AnimationInfos.Add(
                 new AnimationInfo {
                     ClipId = (ushort) clip,

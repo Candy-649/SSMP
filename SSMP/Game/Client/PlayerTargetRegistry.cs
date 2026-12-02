@@ -83,7 +83,8 @@ internal static class PlayerTargetRegistry {
     /// <param name="gameObject">The object to inspect.</param>
     /// <returns>The tracked player root if found; otherwise null.</returns>
     public static GameObject? GetTrackedPlayerRoot(GameObject? gameObject) {
-        var heroObject = HeroController.instance == null ? null : HeroController.instance.gameObject;
+        var hero = HeroController.instance;
+        var heroObject = hero == null ? null : hero.gameObject;
 
         while (gameObject != null) {
             if (gameObject == heroObject || RemotePlayerObjects.Contains(gameObject)) {
@@ -150,6 +151,7 @@ internal static class PlayerTargetRegistry {
     /// <returns>A pre-allocated list containing the local hero root and active registered remote player roots.</returns>
     public static List<GameObject> GetTrackedPlayers() {
         TrackedPlayersCache.Clear();
+        var hero = HeroController.instance;
 
         // Nobody stands anywhere while the local player is between two rooms. Until they are put at the door of the
         // room they walk into, their own figure is still where they left the last room, and so is the partner's
@@ -160,12 +162,12 @@ internal static class PlayerTargetRegistry {
         // It heard it in the very step that hides it under the roof, and the game does nothing more of a step once
         // something in it has sent the creature on (FsmState.ActivateActions), so the boss never took off what it
         // wears while it sleeps, and fought in it in the games of both players.
-        if (IsLocalPlayerBetweenRooms()) {
+        if (IsLocalPlayerBetweenRooms(hero)) {
             return TrackedPlayersCache;
         }
 
-        if (HeroController.instance != null && !IsPlayerDown(HeroController.instance.gameObject)) {
-            TrackedPlayersCache.Add(HeroController.instance.gameObject);
+        if (hero != null && hero.gameObject is { } localPlayer && !IsPlayerDown(localPlayer)) {
+            TrackedPlayersCache.Add(localPlayer);
         }
 
         foreach (var playerObject in RemotePlayerObjects) {
@@ -177,14 +179,27 @@ internal static class PlayerTargetRegistry {
         return TrackedPlayersCache;
     }
 
+    public static bool IsTrackedPlayer(GameObject? player) {
+        if (player == null || IsPlayerDown(player)) {
+            return false;
+        }
+
+        var hero = HeroController.instance;
+        if (IsLocalPlayerBetweenRooms(hero)) {
+            return false;
+        }
+
+        return (hero != null && player == hero.gameObject) ||
+               (RemotePlayerObjects.Contains(player) && player.activeInHierarchy);
+    }
+
     /// <summary>
     /// Whether the local player has gone out of one room and not yet been put at the door of the next. The game says so
     /// from the moment the player walks out through a door (HeroController.LeaveScene) until the next room is ready,
     /// and it puts the player at the door they come in by in the same frame as it says the next thing
     /// (HeroController.EnterScene), so nothing in between ever sees the player at the door with this still said.
     /// </summary>
-    private static bool IsLocalPlayerBetweenRooms() {
-        var hero = HeroController.instance;
+    private static bool IsLocalPlayerBetweenRooms(HeroController? hero) {
         return hero != null && hero.transitionState == GlobalEnums.HeroTransitionState.EXITING_SCENE;
     }
 

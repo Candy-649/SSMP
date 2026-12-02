@@ -965,7 +965,7 @@ internal partial class CoopSave {
         ForgetRoomVisits();
         TellStartedVisit();
         ForgetJoin();
-        if (_waitingMarker != null && GetOthersOnServer().Count > 0) {
+        if (_waitingMarker != null && _playerData.Count > 0) {
             LoadWaitingSave();
         }
     }
@@ -1636,8 +1636,17 @@ internal partial class CoopSave {
     /// server: a host's save is the world that the others join.
     /// </summary>
     private bool BecomesCoopSave(int slot) {
-        return IsHosting?.Invoke() == true && slot != _declinedSlot && _netClient.IsConnected &&
-               GetOthersOnServer().Any(player => player.SaveKey.Length > 0);
+        if (IsHosting?.Invoke() != true || slot == _declinedSlot || !_netClient.IsConnected) {
+            return false;
+        }
+
+        foreach (var player in _playerData.Values) {
+            if (player.SaveKey.Length > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1860,7 +1869,7 @@ internal partial class CoopSave {
     /// normal save and opens it.
     /// </summary>
     private bool TryOpen(UnityEngine.UI.SaveSlotButton button, BaseEventData eventData, CoopSaveMarker marker) {
-        if (_netClient.IsConnected && GetOthersOnServer().Count > 0) {
+        if (_netClient.IsConnected && _playerData.Count > 0) {
             return true;
         }
 

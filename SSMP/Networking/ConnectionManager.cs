@@ -7,11 +7,6 @@ namespace SSMP.Networking;
 /// </summary>
 internal abstract class ConnectionManager(PacketManager packetManager) {
     /// <summary>
-    /// The number of ack numbers from previous packets to store in the packet. 
-    /// </summary>
-    public const int AckSize = 64;
-
-    /// <summary>
     /// The maximum size that a slice can be in bytes.
     /// </summary>
     public const int MaxSliceSize = 1024;

@@ -69,7 +69,7 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// <param name="packet">The packet to write into.</param>
     /// <param name="packetData">Dictionary of packet data to write.</param>
     /// <returns>true if any of the data written was reliable; otherwise false.</returns>
-    protected bool WritePacketData(
+    protected static bool WritePacketData(
         Packet packet,
         Dictionary<TPacketId, IPacketData> packetData
     ) {
@@ -87,7 +87,7 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// <param name="packet">The packet to write into.</param>
     /// <param name="addonPacketData">AddonPacketData instance from which to data should be written.</param>
     /// <returns>true if any of the data written was reliable; otherwise false.</returns>
-    private bool WriteAddonPacketData(
+    private static bool WriteAddonPacketData(
         Packet packet,
         AddonPacketData addonPacketData
     ) => WritePacketData(
@@ -106,7 +106,7 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// <param name="keySpaceSize">The exact size of the key space.</param>
     /// <typeparam name="TKey">Dictionary key parameter and enumerator parameter.</typeparam>
     /// <returns>true if any of the data written was reliable; otherwise false.</returns>
-    private bool WritePacketData<TKey>(
+    private static bool WritePacketData<TKey>(
         Packet packet,
         Dictionary<TKey, IPacketData> packetData,
         TKey[] keys,
@@ -163,7 +163,7 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// <param name="packet">The raw packet instance to write into.</param>
     /// <param name="addonDataDict">The dictionary containing all addon data to write.</param>
     /// <returns>true if any of the data written was reliable; otherwise false.</returns>
-    protected bool WriteAddonDataDict(
+    protected static bool WriteAddonDataDict(
         Packet packet,
         Dictionary<byte, AddonPacketData> addonDataDict
     ) {

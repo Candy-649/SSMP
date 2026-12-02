@@ -364,7 +364,7 @@ public sealed class JoinSessionCoordinator {
     /// </remarks>
     private async Task TryStartJoinSessionAsync(string joinId, CancellationToken cancellationToken) {
         var session = GetJoinSession(joinId);
-        if (session?.ClientExternalPort == null) return;
+        if (session?.ClientExternalPort is not { } clientPort) return;
 
         if (session.AwaitingHostRefresh) return;
 
@@ -385,11 +385,9 @@ public sealed class JoinSessionCoordinator {
         }
 
         // Host port is not yet known so we wait for the next host discovery event.
-        if (lobby.ExternalPort == null) return;
+        if (lobby.ExternalPort is not { } hostPort) return;
 
-        // Matchmaking lobbies store ConnectionData as "IP:Port".
-        // Steam lobbies are filtered out at session creation.
-        var hostIp = lobby.ConnectionData.Split(':')[0];
+        var hostIp = lobby.HostAddress.ToString();
         var serverTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var startTimeMs = serverTimeMs + MatchmakingProtocol.PunchTimingOffsetMs;
 
@@ -398,8 +396,8 @@ public sealed class JoinSessionCoordinator {
                 lobby,
                 joinId,
                 session.ClientIp,
-                session.ClientExternalPort.Value,
-                lobby.ExternalPort.Value,
+                clientPort,
+                hostPort,
                 startTimeMs,
                 cancellationToken,
                 serverTimeMs
@@ -411,7 +409,7 @@ public sealed class JoinSessionCoordinator {
 
             var clientSent = await JoinSessionMessenger.SendStartPunchToClientAsync(
                 session,
-                lobby.ExternalPort.Value,
+                hostPort,
                 hostIp,
                 startTimeMs,
                 cancellationToken,

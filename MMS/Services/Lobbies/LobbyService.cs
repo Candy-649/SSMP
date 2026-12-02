@@ -29,9 +29,9 @@ public class LobbyService {
     private readonly ConcurrentDictionary<string, string> _codeToConnectionData = new();
 
     /// <summary>
-    /// Thread synchronization primitive for atomic lobby creation and cleanup.
+    /// Serializes lobby creation, heartbeats, and removal.
     /// </summary>
-    private readonly Lock _createLobbyLock = new();
+    private readonly Lock _lifecycleLock = new();
 
     /// <summary>
     /// Service used to generate random human-readable names for new lobbies.
@@ -74,16 +74,17 @@ public class LobbyService {
 
         var hostToken = TokenGenerator.GenerateToken(32);
         var hostDiscoveryToken = IsMatchmakingLobbyType(lobbyType) ? TokenGenerator.GenerateToken(32) : null;
-        lock (_createLobbyLock) {
+        lock (_lifecycleLock) {
+            var lobbyCode = IsSteamLobby(lobbyType)
+                ? ""
+                : ReserveLobbyCode(connectionData);
+
             if (_lobbies.TryGetValue(connectionData, out var existingLobby)) {
+                existingLobby.MarkRemoved();
                 RemoveLobbyIndexes(existingLobby);
                 if (!string.IsNullOrEmpty(existingLobby.LobbyName))
                     _lobbyNameService.FreeLobbyName(existingLobby.LobbyName);
             }
-
-            var lobbyCode = IsSteamLobby(lobbyType)
-                ? ""
-                : ReserveLobbyCode(connectionData);
 
             var lobby = new Lobby(
                 connectionData,
@@ -111,8 +112,11 @@ public class LobbyService {
         if (!_lobbies.TryGetValue(connectionData, out var lobby)) return null;
         if (!lobby.IsDead) return lobby;
 
-        RemoveLobby(lobby);
-        return null;
+        if (RemoveLobby(lobby, onlyIfExpired: true)) return null;
+
+        return _lobbies.TryGetValue(connectionData, out var currentLobby) && !currentLobby.IsDead
+            ? currentLobby
+            : null;
     }
 
     /// <summary>
@@ -143,17 +147,23 @@ public class LobbyService {
     }
 
     /// <summary>
-    /// Returns all active public lobbies, optionally filtered by <paramref name="lobbyType"/>.
+    /// Returns active public lobbies, optionally filtered by <paramref name="lobbyType"/>.
+    /// Expiry is evaluated against the start time of each enumeration.
     /// </summary>
     /// <param name="lobbyType">
     /// Optional case-insensitive filter (e.g. <c>"matchmaking"</c> or <c>"steam"</c>).
     /// Pass <see langword="null"/> to return all types.
     /// </param>
     public IEnumerable<Lobby> GetLobbies(string? lobbyType = null) {
-        var active = _lobbies.Values.Where(l => l is { IsDead: false, IsPublic: true });
-        return string.IsNullOrEmpty(lobbyType)
-            ? active
-            : active.Where(l => l.LobbyType.Equals(lobbyType, StringComparison.OrdinalIgnoreCase));
+        var now = DateTime.UtcNow;
+        var filterByType = !string.IsNullOrEmpty(lobbyType);
+        foreach (var (_, lobby) in _lobbies) {
+            if (lobby.IsPublic &&
+                (!filterByType || lobby.LobbyType.Equals(lobbyType, StringComparison.OrdinalIgnoreCase)) &&
+                !lobby.IsExpiredAt(now) && !lobby.IsRemoved) {
+                yield return lobby;
+            }
+        }
     }
 
     /// <summary>
@@ -172,15 +182,17 @@ public class LobbyService {
         if (connectedPlayers < 0)
             return false;
 
-        var lobby = GetLobbyByToken(token);
-        if (lobby == null) return false;
+        lock (_lifecycleLock) {
+            var lobby = GetLobbyByToken(token);
+            if (lobby == null) return false;
 
-        lobby.LastHeartbeat = DateTime.UtcNow;
+            lobby.LastHeartbeat = DateTime.UtcNow;
 
-        if (IsMatchmakingLobby(lobby) && connectedPlayers == 0)
-            lobby.ExternalPort = null;
+            if (IsMatchmakingLobby(lobby) && connectedPlayers == 0)
+                lobby.ExternalPort = null;
 
-        return true;
+            return true;
+        }
     }
 
     /// <summary>
@@ -200,8 +212,26 @@ public class LobbyService {
     /// <param name="onRemoving">Optional callback invoked with each lobby instance before it is removed.</param>
     /// <returns>The number of lobbies removed.</returns>
     public int CleanupDeadLobbies(Action<Lobby>? onRemoving = null) {
-        var dead = _lobbies.Values.Where(l => l.IsDead).ToList();
-        return dead.Count(lobby => RemoveLobby(lobby, onRemoving));
+        var now = DateTime.UtcNow;
+        List<Lobby>? dead = null;
+        foreach (var (_, lobby) in _lobbies) {
+            if (lobby.IsExpiredAt(now)) {
+                (dead ??= []).Add(lobby);
+            }
+        }
+
+        if (dead == null) {
+            return 0;
+        }
+
+        var removed = 0;
+        foreach (var lobby in dead) {
+            if (RemoveLobby(lobby, onRemoving, onlyIfExpired: true)) {
+                removed++;
+            }
+        }
+
+        return removed;
     }
 
     /// <summary>
@@ -210,9 +240,12 @@ public class LobbyService {
     /// <param name="lobby">The specific lobby instance to remove.</param>
     /// <param name="onRemoving">Optional callback invoked with the lobby instance before it is removed from all indexes.</param>
     /// <returns><see langword="false"/> if the lobby was not found (already removed).</returns>
-    private bool RemoveLobby(Lobby lobby, Action<Lobby>? onRemoving = null) {
-        if (!_lobbies.TryRemove(new KeyValuePair<string, Lobby>(lobby.ConnectionData, lobby)))
-            return false;
+    private bool RemoveLobby(Lobby lobby, Action<Lobby>? onRemoving = null, bool onlyIfExpired = false) {
+        lock (_lifecycleLock) {
+            if (onlyIfExpired && !lobby.IsDead) return false;
+            if (!_lobbies.TryRemove(new KeyValuePair<string, Lobby>(lobby.ConnectionData, lobby))) return false;
+            lobby.MarkRemoved();
+        }
 
         try {
             onRemoving?.Invoke(lobby);
@@ -221,8 +254,7 @@ public class LobbyService {
                 ex, "Lobby removal callback failed for {ConnectionData}", PrivacyFormatter.Format(lobby.ConnectionData)
             );
         } finally {
-            _tokenToConnectionData.TryRemove(lobby.HostToken, out _);
-            _codeToConnectionData.TryRemove(lobby.LobbyCode, out _);
+            RemoveLobbyIndexes(lobby);
             _lobbyNameService.FreeLobbyName(lobby.LobbyName);
         }
 
@@ -240,11 +272,15 @@ public class LobbyService {
     /// <param name="connectionData">The connection data to associate with the reserved code.</param>
     /// <returns>The reserved lobby code.</returns>
     private string ReserveLobbyCode(string connectionData) {
-        while (true) {
-            var code = TokenGenerator.GenerateUniqueLobbyCode(new HashSet<string>(_codeToConnectionData.Keys));
-            if (_codeToConnectionData.TryAdd(code, connectionData))
+        const int maxRetries = 100;
+        for (var attempt = 0; attempt < maxRetries; attempt++) {
+            var code = TokenGenerator.GenerateLobbyCode();
+            if (_codeToConnectionData.TryAdd(code, connectionData)) {
                 return code;
+            }
         }
+
+        throw new InvalidOperationException("Failed to reserve a unique lobby code after 100 attempts.");
     }
 
     /// <summary>
