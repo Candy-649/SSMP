@@ -990,11 +990,16 @@ internal partial class CoopSave {
             }
         }
 
+        if (hasSave && !BackUpSave(slot)) {
+            ShowMessage(Lang.Pick(
+                "This save couldn't be backed up, so it wasn't loaded. Try again or choose an empty slot.",
+                "无法备份这个存档，已停止加载。请重试，或选择空档位。"
+            ));
+            return;
+        }
+
         _warnedSlot = -1;
         _warnedText = null;
-        if (hasSave) {
-            BackUpSave(slot);
-        }
 
         // One that wakes elsewhere, at the host's place, has the opening marked as played as it loads (see
         // MarkOpeningPlayed)
