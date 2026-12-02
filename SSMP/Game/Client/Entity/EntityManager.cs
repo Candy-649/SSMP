@@ -319,13 +319,21 @@ internal class EntityManager {
                               .Select(shell => shell.InstantiatedGameObject)
                               .ToHashSet();
 
-        return fromDeathEffects
-               // Expand each object to itself and all children
-               .Concat(fromFsms)
-               .SelectMany(obj => obj == null ? [] : obj.GetChildren().Prepend(obj))
-               .Concat(fromComponents)
-               .Where(obj => obj.scene == scene && !IsCorpseObject(obj) && !madeAhead.Contains(obj))
-               .Distinct();
+        var candidates = fromDeathEffects
+                         .Concat(fromFsms)
+                         .SelectMany(obj => obj == null ? [] : obj.GetChildren().Prepend(obj))
+                         .Concat(fromComponents);
+
+        var accepted = new HashSet<GameObject>();
+        foreach (var obj in candidates) {
+            if (accepted.Contains(obj) || obj == null || obj.scene != scene || IsCorpseObject(obj) ||
+                madeAhead.Contains(obj)) {
+                continue;
+            }
+
+            accepted.Add(obj);
+            yield return obj;
+        }
     }
 
     private static bool IsCorpseObject(GameObject gameObject) {

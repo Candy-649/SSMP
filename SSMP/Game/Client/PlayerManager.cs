@@ -168,7 +168,7 @@ internal class PlayerManager : IPlayerManager {
     /// <summary>
     /// The collection of active players spawned from and not in the player pool.
     /// </summary>
-    private readonly Dictionary<ushort, GameObject> _activePlayers;
+    private readonly Dictionary<ushort, (GameObject Container, PredictiveInterpolation Interpolation)> _activePlayers;
 
     /// <inheritdoc/>
     public Team LocalPlayerTeam { get; private set; } = Team.None;
@@ -202,7 +202,7 @@ internal class PlayerManager : IPlayerManager {
         _playerData = playerData;
 
         _inactivePlayers = new Queue<GameObject>();
-        _activePlayers = new Dictionary<ushort, GameObject>();
+        _activePlayers = new();
     }
 
     /// <summary>
@@ -269,8 +269,8 @@ internal class PlayerManager : IPlayerManager {
             return;
         }
 
-        foreach (var container in _activePlayers.Values) {
-            TintLikeTheHero(container);
+        foreach (var player in _activePlayers.Values) {
+            TintLikeTheHero(player.Container);
         }
 
         foreach (var container in _inactivePlayers) {
@@ -298,9 +298,8 @@ internal class PlayerManager : IPlayerManager {
     /// Called every Unity update for updating interpolations of players.
     /// </summary>
     private void OnUpdate() {
-        foreach (var container in _activePlayers.Values) {
-            // Cache component reference if accessed frequently
-            if (container.TryGetComponent<PredictiveInterpolation>(out var interpolation)) {
+        foreach (var (_, interpolation) in _activePlayers.Values) {
+            if (interpolation != null) {
                 // Tell the interpolator what the current ping is, so it can pick
                 // a smoothing tier (LAN / Excellent / Good / Fair / Poor).
                 interpolation.AdaptToRTT(_netClient.UpdateManager.AverageRtt);
@@ -427,11 +426,9 @@ internal class PlayerManager : IPlayerManager {
             return;
         }
 
-        var playerContainer = playerData.PlayerContainer;
-        if (playerContainer) {
-            var unityPosition = new Vector3(position.X, position.Y);
-
-            playerContainer.GetComponent<PredictiveInterpolation>().SetNewPosition(unityPosition, packetsCovered);
+        if (_activePlayers.TryGetValue(id, out var player) &&
+            ReferenceEquals(player.Container, playerData.PlayerContainer) && player.Interpolation != null) {
+            player.Interpolation.SetNewPosition(new Vector3(position.X, position.Y), packetsCovered);
         }
     }
 
@@ -544,10 +541,11 @@ internal class PlayerManager : IPlayerManager {
         playerData.PlayerContainer = null;
 
         // Find the player container in the active containers if it exists
-        if (!_activePlayers.TryGetValue(playerData.Id, out var container)) {
+        if (!_activePlayers.TryGetValue(playerData.Id, out var player)) {
             return;
         }
 
+        var container = player.Container;
         container.SetActive(false);
         container.name = PlayerContainerName;
 
@@ -646,7 +644,8 @@ internal class PlayerManager : IPlayerManager {
 
         playerContainer.name = $"{PlayerContainerName} {playerData.Id}";
 
-        _activePlayers[playerData.Id] = playerContainer;
+        var interpolation = playerContainer.GetComponent<PredictiveInterpolation>();
+        _activePlayers[playerData.Id] = (playerContainer, interpolation);
 
         playerContainer.transform.SetPosition2D(position.X, position.Y);
 
@@ -659,7 +658,7 @@ internal class PlayerManager : IPlayerManager {
 
         // How the character moves here goes in the log where nobody steers it (see MoveWatch), set before it comes on,
         // as going off forgets it
-        playerContainer.GetComponent<PredictiveInterpolation>().Moves = new MoveWatch.FigureMoves(playerData.Username);
+        interpolation.Moves = new MoveWatch.FigureMoves(playerData.Username);
 
         // Set container and children active
         playerContainer.SetActive(true);
