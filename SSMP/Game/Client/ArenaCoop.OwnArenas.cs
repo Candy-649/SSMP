@@ -165,6 +165,15 @@ internal partial class ArenaCoop {
         }
 
         var state = GetState(battleScene);
+        if (ArenaCatchUpOrder.IsCompletedOnArrival(
+                update.Status, state.Started, _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost
+            )) {
+            state.OwnStartPending = false;
+            state.FollowsTheHost = true;
+            update.Status = BattleSceneStatus.AlreadyWon;
+            return false;
+        }
+
         if (state.FollowsTheHost) {
             return false;
         }
@@ -176,7 +185,7 @@ internal partial class ArenaCoop {
                     $"{GetCurrentEnemies(battleScene)} left here"
                 );
                 EndForOtherPlayer(battleScene);
-            } else if (update.Wave > state.Wave) {
+            } else if (ArenaCatchUpOrder.StartsNewWave(state.Wave, update.Wave)) {
                 Logger.Info(
                     $"Arena '{state.Path}' is at wave {update.Wave} in the scene host's game, which starts here too, " +
                     $"after wave {state.Wave} with {GetCurrentEnemies(battleScene)} left here"
@@ -187,8 +196,7 @@ internal partial class ArenaCoop {
             return true;
         }
 
-        if (update.Status != BattleSceneStatus.Running || state.Started || state.OwnStartPending ||
-            IsCompleted(battleScene)) {
+        if (update.Status != BattleSceneStatus.Running || state.Started || IsCompleted(battleScene)) {
             return true;
         }
 
@@ -198,12 +206,15 @@ internal partial class ArenaCoop {
                 $"Arena '{state.Path}' is at wave {update.Wave} in another player's game, and is followed in the " +
                 "scene host's game for this battle"
             );
+            state.OwnStartPending = false;
             state.FollowsTheHost = true;
             return false;
         }
 
-        state.OwnStartPending = true;
-        StartOwnArena(battleScene, state);
+        if (!state.OwnStartPending) {
+            state.OwnStartPending = true;
+            StartOwnArena(battleScene, state);
+        }
         return true;
     }
 

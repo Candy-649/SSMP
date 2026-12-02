@@ -431,6 +431,11 @@ internal partial class ArenaCoop {
         }
 
         var state = GetState(battleScene);
+        if (state.HostUpdate is { } previous &&
+            ArenaCatchUpOrder.IsStaleWave(previous.Status, previous.Wave, update.Status, update.Wave)) {
+            return;
+        }
+
         if (state.HostUpdate?.Status != update.Status) {
             Logger.Info($"Arena '{state.Path}' is {update.Status} for the scene host");
         }
@@ -917,7 +922,7 @@ internal partial class ArenaCoop {
                     StartForOtherPlayer(battleScene);
                 }
 
-                if (update.Wave > state.Wave) {
+                if (ArenaCatchUpOrder.StartsNewWave(state.Wave, update.Wave)) {
                     StartWaveForOtherPlayer(battleScene, state, update.Wave);
                 }
 
