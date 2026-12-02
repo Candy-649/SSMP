@@ -699,7 +699,7 @@ internal static class SteamRelayMessaging {
             return 0;
         }
 
-        var receivedAt = handle == null ? 0 : SteamRelayRecorder.BatchReceived(channel, count == messageBuffer.Length);
+        var dequeuedAt = handle == null ? 0 : SteamRelayRecorder.BatchReceived(channel, count == messageBuffer.Length);
         for (var i = 0; i < count; i++) {
             var pointer = messageBuffer[i];
             if (pointer == IntPtr.Zero) {
@@ -710,13 +710,15 @@ internal static class SteamRelayMessaging {
                 if (handle == null) {
                     continue;
                 }
+
                 var message = SteamNetworkingMessage_t.FromIntPtr(pointer);
                 var size = message.m_cbSize;
                 if (size > 0 && message.m_pData != IntPtr.Zero) {
                     var data = new byte[size];
                     Marshal.Copy(message.m_pData, data, 0, size);
                     var sender = message.m_identityPeer.GetSteamID64();
-                    SteamRelayRecorder.Took(sender, size, receivedAt, message.m_usecTimeReceived.m_SteamNetworkingMicroseconds);
+                    var arrivedAt = message.m_usecTimeReceived.m_SteamNetworkingMicroseconds;
+                    SteamRelayRecorder.Took(sender, size, dequeuedAt, arrivedAt);
                     handle(sender, data, size);
                 }
             } catch (Exception e) {

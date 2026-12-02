@@ -179,6 +179,7 @@ internal static class SteamRelayRecorder {
                 return;
             }
 
+            Volatile.Write(ref _receiveClockUnavailable, 0);
             _timer = new Timer(_ => Tick(), null, SampleEvery, SampleEvery);
             ListenToSteam(true);
         }
@@ -573,9 +574,11 @@ internal static class SteamRelayRecorder {
                $"{sample.Unacked} B, send queue {sample.WaitMicroseconds / 1000} ms; {mod}";
     }
 
-    private static string DescribeReceive(int channel, long fullBatches, long maxWaitUs) =>
-        $"receive channel {channel} full batches {fullBatches}, this peer's max local receive queue " +
-        (maxWaitUs < 0 ? "n/a" : $"{maxWaitUs / 1000.0:F1} ms");
+    private static string DescribeReceive(int channel, long fullBatches, long maxWaitUs) {
+        var direction = channel == SteamRelayMessaging.ClientToServerChannel ? "client to server" : "server to client";
+        return $"receive channel {channel} ({direction}) full batches {fullBatches}, this peer's max local receive queue " +
+               (maxWaitUs < 0 ? "n/a" : $"{maxWaitUs / 1000.0:F1} ms");
+    }
 
     /// <summary>
     /// A share of the packets that arrived, as Steam measures it, or '?' while it has no measure.
