@@ -1249,17 +1249,13 @@ internal partial class CoopHits {
     /// player and put back right after: nothing else runs in between, as the strike is only kept for later then. What
     /// the partner's own crest did to their strike shows with the replay of their hit.
     /// </summary>
-    private static bool OnDoDamage(
+    private static bool DoRemoteDamage(
         Func<DamageEnemies, GameObject, bool, bool> orig,
         DamageEnemies self,
         GameObject target,
-        bool isFirstHit
+        bool isFirstHit,
+        HeroController hero
     ) {
-        var hero = HeroController.instance;
-        if (hero == null || !RemoteAttackComponent.IsRemoteAttack(self.gameObject)) {
-            return orig(self, target, isFirstHit);
-        }
-
         var wanderer = hero.WandererState;
         var warrior = hero.warriorState;
         var hunter = hero.hunterUpgState;
