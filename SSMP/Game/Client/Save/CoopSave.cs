@@ -1412,8 +1412,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.OwnCreature:
                 update.CameAt = Time.unscaledTime;
-                NoteStay(player, update);
-                OnOwnCreature(player, update);
+                if (AcceptCreatureStep(player, update)) {
+                    OnOwnCreature(player, update);
+                }
                 break;
             case CoopSaveUpdateKind.QuestShopPicks:
                 OnQuestShopPicks(player, update);
@@ -2534,6 +2535,10 @@ internal partial class CoopSave {
     /// Sends an update of a co-op save to another player, or to every other player.
     /// </summary>
     private void Send(CoopSaveUpdate update) {
+        if (IsCreatureStateStep(update) && update.FlagValues.Count == 0) {
+            update.FlagValues.Add(unchecked(++_nextCreatureStep));
+        }
+
         if (update.Kind is CoopSaveUpdateKind.WorldChange or CoopSaveUpdateKind.WishChange or
             CoopSaveUpdateKind.Interaction or CoopSaveUpdateKind.WishTurnIn or CoopSaveUpdateKind.SharedPurchase) {
             update.Sequence = NextChangeSequence();

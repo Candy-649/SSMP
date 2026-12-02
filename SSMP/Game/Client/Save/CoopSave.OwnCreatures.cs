@@ -1171,6 +1171,7 @@ internal partial class CoopSave {
             }
 
             var update = OwnCreatureUpdate(machine, step, setOnIt);
+            update.PartnerKey = self.ActiveStateName ?? "";
 
             // A step of a death that another game told is the answer to the blow that it died of there
             var othersBlow = CoopHits.IsReplayingPartnersStrike
@@ -1695,6 +1696,8 @@ internal partial class CoopSave {
                         names.UnionWith(Entity.Action.FsmReader.ValueVariablesStoredBy(action));
                     }
                 }
+
+                names.UnionWith(ToldValues.PlayerTargetsIn(state, LooksAtPlayersAtTimes));
             }
 
             _lookedUpBy[state] = names;
@@ -1710,10 +1713,8 @@ internal partial class CoopSave {
     /// </summary>
     private static IEnumerable<string> WorkedWith(FsmState state) {
         return state.Actions.Where(action => action.Enabled).SelectMany(
-            action => Entity.Action.FsmReader.ValueVariablesOf(action).Concat(
-                LooksAtPlayersAtTimes(action) ? ToldValues.ObjectsStoredBy(action) : []
-            ).Concat(ToldValues.OwnPiecesHeldBy(action))
-        );
+            action => Entity.Action.FsmReader.ValueVariablesOf(action).Concat(ToldValues.OwnPiecesHeldBy(action))
+        ).Concat(ToldValues.PlayerTargetsIn(state, LooksAtPlayersAtTimes));
     }
 
     /// <summary>
@@ -2497,6 +2498,13 @@ internal partial class CoopSave {
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 SkipChildPicks(reader);
                 GamePatcher.PutWalk(reader, creature);
+            }
+
+            var leftThere = update.PartnerKey.Length > 0 ? update.PartnerKey : update.LeftThere;
+            if (ToldValues.InheritedTargetsAt(fsm, leftThere, update.StateName,
+                    newest && update.PartCount != OwnToldPart, LooksAtPlayersAtTimes) is { Count: > 0 } targets) {
+                using var reader = new BinaryReader(new MemoryStream(update.Bytes));
+                ToldValues.Read(reader).ApplyTo(fsm, targets);
             }
 
             // Turned to the player as the state started, by itself here a moment before the word of it came, and they
