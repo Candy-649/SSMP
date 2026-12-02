@@ -1016,6 +1016,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <returns>Whether the copy was made.</returns>
     private static bool BackUpSave(int slot, string folderName = BackupFolderName) {
+        string folder;
         try {
             var path = GetSaveFilePath(slot);
             if (path == null || !File.Exists(path)) {
@@ -1023,7 +1024,7 @@ internal partial class CoopSave {
                 return false;
             }
 
-            var folder = Path.Combine(FileUtil.GetConfigPath(), folderName, GetSaveFolderName(), $"slot{slot}");
+            folder = Path.Combine(FileUtil.GetConfigPath(), folderName, GetSaveFolderName(), $"slot{slot}");
             Directory.CreateDirectory(folder);
             var backup = Path.Combine(
                 folder,
@@ -1031,18 +1032,22 @@ internal partial class CoopSave {
             );
             File.Copy(path, backup, true);
             Logger.Info($"Backed up save slot {slot} to {backup}");
+        } catch (Exception e) {
+            Logger.Error($"Could not back up the save file of slot {slot}:\n{e}");
+            return false;
+        }
 
+        try {
             foreach (var old in new DirectoryInfo(folder).GetFiles()
                          .OrderByDescending(file => file.LastWriteTimeUtc)
                          .Skip(MaxBackups)) {
                 old.Delete();
             }
-
-            return true;
         } catch (Exception e) {
-            Logger.Error($"Could not back up the save file of slot {slot}:\n{e}");
-            return false;
+            Logger.Warn($"Could not prune old backups of save slot {slot}:\n{e}");
         }
+
+        return true;
     }
 
     /// <summary>
