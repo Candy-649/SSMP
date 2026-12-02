@@ -9,6 +9,7 @@ using SSMP.Api.Client.Networking;
 using SSMP.Logging;
 using SSMP.Networking.Chunk;
 using SSMP.Networking.Packet;
+using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
 using SSMP.Networking.Packet.Update;
 using SSMP.Networking.Transport.Common;
@@ -69,7 +70,17 @@ internal class NetClient : INetClient {
     /// <summary>
     /// The encrypted transport instance for handling encrypted connections.
     /// </summary>
-    private IEncryptedTransport? _transport;
+    private TransportConnection? _connection;
+
+    private sealed class TransportConnection(NetClient client, IEncryptedTransport transport) {
+        public readonly IEncryptedTransport Transport = transport;
+        public void Receive(byte[] buffer, int length) => client.OnReceiveData(this, buffer, length);
+        public void ReceiveServerInfo(ServerInfo info) => client.OnServerInfoReceived(this, info);
+        public void ConnectTimedOut() => client.HandleConnectFailed(
+            new ConnectionFailedResult { Reason = ConnectionFailedReason.TimedOut }, this
+        );
+        public void UpdateTimedOut() => client.OnUpdateTimedOut(this);
+    }
 
     /// <summary>
     /// Chunk sender instance for sending large amounts of data.
@@ -95,6 +106,7 @@ internal class NetClient : INetClient {
     /// Lock object for synchronizing connection state changes.
     /// </summary>
     private readonly object _connectionLock = new();
+    private bool _disconnecting;
 
     /// <summary>
     /// Construct the net client with the given packet manager.
@@ -113,7 +125,6 @@ internal class NetClient : INetClient {
         _connectionManager = new ClientConnectionManager(_packetManager, _chunkSender, _chunkReceiver);
         EnterPreAuthChunkMode();
 
-        _connectionManager.ServerInfoReceivedEvent += OnServerInfoReceived;
     }
 
     /// <summary>
@@ -135,10 +146,17 @@ internal class NetClient : INetClient {
         IEncryptedTransport transport,
         bool reportDirectJoin = false
     ) {
+        var connection = new TransportConnection(this, transport);
+        var directJoin = reportDirectJoin ? DirectJoinDiagnostics.ForAddress(address) : null;
         var disconnectExisting = false;
 
         // Prevent multiple simultaneous connection attempts
         lock (_connectionLock) {
+            if (_disconnecting) {
+                Logger.Warn("Connection teardown still in progress, ignoring connection request");
+                return;
+            }
+
             switch (ConnectionStatus) {
                 case ClientConnectionStatus.Connecting:
                     Logger.Warn("Connection attempt already in progress, ignoring duplicate request");
@@ -148,7 +166,7 @@ internal class NetClient : INetClient {
                     break;
                 case ClientConnectionStatus.NotConnected:
                 default:
-                    ConnectionStatus = ClientConnectionStatus.Connecting;
+                    BeginConnection(connection, directJoin);
                     break;
             }
         }
@@ -158,62 +176,68 @@ internal class NetClient : INetClient {
             InternalDisconnect(shouldFireEvent: false);
 
             lock (_connectionLock) {
-                if (ConnectionStatus == ClientConnectionStatus.Connecting) {
+                if (_disconnecting || ConnectionStatus != ClientConnectionStatus.NotConnected) {
                     Logger.Warn("Connection attempt already in progress, ignoring duplicate request");
                     return;
                 }
 
-                ConnectionStatus = ClientConnectionStatus.Connecting;
+                BeginConnection(connection, directJoin);
             }
         }
 
-        var directJoin = reportDirectJoin ? DirectJoinDiagnostics.ForAddress(address) : null;
-        UpdateManager.DirectJoin = directJoin;
-
         // Start a new thread for establishing the connection, otherwise Unity will hang
         new Thread(() => {
-                try {
-                    _transport = transport;
-                    _transport.DataReceivedEvent += OnReceiveData;
-                    _transport.Connect(address, port);
+            try {
+                if (!ReferenceEquals(Volatile.Read(ref _connection), connection)) {
+                    return;
+                }
 
-                    lock (_connectionLock) {
-                        if (ConnectionStatus != ClientConnectionStatus.Connecting) {
-                            // Connection attempt was aborted (disconnected or disposed)
-                            _transport.DataReceivedEvent -= OnReceiveData;
-                            _transport.Disconnect();
-                            return;
-                        }
+                transport.Connect(address, port);
 
-                        UpdateManager.Transport = _transport;
-                        directJoin?.HandshakeCompleted(transport is ITransportFragmentation { HandlesFragmentation: true });
+                lock (_connectionLock) {
+                    if (ReferenceEquals(_connection, connection)) {
+                        UpdateManager.Transport = transport;
+                        directJoin?.HandshakeCompleted(
+                            transport is ITransportFragmentation { HandlesFragmentation: true }
+                        );
                         UpdateManager.Reset();
                         UpdateManager.StartUpdates();
                         _chunkSender.Start();
                         EnterPreAuthChunkMode();
 
-                        // Subscribes all connection methods to timeout events
-                        UpdateManager.TimeoutEvent += OnConnectTimedOut;
+                        UpdateManager.TimeoutEvent += connection.ConnectTimedOut;
 
                         _connectionManager.StartConnection(username, authKey, addonData);
+                        return;
                     }
-                } catch (TlsTimeoutException) {
-                    Logger.Info("DTLS connection timed out");
-                    HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.TimedOut });
-                } catch (SocketException e) {
-                    Logger.Error($"Failed to connect due to SocketException:\n{e}");
-                    HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.SocketException });
-                } catch (Exception e) when (e is IOException) {
-                    Logger.Error($"Failed to connect due to IOException:\n{e}");
-                    HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.IOException });
-                } catch (Exception e) {
-                    Logger.Error($"Unexpected error during connection:\n{e}");
-                    HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.IOException });
                 }
+
+                transport.Disconnect();
+            } catch (TlsTimeoutException) {
+                Logger.Info("DTLS connection timed out");
+                HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.TimedOut }, connection);
+            } catch (SocketException e) {
+                Logger.Error($"Failed to connect due to SocketException:\n{e}");
+                HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.SocketException }, connection);
+            } catch (Exception e) when (e is IOException) {
+                Logger.Error($"Failed to connect due to IOException:\n{e}");
+                HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.IOException }, connection);
+            } catch (Exception e) {
+                Logger.Error($"Unexpected error during connection:\n{e}");
+                HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.IOException }, connection);
             }
-        ) { IsBackground = true }.Start();
+        }) { IsBackground = true }.Start();
     }
 
+    private void BeginConnection(TransportConnection connection, DirectJoinDiagnostics? directJoin) {
+        ConnectionStatus = ClientConnectionStatus.Connecting;
+        _connection = connection;
+        UpdateManager.DirectJoin = directJoin;
+        _packetManager.RegisterClientConnectionPacketHandler<ServerInfo>(
+            ClientConnectionPacketId.ServerInfo, connection.ReceiveServerInfo
+        );
+        connection.Transport.DataReceivedEvent += connection.Receive;
+    }
 
     /// <summary>
     /// Disconnect from the current server.
@@ -234,17 +258,21 @@ internal class NetClient : INetClient {
     /// </summary>
     /// <param name="shouldFireEvent">Whether to fire DisconnectEvent. Set to false when cleaning up an old connection
     /// before immediately starting a new one.</param>
-    private void InternalDisconnect(bool shouldFireEvent = true) {
-        IEncryptedTransport? transportToDisconnect;
+    /// <param name="expected">Limits teardown to the connection that failed, when supplied.</param>
+    private bool InternalDisconnect(bool shouldFireEvent = true, TransportConnection? expected = null) {
+        TransportConnection? connection;
 
         lock (_connectionLock) {
-            if (ConnectionStatus == ClientConnectionStatus.NotConnected) {
-                return;
+            if (ConnectionStatus == ClientConnectionStatus.NotConnected ||
+                expected != null && !ReferenceEquals(_connection, expected)) {
+                return false;
             }
 
             ConnectionStatus = ClientConnectionStatus.NotConnected;
-            transportToDisconnect = _transport;
-            _transport = null;
+            _disconnecting = true;
+            connection = _connection;
+            _connection = null;
+            _packetManager.DeregisterClientConnectionPacketHandler(ClientConnectionPacketId.ServerInfo);
             UpdateManager.DirectJoin = null;
             _leftoverData = null;
             _cameBeforeAccepted.Clear();
@@ -252,35 +280,38 @@ internal class NetClient : INetClient {
 
         try {
             UpdateManager.StopUpdates();
-            UpdateManager.TimeoutEvent -= OnConnectTimedOut;
-            UpdateManager.TimeoutEvent -= OnUpdateTimedOut;
             _chunkSender.Stop();
             _chunkReceiver.Reset();
             EnterPreAuthChunkMode();
 
-            if (transportToDisconnect != null) {
-                transportToDisconnect.DataReceivedEvent -= OnReceiveData;
-                transportToDisconnect.Disconnect();
+            if (connection != null) {
+                UpdateManager.TimeoutEvent -= connection.ConnectTimedOut;
+                UpdateManager.TimeoutEvent -= connection.UpdateTimedOut;
+                connection.Transport.DataReceivedEvent -= connection.Receive;
+                connection.Transport.Disconnect();
             }
         } catch (Exception e) {
             Logger.Error($"Error in NetClient.InternalDisconnect: {e}");
+        } finally {
+            _packetManager.ClearClientAddonUpdatePacketHandlers();
+            lock (_connectionLock) {
+                _disconnecting = false;
+            }
         }
-
-        // Clear all client addon packet handlers, because their IDs become invalid
-        _packetManager.ClearClientAddonUpdatePacketHandlers();
 
         // Fire DisconnectEvent on main thread for all disconnects (internal or explicit)
         // This provides a consistent notification for observers to clean up resources
         if (shouldFireEvent) {
             ThreadUtil.RunActionOnMainThread(() => {
-                    try {
-                        DisconnectEvent?.Invoke();
-                    } catch (Exception e) {
-                        Logger.Error($"Error in DisconnectEvent: {e}");
-                    }
+                try {
+                    DisconnectEvent?.Invoke();
+                } catch (Exception e) {
+                    Logger.Error($"Error in DisconnectEvent: {e}");
                 }
-            );
+            });
         }
+
+        return true;
     }
 
     /// <summary>
@@ -288,17 +319,25 @@ internal class NetClient : INetClient {
     /// received data, handle packet creation from raw data, handle login responses, and forward received packets to
     /// the packet manager.
     /// </summary>
+    /// <param name="connection">The connection whose transport received the bytes.</param>
     /// <param name="buffer">Byte array containing the received bytes.</param>
     /// <param name="length">The number of bytes in the <paramref name="buffer"/>.</param>
-    private void OnReceiveData(byte[] buffer, int length) {
-        if (ConnectionStatus == ClientConnectionStatus.NotConnected) {
-            Logger.Error("Client is not connected to a server, but received data, ignoring");
-            return;
+    private void OnReceiveData(TransportConnection connection, byte[] buffer, int length) {
+        lock (_connectionLock) {
+            if (ReferenceEquals(_connection, connection)) {
+                ReceivePackets(connection, buffer, length);
+            }
         }
+    }
 
+    private void ReceivePackets(TransportConnection connection, byte[] buffer, int length) {
         var packets = PacketManager.HandleReceivedData(buffer, length, ref _leftoverData);
 
         foreach (var packet in packets) {
+            if (!ReferenceEquals(_connection, connection)) {
+                return;
+            }
+
             List<ClientUpdatePacket> inOrder;
             try {
                 var clientUpdatePacket = new ClientUpdatePacket();
@@ -324,6 +363,10 @@ internal class NetClient : INetClient {
             }
 
             foreach (var clientUpdatePacket in inOrder) {
+                if (!ReferenceEquals(_connection, connection)) {
+                    return;
+                }
+
                 try {
                     HandleUpdatePacket(clientUpdatePacket);
                 } catch (Exception e) {
@@ -334,7 +377,7 @@ internal class NetClient : INetClient {
     }
 
     /// <summary>
-    /// Takes in an update packet from the server, in its turn.
+    /// Takes in an update packet from the server, in its turn, under the connection lock.
     /// </summary>
     /// <param name="clientUpdatePacket">The packet.</param>
     private void HandleUpdatePacket(ClientUpdatePacket clientUpdatePacket) {
@@ -358,23 +401,19 @@ internal class NetClient : INetClient {
         // server sent it for this connection and its packets are acknowledged already, so it is never sent again: it
         // used to be dropped, as a host's word that they were ready was, sent as this player joined, who then waited
         // in the waiting room for it forever (USER 10-25)
-        List<ClientUpdatePacket>? cameBefore = null;
-        lock (_connectionLock) {
-            switch (ConnectionStatus) {
-                case ClientConnectionStatus.Connecting:
-                    _cameBeforeAccepted.Add(clientUpdatePacket);
-                    return;
-                case ClientConnectionStatus.Connected when _cameBeforeAccepted.Count > 0:
-                    cameBefore = [.._cameBeforeAccepted];
-                    _cameBeforeAccepted.Clear();
-                    break;
-                case ClientConnectionStatus.NotConnected:
-                    return;
-            }
+        if (ConnectionStatus == ClientConnectionStatus.Connecting) {
+            _cameBeforeAccepted.Add(clientUpdatePacket);
+            return;
         }
 
-        if (cameBefore != null) {
-            Logger.Info($"Taking in {cameBefore.Count} packet(s) of data that came while connecting");
+        if (ConnectionStatus == ClientConnectionStatus.NotConnected) {
+            return;
+        }
+
+        if (_cameBeforeAccepted.Count > 0) {
+            var cameBefore = _cameBeforeAccepted.ToArray();
+            _cameBeforeAccepted.Clear();
+            Logger.Info($"Taking in {cameBefore.Length} packet(s) of data that came while connecting");
             foreach (var packet in cameBefore) {
                 _packetManager.HandleClientUpdatePacket(packet);
             }
@@ -383,29 +422,32 @@ internal class NetClient : INetClient {
         _packetManager.HandleClientUpdatePacket(clientUpdatePacket);
     }
 
-    private void OnServerInfoReceived(ServerInfo serverInfo) {
+    private void OnServerInfoReceived(TransportConnection connection, ServerInfo serverInfo) {
         if (serverInfo.ConnectionResult == ServerConnectionResult.Accepted) {
-            Logger.Debug("Connection to server accepted");
-
-            // De-register the "connect failed" and register the actual timeout handler if we time out
-            UpdateManager.TimeoutEvent -= OnConnectTimedOut;
-            UpdateManager.TimeoutEvent += OnUpdateTimedOut;
-            UpdateManager.MarkAccepted();
-
             lock (_connectionLock) {
+                if (!ReferenceEquals(_connection, connection) || ConnectionStatus != ClientConnectionStatus.Connecting) {
+                    return;
+                }
+
+                Logger.Debug("Connection to server accepted");
+                UpdateManager.TimeoutEvent -= connection.ConnectTimedOut;
+                UpdateManager.TimeoutEvent += connection.UpdateTimedOut;
+                UpdateManager.MarkAccepted();
                 ConnectionStatus = ClientConnectionStatus.Connected;
+                EnterPostAuthChunkMode();
             }
 
-            EnterPostAuthChunkMode();
-
             ThreadUtil.RunActionOnMainThread(() => {
-                    try {
-                        ConnectEvent?.Invoke(serverInfo);
-                    } catch (Exception e) {
-                        Logger.Error($"Error in ConnectEvent: {e}");
-                    }
+                if (!ReferenceEquals(Volatile.Read(ref _connection), connection)) {
+                    return;
                 }
-            );
+
+                try {
+                    ConnectEvent?.Invoke(serverInfo);
+                } catch (Exception e) {
+                    Logger.Error($"Error in ConnectEvent: {e}");
+                }
+            });
             return;
         }
 
@@ -419,7 +461,7 @@ internal class NetClient : INetClient {
                 new ConnectionFailedMessageResult {
                     Reason = ConnectionFailedReason.Other,
                     Message = ModVersion.HostOlder()
-                }
+                }, connection
             );
             return;
         }
@@ -435,40 +477,38 @@ internal class NetClient : INetClient {
                 Message = serverInfo.ConnectionRejectedMessage
             };
 
-        HandleConnectFailed(result);
+        HandleConnectFailed(result, connection);
     }
-
-    /// <summary>
-    /// Callback method for when the client connection fails.
-    /// </summary>
-    private void OnConnectTimedOut() => HandleConnectFailed(
-        new ConnectionFailedResult {
-            Reason = ConnectionFailedReason.TimedOut
-        }
-    );
 
     /// <summary>
     /// Callback method for when the client times out while connected.
     /// </summary>
-    private void OnUpdateTimedOut() {
-        ThreadUtil.RunActionOnMainThread(() => { TimeoutEvent?.Invoke(); });
+    private void OnUpdateTimedOut(TransportConnection connection) {
+        ThreadUtil.RunActionOnMainThread(() => {
+            if (ReferenceEquals(Volatile.Read(ref _connection), connection)) {
+                TimeoutEvent?.Invoke();
+            }
+        });
     }
 
     /// <summary>
     /// Handles a failed connection with the given result.
     /// </summary>
     /// <param name="result">The connection failed result containing failure details.</param>
-    private void HandleConnectFailed(ConnectionFailedResult result) {
+    /// <param name="connection">The connection that failed.</param>
+    private void HandleConnectFailed(ConnectionFailedResult result, TransportConnection connection) {
         lock (_connectionLock) {
-            if (ConnectionStatus != ClientConnectionStatus.Connecting) {
+            if (ConnectionStatus != ClientConnectionStatus.Connecting ||
+                !ReferenceEquals(_connection, connection)) {
                 return;
             }
 
             result.DirectJoin = DirectJoin;
         }
 
-        InternalDisconnect();
-        ThreadUtil.RunActionOnMainThread(() => { ConnectFailedEvent?.Invoke(result); });
+        if (InternalDisconnect(expected: connection)) {
+            ThreadUtil.RunActionOnMainThread(() => { ConnectFailedEvent?.Invoke(result); });
+        }
     }
 
     /// <summary>

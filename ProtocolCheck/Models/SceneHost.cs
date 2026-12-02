@@ -269,6 +269,7 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
         var oldScene = g.Active;
         g.PartnerInLocalScene = false;
         g._sceneHostDetermined = false;
+        g._sceneResyncDue = false;
         if (oldScene != "" && oldScene == g._lastScene) {
             FromOf(w, g).Put(new LeaveScene(oldScene));
         }
@@ -324,11 +325,8 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
                     break;
                 }
 
-                if (transfer.Demote) {
-                    InitializeSceneClient(g);
-                } else {
-                    g.IsSceneHost = true;
-                }
+                g.IsSceneHost = !transfer.Demote;
+                g._sceneRoleDetermined = true;
 
                 break;
         }

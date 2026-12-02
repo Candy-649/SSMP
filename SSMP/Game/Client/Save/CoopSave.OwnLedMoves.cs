@@ -375,7 +375,8 @@ internal partial class CoopSave {
     private void EndLedMove(Fsm fsm, LedMove move, string why) {
         StopFollowing(fsm, move);
         var at = fsm.ActiveState;
-        var end = IsSceneHost?.Invoke() == true && at != null && move.States.Contains(at) &&
+        var end = SceneAuthority.CanResumeHeldCreatures(_netClient.IsConnected, OwnCreatures.SceneRole?.Invoke()) &&
+                  at != null && move.States.Contains(at) &&
                   ExtractStates(fsm) is { } states && states.Contains(at)
             ? ExtractEndOf(states)
             : null;

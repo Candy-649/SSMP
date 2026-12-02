@@ -16,6 +16,7 @@ internal static class CreatureBlowOrderCheck {
         CheckInterleavedStrikers();
         CheckAppliedHistory();
         CheckExactStepBeforeFallback();
+        CheckKeptStepDecision();
         CheckWaitingSteps();
         CheckReplaysBeforeTheirTurn();
         CheckUnnumberedReplayIsNotRemembered();
@@ -89,6 +90,21 @@ internal static class CreatureBlowOrderCheck {
         Expect(index == 0, "A local step set off by the blow should match despite different rolls");
         Expect(FindLocalStep(new[] { Stagger with { Rolls = 0 }, NextAttack }, Stagger) == -1,
             "A regular step at a different roll count must not match");
+    }
+
+    private static void CheckKeptStepDecision() {
+        Expect(CreatureStepOrder.DecideKeptStep(false, false, false, 0.99f, 1f) == KeptCreatureStep.Wait,
+            "A local move can still reach the next host step before the deadline");
+        Expect(CreatureStepOrder.DecideKeptStep(false, false, false, 1f, 1f) == KeptCreatureStep.CatchUp,
+            "At the deadline the whole creature catches up to the latest state");
+
+        foreach (var reason in new[] { (true, false, false), (false, true, false), (false, false, true) }) {
+            var (held, interrupted, cannotReach) = reason;
+            Expect(CreatureStepOrder.DecideKeptStep(held, interrupted, cannotReach, 0, 1f) == KeptCreatureStep.TakeFirst,
+                "A held, interrupted or unreachable step must run before later steps");
+            Expect(CreatureStepOrder.DecideKeptStep(held, interrupted, cannotReach, 2, 1f) == KeptCreatureStep.TakeFirst,
+                "A timeout must not skip a step that must run first");
+        }
     }
 
     private static void CheckWaitingSteps() {

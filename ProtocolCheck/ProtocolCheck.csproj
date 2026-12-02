@@ -2,6 +2,8 @@
 
     <ItemGroup>
         <Compile Include="../SSMP/Game/Client/Save/CreatureBlowOrder.cs" Link="CreatureBlowOrder.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/CreatureReplaySnapshot.cs" Link="CreatureReplaySnapshot.cs"/>
+        <Compile Include="../SSMP/Game/Client/Entity/SceneAuthority.cs" Link="SceneAuthority.cs"/>
         <Compile Include="../SSMP/Networking/Packet/SceneReentryOrder.cs" Link="SceneReentryOrder.cs"/>
     </ItemGroup>
 

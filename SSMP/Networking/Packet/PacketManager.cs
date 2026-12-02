@@ -133,7 +133,7 @@ internal class PacketManager {
         var packetData = packet.GetPacketData();
         UnpackPacketDataDict(
             packetData,
-            (Registry: _clientUpdateRegistry, Sequence: packet.Sequence, Reentries: FindSceneReentries(packetData)),
+            (Registry: _clientUpdateRegistry, Packet: packet, Reentries: FindSceneReentries(packetData)),
             static (state, id, data) => {
                 if (data is ClientPlayerEnterScene entry && state.Reentries?.ContainsValue(entry) == true) {
                     return;
@@ -143,7 +143,9 @@ internal class PacketManager {
                 // one arriving after a newer one is visible on the screen, as the other player snapping backwards
                 // over ground they had already covered.
                 if (data is PlayerUpdate playerUpdate) {
-                    playerUpdate.ReceivedSequence = state.Sequence;
+                    playerUpdate.ReceivedSequence = state.Packet.Sequence;
+                } else if (data is ISceneAuthorityUpdate authority) {
+                    data = state.Packet.LatestSceneAuthority(id, authority);
                 }
 
                 state.Registry.Execute(id, 0, data, InvokeClientHandler);

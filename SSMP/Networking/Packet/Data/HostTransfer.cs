@@ -1,14 +1,20 @@
 namespace SSMP.Networking.Packet.Data;
 
+internal interface ISceneAuthorityUpdate : IPacketData {
+    long OriginalOrder { get; set; }
+}
+
 /// <summary>
 /// Packet data for a host transfer.
 /// </summary>
-internal class HostTransfer : IPacketData {
+internal class HostTransfer : ISceneAuthorityUpdate {
     /// <inheritdoc />
     public bool IsReliable => true;
 
     /// <inheritdoc />
     public bool DropReliableDataIfNewerExists => true;
+
+    public long OriginalOrder { get; set; }
 
     /// <summary>
     /// The name of the scene in which the player becomes the scene host.

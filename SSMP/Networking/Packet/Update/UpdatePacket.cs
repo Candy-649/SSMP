@@ -15,6 +15,8 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     /// </summary>
     public ushort Sequence { get; set; }
 
+    public long ReceivedOrder { get; set; }
+
     /// <summary>
     /// The acknowledgement number of this packet.
     /// </summary>
@@ -69,6 +71,40 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
 
     public bool ContainsResentData =>
         _resendPacketData is { Count: > 0 } || _resendAddonPacketData is { Count: > 0 };
+
+    public ISceneAuthorityUpdate LatestSceneAuthority(TPacketId id, ISceneAuthorityUpdate update) {
+        if (FindLatestAuthorityResend(id, out var sequence) is { } resent) {
+            resent.OriginalOrder = ReceivedOrder + ReceivedSequenceWindow.SequenceOffset(sequence, Sequence);
+            return resent;
+        }
+
+        update.OriginalOrder = ReceivedOrder;
+        return update;
+    }
+
+    private ISceneAuthorityUpdate? FindLatestAuthorityResend(TPacketId id, out ushort sequence) {
+        sequence = Sequence;
+        if (NormalPacketData.ContainsKey(id) || _resendPacketData == null) {
+            return null;
+        }
+
+        ISceneAuthorityUpdate? latest = null;
+        var latestOffset = int.MinValue;
+        foreach (var (source, data) in _resendPacketData) {
+            if (!data.TryGetValue(id, out var value) || value is not ISceneAuthorityUpdate authority) {
+                continue;
+            }
+
+            var offset = ReceivedSequenceWindow.SequenceOffset(source, Sequence);
+            if (offset > latestOffset) {
+                latest = authority;
+                latestOffset = offset;
+                sequence = source;
+            }
+        }
+
+        return latest;
+    }
 
     /// <summary>
     /// Write header info into the given packet (sequence number, acknowledgement number and ack field).
@@ -222,7 +258,27 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
             t => NormalPacketData.ContainsKey(t)
         );
 
-        (_resendPacketData ??= new())[lostPacket.Sequence] = reliablePacketData;
+        var resends = _resendPacketData ??= new();
+        resends[lostPacket.Sequence] = reliablePacketData;
+        if (lostPacket.ContainsResentData) {
+            foreach (var (id, data) in lostPacketData) {
+                if (data is not ISceneAuthorityUpdate || !reliablePacketData.ContainsKey(id) ||
+                    lostPacket.FindLatestAuthorityResend(id, out var sequence) is not { } original) {
+                    continue;
+                }
+
+                reliablePacketData.Remove(id);
+                if (!resends.TryGetValue(sequence, out var atOrigin)) {
+                    resends[sequence] = atOrigin = new();
+                }
+
+                atOrigin[id] = original;
+            }
+
+            if (reliablePacketData.Count == 0) {
+                resends.Remove(lostPacket.Sequence);
+            }
+        }
 
         // Retrieve the lost addon data
         var lostAddonData = lostPacket.GetAddonPacketData();

@@ -876,6 +876,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // reports its own ping instead. It only notes the newest packet that came, which this side's packets say (Ack).
         if (!_requiresSequencing) {
             _receivedSequences.RecordLatest(packet.Sequence);
+            packet.ReceivedOrder = _receivedSequences.OrderOf(packet.Sequence);
             return;
         }
 
@@ -894,6 +895,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         _congestionManager?.OnReceivePacket();
         lock (Lock) {
             _receivedSequences.Record(packet.Sequence);
+            packet.ReceivedOrder = _receivedSequences.OrderOf(packet.Sequence);
             packet.DropDuplicateResendData(
                 _receivedSequences.Latest,
                 _receivedSequences.AckField,

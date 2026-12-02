@@ -72,6 +72,7 @@ internal static class OwnThreads {
     /// What is known here of the third-act state of each creature that every game runs by itself.
     /// </summary>
     private static readonly Dictionary<BlackThreadState, OwnThread> Threads = new();
+    private static bool _resumingLocally;
 
     /// <summary>
     /// Sends a word to the members in the room, set by CoopSave.
@@ -99,7 +100,7 @@ internal static class OwnThreads {
         }
 
         // Set up again, as the game sets it up as it turns it back, it is no longer turned
-        var role = OwnCreatures.SceneRole?.Invoke();
+        var role = _resumingLocally ? true : OwnCreatures.SceneRole?.Invoke();
         var thread = ThreadOf(state);
         if (!isFirst) {
             thread.Turned = false;
@@ -173,6 +174,10 @@ internal static class OwnThreads {
     /// that was told takes the attack it strikes with, and turns it at once if it turned there already.
     /// </summary>
     private static void AfterSetUp(BlackThreadState state, OwnThread thread, bool? role) {
+        if (_resumingLocally) {
+            return;
+        }
+
         if (role == true) {
             Tell(state, Word.Is, false, "it set up its third-act state");
         } else if (thread.Known) {
@@ -451,6 +456,16 @@ internal static class OwnThreads {
             if (pair.Key != null) {
                 Resume(pair.Key, pair.Value);
             }
+        }
+    }
+
+    public static void ResumeLocally() {
+        _resumingLocally = true;
+        try {
+            OnRoleSettled();
+        } finally {
+            _resumingLocally = false;
+            Threads.Clear();
         }
     }
 

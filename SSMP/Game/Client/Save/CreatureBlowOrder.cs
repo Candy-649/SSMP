@@ -69,7 +69,23 @@ internal sealed class CreatureBlowQueue<TStep>(
         WaitingFor == blow || _steps.Exists(entry => otherBlowOf(entry.Step) == blow);
 }
 
+internal enum KeptCreatureStep {
+    Wait,
+    TakeFirst,
+    CatchUp
+}
+
 internal static class CreatureStepOrder {
+    public static KeptCreatureStep DecideKeptStep(
+        bool held, bool interrupted, bool cannotReach, float elapsed, float wait
+    ) {
+        if (held || interrupted || cannotReach) {
+            return KeptCreatureStep.TakeFirst;
+        }
+
+        return elapsed < wait ? KeptCreatureStep.Wait : KeptCreatureStep.CatchUp;
+    }
+
     public static int FindLocalStep<TStep>(
         IReadOnlyList<TStep> steps, string state, Func<TStep, string> stateOf,
         Predicate<TStep> sameRolls, Predicate<TStep> ownWay

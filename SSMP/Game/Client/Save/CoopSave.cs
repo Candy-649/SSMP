@@ -859,7 +859,8 @@ internal partial class CoopSave {
     /// when the local player leaves the scene of its fight.
     /// </summary>
     private void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
-        _creatureRecovery.Clear();
+        ResetCreatureReplay();
+        _heldOwnSteps.Clear();
         _activeSceneName = newScene.name;
 
         // The load that a new save starts with the opening in has ended by now, either way
@@ -874,10 +875,6 @@ internal partial class CoopSave {
         ResetMachines();
         ResetStartPicks();
         _layoutPickingStates.Clear();
-        ForgetBeatMachines();
-        _ownSteps.Clear();
-        _heldOwnSteps.Clear();
-        ForgetOwnFollows();
         _playerWayValues.Clear();
         _lookedUpBy.Clear();
         _ownValues.Clear();
@@ -892,51 +889,31 @@ internal partial class CoopSave {
         _placesByPlayer.Clear();
         _toldInARow.Clear();
         _searches.Clear();
-        _blowsAsThere.Clear();
         _runEnds.Clear();
         _repeats.Clear();
         _checksRepeat.Clear();
         _goesOnByItself.Clear();
         _valuesNotOfItsOwn.Clear();
         _roomSetValues.Clear();
-        _ownWays.Clear();
-        _keptOwnSteps.Clear();
-        _stepsAfterMove.Clear();
-        _stepsCame.Clear();
-        _stepsForBlows.Clear();
-        _waysThrough.Clear();
-        _awaitedBlows.Clear();
-        _stepsBeforeBlow.Clear();
-        _diedOfBlows.Clear();
         _emptiedTold.Clear();
         _bossPhaseHealth.Clear();
         _keptOut.Clear();
         _keptOutTold.Clear();
         _keptOffForTheCaught.Clear();
         _pointedAtCaught.Clear();
-        _deathsOwed.Clear();
-        _wordsAsItComesOut.Clear();
         _broughtOut.Clear();
         _gone.Clear();
         _catchStates.Clear();
         _refusedCatches.Clear();
         _lookStates.Clear();
         _ownLeaps.Clear();
-        _partStepsInLeap.Clear();
-        _earlyCatches.Clear();
         _othersCatchWay = null;
         ChildPicks.Clear();
-        _earlyHits.Clear();
-        _tellsTaken.Clear();
         _toolChecks.Clear();
         _extractStates.Clear();
         _heroMovesKeptOff.Clear();
         _ledMoves.Clear();
-        _ledMovesMet.Clear();
-        _earlyLedSteps.Clear();
         _freesOwed.Clear();
-        _roomPicksTold.Clear();
-        _summonWords.Clear();
         _ownTries.Clear();
 
         GrowBackPustulesThePartnerDrew();
@@ -968,6 +945,20 @@ internal partial class CoopSave {
         if (_waitingMarker != null && _playerData.Count > 0) {
             LoadWaitingSave();
         }
+    }
+
+    public bool CanResumeLoadedSaveIn(string scene) {
+        if (GetCurrentMarker() is not { } marker) {
+            return false;
+        }
+
+        foreach (var player in _playerData.Values) {
+            if (player.Room == scene && IsMember(player, marker)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1117,8 +1108,8 @@ internal partial class CoopSave {
     /// Called when the local player disconnects from the server.
     /// </summary>
     public void OnLocalDisconnect() {
+        ResetCreatureConnection();
         ResetLoanConnections();
-        _creatureRecovery.Clear();
         // Leaving the server while the save holds the player has to give them back, or they stay frozen with nothing
         // left that could ever free them: the hold only lifts when a partner checks in, and there is no partner any
         // more. Reloading the save does not help either, since a save whose partner is missing holds them again.
@@ -1150,6 +1141,11 @@ internal partial class CoopSave {
 
         // Nobody is left to say how a catch that holds the local player ends
         ReleasePartnerCatch(HeroController.SilentInstance, "the connection to the server was lost", null);
+        try {
+            Entity.OwnThreads.ResumeLocally();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
 
         _highestCheckKey = 0;
 

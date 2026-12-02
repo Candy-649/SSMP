@@ -25,3 +25,23 @@ jobs:
         run: |
           git -c core.whitespace=-blank-at-eol diff --check HEAD^1 HEAD
           python3 .github/scripts/check_format.py HEAD^1
+
+  build-and-regressions:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.x
+
+      - name: Build Release
+        run: dotnet build SSMP.sln --configuration Release -p:LangVersion=preview
+
+      - name: Run protocol regressions
+        run: dotnet run --project ProtocolCheck/ProtocolCheck.csproj --configuration Release -- --regressions
