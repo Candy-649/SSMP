@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+
+namespace SSMP.Game.Client.Save;
+
+internal readonly record struct CreatureBlow(ushort Striker, ulong Number);
+
+internal sealed class AppliedCreatureBlows<TMachine> where TMachine : notnull {
+    private readonly Dictionary<(TMachine Machine, ushort Striker), ulong> _latest = new();
+
+    public void Record(TMachine machine, CreatureBlow blow) {
+        var key = (machine, blow.Striker);
+        if (!_latest.TryGetValue(key, out var previous) || blow.Number > previous) {
+            _latest[key] = blow.Number;
+        }
+    }
+
+    public bool HasAppliedThrough(TMachine machine, CreatureBlow blow) =>
+        _latest.TryGetValue((machine, blow.Striker), out var latest) && blow.Number <= latest;
+
+    public void Clear() => _latest.Clear();
+}
+
+internal sealed class CreatureBlowQueue<TStep>(
+    TStep firstStep, CreatureBlow firstBlow, float firstArrival, Func<TStep, CreatureBlow?> otherBlowOf
+) {
+    private readonly List<(TStep Step, float ArrivedAt)> _steps = [(firstStep, firstArrival)];
+
+    public int Count => _steps.Count;
+    public CreatureBlow? WaitingFor { get; private set; } = firstBlow;
+
+    public void Add(TStep step, float arrivedAt) => _steps.Add((step, arrivedAt));
+
+    public bool HasTimedOut(float now, float wait) => _steps.Count > 0 && now - _steps[0].ArrivedAt >= wait;
+
+    public List<TStep> TakeReadySteps() {
+        var ready = new List<TStep>();
+        var blow = WaitingFor;
+        WaitingFor = null;
+
+        foreach (var entry in _steps) {
+            if (ready.Count > 0 && otherBlowOf(entry.Step) is { } nextBlow && nextBlow != blow) {
+                WaitingFor = nextBlow;
+                break;
+            }
+
+            ready.Add(entry.Step);
+        }
+
+        _steps.RemoveRange(0, ready.Count);
+        return ready;
+    }
+}
+
+internal static class CreatureStepOrder {
+    public static int FindLocalStep<TStep>(
+        IReadOnlyList<TStep> steps, string state, Func<TStep, string> stateOf,
+        Predicate<TStep> sameRolls, Predicate<TStep> ownWay
+    ) {
+        var firstOwnWay = -1;
+        for (var i = 0; i < steps.Count; i++) {
+            var step = steps[i];
+            if (stateOf(step) != state) {
+                continue;
+            }
+
+            if (sameRolls(step)) {
+                return i;
+            }
+
+            if (firstOwnWay < 0 && ownWay(step)) {
+                firstOwnWay = i;
+            }
+        }
+
+        return firstOwnWay;
+    }
+}

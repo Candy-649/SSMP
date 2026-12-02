@@ -21,6 +21,11 @@ internal static class Program {
         var traces = !args.Contains("--no-traces");
         var deep = args.Contains("--deep");
         var beforeFixes = args.Contains("--before-fixes");
+        if (args.Contains("--creature-blow-order")) {
+            CreatureBlowOrderCheck.Run();
+            return 0;
+        }
+
         var limit = 5_000_000;
         var walks = 0;
         var steps = 400;

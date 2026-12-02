@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <ItemGroup>
+        <Compile Include="../SSMP/Game/Client/Save/CreatureBlowOrder.cs" Link="CreatureBlowOrder.cs"/>
+    </ItemGroup>
+
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <TargetFramework>net9.0</TargetFramework>

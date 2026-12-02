@@ -30,7 +30,8 @@ internal partial class CoopSave {
     /// The steps of the scene host's of each state machine that wait for the replay of a blow here, the first at that
     /// blow, as they came (see <see cref="WaitsForReplayedBlow"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step)>> _stepsForBlows = new();
+    private readonly Dictionary<Fsm, CreatureBlowQueue<(ClientPlayerData Player, CoopSaveUpdate Step)>> _stepsForBlows =
+        new();
 
     /// <summary>
     /// The state machine whose steps that waited for the replay of a blow this game takes now, which wait no more.
@@ -38,10 +39,9 @@ internal partial class CoopSave {
     private Fsm? _takingStepsForBlow;
 
     /// <summary>
-    /// The newest blow of another player at which each state machine took a step of the scene host's as it came: the
-    /// player who struck, and the number of the blow in their game (see <see cref="TookBlowAsThere"/>).
+    /// The newest blow of each player at which each state machine took a step of the scene host's as it came.
     /// </summary>
-    private readonly Dictionary<Fsm, (ushort Striker, ulong Strike)> _blowsAsThere = new();
+    private readonly AppliedCreatureBlows<Fsm> _blowsAsThere = new();
 
     /// <summary>
     /// Whether a state machine took the steps of the scene host's at the blow of another player that is played here
@@ -52,8 +52,10 @@ internal partial class CoopSave {
     /// same, 21:12:01.621).
     /// </summary>
     private bool TookBlowAsThere(Fsm fsm) {
-        return CoopHits.IsReplayingPartnersStrike && _blowsAsThere.TryGetValue(fsm, out var blow) &&
-               blow.Striker == CoopHits.ReplayedStriker && CoopHits.ReplayedStrikeNumber <= blow.Strike;
+        return CoopHits.IsReplayingPartnersStrike &&
+               _blowsAsThere.HasAppliedThrough(
+                   fsm, new CreatureBlow(CoopHits.ReplayedStriker, CoopHits.ReplayedStrikeNumber)
+               );
     }
 
     /// <summary>
@@ -68,7 +70,7 @@ internal partial class CoopSave {
         }
 
         if (_stepsForBlows.TryGetValue(fsm, out var waiting)) {
-            waiting.Add((player, update));
+            waiting.Add((player, update), update.CameAt);
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, which waits behind {waiting.Count - 1} step(s) of that game from a blow " +
@@ -82,7 +84,10 @@ internal partial class CoopSave {
             return false;
         }
 
-        _stepsForBlows[fsm] = [(player, update)];
+        _stepsForBlows[fsm] = new CreatureBlowQueue<(ClientPlayerData Player, CoopSaveUpdate Step)>(
+            (player, update), BlowOf(player, update), update.CameAt,
+            static entry => IsAtOthersBlow(entry.Player, entry.Step) ? BlowOf(entry.Player, entry.Step) : null
+        );
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
             $"{player.Username}'s game at a blow there, and waits in '{fsm.ActiveStateName}' for the replay of the " +
@@ -105,8 +110,10 @@ internal partial class CoopSave {
     /// their game. A blow sets off more than one step, like the core of the effigy that counts the blow and then turns
     /// from the player, which the scene host's game tells as it takes the blow.
     /// </summary>
-    private static (ushort Striker, ulong Strike) BlowOf(ClientPlayerData sceneHost, CoopSaveUpdate update) {
-        return update.PartCount == OwnStruckPart ? ((ushort) update.Key, update.Sequence) : (sceneHost.Id, update.Key);
+    private static CreatureBlow BlowOf(ClientPlayerData sceneHost, CoopSaveUpdate update) {
+        return update.PartCount == OwnStruckPart
+            ? new CreatureBlow((ushort) update.Key, update.Sequence)
+            : new CreatureBlow(sceneHost.Id, update.Key);
     }
 
     /// <summary>
@@ -134,9 +141,10 @@ internal partial class CoopSave {
             return;
         }
 
+        var replayed = new CreatureBlow(striker, strike);
         foreach (var fsm in _stepsForBlows.Keys.ToList()) {
-            var (player, step) = _stepsForBlows[fsm][0];
-            if (fsm.GameObject == struck && BlowOf(player, step) == (striker, strike)) {
+            if (fsm.GameObject == struck && _stepsForBlows.TryGetValue(fsm, out var waiting) &&
+                waiting.WaitingFor == replayed) {
                 TakeStepsForBlow(fsm, $"as the replay of blow {strike} of the player {striker} is made here");
             }
         }
@@ -147,34 +155,29 @@ internal partial class CoopSave {
     /// the first one at another blow, which waits for its own.
     /// </summary>
     private void TakeStepsForBlow(Fsm fsm, string why) {
-        var steps = _stepsForBlows[fsm];
+        var waiting = _stepsForBlows[fsm];
         _stepsForBlows.Remove(fsm);
-        var blow = BlowOf(steps[0].Player, steps[0].Step);
-        var count = 1;
-        while (count < steps.Count && (!IsAtOthersBlow(steps[count].Player, steps[count].Step) ||
-                                       BlowOf(steps[count].Player, steps[count].Step) == blow)) {
-            count++;
-        }
+        var steps = waiting.TakeReadySteps();
 
         Logger.Info(
-            $"[Own creatures] '{steps[0].Step.ObjectPath}' takes {count} step(s) of '{fsm.Name}' of the scene host's " +
-            $"from a blow there, {why}: " + string.Join(", ", steps.Take(count).Select(
+            $"[Own creatures] '{steps[0].Step.ObjectPath}' takes {steps.Count} step(s) of '{fsm.Name}' of the scene host's " +
+            $"from a blow there, {why}: " + string.Join(", ", steps.Select(
                 each => $"'{each.Step.StateName}'"
             ))
         );
         var before = _takingStepsForBlow;
         _takingStepsForBlow = fsm;
         try {
-            for (var i = 0; i < count; i++) {
-                OnOwnCreature(steps[i].Player, steps[i].Step);
+            foreach (var (player, step) in steps) {
+                OnOwnCreature(player, step);
             }
         } finally {
             _takingStepsForBlow = before;
         }
 
         // The next one at a blow waits for its own replay, with those after it
-        if (count < steps.Count) {
-            _stepsForBlows[fsm] = steps.GetRange(count, steps.Count - count);
+        if (waiting.Count > 0) {
+            _stepsForBlows[fsm] = waiting;
         }
     }
 
@@ -189,7 +192,7 @@ internal partial class CoopSave {
 
         var now = Time.unscaledTime;
         foreach (var fsm in _stepsForBlows.Keys.ToList()) {
-            if (!_stepsForBlows.TryGetValue(fsm, out var steps)) {
+            if (!_stepsForBlows.TryGetValue(fsm, out var waiting)) {
                 continue;
             }
 
@@ -198,7 +201,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            if (now - steps[0].Step.CameAt >= MoveThroughWait) {
+            if (waiting.HasTimedOut(now, MoveThroughWait)) {
                 TakeStepsForBlow(fsm, $"as no replay of the blow came here within {MoveThroughWait:F0}s");
             }
         }

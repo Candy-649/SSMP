@@ -2731,7 +2731,7 @@ internal partial class CoopSave {
         // At a blow of another player, whose replay here comes after it, and sets this state machine off no more (see
         // CoopSave.OwnBlowSteps)
         if (IsAtOthersBlow(player, update)) {
-            _blowsAsThere[fsm] = BlowOf(player, update);
+            _blowsAsThere.Record(fsm, BlowOf(player, update));
         }
 
         // Put where the scene host's was as it makes a move, if it is far from there; a state machine that makes no
@@ -5691,14 +5691,10 @@ internal partial class CoopSave {
     /// the actions of the state machine (see SharedDice.SameRollsOf).
     /// </summary>
     private static int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
-        var index = steps.FindIndex(
-            step => step.State == update.StateName && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts)
+        return CreatureStepOrder.FindLocalStep(
+            steps, update.StateName, static step => step.State,
+            step => SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts), static step => step.OwnWay
         );
-
-        // One that it took on a way of its own from a blow came at another moment of its way here, after other rolls
-        // than there: it is the first of the same state (USER 11-17 "房主那边如果自己还没打到，客机打到了就演，自己已经
-        // 打到了那就已经演了", "房主传过来同理")
-        return index >= 0 ? index : steps.FindIndex(step => step.OwnWay && step.State == update.StateName);
     }
 
     /// <summary>
