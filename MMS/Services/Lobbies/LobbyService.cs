@@ -75,15 +75,15 @@ public class LobbyService {
         var hostToken = TokenGenerator.GenerateToken(32);
         var hostDiscoveryToken = IsMatchmakingLobbyType(lobbyType) ? TokenGenerator.GenerateToken(32) : null;
         lock (_createLobbyLock) {
+            var lobbyCode = IsSteamLobby(lobbyType)
+                ? ""
+                : ReserveLobbyCode(connectionData);
+
             if (_lobbies.TryGetValue(connectionData, out var existingLobby)) {
                 RemoveLobbyIndexes(existingLobby);
                 if (!string.IsNullOrEmpty(existingLobby.LobbyName))
                     _lobbyNameService.FreeLobbyName(existingLobby.LobbyName);
             }
-
-            var lobbyCode = IsSteamLobby(lobbyType)
-                ? ""
-                : ReserveLobbyCode(connectionData);
 
             var lobby = new Lobby(
                 connectionData,
@@ -240,11 +240,15 @@ public class LobbyService {
     /// <param name="connectionData">The connection data to associate with the reserved code.</param>
     /// <returns>The reserved lobby code.</returns>
     private string ReserveLobbyCode(string connectionData) {
-        while (true) {
-            var code = TokenGenerator.GenerateUniqueLobbyCode(new HashSet<string>(_codeToConnectionData.Keys));
-            if (_codeToConnectionData.TryAdd(code, connectionData))
+        const int maxRetries = 100;
+        for (var attempt = 0; attempt < maxRetries; attempt++) {
+            var code = TokenGenerator.GenerateLobbyCode();
+            if (_codeToConnectionData.TryAdd(code, connectionData)) {
                 return code;
+            }
         }
+
+        throw new InvalidOperationException("Failed to reserve a unique lobby code after 100 attempts.");
     }
 
     /// <summary>
