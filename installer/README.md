@@ -1,7 +1,7 @@
 # One-click installer
 
 The installer that is shipped to players, so that someone who does not build the mod can get it running by
-double-clicking one file. Only the sources live here.
+double-clicking one file.
 
 | File | What it is |
 | --- | --- |
@@ -22,6 +22,10 @@ two things below, and neither belongs in this repository:
     install.ps1
     UPDATE.bat
     update.ps1
+    install-player-color.ps1
+    PlayerColor/                      <- PDE26jjk's cloak colour plugin and masks
+        CREDITS.txt
+        game/
     BepInEx_win_x64_<version>/        <- third-party binaries, not in this repo
     SSMP/
         SSMP.dll                      <- build output, not in this repo
@@ -36,6 +40,21 @@ archive; `pack-npm.ps1` unpacks it from the release zip, whose hash it checks. B
 
 Verify the hash of `SSMP/SSMP.dll` inside the finished archive against the one you just built. A stale DLL in a
 freshly named archive looks exactly like a fix that did not work.
+
+### Bundling Player Color
+
+Player Color 0.0.3 and Mask 0.0.1 by PDE26jjk ship with the installer. Release builds read the
+checked-in files from `installer/vendor/player-color/`. To reproduce the vendor directory, get
+the two original ZIPs from the [author's Files page](https://www.nexusmods.com/hollowknightsilksong/mods/645?tab=files)
+and run this command from the repository root.
+
+```powershell
+./installer/import-player-color.ps1 -PlayerColorZip 'C:\Downloads\PlayerColor-645-0-0-3-1761726382.zip' -MaskZip 'C:\Downloads\Mask-645-0-0-1-1760551492.zip'
+```
+
+The importer verifies the archives against the pinned SHA-256 checksums and checks any existing
+vendor files against those archives. The GitHub ZIP carries the files and credits under `PlayerColor/`. The Nexus ZIP puts the
+DLL and shader under `BepInEx/plugins/` and the textures under `Hollow Knight Silksong_Data/Mods/Mask/`.
 
 ## Two things to keep this way
 

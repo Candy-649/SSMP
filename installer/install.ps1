@@ -11,6 +11,8 @@
 # Everything this script writes goes into the game folder, plus one backup of the save folder. It changes no system
 # setting and needs no administrator rights unless the game itself sits in a protected folder.
 
+param([string] $GameDir)
+
 $ErrorActionPreference = 'Stop'
 
 # No progress bars: the lines below say what is going on, and PowerShell's bar for packing or unpacking an archive
@@ -165,15 +167,16 @@ try {
     Write-Host "  --------------------------------"
 
     Write-Step 'Looking for the game'
-    $game = Find-Game
+    $game = if ($GameDir) { $GameDir } else { Find-Game }
     if (-not $game) {
         Write-Warn2 "Could not find $GameDirName automatically."
         Write-Host "    Paste the folder that contains $GameExe and press Enter:"
         $game = (Read-Host '    Game folder').Trim('"', ' ')
-        if (-not (Test-Path (Join-Path $game $GameExe))) {
-            throw "No $GameExe in: $game"
-        }
     }
+    if (-not (Test-Path -LiteralPath (Join-Path $game $GameExe) -PathType Leaf)) {
+        throw "No $GameExe in: $game"
+    }
+    $game = (Resolve-Path -LiteralPath $game).Path
     Write-Ok "Game folder: $game"
 
     Write-Step 'Backing up saves first'
@@ -204,13 +207,16 @@ try {
         Write-Ok "Installed $($dll.Name)"
     }
 
+    Write-Step 'Installing Player Color'
+    & (Join-Path $PSScriptRoot 'install-player-color.ps1') -BundleDir (Join-Path $PSScriptRoot 'PlayerColor') -GameDir $game
+
     Write-Step 'Checking the result'
     $checks = @(
         (Join-Path $game 'winhttp.dll'),
         (Join-Path $game 'BepInEx'),
         (Join-Path $pluginTarget 'SSMP.dll')
     )
-    $missing = $checks | Where-Object { -not (Test-Path $_) }
+    $missing = $checks | Where-Object { -not (Test-Path -LiteralPath $_) }
     if ($missing) {
         throw "These are missing after the install:`n      " + ($missing -join "`n      ")
     }
