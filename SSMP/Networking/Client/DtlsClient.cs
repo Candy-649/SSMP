@@ -250,11 +250,12 @@ internal class DtlsClient(bool advertiseUdpFraming = false) {
     /// Continuously tries to receive data from the DTLS transport until cancellation is requested.
     /// </summary>
     private void DtlsReceiveLoop(DtlsTransport transport, CancellationToken cancellationToken) {
+        var buffer = new byte[MaxPacketSize];
         while (!cancellationToken.IsCancellationRequested) {
-            var buffer = new byte[MaxPacketSize];
             var length = transport.Receive(buffer, 0, buffer.Length, 5);
-            if (length > 0 && !cancellationToken.IsCancellationRequested) {
-                DataReceivedEvent?.Invoke(buffer, length);
+            if (length > 0 && !cancellationToken.IsCancellationRequested && DataReceivedEvent is { } received) {
+                received(buffer, length);
+                buffer = new byte[MaxPacketSize];
             }
         }
     }

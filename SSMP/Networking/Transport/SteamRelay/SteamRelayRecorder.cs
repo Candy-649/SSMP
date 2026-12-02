@@ -123,6 +123,8 @@ internal static class SteamRelayRecorder {
     /// it ever did.
     /// </summary>
     private static readonly long[] LastLookedMs = new long[2];
+    private static readonly long[] FullReceiveBatches = new long[2];
+    private static int _receiveClockUnavailable;
 
     /// <summary>
     /// What Steam calls with its own messages. Held here for ever: Steam keeps only the address of what it is given,
@@ -177,6 +179,7 @@ internal static class SteamRelayRecorder {
                 return;
             }
 
+            Volatile.Write(ref _receiveClockUnavailable, 0);
             _timer = new Timer(_ => Tick(), null, SampleEvery, SampleEvery);
             ListenToSteam(true);
         }
@@ -318,13 +321,40 @@ internal static class SteamRelayRecorder {
     /// Counts a message the mod took from Steam that came from a player. The first message from a player who just
     /// joined comes before the host keeps a record of them, and is not counted.
     /// </summary>
-    public static void Took(ulong steamId, int bytes) {
+    public static void Took(ulong steamId, int bytes, long dequeuedAt, long arrivedAt) {
         if (!Peers.TryGetValue(steamId, out var peer)) {
             return;
         }
 
         Interlocked.Increment(ref peer.Took);
         Interlocked.Add(ref peer.TookBytes, bytes);
+        if (arrivedAt > 0 && dequeuedAt >= arrivedAt) {
+            var wait = dequeuedAt - arrivedAt;
+            var previous = Interlocked.Read(ref peer.MaxReceiveWaitUs);
+            while (previous < wait) {
+                var observed = Interlocked.CompareExchange(ref peer.MaxReceiveWaitUs, wait, previous);
+                if (observed == previous) {
+                    break;
+                }
+                previous = observed;
+            }
+        }
+    }
+
+    public static long BatchReceived(int channel, bool full) {
+        if (full) {
+            Interlocked.Increment(ref FullReceiveBatches[channel]);
+        }
+        if (Volatile.Read(ref _receiveClockUnavailable) == 0) {
+            try {
+                return SteamNetworkingUtils.GetLocalTimestamp().m_SteamNetworkingMicroseconds;
+            } catch (Exception e) {
+                if (Interlocked.Exchange(ref _receiveClockUnavailable, 1) == 0) {
+                    Logger.Warn($"[Steam] Local receive queue timing unavailable: {e.Message}");
+                }
+            }
+        }
+        return 0;
     }
 
     /// <summary>
@@ -406,6 +436,7 @@ internal static class SteamRelayRecorder {
         var identity = SteamRelayMessaging.IdentityOf(steamId);
         var state = SteamNetworkingMessages.GetSessionConnectionInfo(ref identity, out var info, out var status);
         var looked = Interlocked.Read(ref LastLookedMs[peer.Channel]);
+        var fullBatches = Interlocked.Read(ref FullReceiveBatches[peer.Channel]);
         var sample = new Sample {
             At = DateTime.Now,
             State = state,
@@ -428,8 +459,12 @@ internal static class SteamRelayRecorder {
             Refused = Interlocked.Exchange(ref peer.Refused, 0),
             Took = Interlocked.Exchange(ref peer.Took, 0),
             TookBytes = Interlocked.Exchange(ref peer.TookBytes, 0),
+            Channel = peer.Channel,
+            FullBatches = fullBatches - peer.LastFullBatches,
+            MaxReceiveWaitUs = Interlocked.Exchange(ref peer.MaxReceiveWaitUs, -1),
             LookedAgoMs = looked == 0 ? -1 : Clock.ElapsedMilliseconds - looked
         };
+        peer.LastFullBatches = fullBatches;
 
         SumUp(steamId, peer, sample);
 
@@ -520,7 +555,8 @@ internal static class SteamRelayRecorder {
         var mod = $"the mod gave Steam {sample.Gave} ({sample.GaveBytes / 1000.0:F1} kB" +
                   $"{(sample.Refused > 0 ? $", {sample.Refused} refused" : "")}), took {sample.Took} " +
                   $"({sample.TookBytes / 1000.0:F1} kB), " +
-                  (sample.LookedAgoMs < 0 ? "never looked for messages yet" : $"looked {sample.LookedAgoMs} ms ago");
+                  (sample.LookedAgoMs < 0 ? "never looked for messages yet" : $"looked {sample.LookedAgoMs} ms ago") +
+                  $", {DescribeReceive(sample.Channel, sample.FullBatches, sample.MaxReceiveWaitUs)}";
 
         if (sample.State == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_None) {
             return $"[Link] {sample.At:HH:mm:ss} {steamId}: no session; {mod}";
@@ -535,7 +571,13 @@ internal static class SteamRelayRecorder {
                $"out {sample.OutPackets:F0}/s {sample.OutBytes / 1000:F1} kB/s, in {sample.InPackets:F0}/s " +
                $"{sample.InBytes / 1000:F1} kB/s, may send {sample.SendRate / 1000} kB/s, unsent " +
                $"{sample.UnsentUnreliable} B unreliable + {sample.UnsentReliable} B reliable, unacked " +
-               $"{sample.Unacked} B, a new message would wait {sample.WaitMicroseconds / 1000} ms; {mod}";
+               $"{sample.Unacked} B, send queue {sample.WaitMicroseconds / 1000} ms; {mod}";
+    }
+
+    private static string DescribeReceive(int channel, long fullBatches, long maxWaitUs) {
+        var direction = channel == SteamRelayMessaging.ClientToServerChannel ? "client to server" : "server to client";
+        return $"receive channel {channel} ({direction}) full batches {fullBatches}, this peer's max local receive queue " +
+               (maxWaitUs < 0 ? "n/a" : $"{maxWaitUs / 1000.0:F1} ms");
     }
 
     /// <summary>
@@ -693,6 +735,8 @@ internal static class SteamRelayRecorder {
         public int Refused;
         public int Took;
         public int TookBytes;
+        public long LastFullBatches;
+        public long MaxReceiveWaitUs = -1;
 
         /// <summary>
         /// The seconds kept since the last summary of the link was written down (see <see cref="SumUp"/>).
@@ -701,6 +745,7 @@ internal static class SteamRelayRecorder {
 
         public Peer(int channel) {
             Channel = channel;
+            LastFullBatches = Interlocked.Read(ref FullReceiveBatches[channel]);
         }
     }
 
@@ -722,6 +767,8 @@ internal static class SteamRelayRecorder {
         private float _thereLeast = float.MaxValue;
         private long _took;
         private long _gave;
+        private long _fullBatches;
+        private long _maxReceiveWaitUs = -1;
         private int _silent;
         private int _routeChanges;
         private ulong _route;
@@ -733,6 +780,8 @@ internal static class SteamRelayRecorder {
             Seconds++;
             _took += sample.Took;
             _gave += sample.Gave;
+            _fullBatches += sample.FullBatches;
+            _maxReceiveWaitUs = System.Math.Max(_maxReceiveWaitUs, sample.MaxReceiveWaitUs);
             if (sample.State != ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connected) {
                 return;
             }
@@ -777,6 +826,7 @@ internal static class SteamRelayRecorder {
         /// <param name="ownPing">How long this side takes to reach the relay it goes through, in ms, or -1.</param>
         public string Describe(ulong steamId, in Sample last, int ownPing) {
             var text = new StringBuilder($"[Link] {last.At:HH:mm:ss} The last {Seconds} s with {steamId}: ");
+            text.Append(DescribeReceive(last.Channel, _fullBatches, _maxReceiveWaitUs)).Append("; ");
             if (_connected == 0) {
                 return text.Append($"not connected; the mod gave Steam {_gave} and took {_took}").ToString();
             }
@@ -821,6 +871,8 @@ internal static class SteamRelayRecorder {
             _thereLeast = float.MaxValue;
             _took = 0;
             _gave = 0;
+            _fullBatches = 0;
+            _maxReceiveWaitUs = -1;
             _silent = 0;
             _routeChanges = 0;
             _route = 0;
@@ -858,5 +910,8 @@ internal static class SteamRelayRecorder {
         public int Took;
         public int TookBytes;
         public long LookedAgoMs;
+        public int Channel;
+        public long FullBatches;
+        public long MaxReceiveWaitUs;
     }
 }

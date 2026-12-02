@@ -93,7 +93,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     /// <summary>
     /// Reused buffer of message pointers for draining the channel.
     /// </summary>
-    private readonly IntPtr[] _messageBuffer = new IntPtr[SteamRelayMessaging.ReceiveBatchSize];
+    private readonly IntPtr[] _messageBuffer = new IntPtr[SteamRelayReceivePoll.BatchSize];
 
     /// <summary>
     /// Who takes the data of the messages drained now (see <see cref="OnMessage"/>).
@@ -159,15 +159,15 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
                     SteamRelayRecorder.Watch(steamId, SteamRelayMessaging.ServerToClientChannel);
                 }
             }
-        }
 
-        _receiveTokenSource = new CancellationTokenSource();
-        _receiveThread = new Thread(ReceiveLoop) {
-            IsBackground = true,
-            Priority = ThreadPriority.AboveNormal,
-            Name = "Steam Relay Receive"
-        };
-        _receiveThread.Start();
+            _receiveTokenSource = new CancellationTokenSource();
+            _receiveThread = new Thread(ReceiveLoop) {
+                IsBackground = true,
+                Priority = ThreadPriority.AboveNormal,
+                Name = "Steam Relay Receive"
+            };
+            _receiveThread.Start();
+        }
     }
 
     /// <inheritdoc />
@@ -225,14 +225,14 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     /// <summary>
     /// Drains anything the host has sent.
     /// </summary>
-    private void ReceivePackets() {
-        if (!_isConnected || _isLoopback) return;
+    private int ReceivePackets() {
+        if (!_isConnected || _isLoopback) return 0;
 
         var handler = DataReceivedEvent;
-        if (handler == null) return;
+        if (handler == null) return 0;
 
         _drainHandler = handler;
-        SteamRelayMessaging.Drain(SteamRelayMessaging.ServerToClientChannel, _messageBuffer, _onMessage ??= OnMessage);
+        return SteamRelayMessaging.Drain(SteamRelayMessaging.ServerToClientChannel, _messageBuffer, _onMessage ??= OnMessage);
     }
 
     /// <summary>
@@ -256,6 +256,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
 
         var cancellationToken = tokenSource.Token;
         var stopwatch = Stopwatch.StartNew();
+        Func<int> receiveBatch = ReceivePackets;
         var nextPollTime = stopwatch.ElapsedMilliseconds;
         const long pollInterval = (long)PollIntervalMS;
 
@@ -284,7 +285,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
                     }
                 }
 
-                ReceivePackets();
+                SteamRelayReceivePoll.Drain(receiveBatch, stopwatch, cancellationToken);
                 nextPollTime += pollInterval;
             } catch (InvalidOperationException e) when (e.Message.Contains("Steamworks is not initialized")) {
                 Logger.Info("Steam relay: Steamworks shut down while receiving, leaving the loop");

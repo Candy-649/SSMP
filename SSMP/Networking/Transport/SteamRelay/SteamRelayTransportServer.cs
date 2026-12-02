@@ -47,7 +47,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
     /// <summary>
     /// Reused buffer of message pointers for draining the channel.
     /// </summary>
-    private readonly IntPtr[] _messageBuffer = new IntPtr[SteamRelayMessaging.ReceiveBatchSize];
+    private readonly IntPtr[] _messageBuffer = new IntPtr[SteamRelayReceivePoll.BatchSize];
 
     private volatile bool _isRunning;
 
@@ -289,10 +289,10 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
     /// <summary>
     /// Drains everything players have sent, registering anyone not seen before.
     /// </summary>
-    private void ProcessIncomingPackets() {
-        if (!_isRunning) return;
+    private int ProcessIncomingPackets() {
+        if (!_isRunning) return 0;
 
-        SteamRelayMessaging.Drain(SteamRelayMessaging.ClientToServerChannel, _messageBuffer, _onMessage ??= OnMessage);
+        return SteamRelayMessaging.Drain(SteamRelayMessaging.ClientToServerChannel, _messageBuffer, _onMessage ??= OnMessage);
     }
 
     /// <summary>
@@ -355,6 +355,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
 
         var cancellationToken = tokenSource.Token;
         var stopwatch = Stopwatch.StartNew();
+        Func<int> receiveBatch = ProcessIncomingPackets;
         var nextPollTime = stopwatch.ElapsedMilliseconds;
         const long pollInterval = (long)PollIntervalMS;
 
@@ -385,7 +386,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
                     }
                 }
 
-                ProcessIncomingPackets();
+                SteamRelayReceivePoll.Drain(receiveBatch, stopwatch, cancellationToken);
                 nextPollTime += pollInterval;
             } catch (InvalidOperationException e) when (e.Message.Contains("Steamworks is not initialized")) {
                 Logger.Info("Steam relay: Steamworks shut down while receiving, leaving the server loop");
