@@ -22,6 +22,7 @@ internal class ClientPlayerData : IClientPlayer {
     /// The room the player is in, as far as this game has heard, or an empty string while they are in none.
     /// </summary>
     public string Room { get; set; } = "";
+    public long LastRoomOrder { get; set; } = long.MinValue;
 
     /// <inheritdoc />
     public bool IsInLocalScene { get; set; }

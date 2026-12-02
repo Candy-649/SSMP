@@ -129,6 +129,23 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         return true;
     }
 
+    public void EndSession(bool clearHandlers = false) {
+        lock (_lock) {
+            _waiting.Clear();
+            foreach (var packetId in new List<TPacketId>(_handlers.Keys)) {
+                var registration = _handlers[packetId];
+                registration.Retired = true;
+                if (!clearHandlers) {
+                    _handlers[packetId] = new Registration(registration.Handler);
+                }
+            }
+
+            if (clearHandlers) {
+                _handlers.Clear();
+            }
+        }
+    }
+
     /// <summary>
     /// Executes a handler for a client packet (no client ID parameter).
     /// </summary>

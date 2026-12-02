@@ -12,7 +12,14 @@ internal static class SceneReentryCheck {
             "An unrelated room's leave must not defer the entry");
         Check(!SceneReentryOrder.EnterFollowsLeave("cave", "cave", null),
             "Reordering requires the room sent in this packet");
-        Console.WriteLine("Scene reentry order passed: reentry, final departure, unrelated scene and missing room.");
+        var current = Enumerable.Range(0, 41).Select(room => (Offset: 0, Room: room)).ToArray();
+        var rooms = current.ToList();
+        rooms.Add((-1, 41));
+        rooms.Add((-3, 42));
+        SceneReentryOrder.OrderRooms(rooms, room => room.Offset);
+        Check(rooms.SequenceEqual(new[] { (-3, 42), (-1, 41) }.Concat(current)),
+            "A retransmitted room precedes newer rooms, preserving the order within each source packet");
+        Console.WriteLine("Scene reentry order passed: reentry, departure, mixed retransmissions and stable room order.");
     }
 
     private static void Check(bool condition, string message) {
