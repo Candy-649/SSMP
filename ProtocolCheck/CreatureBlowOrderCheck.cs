@@ -1,0 +1,163 @@
+using SSMP.Game.Client.Save;
+
+namespace ProtocolCheck;
+
+internal static class CreatureBlowOrderCheck {
+    private static readonly CreatureBlow FirstBlow = new(1, 18);
+    private static readonly CreatureBlow SecondBlow = new(2, 18);
+    private static readonly Step Stagger = new("stagger", 1);
+    private static readonly Step NextAttack = new("next attack", 3);
+
+    public static void Run() {
+        CheckBossOrder(stepFirst: true, delayed: false);
+        CheckBossOrder(stepFirst: false, delayed: false);
+        CheckBossOrder(stepFirst: true, delayed: true);
+        CheckBossOrder(stepFirst: false, delayed: true);
+        CheckInterleavedStrikers();
+        CheckAppliedHistory();
+        CheckExactStepBeforeFallback();
+        CheckWaitingSteps();
+        Console.WriteLine("Creature blow order passed: both delivery orders, delayed messages, " +
+                          "interleaved strikers, local-step matching and waiting-step groups.");
+    }
+
+    private static void CheckBossOrder(bool stepFirst, bool delayed) {
+        var boss = new BossModel();
+        var localStagger = Stagger with { Rolls = 2, OwnWay = true };
+        if (stepFirst) {
+            boss.TakeSceneStep(Stagger, FirstBlow);
+            if (delayed) {
+                boss.TakeSceneStep(NextAttack);
+            }
+            boss.ReplayHit(FirstBlow, localStagger);
+        } else {
+            boss.ReplayHit(FirstBlow, localStagger);
+            if (delayed) {
+                boss.PlayLocalStep(NextAttack);
+            }
+            boss.TakeSceneStep(Stagger, FirstBlow);
+        }
+
+        if (!stepFirst || !delayed) {
+            boss.TakeSceneStep(NextAttack);
+        }
+
+        var scenario = $"stepFirst={stepFirst}, delayed={delayed}";
+        Expect(boss.Health == 100 - BossModel.Damage, $"Expected one hit ({scenario})");
+        Expect(boss.Actions.SequenceEqual(new[] { Stagger.State, NextAttack.State }),
+            $"Expected one stagger followed by the next attack ({scenario})");
+    }
+
+    private static void CheckInterleavedStrikers() {
+        var boss = new BossModel();
+        var recoil = new Step("recoil", 4);
+        boss.TakeSceneStep(Stagger, FirstBlow);
+        boss.TakeSceneStep(recoil, SecondBlow);
+        boss.ReplayHit(FirstBlow, Stagger);
+        boss.ReplayHit(SecondBlow, recoil);
+
+        Expect(boss.Health == 100 - 2 * BossModel.Damage, "Both attackers' blows should deal damage");
+        Expect(boss.Actions.SequenceEqual(new[] { Stagger.State, recoil.State }),
+            "A second attacker erased the first attacker's applied host step");
+    }
+
+    private static void CheckAppliedHistory() {
+        var blows = new AppliedCreatureBlows<string>();
+        blows.Record("boss", FirstBlow);
+        Expect(!blows.HasAppliedThrough("boss", SecondBlow), "Equal strike numbers must not match across players");
+        Expect(!blows.HasAppliedThrough("minion", FirstBlow), "One action must not suppress a different state machine");
+
+        var older = FirstBlow with { Number = FirstBlow.Number - 1 };
+        var newer = FirstBlow with { Number = FirstBlow.Number + 1 };
+        blows.Record("boss", newer);
+        blows.Record("boss", older);
+        Expect(blows.HasAppliedThrough("boss", FirstBlow), "An older host step lowered the applied strike number");
+        Expect(!blows.HasAppliedThrough("boss", newer with { Number = newer.Number + 1 }),
+            "A future strike was suppressed");
+        blows.Clear();
+        Expect(!blows.HasAppliedThrough("boss", FirstBlow),
+            "The next room retained an applied blow from the previous room");
+    }
+
+    private static void CheckExactStepBeforeFallback() {
+        var steps = new[] { Stagger with { Rolls = 0, OwnWay = true }, NextAttack, Stagger };
+        var index = FindLocalStep(steps, Stagger);
+        Expect(index == 2, "The exact state and rolls should beat an earlier fallback");
+        index = FindLocalStep(steps[..2], Stagger);
+        Expect(index == 0, "A local step set off by the blow should match despite different rolls");
+        Expect(FindLocalStep(new[] { Stagger with { Rolls = 0 }, NextAttack }, Stagger) == -1,
+            "A regular step at a different roll count must not match");
+    }
+
+    private static void CheckWaitingSteps() {
+        var queue = new CreatureBlowQueue<(string State, CreatureBlow? Blow)>(
+            ("hit counted", FirstBlow), FirstBlow, 10, static step => step.Blow
+        );
+        queue.Add(("hit reaction", FirstBlow), 10.1f);
+        queue.Add(("wait for next attack", null), 10.2f);
+        queue.Add(("second hit counted", SecondBlow), 10.5f);
+
+        Expect(queue.WaitingFor == FirstBlow, "Later steps must wait for the head blow");
+        Expect(queue.WaitingFor != SecondBlow, "A different attacker's replay must not release the head");
+        Expect(!queue.HasTimedOut(10.9f, 1), "The steps should wait within the existing deadline");
+        var first = queue.TakeReadySteps();
+        Expect(first.Select(step => step.State).SequenceEqual(
+            new[] { "hit counted", "hit reaction", "wait for next attack" }),
+            "One blow should release its full group without taking the following blow");
+
+        Expect(queue.WaitingFor == SecondBlow && queue.Count == 1, "The next blow should remain queued");
+        Expect(!queue.HasTimedOut(11, 1), "The next blow keeps its own arrival time");
+        Expect(queue.HasTimedOut(11.5f, 1), "A missing replay must eventually allow the host step to run");
+        Expect(queue.TakeReadySteps().Single().State == "second hit counted" &&
+               queue.WaitingFor == null && queue.Count == 0, "Releasing an expired blow should empty its group");
+    }
+
+    private static int FindLocalStep(IReadOnlyList<Step> steps, Step remote) =>
+        CreatureStepOrder.FindLocalStep(
+            steps, remote.State, static step => step.State, step => step.Rolls == remote.Rolls,
+            static step => step.OwnWay
+        );
+
+    private static void Expect(bool condition, string message) {
+        if (!condition) {
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    private readonly record struct Step(string State, int Rolls, bool OwnWay = false);
+
+    private sealed class BossModel {
+        private readonly AppliedCreatureBlows<string> _sceneBlows = new();
+        private readonly List<Step> _localSteps = new();
+
+        public const int Damage = 7;
+        public int Health { get; private set; } = 100;
+        public List<string> Actions { get; } = new();
+
+        public void ReplayHit(CreatureBlow blow, Step reaction) {
+            Health -= Damage;
+            if (!_sceneBlows.HasAppliedThrough("control", blow)) {
+                PlayLocalStep(reaction);
+            }
+        }
+
+        public void PlayLocalStep(Step step) {
+            _localSteps.Add(step);
+            Actions.Add(step.State);
+        }
+
+        public void TakeSceneStep(Step step, CreatureBlow? blow = null) {
+            var index = FindLocalStep(_localSteps, step);
+            if (index >= 0) {
+                _localSteps.RemoveRange(0, index + 1);
+                return;
+            }
+
+            _localSteps.Clear();
+            if (blow is { } cause) {
+                _sceneBlows.Record("control", cause);
+            }
+            Actions.Add(step.State);
+        }
+    }
+}
