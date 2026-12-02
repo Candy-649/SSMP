@@ -1088,7 +1088,6 @@ internal partial class CoopSave {
 
         leap.Latest = update;
         leap.Host = player;
-        leap.Steps.Add((player, update));
         Logger.Info(
             $"[Own creatures] '{leap.Place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
             $"game, which waits until its {leap.What} is through here"
@@ -1097,15 +1096,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has a creature that every game runs by itself go on from the steps of the scene host's that came while it
+    /// Has a creature that every game runs by itself go on from the latest step of the scene host's that came while it
     /// played a leap at this game's player by itself, a frame after it is through here, outside of the step of its
-    /// state machine (see <see cref="PlaysOwnLeap"/>): they wait behind it until it goes on from where both ways meet,
-    /// or, once it waits for the scene host's step, from the start of the scene host's latest move (USER 11-16 "扑完之后
-    /// 跟最新的动作", 11-23 "一招演完立刻演下一招"; see CoopSave._ownWayEnds). Set onto the latest step at once, the lace of
-    /// the tower went into the middle of the next move there, past its start, and once 17.6 away (the user's log of
-    /// 12-01, 20:35:35.234 to 20:35:38.020). Such a step is taken as any step: one that this game took already, at the
-    /// same rolls, like the scene host's own landing, leaves it where it is, and it is put where the scene host's is
-    /// at its next move, if it is far from there (see OnOwnCreature). A talk goes on from the latest step.
+    /// state machine (see <see cref="PlaysOwnLeap"/>). That step is taken as any step (USER 11-16 "扑完之后跟最新的动作"): one
+    /// that this game took already, at the same rolls, like the scene host's own landing, leaves it where it is, and it
+    /// is put where the scene host's is at its next move, if it is far from there (see OnOwnCreature). The rest of the
+    /// steps of the scene host's come after that one.
     /// </summary>
     private void UpdateOwnLeaps() {
         if (_ownLeaps.Count == 0) {
@@ -1126,14 +1122,12 @@ internal partial class CoopSave {
                     $"[Own creatures] '{leap.Place}' is through its {leap.What} here, and no step of the scene " +
                     "host's came meanwhile"
                 );
-            } else if (leap.Talk || PlaysMoveThrough(pair.Key.GameObject) is { } other && other != pair.Key) {
+            } else {
                 Logger.Info(
                     $"[Own creatures] '{leap.Place}' is through its {leap.What} here, and goes on from the latest " +
                     $"step of {host.Username}'s game, to '{latest.StateName}'"
                 );
                 OnOwnCreature(host, latest);
-            } else {
-                PlayOwnWayThrough(pair.Key, leap.Steps, $"is through its {leap.What}");
             }
 
             TakePartStepsAfter(pair.Key.GameObject);
@@ -1529,16 +1523,10 @@ internal partial class CoopSave {
         public ulong Told;
 
         /// <summary>
-        /// The latest step of the scene host's creature that came meanwhile, which a talk here goes on from once it is
-        /// through.
+        /// The latest step of the scene host's creature that came meanwhile, which the creature here goes on from once
+        /// it is through.
         /// </summary>
         public CoopSaveUpdate? Latest;
-
-        /// <summary>
-        /// The steps of the scene host's creature that came meanwhile, as they came, which wait behind the creature
-        /// here once it is through, until it goes on from one of them (see CoopSave._ownWayEnds).
-        /// </summary>
-        public readonly List<(ClientPlayerData Player, CoopSaveUpdate Step)> Steps = [];
 
         /// <summary>
         /// The game that the step came from.

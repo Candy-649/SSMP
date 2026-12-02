@@ -908,7 +908,6 @@ internal partial class CoopSave {
         _ownWays.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
-        _ownWayEnds.Clear();
         _stepsCame.Clear();
         _stepsForBlows.Clear();
         _waysThrough.Clear();
