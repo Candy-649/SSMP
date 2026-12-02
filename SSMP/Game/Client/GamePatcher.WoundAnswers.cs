@@ -13,8 +13,7 @@ namespace SSMP.Game.Client;
 /// that went after one player answered the other one's blows at the first.
 ///
 /// Now the creature goes after the player who dealt a wound from the moment the wound plays. One that the wound took
-/// nowhere goes back to whom it went after at once, and so does one that it only counted, like toward a stun, in a
-/// state machine that looks at no player. One that fought no player yet goes on after them, as one does in a
+/// nowhere goes back to whom it went after at once. One that fought no player yet goes on after them, as one does in a
 /// game of one, and so does one that the wound took into a new move, which it started against them. One that fights
 /// another player goes back to them as it starts its next move, where it rolls whom it turns to as at any other
 /// (TurnAtMoveStart): what the wound takes it through until then - a flinch and the dodge after it, a flight off and
@@ -132,16 +131,11 @@ internal partial class GamePatcher {
             }
         }
 
-        // Where a state machine of it that looks at the players went, unless back to where it was before the wound,
-        // like a count of the blows that went up by one and back to waiting for the next. Not one that only counts, as
-        // the stun count of a boss, which waits on for the next blow and does nothing by a player: at a blow of
-        // Luminary's that only counted, the great bone flyer went on to slam at the floors nearest her in her game, as
-        // the scene host's, and nearest the user in the user's, where the count was the scene host's step and moved
-        // nothing as the blow played, up to 19.1 apart (both logs of 12-01, 21:01:45; USER 10-22 "问题是主机那边也应该朝打它
-        // 的那个人那里飞啊" is of what the wound takes it to)
+        // Where it went, unless back to where it was before the wound, like a count of the blows that went up by one
+        // and back to waiting for the next
         var moved = false;
-        foreach (var (fsm, path) in WoundPaths) {
-            if (path.To != path.From && fsm.FsmComponent is { } machine && machine != null && AimsAtPlayers(machine)) {
+        foreach (var path in WoundPaths.Values) {
+            if (path.To != path.From) {
                 moved = true;
                 break;
             }
