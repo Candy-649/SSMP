@@ -45,23 +45,18 @@ which went stale twice while the flow changed. If the flow changes again, change
 
 ## Publishing a version
 
-`pack-npm.ps1` stages it in `dist-npm/`. Every version goes to npm; only the ones the owner picks after playing them
-go to the mod page as well, zipped from that stage by `pack-nexus.ps1`. Both steps are run by the repository's owner:
-
-1. `release-npm.ps1` pushes the tag `v<version>` at the commit stamped into the staged `SSMP.dll`, and GitHub runs
-   `.github/workflows/publish.yml` for it: it builds that commit, publishes it on npm with trusted publishing (no
-   login, token or 2FA prompt), has the mainland mirror copy it and puts the zip on a GitHub Release with
-   `upload-github.ps1`. The script waits until npm, the mirror and GitHub have the version. The players update with
-   `UPDATE.bat`, which reads npm.
-2. For a version picked for the mod page, after the two players have played it, `pack-nexus.ps1` zips it and
-   `upload-nexus.ps1` puts the zip on the mod page.
-
-A tag at an older commit, whose workflow doesn't make the GitHub release, leaves `upload-github.ps1` to be run by
-hand.
+Set `<Version>` in `SSMP/SSMP.csproj` to `X.Y.Z.0` for a new version. After the change is merged, tag that commit
+with `vX.Y.Z` and push the new tag to the fork. Assuming `origin` points to `liangyuR/SSMP` and `origin/main`
+is the intended release commit, run the following.
 
 ```
-pwsh -NoProfile -ExecutionPolicy Bypass -File installer/release-npm.ps1
+git tag vX.Y.Z origin/main
+git push origin refs/tags/vX.Y.Z
 ```
+
+The [Release workflow](../.github/workflows/publish.yml) builds the tagged commit, stages the installer and
+publishes `silksong-coop-mod-X.Y.Z.zip` under the fork's GitHub Releases. Players upgrade by running
+`INSTALL.bat` from a newer ZIP downloaded from the fork.
 
 ## Putting a release on the mod page
 
@@ -87,20 +82,16 @@ repository. The page's first file is uploaded on the website; the API only adds 
 
 ## Putting a release on GitHub
 
-GitHub can carry what Nexus Mods refuses, so its release gets the npm package itself: `upload-github.ps1` zips the
-files of the stage that npm ships into `dist-github/` under one top folder, with the installer and the updater and
-without `package.json` and the npm `README.md`, and puts it on a GitHub Release of `Candy-649/SSMP`, tagged
-`v<version>` at the commit stamped into the staged `SSMP.dll`. The publish workflow runs it right after npm takes the
-version, on the stage it published. By hand, it finishes a release the workflow didn't make, such as a version
-published on npm by hand or a run that failed after npm: push the commit first, then run it once npm has the version:
+To inspect the fork's ZIP locally, stage it with `pack-npm.ps1` and run a dry run. The ZIP is written to
+`dist-github/`.
 
 ```
-pwsh -NoProfile -ExecutionPolicy Bypass -File installer/upload-github.ps1
+pwsh -NoProfile -File installer/upload-github.ps1 -Repo liangyuR/SSMP -WithoutUpdater -DryRun
 ```
 
 | File | What it is |
 | --- | --- |
-| `upload-github.ps1` | Zips the files that the stage's `package.json` lists and checks the zip (installer, updater, loader, plugin, the staged `SSMP.dll`); anything else in the stage stops it. Checks the GitHub login belongs to the repository's owner, then makes the release as a draft, uploads the zip and only then publishes it, so a public release never lacks its zip. A draft left by a failed run is finished by the next one. Stops without uploading when the release already has this zip, a newer version is released, GitHub does not have the commit, or the tag is there already at another commit. `-DryRun` makes the zip and shows the release without going online. |
+| `upload-github.ps1` | Verifies the installer, loader, dependencies and staged `SSMP.dll` inside the ZIP. The fork uses `-WithoutUpdater`. The script attaches the ZIP to a draft and then publishes it. Rerunning the workflow can finish a draft from an interrupted release. |
 | `github-release-notes.md` | The release's description, with `{version}` and `{changes}` (the titles of the `INSTALL.txt` entries marked with that version) filled in. |
 
 It borrows the login git already has for github.com from git's credential helper (Git Credential Manager), the way

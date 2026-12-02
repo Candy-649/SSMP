@@ -24,11 +24,6 @@
 #   6. makes the release as a draft first, uploads the zip to it and only then publishes it, so a public release never
 #      exists without its zip. A draft left by a failed run is picked up and finished by the next run.
 #
-# Releasing is public. .github/workflows/publish.yml runs this right after it publishes the version on npm, on the
-# stage it published, with the token GitHub gives that run (USER 10-25 chose to have the GitHub release come with npm
-# rather than after the two players have played the version). The repository's owner runs it by hand to finish a
-# release that the workflow did not make: a version published on npm by hand, or a run that failed after npm.
-#
 # Console output is English for the same reason install.ps1's is: Windows PowerShell 5.1 reads a UTF-8 file without
 # a BOM as ANSI and turns anything else into mojibake. The Chinese release notes are read from a UTF-8 file at run
 # time instead.
@@ -50,6 +45,8 @@ param(
     # The repository that takes the release, as owner/name.
     [string] $Repo = 'Candy-649/SSMP',
 
+    [switch] $WithoutUpdater,
+
     # Make and check the zip and show the release it would make, but touch neither the network nor any login.
     [switch] $DryRun
 )
@@ -59,7 +56,10 @@ $ErrorActionPreference = 'Stop'
 # Set here rather than in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults under -File
 if (-not $StageDir) { $StageDir = Join-Path $PSScriptRoot '..\dist-npm' }
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot '..\dist-github' }
-if (-not $NotesFile) { $NotesFile = Join-Path $PSScriptRoot 'github-release-notes.md' }
+if (-not $NotesFile) {
+    $notesName = if ($WithoutUpdater) { 'github-release-notes-offline.md' } else { 'github-release-notes.md' }
+    $NotesFile = Join-Path $PSScriptRoot $notesName
+}
 
 $PackageName = 'silksong-coop-mod'
 # SSMP_GITHUB_API_URL points the script at a stand-in of the API, for testing. Not GITHUB_API_URL, which other tools
@@ -70,8 +70,8 @@ $UserAgent = "$PackageName-upload"
 # The folder of the stage that holds the loader, BepInEx's release unpacked (see pack-npm.ps1)
 $LoaderFolder = 'BepInEx_win_x64_5.4.23.4'
 
-# Files of the stage that are for npm only. README.md is the package's page on npm; INSTALL.txt is the player's guide.
-$NpmOnly = @('package.json', 'README.md')
+$ExcludedFromZip = @('package.json', 'README.md')
+if ($WithoutUpdater) { $ExcludedFromZip += @('UPDATE.bat', 'update.ps1') }
 
 # The zip is read into memory whole. It is about 4 MB, so anything near this size is the wrong file.
 $MaxZipBytes = 100MB
@@ -350,7 +350,7 @@ function Get-StagedFiles {
     $stray = @()
     foreach ($file in (Get-ChildItem -LiteralPath $StageDir -Recurse -Force -File)) {
         $relative = $file.FullName.Substring($StageDir.TrimEnd('\').Length + 1).Replace('\', '/')
-        if ($NpmOnly -contains $relative) { continue }
+        if ($ExcludedFromZip -contains $relative) { continue }
         $inPackage = $false
         foreach ($entry in $listed) {
             if ($relative -eq $entry -or
@@ -407,13 +407,15 @@ function New-ReleaseZip($stage) {
                       "$LoaderFolder/.doorstop_version", "$LoaderFolder/BepInEx/core/BepInEx.Preloader.dll",
                       'SSMP/SSMP.dll', 'SSMP/BouncyCastle.Cryptography.dll')
         foreach ($name in $required) {
-            if ($entries -notcontains "$top/$name") { throw "Missing from the zip: $top/$name" }
+            if ($name -notin $ExcludedFromZip -and $entries -notcontains "$top/$name") {
+                throw "Missing from the zip: $top/$name"
+            }
         }
         foreach ($name in $staged) {
             if ($entries -notcontains "$top/$name") { throw "A staged file is missing from the zip: $name" }
         }
-        foreach ($name in $NpmOnly) {
-            if ($entries -contains "$top/$name") { throw "The zip holds $name, which is for npm only." }
+        foreach ($name in $ExcludedFromZip) {
+            if ($entries -contains "$top/$name") { throw "The zip holds excluded file $name." }
         }
         $entry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq "$top/SSMP/SSMP.dll" } |
             Select-Object -First 1
@@ -664,9 +666,7 @@ try {
 } catch {
     Write-Host ""
     Write-Host "  FAILED: $($_.Exception.Message)" -ForegroundColor Red
-    # A rerun of the workflow skips every step once npm has the version, this one too, so in GitHub Actions what
-    # finishes the release is a run of this script on the owner's PC (review)
-    $again = if (Test-InActions) { 'Running installer/upload-github.ps1 on the PC' } else { 'Running this again' }
+    $again = if (Test-InActions) { 'Rerunning the Release workflow' } else { 'Running this again' }
     if ($publishing -and $NoAnswer) {
         Write-Host "  No answer came to publishing, so the release may be public anyway. $again stops" `
             -ForegroundColor Yellow
@@ -684,9 +684,6 @@ try {
         Write-Host "  Nothing was put on GitHub. $again puts it there." -ForegroundColor Yellow
     } else {
         Write-Host "  Nothing was put on GitHub." -ForegroundColor Yellow
-    }
-    if (Test-InActions) {
-        Write-Host "  Running this workflow again doesn't, as npm has the version now." -ForegroundColor Yellow
     }
     exit 1
 }
