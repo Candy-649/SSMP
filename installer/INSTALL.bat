@@ -1,4 +1,5 @@
 @echo off
+setlocal
 chcp 65001 >nul 2>&1
 title Silksong co-op (SSMP) installer
 
@@ -7,10 +8,12 @@ rem nothing on the machine. pwsh is preferred when present, because it handles t
 
 where pwsh >nul 2>&1
 if %errorlevel%==0 (
-    pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+    pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
 ) else (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
 )
 
+set "installStatus=%errorlevel%"
 echo.
 pause
+exit /b %installStatus%

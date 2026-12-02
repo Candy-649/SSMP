@@ -47,21 +47,23 @@ A. 解压到游戏目录（N 网的包）
    如果解压时多出了一层文件夹（比如 silksong-coop-mod-版本号\BepInEx），
    要把里面的东西挪出来，直接放在游戏目录下。
 
-5. 从 Steam 启动游戏，主菜单里有 Start Multiplayer 就装好了。
+5. 从 Steam 启动游戏，主菜单里出现「开始联机」（英文为 Start Multiplayer）就装好了。
 
 B. 双击安装（带 INSTALL.bat 的包）
 
 1. 把这个压缩包【完整解压】到任意位置（比如桌面）。
    请保留包内的脚本和文件夹，包括 SSMP、BepInEx 和随包提供的 PlayerColor。
 
-2. 双击 INSTALL.bat。
+2. 退出游戏，双击 INSTALL.bat。若电脑上有多份游戏，在解压后的安装包目录打开
+   PowerShell，指定含 Hollow Knight Silksong.exe 的游戏目录，例如：
+     .\INSTALL.bat -GameDir "D:\SteamLibrary\steamapps\common\Hollow Knight Silksong"
 
 3. 等它跑完，看到绿色的 Done 就好了。
 
 它会自己做这几件事：
    - 找到你的 Silksong 安装位置（找不到会让你把路径粘进去）
-   - 先把你的存档备份成 zip，放在这个文件夹里的 save-backups\ 下
-     （只留最近 3 份，更旧的会自动删掉；它不会碰别的文件）
+   - 尝试把已有存档备份成 zip，放在安装包目录的 save-backups\ 下，只留最近 3 份。
+     如果窗口提示备份失败，请在联机前自行备份。删除解压目录前，先把要保留的备份移走。
    - 用包里自带的加载器装好（不联网）
    - 把联机插件放进去
    - 同时安装 PDE26jjk 的 Player Color 斗篷改色插件和配套的 Mask 贴图
