@@ -24,20 +24,28 @@ internal sealed class AppliedCreatureBlows<TMachine> where TMachine : notnull {
 internal sealed class CreatureBlowQueue<TStep>(
     TStep firstStep, CreatureBlow firstBlow, float firstArrival, Func<TStep, CreatureBlow?> otherBlowOf
 ) {
-    private readonly List<(TStep Step, float ArrivedAt)> _steps = [(firstStep, firstArrival)];
+    private readonly List<(TStep Step, CreatureBlow? Blow, float ArrivedAt)> _steps =
+        [(firstStep, firstBlow, firstArrival)];
     private readonly HashSet<CreatureBlow> _replayed = new();
 
     public int Count => _steps.Count;
+    public bool IsDraining { get; set; }
+    public bool HeadReplayed { get; private set; }
     public CreatureBlow? WaitingFor { get; private set; } = firstBlow;
 
-    public void Add(TStep step, float arrivedAt) => _steps.Add((step, arrivedAt));
+    public void Add(TStep step, float arrivedAt) => _steps.Add((step, otherBlowOf(step), arrivedAt));
 
     public bool OnReplay(CreatureBlow blow) {
         if (blow.Number != 0 && IsPending(blow)) {
             _replayed.Add(blow);
         }
 
-        return WaitingFor == blow;
+        if (WaitingFor != blow) {
+            return false;
+        }
+
+        HeadReplayed = true;
+        return true;
     }
 
     public bool HasTimedOut(float now, float wait) => _steps.Count > 0 && now - _steps[0].ArrivedAt >= wait;
@@ -46,9 +54,10 @@ internal sealed class CreatureBlowQueue<TStep>(
         var ready = new List<TStep>();
         var blow = WaitingFor;
         WaitingFor = null;
+        HeadReplayed = false;
 
         foreach (var entry in _steps) {
-            if (ready.Count > 0 && otherBlowOf(entry.Step) is { } nextBlow && nextBlow != blow) {
+            if (ready.Count > 0 && entry.Blow is { } nextBlow && nextBlow != blow) {
                 if (!_replayed.Contains(nextBlow)) {
                     WaitingFor = nextBlow;
                     break;
@@ -66,7 +75,7 @@ internal sealed class CreatureBlowQueue<TStep>(
     }
 
     private bool IsPending(CreatureBlow blow) =>
-        WaitingFor == blow || _steps.Exists(entry => otherBlowOf(entry.Step) == blow);
+        WaitingFor == blow || _steps.Exists(entry => entry.Blow == blow);
 }
 
 internal enum KeptCreatureStep {

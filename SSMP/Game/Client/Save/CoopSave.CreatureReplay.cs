@@ -174,9 +174,6 @@ internal partial class CoopSave {
     private void ResetCreatureReplay() {
         _creatureReplayGeneration++;
         _creatureRecovery.Clear();
-        _ownSteps.Clear();
-        _ownWays.Clear();
-        _blowsAsThere.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
         _stepsCame.Clear();
@@ -184,23 +181,30 @@ internal partial class CoopSave {
         _waysThrough.Clear();
         _awaitedBlows.Clear();
         _stepsBeforeBlow.Clear();
-        _diedOfBlows.Clear();
         _deathsOwed.Clear();
         _wordsAsItComesOut.Clear();
-        _partStepsInLeap.Clear();
         _earlyCatches.Clear();
         _earlyHits.Clear();
-        _tellsTaken.Clear();
-        _ledMovesMet.Clear();
         _earlyLedSteps.Clear();
-        _roomPicksTold.Clear();
-        _summonWords.Clear();
-        ForgetBeatMachines();
         ForgetOwnFollows();
     }
 
-    private void ResetCreatureConnection() {
+    private void ResetCreatureScene() {
         ResetCreatureReplay();
+        _ownSteps.Clear();
+        _ownWays.Clear();
+        _blowsAsThere.Clear();
+        _diedOfBlows.Clear();
+        _partStepsInLeap.Clear();
+        _tellsTaken.Clear();
+        _ledMovesMet.Clear();
+        _roomPicksTold.Clear();
+        _summonWords.Clear();
+        ForgetBeatMachines();
+    }
+
+    private void ResetCreatureConnection() {
+        ResetCreatureScene();
         Entity.OwnLosses.Clear();
         _bossPhaseHealth.Clear();
         _ownLeaps.Clear();
@@ -212,11 +216,18 @@ internal partial class CoopSave {
     }
 
     public void ResumeLocalCreatureMoves() {
-        foreach (var fsm in _ledMoves.Keys.ToList()) {
-            if (!_ledMoves.TryGetValue(fsm, out var move)) {
+        var generation = _creatureReplayGeneration;
+        using var pending = CreatureReplaySnapshot.Copy(_ledMoves);
+        foreach (var pair in pending.Items) {
+            if (generation != _creatureReplayGeneration) {
+                return;
+            }
+
+            if (!CreatureReplaySnapshot.IsCurrent(_ledMoves, pair)) {
                 continue;
             }
 
+            var (fsm, move) = pair;
             if (fsm.FsmComponent == null) {
                 _ledMoves.Remove(fsm);
             } else {
@@ -281,8 +292,19 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var pair in _heldOwnSteps.ToList()) {
+        var generation = _creatureReplayGeneration;
+        using var pending = CreatureReplaySnapshot.Copy(_heldOwnSteps);
+        foreach (var pair in pending.Items) {
+            if (generation != _creatureReplayGeneration) {
+                return;
+            }
+
+            if (!CreatureReplaySnapshot.IsCurrent(_heldOwnSteps, pair)) {
+                continue;
+            }
+
             var fsm = pair.Key;
+            _heldOwnSteps.Remove(fsm);
             if (fsm.FsmComponent == null || fsm.ActiveStateName != pair.Value) {
                 continue;
             }
@@ -293,8 +315,6 @@ internal partial class CoopSave {
             );
             fsm.SetStateAsItRuns(pair.Value);
         }
-
-        _heldOwnSteps.Clear();
     }
 
     /// <summary>
@@ -526,11 +546,13 @@ internal partial class CoopSave {
             );
         }
 
+        var generation = _creatureReplayGeneration;
         _takingKeptSteps = true;
         try {
             // One that is taken may take the state machine on by itself into the state of the next, which then goes
             // (see ReachKeptStep; review of a0d1558: it was taken again)
-            while (_keptOwnSteps.TryGetValue(fsm, out kept) && takes?.Invoke(kept[0].Step) != false) {
+            while (generation == _creatureReplayGeneration && _keptOwnSteps.TryGetValue(fsm, out kept) &&
+                   takes?.Invoke(kept[0].Step) != false) {
                 var (player, step, _) = kept[0];
                 kept.RemoveAt(0);
                 if (kept.Count == 0) {

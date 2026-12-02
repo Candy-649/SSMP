@@ -465,9 +465,11 @@ internal class ClientManager : IClientManager {
 
         // What the scene host's game tells a player who walks in, for those who walked in before it was settled that
         // this game runs the room (see EntityManager.SettledAsHostWithOthersIn)
-        _entityManager.SettledAsHostWithOthersIn += () => {
+        _entityManager.SettledAsHostWithOthersIn += tookOver => {
             _arenaCoop.OnPlayerEnterScene();
-            _coopSave.TellEarlyComers();
+            if (!tookOver) {
+                _coopSave.TellEarlyComers();
+            }
         };
         _arenaCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
         _arenaCoop.BossArenaWonEvent += _coopSave.OnBossArenaWon;
@@ -1531,7 +1533,8 @@ internal class ClientManager : IClientManager {
     /// </summary>
     /// <param name="data">The client player room packet data.</param>
     private void OnPlayerRoom(ClientPlayerRoom data) {
-        if (_playerData.TryGetValue(data.Id, out var playerData)) {
+        if (_playerData.TryGetValue(data.Id, out var playerData) && data.OriginalOrder >= playerData.LastRoomOrder) {
+            playerData.LastRoomOrder = data.OriginalOrder;
             playerData.Room = data.SceneName;
         }
     }

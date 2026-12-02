@@ -455,6 +455,10 @@ internal partial class GamePatcher {
             return true;
         }
 
+        if (take < 0 || sender.Round < 0) {
+            return false;
+        }
+
         var pool = sender.Pool;
         var creatures = pool.Creatures ??= CreaturesOf(pool.Pool);
         var each = creatures.Length / SenderPoolPlayers;

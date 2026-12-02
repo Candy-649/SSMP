@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SSMP.Networking.Packet.Data;
 
 namespace SSMP.Networking.Packet.Update;
@@ -6,6 +7,15 @@ namespace SSMP.Networking.Packet.Update;
 /// Specialization of the update packet for server to client communication.
 /// </summary>
 internal class ClientUpdatePacket : UpdatePacket<ClientUpdatePacketId> {
+    protected override void OnReadResend(ushort sequence, Dictionary<ClientUpdatePacketId, IPacketData> data) {
+        if (data.TryGetValue(ClientUpdatePacketId.PlayerRoom, out var value) &&
+            value is PacketDataCollection<ClientPlayerRoom> rooms) {
+            foreach (ClientPlayerRoom room in rooms.DataInstances) {
+                room.OriginalOffset = ReceivedSequenceWindow.SequenceOffset(sequence, Sequence);
+            }
+        }
+    }
+
     /// <inheritdoc />
     protected override IPacketData InstantiatePacketDataFromId(ClientUpdatePacketId packetId) {
         switch (packetId) {

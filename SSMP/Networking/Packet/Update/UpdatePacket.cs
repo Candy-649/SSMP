@@ -209,6 +209,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
                 // Create a new dictionary for the packet data and read the data from the packet into it
                 var packetData = new Dictionary<TPacketId, IPacketData>();
                 ReadPacketData(packet, packetData);
+                OnReadResend(seq, packetData);
 
                 // Input the data into the resend dictionary keyed by its sequence number
                 (_resendPacketData ??= new())[seq] = packetData;
@@ -244,66 +245,80 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
         return true;
     }
 
+    protected virtual void OnReadResend(ushort sequence, Dictionary<TPacketId, IPacketData> data) { }
+
     /// <summary>
     /// Set the reliable packet data contained in the lost packet as resend data in this one.
     /// </summary>
     /// <param name="lostPacket">The update packet instance that was lost.</param>
     public void SetLostReliableData(UpdatePacket<TPacketId> lostPacket) {
-        // Retrieve the lost packet data
-        var lostPacketData = lostPacket.GetPacketData();
+        KeepReliableData(lostPacket.Sequence, lostPacket.NormalPacketData);
+        if (lostPacket._resendPacketData != null) {
+            foreach (var (sequence, data) in lostPacket._resendPacketData) {
+                KeepReliableData(sequence, data);
+            }
+        }
 
-        // Finally, put the packet data dictionary in the resend dictionary keyed by its sequence number
-        var reliablePacketData = CopyReliableDataDict(
-            lostPacketData,
-            t => NormalPacketData.ContainsKey(t)
-        );
+        KeepReliableAddonData(lostPacket.Sequence, lostPacket.AddonPacketData);
+        if (lostPacket._resendAddonPacketData != null) {
+            foreach (var (sequence, addons) in lostPacket._resendAddonPacketData) {
+                KeepReliableAddonData(sequence, addons);
+            }
+        }
+    }
 
-        var resends = _resendPacketData ??= new();
-        resends[lostPacket.Sequence] = reliablePacketData;
-        if (lostPacket.ContainsResentData) {
-            foreach (var (id, data) in lostPacketData) {
-                if (data is not ISceneAuthorityUpdate || !reliablePacketData.ContainsKey(id) ||
-                    lostPacket.FindLatestAuthorityResend(id, out var sequence) is not { } original) {
+    private void KeepReliableData(ushort sequence, Dictionary<TPacketId, IPacketData> data) {
+        foreach (var entry in data) {
+            var id = entry.Key;
+            var value = entry.Value;
+            if (!value.IsReliable) {
+                continue;
+            }
+            if (value.DropReliableDataIfNewerExists && NormalPacketData.TryGetValue(id, out var newer)) {
+                if (value is not PacketDataCollection<ClientPlayerRoom> rooms ||
+                    newer is not PacketDataCollection<ClientPlayerRoom> currentRooms) {
                     continue;
                 }
-
-                reliablePacketData.Remove(id);
-                if (!resends.TryGetValue(sequence, out var atOrigin)) {
-                    resends[sequence] = atOrigin = new();
+                var remaining = new PacketDataCollection<ClientPlayerRoom>();
+                foreach (ClientPlayerRoom room in rooms.DataInstances) {
+                    if (!currentRooms.DataInstances.Exists(item => ((ClientPlayerRoom) item).Id == room.Id)) {
+                        remaining.DataInstances.Add(room);
+                    }
                 }
-
-                atOrigin[id] = original;
+                if (remaining.DataInstances.Count == 0) {
+                    continue;
+                }
+                value = remaining;
             }
 
-            if (reliablePacketData.Count == 0) {
-                resends.Remove(lostPacket.Sequence);
+            var resends = _resendPacketData ??= new();
+            if (!resends.TryGetValue(sequence, out var original)) {
+                resends[sequence] = original = new();
             }
+            original.TryAdd(id, value);
         }
+    }
 
-        // Retrieve the lost addon data
-        var lostAddonData = lostPacket.GetAddonPacketData();
-        // Create a new dictionary of addon data in which we store all reliable data from the lost packet
-        // for all addons in the dictionary
-        var toResendAddonData = new Dictionary<byte, AddonPacketData>();
-
-        foreach (var idLostDataPair in lostAddonData) {
-            var addonId = idLostDataPair.Key;
-            var addonPacketData = idLostDataPair.Value;
-
-            // Construct a new AddonPacketData instance that holds the reliable data only
-            var newAddonPacketData = addonPacketData.GetEmptyCopy();
-            newAddonPacketData.PacketData = CopyReliableDataDict(
-                addonPacketData.PacketData,
-                rawPacketId =>
-                    AddonPacketData.TryGetValue(addonId, out var existingAddonData)
-                    && existingAddonData.PacketData.ContainsKey(rawPacketId)
+    private void KeepReliableAddonData(ushort sequence, Dictionary<byte, AddonPacketData> addons) {
+        foreach (var (id, addon) in addons) {
+            var data = CopyReliableDataDict(
+                addon.PacketData, key => AddonPacketData.TryGetValue(id, out var current) && current.PacketData.ContainsKey(key)
             );
+            if (data.Count == 0) {
+                continue;
+            }
 
-            toResendAddonData[addonId] = newAddonPacketData;
+            var resends = _resendAddonPacketData ??= new();
+            if (!resends.TryGetValue(sequence, out var original)) {
+                resends[sequence] = original = new();
+            }
+            if (!original.TryGetValue(id, out var kept)) {
+                original[id] = kept = addon.GetEmptyCopy();
+            }
+            foreach (var (key, value) in data) {
+                kept.PacketData.TryAdd(key, value);
+            }
         }
-
-        // Put the addon data dictionary in the resend dictionary keyed by its sequence number
-        (_resendAddonPacketData ??= new())[lostPacket.Sequence] = toResendAddonData;
     }
 
     /// <summary>

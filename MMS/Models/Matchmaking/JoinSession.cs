@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using MMS.Models.Lobbies;
 
 namespace MMS.Models.Matchmaking;
 
@@ -6,6 +7,8 @@ namespace MMS.Models.Matchmaking;
 /// Short-lived matchmaking rendezvous session for a single join attempt.
 /// </summary>
 public sealed class JoinSession {
+    internal Lobby? Lobby { get; init; }
+
     /// <summary>
     /// Unique identifier for this join attempt.
     /// </summary>

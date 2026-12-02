@@ -31,10 +31,12 @@ public sealed class JoinSessionMessenger(LobbyService lobbyService) {
     public async Task<bool> SendHostRefreshRequestAsync(
         string joinId,
         string lobbyConnectionData,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Lobby? expectedLobby = null
     ) {
         var lobby = lobbyService.GetLobby(lobbyConnectionData);
-        if (lobby?.HostWebSocket is not { State: WebSocketState.Open } hostWs ||
+        if ((expectedLobby != null && lobby != expectedLobby) ||
+            lobby?.HostWebSocket is not { State: WebSocketState.Open } hostWs ||
             string.IsNullOrEmpty(lobby.HostDiscoveryToken)) {
             return false;
         }
@@ -162,10 +164,12 @@ public sealed class JoinSessionMessenger(LobbyService lobbyService) {
         string lobbyConnectionData,
         string joinId,
         string reason,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Lobby? expectedLobby = null
     ) {
         var lobby = lobbyService.GetLobby(lobbyConnectionData);
-        if (lobby?.HostWebSocket is not { State: WebSocketState.Open } hostWs)
+        if ((expectedLobby != null && lobby != expectedLobby) ||
+            lobby?.HostWebSocket is not { State: WebSocketState.Open } hostWs)
             return;
 
         await WebSocketMessenger.SendAsync(

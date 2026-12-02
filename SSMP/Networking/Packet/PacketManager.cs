@@ -131,6 +131,11 @@ internal class PacketManager {
 
     public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
         var packetData = packet.GetPacketData();
+        if (packet.ContainsResentData && packetData.TryGetValue(ClientUpdatePacketId.PlayerRoom, out var roomData) &&
+            roomData is PacketDataCollection<ClientPlayerRoom> rooms) {
+            SceneReentryOrder.OrderRooms(rooms.DataInstances, static room => ((ClientPlayerRoom) room).OriginalOffset);
+        }
+
         UnpackPacketDataDict(
             packetData,
             (Registry: _clientUpdateRegistry, Packet: packet, Reentries: FindSceneReentries(packetData)),
@@ -144,6 +149,8 @@ internal class PacketManager {
                 // over ground they had already covered.
                 if (data is PlayerUpdate playerUpdate) {
                     playerUpdate.ReceivedSequence = state.Packet.Sequence;
+                } else if (data is ClientPlayerRoom room) {
+                    room.OriginalOrder = state.Packet.ReceivedOrder + room.OriginalOffset;
                 } else if (data is ISceneAuthorityUpdate authority) {
                     data = state.Packet.LatestSceneAuthority(id, authority);
                 }
@@ -471,7 +478,17 @@ internal class PacketManager {
     public void DeregisterClientAddonUpdatePacketHandler(byte addonId, byte packetId) =>
         DeregisterClientAddonHandler(addonId, packetId, _clientAddonUpdateRegistries);
 
-    public void ClearClientAddonUpdatePacketHandlers() => _clientAddonUpdateRegistries.Clear();
+    public void EndClientSession() {
+        _clientUpdateRegistry.EndSession();
+        _clientConnectionRegistry.EndSession();
+        foreach (var registry in _clientAddonUpdateRegistries.Values) {
+            registry.EndSession(clearHandlers: true);
+        }
+        _clientAddonUpdateRegistries.Clear();
+        foreach (var registry in _clientAddonConnectionRegistries.Values) {
+            registry.EndSession();
+        }
+    }
 
     public void HandleClientAddonPacketSingle(byte addonId, byte packetId, IPacketData packetData) =>
         HandleClientAddonPacketSingle(

@@ -859,7 +859,7 @@ internal partial class CoopSave {
     /// when the local player leaves the scene of its fight.
     /// </summary>
     private void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
-        ResetCreatureReplay();
+        ResetCreatureScene();
         _heldOwnSteps.Clear();
         _activeSceneName = newScene.name;
 

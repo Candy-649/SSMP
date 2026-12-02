@@ -63,6 +63,17 @@ public sealed class JoinSessionStore {
         }
     }
 
+    internal bool Remove(JoinSession session) {
+        lock (_indexLock) {
+            if (!_joinSessions.TryRemove(new KeyValuePair<string, JoinSession>(session.JoinId, session))) {
+                return false;
+            }
+
+            RemoveIndexes(session);
+            return true;
+        }
+    }
+
     /// <summary>Returns the join identifiers for all sessions belonging to the given lobby.</summary>
     public IReadOnlyList<string> GetJoinIdsForLobby(string lobbyConnectionData) {
         lock (_indexLock) {
@@ -91,6 +102,9 @@ public sealed class JoinSessionStore {
     /// <summary>Inserts or replaces the metadata associated with a discovery token.</summary>
     public void UpsertDiscoveryToken(string token, DiscoveryTokenMetadata metadata) =>
         _discoveryMetadata[token] = CloneMetadata(metadata);
+
+    internal void RegisterDiscoveryToken(string token, DiscoveryTokenMetadata metadata) =>
+        _discoveryMetadata.TryAdd(token, CloneMetadata(metadata));
 
     /// <summary>Returns <see langword="true"/> if the discovery token is currently registered.</summary>
     public bool ContainsDiscoveryToken(string token) => _discoveryMetadata.ContainsKey(token);

@@ -875,8 +875,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // interval - and fed that to the tracker as though it were the distance to the other player. Such a transport
         // reports its own ping instead. It only notes the newest packet that came, which this side's packets say (Ack).
         if (!_requiresSequencing) {
-            _receivedSequences.RecordLatest(packet.Sequence);
-            packet.ReceivedOrder = _receivedSequences.OrderOf(packet.Sequence);
+            lock (Lock) {
+                _receivedSequences.RecordLatest(packet.Sequence);
+                packet.ReceivedOrder = _receivedSequences.OrderOf(packet.Sequence);
+            }
             return;
         }
 

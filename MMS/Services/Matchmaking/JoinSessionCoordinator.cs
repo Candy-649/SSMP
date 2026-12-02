@@ -59,11 +59,12 @@ public sealed class JoinSessionCoordinator {
     /// The new <see cref="JoinSession"/>, or <see langword="null"/> for Steam lobbies
     /// </returns>
     public JoinSession? CreateJoinSession(Lobby lobby, string clientIp) {
-        if (lobby.LobbyType.Equals("steam", StringComparison.OrdinalIgnoreCase))
+        if (lobby.LobbyType.Equals("steam", StringComparison.OrdinalIgnoreCase) || lobby.IsRemoved || lobby.IsDead)
             return null;
 
         var session = new JoinSession {
             JoinId = TokenGenerator.GenerateToken(32),
+            Lobby = lobby,
             LobbyConnectionData = lobby.ConnectionData,
             ClientIp = clientIp,
             ClientDiscoveryToken = TokenGenerator.GenerateToken(32)
@@ -76,6 +77,12 @@ public sealed class JoinSessionCoordinator {
         );
 
         RegisterHostDiscoveryTokenIfAbsent(lobby);
+        if (lobby.IsRemoved) {
+            CleanupJoinSession(session);
+            if (lobby.HostDiscoveryToken is { } token)
+                _store.RemoveDiscoveryToken(token);
+            return null;
+        }
 
         return session;
     }
@@ -90,10 +97,10 @@ public sealed class JoinSessionCoordinator {
         if (!_store.TryGet(joinId, out var session) || session == null)
             return null;
 
-        if (session.ExpiresAtUtc >= DateTime.UtcNow)
+        if (session.ExpiresAtUtc >= DateTime.UtcNow && session.Lobby?.IsRemoved != true)
             return session;
 
-        CleanupJoinSession(joinId);
+        CleanupJoinSession(session);
         return null;
     }
 
@@ -125,16 +132,14 @@ public sealed class JoinSessionCoordinator {
         if (!_store.TryGetDiscoveryMetadata(token, out var metadata))
             return;
 
-        if (!_store.TrySetDiscoveredPort(token, port))
-            return;
-
-        if (metadata.HostConnectionData != null) {
-            await HandleHostPortDiscoveredAsync(metadata.HostConnectionData, port, cancellationToken);
-            return;
-        }
-
-        if (metadata.JoinId != null) {
-            await HandleClientPortDiscoveredAsync(metadata.JoinId, port, cancellationToken);
+        if (metadata.HostConnectionData is { } connectionData) {
+            var lobby = _lobbyService.GetLobby(connectionData);
+            if (lobby?.HostDiscoveryToken == token && _store.TrySetDiscoveredPort(token, port)) {
+                await HandleHostPortDiscoveredAsync(lobby, port, cancellationToken);
+            }
+        } else if (metadata.JoinId is { } joinId && GetJoinSession(joinId) is { } session &&
+                   session.ClientDiscoveryToken == token && _store.TrySetDiscoveredPort(token, port)) {
+            await HandleClientPortDiscoveredAsync(session, port, cancellationToken);
         }
     }
 
@@ -181,7 +186,16 @@ public sealed class JoinSessionCoordinator {
     /// <see langword="null"/> if the port has not yet been recorded.
     /// </summary>
     /// <param name="token">The discovery token to query.</param>
-    public int? GetDiscoveredPort(string token) => _store.GetDiscoveredPort(token);
+    public int? GetDiscoveredPort(string token) {
+        if (!_store.TryGetDiscoveryMetadata(token, out var metadata)) return null;
+
+        if (metadata.HostConnectionData is { } key && _lobbyService.GetLobby(key)?.HostDiscoveryToken != token)
+            return null;
+        if (metadata.JoinId is { } joinId && GetJoinSession(joinId)?.ClientDiscoveryToken != token)
+            return null;
+
+        return metadata.DiscoveredPort;
+    }
 
     /// <summary>
     /// Sends the <c>begin_client_mapping</c> message to the client identified by <paramref name="joinId"/>.
@@ -206,7 +220,9 @@ public sealed class JoinSessionCoordinator {
     public async Task<bool> SendHostRefreshRequestAsync(string joinId, CancellationToken cancellationToken) {
         var session = GetJoinSession(joinId);
         return session != null &&
-               await _messenger.SendHostRefreshRequestAsync(joinId, session.LobbyConnectionData, cancellationToken);
+               await _messenger.SendHostRefreshRequestAsync(
+                   joinId, session.LobbyConnectionData, cancellationToken, session.Lobby
+               );
     }
 
     /// <summary>
@@ -230,12 +246,14 @@ public sealed class JoinSessionCoordinator {
         }
 
         try {
-            await _messenger.SendJoinFailedToHostAsync(session.LobbyConnectionData, joinId, reason, cancellationToken);
+            await _messenger.SendJoinFailedToHostAsync(
+                session.LobbyConnectionData, joinId, reason, cancellationToken, session.Lobby
+            );
         } catch (Exception ex) when (IsSocketSendFailure(ex)) {
             _logger.LogDebug(ex, "Failed to notify host about join failure for {JoinId}", joinId);
         }
 
-        CleanupJoinSession(joinId);
+        CleanupJoinSession(session);
     }
 
     /// <summary>
@@ -251,8 +269,10 @@ public sealed class JoinSessionCoordinator {
         var removed = 0;
 
         foreach (var joinId in _store.GetExpiredJoinIds(now)) {
-            CleanupJoinSession(joinId);
-            removed++;
+            if (_store.TryGet(joinId, out var session) && session != null && session.ExpiresAtUtc < now &&
+                CleanupJoinSession(session)) {
+                removed++;
+            }
         }
 
         foreach (var token in _store.GetExpiredDiscoveryTokens(now.AddMinutes(-2)))
@@ -267,11 +287,19 @@ public sealed class JoinSessionCoordinator {
     /// </summary>
     /// <param name="lobby">The lobby being removed.</param>
     public void CleanupSessionsForLobby(Lobby lobby) {
-        foreach (var joinId in _store.GetJoinIdsForLobby(lobby.ConnectionData))
-            CleanupJoinSession(joinId);
+        foreach (var session in SessionsForLobby(lobby))
+            CleanupJoinSession(session);
 
         if (!string.IsNullOrEmpty(lobby.HostDiscoveryToken))
             _store.RemoveDiscoveryToken(lobby.HostDiscoveryToken);
+    }
+
+    private IEnumerable<JoinSession> SessionsForLobby(Lobby lobby) {
+        foreach (var joinId in _store.GetJoinIdsForLobby(lobby.ConnectionData)) {
+            if (_store.TryGet(joinId, out var session) && session?.Lobby == lobby) {
+                yield return session;
+            }
+        }
     }
 
     /// <summary>
@@ -279,10 +307,10 @@ public sealed class JoinSessionCoordinator {
     /// This ensures the server can correlate the host's UDP packet with the correct lobby.
     /// </summary>
     private void RegisterHostDiscoveryTokenIfAbsent(Lobby lobby) {
-        if (lobby.HostDiscoveryToken == null || _store.ContainsDiscoveryToken(lobby.HostDiscoveryToken))
+        if (lobby.HostDiscoveryToken == null)
             return;
 
-        _store.UpsertDiscoveryToken(
+        _store.RegisterDiscoveryToken(
             lobby.HostDiscoveryToken,
             new DiscoveryTokenMetadata { HostConnectionData = lobby.ConnectionData }
         );
@@ -293,24 +321,21 @@ public sealed class JoinSessionCoordinator {
     /// Records the host's external port and attempts to advance any pending client sessions.
     /// </summary>
     private async Task HandleHostPortDiscoveredAsync(
-        string lobbyConnectionData,
+        Lobby lobby,
         int port,
         CancellationToken cancellationToken
     ) {
-        var lobby = _lobbyService.GetLobby(lobbyConnectionData);
-        if (lobby == null) return;
-
         lobby.ExternalPort = port;
 
-        foreach (var joinId in _store.GetJoinIdsForLobby(lobbyConnectionData)) {
-            var session = GetJoinSession(joinId);
-            if (session != null) {
-                session.AwaitingHostRefresh = false;
-            }
+        var pending = SessionsForLobby(lobby).ToArray();
+        foreach (var session in pending) {
+            session.AwaitingHostRefresh = false;
         }
 
         await JoinSessionMessenger.SendHostMappingReceivedAsync(lobby, port, cancellationToken);
-        await TryStartPendingJoinSessionsAsync(lobbyConnectionData, cancellationToken);
+        foreach (var session in pending) {
+            await TryStartJoinSessionAsync(session, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -318,13 +343,11 @@ public sealed class JoinSessionCoordinator {
     /// Records the client's external port, requests a host refresh, and attempts to start punching.
     /// </summary>
     private async Task HandleClientPortDiscoveredAsync(
-        string joinId,
+        JoinSession session,
         int port,
         CancellationToken cancellationToken
     ) {
-        var session = GetJoinSession(joinId);
-        if (session == null) return;
-
+        var joinId = session.JoinId;
         session.ClientExternalPort = port;
         session.AwaitingHostRefresh = true;
         await JoinSessionMessenger.SendClientMappingReceivedAsync(session, port, cancellationToken);
@@ -332,7 +355,8 @@ public sealed class JoinSessionCoordinator {
         var hostRefreshed = await _messenger.SendHostRefreshRequestAsync(
             joinId,
             session.LobbyConnectionData,
-            cancellationToken
+            cancellationToken,
+            session.Lobby
         );
 
         if (!hostRefreshed) {
@@ -340,19 +364,7 @@ public sealed class JoinSessionCoordinator {
             return;
         }
 
-        await TryStartJoinSessionAsync(joinId, cancellationToken);
-    }
-
-    /// <summary>
-    /// Attempts to start all client sessions waiting on the given lobby.
-    /// Called after the host's external port becomes known.
-    /// </summary>
-    private async Task TryStartPendingJoinSessionsAsync(
-        string lobbyConnectionData,
-        CancellationToken cancellationToken
-    ) {
-        foreach (var joinId in _store.GetJoinIdsForLobby(lobbyConnectionData))
-            await TryStartJoinSessionAsync(joinId, cancellationToken);
+        await TryStartJoinSessionAsync(session, cancellationToken);
     }
 
     /// <summary>
@@ -362,14 +374,14 @@ public sealed class JoinSessionCoordinator {
     /// The host is notified first so a late host disconnect cannot leave the client punching alone.
     /// Any socket failure while dispatching the pair is converted into a join failure.
     /// </remarks>
-    private async Task TryStartJoinSessionAsync(string joinId, CancellationToken cancellationToken) {
-        var session = GetJoinSession(joinId);
-        if (session?.ClientExternalPort is not { } clientPort) return;
+    private async Task TryStartJoinSessionAsync(JoinSession session, CancellationToken cancellationToken) {
+        var joinId = session.JoinId;
+        if (GetJoinSession(joinId) != session || session.ClientExternalPort is not { } clientPort) return;
 
         if (session.AwaitingHostRefresh) return;
 
         var lobby = _lobbyService.GetLobby(session.LobbyConnectionData);
-        if (lobby == null) {
+        if (lobby == null || lobby != session.Lobby) {
             await FailJoinSessionAsync(joinId, "lobby_closed", cancellationToken);
             return;
         }
@@ -407,6 +419,11 @@ public sealed class JoinSessionCoordinator {
                 return;
             }
 
+            if (lobby.IsRemoved) {
+                CleanupJoinSession(session);
+                return;
+            }
+
             var clientSent = await JoinSessionMessenger.SendStartPunchToClientAsync(
                 session,
                 hostPort,
@@ -425,20 +442,21 @@ public sealed class JoinSessionCoordinator {
             return;
         }
 
-        CleanupJoinSession(joinId);
+        CleanupJoinSession(session);
     }
 
     /// <summary>
     /// Removes a session and its client discovery token from the store,
     /// then performs a best-effort close of the client WebSocket.
     /// </summary>
-    private void CleanupJoinSession(string joinId) {
-        if (!_store.Remove(joinId, out var session) || session == null) return;
+    private bool CleanupJoinSession(JoinSession session) {
+        if (!_store.Remove(session)) return false;
 
         _store.RemoveDiscoveryToken(session.ClientDiscoveryToken);
 
         if (session.ClientWebSocket is { State: WebSocketState.Open } ws)
-            _ = CloseJoinSocketAsync(ws, joinId);
+            _ = CloseJoinSocketAsync(ws, session.JoinId);
+        return true;
     }
 
     /// <summary>

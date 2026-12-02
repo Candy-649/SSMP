@@ -62,7 +62,7 @@ internal class EntityManager {
     /// while that was not settled yet: what the scene host's game tells a player who walks in, which their walking in
     /// did not, goes to them now.
     /// </summary>
-    public event System.Action? SettledAsHostWithOthersIn;
+    public event System.Action<bool>? SettledAsHostWithOthersIn;
 
     public EntityManager(NetClient netClient) {
         _netClient = netClient;
@@ -109,7 +109,7 @@ internal class EntityManager {
         Logger.Info(host ? "We are scene host" : "We are scene client");
         OwnThreads.OnRoleSettled();
         if (tellPlayers) {
-            SettledAsHostWithOthersIn?.Invoke();
+            SettledAsHostWithOthersIn?.Invoke(tookOver);
         }
 
         if (tookOver) {

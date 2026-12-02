@@ -74,6 +74,8 @@ internal class NetClient : INetClient {
 
     private sealed class TransportConnection(NetClient client, IEncryptedTransport transport) {
         public readonly IEncryptedTransport Transport = transport;
+        public int Generation;
+        public bool Ready;
         public void Receive(byte[] buffer, int length) => client.OnReceiveData(this, buffer, length);
         public void ReceiveServerInfo(ServerInfo info) => client.OnServerInfoReceived(this, info);
         public void ConnectTimedOut() => client.HandleConnectFailed(
@@ -107,6 +109,7 @@ internal class NetClient : INetClient {
     /// </summary>
     private readonly object _connectionLock = new();
     private bool _disconnecting;
+    private int _generation;
 
     /// <summary>
     /// Construct the net client with the given packet manager.
@@ -124,7 +127,6 @@ internal class NetClient : INetClient {
         UpdateManager.EnqueueChunkPacketAction = _chunkSender.EnqueuePacket;
         _connectionManager = new ClientConnectionManager(_packetManager, _chunkSender, _chunkReceiver);
         EnterPreAuthChunkMode();
-
     }
 
     /// <summary>
@@ -148,7 +150,7 @@ internal class NetClient : INetClient {
     ) {
         var connection = new TransportConnection(this, transport);
         var directJoin = reportDirectJoin ? DirectJoinDiagnostics.ForAddress(address) : null;
-        var disconnectExisting = false;
+        TransportConnection? disconnectExisting = null;
 
         // Prevent multiple simultaneous connection attempts
         lock (_connectionLock) {
@@ -162,7 +164,7 @@ internal class NetClient : INetClient {
                     Logger.Warn("Connection attempt already in progress, ignoring duplicate request");
                     return;
                 case ClientConnectionStatus.Connected:
-                    disconnectExisting = true;
+                    disconnectExisting = _connection;
                     break;
                 case ClientConnectionStatus.NotConnected:
                 default:
@@ -171,9 +173,11 @@ internal class NetClient : INetClient {
             }
         }
 
-        if (disconnectExisting) {
+        if (disconnectExisting != null) {
             Logger.Warn("Already connected, disconnecting first");
-            InternalDisconnect(shouldFireEvent: false);
+            if (!InternalDisconnect(shouldFireEvent: false, expected: disconnectExisting)) {
+                return;
+            }
 
             lock (_connectionLock) {
                 if (_disconnecting || ConnectionStatus != ClientConnectionStatus.NotConnected) {
@@ -231,6 +235,7 @@ internal class NetClient : INetClient {
 
     private void BeginConnection(TransportConnection connection, DirectJoinDiagnostics? directJoin) {
         ConnectionStatus = ClientConnectionStatus.Connecting;
+        connection.Generation = ++_generation;
         _connection = connection;
         UpdateManager.DirectJoin = directJoin;
         _packetManager.RegisterClientConnectionPacketHandler<ServerInfo>(
@@ -259,12 +264,16 @@ internal class NetClient : INetClient {
     /// <param name="shouldFireEvent">Whether to fire DisconnectEvent. Set to false when cleaning up an old connection
     /// before immediately starting a new one.</param>
     /// <param name="expected">Limits teardown to the connection that failed, when supplied.</param>
-    private bool InternalDisconnect(bool shouldFireEvent = true, TransportConnection? expected = null) {
+    /// <param name="failure">The failed attempt to report once teardown finishes.</param>
+    private bool InternalDisconnect(
+        bool shouldFireEvent = true, TransportConnection? expected = null, ConnectionFailedResult? failure = null
+    ) {
         TransportConnection? connection;
 
         lock (_connectionLock) {
             if (ConnectionStatus == ClientConnectionStatus.NotConnected ||
-                expected != null && !ReferenceEquals(_connection, expected)) {
+                expected != null && !ReferenceEquals(_connection, expected) ||
+                failure != null && ConnectionStatus != ClientConnectionStatus.Connecting) {
                 return false;
             }
 
@@ -273,6 +282,9 @@ internal class NetClient : INetClient {
             connection = _connection;
             _connection = null;
             _packetManager.DeregisterClientConnectionPacketHandler(ClientConnectionPacketId.ServerInfo);
+            if (failure != null) {
+                failure.DirectJoin = DirectJoin;
+            }
             UpdateManager.DirectJoin = null;
             _leftoverData = null;
             _cameBeforeAccepted.Clear();
@@ -293,7 +305,7 @@ internal class NetClient : INetClient {
         } catch (Exception e) {
             Logger.Error($"Error in NetClient.InternalDisconnect: {e}");
         } finally {
-            _packetManager.ClearClientAddonUpdatePacketHandlers();
+            _packetManager.EndClientSession();
             lock (_connectionLock) {
                 _disconnecting = false;
             }
@@ -301,12 +313,20 @@ internal class NetClient : INetClient {
 
         // Fire DisconnectEvent on main thread for all disconnects (internal or explicit)
         // This provides a consistent notification for observers to clean up resources
-        if (shouldFireEvent) {
+        if (shouldFireEvent && connection != null) {
             ThreadUtil.RunActionOnMainThread(() => {
+                if (Volatile.Read(ref _generation) != connection.Generation) {
+                    return;
+                }
+
                 try {
                     DisconnectEvent?.Invoke();
                 } catch (Exception e) {
                     Logger.Error($"Error in DisconnectEvent: {e}");
+                }
+
+                if (failure != null && Volatile.Read(ref _generation) == connection.Generation) {
+                    ConnectFailedEvent?.Invoke(failure);
                 }
             });
         }
@@ -401,22 +421,13 @@ internal class NetClient : INetClient {
         // server sent it for this connection and its packets are acknowledged already, so it is never sent again: it
         // used to be dropped, as a host's word that they were ready was, sent as this player joined, who then waited
         // in the waiting room for it forever (USER 10-25)
-        if (ConnectionStatus == ClientConnectionStatus.Connecting) {
+        if (_connection is not { } connection) {
+            return;
+        }
+
+        if (!connection.Ready) {
             _cameBeforeAccepted.Add(clientUpdatePacket);
             return;
-        }
-
-        if (ConnectionStatus == ClientConnectionStatus.NotConnected) {
-            return;
-        }
-
-        if (_cameBeforeAccepted.Count > 0) {
-            var cameBefore = _cameBeforeAccepted.ToArray();
-            _cameBeforeAccepted.Clear();
-            Logger.Info($"Taking in {cameBefore.Length} packet(s) of data that came while connecting");
-            foreach (var packet in cameBefore) {
-                _packetManager.HandleClientUpdatePacket(packet);
-            }
         }
 
         _packetManager.HandleClientUpdatePacket(clientUpdatePacket);
@@ -446,6 +457,18 @@ internal class NetClient : INetClient {
                     ConnectEvent?.Invoke(serverInfo);
                 } catch (Exception e) {
                     Logger.Error($"Error in ConnectEvent: {e}");
+                }
+
+                lock (_connectionLock) {
+                    if (!ReferenceEquals(_connection, connection)) {
+                        return;
+                    }
+
+                    connection.Ready = true;
+                    foreach (var packet in _cameBeforeAccepted) {
+                        _packetManager.HandleClientUpdatePacket(packet);
+                    }
+                    _cameBeforeAccepted.Clear();
                 }
             });
             return;
@@ -497,18 +520,7 @@ internal class NetClient : INetClient {
     /// <param name="result">The connection failed result containing failure details.</param>
     /// <param name="connection">The connection that failed.</param>
     private void HandleConnectFailed(ConnectionFailedResult result, TransportConnection connection) {
-        lock (_connectionLock) {
-            if (ConnectionStatus != ClientConnectionStatus.Connecting ||
-                !ReferenceEquals(_connection, connection)) {
-                return;
-            }
-
-            result.DirectJoin = DirectJoin;
-        }
-
-        if (InternalDisconnect(expected: connection)) {
-            ThreadUtil.RunActionOnMainThread(() => { ConnectFailedEvent?.Invoke(result); });
-        }
+        InternalDisconnect(expected: connection, failure: result);
     }
 
     /// <summary>

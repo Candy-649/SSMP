@@ -65,14 +65,15 @@ internal partial class CoopSave {
             return false;
         }
 
-        if (!_netClient.IsConnected || OwnCreatures.SceneRole?.Invoke() != false) {
+        if (!_netClient.IsConnected) {
             _creatureRecovery.Clear();
             return false;
         }
 
-        var pending = _keptOwnSteps.Count > 0 || _stepsAfterMove.Count > 0 || _stepsForBlows.Count > 0 ||
-                      _deathsOwed.Keys.Any(creature => creature != null && creature.activeInHierarchy &&
-                          !ArenaCoop.WaitsForItsWave(creature) && !CagesLocalPlayer(creature));
+        var pending = OwnCreatures.SceneRole?.Invoke() == false &&
+                      (_keptOwnSteps.Count > 0 || _stepsAfterMove.Count > 0 || _stepsForBlows.Count > 0 ||
+                       _deathsOwed.Keys.Any(creature => creature != null && creature.activeInHierarchy &&
+                           !ArenaCoop.WaitsForItsWave(creature) && !CagesLocalPlayer(creature)));
         return _creatureRecovery.Sample(Time.unscaledTime, pending);
     }
 }

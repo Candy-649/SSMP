@@ -4,6 +4,9 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for the client-bound room of another player.
 /// </summary>
 internal class ClientPlayerRoom : GenericClientData {
+    public long OriginalOrder { get; set; }
+    public int OriginalOffset { get; set; }
+
     /// <summary>
     /// The name of the scene the player is in, or empty while they are in none.
     /// </summary>
