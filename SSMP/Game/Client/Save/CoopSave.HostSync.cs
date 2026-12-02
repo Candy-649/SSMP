@@ -640,7 +640,7 @@ internal partial class CoopSave {
     /// game doesn't host, with another player on it.
     /// </summary>
     private bool IsJoiningHost() {
-        return _netClient.IsConnected && IsHosting?.Invoke() != true && GetOthersOnServer().Count > 0;
+        return _netClient.IsConnected && IsHosting?.Invoke() != true && _playerData.Count > 0;
     }
 
     /// <summary>
