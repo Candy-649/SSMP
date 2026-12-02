@@ -1,36 +1,27 @@
-name: Build
+name: PR Format
 
-on: [push, pull_request]
+on: pull_request
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  format:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 9.x
 
-      - name: Build
-        run: dotnet build -c Release -p:LangVersion=preview --verbosity normal
-
-      - name: Pack NuGet
-        working-directory: ./SSMP
-        run: dotnet pack -o nuget/
-
-      - name: Upload SSMP artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: SSMP
-          path: ${{ github.workspace }}/bin/Release/netstandard2.1/
-
-      # Upload the NuGet package
-      - name: Upload NuGet artifact
-        uses: actions/upload-artifact@v7
-        with:
-          path: SSMP/nuget/*.nupkg
-          archive: false
+      - name: Check formatting
+        run: |
+          git -c core.whitespace=-blank-at-eol diff --check HEAD^1 HEAD
+          python3 .github/scripts/check_format.py HEAD^1
