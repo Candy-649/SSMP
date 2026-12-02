@@ -992,5 +992,6 @@ internal enum CoopSaveUpdateKind : byte {
     /// the range, and <see cref="CoopSaveUpdate.Amounts"/> holds the round and 1 if a player is in the range there, so
     /// that the larvae have not rolled for it yet, or else 0.
     /// </summary>
-    LarvaRound
+    LarvaRound,
+    RosaryLoan
 }
