@@ -587,7 +587,7 @@ internal class UiManager : IUiManager {
     /// Provides localized text for custom UI elements.
     /// </summary>
     private string? OnLanguageGet(string key, string sheet) =>
-        IsMultiplayerButtonKey(key, sheet) ? "Start Multiplayer" : null;
+        IsMultiplayerButtonKey(key, sheet) ? Lang.Pick("Start Multiplayer", "开始联机") : null;
 
     /// <summary>
     /// Checks if the provided key and sheet match the multiplayer button localization.
