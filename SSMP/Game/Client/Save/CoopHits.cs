@@ -1530,7 +1530,8 @@ internal partial class CoopHits {
         GameObject? striker,
         Vector2? beside = null
     ) {
-        if (beside is { } told && striker != null && OwnCreatures.Owning(struck.gameObject) is { } creature) {
+        if (beside is { } told && striker != null && PlayerTargetRegistry.CanRetargetTo(striker) &&
+            OwnCreatures.Owning(struck.gameObject) is { } creature) {
             OwnCreatures.SeeTargetThere(
                 creature,
                 OwnCreatures.OnTheSideTold(creature.transform.position, striker.transform.position, told)

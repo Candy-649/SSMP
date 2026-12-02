@@ -180,17 +180,15 @@ internal static class PlayerTargetRegistry {
     }
 
     public static bool IsTrackedPlayer(GameObject? player) {
-        if (player == null || IsPlayerDown(player)) {
-            return false;
-        }
-
         var hero = HeroController.instance;
-        if (IsLocalPlayerBetweenRooms(hero)) {
-            return false;
-        }
+        return !IsLocalPlayerBetweenRooms(hero) && IsPresentPlayer(player, hero);
+    }
 
-        return (hero != null && player == hero.gameObject) ||
-               (RemotePlayerObjects.Contains(player) && player.activeInHierarchy);
+    internal static bool CanRetargetTo(GameObject? player) => IsPresentPlayer(player, HeroController.SilentInstance);
+
+    private static bool IsPresentPlayer(GameObject? player, HeroController? hero) {
+        return player != null && !IsPlayerDown(player) && (hero != null && player == hero.gameObject ||
+            RemotePlayerObjects.Contains(player) && player.activeInHierarchy);
     }
 
     /// <summary>
