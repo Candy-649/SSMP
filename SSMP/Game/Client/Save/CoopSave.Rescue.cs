@@ -1641,15 +1641,25 @@ internal partial class CoopSave {
     /// <param name="hero">The hero controller.</param>
     private static (string Scene, Vector2 Position) WhereTheCocoonLies(HeroController hero) {
         var scene = hero.gm.GetSceneNameString();
-        var proxy = HeroCorpseMarkerProxy.Instance;
-        if (proxy != null && proxy.TargetSceneName == scene) {
-            return (scene, proxy.TargetScenePos);
+        var downed = (Vector2) hero.transform.position;
+        var place = (Vector2) WhereToStandUp(hero).Place;
+        var cameras = GameCameras.instance;
+        if (cameras == null || cameras.mainCamera == null) {
+            return (scene, place);
         }
 
-        var marker = HeroCorpseMarker.GetClosest(hero.transform.position);
-        var place = (Vector2) WhereToStandUp(hero).Place;
+        var proxy = HeroCorpseMarkerProxy.Instance;
+        Vector2? candidate;
+        if (proxy != null && proxy.TargetSceneName == scene) {
+            candidate = proxy.TargetScenePos;
+        } else {
+            var marker = HeroCorpseMarker.GetClosest(downed);
+            candidate = marker != null ? marker.Position : null;
+        }
 
-        return (scene, marker != null && !IsShutOffByArena(place, marker.Position) ? marker.Position : place);
+        CameraInfoCache.UpdateCache();
+        return (scene, RescueCocoonPlacement.Select(downed, place, candidate, CameraInfoCache.HalfWidth,
+            CameraInfoCache.HalfHeight, IsShutOffByArena));
     }
 
     /// <summary>
