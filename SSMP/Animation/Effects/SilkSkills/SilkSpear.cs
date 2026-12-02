@@ -157,6 +157,7 @@ internal class SilkSpear : BaseSilkSkill {
         // Create new spear
         spear = HeroCopies.Make(localSpear, silkAttacks.transform);
         spear.name = SpearObjectName;
+        TeammateEffects.FaintEachTime(spear, "needle");
 
         // Remove components
         spear.DestroyComponent<ToolEquipChecker>();

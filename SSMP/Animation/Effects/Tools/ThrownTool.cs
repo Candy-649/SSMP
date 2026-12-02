@@ -161,6 +161,11 @@ internal class ThrownTool : BaseAttackTool {
             copy.AddComponent<FollowPlayer>().Follow(playerObject.transform, spawn.Offset);
         }
 
+        TeammateEffects.Faint(
+            copy,
+            copy.TryGetComponent<Rigidbody2D>(out _) || copy.TryGetComponent<tk2dBaseSprite>(out _)
+        );
+
         Copies[key] = marker;
         var place = copy.transform.position;
         var pictures = SaysPictures(spawn.PrefabName);

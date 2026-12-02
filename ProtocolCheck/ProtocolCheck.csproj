@@ -28,6 +28,7 @@
 
     <ItemGroup>
         <Compile Include="../SSMP/Game/Client/ArenaCatchUpOrder.cs" Link="ArenaCatchUpOrder.cs"/>
+        <Compile Include="../SSMP/Animation/Effects/TeammateEffects.cs" Link="TeammateEffects.cs"/>
         <Compile Include="../SSMP/Game/Client/GamePatcher.WoundTargeting.cs" Link="GamePatcher.WoundTargeting.cs"/>
         <Compile Include="../SSMP/Game/Client/PlayerTargetRegistry.cs" Link="PlayerTargetRegistry.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CoopHits.AttackSource.cs" Link="CoopHits.AttackSource.cs"/>
