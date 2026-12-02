@@ -431,7 +431,13 @@ internal class EntityRegistryEntry {
     /// each game runs by itself, with nothing told of it: what it does follows from what each game knows of every
     /// player (see GamePatcher.ReadPlayerOf), its rolls go by the room's visit (see
     /// OwnCreatures.RoomRollName), and the hurt that it does is each game's own (USER 11-30 "触须最好本地化了，各自游戏判断
-    /// 所有玩家的位置就行了，这个触须和怪完全不一样，它更像场景物体，也没有血条").
+    /// 所有玩家的位置就行了，这个触须和怪完全不一样，它更像场景物体，也没有血条"). So are the needles, rocks, boulders and
+    /// stalactites that a machine of the room picks at random and lets out, which every game lets out by its own
+    /// machine, with the rolls of what it tells alike, under a name made from its tell (see ToldParts): the one that
+    /// the machine of one game picks may be another of the same look in another, as they come back at other moments.
+    /// Taken as creatures, each game played the other's pick too (11-29), or held its own for the scene host's step,
+    /// which then came from where its machine had last put another (USER 12-02 "你不觉得就算挑错了，交给游戏自己拿针释放针也是更好的吗",
+    /// "是居然没有核对这一招已经掉过了的问题").
     /// </summary>
     [JsonProperty("each_game_alone")]
     public bool EachGameAlone { get; set; }

@@ -46,7 +46,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// next one, as the creatures that lie there differ: what it tells is the scene host's step too (see
 /// <see cref="PicksWhomItTells"/>). Taken as told, the rocks and boulders that some fights let fall fell twice over in
 /// every game, those that this game picked and those that the scene host's did (46 of the 56 that fell so in the game
-/// that followed on 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的").
+/// that followed on 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的"). Those rocks and boulders, and the needles
+/// and stalactites that such machines let out, are no creatures now, but parts of the room that each game runs alone,
+/// which every game lets out by its own machine (see EntityRegistryEntry.EachGameAlone; USER 12-02).
 ///
 /// Nor is a blow of that game's player told so, though a state machine of theirs makes it, as their harpoon does in a
 /// step of its own: it goes to the others as the strike that it is, which they replay. Told besides, each blow of a
@@ -135,11 +137,11 @@ internal partial class CoopSave {
     private static readonly ConditionalWeakTable<Fsm, string[]> RandomPicks = new();
 
     /// <summary>
-    /// Whether a machine of the room told a creature that it picked at random, like the one that lets a boulder of its
-    /// own fall near the player that the boss goes after, or a rock at one of its places: each game's picks another, as
-    /// the creatures that lie under it come and go at other moments in each. Not one that sends creatures at the player
-    /// of each game (see GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, whose pick comes
-    /// with the scene host's step that makes it (see CoopSave.OwnPicks).
+    /// Whether a machine of the room told a creature that it picked at random, like the one that calls the creatures
+    /// of a beastfly's fight out at its summon points: each game's picks another, as the creatures that lie under it
+    /// come and go at other moments in each. Not one that sends creatures at the player of each game (see
+    /// GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, whose pick comes with the scene
+    /// host's step that makes it (see CoopSave.OwnPicks).
     /// </summary>
     private static bool PicksWhomItTells(Fsm teller, GameObject creature) {
         if (teller.GameObject is not { } thing || OwnCreatures.Owning(thing) != null) {
