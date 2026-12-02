@@ -22,6 +22,7 @@ internal static class Program {
         ("--rosary-loans", RosaryLoanCheck.Run),
         ("--scene-reentry", SceneReentryCheck.Run),
         ("--udp-framing", UdpFramingCheck.Run),
+        ("--steam-receive-poll", SteamReceivePollCheck.Run),
         ("--udp-ack-window", ReceivedSequenceWindowCheck.Run),
         ("--creature-blow-order", CreatureBlowOrderCheck.Run),
         ("--creature-lifecycle", CreatureLifecycleCheck.Run),

@@ -49,11 +49,6 @@ internal static class SteamRelayMessaging {
     public const int MaxPacketSize = ushort.MaxValue + 2;
 
     /// <summary>
-    /// How many messages one drain of a channel takes at most.
-    /// </summary>
-    public const int ReceiveBatchSize = 64;
-
-    /// <summary>
     /// Flags for an unreliable send. The session is rebuilt by Steam if it broke, rather than the send being lost -
     /// a session that dies mid-game is exactly the failure this transport is meant to survive.
     /// </summary>
@@ -598,17 +593,12 @@ internal static class SteamRelayMessaging {
     public static int DropAll(int channel, IntPtr[] messageBuffer) {
         var dropped = 0;
         int count;
-        while ((count = Drain(channel, messageBuffer, Ignore)) > 0) {
+        while ((count = Drain(channel, messageBuffer, null)) > 0) {
             dropped += count;
         }
 
         return dropped;
     }
-
-    /// <summary>
-    /// What <see cref="DropAll"/> does with each message: nothing.
-    /// </summary>
-    private static readonly Action<ulong, byte[], int> Ignore = (_, _, _) => { };
 
     /// <summary>
     /// Says in words how Steam's link to a player stands, and how this machine's access to the relay network does, for
@@ -700,13 +690,16 @@ internal static class SteamRelayMessaging {
     /// Steam ID and a copy of its bytes.
     /// </summary>
     /// <returns>How many messages were handled.</returns>
-    public static int Drain(int channel, IntPtr[] messageBuffer, Action<ulong, byte[], int> handle) {
-        SteamRelayRecorder.Looked(channel);
+    public static int Drain(int channel, IntPtr[] messageBuffer, Action<ulong, byte[], int>? handle) {
+        if (handle != null) {
+            SteamRelayRecorder.Looked(channel);
+        }
         var count = SteamNetworkingMessages.ReceiveMessagesOnChannel(channel, messageBuffer, messageBuffer.Length);
         if (count <= 0) {
             return 0;
         }
 
+        var receivedAt = handle == null ? 0 : SteamRelayRecorder.BatchReceived(channel, count == messageBuffer.Length);
         for (var i = 0; i < count; i++) {
             var pointer = messageBuffer[i];
             if (pointer == IntPtr.Zero) {
@@ -714,13 +707,16 @@ internal static class SteamRelayMessaging {
             }
 
             try {
+                if (handle == null) {
+                    continue;
+                }
                 var message = SteamNetworkingMessage_t.FromIntPtr(pointer);
                 var size = message.m_cbSize;
                 if (size > 0 && message.m_pData != IntPtr.Zero) {
                     var data = new byte[size];
                     Marshal.Copy(message.m_pData, data, 0, size);
                     var sender = message.m_identityPeer.GetSteamID64();
-                    SteamRelayRecorder.Took(sender, size);
+                    SteamRelayRecorder.Took(sender, size, receivedAt, message.m_usecTimeReceived.m_SteamNetworkingMicroseconds);
                     handle(sender, data, size);
                 }
             } catch (Exception e) {
