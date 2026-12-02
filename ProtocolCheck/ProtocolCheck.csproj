@@ -23,4 +23,10 @@
         <Compile Include="../SSMP/Game/Client/Save/CreatureRecoveryProtection.cs" Link="CreatureRecoveryProtection.cs"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <Compile Include="../SSMP/Game/Client/ArenaCatchUpOrder.cs" Link="ArenaCatchUpOrder.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/BossPhaseHealth.cs" Link="BossPhaseHealth.cs"/>
+        <Compile Include="../SSMP/Networking/Packet/Data/BattleSceneStatus.cs" Link="BattleSceneStatus.cs"/>
+    </ItemGroup>
+
 </Project>

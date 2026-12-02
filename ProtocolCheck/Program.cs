@@ -65,6 +65,11 @@ internal static class Program {
             }
         }
 
+        if (args.Contains("--encounter-catchup")) {
+            EncounterCatchUpCheck.Run();
+            return 0;
+        }
+
         var found = 0;
         foreach (var run in Runs(deep || walks > 0, beforeFixes)) {
             if (names.Count > 0 && !names.Any(name => run.Name.Contains(name, StringComparison.OrdinalIgnoreCase))) {
