@@ -7,11 +7,12 @@ double-clicking one file. Only the sources live here.
 | --- | --- |
 | `INSTALL.bat` | What the player double-clicks. Runs `install.ps1` with `-ExecutionPolicy Bypass` for that one run, preferring `pwsh` over `powershell`. |
 | `install.ps1` | Finds the game, backs up the saves, installs the BepInEx loader and copies the plugin in, then checks the result. |
+| `UPDATE.bat` / `update.ps1` | Updates an existing installation from the latest stable release of `liangyuR/SSMP`. |
 | `INSTALL.txt` | What the player reads. Deliberately in Chinese; everything else here is English. |
 
 ## Building a release archive
 
-The archive a player receives is **not** these three files on their own — `install.ps1` refuses to run without the
+The archive a player receives is **not** these scripts on their own — `install.ps1` refuses to run without the
 two things below, and neither belongs in this repository:
 
 ```
@@ -19,6 +20,8 @@ two things below, and neither belongs in this repository:
     INSTALL.bat
     INSTALL.txt
     install.ps1
+    UPDATE.bat
+    update.ps1
     BepInEx_win_x64_<version>/        <- third-party binaries, not in this repo
     SSMP/
         SSMP.dll                      <- build output, not in this repo
@@ -55,8 +58,9 @@ git push origin refs/tags/vX.Y.Z
 ```
 
 The [Release workflow](../.github/workflows/publish.yml) builds the tagged commit, stages the installer and
-publishes `silksong-coop-mod-X.Y.Z.zip` under the fork's GitHub Releases. Players upgrade by running
-`INSTALL.bat` from a newer ZIP downloaded from the fork.
+publishes `silksong-coop-mod-X.Y.Z.zip` under [liangyuR/SSMP Releases](https://github.com/liangyuR/SSMP/releases). Players close the game and
+run `UPDATE.bat` from the fork package to update the plugin. Players with an older offline package can
+install the new ZIP with `INSTALL.bat` once and use its updater for later releases.
 
 ## Putting a release on the mod page
 
@@ -86,12 +90,12 @@ To inspect the fork's ZIP locally, stage it with `pack-npm.ps1` and run a dry ru
 `dist-github/`.
 
 ```
-pwsh -NoProfile -File installer/upload-github.ps1 -Repo liangyuR/SSMP -WithoutUpdater -DryRun
+pwsh -NoProfile -File installer/upload-github.ps1 -Repo liangyuR/SSMP -DryRun
 ```
 
 | File | What it is |
 | --- | --- |
-| `upload-github.ps1` | Verifies the installer, loader, dependencies and staged `SSMP.dll` inside the ZIP. The fork uses `-WithoutUpdater`. The script attaches the ZIP to a draft and then publishes it. Rerunning the workflow can finish a draft from an interrupted release. |
+| `upload-github.ps1` | Verifies the installer, updater, loader, dependencies and staged `SSMP.dll` inside the ZIP. The script attaches the ZIP to a draft and then publishes it. Rerunning the workflow can finish a draft from an interrupted release. |
 | `github-release-notes.md` | The release's description, with `{version}` and `{changes}` (the titles of the `INSTALL.txt` entries marked with that version) filled in. |
 
 It borrows the login git already has for github.com from git's credential helper (Git Credential Manager), the way
@@ -105,7 +109,7 @@ to a stand-in on this machine. None of these files is shipped to players.
 
 ## What it touches
 
-The game folder, plus one backup of the save folder into `save-backups/` beside the script (the newest `$KeepBackups`
+The offline installer writes to the game folder, plus one backup of the save folder into `save-backups/` beside the script (the newest `$KeepBackups`
 are kept; only files matching the name this script writes, in the folder this script made, are ever removed). No
 registry writes, no system settings, no background services, and no network access at all: the loader comes with the
 package, and the script stops if it is missing.

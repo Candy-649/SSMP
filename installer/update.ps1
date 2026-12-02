@@ -1,57 +1,18 @@
-# Updates an already-installed SSMP co-op plugin in place, by asking npm for the newest published build.
-#
-# Why this is separate from install.ps1: that script's whole point is that a normal install needs no network
-# at all, and it says so at the top. Adding a download to it would quietly take that property away. This one
-# is the opposite - it exists to go to the network - so it lives on its own and only ever touches the plugin
-# DLLs of an install that already works.
-#
-# Why npm: the two players are on opposite sides of the Chinese firewall. npm's mainland mirror
-# (registry.npmmirror.com) serves any published tarball anonymously, with no account and no filing on either
-# side, and it rewrites dist.tarball to its own host - so whichever registry answers also tells us where to
-# download from, and no URL is ever built by hand here.
-#
-# Console output is English for the same reason install.ps1's is: Windows PowerShell 5.1 reads a UTF-8 file
-# without a BOM as ANSI and turns anything else into mojibake.
-
 [CmdletBinding()]
 param(
-    # Skip the search and use this game folder. Handy when the game lives somewhere unusual.
     [string] $GameDir,
-
-    # Ask only these registries, instead of the mirror first and npm itself second. A mirror that answers from a
-    # stale cache is the one failure this script cannot tell apart from being up to date, so there has to be a
-    # way straight past it.
-    [string[]] $Registry,
-
-    # Report what would happen and change nothing.
     [switch] $WhatIfOnly
 )
 
 $ErrorActionPreference = 'Stop'
-
-# No progress bars. Not cosmetic: Invoke-WebRequest's bar makes a download several times slower, and the bar of each
-# question to a registry only covers part of the window
 $ProgressPreference = 'SilentlyContinue'
-
 $GameExe = 'Hollow Knight Silksong.exe'
 $GameDirName = 'Hollow Knight Silksong'
-$PackageName = 'silksong-coop-mod'
-
-# The mainland mirror first because that is the side this exists for; npm itself second, as the source of
-# truth for anyone outside. Both were checked to return the same dist.shasum for the same version.
-$Registries = @(
-    'https://registry.npmmirror.com',
-    'https://registry.npmjs.org'
-)
-if ($Registry) { $Registries = $Registry }
+$Repo = 'liangyuR/SSMP'
 
 function Write-Step($text) { Write-Host ""; Write-Host "==> $text" -ForegroundColor Cyan }
 function Write-Ok($text) { Write-Host "    $text" -ForegroundColor Green }
-function Write-Warn2($text) { Write-Host "    $text" -ForegroundColor Yellow }
 
-# Deliberately a second copy of install.ps1's Find-Game rather than a shared file: install.ps1 already works
-# and is what the other player depends on, so it is not worth editing to serve an optional extra. If the two
-# ever drift the symptom is "the updater cannot find the game", which is loud and harmless.
 function Find-Game {
     $candidates = New-Object System.Collections.Generic.List[string]
 
@@ -88,28 +49,24 @@ function Find-Game {
     return $null
 }
 
-# "0.3.1.0+<commit>" and "0.4.0.0" both reduce to the three parts npm publishes under.
 function Get-ComparableVersion($raw) {
-    if ($raw -match '^([0-9]+\.[0-9]+\.[0-9]+)') { return [version] $matches[1] }
+    if ($raw -match '^([0-9]+\.[0-9]+\.[0-9]+)(?:[.+-]|$)') { return [version] $matches[1] }
     return $null
 }
 
+$work = $null
 try {
-    Write-Host ""
-    Write-Host "  Silksong co-op (SSMP) updater" -ForegroundColor White
-    Write-Host "  -----------------------------"
-
-    # --- Where it is installed ---------------------------------------------------------------------------
     Write-Step 'Looking for the install'
     $game = if ($GameDir) { $GameDir.Trim('"', ' ') } else { Find-Game }
-    if (-not $game -or -not (Test-Path (Join-Path $game $GameExe))) {
+    if (-not $game -or -not (Test-Path -LiteralPath (Join-Path $game $GameExe))) {
         throw ("Could not find $GameDirName. Pass the folder that contains ${GameExe}:`n" +
                "      .\update.ps1 -GameDir ""D:\path\to\$GameDirName""")
     }
 
+    $game = (Resolve-Path -LiteralPath $game).Path
     $pluginDir = Join-Path $game 'BepInEx\plugins\SSMP'
     $installedDll = Join-Path $pluginDir 'SSMP.dll'
-    if (-not (Test-Path $installedDll)) {
+    if (-not (Test-Path -LiteralPath $installedDll)) {
         throw ("The co-op plugin is not installed here: $installedDll`n" +
                "      This updates an existing install. Run INSTALL.bat first.")
     }
@@ -120,161 +77,109 @@ try {
     Write-Ok "Game:      $game"
     Write-Ok "Installed: $installed"
 
-    # --- What is published -------------------------------------------------------------------------------
-    Write-Step 'Asking what the newest build is'
-    $meta = $null
-    $usedRegistry = $null
-    $bestVersion = $null
-    foreach ($registry in $Registries) {
-        # Both the query string and the headers are here on purpose. A CDN in front of a mirror can hold an old
-        # answer for this exact URL: one player's updater reported the version before last, and said it was
-        # already up to date, while the very same URL answered correctly from another network. Headers alone are
-        # not enough, because an edge is free to ignore them - but a URL it has never seen is always a miss.
-        $url = "$registry/$PackageName/latest?t=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
-        try {
-            $answer = Invoke-RestMethod -Uri $url -UseBasicParsing -TimeoutSec 30 -Headers @{
-                'Cache-Control' = 'no-cache'
-                'Pragma'        = 'no-cache'
-            }
-        } catch {
-            Write-Warn2 "$registry did not answer ($($_.Exception.Message))"
-            continue
-        }
-
-        # Every registry is asked and the newest answer wins, rather than the first one to reply. The order used
-        # to decide it, which quietly made each player depend on the route that suits the other: the mirror is
-        # the one that works from the mainland, but a player outside it was sent to the mirror first and was told
-        # by a stale cache that they were already up to date. Whichever side of the border you are on, the answer
-        # is now the newest one either registry has, and the tarball comes from that same answer.
-        $answerVersion = Get-ComparableVersion $answer.version
-        if (-not $answerVersion) {
-            Write-Warn2 "$registry gave a version this cannot read ('$($answer.version)')"
-            continue
-        }
-
-        if ($bestVersion -and $answerVersion -le $bestVersion) {
-            continue
-        }
-
-        $meta = $answer
-        $bestVersion = $answerVersion
-        $usedRegistry = $registry
-    }
-    if (-not $meta) {
-        throw ("No registry answered, so there is nothing to compare against. Your network may be blocking`n" +
-               "      both of them. Nothing was changed.")
-    }
-    Write-Ok "Asked: $usedRegistry"
-
-    $latest = Get-ComparableVersion $meta.version
-    if (-not $latest) { throw "The registry returned a version this cannot read ('$($meta.version)')." }
-    # Taken from the answer rather than built, so a mirror that serves from its own host just works.
-    $tarballUrl = $meta.dist.tarball
-    $expectedSha1 = $meta.dist.shasum
-    if (-not $tarballUrl -or -not $expectedSha1) { throw 'The registry answer had no tarball or no checksum.' }
-    Write-Ok "Newest:    $latest"
-
-    if ($installed -ge $latest) {
-        Write-Host ""
-        Write-Host "  Already up to date. Nothing to do." -ForegroundColor Green
-        Write-Host ""
-        return
-    }
-
-    if ($WhatIfOnly) {
-        Write-Host ""
-        Write-Host "  Would update $installed -> $latest from $tarballUrl" -ForegroundColor Yellow
-        Write-Host "  Nothing was changed (-WhatIfOnly)." -ForegroundColor Yellow
-        Write-Host ""
-        return
-    }
-
-    # --- The game must not be running --------------------------------------------------------------------
-    # A loaded DLL cannot be overwritten on Windows. Catching it here gives a sentence someone can act on,
-    # instead of an access-denied part-way through replacing the plugin.
-    Write-Step 'Checking the game is closed'
-    $running = Get-Process -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and $_.Path.StartsWith($game, [StringComparison]::OrdinalIgnoreCase) }
-    if ($running) {
-        throw ("The game is still running ($(($running | Select-Object -First 1).ProcessName)). Close it and" +
-               "`n      run this again; Windows will not let a loaded plugin be replaced.")
-    }
-    Write-Ok 'Closed'
-
-    # --- Download ------------------------------------------------------------------------------------------
-    Write-Step 'Downloading'
-    $work = Join-Path ([System.IO.Path]::GetTempPath()) ("ssmp-update-" + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $work -Force | Out-Null
-    $tgz = Join-Path $work 'package.tgz'
-
+    Write-Step "Checking GitHub Releases for $Repo"
+    $releasePage = "https://github.com/$Repo/releases"
     try {
-        Invoke-WebRequest -Uri $tarballUrl -OutFile $tgz -UseBasicParsing -TimeoutSec 300
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -UseBasicParsing `
+            -UserAgent 'SSMP-Updater' -TimeoutSec 30
     } catch {
-        throw "Could not download the update: $($_.Exception.Message)"
+        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+            throw "No published release is available at $releasePage."
+        }
+        throw
     }
-    Write-Ok "Got $([math]::Round((Get-Item $tgz).Length / 1MB, 2)) MB"
-
-    # --- Verify before anything is touched -----------------------------------------------------------------
-    # The realistic failure of a public mirror is not a forged file, it is a truncated one or an error page
-    # served with a 200. SHA1 is what the registry publishes, and it catches exactly that.
-    Write-Step 'Checking what was downloaded'
-    $actualSha1 = (Get-FileHash $tgz -Algorithm SHA1).Hash.ToLower()
-    if ($actualSha1 -ne $expectedSha1.ToLower()) {
-        throw ("The download does not match the checksum the registry published.`n" +
-               "      expected $expectedSha1`n      got      $actualSha1`n" +
-               "      Nothing was changed. Try again, or use a different network.")
+    if ($release.tag_name -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') {
+        throw "Unexpected release tag '$($release.tag_name)' at $releasePage."
     }
-    Write-Ok 'Checksum matches'
+    $versionText = $matches[1]
+    $latest = [version]$versionText
+    Write-Ok "Latest:    $latest"
+    if ($installed -ge $latest) {
+        Write-Ok 'Already up to date.'
+        return
+    }
 
-    # --- Unpack --------------------------------------------------------------------------------------------
-    # npm tarballs always wrap their contents in a folder called "package".
+    $package = "silksong-coop-mod-$versionText"
+    $assets = @($release.assets | Where-Object { $_.name -ceq "$package.zip" })
+    $url = "$releasePage/download/$($release.tag_name)/$package.zip"
+    if ($assets.Count -ne 1 -or $assets[0].browser_download_url -cne $url) {
+        throw "Could not find the expected $package.zip at $releasePage."
+    }
+    if ($assets[0].digest -notmatch '^sha256:([a-f0-9]{64})$') {
+        throw "No SHA-256 digest for $package.zip. Check the release at $releasePage."
+    }
+    $expectedHash = $matches[1]
+    if ($WhatIfOnly) {
+        Write-Ok "Would update $installed -> $latest from $url"
+        return
+    }
+
+    $gameRoot = $game.TrimEnd('\') + '\'
+    if (Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -and $_.Path.StartsWith($gameRoot, [StringComparison]::OrdinalIgnoreCase)
+    }) {
+        throw 'Close the game before updating.'
+    }
+
+    Write-Step "Downloading $package.zip"
+    $work = Join-Path ([IO.Path]::GetTempPath()) ("ssmp-update-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $work | Out-Null
+    $zip = Join-Path $work "$package.zip"
+    Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing -TimeoutSec 300
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expectedHash) {
+        throw 'The downloaded ZIP does not match the SHA-256 digest from GitHub.'
+    }
+
     $extracted = Join-Path $work 'extracted'
-    New-Item -ItemType Directory -Path $extracted -Force | Out-Null
-    & tar -xzf $tgz -C $extracted
-    if ($LASTEXITCODE -ne 0) { throw 'Could not unpack the download (tar failed).' }
-
-    $newPluginDir = Join-Path $extracted 'package\SSMP'
+    Expand-Archive -LiteralPath $zip -DestinationPath $extracted
+    $newPluginDir = Join-Path $extracted "$package\SSMP"
     $newDll = Join-Path $newPluginDir 'SSMP.dll'
-    if (-not (Test-Path $newDll)) { throw "The download did not contain SSMP.dll where expected ($newDll)." }
-
-    $newRaw = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($newDll).ProductVersion
-    $new = Get-ComparableVersion $newRaw
-    if ($new -ne $latest) {
-        throw ("The DLL inside the package says $new but the registry said $latest. Nothing was changed.")
+    $dependency = Join-Path $newPluginDir 'BouncyCastle.Cryptography.dll'
+    if (-not (Test-Path -LiteralPath $newDll -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $dependency -PathType Leaf)) {
+        throw 'The release ZIP is missing required plugin files.'
+    }
+    $newRaw = [Diagnostics.FileVersionInfo]::GetVersionInfo($newDll).ProductVersion
+    if ((Get-ComparableVersion $newRaw) -ne $latest) {
+        throw "The plugin in the ZIP reports '$newRaw', expected $latest."
     }
 
-    # --- Replace, keeping the old one ----------------------------------------------------------------------
     Write-Step 'Replacing the plugin'
-    foreach ($dll in (Get-ChildItem $newPluginDir -Filter '*.dll')) {
+    $files = @(Get-ChildItem -LiteralPath $newPluginDir -File -Filter '*.dll')
+    $backups = @{}
+    foreach ($dll in $files) {
         $target = Join-Path $pluginDir $dll.Name
-        if (Test-Path $target) {
-            # Kept beside the plugin so going back is a rename, not another download. One per version, so
-            # repeated updates do not pile up copies of the same build.
+        if (Test-Path -LiteralPath $target) {
             $backup = "$target.$installed.bak"
             Copy-Item -LiteralPath $target -Destination $backup -Force
+            $backups[$target] = $backup
         }
-        Copy-Item -LiteralPath $dll.FullName -Destination $target -Force
-        Write-Ok "Updated $($dll.Name)"
     }
-
-    # --- Verify the install, not the download ---------------------------------------------------------------
-    Write-Step 'Checking the result'
-    $nowRaw = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($installedDll).ProductVersion
-    $now = Get-ComparableVersion $nowRaw
-    if ($now -ne $latest) { throw "After copying, the installed DLL still says $now. Expected $latest." }
-
-    if (Test-Path $work) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
-
-    Write-Host ""
-    Write-Host "  Updated $installed -> $latest." -ForegroundColor Green
-    Write-Host "  The previous plugin is kept beside it as *.$installed.bak" -ForegroundColor Green
-    Write-Host "  Both players need the same version to play together." -ForegroundColor Green
-    Write-Host ""
+    $changed = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($dll in $files) {
+            $target = Join-Path $pluginDir $dll.Name
+            $changed.Add($target)
+            Copy-Item -LiteralPath $dll.FullName -Destination $target -Force
+        }
+        $nowRaw = [Diagnostics.FileVersionInfo]::GetVersionInfo($installedDll).ProductVersion
+        if ($nowRaw -ne $newRaw) { throw "Installed DLL reports '$nowRaw', expected '$newRaw'." }
+    } catch {
+        foreach ($target in $changed) {
+            if ($backups.ContainsKey($target)) {
+                Copy-Item -LiteralPath $backups[$target] -Destination $target -Force -ErrorAction Continue
+            } elseif (Test-Path -LiteralPath $target) {
+                Remove-Item -LiteralPath $target -Force -ErrorAction Continue
+            }
+        }
+        throw
+    }
+    Write-Ok "Updated $installed -> $latest. Previous DLLs are kept as *.$installed.bak."
 } catch {
-    Write-Host ""
-    Write-Host "  FAILED: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host ""
-    Write-Host "  Your install was not changed." -ForegroundColor Yellow
-    Write-Host ""
+    Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
+} finally {
+    if ($work -and (Test-Path -LiteralPath $work)) {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
