@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Org.BouncyCastle.Asn1.X509;
@@ -6,6 +7,7 @@ using Org.BouncyCastle.Tls;
 using Org.BouncyCastle.Tls.Crypto;
 using Org.BouncyCastle.Utilities.Encoders;
 using SSMP.Logging;
+using SSMP.Networking.Transport.UDP;
 
 namespace SSMP.Networking.Client;
 
@@ -13,8 +15,13 @@ namespace SSMP.Networking.Client;
 /// Client-side TLS client implementation that handles reporting supported cipher suites, provides client
 /// authentication and checks server certificate.
 /// </summary>
-/// <param name="crypto">TlsCrypto instance for handling low-level cryptography.</param>
-internal class ClientTlsClient(TlsCrypto crypto) : AbstractTlsClient(crypto) {
+internal class ClientTlsClient(TlsCrypto crypto, bool advertiseUdpFraming) : AbstractTlsClient(crypto) {
+    public bool UsesUdpFraming =>
+        m_context?.SecurityParameters.ApplicationProtocol?.GetUtf8Decoding() == UdpMessageFraming.ApplicationProtocol;
+
+    protected override IList<ProtocolName>? GetProtocolNames() =>
+        advertiseUdpFraming ? [ProtocolName.AsUtf8Encoding(UdpMessageFraming.ApplicationProtocol)] : null;
+
     /// <summary>
     /// List of supported cipher suites on the client-side.
     /// </summary>

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Net;
 using SSMP.Networking.Server;
 using SSMP.Networking.Transport.Common;
 
@@ -17,14 +16,13 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     /// <summary>
     /// Dictionary containing the clients of this server.
     /// </summary>
-    private readonly ConcurrentDictionary<IPEndPoint, UdpEncryptedTransportClient> _clients;
+    private readonly ConcurrentDictionary<DtlsServerClient, UdpEncryptedTransportClient> _clients = new();
 
     /// <inheritdoc />
     public event Action<IEncryptedTransportClient>? ClientConnectedEvent;
 
     public UdpEncryptedTransportServer() {
-        _dtlsServer = new DtlsServer();
-        _clients = new ConcurrentDictionary<IPEndPoint, UdpEncryptedTransportClient>();
+        _dtlsServer = new DtlsServer(advertiseUdpFraming: true);
         _dtlsServer.DataReceivedEvent += OnClientDataReceived;
     }
 
@@ -45,8 +43,8 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
         if (udpClient == null)
             return;
         
-        _dtlsServer.DisconnectClient(udpClient.EndPoint);
-        _clients.TryRemove(udpClient.EndPoint, out _);
+        _dtlsServer.DisconnectClient(udpClient.EndPoint, udpClient.DtlsClient);
+        _clients.TryRemove(udpClient.DtlsClient, out _);
     }
 
     /// <summary>
@@ -57,7 +55,7 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     /// <param name="length">The length of the data.</param>
     private void OnClientDataReceived(DtlsServerClient dtlsClient, byte[] data, int length) {
         // Get or create the wrapper client
-        var client = _clients.GetOrAdd(dtlsClient.EndPoint, _ => {
+        var client = _clients.GetOrAdd(dtlsClient, _ => {
             var newClient = new UdpEncryptedTransportClient(dtlsClient);
             // Notify about new connection
             ClientConnectedEvent?.Invoke(newClient);

@@ -1567,7 +1567,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // takes the whole thing never reaches the loop below, which is the point: the pieces it would make carry no
         // mark of their own, so the far end can only glue them back together in the order they arrive.
         var mostInOnePiece = _transportMaxPacketSize;
-        if (packet.Length <= mostInOnePiece) {
+        if (packet.Length <= mostInOnePiece ||
+            _transportSender is ITransportFragmentation { HandlesFragmentation: true }) {
             SendPacket(packet, isReliable);
             return;
         }

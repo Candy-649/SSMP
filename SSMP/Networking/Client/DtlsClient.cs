@@ -13,7 +13,7 @@ namespace SSMP.Networking.Client;
 /// <summary>
 /// DTLS implementation for a client-side peer for networking.
 /// </summary>
-internal class DtlsClient {
+internal class DtlsClient(bool advertiseUdpFraming = false) {
     /// <summary>
     /// The maximum packet size for sending and receiving DTLS packets.
     /// </summary>
@@ -58,6 +58,7 @@ internal class DtlsClient {
     /// DTLS transport instance from establishing a connection to a server.
     /// </summary>
     public DtlsTransport? DtlsTransport { get; private set; }
+    public bool UsesUdpFraming { get; private set; }
     
     /// <summary>
     /// Event that is called when data is received from the server. 
@@ -79,11 +80,11 @@ internal class DtlsClient {
         }
 
         // Use provided socket or create new one
-        _socket = boundSocket ?? new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        var socket = _socket = boundSocket ?? new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
 
         // Prevent UDP WSAECONNRESET (10054) from surfacing as exceptions on Windows when the remote endpoint closes
         try {
-            _socket.IOControl((IOControlCode) SioUDPConnReset, [0, 0, 0, 0], null);
+            socket.IOControl((IOControlCode) SioUDPConnReset, [0, 0, 0, 0], null);
         } catch (SocketException e) {
             // IOControl may not be supported on all platforms, log but continue
             Logger.Debug($"IOControl SioUDPConnReset not supported: {e.Message}");
@@ -91,20 +92,20 @@ internal class DtlsClient {
 
         // Only connect if we created the socket (hole punch sockets are already "connected")
         if (boundSocket is null) {
-            try { _socket.Connect(address, port); }
+            try { socket.Connect(address, port); }
             catch (Exception e) { CleanupAndThrow(e); }
         }
 
         var clientProtocol = new DtlsClientProtocol();
-        _tlsClient = new ClientTlsClient(new BcTlsCrypto());
-        _clientDatagramTransport = new ClientDatagramTransport(_socket);
+        var tlsClient = _tlsClient = new ClientTlsClient(new BcTlsCrypto(), advertiseUdpFraming);
+        var datagramTransport = _clientDatagramTransport = new ClientDatagramTransport(socket);
 
         // Create the token source, because we need the token for the receive loop
         _receiveTaskTokenSource = new CancellationTokenSource();
         var cancellationToken = _receiveTaskTokenSource.Token;
 
         // Start the socket receive loop, since during the DTLS connection, it needs to receive data
-        new Thread(() => SocketReceiveLoop(cancellationToken)) { IsBackground = true }.Start();
+        new Thread(() => SocketReceiveLoop(socket, datagramTransport, cancellationToken)) { IsBackground = true }.Start();
 
         // Perform handshake with timeout
         DtlsTransport? dtlsTransport = null;
@@ -113,7 +114,7 @@ internal class DtlsClient {
 
         _handshakeThread = new Thread(() => {
             try {
-                dtlsTransport = clientProtocol.Connect(_tlsClient, _clientDatagramTransport);
+                dtlsTransport = clientProtocol.Connect(tlsClient, datagramTransport);
                 handshakeSucceeded = dtlsTransport != null;
             } catch (Exception e) {
                 handshakeException = e;
@@ -127,7 +128,7 @@ internal class DtlsClient {
         if (!_handshakeThread.Join(20000)) {
             // Handshake timed out - close socket to force handshake thread to abort
             Logger.Error($"DTLS handshake timed out after 20000ms");
-            _socket?.Close();
+            socket.Close();
             
             // Give handshake thread a brief moment to exit after socket closure
             _handshakeThread.Join(500);
@@ -147,9 +148,13 @@ internal class DtlsClient {
         }
 
         DtlsTransport = dtlsTransport;
+        UsesUdpFraming = advertiseUdpFraming && tlsClient.UsesUdpFraming;
+        if (advertiseUdpFraming) {
+            Logger.Info(UsesUdpFraming ? "UDP framing v1 negotiated" : "Using legacy UDP framing");
+        }
 
         // Start DTLS receive loop
-        new Thread(() => DtlsReceiveLoop(cancellationToken)) { IsBackground = true }.Start();
+        new Thread(() => DtlsReceiveLoop(dtlsTransport, cancellationToken)) { IsBackground = true }.Start();
     }
 
     /// <summary>
@@ -192,30 +197,20 @@ internal class DtlsClient {
         _receiveTaskTokenSource = null;
 
         _handshakeThread = null;
+        UsesUdpFraming = false;
     }
 
     /// <summary>
     /// Continuously tries to receive data from the socket until cancellation is requested.
     /// </summary>
-    /// <param name="cancellationToken">The cancellation token to cancel the loop.</param>
-    private void SocketReceiveLoop(CancellationToken cancellationToken) {
-        if (_socket == null) {
-            Logger.Error("Socket was null when starting receive loop");
-            return;
-        }
-
-        if (_clientDatagramTransport == null) {
-            Logger.Error("ClientDatagramTransport was null when starting receive loop");
-            return;
-        }
-
+    private void SocketReceiveLoop(Socket socket, ClientDatagramTransport transport, CancellationToken cancellationToken) {
         var rentedBuffer = ArrayPool<byte>.Shared.Rent(MaxPacketSize);
         while (!cancellationToken.IsCancellationRequested) {
             EndPoint endPoint = new IPEndPoint(IPAddress.Any, 0);
             int numReceived;
 
             try {
-                numReceived = _socket.ReceiveFrom(rentedBuffer, SocketFlags.None, ref endPoint);
+                numReceived = socket.ReceiveFrom(rentedBuffer, SocketFlags.None, ref endPoint);
             } catch (SocketException e) when (
                 e.SocketErrorCode is SocketError.Interrupted or SocketError.ConnectionReset
             ) {
@@ -236,7 +231,7 @@ internal class DtlsClient {
             Array.Copy(rentedBuffer, 0, packetBuffer, 0, numReceived);
 
             try {
-                var added = _clientDatagramTransport.TryEnqueueReceivedData(
+                var added = transport.TryEnqueueReceivedData(
                     packetBuffer,
                     numReceived,
                     cancellationToken
@@ -254,11 +249,11 @@ internal class DtlsClient {
     /// <summary>
     /// Continuously tries to receive data from the DTLS transport until cancellation is requested.
     /// </summary>
-    private void DtlsReceiveLoop(CancellationToken cancellationToken) {
-        while (!cancellationToken.IsCancellationRequested && DtlsTransport != null) {
+    private void DtlsReceiveLoop(DtlsTransport transport, CancellationToken cancellationToken) {
+        while (!cancellationToken.IsCancellationRequested) {
             var buffer = new byte[MaxPacketSize];
-            var length = DtlsTransport.Receive(buffer, 0, buffer.Length, 5);
-            if (length >= 0) {
+            var length = transport.Receive(buffer, 0, buffer.Length, 5);
+            if (length > 0 && !cancellationToken.IsCancellationRequested) {
                 DataReceivedEvent?.Invoke(buffer, length);
             }
         }

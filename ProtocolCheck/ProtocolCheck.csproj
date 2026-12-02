@@ -16,4 +16,8 @@
         <InvariantGlobalization>true</InvariantGlobalization>
     </PropertyGroup>
 
+    <ItemGroup>
+        <Compile Include="../SSMP/Networking/Transport/UDP/UdpMessageFraming.cs" Link="UdpMessageFraming.cs"/>
+    </ItemGroup>
+
 </Project>
