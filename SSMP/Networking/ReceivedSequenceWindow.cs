@@ -5,6 +5,7 @@ internal struct ReceivedSequenceWindow {
     private const int HalfSequenceSpace = (ushort.MaxValue + 1) / 2;
 
     public ushort Latest { get; private set; }
+    public long LatestOrder { get; private set; }
     public ulong AckField { get; private set; }
     public bool HasLatest { get; private set; }
 
@@ -16,6 +17,7 @@ internal struct ReceivedSequenceWindow {
                 AckField |= 1UL << (advance - 1);
             }
 
+            LatestOrder += advance;
             Latest = sequence;
             HasLatest = true;
             return;
@@ -31,9 +33,15 @@ internal struct ReceivedSequenceWindow {
 
     public void RecordLatest(ushort sequence) {
         if (IsNewer(sequence, Latest)) {
+            LatestOrder += unchecked((ushort) (sequence - Latest));
             Latest = sequence;
         }
     }
+
+    public long OrderOf(ushort sequence) => LatestOrder + SequenceOffset(sequence, Latest);
+
+    public static int SequenceOffset(ushort sequence, ushort reference) =>
+        unchecked((short) (sequence - reference));
 
     public static bool IsNewer(ushort sequence, ushort previous) {
         var distance = sequence - previous;

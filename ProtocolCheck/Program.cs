@@ -7,6 +7,7 @@ namespace ProtocolCheck;
 /// Runs models of SSMP's co-op flows through every order of events and prints what goes wrong.
 /// <code>
 /// dotnet run -c Release --project ProtocolCheck                    every model of the code as it is
+/// dotnet run -c Release --project ProtocolCheck -- --regressions   every deterministic regression
 /// dotnet run -c Release --project ProtocolCheck -- save            the models whose name has "save" in it
 /// dotnet run -c Release --project ProtocolCheck -- --no-traces     only the summaries
 /// dotnet run -c Release --project ProtocolCheck -- --limit 500000  at most this many states per model
@@ -17,40 +18,35 @@ namespace ProtocolCheck;
 /// </code>
 /// </summary>
 internal static class Program {
+    private static readonly (string Option, Action Run)[] RegressionChecks = [
+        ("--rosary-loans", RosaryLoanCheck.Run),
+        ("--scene-reentry", SceneReentryCheck.Run),
+        ("--udp-framing", UdpFramingCheck.Run),
+        ("--udp-ack-window", ReceivedSequenceWindowCheck.Run),
+        ("--creature-blow-order", CreatureBlowOrderCheck.Run),
+        ("--creature-lifecycle", CreatureLifecycleCheck.Run),
+        ("--creature-recovery", CreatureRecoveryCheck.Run),
+        ("--encounter-catchup", EncounterCatchUpCheck.Run),
+    ];
+
     private static int Main(string[] args) {
-        if (args.Contains("--rosary-loans")) {
-            RosaryLoanCheck.Run();
+        if (args.Contains("--regressions")) {
+            foreach (var (_, run) in RegressionChecks) {
+                run();
+            }
             return 0;
         }
 
-        if (args.Contains("--scene-reentry")) {
-            SceneReentryCheck.Run();
-            return 0;
-        }
-
-        if (args.Contains("--udp-framing")) {
-            UdpFramingCheck.Run();
-            return 0;
-        }
-
-        if (args.Contains("--udp-ack-window")) {
-            ReceivedSequenceWindowCheck.Run();
-            return 0;
+        foreach (var (option, run) in RegressionChecks) {
+            if (args.Contains(option)) {
+                run();
+                return 0;
+            }
         }
 
         var traces = !args.Contains("--no-traces");
         var deep = args.Contains("--deep");
         var beforeFixes = args.Contains("--before-fixes");
-        if (args.Contains("--creature-blow-order")) {
-            CreatureBlowOrderCheck.Run();
-            return 0;
-        }
-
-        if (args.Contains("--creature-recovery")) {
-            CreatureRecoveryCheck.Run();
-            return 0;
-        }
-
         var limit = 5_000_000;
         var walks = 0;
         var steps = 400;
@@ -68,11 +64,6 @@ internal static class Program {
             } else if (!args[i].StartsWith("--")) {
                 names.Add(args[i]);
             }
-        }
-
-        if (args.Contains("--encounter-catchup")) {
-            EncounterCatchUpCheck.Run();
-            return 0;
         }
 
         var found = 0;

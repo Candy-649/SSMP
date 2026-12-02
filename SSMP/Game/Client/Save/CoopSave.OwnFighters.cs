@@ -284,6 +284,7 @@ internal partial class CoopSave {
     /// 3ca6e9e).
     /// </summary>
     public void OnBecomeSceneHost() {
+        _creatureRecovery.Clear();
         _wordsAsItComesOut.Clear();
         TellEarlyComers();
     }

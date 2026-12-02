@@ -14,12 +14,12 @@ namespace SSMP.Networking.Packet;
 internal class PacketHandlerRegistry<TPacketId, THandler>
     where TPacketId : notnull
     where THandler : Delegate {
-    
+
     /// <summary>
     /// The registered handlers indexed by packet ID.
     /// </summary>
-    private readonly Dictionary<TPacketId, THandler> _handlers = new();
-    
+    private readonly Dictionary<TPacketId, Registration> _handlers = new();
+
     /// <summary>
     /// The dispatcher that handles how to call the packet handlers.
     /// For clients, this will be the <see cref="ClientPacketHandlerRegistryDispatcher"/>, which invokes packet
@@ -82,9 +82,10 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// <param name="handler">The handler delegate.</param>
     /// <returns>True if registration successful, false if handler already exists.</returns>
     public void Register(TPacketId packetId, THandler handler) {
+        var registration = new Registration(handler);
         List<Action<THandler>>? waiting;
         lock (_lock) {
-            if (!_handlers.TryAdd(packetId, handler)) {
+            if (!_handlers.TryAdd(packetId, registration)) {
                 Logger.Warn($"Tried to register already existing {_registryName} packet handler: {packetId}");
                 return;
             }
@@ -103,7 +104,7 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         // Outside the lock, because a server dispatcher runs the handler right here and handler code must never run
         // while this registry is locked
         foreach (var invoker in waiting) {
-            _dispatcher.Dispatch(() => SafeInvoke(packetId, handler, invoker));
+            _dispatcher.Dispatch(() => SafeInvoke(packetId, registration, invoker));
         }
     }
 
@@ -117,10 +118,12 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
             // Anything still waiting belongs to the session that is ending, so it must not reach the next one
             _waiting.Remove(packetId);
 
-            if (!_handlers.Remove(packetId)) {
+            if (!_handlers.Remove(packetId, out var registration)) {
                 Logger.Warn($"Tried to remove nonexistent {_registryName} packet handler: {packetId}");
                 return false;
             }
+
+            registration.Retired = true;
         }
 
         return true;
@@ -133,15 +136,15 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// <param name="invoker">Action that invokes the handler with appropriate parameters.</param>
     /// <returns>True if handler was found and invoked, false otherwise.</returns>
     public void Execute(TPacketId packetId, Action<THandler> invoker) {
-        THandler? handler;
+        Registration? registration;
         lock (_lock) {
-            if (!_handlers.TryGetValue(packetId, out handler)) {
+            if (!_handlers.TryGetValue(packetId, out registration)) {
                 Wait(packetId, invoker);
                 return;
             }
         }
 
-        _dispatcher.Dispatch(() => SafeInvoke(packetId, handler, invoker));
+        _dispatcher.Dispatch(() => SafeInvoke(packetId, registration, invoker));
     }
 
     /// <summary>
@@ -162,13 +165,13 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     ) {
         HandlerCall call;
         lock (_lock) {
-            if (!_handlers.TryGetValue(packetId, out var handler)) {
+            if (!_handlers.TryGetValue(packetId, out var registration)) {
                 Wait(packetId, Invoker(invoke, clientId, data));
                 return;
             }
 
             call = _keptCalls.Count > 0 ? _keptCalls.Pop() : new HandlerCall(this);
-            call.Set(packetId, handler, invoke, clientId, data);
+            call.Set(packetId, registration, invoke, clientId, data);
         }
 
         _dispatcher.Dispatch(call.Run);
@@ -221,12 +224,21 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// <summary>
     /// Safely invokes a handler with exception handling.
     /// </summary>
-    private void SafeInvoke(TPacketId packetId, THandler handler, Action<THandler> invoker) {
+    private void SafeInvoke(TPacketId packetId, Registration registration, Action<THandler> invoker) {
+        if (registration.Retired) {
+            return;
+        }
+
         try {
-            invoker(handler);
+            invoker(registration.Handler);
         } catch (Exception e) {
             Logger.Error($"Exception occurred while executing {_registryName} packet handler for ID {packetId}:\n{e}");
         }
+    }
+
+    private sealed class Registration(THandler handler) {
+        public readonly THandler Handler = handler;
+        public volatile bool Retired;
     }
 
     /// <summary>
@@ -252,7 +264,7 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         /// <summary>
         /// The handler.
         /// </summary>
-        private THandler? _handler;
+        private Registration? _registration;
 
         /// <summary>
         /// Calls the handler with the client ID and the data.
@@ -279,13 +291,13 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         /// </summary>
         public void Set(
             TPacketId packetId,
-            THandler handler,
+            Registration registration,
             Action<THandler, ushort, IPacketData> invoke,
             ushort clientId,
             IPacketData data
         ) {
             _packetId = packetId;
-            _handler = handler;
+            _registration = registration;
             _invoke = invoke;
             _clientId = clientId;
             _data = data;
@@ -297,17 +309,21 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         /// </summary>
         private void RunOnce() {
             var packetId = _packetId;
-            var handler = _handler!;
+            var registration = _registration!;
             var invoke = _invoke!;
             var clientId = _clientId;
             var data = _data!;
-            _handler = null;
+            _registration = null;
             _invoke = null;
             _data = null;
             _registry.Keep(this);
 
+            if (registration.Retired) {
+                return;
+            }
+
             try {
-                invoke(handler, clientId, data);
+                invoke(registration.Handler, clientId, data);
             } catch (Exception e) {
                 Logger.Error(
                     $"Exception occurred while executing {_registry._registryName} packet handler for ID {packetId}:" +

@@ -307,11 +307,6 @@ internal class ClientManager : IClientManager {
     private ushort? _selfSettingVersion;
 
     /// <summary>
-    /// Whether we have already determined whether we are scene host or not for the entity system.
-    /// </summary>
-    private bool _sceneHostDetermined;
-
-    /// <summary>
     /// How long to wait after saying we have entered a room before asking again what is in it, in seconds.
     /// </summary>
     private const float SceneResyncWait = 2f;
@@ -325,6 +320,7 @@ internal class ClientManager : IClientManager {
     /// When to ask again what is in this room, or -1 when there is nothing to wait for.
     /// </summary>
     private float _sceneResyncDueAt = -1f;
+    private int _connectionGeneration;
 
     /// <summary>
     /// How many times this room has been asked about since entering it.
@@ -417,7 +413,7 @@ internal class ClientManager : IClientManager {
         _mapManager = new MapManager(netClient, serverSettings, modSettings);
 
         _entityManager = new EntityManager(netClient);
-        OwnCreatures.SceneRole = () => _entityManager.IsSceneRoleDetermined ? _entityManager.IsSceneHost : null;
+        OwnCreatures.SceneRole = () => _entityManager.SceneRole;
 
         _pauseManager = new PauseManager(netClient);
         _gamePatcher = new GamePatcher(netClient);
@@ -868,7 +864,11 @@ internal class ClientManager : IClientManager {
         _sentCrestId = null;
         _sentCrestType = null;
 
+        _connectionGeneration++;
         _netClient.Disconnect();
+        _lastScene = null;
+        _sceneResyncDueAt = -1f;
+        _entityManager.ResetSceneRole();
         _coopSave.OnLocalDisconnect();
 
         // The lobby this connection was made through, not whichever is current: accepting an invite to the host's next
@@ -899,6 +899,7 @@ internal class ClientManager : IClientManager {
         // Deregister the hooks and handlers
         DeregisterHooks();
         DeregisterPacketHandlers();
+        _coopSave.ResumeLocalCreatureMoves();
 
         try {
             DisconnectEvent?.Invoke();
@@ -1011,11 +1012,28 @@ internal class ClientManager : IClientManager {
         // Relay the addon order from the server info to the addon manager
         _addonManager.UpdateNetworkedAddonOrder(serverInfo.AddonOrder);
 
+        // Fill the player data dictionary with the info from the packet
+        foreach (var playerInfo in serverInfo.PlayerInfos) {
+            _playerData[playerInfo.Id] = new ClientPlayerData {
+                Id = playerInfo.Id,
+                Username = playerInfo.Username,
+                Team = playerInfo.Team,
+                Skin = playerInfo.Skin,
+                CrestType = playerInfo.CrestType,
+                SaveKey = playerInfo.SaveKey,
+                Room = playerInfo.Room
+            };
+        }
+
         // Each connection starts without one: kept from a join that ended before both were ready, it made the host's
         // next room a joining player's room, whose save menu went back by disconnecting the host
         _openSaveAfterReady = null;
 
-        if (!_autoConnect) {
+        var activeScene = SceneManager.GetActiveScene();
+        var resumesLoadedSave = HeroController.SilentInstance is { isHeroInPosition: true } &&
+                                global::GameManager.instance is { IsInSceneTransition: false } &&
+                                _coopSave.CanResumeLoadedSaveIn(activeScene.name);
+        if (!_autoConnect && !resumesLoadedSave) {
             // Held back until both players say they are ready in the waiting room. Joining used to open this at
             // once, which dropped one player into the save menu while the other was still waiting for them - the
             // lopsidedness that made the whole flow so hard to follow.
@@ -1033,19 +1051,6 @@ internal class ClientManager : IClientManager {
             );
         } else {
             SendCrest();
-        }
-
-        // Fill the player data dictionary with the info from the packet
-        foreach (var playerInfo in serverInfo.PlayerInfos) {
-            _playerData[playerInfo.Id] = new ClientPlayerData {
-                Id = playerInfo.Id,
-                Username = playerInfo.Username,
-                Team = playerInfo.Team,
-                Skin = playerInfo.Skin,
-                CrestType = playerInfo.CrestType,
-                SaveKey = playerInfo.SaveKey,
-                Room = playerInfo.Room
-            };
         }
 
         // What the players who were here already wear, and what this game can't show of it; then what this player
@@ -1066,6 +1071,11 @@ internal class ClientManager : IClientManager {
 
         // A two-player save that waits in the menu loads if its partner was on the server already
         _coopSave.OnLocalConnect();
+
+        if (resumesLoadedSave) {
+            _entityManager.FindLoadedRoom(activeScene);
+            OnEnterScene();
+        }
 
         // Add the username to the player if we are in-game already
         if (HeroController.instance && HeroController.instance.gameObject) {
@@ -1312,39 +1322,42 @@ internal class ClientManager : IClientManager {
     /// <param name="alreadyInScene">The ClientPlayerAlreadyInScene packet data.</param>
     /// <returns>Whether it was taken, being the state of the scene this game is in.</returns>
     private bool TakePlayerAlreadyInScene(ClientPlayerAlreadyInScene alreadyInScene) {
+        if (!_netClient.IsConnected || !_entityManager.CanApplySceneRole(alreadyInScene.OriginalOrder)) {
+            return false;
+        }
+
         // The answer to entering a scene that was left again before it came. Taken here, it put the players of that
         // scene into this one and gave this game the role it had there, and it stopped the question from being asked
         // again: the answer for this scene is still on its way, but until it came, this one counted as settled.
-        var sceneName = SceneManager.GetActiveScene().name;
-        if (alreadyInScene.SceneName != sceneName) {
+        var scene = SceneManager.GetActiveScene();
+        if (alreadyInScene.SceneName != scene.name) {
             Logger.Info(
                 $"Received AlreadyInScene packet for '{alreadyInScene.SceneName}', but this game is in " +
-                $"'{sceneName}' now, ignoring"
+                $"'{scene.name}' now, ignoring"
             );
             return false;
         }
 
         Logger.Info($"Taking in who was in the room already: {alreadyInScene.PlayerEnterSceneList.Count} player(s)");
 
+        var connection = _connectionGeneration;
         foreach (var playerEnterScene in alreadyInScene.PlayerEnterSceneList) {
             try {
                 OnPlayerEnterScene(playerEnterScene);
             } catch (Exception e) {
                 Logger.Error($"Could not take in player {playerEnterScene.Id} of this room:\n{e}");
             }
+
+            if (connection != _connectionGeneration || scene != SceneManager.GetActiveScene()) {
+                return false;
+            }
         }
 
-        if (alreadyInScene.SceneHost) {
-            // Notify the entity manager that we are scene host
-            _entityManager.InitializeSceneHost();
-        } else {
-            // Notify the entity manager that we are scene client (non-host)
-            _entityManager.InitializeSceneClient();
+        ApplySceneRole(alreadyInScene.SceneHost, alreadyInScene.OriginalOrder);
+        if (connection != _connectionGeneration || scene != SceneManager.GetActiveScene()) {
+            return false;
         }
 
-        // Whether there were players in the scene or not, we have now determined whether
-        // we are the scene host
-        _sceneHostDetermined = true;
         _sceneResyncDueAt = -1f;
 
         return true;
@@ -1358,7 +1371,7 @@ internal class ClientManager : IClientManager {
     private void OnReceiveResumed(double gap) {
         // The creatures of a room that another game runs come back at once to where they have got to, and the moves
         // held up on the way play all together: for a moment they cannot hurt the local player (CoopSave.KeepCreaturesOff)
-        var keptOff = _netClient.IsConnected && _sceneHostDetermined && !_entityManager.IsSceneHost;
+        var keptOff = _netClient.IsConnected && _entityManager.SceneRole == false;
         if (keptOff) {
             _coopSave.KeepCreaturesOff(gap);
         }
@@ -1578,8 +1591,7 @@ internal class ClientManager : IClientManager {
     /// each other exactly this way.
     /// </summary>
     private void OnUpdateSceneResync() {
-        if (_sceneResyncDueAt < 0f || _sceneHostDetermined || !_netClient.IsConnected ||
-            Time.unscaledTime < _sceneResyncDueAt) {
+        if (_sceneResyncDueAt < 0f || !_netClient.IsConnected || Time.unscaledTime < _sceneResyncDueAt) {
             return;
         }
 
@@ -1689,6 +1701,10 @@ internal class ClientManager : IClientManager {
     /// </summary>
     /// <param name="hostTransfer">The HostTransfer packet data.</param>
     private void OnSceneHostTransfer(HostTransfer hostTransfer) {
+        if (!_netClient.IsConnected || !_entityManager.CanApplySceneRole(hostTransfer.OriginalOrder, transfer: true)) {
+            return;
+        }
+
         Logger.Info(
             $"Received scene host transfer for scene: {hostTransfer.SceneName} (demote: {hostTransfer.Demote})"
         );
@@ -1699,10 +1715,11 @@ internal class ClientManager : IClientManager {
             return;
         }
 
-        if (hostTransfer.Demote) {
-            _entityManager.InitializeSceneClient();
-        } else {
-            _entityManager.BecomeSceneHost();
+        ApplySceneRole(!hostTransfer.Demote, hostTransfer.OriginalOrder, transfer: true);
+    }
+
+    private void ApplySceneRole(bool host, long order, bool transfer = false) {
+        if (_entityManager.ApplySceneRole(host, order, transfer)) {
             _arenaCoop.OnBecomeSceneHost();
             _coopSave.OnBecomeSceneHost();
         }
@@ -1871,8 +1888,7 @@ internal class ClientManager : IClientManager {
         // Customizer dresses the game anew with every room, with the skins that are active then
         SendSkinLook();
 
-        // Reset the status of whether we determined the scene host or not
-        _sceneHostDetermined = false;
+        _sceneResyncDueAt = -1f;
 
         // If the old scene is a gameplay scene, we need to notify the server that we left
         if (!SceneUtil.IsNonGameplayScene(oldScene.name) && oldScene.name == _lastScene) {

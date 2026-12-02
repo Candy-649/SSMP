@@ -28,18 +28,13 @@ internal class ClientConnectionManager : ConnectionManager {
     private readonly ChunkReceiver _chunkReceiver;
 
     /// <summary>
-    /// Event that is called when server info is received from the server we are trying to connect to.
-    /// </summary>
-    public event Action<ServerInfo>? ServerInfoReceivedEvent;
-
-    /// <summary>
     /// Whether post-setup chunked addon payloads are allowed to be dispatched yet.
     /// </summary>
     public bool AllowAddonChunks { get; set; }
 
     /// <summary>
     /// Construct the connection manager with the given packet manager and chunk sender, and receiver instances.
-    /// Will register handlers for handshake traffic and for the reused connection-packet chunk transport.
+    /// Registers the handler for the reused connection-packet chunk transport.
     /// </summary>
     public ClientConnectionManager(
         PacketManager packetManager,
@@ -49,10 +44,6 @@ internal class ClientConnectionManager : ConnectionManager {
         _chunkSender = chunkSender;
         _chunkReceiver = chunkReceiver;
 
-        packetManager.RegisterClientConnectionPacketHandler<ServerInfo>(
-            ClientConnectionPacketId.ServerInfo,
-            OnServerInfoReceived
-        );
         _chunkReceiver.ChunkReceivedEvent += OnChunkReceived;
     }
 
@@ -89,16 +80,6 @@ internal class ClientConnectionManager : ConnectionManager {
         // All transports use ChunkSender for connection packets.
         // This same chunk path is intentionally reused later for oversized addon payloads.
         _chunkSender.EnqueuePacket(packet);
-    }
-
-    /// <summary>
-    ///     Callback method for when server info is received from the server.
-    /// </summary>
-    /// <param name="serverInfo">The server info instance received from the server.</param>
-    private void OnServerInfoReceived(ServerInfo serverInfo) {
-        Logger.Debug($"ServerInfo received, connection accepted: {serverInfo.ConnectionResult}");
-
-        ServerInfoReceivedEvent?.Invoke(serverInfo);
     }
 
     /// <summary>

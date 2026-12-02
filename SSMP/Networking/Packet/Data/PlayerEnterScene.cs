@@ -63,12 +63,14 @@ internal class ClientPlayerEnterScene : GenericClientData {
 /// <summary>
 /// Packet data for the client player already in scene data.
 /// </summary>
-internal class ClientPlayerAlreadyInScene : IPacketData {
+internal class ClientPlayerAlreadyInScene : ISceneAuthorityUpdate {
     /// <inheritdoc />
     public bool IsReliable => true;
 
     /// <inheritdoc />
     public bool DropReliableDataIfNewerExists => false;
+
+    public long OriginalOrder { get; set; }
 
     /// <summary>
     /// List of client player enter scene data instances.

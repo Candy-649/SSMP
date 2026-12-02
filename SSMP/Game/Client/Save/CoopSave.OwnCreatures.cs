@@ -4934,7 +4934,8 @@ internal partial class CoopSave {
     /// told it once, like a roll of its next move, and would not again.
     /// </summary>
     private void UpdateOwnCreatureHolds() {
-        if (_heldOwnSteps.Count == 0 || OwnCreatures.SceneRole?.Invoke() != true) {
+        if (_heldOwnSteps.Count == 0 ||
+            !SceneAuthority.CanResumeHeldCreatures(_netClient.IsConnected, OwnCreatures.SceneRole?.Invoke())) {
             return;
         }
 

@@ -40,13 +40,11 @@ internal class EntityManager {
     /// </summary>
     private readonly RoomCreatures _roomCreatures = new();
 
-    // Both flags are set together in InitializeSceneHost / InitializeSceneClient.
-    public bool IsSceneHost { get; private set; }
+    private SceneAuthority _sceneAuthority;
+    private Scene _trackedScene;
 
-    /// <summary>
-    /// Whether the client's role (host vs client) has been determined for the current scene.
-    /// </summary>
-    private bool _sceneRoleDetermined;
+    public bool? SceneRole => _sceneAuthority.Role;
+    public bool IsSceneHost => SceneRole == true;
 
     /// <summary>
     /// Whether another player walked into the scene before the role of this game in it was determined, when nothing
@@ -57,12 +55,12 @@ internal class EntityManager {
     /// <summary>
     /// Whether the server told the client if it is the scene host of the current scene.
     /// </summary>
-    public bool IsSceneRoleDetermined => _sceneRoleDetermined;
+    public bool IsSceneRoleDetermined => SceneRole.HasValue;
 
     /// <summary>
     /// Called once this game is settled as the one that runs the room it is in, after other players walked into it
     /// while that was not settled yet: what the scene host's game tells a player who walks in, which their walking in
-    /// did not, goes to them now (see <see cref="InitializeSceneHost"/>).
+    /// did not, goes to them now.
     /// </summary>
     public event System.Action? SettledAsHostWithOthersIn;
 
@@ -102,33 +100,28 @@ internal class EntityManager {
         _roomCreatures.Clear();
     }
 
-    /// <summary>
-    /// Initializes the entity manager if we are the scene host.
-    /// </summary>
-    public void InitializeSceneHost() {
-        Logger.Info("We are scene host");
-        IsSceneHost = true;
+    public bool CanApplySceneRole(long order, bool transfer = false) => _sceneAuthority.CanApply(order, transfer);
 
-        // A player who walked in while it was being settled who runs the room was heard of before this game ran it,
-        // when nothing was sent again for them (OnPlayerEnterScene)
-        var someoneIsHere = _enteredBeforeRoleDetermined;
+    public bool ApplySceneRole(bool host, long order, bool transfer = false) {
+        var tookOver = _sceneAuthority.Set(host, order, transfer);
+        var tellPlayers = host && _enteredBeforeRoleDetermined;
         _enteredBeforeRoleDetermined = false;
-        _sceneRoleDetermined = true;
+        Logger.Info(host ? "We are scene host" : "We are scene client");
         OwnThreads.OnRoleSettled();
-        if (someoneIsHere) {
+        if (tellPlayers) {
             SettledAsHostWithOthersIn?.Invoke();
         }
+
+        if (tookOver) {
+            GamePatcher.RetellOwnWalks();
+        }
+
+        return tookOver;
     }
 
-    /// <summary>
-    /// Initializes the entity manager if we are a scene client.
-    /// </summary>
-    public void InitializeSceneClient() {
-        Logger.Info("We are scene client");
+    public void ResetSceneRole() {
+        _sceneAuthority = default;
         _enteredBeforeRoleDetermined = false;
-        IsSceneHost = false;
-        _sceneRoleDetermined = true;
-        OwnThreads.OnRoleSettled();
     }
 
     /// <summary>
@@ -136,19 +129,23 @@ internal class EntityManager {
     /// determined is noted (see <see cref="SettledAsHostWithOthersIn"/>).
     /// </summary>
     public void OnPlayerEnterScene() {
-        if (!_sceneRoleDetermined) {
+        if (!IsSceneRoleDetermined) {
             _enteredBeforeRoleDetermined = true;
         }
     }
 
-    /// <summary>
-    /// Updates the entity manager if we become the scene host.
-    /// </summary>
-    public void BecomeSceneHost() {
-        Logger.Info("Becoming scene host");
-        IsSceneHost = true;
-        OwnThreads.OnRoleSettled();
-        GamePatcher.RetellOwnWalks();
+    public void FindLoadedRoom(Scene scene) {
+        if (_trackedScene != scene) {
+            OwnCreatures.Clear();
+        }
+
+        FindActiveSceneCreatures(scene);
+        for (var i = 0; i < SceneManager.sceneCount; i++) {
+            var loaded = SceneManager.GetSceneAt(i);
+            if (loaded.isLoaded && loaded != scene) {
+                OnSceneLoaded(loaded, LoadSceneMode.Additive);
+            }
+        }
     }
 
     /// <summary>
@@ -158,22 +155,25 @@ internal class EntityManager {
     /// <param name="oldScene">The old scene.</param>
     /// <param name="newScene">The new scene.</param>
     private void OnSceneChanged(Scene oldScene, Scene newScene) {
+        ResetSceneRole();
         _roomCreatures.Clear();
         OwnCreatures.Clear();
 
         if (!_netClient.IsConnected) return;
 
-        _sceneRoleDetermined = false;
-        _enteredBeforeRoleDetermined = false;
+        FindActiveSceneCreatures(newScene);
+    }
 
+    private void FindActiveSceneCreatures(Scene scene) {
+        _trackedScene = scene;
         // How long each part took, for the log of the room change (see Util.LoadWatch)
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var looked = FindCreatures(newScene);
+        var looked = FindCreatures(scene);
         var found = watch.Elapsed.TotalMilliseconds;
-        _roomCreatures.FindMakers(newScene);
+        _roomCreatures.FindMakers(scene);
         var makers = watch.Elapsed.TotalMilliseconds - found;
         Logger.Info(
-            $"[Load] Finding the creatures of '{newScene.name}' took {found:F1} ms ({looked} object(s) looked at), " +
+            $"[Load] Finding the creatures of '{scene.name}' took {found:F1} ms ({looked} object(s) looked at), " +
             $"finding what makes creatures {makers:F1} ms"
         );
     }
