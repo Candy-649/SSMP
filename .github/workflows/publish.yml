@@ -1,117 +1,53 @@
-name: Publish to npm and GitHub
-
-# Publishes a version when its tag, v<version>, is pushed, which installer/release-npm.ps1 does: GitHub builds the
-# plugin from the tagged commit, stages the package with installer/pack-npm.ps1 as the release PC does, publishes it
-# with npm's trusted publishing, has the mainland mirror copy it, and puts the same files on a GitHub Release as a zip
-# with the installer and the updater (installer/upload-github.ps1). npm takes the publish from this workflow of this
-# repository alone (OIDC), so no login, token or 2FA prompt is needed anywhere: the package's settings on npmjs.com
-# name Candy-649 / SSMP / publish.yml as its trusted publisher, with npm publish allowed (USER 10-25: "这个npm login还有
-# 老是要让我打开网页认证好烦啊"). The GitHub release comes with npm rather than after the two players have played the
-# version (USER 10-25: "github和npm这样不能合并吗", then chose that): the updater in every package reads npm alone, so
-# npm reaches every player already, and the test is held for Nexus Mods. A version that npm has already, like one
-# published by hand, is left alone, its GitHub release too, which upload-github.ps1 then makes by hand.
+name: Release
 
 on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
-permissions:
-  # The release on GitHub and its zip
-  contents: write
-  # The short-lived token that npm's trusted publishing takes in place of a login
-  id-token: write
+concurrency:
+  group: ssmp-release
+  cancel-in-progress: false
 
 jobs:
   publish:
+    if: github.event.created
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
-      # The repository keeps LF; the package's batch files and texts are CRLF, as on the PC that packs by hand
-      - name: Line endings
+      - name: Use Windows line endings
         run: git config --global core.autocrlf true
 
-      - name: Checkout
+      - name: Checkout the release commit
         uses: actions/checkout@v7
         with:
-          # The token of this run may write to the repository, for the release, so it is not left in the checkout's
-          # git settings, where the build could read it. Nothing here pushes
           persist-credentials: false
 
-      - name: Look for the version on npm
-        id: npm
-        shell: pwsh
+      - name: Verify the tag matches the project version
         run: |
-          $version = '${{ github.ref_name }}'.Substring(1)
-          $there = $null
-          try {
-            $there = (Invoke-RestMethod "https://registry.npmjs.org/silksong-coop-mod/$version" -TimeoutSec 30).version
-          } catch { }
-          if ($there -eq $version) {
-            Write-Host "silksong-coop-mod@$version is on npm already, so there is nothing to publish"
-            "published=true" >> $env:GITHUB_OUTPUT
-          } else {
-            "published=false" >> $env:GITHUB_OUTPUT
+          $project = [xml](Get-Content -LiteralPath SSMP/SSMP.csproj -Raw)
+          $version = $project.Project.PropertyGroup.Version
+          $expected = "$($env:GITHUB_REF_NAME.Substring(1)).0"
+          if ($version -ne $expected) {
+            throw "Tag $env:GITHUB_REF_NAME requires project version $expected, found $version."
           }
 
       - name: Setup .NET
-        if: steps.npm.outputs.published == 'false'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 9.x
 
-      - name: Setup Node
-        if: steps.npm.outputs.published == 'false'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      # Trusted publishing needs npm 11.5.1 or later
-      - name: Update npm
-        if: steps.npm.outputs.published == 'false'
-        run: npm install -g npm@11
-
-      # BepInEx's own release archive, which pack-npm.ps1 checks against the hash it pins
-      - name: Fetch the BepInEx loader
-        if: steps.npm.outputs.published == 'false'
-        shell: pwsh
+      - name: Download BepInEx
         run: |
-          New-Item -ItemType Directory -Force dist-assets | Out-Null
-          Invoke-WebRequest 'https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.4/BepInEx_win_x64_5.4.23.4.zip' -OutFile 'dist-assets/BepInEx_win_x64_5.4.23.4.zip'
+          New-Item -ItemType Directory -Path dist-assets -Force | Out-Null
+          Invoke-WebRequest 'https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.4/BepInEx_win_x64_5.4.23.4.zip' -OutFile 'dist-assets/BepInEx_win_x64_5.4.23.4.zip' -TimeoutSec 60
 
-      - name: Stage the package
-        if: steps.npm.outputs.published == 'false'
-        shell: pwsh
+      - name: Build and stage the installer
         run: ./installer/pack-npm.ps1
 
-      - name: Check the staged version against the tag
-        if: steps.npm.outputs.published == 'false'
-        shell: pwsh
-        run: |
-          $version = (Get-Content dist-npm/package.json -Raw | ConvertFrom-Json).version
-          if ("v$version" -ne '${{ github.ref_name }}') {
-            throw "The tag is ${{ github.ref_name }}, but the staged package is $version"
-          }
-
-      - name: Publish
-        id: publish
-        if: steps.npm.outputs.published == 'false'
-        working-directory: dist-npm
-        run: npm publish --access public
-
-      - name: Have the mainland mirror copy it
-        if: steps.npm.outputs.published == 'false'
-        shell: pwsh
-        run: ./installer/sync-mirror.ps1
-
-      # The files that npm took, as a zip on a GitHub Release, with the token GitHub gives this run, which can release
-      # in this repository only. Once npm has the version this runs whether or not the mirror's step went well. A
-      # rerun of the workflow skips every step then, this one too, so a release this failed to make is finished by
-      # running installer/upload-github.ps1 by hand. installer/release-npm.ps1 looks for the run line below to tell
-      # whether a tag's commit releases on GitHub
-      - name: Put the zip on GitHub Releases
-        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
-        shell: pwsh
+      - name: Publish the installer ZIP
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./installer/upload-github.ps1
+        run: ./installer/upload-github.ps1 -Repo $env:GITHUB_REPOSITORY -WithoutUpdater
