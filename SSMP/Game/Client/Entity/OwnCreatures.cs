@@ -174,12 +174,11 @@ internal static class OwnCreatures {
     /// <summary>
     /// A stand-in for the player that the creature of <see cref="TargetThere"/> goes after, put where the game whose
     /// step it takes had them stand as it took the step, for the parts of the room that the creature sets off as the
-    /// step starts, or where the scene host's game had them as a tell of the creature with a delay reached such a part
-    /// there (see CoopSave.DelayedLooks): what such a part lays out round that player as it is set off, like the spears
-    /// of the conductor or the needles of the weaver, goes where that game laid it out (see GamePatcher.EnemyTargeting;
-    /// USER 12-02
-    /// "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置", "做吧"). Null while no creature starts such a step,
-    /// or where the step says no place.
+    /// step starts, or where the scene host's game had them as such a part went into a look of its own there (see
+    /// CoopSave.PartLooks): what such a part lays out round that player as it is set off, like the spears of the
+    /// conductor or the needles of the weaver, goes where that game laid it out (see GamePatcher.EnemyTargeting;
+    /// USER 12-02 "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置", "做吧"). Null while no creature starts
+    /// such a step, or where the step says no place.
     /// </summary>
     public static GameObject? TargetStood { get; private set; }
 
