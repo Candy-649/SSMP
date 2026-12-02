@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using SSMP.Networking.Client;
-using SSMP.Util;
 using MonoMod.RuntimeDetour;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -299,8 +298,8 @@ internal class EntityManager {
                                      .Select(PreInstantiated);
 
         var fromFsms = Object.FindObjectsOfType<PlayMakerFSM>(true)
-                             .Where(fsm => fsm.gameObject.scene == scene)
-                             .Select(fsm => fsm.gameObject);
+                             .Select(fsm => fsm.gameObject)
+                             .Where(obj => obj.scene == scene);
 
         var fromComponents = new[] {
             Object.FindObjectsOfType<Climber>(true).Select(c => c.gameObject),
@@ -319,21 +318,40 @@ internal class EntityManager {
                               .Select(shell => shell.InstantiatedGameObject)
                               .ToHashSet();
 
-        var candidates = fromDeathEffects
-                         .Concat(fromFsms)
-                         .SelectMany(obj => obj == null ? [] : obj.GetChildren().Prepend(obj))
-                         .Concat(fromComponents);
-
         var accepted = new HashSet<GameObject>();
-        foreach (var obj in candidates) {
-            if (accepted.Contains(obj) || obj == null || obj.scene != scene || IsCorpseObject(obj) ||
-                madeAhead.Contains(obj)) {
+        var children = new List<GameObject>();
+        foreach (var obj in fromDeathEffects.Concat(fromFsms)) {
+            if (obj == null) {
                 continue;
             }
 
-            accepted.Add(obj);
-            yield return obj;
+            children.Clear();
+            var transform = obj.transform;
+            var childCount = transform.childCount;
+            for (var i = 0; i < childCount; i++) {
+                children.Add(transform.GetChild(i).gameObject);
+            }
+
+            if (Accept(obj)) {
+                yield return obj;
+            }
+
+            foreach (var child in children) {
+                if (Accept(child)) {
+                    yield return child;
+                }
+            }
         }
+
+        foreach (var obj in fromComponents) {
+            if (Accept(obj)) {
+                yield return obj;
+            }
+        }
+
+        bool Accept(GameObject obj) =>
+            !accepted.Contains(obj) && obj != null && obj.scene == scene && !IsCorpseObject(obj) &&
+            !madeAhead.Contains(obj) && accepted.Add(obj);
     }
 
     private static bool IsCorpseObject(GameObject gameObject) {

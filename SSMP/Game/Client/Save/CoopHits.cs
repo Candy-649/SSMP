@@ -2725,7 +2725,7 @@ internal partial class CoopHits {
     /// <param name="playerId">The ID of the player.</param>
     private GameObject? FigureOf(ushort playerId) {
         return _playerData.TryGetValue(playerId, out var player) && player.PlayerObject is { } figure &&
-               PlayerTargetRegistry.GetTrackedPlayers().Contains(figure)
+               PlayerTargetRegistry.IsTrackedPlayer(figure)
             ? figure
             : null;
     }
