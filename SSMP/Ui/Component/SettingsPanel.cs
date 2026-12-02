@@ -2278,11 +2278,10 @@ internal class SettingsPanel : IRootedComponent {
 
         if (!PlayerColorMod.IsLoaded) {
             _cloakNoteText.text = Lang.Pick(
-                "The cloak's colour comes from another mod, Player Color by PDE26jjk, which this mod doesn't " +
-                "include. With it installed, the cloak can be given a colour here, so that the two of you are told " +
-                "apart at a glance.",
-                "斗篷颜色用的是另一个模组 Player Color（作者 PDE26jjk），联机模组里不带它。装了它，就能在这里" +
-                "给斗篷换颜色，两个人一眼就分得清。"
+                "Player Color by PDE26jjk lets you choose a cloak colour here. Close the game and run INSTALL.bat " +
+                "from an SSMP package that includes Player Color, or install Player Color and its Mask files.",
+                "斗篷改色需要 Player Color（作者 PDE26jjk）。请退出游戏，运行带 Player Color 的联机安装包里的 " +
+                "INSTALL.bat，或手动安装 Player Color 和配套的 Mask 文件。"
             );
         } else if (!PlayerColorMod.HasMasks) {
             _cloakNoteText.text = Lang.Pick(

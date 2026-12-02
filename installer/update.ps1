@@ -144,6 +144,13 @@ try {
         throw "The plugin in the ZIP reports '$newRaw', expected $latest."
     }
 
+    $packageRoot = Join-Path $extracted $package
+    $bundle = Join-Path $packageRoot 'PlayerColor'
+    if (Test-Path -LiteralPath $bundle) {
+        Write-Step 'Installing Player Color'
+        & (Join-Path $PSScriptRoot 'install-player-color.ps1') -BundleDir $bundle -GameDir $game
+    }
+
     Write-Step 'Replacing the plugin'
     $files = @(Get-ChildItem -LiteralPath $newPluginDir -File -Filter '*.dll')
     $backups = @{}

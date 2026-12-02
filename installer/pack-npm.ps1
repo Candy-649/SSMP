@@ -134,6 +134,7 @@ try {
     # SSMP.deps.json are build by-products and would triple the download for no benefit to a player.
     Copy-Item (Join-Path $PSScriptRoot 'INSTALL.bat') $OutDir
     Copy-Item (Join-Path $PSScriptRoot 'install.ps1') $OutDir
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-player-color.ps1') -Destination $OutDir
     Copy-Item (Join-Path $PSScriptRoot 'INSTALL.txt') $OutDir
     Copy-Item (Join-Path $PSScriptRoot 'LICENSE-BouncyCastle.md') $OutDir
     # The updater ships with the package so a player who has any build can reach the newest one without
@@ -146,6 +147,11 @@ try {
     )
     Copy-Item $dll $pluginDir
     Copy-Item (Join-Path $BuiltDir 'BouncyCastle.Cryptography.dll') $pluginDir
+    $playerColorSource = Join-Path $PSScriptRoot 'vendor/player-color'
+    $playerColorStage = Join-Path $OutDir 'PlayerColor'
+    New-Item -ItemType Directory -Path $playerColorStage | Out-Null
+    Copy-Item -LiteralPath (Join-Path $playerColorSource 'game') -Destination $playerColorStage -Recurse
+    Copy-Item -LiteralPath (Join-Path $playerColorSource 'CREDITS.txt') -Destination $playerColorStage
 
     # The mod is LGPL-2.1 and this package is a public redistribution of it, so the licence text has to travel
     # with the binary. The offline zip handed to one friend never carried it; a public npm package must.
@@ -166,9 +172,9 @@ try {
         # required into a program and never run on install.
         # npm ships exactly what is listed here and nothing else, so a file copied into the stage but missing
         # from this list is silently left out of the tarball.
-        files       = @('INSTALL.bat', 'INSTALL.txt', 'install.ps1', 'UPDATE.bat', 'update.ps1',
+        files       = @('INSTALL.bat', 'INSTALL.txt', 'install.ps1', 'install-player-color.ps1', 'UPDATE.bat', 'update.ps1',
                         'LICENSE', 'LICENSE-BouncyCastle.md',
-                        "$LoaderFolder/", 'SSMP/', 'README.md')
+                        "$LoaderFolder/", 'SSMP/', 'PlayerColor/', 'README.md')
     }
     $pkgJson = $pkg | ConvertTo-Json -Depth 5
     Set-Content -Path (Join-Path $OutDir 'package.json') -Value $pkgJson -Encoding UTF8
@@ -203,13 +209,27 @@ under the GNU LGPL 2.1 - see ``LICENSE``. Built from https://github.com/Candy-64
     $stagedHash = (Get-FileHash $stagedDll -Algorithm SHA256).Hash
     if ($stagedHash -ne $dllHash) { throw 'The staged DLL does not match the built one.' }
 
-    foreach ($required in @('INSTALL.bat', 'INSTALL.txt', 'install.ps1', 'UPDATE.bat', 'update.ps1',
+    foreach ($required in @('INSTALL.bat', 'INSTALL.txt', 'install.ps1', 'install-player-color.ps1', 'UPDATE.bat', 'update.ps1',
                             'LICENSE', 'LICENSE-BouncyCastle.md',
                             'package.json', 'README.md', "$LoaderFolder\winhttp.dll",
                             "$LoaderFolder\doorstop_config.ini", "$LoaderFolder\.doorstop_version",
                             "$LoaderFolder\BepInEx\core\BepInEx.Preloader.dll",
                             'SSMP\SSMP.dll', 'SSMP\BouncyCastle.Cryptography.dll')) {
         if (-not (Test-Path (Join-Path $OutDir $required))) { throw "Missing from the stage: $required" }
+    }
+    if (-not (Select-String -LiteralPath (Join-Path $playerColorStage 'CREDITS.txt') -SimpleMatch 'PDE26jjk' -Quiet)) {
+        throw 'Player Color author credit is missing.'
+    }
+    $game = (Resolve-Path -LiteralPath (Join-Path $playerColorStage 'game')).Path
+    [string[]] $fileHashes = foreach ($file in (Get-ChildItem -LiteralPath $game -Recurse -File)) {
+        $relative = $file.FullName.Substring($game.Length + 1).Replace('\', '/')
+        (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash + ' ' + $relative
+    }
+    [Array]::Sort($fileHashes, [StringComparer]::Ordinal)
+    $manifest = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes(($fileHashes -join "`n")))
+    try { $payloadHash = (Get-FileHash -InputStream $manifest -Algorithm SHA256).Hash } finally { $manifest.Dispose() }
+    if ($payloadHash -ne 'D78B280C61C6E2DF31CD39772F65F4766C213914EBBB0F793D47145A41D53AD2') {
+        throw 'The staged Player Color 0.0.3 plugin or its 70 Mask 0.0.1 textures differ from the original release.'
     }
     $totalMb = [math]::Round(((Get-ChildItem $OutDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 2)
     Write-Ok "All expected files present, $totalMb MB"

@@ -402,10 +402,14 @@ function New-ReleaseZip($stage) {
         $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
         $outside = @($entries | Where-Object { -not $_.StartsWith("$top/") })
         if ($outside) { throw "Entries outside the folder $top/ in the zip: $($outside -join ', ')" }
-        $required = @('INSTALL.bat', 'INSTALL.txt', 'install.ps1', 'UPDATE.bat', 'update.ps1', 'LICENSE',
+        $required = @('INSTALL.bat', 'INSTALL.txt', 'install.ps1', 'install-player-color.ps1', 'UPDATE.bat', 'update.ps1', 'LICENSE',
                       'LICENSE-BouncyCastle.md', "$LoaderFolder/winhttp.dll", "$LoaderFolder/doorstop_config.ini",
                       "$LoaderFolder/.doorstop_version", "$LoaderFolder/BepInEx/core/BepInEx.Preloader.dll",
-                      'SSMP/SSMP.dll', 'SSMP/BouncyCastle.Cryptography.dll')
+                      'SSMP/SSMP.dll', 'SSMP/BouncyCastle.Cryptography.dll', 'PlayerColor/CREDITS.txt',
+                      'PlayerColor/game/BepInEx/plugins/silksong_PlayerColor.dll', 'PlayerColor/game/BepInEx/plugins/PlayerColor/ssmod')
+        if (@($entries -like "$top/PlayerColor/game/Hollow Knight Silksong_Data/Mods/Mask/*.png").Count -ne 70) {
+            throw 'Expected 70 Player Color masks in the zip.'
+        }
         foreach ($name in $required) {
             if ($name -notin $ExcludedFromZip -and $entries -notcontains "$top/$name") {
                 throw "Missing from the zip: $top/$name"
