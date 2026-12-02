@@ -68,6 +68,8 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     /// </summary>
     private readonly Dictionary<ushort, Dictionary<byte, AddonPacketData>> _resendAddonPacketData = new();
 
+    public bool ContainsResentData => _resendPacketData.Count > 0 || _resendAddonPacketData.Count > 0;
+
     /// <summary>
     /// Write header info into the given packet (sequence number, acknowledgement number and ack field).
     /// </summary>

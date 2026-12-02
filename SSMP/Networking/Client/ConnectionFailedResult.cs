@@ -7,6 +7,8 @@ namespace SSMP.Networking.Client;
 /// Class that encapsulates the result of a failed connection.
 /// </summary>
 internal class ConnectionFailedResult {
+    public DirectJoinDiagnostics? DirectJoin { get; set; }
+
     /// <summary>
     /// The reason that the connection failed.
     /// </summary>

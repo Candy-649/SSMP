@@ -2364,6 +2364,7 @@ internal class ConnectInterface {
 
         _directConnectButton.SetText(ConnectingText);
         _directConnectButton.SetInteractable(false);
+        ShowFeedback(Color.yellow, Lang.Pick("Establishing the UDP connection…", "正在建立 UDP 连接……"), stays: true);
 
         Logger.Debug($"Connecting to {address}:{port} as {username}");
         ConnectButtonPressed?.Invoke(address, port, username, TransportType.Udp, null);
@@ -2520,7 +2521,7 @@ internal class ConnectInterface {
     /// Called when the client successfully establishes a connection to the server.
     /// Resets UI state and displays success message.
     /// </summary>
-    public void OnSuccessfulConnect() {
+    public void OnSuccessfulConnect(string? directJoinStatus = null) {
         if (SteamManager.IsHostingLobby && _pendingHostedSteamLobbyId != null) {
             var steamLobbyId = _pendingHostedSteamLobbyId;
             var isPublic = _pendingHostedSteamLobbyIsPublic;
@@ -2532,7 +2533,7 @@ internal class ConnectInterface {
         }
 
         _waitingForHost = false;
-        ShowFeedback(Color.green, MsgConnected);
+        ShowFeedback(Color.green, directJoinStatus == null ? MsgConnected : MsgConnected + "\n" + directJoinStatus);
         ResetConnectionButtons();
     }
 
@@ -2614,6 +2615,14 @@ internal class ConnectInterface {
         // Stays until something else is shown: gone after ten seconds, it was easily missed, with the friends list
         // open over the game or anywhere else, and the join looked as if it had never ended
         var message = GetFailureMessage(result, waitedForHost);
+        if (result.DirectJoin is { } directJoin) {
+            var stage = result.Reason == ConnectionFailedReason.TimedOut
+                ? Lang.Pick("Connection timed out", "连接超时")
+                : Lang.Pick("Connection failed", "连接失败");
+            var diagnostics = directJoin.Describe();
+            Logger.Info($"{stage}: {diagnostics}");
+            message += "\n" + diagnostics;
+        }
         ShowFeedback(Color.red, message, stays: true);
     }
 

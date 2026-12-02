@@ -983,8 +983,8 @@ internal class UiManager : IUiManager {
     /// Callback invoked when client successfully connects to a server.
     /// Updates UI to show connected state and enables ping display.
     /// </summary>
-    public void OnSuccessfulConnect() {
-        _connectInterface.OnSuccessfulConnect();
+    public void OnSuccessfulConnect(string? directJoinStatus = null) {
+        _connectInterface.OnSuccessfulConnect(directJoinStatus);
         _pingInterface.SetEnabled(true);
     }
 

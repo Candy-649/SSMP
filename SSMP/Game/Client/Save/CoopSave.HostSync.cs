@@ -169,6 +169,8 @@ internal partial class CoopSave {
     private int _joinMessage;
 
     private HostSaveWait _joinWait;
+    private int _directSavePartsExpected;
+    private float _nextDirectSaveStatus;
 
     /// <summary>
     /// The slot that the local player chose to join with, while the host's save is on its way.
@@ -360,6 +362,12 @@ internal partial class CoopSave {
         } catch (Exception e) {
             Logger.Error($"Could not send the host's save:\n{e}");
             FailHostSaveRequests(e);
+        }
+
+        if (_joinButton != null && _netClient.DirectJoin != null &&
+            UnityEngine.Time.unscaledTime >= _nextDirectSaveStatus) {
+            _nextDirectSaveStatus = UnityEngine.Time.unscaledTime + 1f;
+            CoopMessageBox.SetText(_joinMessage, GetJoinWaitText(_joinWait));
         }
     }
 
@@ -695,6 +703,8 @@ internal partial class CoopSave {
         _hostAnswered = false;
         _hostSaveSender = null;
         _hostSaveParts.Clear();
+        _directSavePartsExpected = 0;
+        _nextDirectSaveStatus = 0f;
         _joinWait = HostSaveWait.None;
         SendToMembers(new CoopSaveUpdate { Kind = CoopSaveUpdateKind.HostSaveRequest, Key = request });
         Logger.Info($"Asked for the host's save to join with save slot {slot} ({request})");
@@ -714,19 +724,20 @@ internal partial class CoopSave {
             CloseMessage();
             _noHostSlot = slot;
             Logger.Info($"Nobody answered as the host for save slot {slot} ({request})");
-            ShowLater(Lang.Pick(
+            var message = Lang.Pick(
                 "Nobody answered as the host: nobody on this server seems to host the game, like on a server that runs " +
                 "on its own. Choose this save again to load it as it is, without aligning it with anyone's save.",
                 "没有人作为房主回应：这个服务器上好像没有开房的人（比如连的是单独运行的服务器）。" +
                 "再选一次这个存档，就按原样进入，不和任何人的存档对齐。"
-            ));
+            );
+            ShowLater(_netClient.DirectJoin is { } direct ? message + "\n" + direct.Describe() : message);
         });
     }
 
     /// <summary>
     /// What the wait for the host's save says, with what keeps it from coming when the host said so.
     /// </summary>
-    private static string GetJoinWaitText(HostSaveWait wait) {
+    private string GetJoinWaitText(HostSaveWait wait) {
         var getting = Lang.Pick("Getting the host's save.", "正在接收房主的存档。");
         var why = wait switch {
             HostSaveWait.InMenu => Lang.Pick(
@@ -736,7 +747,18 @@ internal partial class CoopSave {
             HostSaveWait.Busy => Lang.Pick("The host's game needs a moment.", "房主那边马上就好。"),
             _ => null
         };
-        return why == null ? getting : getting + Lang.Pick(" ", "") + why;
+        var message = why == null ? getting : getting + Lang.Pick(" ", "") + why;
+        if (_netClient.DirectJoin is not { } direct) {
+            return message;
+        }
+
+        if (_directSavePartsExpected > 0) {
+            message += Lang.Pick(
+                $" Received {_hostSaveParts.Count}/{_directSavePartsExpected} save parts.",
+                $"已收到 {_hostSaveParts.Count}/{_directSavePartsExpected} 个存档分块。"
+            );
+        }
+        return message + "\n" + direct.Describe();
     }
 
     private static ulong NewHostSaveRequestId() {
@@ -804,6 +826,7 @@ internal partial class CoopSave {
         _hostAnswered = true;
         _hostSaveSender = player.Id;
         _hostSaveParts[update.Part] = update.Bytes;
+        _directSavePartsExpected = update.PartCount;
         if (_hostSaveParts.Count < update.PartCount) {
             return;
         }
@@ -828,6 +851,9 @@ internal partial class CoopSave {
         }
 
         Logger.Info($"Got the save of the host {player.Username} in {update.PartCount} parts");
+        if (_netClient.DirectJoin is { } direct) {
+            Logger.Info($"Host save received and decoded · {direct.Describe()}");
+        }
 
         var button = _joinButton;
         var eventData = _joinEventData;
@@ -1262,6 +1288,12 @@ internal partial class CoopSave {
                 gameData = SaveDataUtility.DeserializeSaveData<SaveGameData>(join.Merged.ToString(Formatting.None));
                 _joinSummary = GetJoinSummary(join);
                 Logger.Info($"Loading save slot {slot} aligned to the save of {join.HostName}");
+                if (_netClient.DirectJoin is { } direct) {
+                    direct.AwaitingScene = true;
+                    var message = Lang.Pick("Host save received. Entering the scene.", "房主存档已收齐，正在进入场景。");
+                    Chat(message);
+                    Logger.Info($"{message} {direct.Describe()}");
+                }
             } catch (Exception e) {
                 Logger.Error($"Could not load the aligned save of slot {slot}, loading it as it was:\n{e}");
             }
@@ -1269,6 +1301,20 @@ internal partial class CoopSave {
 
         MarkOpeningPlayed(gameData.playerData, slot);
         orig(self, gameData, slot);
+    }
+
+    public void ReportDirectJoinScene(bool ready) {
+        if (_netClient.DirectJoin is not { AwaitingScene: true } direct) {
+            return;
+        }
+
+        direct.AwaitingScene = false;
+        var message = Lang.Pick(
+            ready ? "UDP direct · first scene ready" : "UDP direct · no reply for the first scene",
+            ready ? "UDP 直连 · 已进入场景" : "UDP 直连 · 入场信息未收到房主回应"
+        );
+        Chat(message);
+        Logger.Info($"{message} {direct.Describe()}");
     }
 
     /// <summary>
