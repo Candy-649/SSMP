@@ -88,7 +88,8 @@ internal class CoopSaveUpdate : IPacketData {
 
     /// <summary>
     /// The values of the flags of the player data in <see cref="FlagNames"/>, with 1 and 0 for booleans and the numbers
-    /// of enum values. For an authoritative creature state step, its sender's step number (absent on older clients).
+    /// of enum values. For a creature state step or a picked room part, the sender's step or pick number respectively.
+    /// The two counters are independent. Older senders may omit the number.
     /// </summary>
     public List<int> FlagValues { get; set; } = [];
 

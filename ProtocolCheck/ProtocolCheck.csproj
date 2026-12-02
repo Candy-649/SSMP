@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
-        <Compile Include="../SSMP/Game/Client/Save/RoomPickPath.cs" Link="RoomPickPath.cs"/>
+        <Compile Include="../SSMP/Game/Client/GamePatcher.RoomHazardTargeting.cs" Link="GamePatcher.RoomHazardTargeting.cs"/>
+        <EmbeddedResource Include="../SSMP/Resource/entity-registry.json" LogicalName="entity-registry.json"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureBlowOrder.cs" Link="CreatureBlowOrder.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureStepHistory.cs" Link="CreatureStepHistory.cs"/>
         <Compile Include="../SSMP/Game/Client/Entity/ToldValues.ObjectTargets.cs" Link="ToldValues.ObjectTargets.cs"/>

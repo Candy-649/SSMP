@@ -159,9 +159,14 @@ internal static class CreatureMoves {
 
     /// <summary>
     /// The track of a state machine on an object if the object is a creature or a part of one, named by its place in
-    /// the room, or null.
+    /// the room, or a part of the room that each game runs alone (see OwnCreatures.IsAlone), like a needle or a rock
+    /// that a machine of the room lets out, or null.
     /// </summary>
     private static Track? Find(GameObject body) {
+        if (OwnCreatures.IsAlone(body)) {
+            return new Track(body, ScenePath.Get(body.transform), null, null);
+        }
+
         if (OwnCreatures.Owning(body) is not { } own) {
             return null;
         }

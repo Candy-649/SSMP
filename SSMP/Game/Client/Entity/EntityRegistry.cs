@@ -445,7 +445,7 @@ internal class EntityRegistryEntry {
     /// each game runs by itself, with nothing told of it: what it does follows from what each game knows of every
     /// player (see GamePatcher.ReadPlayerOf), its rolls go by the room's visit (see
     /// OwnCreatures.RoomRollName), and the hurt that it does is each game's own (USER 11-30 "触须最好本地化了，各自游戏判断
-    /// 所有玩家的位置就行了，这个触须和怪完全不一样，它更像场景物体，也没有血条").
+    /// 所有玩家的位置就行了，这个触须和怪完全不一样，它更像场景物体，也没有血条"). The same applies to pooled room hazards such as needles and falling rocks.
     /// </summary>
     [JsonProperty("each_game_alone")]
     public bool EachGameAlone { get; set; }

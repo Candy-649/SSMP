@@ -61,7 +61,7 @@ internal partial class CoopSave {
     /// The state of the last step of each state machine of a creature that every game runs by itself that came from
     /// each player's game, as the scene host's, and when it came here (see <see cref="AcceptCreatureStep"/>).
     /// </summary>
-    private readonly CreatureStepHistory<ClientPlayerData> _stepsCame = new();
+    private readonly CreatureStepHistory<ushort> _stepsCame = new();
     private int _nextCreatureStep;
 
     /// <summary>
@@ -176,7 +176,7 @@ internal partial class CoopSave {
         _creatureRecovery.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
-        _stepsCame.Clear();
+        _stepsCame.BeginReplay();
         _stepsForBlows.Clear();
         _waysThrough.Clear();
         _awaitedBlows.Clear();
@@ -205,6 +205,7 @@ internal partial class CoopSave {
 
     private void ResetCreatureConnection() {
         ResetCreatureScene();
+        _stepsCame.Clear();
         Entity.OwnLosses.Clear();
         _bossPhaseHealth.Clear();
         _ownLeaps.Clear();
@@ -651,12 +652,16 @@ internal partial class CoopSave {
     /// <see cref="StillOnItsWay"/>).
     /// </summary>
     private bool AcceptCreatureStep(ClientPlayerData player, CoopSaveUpdate update) {
+        int? number = update.FlagValues.Count == 1 ? update.FlagValues[0] : null;
+        if (update.PartCount == OwnPickPart) {
+            return _stepsCame.TryRecordPick(player.Id, number);
+        }
+
         if (!IsCreatureStateStep(update)) {
             return true;
         }
 
-        int? number = update.FlagValues.Count == 1 ? update.FlagValues[0] : null;
-        if (!_stepsCame.TryRecord(player, update.Scene, update.ObjectPath, update.FsmName, number,
+        if (!_stepsCame.TryRecord(player.Id, update.Scene, update.ObjectPath, update.FsmName, number,
                 update.StateName, update.CameAt, out var previous)) {
             return false;
         }

@@ -101,17 +101,6 @@ internal partial class CoopSave {
     private const ulong OwnLyingDeadKey = 2;
 
     /// <summary>
-    /// The <see cref="CoopSaveUpdate.Key"/> of a step of a creature that every game runs by itself that a machine of
-    /// the room told it which picks whom it tells (see PicksWhomItTells), and which puts it where it starts from there
-    /// first, like a needle of the weaver's that it lays out round the player, or a rock over them: every other game
-    /// has it start from there as well. Such a machine picks and puts nothing in a game that follows (see
-    /// HoldsRoomPick), where the one that the scene host's picked lies where it was last: a needle flew from where the
-    /// machine of that game had last put it, as it still picked and put its own (USER 12-01 "更有问题的是背景的
-    /// 武器织针的位置").
-    /// </summary>
-    private const ulong OwnPutByRoomKey = 1;
-
-    /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells a step that a blow of another
     /// player than this game's set off here as the game took the blow, which every other game takes where its own
     /// creature is (see MovesAt), with that player in <see cref="CoopSaveUpdate.Key"/>, as a throw names a player
@@ -683,11 +672,6 @@ internal partial class CoopSave {
                 return;
             }
 
-            if (HoldsRoomPick(machine, toState)) {
-                MachineSwitchToStateField?.SetValue(self, null);
-                return;
-            }
-
             if (!TakesOwnSteps(machine)) {
                 EnterQuietOnTheWay(orig, self, toState);
                 return;
@@ -1211,13 +1195,6 @@ internal partial class CoopSave {
                 // A look at the silk of another player, whose game leads the move from it under this number (see
                 // CoopSave.OwnSilkLooks)
                 update.Sequence = StartsOthersSilkLook(self, toState, creature);
-
-                // The place where a machine of the room that picks whom it tells put it first
-                if (update.PartCount == 0 && teller != null && teller != self &&
-                    self.LastTransition is { } byTell && byTell.ToState == toState.Name &&
-                    PicksWhomItTells(teller, creature)) {
-                    update.Key = OwnPutByRoomKey;
-                }
             }
 
             // What the checks of what the player has on in a move that a thing of this game's player sets off find
@@ -2705,7 +2682,8 @@ internal partial class CoopSave {
     /// side of that place here, as far beside it as there, as its move goes the way that it went there. One whose move
     /// takes it to a place of its own, or that puts something where they are, looks where they stood all the same (see
     /// KeepsItsPlace, PlacesByPlayer). At a blow, a catch, a strike back or what something outside it told it, which
-    /// plays where it is or where it was put, beside it, so that it falls the way that it fell there.
+    /// plays where it is or where it was put, beside it, so that it falls the way that it fell there. What it sets off
+    /// of the room as it starts the step looks where they stood there (see OwnCreatures.TargetStood).
     /// </summary>
     /// <param name="fsm">The state machine of the creature that starts the step.</param>
     /// <param name="step">The step.</param>
@@ -2716,15 +2694,15 @@ internal partial class CoopSave {
 
         var here = fsm.GameObject.transform.position;
         var beside = new Vector3(step.Values[OwnBesideValue], step.Values[OwnBesideValue + 1], 0f);
+        var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
         var seen = here + beside;
         if (step.PartCount == 0 && MovesAt(fsm, step)) {
-            var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
             seen = KeepsItsPlace(fsm, step) || PlacesByPlayer(fsm.GetState(step.StateName))
                 ? stood
                 : OwnCreatures.OnTheSideTold(here, stood, beside);
         }
 
-        OwnCreatures.SeeTargetThere(fsm.GameObject, seen);
+        OwnCreatures.SeeTargetThere(fsm.GameObject, seen, stood);
     }
 
     /// <summary>
@@ -4140,19 +4118,10 @@ internal partial class CoopSave {
     /// was there as it took such a step is as it was before the knockback. The game of the player who struck had the
     /// blow and its knockback a moment before the step came, and so had every other game, which that player's game told
     /// of the blow at once: each goes on from such a step as its creature goes (USER 11-19 "击退本身已经不把怪拉回去了。晕倒凭
-    /// 什么在还没击退的时候就把位置发过来？"). So does one that a machine of the room put where it starts from there (see
-    /// <see cref="OwnPutByRoomKey"/>), whatever its state machine makes of it.
+    /// 什么在还没击退的时候就把位置发过来？").
     /// </summary>
     private bool MovesAt(Fsm fsm, CoopSaveUpdate update) {
-        return PutByRoom(update) || MakesMoves(fsm) && update.PartCount != OwnStruckPart;
-    }
-
-    /// <summary>
-    /// Whether a machine of the room put a creature that every game runs by itself where it takes a step from there
-    /// (see <see cref="OwnPutByRoomKey"/>).
-    /// </summary>
-    private static bool PutByRoom(CoopSaveUpdate update) {
-        return update is { PartCount: 0, Key: OwnPutByRoomKey };
+        return MakesMoves(fsm) && update.PartCount != OwnStruckPart;
     }
 
     /// <summary>
@@ -4163,13 +4132,11 @@ internal partial class CoopSave {
     /// whose move puts it at a place of its own (see <see cref="KeepsItsPlace"/>). The knight that a slash of the
     /// user's stunned in its run-up had run on past the user in Luminary's game, faced the other way there and was
     /// thrown off the other way into its stun (Luminary's log of 11-19, 20:39:14.575; USER "第一次瘫痪，我是向右飞针的，但是我朋友那边boss是向
-    /// 左弹开虚弱的"): it faces as there now, and looks at the player beside it as there. Not one that a machine of the
-    /// room put where it starts from there (see <see cref="OwnPutByRoomKey"/>).
+    /// 左弹开虚弱的"): it faces as there now, and looks at the player beside it as there.
     /// </summary>
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
-        return !PutByRoom(update) &&
-               (update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
-                StaysNear(fsm.GameObject, update) && !IsOfACatch(fsm, update) || KeepsItsPlace(fsm, update));
+        return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
+               StaysNear(fsm.GameObject, update) && !IsOfACatch(fsm, update) || KeepsItsPlace(fsm, update);
     }
 
     /// <summary>
@@ -4208,8 +4175,7 @@ internal partial class CoopSave {
     /// <see cref="PutsItselfOnItsWay"/>): not one that tells a member who has just come in where it is.
     /// </summary>
     private bool KeepsItsPlace(Fsm fsm, CoopSaveUpdate update) {
-        return update.PartCount != OwnToldPart && !PutByRoom(update) && MovesAt(fsm, update) &&
-               PutsItselfOnItsWay(fsm, update.StateName);
+        return update.PartCount != OwnToldPart && MovesAt(fsm, update) && PutsItselfOnItsWay(fsm, update.StateName);
     }
 
     /// <summary>
