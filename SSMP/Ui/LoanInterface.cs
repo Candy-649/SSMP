@@ -44,7 +44,7 @@ internal sealed class LoanInterface {
     private float _nextRefresh, _toastUntil;
     private string _peer = "", _request = "", _error = "", _toast = "";
     private Page _page;
-    private bool IsOpen => _page != Page.Closed;
+    internal bool IsOpen => _page != Page.Closed;
 
     public LoanInterface(UiManager ui, CoopSave loans, NetClient net, ModSettings settings) {
         _ui = ui;
@@ -226,7 +226,7 @@ internal sealed class LoanInterface {
         InputManager.ActiveDevice.GetControl(InputControlType.Action2).IsPressed;
 
     private void UpdateClosed() {
-        var available = Application.isFocused && !UiManager.InternalChatBox.IsOpen;
+        var available = Application.isFocused && !UiManager.InternalChatBox.IsOpen && !_ui.ConnectInterface.PersonalTextInputActive;
         var pending = available ? _loans.NextLoanRequest : null;
         if (pending != null && CanShowIncoming()) {
             if (InReplyMenu) {

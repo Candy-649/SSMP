@@ -28,6 +28,12 @@ You can also join via a matchmaking room ID or connect directly to the host's IP
 
 Everyone shares their location by default, even without a compass equipped. Existing hosts automatically start with location sharing enabled after upgrading. Any sharing preference the host chooses afterward carries over to future sessions.
 
+Hosts can open **Pause → Options → Room settings** during a game or **Settings → Room (Host)** in the multiplayer lobby. The menu covers enemy health scaling, location sharing, overhead names, teammate skins, teams, player-versus-player combat (PvP) and damage per PvP attack. Changes are saved on the host's machine and sent to the players in the room. Guests can view the room rules.
+
+Hosts and guests can open **Pause → Options → Personal settings** and choose **Mine only** to adjust their own name's weight and colour, their map icon and combat outlines, enemy health bars, the opacity of teammates' tool and Silk Skill effects, and whether to display ping and packet loss. These choices affect only their own screen.
+
+Under **Skin**, players can change their character and slash appearance. When the room allows teammate skins, other players with the same skin assets can see the chosen look. Players using the game's original appearance can also recolour their cloak with Player Color. Teammates need Player Color to see the cloak colour.
+
 To borrow rosaries, open **Pause → Options → Rosary loans**, choose a teammate and an amount, and send the request. Your teammate sees your name and the amount while playing and can keep fighting. Opening the pause menu brings up the choice to lend or decline. If the pause menu is already open, the choice appears immediately. To repay some or all of a loan, choose the same teammate in **Rosary loans** and select **Repay**.
 
 A red-threaded needle at the screen edge helps you regroup. A solid needle points to an off-screen teammate in your room or to a local exit leading directly to their room. A hollow needle shows their approximate map direction. With one teammate sharing their location, tracking starts automatically. To choose among several, select **Choose needle target** in **Rosary loans**.
@@ -54,8 +60,7 @@ The chat input can be opened with a key-bind (`Y` by default), which features th
 - `/list`: List the names of the currently connected players.
 - `/invite` or `/inv`: Open Steam's invite dialog to invite friends to your lobby.
 - `/addon <enable|disable|list> [addon(s)]`: Enable, disable, or list client addons.
-- `/set <setting name> [value]`: Read or write a setting with the given name and value.
-- `/skin <skin ID>`: Change the currently used skin ID for the player.
+- `/set <setting name> [value]`: Read or change a room setting (authorized players only).
 - `/team <None|Moss|Hive|Grimm|Lifeblood>`: Change the team that the player is on.
 - `/announce <message>`: Broadcast a chat message to all connected players (Admin only).
 - `/kick <auth key|username|ip address>`: Kick a player (Admin only).
@@ -81,23 +86,23 @@ the server or execute commands that require higher permission.
 ### Settings
 There are a lot of configurable settings that can change how the mod functions.
 
-The values below can be read and modified by the `/set` command described above.
+Hosts can change these settings in the room menu. Authorized players can also use `/set`.
 All names for the settings are case-insensitive, but are written in case for clarity.
-- `IsPvpEnabled`: whether player vs. player damage is enabled.
+- `EnemyHealthMode` (`enemyhp`, `enemyhpmode`): `0` uses the default, adding 50% of solo health per additional connected player. `1` multiplies health per extra player, `2` adds a fraction of solo health per extra player, and `3` applies one fixed multiplier.
+- `EnemyHealthExponentialFactor` (`enemyhppower`, `enemyhpexp`), `EnemyHealthLinearFactor` (`enemyhplinear`) and `EnemyHealthFixedFactor` (`enemyhpfixed`) set the factors for modes 1, 2 and 3 respectively. The menu shows multipliers. The command uses tenths, with defaults of `15`, `5` and `15` and effective ranges of `10–30`, `0–30` and `5–50`.
+- `IsPvpEnabled` (default `false`): allows players to damage one another. The attack and damage settings below apply to PvP.
     - Aliases: `pvp`
 - `AlwaysShowMapIcons` (default `true`): shares all players' locations regardless of their equipped tools.
     - Aliases: `globalmapicons`
-- `OnlyBroadcastMapIconWithCompass`: shares a player's location when they have the compass equipped.
+- `OnlyBroadcastMapIconWithCompass` (default `true`): shares a player's location when they have the compass equipped.
   Note that if map locations are always shared, this setting has no effect.
-    - Aliases: `compassicon`, `compassicons`, `waywardicon`, `waywardicons`
-- `DisplayNames`: Whether overhead names should be displayed.
+    - Aliases: `compassicon`, `compassicons`
+- `DisplayNames` (default `true`): displays overhead player names.
     - Aliases: `names`
-- `TeamsEnabled`: Whether player teams are enabled.
+- `TeamsEnabled` (default `false`): allows players to join teams with `/team`.
   Players on the same team cannot damage each other.
-  Teams can be selected from the client settings menu.
     - Aliases: `teams`
-- `AllowSkins`: Whether player skins are allowed.
-  If disabled, players will not be able to use a skin locally, nor will it be transmitted to other players.
+- `AllowSkins` (default `true`): shows teammates in their chosen skins when the matching assets are installed locally. Turning it off displays teammates in the game's original appearance.
     - Aliases: `skins`
 - `NeedleDamage`: The number of masks of damage that a player's needle swing deals.
     - Aliases: `needledmg`
@@ -160,8 +165,7 @@ All names for the settings are case-insensitive, but are written in case for cla
     - Default: 1
 
 ### Skins
-The system for skins is currently not implemented entirely.
-While it is possible to change skin IDs using the command system, it will most likely not work correctly.
+Choose your own appearance under **Settings → Skin** in the multiplayer lobby. Each player needs the matching skin assets to see that appearance on a teammate.
 
 ## Copyright and license
 HKMP is a game modification for Hollow Knight that adds multiplayer.

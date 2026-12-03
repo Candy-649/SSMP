@@ -101,6 +101,7 @@ internal class PingInterface {
     /// The net client instance for retrieving the current ping.
     /// </summary>
     private readonly NetClient _netClient;
+    private bool _enabled;
 
     public PingInterface(
         ComponentGroup pingComponentGroup,
@@ -110,6 +111,9 @@ internal class PingInterface {
         _pingComponentGroup = pingComponentGroup;
         _modSettings = modSettings;
         _netClient = netClient;
+        modSettings.ChangedEvent += name => {
+            if (name == nameof(ModSettings.DisplayPing)) RefreshVisibility();
+        };
 
         // Since we are initially not connected, we disable the object by default
         pingComponentGroup.SetActive(false);
@@ -171,6 +175,10 @@ internal class PingInterface {
     /// </summary>
     /// <param name="enabled">Whether the display should be enabled.</param>
     public void SetEnabled(bool enabled) {
-        _pingComponentGroup.SetActive(enabled && _netClient.IsConnected && _modSettings.DisplayPing);
+        _enabled = enabled;
+        RefreshVisibility();
     }
+
+    private void RefreshVisibility() =>
+        _pingComponentGroup.SetActive(_enabled && _netClient.IsConnected && _modSettings.DisplayPing);
 }

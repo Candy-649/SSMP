@@ -819,6 +819,12 @@ internal class ConnectInterface {
     /// <param name="link">The link.</param>
     internal void SetRoomSettings(RoomSettingsLink link) => _settingsPanel.SetRoomSettings(link);
 
+    internal void ShowPersonalSettings(RectTransform host) => _settingsPanel.ShowPersonalSettings(host);
+
+    internal void HidePersonalSettings() => _settingsPanel.HidePersonalSettings();
+
+    internal bool PersonalTextInputActive => _settingsPanel.PersonalTextInputActive;
+
     /// <summary>
     /// Initializes the multiplayer connection interface with all tabs and UI elements.
     /// </summary>

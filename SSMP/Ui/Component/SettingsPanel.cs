@@ -61,6 +61,14 @@ internal class SettingsPanel : IRootedComponent {
     /// <inheritdoc />
     public GameObject Root => GameObject;
 
+    private readonly RectTransform _pages;
+    private Page _lobbyPage;
+    private bool _personalMounted;
+    private int _endEditFrame = -1;
+
+    internal bool PersonalTextInputActive => _personalMounted &&
+        (_cloakCodeField.isFocused || _endEditFrame == Time.frameCount);
+
     /// <summary>The settings of this machine, which this page changes.</summary>
     private readonly Game.Settings.ModSettings _modSettings;
 
@@ -114,6 +122,8 @@ internal class SettingsPanel : IRootedComponent {
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
     private readonly RectTransform _teammateArea;
+    private readonly Image _pingImage;
+    private readonly Text _pingText;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
@@ -291,32 +301,7 @@ internal class SettingsPanel : IRootedComponent {
     /// <summary>The box of the choices of the room.</summary>
     private readonly GameObject _roomSection;
 
-    /// <summary>What the choices of the room are read from and sent through, once the game has set it.</summary>
-    private RoomSettingsLink? _room;
-
-    /// <summary>The line that says who can change the choices of the room.</summary>
-    private readonly Text _roomStatusText;
-
-    /// <summary>The button of each way enemy health can grow, with its background.</summary>
-    private readonly Dictionary<EnemyHealthMode, (Button Button, Image Image)> _modeButtons = [];
-
-    /// <summary>The row with the n of the way chosen, which the default way has none of.</summary>
-    private readonly GameObject _factorRow;
-
-    /// <summary>The button that makes n smaller.</summary>
-    private readonly Button _lessButton;
-
-    /// <summary>The button that makes n larger.</summary>
-    private readonly Button _moreButton;
-
-    /// <summary>The n of the way chosen.</summary>
-    private readonly Text _factorText;
-
-    /// <summary>What two players fight against with the way chosen.</summary>
-    private readonly Text _twoPlayersText;
-
-    /// <summary>What the way chosen does, in a sentence or two.</summary>
-    private readonly Text _roomNoteText;
+    private readonly RoomSettingsView _roomView;
 
     /// <summary>Tracks the panel's own active state.</summary>
     private bool _activeSelf;
@@ -377,8 +362,7 @@ internal class SettingsPanel : IRootedComponent {
     /// Height of the panel. Less than that of the waiting room, so that it ends above the feedback text of the menu
     /// as well.
     /// </summary>
-    public const float Height = HeaderHeight + NoteHeight + SectionGap + NameSectionHeight + SectionGap +
-                                MapSectionHeight + SectionGap + EnemySectionHeight;
+    public const float Height = HeaderHeight + NoteHeight + SectionGap + RoomSectionHeight;
 
     private static readonly Color Muted = new(0.75f, 0.75f, 0.75f, 1f);
 
@@ -404,6 +388,8 @@ internal class SettingsPanel : IRootedComponent {
         rect.anchorMin = rect.anchorMax = new Vector2(position.x / 1920f, position.y / 1080f);
         rect.sizeDelta = size;
         rect.pivot = new Vector2(0.5f, 1f);
+        _pages = new GameObject("SettingsPages", typeof(RectTransform)).GetComponent<RectTransform>();
+        StretchUnder(_pages, rect, HeaderHeight);
 
         WaitingRoomPanel.CreateLabel(
             GameObject.transform,
@@ -421,7 +407,7 @@ internal class SettingsPanel : IRootedComponent {
         // Where a line said that all of this stays on this computer, buttons now choose between what does, the skin
         // that this player wears, and what the host of the server sets for everyone
         var ownTab = WaitingRoomPanel.CreateButton(
-            GameObject.transform,
+            _pages,
             "OwnTab",
             Lang.Pick("MINE ONLY", "只改我这边"),
             new Vector2(0.03f, 1f),
@@ -431,10 +417,10 @@ internal class SettingsPanel : IRootedComponent {
             out _ownTabImage,
             out _
         );
-        PlaceInRow(ownTab, HeaderHeight + 1f, NoteHeight - 2f);
+        PlaceInRow(ownTab, 1f, NoteHeight - 2f);
 
         var skinTab = WaitingRoomPanel.CreateButton(
-            GameObject.transform,
+            _pages,
             "SkinTab",
             Lang.Pick("SKIN", "我的皮肤"),
             new Vector2(0.35f, 1f),
@@ -444,11 +430,11 @@ internal class SettingsPanel : IRootedComponent {
             out _skinTabImage,
             out _
         );
-        PlaceInRow(skinTab, HeaderHeight + 1f, NoteHeight - 2f);
+        PlaceInRow(skinTab, 1f, NoteHeight - 2f);
         _skinTabButton = skinTab.GetComponent<Button>();
 
         var roomTab = WaitingRoomPanel.CreateButton(
-            GameObject.transform,
+            _pages,
             "RoomTab",
             Lang.Pick("ROOM (HOST)", "整个房间（房主定）"),
             new Vector2(0.55f, 1f),
@@ -458,11 +444,11 @@ internal class SettingsPanel : IRootedComponent {
             out _roomTabImage,
             out _
         );
-        PlaceInRow(roomTab, HeaderHeight + 1f, NoteHeight - 2f);
+        PlaceInRow(roomTab, 1f, NoteHeight - 2f);
 
         // This player's own choices, on a part that scrolls down where it is taller than the page, as the outlines take
         // a row more where the colour of the cloak can be followed (USER 10-24: "放不下就滚动向下呐")
-        var ownArea = CreateSection("OwnSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
+        var ownArea = CreatePageArea("OwnSettings");
         _ownSections.Add(ownArea.gameObject);
         _ownContent = CreateScrollingPage(ownArea);
 
@@ -757,152 +743,29 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.UpperLeft
         );
 
-        var roomArea = CreateSection("RoomSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
+        WaitingRoomPanel.CreateButton(
+            _ownContent,
+            "DisplayPing",
+            "",
+            new Vector2(0.03f, 1f),
+            new Vector2(0.97f, 1f),
+            WaitingRoomPanel.ReadyOff,
+            () => {
+                _modSettings.DisplayPing = !_modSettings.DisplayPing;
+                _modSettings.Save();
+                Refresh();
+            },
+            out _pingImage,
+            out _pingText
+        );
+
+        var roomArea = CreatePageArea("RoomSettings");
         _roomSection = roomArea.gameObject;
-
-        WaitingRoomPanel.CreateLabel(
-            roomArea,
-            "EnemyHealthLabel",
-            Lang.Pick("ENEMY HEALTH", "怪物血量"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.40f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -1f),
-            14,
-            WaitingRoomPanel.Accent,
-            TextAnchor.MiddleLeft
-        );
-
-        _roomStatusText = WaitingRoomPanel.CreateLabel(
-            roomArea,
-            "EnemyHealthStatus",
-            "",
-            new Vector2(0.40f, 1f),
-            new Vector2(0.97f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -1f),
-            13,
-            Muted,
-            TextAnchor.MiddleRight
-        );
-
-        // The four ways side by side, the one in use lit like a switch that is on
-        EnemyHealthMode[] modes = [
-            EnemyHealthMode.Default, EnemyHealthMode.Exponential, EnemyHealthMode.Linear, EnemyHealthMode.Fixed
-        ];
-        const float modeGap = 0.015f;
-        var modeWidth = (0.94f - modeGap * (modes.Length - 1)) / modes.Length;
-        for (var i = 0; i < modes.Length; i++) {
-            // Copied out, for the same reason as the colours above
-            var mode = modes[i];
-            var left = 0.03f + (modeWidth + modeGap) * i;
-            var modeButton = WaitingRoomPanel.CreateButton(
-                roomArea,
-                $"EnemyHealth{mode}",
-                EnemyHealthCoop.ModeName(mode),
-                new Vector2(left, 1f),
-                new Vector2(left + modeWidth, 1f),
-                WaitingRoomPanel.ReadyOff,
-                () => ChooseMode(mode),
-                out var modeImage,
-                out _
-            );
-            PlaceInRow(modeButton, 35f, 28f);
-            _modeButtons[mode] = (modeButton.GetComponent<Button>(), modeImage);
-        }
-
-        // A row of its own, laid over the whole box, so that it can be hidden for the default way, which has no n
-        _factorRow = new GameObject("FactorRow");
-        var factorRowRect = _factorRow.AddComponent<RectTransform>();
-        factorRowRect.anchorMin = Vector2.zero;
-        factorRowRect.anchorMax = Vector2.one;
-        factorRowRect.offsetMin = Vector2.zero;
-        factorRowRect.offsetMax = Vector2.zero;
-        _factorRow.transform.SetParent(roomArea, false);
-
-        WaitingRoomPanel.CreateLabel(
-            _factorRow.transform,
-            "FactorLabel",
-            Lang.Pick("n", "倍数 n"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.25f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -69f),
-            14,
-            Muted,
-            TextAnchor.MiddleLeft
-        );
-
-        var lessButton = WaitingRoomPanel.CreateButton(
-            _factorRow.transform,
-            "FactorLess",
-            "-",
-            new Vector2(0.26f, 1f),
-            new Vector2(0.36f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => StepFactor(-1),
-            out _,
-            out _
-        );
-        PlaceInRow(lessButton, 69f, 28f);
-        _lessButton = lessButton.GetComponent<Button>();
-
-        _factorText = WaitingRoomPanel.CreateLabel(
-            _factorRow.transform,
-            "FactorValue",
-            "",
-            new Vector2(0.36f, 1f),
-            new Vector2(0.52f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -69f),
-            16,
-            Color.white,
-            TextAnchor.MiddleCenter
-        );
-
-        var moreButton = WaitingRoomPanel.CreateButton(
-            _factorRow.transform,
-            "FactorMore",
-            "+",
-            new Vector2(0.52f, 1f),
-            new Vector2(0.62f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => StepFactor(1),
-            out _,
-            out _
-        );
-        PlaceInRow(moreButton, 69f, 28f);
-        _moreButton = moreButton.GetComponent<Button>();
-
-        _twoPlayersText = WaitingRoomPanel.CreateLabel(
-            _factorRow.transform,
-            "TwoPlayers",
-            "",
-            new Vector2(0.64f, 1f),
-            new Vector2(0.97f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -69f),
-            13,
-            Muted,
-            TextAnchor.MiddleRight
-        );
-
-        _roomNoteText = WaitingRoomPanel.CreateLabel(
-            roomArea,
-            "EnemyHealthNote",
-            "",
-            new Vector2(0.03f, 1f),
-            new Vector2(0.97f, 1f),
-            new Vector2(0f, RoomSectionHeight - 105f),
-            new Vector2(0f, -105f),
-            13,
-            Muted,
-            TextAnchor.UpperLeft
-        );
+        _roomView = new RoomSettingsView(roomArea, modSettings);
 
         // What this player's Hornet looks like: the skin, the slashes and the colour of the cloak, on one part that
         // scrolls down where it is taller than the page (USER 10-24: "放不下就滚动向下呐")
-        var skinArea = CreateSection("SkinSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
+        var skinArea = CreatePageArea("SkinSettings");
         _skinSection = skinArea.gameObject;
         _skinContent = CreateScrollingPage(skinArea);
 
@@ -1215,6 +1078,7 @@ internal class SettingsPanel : IRootedComponent {
             }
         );
         _cloakCodeField.onEndEdit.AddListener(text => {
+            if (_personalMounted) _endEditFrame = Time.frameCount;
                 // The escape key takes back what was typed, and the colour with it, also where there was no code before
                 if (_cloakCodeField.wasCanceled) {
                     if (_codeTyping && PlayerColorMod.CanChoose) {
@@ -1259,7 +1123,7 @@ internal class SettingsPanel : IRootedComponent {
         // The art of a skin takes a moment to load, and the page says when Hornet wears it, and whether the colour of
         // the cloak shows, which it doesn't on a skin
         OwnSkin.Changed += () => {
-            if (_activeSelf && _page == Page.Skin) {
+            if ((_activeSelf || _personalMounted) && _page == Page.Skin) {
                 RefreshSkin();
             }
         };
@@ -1272,15 +1136,29 @@ internal class SettingsPanel : IRootedComponent {
         GameObject.SetActive(false);
     }
 
+    private RectTransform CreatePageArea(string name) {
+        var area = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        StretchUnder(area, _pages, NoteHeight + SectionGap);
+        return area;
+    }
+
+    private static void StretchUnder(RectTransform child, RectTransform parent, float top) {
+        child.SetParent(parent, false);
+        child.anchorMin = Vector2.zero;
+        child.anchorMax = Vector2.one;
+        child.offsetMin = Vector2.zero;
+        child.offsetMax = new Vector2(0f, -top);
+    }
+
     /// <summary>
     /// Makes the box that one group of choices is laid out in, across the panel at the given depth from its top.
     /// </summary>
     /// <param name="name">The name of the box.</param>
     /// <param name="top">How far below the top of the panel, or of the page it goes on, the box begins.</param>
     /// <param name="height">How tall the box is.</param>
-    /// <param name="page">The page that it goes on, or null for the panel itself.</param>
+    /// <param name="page">The page that it goes on.</param>
     /// <returns>The transform to put the choices under.</returns>
-    private Transform CreateSection(string name, float top, float height, Transform? page = null) {
+    private static Transform CreateSection(string name, float top, float height, Transform page) {
         var section = new GameObject(name);
         var sectionRect = section.AddComponent<RectTransform>();
         sectionRect.anchorMin = new Vector2(0f, 1f);
@@ -1288,7 +1166,7 @@ internal class SettingsPanel : IRootedComponent {
         sectionRect.pivot = new Vector2(0.5f, 1f);
         sectionRect.anchoredPosition = new Vector2(0f, -top);
         sectionRect.sizeDelta = new Vector2(0f, height);
-        section.transform.SetParent(page != null ? page : GameObject.transform, false);
+        section.transform.SetParent(page, false);
 
         return section.transform;
     }
@@ -1321,7 +1199,9 @@ internal class SettingsPanel : IRootedComponent {
         teammateNote.sizeDelta = new Vector2(teammateNote.sizeDelta.x, teammateNoteHeight);
         _teammateArea.anchoredPosition = new Vector2(_teammateArea.anchoredPosition.x, -teammateTop);
         _teammateArea.sizeDelta = new Vector2(_teammateArea.sizeDelta.x, TeammateNoteTop + teammateNoteHeight);
-        _ownContent.sizeDelta = new Vector2(0f, teammateTop + TeammateNoteTop + teammateNoteHeight);
+        var pingTop = teammateTop + TeammateNoteTop + teammateNoteHeight + SectionGap;
+        PlaceInRow(_pingImage.gameObject, pingTop, RowHeight);
+        _ownContent.sizeDelta = new Vector2(0f, pingTop + RowHeight);
     }
 
     /// <summary>
@@ -1342,7 +1222,7 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     /// <param name="box">The box.</param>
     /// <returns>What goes on the page, across it from its top, whose height is set as it is laid out.</returns>
-    private static RectTransform CreateScrollingPage(Transform box) {
+    internal static RectTransform CreateScrollingPage(Transform box) {
         var scroll = new GameObject("Scroll");
         var scrollRect = scroll.AddComponent<RectTransform>();
         scrollRect.anchorMin = Vector2.zero;
@@ -1656,15 +1536,37 @@ internal class SettingsPanel : IRootedComponent {
     /// it comes, while the page is open.
     /// </summary>
     /// <param name="link">The link.</param>
-    public void SetRoomSettings(RoomSettingsLink link) {
-        _room = link;
-        link.Joined.ChangeEvent += _ => ThreadUtil.RunActionOnMainThread(() => {
-                if (_activeSelf) {
-                    Refresh();
-                }
-            }
-        );
-        Refresh();
+    public void SetRoomSettings(RoomSettingsLink link) => _roomView.SetRoomSettings(link);
+
+    internal void ShowPersonalSettings(RectTransform host) {
+        if (_personalMounted) return;
+        _lobbyPage = _page;
+        _personalMounted = true;
+        StretchUnder(_pages, host, 0f);
+        SetPersonalTabs(true);
+        ShowPreviewWithPage();
+        ShowPage(Page.Own);
+    }
+
+    internal void HidePersonalSettings() {
+        if (!_personalMounted) return;
+        if (_cloakCodeField.isFocused) _cloakCodeField.DeactivateInputField();
+        StretchUnder(_pages, GameObject.GetComponent<RectTransform>(), HeaderHeight);
+        _personalMounted = false;
+        _endEditFrame = -1;
+        SetPersonalTabs(false);
+        _page = _lobbyPage;
+        if (GameObject.activeInHierarchy) Refresh();
+        ShowPreviewWithPage();
+    }
+
+    private void SetPersonalTabs(bool personal) {
+        _roomTabImage.gameObject.SetActive(!personal);
+        _ownTabImage.rectTransform.anchorMax = new Vector2(personal ? 0.48f : 0.33f, 1f);
+        _skinTabImage.rectTransform.anchorMin = new Vector2(personal ? 0.52f : 0.35f, 1f);
+        _skinTabImage.rectTransform.anchorMax = new Vector2(personal ? 0.97f : 0.53f, 1f);
+        PlaceInRow(_ownTabImage.gameObject, 1f, NoteHeight - 2f);
+        PlaceInRow(_skinTabImage.gameObject, 1f, NoteHeight - 2f);
     }
 
     /// <summary>
@@ -2317,75 +2219,6 @@ internal class SettingsPanel : IRootedComponent {
     }
 
     /// <summary>
-    /// The settings that a server this game runs uses, which this machine keeps: the ones the host changes here.
-    /// </summary>
-    private ServerSettings OwnServerSettings => _modSettings.ServerSettings ??= new ServerSettings();
-
-    /// <summary>
-    /// Whether this player can change the choices of the room here: while they run the server, or are connected to
-    /// none and choose for one of their own. Connected to another player's server, they see that host's choices.
-    /// </summary>
-    private bool CanChangeRoom => _room == null || _room.IsHosting() || !_room.IsConnected();
-
-    /// <summary>
-    /// The choices of the room that are shown: this machine's own where they can be changed, the host's otherwise.
-    /// </summary>
-    private IServerSettings ShownRoomSettings => CanChangeRoom ? OwnServerSettings : _room!.Joined;
-
-    /// <summary>
-    /// Chooses how enemy health grows with the players.
-    /// </summary>
-    /// <param name="mode">The way.</param>
-    private void ChooseMode(EnemyHealthMode mode) {
-        if (!CanChangeRoom) {
-            return;
-        }
-
-        OwnServerSettings.EnemyHealthMode = (byte) mode;
-        RoomChanged();
-    }
-
-    /// <summary>
-    /// Makes the n of the way chosen a tenth larger or smaller, within its range. Each way keeps its own n, so going
-    /// back to one finds it as it was left.
-    /// </summary>
-    /// <param name="step">Tenths to add, less than none to take away.</param>
-    private void StepFactor(int step) {
-        if (!CanChangeRoom) {
-            return;
-        }
-
-        var settings = OwnServerSettings;
-        var mode = (EnemyHealthMode) settings.EnemyHealthMode;
-        var (min, max) = EnemyHealthCoop.FactorRange(mode);
-        var tenths = (byte) Mathf.Clamp(EnemyHealthCoop.FactorTenths(settings, mode) + step, min, max);
-        switch (mode) {
-            case EnemyHealthMode.Exponential:
-                settings.EnemyHealthExponentialFactor = tenths;
-                break;
-            case EnemyHealthMode.Linear:
-                settings.EnemyHealthLinearFactor = tenths;
-                break;
-            case EnemyHealthMode.Fixed:
-                settings.EnemyHealthFixedFactor = tenths;
-                break;
-            default:
-                return;
-        }
-
-        RoomChanged();
-    }
-
-    /// <summary>
-    /// Keeps a change of the choices of the room and, while this game runs the server, sends it to everyone in it.
-    /// </summary>
-    private void RoomChanged() {
-        _modSettings.Save();
-        _room?.SendToAll();
-        Refresh();
-    }
-
-    /// <summary>
     /// Draws the choices as they currently stand.
     /// </summary>
     private void Refresh() {
@@ -2398,7 +2231,7 @@ internal class SettingsPanel : IRootedComponent {
 
         _skinSection.SetActive(_page == Page.Skin);
         _roomSection.SetActive(_page == Page.Room);
-        RefreshRoom();
+        if (_page == Page.Room) _roomView.Refresh();
         RefreshSkin();
 
         var bold = _modSettings.BoldOwnName;
@@ -2459,6 +2292,12 @@ internal class SettingsPanel : IRootedComponent {
             ? Lang.Pick("HEALTH BARS: ON", "血条：开")
             : Lang.Pick("HEALTH BARS: OFF", "血条：关");
 
+        var displayPing = _modSettings.DisplayPing;
+        _pingImage.color = displayPing ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        _pingText.text = displayPing
+            ? Lang.Pick("PING AND PACKET LOSS: ON", "显示延迟和丢包率：开")
+            : Lang.Pick("PING AND PACKET LOSS: OFF", "显示延迟和丢包率：关");
+
         for (var i = 0; i < _teammateEffectImages.Count; i++) {
             _teammateEffectImages[i].color = i == selectedEffect
                 ? WaitingRoomPanel.ReadyOn
@@ -2478,44 +2317,7 @@ internal class SettingsPanel : IRootedComponent {
             pair.Value.color = picked ? colour : new Color(colour.r, colour.g, colour.b, 0.3f);
         }
 
-        _preview.Refresh();
-    }
-
-    /// <summary>
-    /// Draws the choices of the room as they currently stand, and whether this player can change them.
-    /// </summary>
-    private void RefreshRoom() {
-        var settings = ShownRoomSettings;
-        var canChange = CanChangeRoom;
-        var mode = (EnemyHealthMode) settings.EnemyHealthMode;
-
-        _roomStatusText.text = _room != null && _room.IsHosting()
-            ? Lang.Pick("You host: it reaches everyone", "你是房主，改了对所有人生效")
-            : canChange
-                ? Lang.Pick("Used when you host", "你开房时按这个来")
-                : Lang.Pick("Set by the host", "房主设的，你这边只能看");
-
-        foreach (var pair in _modeButtons) {
-            pair.Value.Image.color = pair.Key == mode ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-            pair.Value.Button.interactable = canChange;
-        }
-
-        var hasFactor = mode is EnemyHealthMode.Exponential or EnemyHealthMode.Linear or EnemyHealthMode.Fixed;
-        _factorRow.SetActive(hasFactor);
-        if (hasFactor) {
-            var (min, max) = EnemyHealthCoop.FactorRange(mode);
-            var tenths = Mathf.Clamp(EnemyHealthCoop.FactorTenths(settings, mode), min, max);
-            _factorText.text = (tenths / 10f).ToString("0.0");
-            _lessButton.interactable = canChange && tenths > min;
-            _moreButton.interactable = canChange && tenths < max;
-
-            var two = EnemyHealthCoop.HealthMultiplier(settings, 1);
-            _twoPlayersText.text = Lang.Pick($"two players: x{two:0.##}", $"两个人 ×{two:0.##}");
-        }
-
-        // What it comes to, and not how it is done: the user (2026-10-20) wanted no more on the page than that,
-        // since every further word is one that someone may dispute ("不需要写做法，阐述的太多万一有人说不对很难纠缠")
-        _roomNoteText.text = EnemyHealthCoop.Describe(settings);
+        if (!_personalMounted) _preview.Refresh();
     }
 
     /// <summary>Shows the panel, with the choices of the room as they stand now.</summary>
@@ -2560,7 +2362,7 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     private void ShowPreviewWithPage() {
         if (_preview != null) {
-            _preview.gameObject.SetActive(GameObject.activeSelf);
+            _preview.gameObject.SetActive(!_personalMounted && GameObject.activeSelf);
         }
     }
 
