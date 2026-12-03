@@ -654,7 +654,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Where a creature that had not got up yet rests, while it gets up on its way into a step of the scene host's (see
     /// WalkInto): until it comes to the step, the states on the way, and what they set off, play no sound and shake no
-    /// camera (see <see cref="EnterQuietOnTheWay"/>), and the rest looks at no player.
+    /// camera (see <see cref="EnterQuietOnTheWay"/>), and the rest does not look where the players are.
     /// </summary>
     private FsmState? _gettingUpFrom;
 
@@ -1008,12 +1008,13 @@ internal partial class CoopSave {
 
             var muted = _waySkipsTalk && Entity.Talks.Runs(toState) ? MuteTalk(toState) : null;
 
-            // The rest of a creature that gets up on the way looks at no player as it is entered: it gets up there by
-            // what it finds itself or by a word from outside, never by where this game has the players (see WalkInto)
+            // The rest of a creature that gets up on the way does not look where the players are as it is entered: it
+            // gets up there by what it finds itself, the save among it, or by a word from outside, never by where this
+            // game has the players (see WalkInto)
             if (toState == _gettingUpFrom) {
                 muted ??= [];
                 foreach (var action in toState.Actions) {
-                    if (action.Enabled && IsPlayerLook(action)) {
+                    if (action.Enabled && LooksWherePlayersAre(action)) {
                         action.Enabled = false;
                         muted.Add(action);
                     }
@@ -3231,17 +3232,17 @@ internal partial class CoopSave {
     /// (review of 2b56b7d). Into a catch, which takes it from wherever it is, it comes out first as well.
     ///
     /// A creature that has not got up yet (see <see cref="WayUp"/>) gets up as the game has it, in this frame (USER
-    /// 12-03 "房主说现在出A，那就直接一帧里从休息按照游戏逻辑起身做A得了"): the part that the step goes round in is taken
-    /// without the state that it rests in, so that it goes through the rest, where what the rest does as it is entered
-    /// may get it up, but for its looks at the players, and on through the states that get it up, every one doing what
-    /// it does as it is entered, with no sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where
-    /// they come into that part, never through a move before it. That it gets up is the scene host's, and the way that
-    /// it gets up by is never by where this game has the players: by its range here, a great reed that a boss calls in
-    /// with a target of its own would have woken and roared, where the scene host's got up by its target (review of
-    /// 8217605). Where the rest does not get it up here by itself, it goes by the shortest way to the step of those
-    /// that the rest does not take by what it finds itself (see <see cref="GetsUpBy"/>), by its wake rather than by the
-    /// target that such a reed is given, or a mark of the save of a later round. Set straight from its rest into the
-    /// step, such a reed kept the box that it rests on, which getting up takes away, and its stomps slid along the
+    /// 12-03 "房主说现在出A，那就直接一帧里从休息按照游戏逻辑起身做A得了"): the part that the step goes round in is taken without the state that it
+    /// rests in, so that it goes through the rest, where what the rest does as it is entered may get it up, but for its
+    /// looks at where the players are, and on through the states that get it up, every one doing what it does as it is
+    /// entered, with no sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where they come into
+    /// that part, never through a move before it. That it gets up is the scene host's, and the way that it gets up by
+    /// is never by where this game has the players: by its range here, a great reed that a boss calls in with a target
+    /// of its own would have woken and roared, where the scene host's got up by its target (review of 8217605). Where a
+    /// state of its start or its rest does not send it on here by itself, it goes by the shortest way to the step of
+    /// those that the state does not take by what it finds itself (see <see cref="GetsUpBy"/>), by its wake rather than
+    /// by the target that such a reed is given, or a mark of the save of a later round. Set straight from its rest into
+    /// the step, such a reed kept the box that it rests on, which getting up takes away, and its stomps slid along the
     /// floor instead of landing, put back by up to 38.4 (the user's log of 12-01, 21:25:47.026).
     /// </summary>
     private void WalkInto(Fsm fsm, CoopSaveUpdate update) {
@@ -3270,8 +3271,8 @@ internal partial class CoopSave {
             for (var i = 0; i < MaxWayInSteps && OwnCreatures.PlaysSceneHostsStep(fsm) &&
                  !_wayInLoop.Contains(fsm.ActiveStateName); i++) {
                 var at = fsm.ActiveState;
-                var wake = at == up?.Rest ? FirstStepOfWay(fsm, step, way => GetsUpBy(at, way)) : null;
-                if (wake != null) {
+                var wake = up != null ? FirstStepOfWay(fsm, step, way => GetsUpBy(at, way)) : null;
+                if (wake != null && at == up?.Rest) {
                     Logger.Info(
                         $"[Own creatures] '{place}' does not get up from '{at.Name}' of '{fsm.Name}' here by itself, " +
                         $"and is got up by '{wake.Name}', which it does not find itself"
@@ -3335,16 +3336,30 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature may be got up by a way out of where it rests on a way into a step (see WalkInto): not by one
-    /// that the rest takes by what it finds itself, but for a look at the players, like a target of its own or a mark
-    /// of the save, which it took as it was entered there if it found it, and never by one whose action is off (USER
-    /// 12-03 "改吧", of "不走它自己按存档、按指定目标才会走的路"). Asleep in its cave the first time, the boss of the falling
-    /// rocks takes the ways of its later rounds by marks of the save, and the shortest way from its sleep to its fight,
-    /// a step shorter than its waking, went by one of those, which marks a character of the town as killed by it for a
-    /// player who has not been to the citadel yet (USER "这俩都不在一个地方发生为啥会被你算进去").
+    /// Whether a creature may be got up by a way out of a state that it starts with or rests in, on a way into a step
+    /// (see WalkInto): not by one that the state takes by what it finds itself, but for a look at where the players
+    /// are, like a target of its own or a mark of the save, which it took as it was entered there if it found it, and
+    /// never by one whose action is off (USER 12-03 "改吧", of "不走它自己按存档、按指定目标才会走的路"). Asleep in its
+    /// cave the first time, the boss of the falling rocks takes the ways of its later rounds by marks of the save, and
+    /// the shortest way from its sleep to its fight, a step shorter than its waking, went by one of those, which marks
+    /// a character of the town as killed by it for a player who has not been to the citadel yet (USER "这俩都不在一个
+    /// 地方发生为啥会被你算进去"). A test of the save is no look at where the players are, though it is of the player
+    /// of the game (see LooksAtWhatPlayerHas): taken for one, the ways of those rounds stayed, and the boss went by the
+    /// old shortest way still, and the mother of the moss, met for the first time, came back as one met before, out of
+    /// sight up high, past the start of its fight (review of 4464d3a).
     /// </summary>
-    private static bool GetsUpBy(FsmState rest, FsmTransition way) {
-        return !Array.Exists(rest.Actions, action => SendsIn(action, way.EventName) == false && !IsPlayerLook(action));
+    private static bool GetsUpBy(FsmState state, FsmTransition way) {
+        return !Array.Exists(
+            state.Actions, action => SendsIn(action, way.EventName) == false && !LooksWherePlayersAre(action)
+        );
+    }
+
+    /// <summary>
+    /// Whether an action looks at where the players are, at what touches it, or at a player that it is given (see
+    /// IsPlayerLook), and not at what the player of the game has (see LooksAtWhatPlayerHas).
+    /// </summary>
+    private static bool LooksWherePlayersAre(FsmStateAction action) {
+        return IsPlayerLook(action) && !LooksAtWhatPlayerHas(action);
     }
 
     /// <summary>
