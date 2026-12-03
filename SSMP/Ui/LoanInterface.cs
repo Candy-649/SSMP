@@ -134,6 +134,10 @@ internal sealed class LoanInterface {
         uiState: UIState.PAUSED, menuState: MainMenuState.OPTIONS_MENU
     };
 
+    private static bool InReplyMenu => UIManager.instance is {
+        uiState: UIState.PAUSED, menuState: MainMenuState.PAUSE_MENU or MainMenuState.OPTIONS_MENU
+    };
+
     private static bool CanShowIncoming() {
         var game = global::GameManager.SilentInstance;
         var hero = HeroController.SilentInstance;
@@ -141,19 +145,14 @@ internal sealed class LoanInterface {
             hero.cState.hazardDeath || hero.cState.hazardRespawning || hero.cState.transitioning ||
             PlayerTargetRegistry.IsPlayerDown(hero.gameObject) || CoopMessageBox.IsOpen ||
             PlayerData.instance is not { isInventoryOpen: false }) return false;
-        if (UIManager.instance is not { } ui) return false;
-        if (ui.uiState == UIState.PAUSED) {
-            return ui.menuState is MainMenuState.PAUSE_MENU or MainMenuState.OPTIONS_MENU;
-        }
-        return ui.uiState == UIState.PLAYING && game.GameState == GameState.PLAYING &&
-            hero.acceptingInput && !hero.controlReqlinquished && hero.cState.onGround &&
-            !hero.cState.attacking && !hero.cState.dashing && !hero.cState.recoiling;
+        return InReplyMenu || (UIManager.instance?.uiState == UIState.PLAYING && game.GameState == GameState.PLAYING &&
+            hero.acceptingInput && !hero.controlReqlinquished);
     }
 
     private bool ContextValid() => Application.isFocused && !UiManager.InternalChatBox.IsOpen && (_origin switch {
         Origin.Shop => _ui.ShopLoanContextValid?.Invoke() == true,
         Origin.Settings => InSettings,
-        _ => CanShowIncoming()
+        _ => InReplyMenu && CanShowIncoming()
     });
 
     public void Tick() {
@@ -228,16 +227,20 @@ internal sealed class LoanInterface {
 
     private void UpdateClosed() {
         var available = Application.isFocused && !UiManager.InternalChatBox.IsOpen;
-        if (available && _loans.NextLoanRequest is { } pending && CanShowIncoming() &&
-            (UIManager.instance.uiState == UIState.PAUSED ||
-             InputHandler.Instance?.inputActions is { Enabled: true } actions && !actions.Actions.Any(action => action.IsPressed))) {
-            Begin(Origin.Incoming, pending);
-            if (IsOpen) return;
+        var pending = available ? _loans.NextLoanRequest : null;
+        if (pending != null && CanShowIncoming()) {
+            if (InReplyMenu) {
+                Begin(Origin.Incoming, pending);
+                if (IsOpen) return;
+            }
+            _notice.text = Pick($"{pending.Name} asks for {pending.Amount} rosaries · Pause to reply",
+                $"{pending.Name} 想借 {pending.Amount} 枚念珠 · 暂停即可答复");
+        } else {
+            _notice.text = Time.unscaledTime < _toastUntil ? _toast : "";
         }
         _shortage = available && UIManager.instance?.uiState != UIState.PAUSED ? _ui.ShopLoanShortage?.Invoke() ?? 0 : 0;
         _entry.gameObject.SetActive(_shortage > 0);
         if (_shortage > 0) _entryLabel.text = Pick($"Borrow the missing {_shortage}", $"借差额 {_shortage} 枚");
-        _notice.text = Time.unscaledTime < _toastUntil ? _toast : "";
     }
 
     public void OpenFromSettings() {
