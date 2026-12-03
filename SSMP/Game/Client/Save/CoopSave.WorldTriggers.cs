@@ -16,9 +16,9 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// Traps of the world that go off when a player walks into them, in a checked two-player save. A boulder hanging over a
-/// path waits for whoever passes underneath, a floor gives way under whoever stands on it, a wire across a corridor
-/// waits to be walked through - and the game only ever asks its own hero. The partner walks straight through all of it
+/// Traps of the world that go off when a player walks into them, in a checked two-player save. A floor gives way
+/// under whoever stands on it, a wire across a corridor waits to be walked through - and the game only ever asks its
+/// own hero. The partner walks straight through all of it
 /// without any of it noticing, so one player sees the trap go off and the other keeps seeing it wait, and afterwards
 /// the two of them are standing on different ground.
 ///
@@ -74,11 +74,6 @@ internal partial class CoopSave {
     /// states, and the states are checked before it is sent either way.
     /// </summary>
     private static readonly WorldTriggerKind[] WorldTriggerKinds = [
-        // Boulders hanging over a path. Two of the waiting states are the same boulder being shaken loose and one
-        // that was switched off, both of which can still come down.
-        new(["Bone_Boulder"], "Control", "DROP", "Drop Antic", ["Idle", "Shake", "Drop Skip"],
-            ["Idle", "Shake", "Idle Inert"]),
-
         // Floors that crumble under a player and come back a moment later are not here: each player has their own (see
         // PersonalPlaces). Breaking them together left the other player waiting for the floor, or falling into lava.
 
@@ -165,12 +160,6 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a trap is being set off because the partner set theirs off, in which case it is not sent back to them.
-    ///
-    /// It covers the moment that starts as the event is sent, which is the ordinary one. A boulder that was made
-    /// inert first goes through a state in between and only starts falling on the frame after, by which time this is
-    /// false again and one needless fall is sent back. That one is harmless - the boulder it describes is already
-    /// falling over there, so nothing is done with it - but anything that lets a sprung trap wait again would turn it
-    /// into the two games setting each other off for ever.
     /// </summary>
     private bool _replayingWorldTrigger;
 
