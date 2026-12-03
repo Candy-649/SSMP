@@ -874,6 +874,9 @@ internal partial class CoopSave {
 
         // The load that a new save starts with the opening in has ended by now, either way
         _openingSlot = -1;
+
+        // Who came into the room before the round of the save with them was through is of the room left
+        _comersBeforeCheck.Clear();
         if (newScene.name == MenuSceneName) {
             OnReturnToMainMenu();
             return;
