@@ -19,7 +19,12 @@ namespace SSMP.Game.Client;
 /// of Greymoor_05, which Greymoor_08 has, the knights of Song_27, Song_25, Song_02 and Hang_07, whose fight is that of
 /// Hang_17b, and the encounter of Bone_18 of its third act, which is the one of its quest. What keeps a fight from its
 /// place in a save that went past it, and how it starts, was read room by room for those that were not fought on 11-29
-/// (USER 11-30 "昨天的log我们没打成的你都改过了吗？").
+/// (USER 11-30 "昨天的log我们没打成的你都改过了吗？"). After the trips of 12-03: the hidden encounter of Bone_01 is come
+/// into from above, through the floor that gives way, as the game lets one in, which uncovers it (USER 12-03
+/// "29打的就不正常，黑的…是不是这是个隐藏房间之类的"; from its side door its cover stayed on); that of Ant_02 starts as
+/// its guard wakes, beside whom the players are put now (USER "34场位置有问题": its point, in the range that starts
+/// it, is far from the guard, who never woke); and that of the third act of Greymoor_04 from its door, whose point
+/// lay in its floor, which put the players under it (USER "44场也是错的").
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -369,7 +374,7 @@ internal partial class BossRoomCoop {
         ),
         new("Under_10", "right1", "Under_10", "Battle Scene", [], DebugPlace.Point, new Vector2(45.5f, 6.5f)),
         new("Arborium_07", "top1", "Arborium_07", "Battle Scene", [], DebugPlace.Point, new Vector2(151.9f, 12.9f)),
-        new("Bone_01", "right2", "Bone_01", "Battle Scene", [], DebugPlace.Point, new Vector2(99.3f, 29.2f)),
+        new("Bone_01", "left2", "Bone_01", "Battle Scene", [], DebugPlace.Point, new Vector2(106.0f, 51.5f)),
         new("Cog_05", "top1", "Cog_05", "Battle Scene", [], DebugPlace.Point, new Vector2(58.1f, 22.6f)),
         new(
             "Ant_04_mid", "right1", "Ant_04_mid", "Black Thread States Thread Only Variant/Normal World/Battle Scene",
@@ -383,7 +388,7 @@ internal partial class BossRoomCoop {
             "Slab_16b", "left1", "Slab_16b", "Broodmother Scene Control/Broodmother Scene/Battle Scene Broodmother",
             ["defeatedBroodMother"], DebugPlace.Point, new Vector2(65.7f, 10.2f)
         ),
-        new("Ant_02", "left1", "Ant_02", "Battle Scene", [], DebugPlace.Point, new Vector2(20.9f, 12.7f)),
+        new("Ant_02", "left1", "Ant_02", "Battle Scene", [], DebugPlace.Beside, new Vector2(55.4f, 6.8f)),
         new("Dock_03c", "top1", "Dock_03c", "Battle Scene", [], DebugPlace.Point, new Vector2(48.6f, 42.2f)),
         new(
             "Cog_07", "left1", "Cog_07", "Battle Scene Test/Battle Scene", [], DebugPlace.Point,
@@ -414,7 +419,7 @@ internal partial class BossRoomCoop {
         new(
             "Greymoor_04", "right2", "Greymoor_04",
             "Black Thread States Thread Only Variant/Black Thread World/Black Thread Battle Scene", [],
-            DebugPlace.Point, new Vector2(20.5f, 9.6f)
+            DebugPlace.Door, new Vector2(20.5f, 9.6f)
         ),
         new(
             "Slab_16", "door1", "Slab_16", "Event Control/Battle Cloaked Scene", ["slab_cloak_battle_completed"],
