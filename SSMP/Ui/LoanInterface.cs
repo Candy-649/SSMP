@@ -44,7 +44,7 @@ internal sealed class LoanInterface {
     private float _nextRefresh, _toastUntil;
     private string _peer = "", _request = "", _error = "", _toast = "";
     private Page _page;
-    private bool IsOpen => _page != Page.Closed;
+    internal bool IsOpen => _page != Page.Closed;
 
     public LoanInterface(UiManager ui, CoopSave loans, NetClient net, ModSettings settings) {
         _ui = ui;

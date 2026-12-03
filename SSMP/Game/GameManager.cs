@@ -111,7 +111,7 @@ internal class GameManager {
         // The choices that the host of a server makes for everyone in it, such as how tough enemies get with more
         // players: changed on the settings page by the host while their server runs, or for a server of their own
         // while not connected, and seen there by everyone else connected
-        _uiManager.ConnectInterface.SetRoomSettings(new RoomSettingsLink(
+        _uiManager.SetRoomSettings(new RoomSettingsLink(
             _clientManager.ServerSettings,
             () => _serverManager.IsRunning,
             () => _netClient.IsConnected,

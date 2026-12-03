@@ -167,6 +167,7 @@ internal static class PadNavigation {
     /// The hook that keeps the keys of a keyboard from pressing the mod's controls, made once.
     /// </summary>
     private static Hook? _keyPressHook;
+    internal static Transform? KeyboardMenu { private get; set; }
 
     /// <summary>
     /// Keeps the keys of a keyboard from pressing the mod's controls (USER 10-22 "我一打字就已停止等待，断开连接"). The
@@ -203,7 +204,8 @@ internal static class PadNavigation {
     private static void OnPressSelected(Action<HollowKnightInputModule> orig, HollowKnightInputModule self) {
         var selected = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
         var root = UiManager.UiGameObject;
-        if (selected != null && root != null && selected.transform.IsChildOf(root.transform) && IsFromKeys(self)) {
+        if (selected != null && root != null && selected.transform.IsChildOf(root.transform) &&
+            (KeyboardMenu == null || !selected.transform.IsChildOf(KeyboardMenu)) && IsFromKeys(self)) {
             return;
         }
 
