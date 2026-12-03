@@ -48,6 +48,19 @@ internal partial class CoopSave {
     private bool _takingToldLoss;
 
     /// <summary>
+    /// The binding flags of the methods of the health of a creature that are hooked, some of them its own.
+    /// </summary>
+    private const System.Reflection.BindingFlags HealthFlags = System.Reflection.BindingFlags.Instance |
+                                                               System.Reflection.BindingFlags.Public |
+                                                               System.Reflection.BindingFlags.NonPublic;
+
+    /// <summary>
+    /// How deep the game is in waking the health of a creature up (HealthManager.OnAwake), which heals it to its full
+    /// health as the game sets it up, in every game alike: no step gives it its health anew then.
+    /// </summary>
+    private static int _wakingHealth;
+
+    /// <summary>
     /// Watches the creatures that every game runs by itself be given their health anew, and heal.
     /// </summary>
     private void RegisterOwnLossHooks() {
@@ -62,12 +75,28 @@ internal partial class CoopSave {
                 }
             })
         ));
+        // The game heals a creature to its full health in one place, for a step that heals it so (AddHP) and for one
+        // that sends it the message: a flyer that a boss summons died and was set back to wait in one frame, healed
+        // by a message, which no game took as its health given anew, so the game of Luminary, which took the blow
+        // after the step, held it at -2 for 41 s (both logs of 12-01, 21:19:27). It heals each creature so as it
+        // wakes it up as well, which is no step
         _ownCreatureHooks.Add(CreateHook(
-            typeof(AddHP).GetMethod(nameof(AddHP.OnEnter)),
-            new Action<Action<AddHP>, AddHP>((orig, self) => {
+            typeof(HealthManager).GetMethod("OnAwake", HealthFlags),
+            new Func<Func<HealthManager, bool>, HealthManager, bool>((orig, self) => {
+                _wakingHealth++;
+                try {
+                    return orig(self);
+                } finally {
+                    _wakingHealth--;
+                }
+            })
+        ));
+        _ownCreatureHooks.Add(CreateHook(
+            typeof(HealthManager).GetMethod(nameof(HealthManager.HealToMax), HealthFlags),
+            new Action<Action<HealthManager>, HealthManager>((orig, self) => {
                 orig(self);
-                if (self.healToMax.Value && HealthOf(self.target, self) is { } health) {
-                    GivenHealthAnew(health, self.Fsm);
+                if (_wakingHealth == 0) {
+                    GivenHealthAnew(self, FsmExecutionStack.ExecutingFsm, nameof(HealthManager.HealToMax));
                 }
             })
         ));
