@@ -15,8 +15,9 @@ namespace SSMP.Game.Client.Entity;
 /// creature set on one of its state machines along with the event that it told it, like where the thing it caught was,
 /// which a tendril puts on the creature before it tells the creature to reel the thing in (see <see cref="SetBy"/>); an
 /// object placed in the room that it picked, like the platform nearest the player that a creature comes up out of, by
-/// its path there (see <see cref="RoomObject"/>); and the creature that an ally fights (see
-/// <see cref="FoughtCreature"/>).
+/// its path there (see <see cref="RoomObject"/>); the creature that an ally fights (see
+/// <see cref="FoughtCreature"/>); and where a piece of a creature that it let go into the room stands (see
+/// <see cref="PlacedAt"/>).
 /// </summary>
 internal sealed class ToldValues {
     /// <summary>
@@ -101,10 +102,13 @@ internal sealed class ToldValues {
     /// <param name="names">The names of the variables.</param>
     /// <param name="fought">The names of those in which it keeps the creature that it fights (see
     /// <see cref="FoughtCreature"/>).</param>
+    /// <param name="placed">The names of those that hold an object that goes where it stands here (see
+    /// <see cref="PlacedAt"/>).</param>
     public static ToldValues Of(
         HutongGames.PlayMaker.Fsm fsm,
         IEnumerable<string> names,
-        ICollection<string>? fought = null
+        ICollection<string>? fought = null,
+        IEnumerable<string>? placed = null
     ) {
         var values = new List<(string Name, object Value)>();
         foreach (var name in names) {
@@ -118,6 +122,17 @@ internal sealed class ToldValues {
                 : ValueOf(variable);
             if (value != null) {
                 values.Add((name, value));
+            }
+        }
+
+        // After what each variable holds, which the other game sets first
+        foreach (var name in placed ?? []) {
+            if (values.Count >= MaxValues) {
+                break;
+            }
+
+            if (fsm.Variables.FindFsmGameObject(name) is { Value: { } thing } && thing != null) {
+                values.Add((name, new PlacedAt(thing.transform.position)));
             }
         }
 
@@ -180,6 +195,17 @@ internal sealed class ToldValues {
                     }
 
                     variable.Value = here;
+                    break;
+                case PlacedAt placed when variables.FindFsmGameObject(name) is { Value: { } thing } && thing != null:
+                    var away = Vector3.Distance(thing.transform.position, placed.Position);
+                    if (away >= 0.05f) {
+                        Logger.Info(
+                            $"[Told values] '{fsm.GameObject.name}' '{fsm.Name}' puts '{thing.name}', which it holds " +
+                            $"in '{name}', where it was told it stands, {away:F1} from where it stood here"
+                        );
+                    }
+
+                    thing.transform.position = placed.Position;
                     break;
             }
         }
@@ -279,6 +305,13 @@ internal sealed class ToldValues {
                     writer.Write(creature.Scene);
                     writer.Write(creature.Place);
                     break;
+                // Under the kind of a variable of a rectangle, which no other value is sent as
+                case PlacedAt placed:
+                    writer.Write((byte) VariableType.Rect);
+                    writer.Write(placed.Position.x);
+                    writer.Write(placed.Position.y);
+                    writer.Write(placed.Position.z);
+                    break;
             }
         }
     }
@@ -301,6 +334,9 @@ internal sealed class ToldValues {
                 VariableType.Vector3 => new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()),
                 VariableType.GameObject => new RoomObject(reader.ReadString(), reader.ReadString()),
                 VariableType.Object => new FoughtCreature(reader.ReadString(), reader.ReadString()),
+                VariableType.Rect => new PlacedAt(
+                    new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle())
+                ),
                 var kind => throw new IOException($"A told value of the kind {kind} is never written")
             };
             values.Add((name, value));
@@ -345,6 +381,19 @@ internal sealed class ToldValues {
             return path.Contains("(Clone)") ? null : new RoomObject(scene, path);
         }
     }
+
+    /// <summary>
+    /// Where a piece of a creature that every game runs by itself stood that it let go into the room, which the state
+    /// that its state machine left put somewhere, under the name of the variable that holds it (see CoopSave's
+    /// PiecesPutBy). Each game holds its own of it in that variable, and the other game puts its own there. The
+    /// grasshopper of the clover woods casts rays from a mark that it puts on the player it goes after, and pushes the
+    /// mark out only once they hit nothing: the user's game had its rays hit where those of Luminary's game did not,
+    /// stopped there for the scene host's step, which went on, and teleported onto the mark where it lay, on Luminary,
+    /// beside whom the user stood and was hurt, 8.4 from where it came out in her game (both logs of 12-01,
+    /// 22:13:43.476 and 22:13:44.007; USER 12-03
+    /// "房主直接把结果发过来呢（，就是重投完的结果，然后客机直接执行。别管什么通不通的了", "做吧").
+    /// </summary>
+    private sealed record PlacedAt(Vector3 Position);
 
     /// <summary>
     /// The creature that a creature that fights the room's creatures beside the players picked to fight (see

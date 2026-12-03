@@ -1442,7 +1442,7 @@ internal partial class CoopSave {
                 setOnIt.AddRange(before.SetOnIt.Concat(before.Left is { } left ? WorkedWith(left) : []));
             }
 
-            var update = OwnCreatureUpdate(machine, step, setOnIt);
+            var update = OwnCreatureUpdate(machine, step, setOnIt, waitedFor);
 
             // A step of a death that another game told is the answer to the blow that it died of there
             var othersBlow = CoopHits.IsReplayingPartnersStrike
@@ -1875,12 +1875,19 @@ internal partial class CoopSave {
     /// stands, which each game has a little elsewhere, and jumped as far as its own game had it, to be moved where the
     /// scene host's landed as it landed (USER 11-15, of that fight, "只有一步闪了一下，其他时候都很丝滑"). So does where the
     /// player that it goes after was beside it, which the start of the step turns to and measures by in every game
-    /// (see SeeTargetAsTold). The variables named in <paramref name="setOnIt"/> go with what the state worked with.
+    /// (see SeeTargetAsTold). The variables named in <paramref name="setOnIt"/> go with what the state worked with. A
+    /// step that the others wait for goes with where the state put the pieces of the creature that it let go into the
+    /// room, which a game that stopped short in the state for it never put there (see <see cref="PiecesPutBy"/>).
     /// </summary>
+    /// <param name="machine">The state machine that takes the step.</param>
+    /// <param name="step">The step.</param>
+    /// <param name="setOnIt">The names of the variables that something else set on it.</param>
+    /// <param name="waitedFor">Whether the others wait for the step (see <see cref="IsWaitedFor"/>).</param>
     private CoopSaveUpdate OwnCreatureUpdate(
         PlayMakerFSM machine,
         OwnStep step,
-        IEnumerable<string>? setOnIt = null
+        IEnumerable<string>? setOnIt = null,
+        bool waitedFor = false
     ) {
         var transform = machine.transform;
         var speed = machine.TryGetComponent<Rigidbody2D>(out var body) ? body.linearVelocity : Vector2.zero;
@@ -1898,7 +1905,10 @@ internal partial class CoopSave {
         // creature that it fights, if it fights the room's creatures (see CoopSave.OwnFighters)
         var fought = FoughtBy(fsm);
         var worked = fsm.ActiveState is { } state
-            ? ToldValues.Of(fsm, WorkedWith(state).Concat(setOnIt ?? []).Concat(fought).Distinct(), fought)
+            ? ToldValues.Of(
+                fsm, WorkedWith(state).Concat(setOnIt ?? []).Concat(fought).Distinct(), fought,
+                waitedFor ? PiecesPutBy(state, machine.gameObject) : null
+            )
             : ToldValues.None;
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream)) {
@@ -2020,6 +2030,66 @@ internal partial class CoopSave {
             }
 
             _lookedUpBy[state] = names;
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// The kinds of actions that put an object somewhere at once, which they are given in their field 'gameObject' or
+    /// 'GameObject' (see <see cref="PiecesPutBy"/>).
+    /// </summary>
+    private static readonly HashSet<string> PieceMoverTypes = [
+        "Translate", "TranslateRandom", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
+        "SetPositionToObject2D", "SetPositionToObject2DV2"
+    ];
+
+    /// <summary>
+    /// The field of the object of each kind of action that puts an object somewhere, or null for a kind without one,
+    /// by type (see <see cref="PiecesPutBy"/>).
+    /// </summary>
+    private static readonly Dictionary<Type, FieldInfo?> PutObjectFields = new();
+
+    /// <summary>
+    /// The names of the variables of a state machine that hold a piece of its creature that it let go into the room
+    /// and that the state puts somewhere, like the mark that a grasshopper of the clover woods casts its rays from and
+    /// pushes out once they hit nothing (see ToldValues' PlacedAt). A step that the others wait for goes with where it
+    /// stands, and the game that takes the step puts its own there, whatever its own state found: the user's game had
+    /// its rays hit where those of Luminary's game did not, stopped short of the push for the scene host's step, which
+    /// went on, and the grasshopper came out on the mark where it lay, 8.4 from where it came out there (both logs of
+    /// 12-01, 22:13:43.476 and 22:13:44.007; USER 12-03 "房主直接把结果发过来呢（，就是重投完的结果，然后客机直接执行。别管什么通不通的了").
+    /// Not the creature itself, whose place goes with each step, nor what hangs under it, which goes with it.
+    /// </summary>
+    /// <param name="state">The state that the step leaves.</param>
+    /// <param name="creature">The creature.</param>
+    private static List<string> PiecesPutBy(FsmState state, GameObject creature) {
+        var names = new List<string>();
+        foreach (var action in state.Actions) {
+            var type = action.GetType();
+            if (!action.Enabled || !PieceMoverTypes.Contains(type.Name)) {
+                continue;
+            }
+
+            // The game's own kinds name it 'GameObject', and may give it as a plain variable
+            if (!PutObjectFields.TryGetValue(type, out var field)) {
+                field = Array.Find(
+                    type.GetFields(BindingFlags.Instance | BindingFlags.Public),
+                    each => string.Equals(each.Name, "gameObject", StringComparison.OrdinalIgnoreCase) &&
+                            (each.FieldType == typeof(FsmOwnerDefault) || each.FieldType == typeof(FsmGameObject))
+                );
+                PutObjectFields[type] = field;
+            }
+
+            var held = field?.GetValue(action) switch {
+                FsmOwnerDefault { OwnerOption: OwnerDefaultOption.SpecifyGameObject } owner => owner.GameObject,
+                FsmGameObject variable => variable,
+                _ => null
+            };
+            if (held is { UseVariable: true, Name.Length: > 0, Value: { } thing } && thing != null &&
+                OwnCreatures.PieceOf(thing) != null && !thing.transform.IsChildOf(creature.transform) &&
+                !names.Contains(held.Name)) {
+                names.Add(held.Name);
+            }
         }
 
         return names;
