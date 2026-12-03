@@ -528,7 +528,7 @@ internal partial class BossRoomCoop {
 
         SwitchDebugFightOn(thing);
         if (fight.Place == DebugPlace.Point) {
-            PlaceOnGround(HeroController.instance, fight.StandOver);
+            PlaceOnGround(HeroController.instance, fight.StandOver, StartRangeOf(thing));
         } else if (fight.Place == DebugPlace.Beside && thing.GetComponentInChildren<HealthManager>() is { } creature) {
             PlaceBeside(HeroController.instance, creature);
         }
@@ -1041,10 +1041,25 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Puts the hero on the ground under a point of the room.
+    /// Puts the hero on the ground under a point of the room. Where that ground is under the range that starts the
+    /// fight, it is looked for again from the top of the range: the point of a fight, the middle of the range, can
+    /// lie in its floor, under which the game finds the ground, out of the fight and of the camera's reach (USER
+    /// 12-03 "44场也是错的", "56没有怪": 8 and 11 under the floors of the encounters of Greymoor_04 and
+    /// Cog_10_Destroyed).
     /// </summary>
-    private static void PlaceOnGround(HeroController hero, Vector2 over) {
+    private static void PlaceOnGround(HeroController hero, Vector2 over, Rect? range = null) {
         var ground = DryGroundNear(hero, over);
+        if (range is { } start && ground.y < start.yMin) {
+            var fromTop = DryGroundNear(hero, new Vector2(over.x, start.yMax - 0.5f));
+            if (fromTop.y >= start.yMin) {
+                Logger.Info(
+                    $"Debug: the ground under ({over.x:0.0}, {over.y:0.0}) is {start.yMin - ground.y:0.0} under the " +
+                    "range that starts the fight, and is looked for from the top of the range"
+                );
+                ground = fromTop;
+            }
+        }
+
         var position = hero.transform.position;
         position.x = ground.x;
         position.y = ground.y;
@@ -1055,6 +1070,22 @@ internal partial class BossRoomCoop {
         body.linearVelocity = Vector2.zero;
         GameCameras.instance.cameraController.PositionToHeroInstant(true);
         Logger.Info($"Debug: put the local player at ({position.x:0.0}, {position.y:0.0}), at the fight");
+    }
+
+    /// <summary>
+    /// Where the range that starts a fight lies in the room, by the box on the object of the fight, switched on or
+    /// not, if it has one.
+    /// </summary>
+    private static Rect? StartRangeOf(GameObject thing) {
+        if (!thing.TryGetComponent<BoxCollider2D>(out var box)) {
+            return null;
+        }
+
+        Vector2 one = box.transform.TransformPoint(box.offset - box.size / 2f);
+        Vector2 other = box.transform.TransformPoint(box.offset + box.size / 2f);
+        return Rect.MinMaxRect(
+            Mathf.Min(one.x, other.x), Mathf.Min(one.y, other.y), Mathf.Max(one.x, other.x), Mathf.Max(one.y, other.y)
+        );
     }
 
     /// <summary>
