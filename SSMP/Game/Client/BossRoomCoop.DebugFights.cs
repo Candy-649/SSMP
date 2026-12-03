@@ -24,7 +24,10 @@ namespace SSMP.Game.Client;
 /// "29打的就不正常，黑的…是不是这是个隐藏房间之类的"; from its side door its cover stayed on); that of Ant_02 starts as
 /// its guard wakes, beside whom the players are put now (USER "34场位置有问题": its point, in the range that starts
 /// it, is far from the guard, who never woke); and that of the third act of Greymoor_04 from its door, whose point
-/// lay in its floor, which put the players under it (USER "44场也是错的").
+/// lay in its floor, which put the players under it (USER "44场也是错的"). The boss of Bone_15 goes by three more
+/// switches of the save, as its state machine picks its way in: one that had come in by its invasion once took that
+/// way again, to its place far to the right of the room, fell out of it and died at once at full health in the scene
+/// host's game (USER 12-03 "第5场boss有bug，找不到在哪了").
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -106,7 +109,8 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bone_15", "bot1", "Bone_15", "Boss Scene", ["nuuEncountered_skullKing", "skullKingDefeated",
-            "skullKingDefeatedBlackThreaded"], DebugPlace.Point, new Vector2(99.6f, 15.6f)
+            "skullKingDefeatedBlackThreaded", "skullKingAwake", "skullKingWillInvade", "skullKingInvaded"],
+            DebugPlace.Point, new Vector2(99.6f, 15.6f)
         ),
         new(
             "Song_Tower_01", "door_cutsceneEndLaceTower", "Song_Tower_01", "Boss Scene", ["defeatedLaceTower",
