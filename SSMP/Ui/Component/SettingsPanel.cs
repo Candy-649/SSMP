@@ -2416,8 +2416,8 @@ internal class SettingsPanel : IRootedComponent {
         var outlined = _modSettings.OutlineOwnMapIcon;
         _outlineImage.color = outlined ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
         _outlineText.text = outlined
-            ? Lang.Pick("MAP: ON", "地图头像：开")
-            : Lang.Pick("MAP: OFF", "地图头像：关");
+            ? Lang.Pick("MY ICON: ON", "本人头像：开")
+            : Lang.Pick("MY ICON: OFF", "本人头像：关");
 
         var fightOutlined = _modSettings.OutlineOwnHeroInFights;
         _fightOutlineImage.color = fightOutlined ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
@@ -2435,27 +2435,16 @@ internal class SettingsPanel : IRootedComponent {
             ? Lang.Pick("CLOAK'S COLOUR: ON", "跟斗篷同色：开")
             : Lang.Pick("CLOAK'S COLOUR: OFF", "跟斗篷同色：关");
         var followsCloak = inCloak && PlayerColorMod.ChosenColour() != null;
-        _outlineNoteText.text = !cloakShown
+        _outlineNoteText.text = Lang.Pick(
+            "Map icons use each player's cloak colour. ",
+            "地图头像按各自的斗篷颜色描边。"
+        ) + (inCloak
             ? Lang.Pick(
-                "In the colour above: your map head (with the compass) and your Hornet in fights beside the other " +
-                "player.",
-                "用上面选的颜色：戴着罗盘时描地图上你的头像；队友在你画面里、有人在打怪时描你的大黄蜂。"
+                "Your name and combat outline follow your Player Color cloak (by PDE26jjk). " +
+                "With the original cloak, they use the colour above.",
+                "你的名字和战斗描边跟随 Player Color（作者 PDE26jjk）选定的斗篷颜色。使用原色斗篷时，两者取上方所选颜色。"
             )
-            : inCloak
-                ? Lang.Pick(
-                    "In the colour you chose for your cloak in Player Color, another mod (by PDE26jjk), as is your " +
-                    "name, or in the colour above while you keep the cloak's own: your map head (with the compass) " +
-                    "and your Hornet in fights beside the other player.",
-                    "名字的颜色和描边都用你给斗篷选的颜色（来自另一个模组 Player Color，作者 PDE26jjk；斗篷选的是原色时" +
-                    "用上面选的颜色）：戴着罗盘时描地图上你的头像；队友在你画面里、有人在打怪时描你的大黄蜂。"
-                )
-                : Lang.Pick(
-                    "In the colour above: your map head (with the compass) and your Hornet in fights beside the other " +
-                    "player. With the cloak's colour on, these and your name take the colour you chose for your cloak " +
-                    "in Player Color, another mod (by PDE26jjk).",
-                    "用上面选的颜色：戴着罗盘时描地图上你的头像；队友在你画面里、有人在打怪时描你的大黄蜂。打开“跟斗篷" +
-                    "同色”，名字的颜色和描边就都改用你给斗篷选的颜色（来自另一个模组 Player Color，作者 PDE26jjk）。"
-                );
+            : Lang.Pick("Your name and combat outline use the colour above.", "你的名字和战斗描边使用上方所选颜色。"));
         var selectedEffect = TeammateEffects.IndexOf(_modSettings.TeammateEffects);
         var percent = Mathf.RoundToInt(TeammateEffects.Choices[selectedEffect].Strength * 100f);
         _teammateNoteText.text = Lang.Pick(
@@ -2484,7 +2473,7 @@ internal class SettingsPanel : IRootedComponent {
             // The one in use is shown at its full strength and the rest are faded. A tick or an outline would need
             // a colour of its own, and a colour laid over a row of colours is the one thing that cannot be read. In
             // use means by the name or by an outline, which take it together, unless they take the cloak's.
-            var picked = !followsCloak && (coloured || outlined || fightOutlined) &&
+            var picked = !followsCloak && (coloured || fightOutlined) &&
                          string.Equals(pair.Key, _modSettings.OwnNameColour, StringComparison.OrdinalIgnoreCase);
             pair.Value.color = picked ? colour : new Color(colour.r, colour.g, colour.b, 0.3f);
         }

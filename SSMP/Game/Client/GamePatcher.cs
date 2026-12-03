@@ -188,6 +188,7 @@ internal partial class GamePatcher {
         RegisterBlackThreadHooks();
         RegisterOwnWalkHooks();
         RegisterOwnCorpseHook();
+        RegisterMapCompassHooks();
         RegisterFollowMoveHooks();
 
         _crawlerStopCrawlingHook = TryCreateHook(
@@ -359,6 +360,8 @@ internal partial class GamePatcher {
     /// Deregisters and disposes all gameplay hooks owned by this patcher.
     /// </summary>
     public void DeregisterHooks() {
+        DeregisterMapCompassHooks();
+
         _tinkEffectOnTriggerEnter2DHook?.Dispose();
         _tinkEffectOnTriggerEnter2DHook = null;
 

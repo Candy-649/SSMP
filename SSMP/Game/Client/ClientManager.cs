@@ -1031,6 +1031,7 @@ internal class ClientManager : IClientManager {
                 SaveKey = playerInfo.SaveKey,
                 Room = playerInfo.Room
             };
+            _mapManager.SetPlayerCloakColour(playerInfo.Id, Skin.SkinLook.Parse(playerInfo.Skin).MapCloakColour);
         }
 
         // Each connection starts without one: kept from a join that ended before both were ready, it made the host's
@@ -1157,6 +1158,7 @@ internal class ClientManager : IClientManager {
             return;
         }
 
+        _mapManager.SetOwnCloakColour(Skin.SkinLook.Parse(look).MapCloakColour);
         _sentSkinLook = look;
         Logger.Info($"Wearing: {(look.Length == 0 ? "the game's own look" : look.Replace('\n', ';'))}");
         SendPlayerSettings();
@@ -2117,6 +2119,7 @@ internal class ClientManager : IClientManager {
 
         if (settingUpdate.UpdateTypes.Contains(PlayerSettingUpdateType.Skin) && playerData.Skin != settingUpdate.Skin) {
             _playerManager.OnPlayerSkinUpdate(id, settingUpdate.Skin);
+            _mapManager.SetPlayerCloakColour(id, Skin.SkinLook.Parse(settingUpdate.Skin).MapCloakColour);
         }
 
         if (settingUpdate.UpdateTypes.Contains(PlayerSettingUpdateType.Crest)
