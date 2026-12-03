@@ -43,7 +43,8 @@ internal partial class CoopSave {
     private float _nextLoanExchange;
 
     public int LooseRosaries => PlayerData.instance?.geo ?? 0;
-    public IReadOnlyList<LoanRequest> IncomingLoans => _incomingLoans.Values.ToList();
+    public LoanRequest? NextLoanRequest => _incomingLoans.Count == 0 ? null : _incomingLoans.Values.First();
+    public LoanRequest? FindLoanRequest(string id) => _incomingLoans.TryGetValue(id, out var request) ? request : null;
     public IReadOnlyList<LoanPeer> LoanPeers {
         get {
             var peers = new Dictionary<string, LoanPeer>();

@@ -25,45 +25,22 @@ namespace SSMP.Game.Client.Save;
 /// button that keeps waiting, selected as it opens, and one that stops; the back button stops as well.
 /// </summary>
 internal static class CoopMessageBox {
-    /// <summary>
-    /// How many units of the game's message canvas one unit of the HUD camera is: the camera shows 17.42 of its units
-    /// over the height of the screen (orthographic size 8.71), which the canvas fills with 1080 of its own.
-    /// </summary>
-    private const float CanvasUnitsPerWorldUnit = 1080f / (2f * 8.710664f);
-
     // Where the parts of the game's text box are, in units of the HUD camera, from its prefab: its text is 17.85 wide,
-    // and its backboard reaches 2.98 past the text on each side, 1.19 above it and 0.91 below it. The middle of its top
-    // fleur is 0.2 below the top of the backboard, and the middle of its bottom fleur 0.39 above the bottom
+    // and its backboard reaches 2.98 past the text on each side, 1.19 above it and 0.91 below it
     private const float TextWidth = 17.85f;
     private const float SideMargin = 2.98f;
     private const float TopMargin = 1.19f;
     private const float BottomMargin = 0.91f;
-    private const float TopFleurDrop = 0.2f;
-    private const float BottomFleurRise = 0.39f;
 
     /// <summary>
     /// How wide the box is, in units of the message canvas: as wide as the backboard of the game's text box.
     /// </summary>
-    private const float BoxWidth = (TextWidth + 2f * SideMargin) * CanvasUnitsPerWorldUnit;
+    private const float BoxWidth = (TextWidth + 2f * SideMargin) * DialoguePanel.CanvasUnitsPerWorldUnit;
 
     /// <summary>
     /// The space between the text and the buttons, in units of the message canvas.
     /// </summary>
     private const float ButtonSpacing = 30f;
-
-    /// <summary>
-    /// Where the game's text box is under the HUD camera, whose backboard and fleurs are used.
-    /// </summary>
-    private const string DialogueBoxPath = "In-game/DialogueManager/DialogueBox";
-
-    // Where the fleurs of the text box are in it: the ones it shows for any text that isn't a line of the player's own
-    private const string TopFleurPath = "Fluers/Fluers/Fluers_Default/Dialogue_fleur_top_NPC0008";
-    private const string BottomFleurPath = "Fluers/Fluers/Fluers_Default/Dialogue_fleur_bottom_NPC0008";
-
-    /// <summary>
-    /// The colour of the backboard: the game's text box draws it at 0.8 of its fade.
-    /// </summary>
-    private static readonly Color BackboardColor = new(1f, 1f, 1f, 0.8f);
 
     /// <summary>
     /// The field of a menu button that makes its back button run the cancel entry of its event trigger.
@@ -305,7 +282,7 @@ internal static class CoopMessageBox {
     /// A length in units of the HUD camera, in whole units of the message canvas.
     /// </summary>
     private static int ToCanvas(float worldUnits) {
-        return Mathf.RoundToInt(worldUnits * CanvasUnitsPerWorldUnit);
+        return Mathf.RoundToInt(worldUnits * DialoguePanel.CanvasUnitsPerWorldUnit);
     }
 
     /// <summary>
@@ -380,7 +357,9 @@ internal static class CoopMessageBox {
             layout.childAlignment = TextAnchor.UpperCenter;
         }
 
-        Restyle(panel);
+        if (!DialoguePanel.TryStyle(panel)) {
+            Logger.Warn("Co-op save message: the game's text box was not found, so the message stays plain");
+        }
 
         group.alpha = 0f;
         group.interactable = false;
@@ -417,57 +396,5 @@ internal static class CoopMessageBox {
         // The button would find its sound player only in its Start, a frame after the box is made, but the box selects
         // its first button at once, and a selection without one logs an error and plays no sound
         HookUpAudioPlayerMethod?.Invoke(button, null);
-    }
-
-    /// <summary>
-    /// Gives the box the backboard and the fleurs of the game's text box. The plain dark panel of the error box stays
-    /// where that box is not found.
-    /// </summary>
-    private static void Restyle(Transform panel) {
-        var cameras = GameCameras.instance;
-        var hud = cameras != null ? cameras.hudCamera : null;
-        var dialogueBox = hud != null ? hud.transform.Find(DialogueBoxPath) : null;
-        if (dialogueBox == null) {
-            Logger.Warn("Co-op save message: the game's text box was not found, so the message stays plain");
-            return;
-        }
-
-        var backboard = dialogueBox.Find("backboard")?.GetComponent<SpriteRenderer>();
-        var image = panel.GetComponent<Image>();
-        if (backboard != null && backboard.sprite != null && image != null) {
-            image.sprite = backboard.sprite;
-            image.type = Image.Type.Simple;
-            image.color = BackboardColor;
-        }
-
-        AddFleur(panel, dialogueBox.Find(TopFleurPath)?.GetComponent<SpriteRenderer>(), true);
-        AddFleur(panel, dialogueBox.Find(BottomFleurPath)?.GetComponent<SpriteRenderer>(), false);
-    }
-
-    /// <summary>
-    /// Draws a fleur of the game's text box as large as it is there, where it sits on the top or the bottom of the
-    /// backboard.
-    /// </summary>
-    private static void AddFleur(Transform panel, SpriteRenderer? renderer, bool top) {
-        if (renderer == null || renderer.sprite is not { } sprite) {
-            return;
-        }
-
-        var fleur = new GameObject(top ? "Top Fleur" : "Bottom Fleur", typeof(RectTransform), typeof(Image));
-        fleur.layer = panel.gameObject.layer;
-        fleur.AddComponent<LayoutElement>().ignoreLayout = true;
-
-        var rect = (RectTransform) fleur.transform;
-        rect.SetParent(panel, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, top ? 1f : 0f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(0f, (top ? -TopFleurDrop : BottomFleurRise) * CanvasUnitsPerWorldUnit);
-        var size = Vector2.Scale(sprite.rect.size / sprite.pixelsPerUnit, renderer.transform.localScale);
-        rect.sizeDelta = size * CanvasUnitsPerWorldUnit;
-
-        var image = fleur.GetComponent<Image>();
-        image.sprite = sprite;
-        image.preserveAspect = true;
-        image.raycastTarget = false;
     }
 }
