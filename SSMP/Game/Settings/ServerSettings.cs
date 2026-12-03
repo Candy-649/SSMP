@@ -32,7 +32,7 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
             field = value;
             ChangeEvent?.Invoke(nameof(AlwaysShowMapIcons));
         }
-    }
+    } = true;
 
     /// <inheritdoc />
     [SettingAlias("compassicon", "compassicons")]
