@@ -298,8 +298,7 @@ internal static class OwnCreatures {
     /// </summary>
     /// <param name="looker">The object that looks.</param>
     public static GameObject? DeathLookOf(GameObject looker) {
-        if (DeathLooks.Count == 0 || Owning(looker) is not { } creature ||
-            !DeathLooks.TryGetValue(creature, out var place)) {
+        if (DeathLooks.Count == 0 || DyingOf(looker) is not { } dying) {
             return null;
         }
 
@@ -308,8 +307,29 @@ internal static class OwnCreatures {
             UnityEngine.Object.DontDestroyOnLoad(_deathThere);
         }
 
-        _deathThere.transform.position = place;
+        _deathThere.transform.position = DeathLooks[dying];
         return _deathThere;
+    }
+
+    /// <summary>
+    /// What died whose death an object looks in, if a look of that death waits (see <see cref="SeeTargetAtDeath"/>):
+    /// the object itself or what it is under, up to its creature, like a part with health of its own, whose death is
+    /// told by the part, or else the creature that it is of. The part's death looked at the player it went after in
+    /// every game, as the look waited for the creature (review of b6b27b5).
+    /// </summary>
+    /// <param name="looker">The object that looks.</param>
+    private static GameObject? DyingOf(GameObject looker) {
+        for (var current = looker.transform; current != null; current = current.parent) {
+            if (DeathLooks.ContainsKey(current.gameObject)) {
+                return current.gameObject;
+            }
+
+            if (Creatures.ContainsKey(current.gameObject)) {
+                break;
+            }
+        }
+
+        return Owning(looker) is { } creature && DeathLooks.ContainsKey(creature) ? creature : null;
     }
 
     /// <summary>
@@ -318,8 +338,8 @@ internal static class OwnCreatures {
     /// </summary>
     /// <param name="looker">The object that looked.</param>
     public static void LookedAtDeath(GameObject looker) {
-        if (Owning(looker) is { } creature) {
-            DeathLooks.Remove(creature);
+        if (DyingOf(looker) is { } dying) {
+            DeathLooks.Remove(dying);
         }
     }
 
