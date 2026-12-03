@@ -4,6 +4,9 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for the player map update.
 /// </summary>
 internal class PlayerMapUpdate : GenericClientData {
+    public long OriginalOrder { get; set; }
+    public int OriginalOffset { get; set; }
+
     /// <summary>
     /// Whether the player has an active icon. If false, then there is no map position
     /// transmit anymore.

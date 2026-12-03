@@ -24,6 +24,7 @@ internal class PlayerUpdate : GenericClientData {
     /// older one on a transport that does not order what it carries.
     /// </summary>
     public ushort ReceivedSequence { get; set; }
+    public long ReceivedOrder { get; set; }
 
     /// <summary>
     /// The scale of the player.

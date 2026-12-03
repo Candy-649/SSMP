@@ -26,6 +26,8 @@ To select a particular Steam library, open PowerShell in the **extracted package
 
 You can also join via a matchmaking room ID or connect directly to the host's IP and port on a LAN. For an internet game over direct IP, the host may need to forward the selected UDP port (default `26960`).
 
+A red-threaded needle at the screen edge helps you regroup. A solid needle points to an off-screen teammate in your room or to a local exit leading directly to their room. A hollow needle shows their approximate map direction. With one teammate sharing their location, tracking starts automatically. To choose among several, pause and press `F6` or controller `L3`, then select **Teammate guide / Rosary loans → Choose needle target**.
+
 ## Updates and troubleshooting
 
 | Situation | What to do |

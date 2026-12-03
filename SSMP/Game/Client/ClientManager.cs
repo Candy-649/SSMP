@@ -87,6 +87,7 @@ internal class ClientManager : IClientManager {
     /// The map manager instance.
     /// </summary>
     private readonly MapManager _mapManager;
+    private readonly TeammateNeedleHud _needleHud = new();
 
     /// <summary>
     /// The entity manager instance.
@@ -412,6 +413,7 @@ internal class ClientManager : IClientManager {
         _animationManager = new AnimationManager(netClient, _playerManager, serverSettings, _playerData);
         TeammateEffects.Start(modSettings);
         _mapManager = new MapManager(netClient, serverSettings, modSettings);
+        _uiManager.NeedleSelection.SetRoster(_playerData, _mapManager.CanTrackPlayer);
 
         _entityManager = new EntityManager(netClient);
         OwnCreatures.SceneRole = () => _entityManager.SceneRole;
@@ -585,6 +587,7 @@ internal class ClientManager : IClientManager {
         SceneManager.activeSceneChanged += OnSceneChange;
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdateSceneResync;
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdateSkinLook;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateTeammateNeedle;
         _playerManager.LocalSkinLookChanged += OnLocalSkinLookChanged;
         CustomHooks.HeroControllerStartAction += OnHeroControllerStart;
 
@@ -623,6 +626,8 @@ internal class ClientManager : IClientManager {
         SceneManager.activeSceneChanged -= OnSceneChange;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdateSceneResync;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdateSkinLook;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateTeammateNeedle;
+        _needleHud.Hide();
         _playerManager.LocalSkinLookChanged -= OnLocalSkinLookChanged;
         _skinLookDueAt = -1f;
         CustomHooks.HeroControllerStartAction -= OnHeroControllerStart;
@@ -1174,6 +1179,15 @@ internal class ClientManager : IClientManager {
         _skinLookDueAt = Time.unscaledTime + 1f;
     }
 
+    private void UpdateTeammateNeedle() {
+        var player = _uiManager.NeedleSelection.Target;
+        if (player != null && _mapManager.TryGetNeedleTarget(player, out var kind, out var target)) {
+            _needleHud.Show(player.Username, kind, target);
+        } else {
+            _needleHud.Hide();
+        }
+    }
+
     /// <summary>
     /// Tells the server what the player wears once a moment has passed after a setting of a skin mod changed.
     /// </summary>
@@ -1661,7 +1675,7 @@ internal class ClientManager : IClientManager {
         }
 
         if (playerUpdate.HasUpdate(PlayerUpdateType.MapPosition)) {
-            _mapManager.UpdatePlayerIcon(playerUpdate.Id, playerUpdate.MapPosition);
+            _mapManager.UpdatePlayerIcon(playerUpdate.Id, playerUpdate.MapPosition, playerUpdate.ReceivedOrder);
         }
 
         // The clip changes of an update that came after a newer one of the same player are left out, and only their
@@ -1697,7 +1711,7 @@ internal class ClientManager : IClientManager {
     /// </summary>
     /// <param name="playerMapUpdate">The PlayerMapUpdate packet data.</param>
     private void OnPlayerMapUpdate(PlayerMapUpdate playerMapUpdate) {
-        _mapManager.UpdatePlayerHasIcon(playerMapUpdate.Id, playerMapUpdate.HasIcon);
+        _mapManager.UpdatePlayerHasIcon(playerMapUpdate.Id, playerMapUpdate.HasIcon, playerMapUpdate.OriginalOrder);
     }
 
     /// <summary>

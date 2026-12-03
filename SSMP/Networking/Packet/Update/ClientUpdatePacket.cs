@@ -14,6 +14,12 @@ internal class ClientUpdatePacket : UpdatePacket<ClientUpdatePacketId> {
                 room.OriginalOffset = ReceivedSequenceWindow.SequenceOffset(sequence, Sequence);
             }
         }
+        if (data.TryGetValue(ClientUpdatePacketId.PlayerMapUpdate, out var mapData) &&
+            mapData is PacketDataCollection<PlayerMapUpdate> icons) {
+            foreach (PlayerMapUpdate icon in icons.DataInstances) {
+                icon.OriginalOffset = ReceivedSequenceWindow.SequenceOffset(sequence, Sequence);
+            }
+        }
     }
 
     /// <inheritdoc />

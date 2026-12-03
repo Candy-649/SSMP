@@ -149,6 +149,9 @@ internal class PacketManager {
                 // over ground they had already covered.
                 if (data is PlayerUpdate playerUpdate) {
                     playerUpdate.ReceivedSequence = state.Packet.Sequence;
+                    playerUpdate.ReceivedOrder = state.Packet.ReceivedOrder;
+                } else if (data is PlayerMapUpdate icon) {
+                    icon.OriginalOrder = state.Packet.ReceivedOrder + icon.OriginalOffset;
                 } else if (data is ClientPlayerRoom room) {
                     room.OriginalOrder = state.Packet.ReceivedOrder + room.OriginalOffset;
                 } else if (data is ISceneAuthorityUpdate authority) {

@@ -23,6 +23,7 @@ internal sealed class MapHeadPointer : MonoBehaviour {
     /// showed one (GameMap.UpdateQuickMapDisplay, which its own markers go by).
     /// </summary>
     private static bool _quickMap;
+    internal static bool IsQuickMap => _quickMap;
 
     /// <summary>
     /// The map that is listened to for which way it is shown.

@@ -65,6 +65,9 @@ internal static class TextureManager {
     /// </summary>
     public static Sprite NetworkIcon = null!;
 
+    public static Sprite SilkNeedle = null!;
+    public static Sprite SilkNeedleBearing = null!;
+
     /// <summary>
     /// Load texture by searching for the embedded resources in the assembly.
     /// </summary>
@@ -252,6 +255,12 @@ internal static class TextureManager {
                 return;
             case "network_icon":
                 NetworkIcon = sprite;
+                return;
+            case "silk_needle":
+                SilkNeedle = sprite;
+                return;
+            case "silk_needle_bearing":
+                SilkNeedleBearing = sprite;
                 return;
             default:
                 Logger.Warn(
