@@ -98,6 +98,7 @@ public static class EventHooks {
     /// Hook for GameMap.PositionCompassAndCorpse.
     /// </summary>
     private static Hook? _gameMapPositionCompassAndCorpseHook;
+    private static Hook? _inventoryWideMapUpdatePositionsHook;
     /// <summary>
     /// Hook for GameMap.CloseQuickMap.
     /// </summary>
@@ -248,6 +249,7 @@ public static class EventHooks {
     /// Event that is called when GameMap.PositionCompassAndCorpse is called.
     /// </summary>
     public static event Action<GameMap>? GameMapPositionCompassAndCorpse;
+    internal static event Action<InventoryWideMap>? InventoryWideMapUpdatePositions;
     /// <summary>
     /// Event that is called when GameMap.CloseQuickMap is called.
     /// </summary>
@@ -392,6 +394,10 @@ public static class EventHooks {
         _gameMapPositionCompassAndCorpseHook = new Hook(
             typeof(GameMap).GetMethod(nameof(GameMap.PositionCompassAndCorpse)),
             OnGameMapPositionCompassAndCorpse
+        );
+        _inventoryWideMapUpdatePositionsHook = new Hook(
+            typeof(InventoryWideMap).GetMethod(nameof(InventoryWideMap.UpdatePositions)),
+            OnInventoryWideMapUpdatePositions
         );
         _gameMapCloseQuickMapHook = new Hook(
             typeof(GameMap).GetMethod(nameof(GameMap.CloseQuickMap)),
@@ -625,6 +631,11 @@ public static class EventHooks {
         orig(self);
 
         GameMapPositionCompassAndCorpse?.Invoke(self);
+    }
+
+    private static void OnInventoryWideMapUpdatePositions(Action<InventoryWideMap> orig, InventoryWideMap self) {
+        orig(self);
+        InventoryWideMapUpdatePositions?.Invoke(self);
     }
 
     private static void OnGameMapCloseQuickMap(Action<GameMap> orig, GameMap self) {

@@ -6,8 +6,8 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// An outline drawn from copies of a sprite, for the things that mark this player's own: their head on the map
-/// (<see cref="OwnMapIconOutline"/>) and their figure in the room (<see cref="OwnFigureOutline"/>).
+/// An outline drawn from copies of a sprite, for players' heads on the map
+/// (<see cref="MapIconOutline"/>) and the local player in the room (<see cref="OwnFigureOutline"/>).
 ///
 /// Each copy draws the sprite's own mesh in one flat colour, moved a little to one side, behind the sprite. The copies
 /// share the sprite's mesh, which the game rebuilds in place when the sprite's animation changes frame, so the outline
