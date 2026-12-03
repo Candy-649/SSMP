@@ -61,6 +61,14 @@ internal class SettingsPanel : IRootedComponent {
     /// <inheritdoc />
     public GameObject Root => GameObject;
 
+    private readonly RectTransform _pages;
+    private Page _lobbyPage;
+    private bool _personalMounted;
+    private int _endEditFrame = -1;
+
+    internal bool PersonalTextInputActive => _personalMounted &&
+        (_cloakCodeField.isFocused || _endEditFrame == Time.frameCount);
+
     /// <summary>The settings of this machine, which this page changes.</summary>
     private readonly Game.Settings.ModSettings _modSettings;
 
@@ -114,6 +122,8 @@ internal class SettingsPanel : IRootedComponent {
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
     private readonly RectTransform _teammateArea;
+    private readonly Image _pingImage;
+    private readonly Text _pingText;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
@@ -352,8 +362,7 @@ internal class SettingsPanel : IRootedComponent {
     /// Height of the panel. Less than that of the waiting room, so that it ends above the feedback text of the menu
     /// as well.
     /// </summary>
-    public const float Height = HeaderHeight + NoteHeight + SectionGap + NameSectionHeight + SectionGap +
-                                MapSectionHeight + SectionGap + EnemySectionHeight;
+    public const float Height = HeaderHeight + NoteHeight + SectionGap + RoomSectionHeight;
 
     private static readonly Color Muted = new(0.75f, 0.75f, 0.75f, 1f);
 
@@ -379,6 +388,8 @@ internal class SettingsPanel : IRootedComponent {
         rect.anchorMin = rect.anchorMax = new Vector2(position.x / 1920f, position.y / 1080f);
         rect.sizeDelta = size;
         rect.pivot = new Vector2(0.5f, 1f);
+        _pages = new GameObject("SettingsPages", typeof(RectTransform)).GetComponent<RectTransform>();
+        StretchUnder(_pages, rect, HeaderHeight);
 
         WaitingRoomPanel.CreateLabel(
             GameObject.transform,
@@ -396,7 +407,7 @@ internal class SettingsPanel : IRootedComponent {
         // Where a line said that all of this stays on this computer, buttons now choose between what does, the skin
         // that this player wears, and what the host of the server sets for everyone
         var ownTab = WaitingRoomPanel.CreateButton(
-            GameObject.transform,
+            _pages,
             "OwnTab",
             Lang.Pick("MINE ONLY", "只改我这边"),
             new Vector2(0.03f, 1f),
@@ -406,10 +417,10 @@ internal class SettingsPanel : IRootedComponent {
             out _ownTabImage,
             out _
         );
-        PlaceInRow(ownTab, HeaderHeight + 1f, NoteHeight - 2f);
+        PlaceInRow(ownTab, 1f, NoteHeight - 2f);
 
         var skinTab = WaitingRoomPanel.CreateButton(
-            GameObject.transform,
+            _pages,
             "SkinTab",
             Lang.Pick("SKIN", "我的皮肤"),
             new Vector2(0.35f, 1f),
@@ -419,11 +430,11 @@ internal class SettingsPanel : IRootedComponent {
             out _skinTabImage,
             out _
         );
-        PlaceInRow(skinTab, HeaderHeight + 1f, NoteHeight - 2f);
+        PlaceInRow(skinTab, 1f, NoteHeight - 2f);
         _skinTabButton = skinTab.GetComponent<Button>();
 
         var roomTab = WaitingRoomPanel.CreateButton(
-            GameObject.transform,
+            _pages,
             "RoomTab",
             Lang.Pick("ROOM (HOST)", "整个房间（房主定）"),
             new Vector2(0.55f, 1f),
@@ -433,11 +444,11 @@ internal class SettingsPanel : IRootedComponent {
             out _roomTabImage,
             out _
         );
-        PlaceInRow(roomTab, HeaderHeight + 1f, NoteHeight - 2f);
+        PlaceInRow(roomTab, 1f, NoteHeight - 2f);
 
         // This player's own choices, on a part that scrolls down where it is taller than the page, as the outlines take
         // a row more where the colour of the cloak can be followed (USER 10-24: "放不下就滚动向下呐")
-        var ownArea = CreateSection("OwnSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
+        var ownArea = CreatePageArea("OwnSettings");
         _ownSections.Add(ownArea.gameObject);
         _ownContent = CreateScrollingPage(ownArea);
 
@@ -732,13 +743,29 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.UpperLeft
         );
 
-        var roomArea = CreateSection("RoomSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
+        WaitingRoomPanel.CreateButton(
+            _ownContent,
+            "DisplayPing",
+            "",
+            new Vector2(0.03f, 1f),
+            new Vector2(0.97f, 1f),
+            WaitingRoomPanel.ReadyOff,
+            () => {
+                _modSettings.DisplayPing = !_modSettings.DisplayPing;
+                _modSettings.Save();
+                Refresh();
+            },
+            out _pingImage,
+            out _pingText
+        );
+
+        var roomArea = CreatePageArea("RoomSettings");
         _roomSection = roomArea.gameObject;
         _roomView = new RoomSettingsView(roomArea, modSettings);
 
         // What this player's Hornet looks like: the skin, the slashes and the colour of the cloak, on one part that
         // scrolls down where it is taller than the page (USER 10-24: "放不下就滚动向下呐")
-        var skinArea = CreateSection("SkinSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
+        var skinArea = CreatePageArea("SkinSettings");
         _skinSection = skinArea.gameObject;
         _skinContent = CreateScrollingPage(skinArea);
 
@@ -1051,6 +1078,7 @@ internal class SettingsPanel : IRootedComponent {
             }
         );
         _cloakCodeField.onEndEdit.AddListener(text => {
+            if (_personalMounted) _endEditFrame = Time.frameCount;
                 // The escape key takes back what was typed, and the colour with it, also where there was no code before
                 if (_cloakCodeField.wasCanceled) {
                     if (_codeTyping && PlayerColorMod.CanChoose) {
@@ -1095,7 +1123,7 @@ internal class SettingsPanel : IRootedComponent {
         // The art of a skin takes a moment to load, and the page says when Hornet wears it, and whether the colour of
         // the cloak shows, which it doesn't on a skin
         OwnSkin.Changed += () => {
-            if (_activeSelf && _page == Page.Skin) {
+            if ((_activeSelf || _personalMounted) && _page == Page.Skin) {
                 RefreshSkin();
             }
         };
@@ -1108,15 +1136,29 @@ internal class SettingsPanel : IRootedComponent {
         GameObject.SetActive(false);
     }
 
+    private RectTransform CreatePageArea(string name) {
+        var area = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        StretchUnder(area, _pages, NoteHeight + SectionGap);
+        return area;
+    }
+
+    private static void StretchUnder(RectTransform child, RectTransform parent, float top) {
+        child.SetParent(parent, false);
+        child.anchorMin = Vector2.zero;
+        child.anchorMax = Vector2.one;
+        child.offsetMin = Vector2.zero;
+        child.offsetMax = new Vector2(0f, -top);
+    }
+
     /// <summary>
     /// Makes the box that one group of choices is laid out in, across the panel at the given depth from its top.
     /// </summary>
     /// <param name="name">The name of the box.</param>
     /// <param name="top">How far below the top of the panel, or of the page it goes on, the box begins.</param>
     /// <param name="height">How tall the box is.</param>
-    /// <param name="page">The page that it goes on, or null for the panel itself.</param>
+    /// <param name="page">The page that it goes on.</param>
     /// <returns>The transform to put the choices under.</returns>
-    private Transform CreateSection(string name, float top, float height, Transform? page = null) {
+    private static Transform CreateSection(string name, float top, float height, Transform page) {
         var section = new GameObject(name);
         var sectionRect = section.AddComponent<RectTransform>();
         sectionRect.anchorMin = new Vector2(0f, 1f);
@@ -1124,7 +1166,7 @@ internal class SettingsPanel : IRootedComponent {
         sectionRect.pivot = new Vector2(0.5f, 1f);
         sectionRect.anchoredPosition = new Vector2(0f, -top);
         sectionRect.sizeDelta = new Vector2(0f, height);
-        section.transform.SetParent(page != null ? page : GameObject.transform, false);
+        section.transform.SetParent(page, false);
 
         return section.transform;
     }
@@ -1157,7 +1199,9 @@ internal class SettingsPanel : IRootedComponent {
         teammateNote.sizeDelta = new Vector2(teammateNote.sizeDelta.x, teammateNoteHeight);
         _teammateArea.anchoredPosition = new Vector2(_teammateArea.anchoredPosition.x, -teammateTop);
         _teammateArea.sizeDelta = new Vector2(_teammateArea.sizeDelta.x, TeammateNoteTop + teammateNoteHeight);
-        _ownContent.sizeDelta = new Vector2(0f, teammateTop + TeammateNoteTop + teammateNoteHeight);
+        var pingTop = teammateTop + TeammateNoteTop + teammateNoteHeight + SectionGap;
+        PlaceInRow(_pingImage.gameObject, pingTop, RowHeight);
+        _ownContent.sizeDelta = new Vector2(0f, pingTop + RowHeight);
     }
 
     /// <summary>
@@ -1493,6 +1537,37 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     /// <param name="link">The link.</param>
     public void SetRoomSettings(RoomSettingsLink link) => _roomView.SetRoomSettings(link);
+
+    internal void ShowPersonalSettings(RectTransform host) {
+        if (_personalMounted) return;
+        _lobbyPage = _page;
+        _personalMounted = true;
+        StretchUnder(_pages, host, 0f);
+        SetPersonalTabs(true);
+        ShowPreviewWithPage();
+        ShowPage(Page.Own);
+    }
+
+    internal void HidePersonalSettings() {
+        if (!_personalMounted) return;
+        if (_cloakCodeField.isFocused) _cloakCodeField.DeactivateInputField();
+        StretchUnder(_pages, GameObject.GetComponent<RectTransform>(), HeaderHeight);
+        _personalMounted = false;
+        _endEditFrame = -1;
+        SetPersonalTabs(false);
+        _page = _lobbyPage;
+        if (GameObject.activeInHierarchy) Refresh();
+        ShowPreviewWithPage();
+    }
+
+    private void SetPersonalTabs(bool personal) {
+        _roomTabImage.gameObject.SetActive(!personal);
+        _ownTabImage.rectTransform.anchorMax = new Vector2(personal ? 0.48f : 0.33f, 1f);
+        _skinTabImage.rectTransform.anchorMin = new Vector2(personal ? 0.52f : 0.35f, 1f);
+        _skinTabImage.rectTransform.anchorMax = new Vector2(personal ? 0.97f : 0.53f, 1f);
+        PlaceInRow(_ownTabImage.gameObject, 1f, NoteHeight - 2f);
+        PlaceInRow(_skinTabImage.gameObject, 1f, NoteHeight - 2f);
+    }
 
     /// <summary>
     /// Shows a part of the page.
@@ -2217,6 +2292,12 @@ internal class SettingsPanel : IRootedComponent {
             ? Lang.Pick("HEALTH BARS: ON", "血条：开")
             : Lang.Pick("HEALTH BARS: OFF", "血条：关");
 
+        var displayPing = _modSettings.DisplayPing;
+        _pingImage.color = displayPing ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        _pingText.text = displayPing
+            ? Lang.Pick("PING AND PACKET LOSS: ON", "显示延迟和丢包率：开")
+            : Lang.Pick("PING AND PACKET LOSS: OFF", "显示延迟和丢包率：关");
+
         for (var i = 0; i < _teammateEffectImages.Count; i++) {
             _teammateEffectImages[i].color = i == selectedEffect
                 ? WaitingRoomPanel.ReadyOn
@@ -2236,7 +2317,7 @@ internal class SettingsPanel : IRootedComponent {
             pair.Value.color = picked ? colour : new Color(colour.r, colour.g, colour.b, 0.3f);
         }
 
-        _preview.Refresh();
+        if (!_personalMounted) _preview.Refresh();
     }
 
     /// <summary>Shows the panel, with the choices of the room as they stand now.</summary>
@@ -2281,7 +2362,7 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     private void ShowPreviewWithPage() {
         if (_preview != null) {
-            _preview.gameObject.SetActive(GameObject.activeSelf);
+            _preview.gameObject.SetActive(!_personalMounted && GameObject.activeSelf);
         }
     }
 

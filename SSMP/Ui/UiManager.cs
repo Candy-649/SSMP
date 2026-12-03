@@ -59,6 +59,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private const string MultiplayerButtonKey = "StartMultiplayerBtn";
     private const string RosaryLoansButtonKey = "SSMPRosaryLoans";
+    private const string PersonalSettingsButtonKey = "SSMPPersonalSettings";
     private const string RoomSettingsButtonKey = "SSMPRoomSettings";
     
     /// <summary>
@@ -330,9 +331,9 @@ internal class UiManager : IUiManager {
     private CoopSave? _loans;
     private LoanInterface? _loanInterface;
     private MenuButton? _loanSettingsButton;
-    private MenuButton? _roomSettingsButton;
+    private MenuButton? _roomSettingsButton, _personalSettingsButton;
     private RoomSettingsLink? _roomSettingsLink;
-    private PauseRoomSettings? _pauseRoom;
+    private PauseSettingsMenu? _pauseSettings;
     private MenuButton _gameOptionsButton = null!;
     private MenuButton _audioOptionsButton = null!;
     public Func<int>? ShopLoanShortage { get; set; }
@@ -585,7 +586,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void OnSceneChanged(UnityEngine.SceneManagement.Scene oldScene, UnityEngine.SceneManagement.Scene newScene) {
         _loanInterface?.Reset();
-        _pauseRoom?.Close();
+        _pauseSettings?.Close();
         var isNonGameplayScene = SceneUtil.IsNonGameplayScene(newScene.name);
 
         if (_eventSystem != null) {
@@ -599,7 +600,7 @@ internal class UiManager : IUiManager {
     /// Handles language system queries for custom text keys.
     /// </summary>
     private bool? OnLanguageHas(string key, string sheet) =>
-        sheet == MainMenuSheet && key is MultiplayerButtonKey or RosaryLoansButtonKey or RoomSettingsButtonKey ? true : null;
+        sheet == MainMenuSheet && key is MultiplayerButtonKey or RosaryLoansButtonKey or RoomSettingsButtonKey or PersonalSettingsButtonKey ? true : null;
 
     /// <summary>
     /// Provides localized text for custom UI elements.
@@ -607,6 +608,7 @@ internal class UiManager : IUiManager {
     private string? OnLanguageGet(string key, string sheet) => sheet != MainMenuSheet ? null : key switch {
         MultiplayerButtonKey => Lang.Pick("Start Multiplayer", "开始联机"),
         RosaryLoansButtonKey => Lang.Pick("Rosary loans", "念珠往来"),
+        PersonalSettingsButtonKey => Lang.Pick("Personal settings", "个人设置"),
         RoomSettingsButtonKey => Lang.Pick("Room settings", "房间设置"),
         _ => null
     };
@@ -1243,7 +1245,10 @@ internal class UiManager : IUiManager {
         var row = Object.Instantiate(sourceRow, sourceRow.parent);
         row.name = key;
         row.SetSiblingIndex(sourceRow.GetSiblingIndex() + offset);
-        var entry = row.GetComponentInChildren<MenuButton>(true);
+        return ConfigureOptionsEntry(row.GetComponentInChildren<MenuButton>(true), key, open);
+    }
+
+    private MenuButton ConfigureOptionsEntry(MenuButton entry, string key, UnityAction open) {
         ConfigureButtonLocalization(entry.gameObject, key);
         entry.GetComponent<EventTrigger>()?.triggers.RemoveAll(trigger =>
             trigger.eventID is EventTriggerType.Submit or EventTriggerType.PointerClick);
@@ -1253,11 +1258,26 @@ internal class UiManager : IUiManager {
         return entry;
     }
 
-    private void OpenRoomSettings() {
-        if (_roomSettingsLink == null || _roomSettingsButton == null || _loanInterface is { IsOpen: true } ||
+    private static void PositionSettingsEntry(MenuButton entry, float centre, MenuButton neighbour) {
+        var rect = (RectTransform) entry.transform;
+        rect.sizeDelta = new Vector2(680, rect.sizeDelta.y);
+        rect.anchoredPosition = new Vector2(centre, rect.anchoredPosition.y);
+        if (rect.Find("Menu Button Text") is RectTransform label) {
+            label.sizeDelta = new Vector2(-160, label.sizeDelta.y);
+        }
+        var nav = entry.navigation;
+        nav.mode = Navigation.Mode.Explicit;
+        if (centre < 0) nav.selectOnRight = neighbour;
+        else nav.selectOnLeft = neighbour;
+        entry.navigation = nav;
+    }
+
+    private void OpenSettings(bool personal) {
+        var entry = personal ? _personalSettingsButton : _roomSettingsButton;
+        if (_roomSettingsLink == null || entry == null || _loanInterface is { IsOpen: true } ||
             !_netClient.IsConnected || UM.menuState != MainMenuState.OPTIONS_MENU || UM.uiState != UIState.PAUSED) return;
-        _pauseRoom ??= new PauseRoomSettings(UiGameObject!, _modSettings, _roomSettingsLink);
-        _pauseRoom.Open(UM.optionsMenuScreen.gameObject, _roomSettingsButton);
+        _pauseSettings ??= new PauseSettingsMenu(UiGameObject!, _modSettings, _roomSettingsLink, _connectInterface);
+        _pauseSettings.Open(UM.optionsMenuScreen.gameObject, entry, personal);
     }
 
     private void UpdateOptionsEntries() {
@@ -1266,7 +1286,8 @@ internal class UiManager : IUiManager {
             if (_loanSettingsButton != null && _loanSettingsButton.transform.parent.gameObject.activeSelf) {
                 var selected = EventSystem.current?.currentSelectedGameObject;
                 if (manager != null && manager.uiState == UIState.PAUSED &&
-                    (selected == _loanSettingsButton.gameObject || selected == _roomSettingsButton!.gameObject)) {
+                    (selected == _loanSettingsButton.gameObject || selected == _roomSettingsButton!.gameObject ||
+                     selected == _personalSettingsButton!.gameObject)) {
                     _gameOptionsButton.Select();
                 }
                 _loanSettingsButton.transform.parent.gameObject.SetActive(false);
@@ -1291,7 +1312,13 @@ internal class UiManager : IUiManager {
             _audioOptionsButton = audioOptions;
 
             _loanSettingsButton = AddOptionsEntry(gameOptions, 1, RosaryLoansButtonKey, () => _loanInterface?.OpenFromSettings());
-            _roomSettingsButton = AddOptionsEntry(gameOptions, 2, RoomSettingsButtonKey, OpenRoomSettings);
+            _roomSettingsButton = AddOptionsEntry(gameOptions, 2, RoomSettingsButtonKey, () => OpenSettings(false));
+            var personalButton = Object.Instantiate(gameOptions, _roomSettingsButton.transform.parent);
+            personalButton.name = PersonalSettingsButtonKey;
+            _personalSettingsButton = ConfigureOptionsEntry(personalButton, PersonalSettingsButtonKey, () => OpenSettings(true));
+            PositionSettingsEntry(_roomSettingsButton, -350, _personalSettingsButton);
+            PositionSettingsEntry(_personalSettingsButton, 350, _roomSettingsButton);
+            SetNavigation(_personalSettingsButton, selectOnUp: _loanSettingsButton, selectOnDown: audioOptions);
             SetNavigation(_loanSettingsButton, selectOnUp: gameOptions, selectOnDown: _roomSettingsButton);
             SetNavigation(_roomSettingsButton, selectOnUp: _loanSettingsButton, selectOnDown: audioOptions);
         }
@@ -1506,10 +1533,10 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void CheckKeyBinds() {
         _loanInterface?.Tick();
-        if (_pauseRoom is { IsOpen: true }) {
+        if (_pauseSettings is { IsOpen: true }) {
             if (!_netClient.IsConnected || UM == null || UM.uiState != UIState.PAUSED ||
-                UM.menuState != MainMenuState.OPTIONS_MENU) _pauseRoom.Close();
-            else if (_loanInterface is not { IsOpen: true }) _pauseRoom.Tick();
+                UM.menuState != MainMenuState.OPTIONS_MENU) _pauseSettings.Close();
+            else if (_loanInterface is not { IsOpen: true }) _pauseSettings.Tick();
         }
         if (_loanInterface != null) UpdateOptionsEntries();
         if (!_connectGroup.IsActive()) {

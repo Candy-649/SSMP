@@ -64,7 +64,7 @@ internal class ModSettings : IModSettings {
     /// <inheritdoc/>
     public bool DisplayPing {
         get;
-        init {
+        set {
             if (field == value) return;
             field = value;
             ChangedEvent?.Invoke(nameof(DisplayPing));

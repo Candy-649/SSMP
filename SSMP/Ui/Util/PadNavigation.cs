@@ -205,7 +205,8 @@ internal static class PadNavigation {
         var selected = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
         var root = UiManager.UiGameObject;
         if (selected != null && root != null && selected.transform.IsChildOf(root.transform) &&
-            (KeyboardMenu == null || !selected.transform.IsChildOf(KeyboardMenu)) && IsFromKeys(self)) {
+            (KeyboardMenu == null || !selected.transform.IsChildOf(KeyboardMenu) ||
+             (selected.TryGetComponent<InputField>(out var field) && field.isFocused)) && IsFromKeys(self)) {
             return;
         }
 

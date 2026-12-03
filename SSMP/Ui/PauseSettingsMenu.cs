@@ -8,9 +8,11 @@ using UnityEngine.UI;
 
 namespace SSMP.Ui;
 
-internal sealed class PauseRoomSettings {
+internal sealed class PauseSettingsMenu {
     private readonly GameObject _root;
     private readonly RoomSettingsView _view;
+    private readonly ConnectInterface _connect;
+    private readonly RectTransform _roomBox, _personalBox;
     private readonly Text _title, _backLabel;
     private CanvasGroup? _options;
     private MenuButton? _returnTo;
@@ -19,8 +21,9 @@ internal sealed class PauseRoomSettings {
 
     internal bool IsOpen => _root.activeSelf;
 
-    internal PauseRoomSettings(GameObject canvasRoot, ModSettings settings, RoomSettingsLink link) {
-        var root = Rect("SSMP Room settings", canvasRoot.transform, Vector2.zero, Vector2.one);
+    internal PauseSettingsMenu(GameObject canvasRoot, ModSettings settings, RoomSettingsLink link, ConnectInterface connect) {
+        _connect = connect;
+        var root = Rect("SSMP Pause settings", canvasRoot.transform, Vector2.zero, Vector2.one);
         root.offsetMin = root.offsetMax = Vector2.zero;
         _root = root.gameObject;
         _root.SetActive(false);
@@ -31,7 +34,7 @@ internal sealed class PauseRoomSettings {
         _root.AddComponent<Image>().color = new Color(0, 0, 0, .92f);
 
         var centre = new Vector2(.5f, .5f);
-        var panel = Rect("Room rules", root, centre, centre);
+        var panel = Rect("Settings panel", root, centre, centre);
         panel.sizeDelta = new Vector2(660, 468);
         panel.localScale = Vector3.one * 1.6f;
         panel.gameObject.AddComponent<Image>().color = new Color(.12f, .12f, .12f);
@@ -40,10 +43,11 @@ internal sealed class PauseRoomSettings {
         _title = WaitingRoomPanel.CreateLabel(panel, "Title", "", top, top, new Vector2(520, 40),
             new Vector2(0, -25), 25, Color.white, TextAnchor.MiddleCenter);
 
-        var box = Rect("Settings", panel, Vector2.zero, Vector2.one);
-        box.offsetMin = new Vector2(42, 72);
-        box.offsetMax = new Vector2(-42, -74);
-        _view = new RoomSettingsView(box, settings, allowOfflineChanges: false);
+        _roomBox = Rect("Room settings", panel, Vector2.zero, Vector2.one);
+        _personalBox = Rect("Personal settings", panel, Vector2.zero, Vector2.one);
+        _roomBox.offsetMin = _personalBox.offsetMin = new Vector2(42, 72);
+        _roomBox.offsetMax = _personalBox.offsetMax = new Vector2(-42, -74);
+        _view = new RoomSettingsView(_roomBox, settings, allowOfflineChanges: false);
         _view.SetRoomSettings(link);
 
         var back = WaitingRoomPanel.CreateButton(panel, "Back", "", new Vector2(.5f, 0), new Vector2(.5f, 0),
@@ -62,19 +66,22 @@ internal sealed class PauseRoomSettings {
         return rect;
     }
 
-    internal void Open(GameObject options, MenuButton returnTo) {
+    internal void Open(GameObject options, MenuButton returnTo, bool personal = false) {
         if (IsOpen) return;
         _returnTo = returnTo;
         _options = options.GetComponent<CanvasGroup>() ?? options.AddComponent<CanvasGroup>();
         _wasInteractable = _options.interactable;
         _options.interactable = false;
-        _title.text = Lang.Pick("Room settings", "房间设置");
+        _title.text = personal ? Lang.Pick("Personal settings", "个人设置") : Lang.Pick("Room settings", "房间设置");
+        _personalBox.gameObject.SetActive(personal);
+        _roomBox.gameObject.SetActive(!personal);
         _backLabel.text = Lang.Pick("Back", "返回");
         _openedFrame = Time.frameCount;
         _closing = false;
         _root.SetActive(true);
         PadNavigation.KeyboardMenu = _root.transform;
-        _view.Refresh();
+        if (personal) _connect.ShowPersonalSettings(_personalBox);
+        else _view.Refresh();
         EventSystem.current?.SetSelectedGameObject(null);
         PadNavigation.StartOver();
     }
@@ -82,7 +89,13 @@ internal sealed class PauseRoomSettings {
     internal void Tick() {
         if (Time.frameCount == _openedFrame) return;
         var actions = InputHandler.Instance.inputActions;
-        if (actions.MenuCancel.WasPressed && !PadNavigation.StopTyping()) _closing = true;
+        if (_connect.PersonalTextInputActive) {
+            if (actions.MenuCancel.WasPressed && actions.MenuCancel.LastInputType == InControl.BindingSourceType.DeviceBindingSource) {
+                PadNavigation.StopTyping();
+            }
+            return;
+        }
+        if (actions.MenuCancel.WasPressed) _closing = true;
         if (_closing) {
             if (!actions.MenuCancel.IsPressed && !actions.MenuSubmit.IsPressed && !Input.GetMouseButton(0)) Close();
             return;
@@ -92,6 +105,7 @@ internal sealed class PauseRoomSettings {
 
     internal void Close() {
         if (!IsOpen) return;
+        _connect.HidePersonalSettings();
         PadNavigation.KeyboardMenu = null;
         _root.SetActive(false);
         if (_options != null) _options.interactable = _wasInteractable;

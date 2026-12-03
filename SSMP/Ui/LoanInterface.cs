@@ -226,7 +226,7 @@ internal sealed class LoanInterface {
         InputManager.ActiveDevice.GetControl(InputControlType.Action2).IsPressed;
 
     private void UpdateClosed() {
-        var available = Application.isFocused && !UiManager.InternalChatBox.IsOpen;
+        var available = Application.isFocused && !UiManager.InternalChatBox.IsOpen && !_ui.ConnectInterface.PersonalTextInputActive;
         var pending = available ? _loans.NextLoanRequest : null;
         if (pending != null && CanShowIncoming()) {
             if (InReplyMenu) {
