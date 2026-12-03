@@ -86,6 +86,13 @@ internal partial class CoopSave {
         new(["Dust Trap Spike Plate"], "Control", "STEP", "Step", ["Idle"], ["Idle"]),
         new(["Dust Trap Spike Dropper"], "Control", "FALL", "Fall Antic", ["Idle"], ["Idle"]),
 
+        // Clumps of coral spikes on the floor, which break away for a moment as they hurt a player, and grow back
+        // (Temp Break, 1.5 s, then Reform). Only the game of the player they hurt heard it, through the damager under
+        // them (DamageHero.HeroDamagedFSM), so the other player saw them whole while the one they hurt stood on them
+        // (the logs of 12-01, 22:03:28; USER 12-03 "去做吧", to "谁被扎，谁那边告诉别人'这根碎了'，大家一起碎"). Whatever
+        // else breaks them for a moment breaks them in every game already: the strike of a creature does there too
+        new(["coral_spike_floor_clump"], "Break", "HERO DAMAGED", "Temp Break", ["Idle", "Reform"], ["Idle", "Reform"]),
+
         // Wires across a path, which tell their own spikes and stones to come down once they are walked through.
         // The pilgrim one looks at the camera first, so replaying it for a partner who is off screen quietly does
         // nothing - which is the right answer anyway.
