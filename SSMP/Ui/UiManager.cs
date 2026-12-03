@@ -13,6 +13,7 @@ using SSMP.Ui.Chat;
 using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Logger = SSMP.Logging.Logger;
@@ -56,6 +57,7 @@ internal class UiManager : IUiManager {
     /// Localization key for the multiplayer button text.
     /// </summary>
     private const string MultiplayerButtonKey = "StartMultiplayerBtn";
+    private const string RosaryLoansButtonKey = "SSMPRosaryLoans";
     
     /// <summary>
     /// Localization sheet name for main menu text.
@@ -325,6 +327,9 @@ internal class UiManager : IUiManager {
 
     private CoopSave? _loans;
     private LoanInterface? _loanInterface;
+    private MenuButton? _loanSettingsButton;
+    private MenuButton _gameOptionsButton = null!;
+    private MenuButton _audioOptionsButton = null!;
     public Func<int>? ShopLoanShortage { get; set; }
     public Func<bool>? ShopLoanContextValid { get; set; }
     public void BindLoans(CoopSave loans) => _loans = loans;
@@ -583,19 +588,16 @@ internal class UiManager : IUiManager {
     /// Handles language system queries for custom text keys.
     /// </summary>
     private bool? OnLanguageHas(string key, string sheet) =>
-        IsMultiplayerButtonKey(key, sheet) ? true : null;
+        sheet == MainMenuSheet && key is MultiplayerButtonKey or RosaryLoansButtonKey ? true : null;
 
     /// <summary>
     /// Provides localized text for custom UI elements.
     /// </summary>
-    private string? OnLanguageGet(string key, string sheet) =>
-        IsMultiplayerButtonKey(key, sheet) ? Lang.Pick("Start Multiplayer", "开始联机") : null;
-
-    /// <summary>
-    /// Checks if the provided key and sheet match the multiplayer button localization.
-    /// </summary>
-    private static bool IsMultiplayerButtonKey(string key, string sheet) =>
-        key == MultiplayerButtonKey && sheet == MainMenuSheet;
+    private string? OnLanguageGet(string key, string sheet) => sheet != MainMenuSheet ? null : key switch {
+        MultiplayerButtonKey => Lang.Pick("Start Multiplayer", "开始联机"),
+        RosaryLoansButtonKey => Lang.Pick("Rosary loans", "念珠往来"),
+        _ => null
+    };
 
     /// <summary>
     /// Leaves the game with the others, and stops hosting it, as the game goes back to the main menu: by every way
@@ -1167,11 +1169,11 @@ internal class UiManager : IUiManager {
     /// <summary>
     /// Configures button text via localization system.
     /// </summary>
-    private void ConfigureButtonLocalization(GameObject button) {
+    private void ConfigureButtonLocalization(GameObject button, string key = MultiplayerButtonKey) {
         var autoLocalize = button.GetComponent<AutoLocalizeTextUI>();
         if (autoLocalize == null) return;
 
-        autoLocalize.textKey = MultiplayerButtonKey;
+        autoLocalize.textKey = key;
         autoLocalize.sheetTitle = MainMenuSheet;
         autoLocalize.OnValidate();
         autoLocalize.RefreshTextFromLocalization();
@@ -1222,6 +1224,60 @@ internal class UiManager : IUiManager {
         if (selectOnUp != null) nav.selectOnUp = selectOnUp;
         if (selectOnDown != null) nav.selectOnDown = selectOnDown;
         button.navigation = nav;
+    }
+
+    private void UpdateLoanSettingsEntry() {
+        var manager = UM;
+        if (manager == null || !_netClient.IsConnected || manager.uiState != UIState.PAUSED) {
+            if (_loanSettingsButton != null && _loanSettingsButton.transform.parent.gameObject.activeSelf) {
+                if (manager != null && manager.uiState == UIState.PAUSED &&
+                    EventSystem.current?.currentSelectedGameObject == _loanSettingsButton.gameObject) {
+                    _gameOptionsButton.Select();
+                }
+                _loanSettingsButton.transform.parent.gameObject.SetActive(false);
+                if (_gameOptionsButton.navigation.selectOnDown == _loanSettingsButton) {
+                    SetNavigation(_gameOptionsButton, selectOnDown: _audioOptionsButton);
+                }
+                if (_audioOptionsButton.navigation.selectOnUp == _loanSettingsButton) {
+                    SetNavigation(_audioOptionsButton, selectOnUp: _gameOptionsButton);
+                }
+            }
+            return;
+        }
+
+        if (_loanSettingsButton == null) {
+            var content = manager.optionsMenuScreen != null ? manager.optionsMenuScreen.transform.Find("Content") : null;
+            if (content == null) return;
+            var gameOptions = content.Find("GameOptions/GameOptionsButton")?.GetComponent<MenuButton>();
+            var audioOptions = content.Find("AudioOptions/AudioOptionsButton")?.GetComponent<MenuButton>();
+            if (gameOptions == null || audioOptions == null) return;
+            _gameOptionsButton = gameOptions;
+            _audioOptionsButton = audioOptions;
+
+            var sourceRow = _gameOptionsButton.transform.parent;
+            var row = Object.Instantiate(sourceRow, content);
+            row.name = "SSMP Rosary Loans";
+            row.SetSiblingIndex(sourceRow.GetSiblingIndex() + 1);
+            _loanSettingsButton = row.GetComponentInChildren<MenuButton>(true);
+            var button = _loanSettingsButton.gameObject;
+            ConfigureButtonLocalization(button, RosaryLoansButtonKey);
+            button.GetComponent<EventTrigger>()?.triggers.RemoveAll(entry =>
+                entry.eventID is EventTriggerType.Submit or EventTriggerType.PointerClick);
+            _loanSettingsButton.buttonType = MenuButton.MenuButtonType.Activate;
+            _loanSettingsButton.OnSubmitPressed = new UnityEvent();
+            _loanSettingsButton.OnSubmitPressed.AddListener(() => _loanInterface?.OpenFromSettings());
+            SetNavigation(_loanSettingsButton, selectOnUp: _gameOptionsButton, selectOnDown: _audioOptionsButton);
+        }
+
+        var rowObject = _loanSettingsButton.transform.parent.gameObject;
+        if (!rowObject.activeSelf) rowObject.SetActive(true);
+        if (manager.menuState != MainMenuState.OPTIONS_MENU) return;
+        if (_gameOptionsButton.navigation.selectOnDown != _loanSettingsButton) {
+            SetNavigation(_gameOptionsButton, selectOnDown: _loanSettingsButton);
+        }
+        if (_audioOptionsButton.navigation.selectOnUp != _loanSettingsButton) {
+            SetNavigation(_audioOptionsButton, selectOnUp: _loanSettingsButton);
+        }
     }
 
     /// <summary>
@@ -1420,6 +1476,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void CheckKeyBinds() {
         _loanInterface?.Tick();
+        if (_loanInterface != null) UpdateLoanSettingsEntry();
         if (!_connectGroup.IsActive()) {
             return;
         }

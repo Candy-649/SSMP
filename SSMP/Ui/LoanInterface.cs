@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using GlobalEnums;
 using InControl;
+using SSMP.Game.Client;
 using SSMP.Game.Client.Save;
 using SSMP.Game.Settings;
 using SSMP.Networking.Client;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -15,6 +17,7 @@ namespace SSMP.Ui;
 
 internal sealed class LoanInterface {
     private enum Page { Closed, Peers, Borrow, Repay, ConfirmRepay, Offer, Guidance }
+    private enum Origin { Settings, Shop, Incoming }
 
     private readonly UiManager _ui;
     private readonly CoopSave _loans;
@@ -24,13 +27,18 @@ internal sealed class LoanInterface {
     private readonly Button _entry;
     private readonly Text _entryLabel;
     private readonly Text _notice, _title, _body, _amount, _message;
+    private readonly RectTransform _panel, _selection;
+    private bool _hasDialogueSkin;
     private readonly List<(Button Button, Text Label)> _buttons = [];
     private readonly List<(string Label, Action Press, bool Enabled)> _choices = [];
     private readonly List<EventSystem> _navigation = [];
     private HeroActions? _heroActions;
     private GameObject? _lastSelection;
     private bool _heroEnabled, _keysEnabled, _cursorVisible;
-    private bool _fromShop, _closing;
+    private Origin _origin;
+    private (Page Page, int Focus, string Error)? _underOffer;
+    private bool _closing, _waitingForRelease;
+    private bool FromShop => _origin == Origin.Shop;
     private int _focus, _value, _shortage, _shopCost, _openedFrame, _lastActionFrame;
     private int _guidePage;
     private float _nextRefresh, _toastUntil;
@@ -57,19 +65,29 @@ internal sealed class LoanInterface {
 
         var shade = Rect("Modal backdrop", root, 0, 0, 0, 0);
         Stretch(shade);
-        shade.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .72f);
+        shade.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .64f);
         _shade = shade.gameObject;
-        var card = Rect("Panel", shade, 0, 0, 700, 550);
-        card.gameObject.AddComponent<Image>().color = new Color(.085f, .082f, .080f, .99f);
-        _title = Label(card, 0, 225, 640, 55, 36);
-        _body = Label(card, 0, 155, 626, 76, 24);
-        _amount = Label(card, 0, 73, 630, 60, 40);
-        _amount.color = new Color(.98f, .83f, .55f);
-        _message = Label(card, 0, -230, 648, 56, 21);
+        _panel = Rect("Dialogue", shade, 0, 0, 1180, 600);
+        _panel.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .86f);
+        _title = Label(_panel, 0, 0, 870, 60, 44);
+        _body = Label(_panel, 0, 0, 870, 78, 27);
+        _amount = Label(_panel, 0, 0, 820, 60, 38);
+        _message = Label(_panel, 0, 0, 920, 48, 22);
+        _message.color = new Color(.83f, .83f, .83f);
         for (var i = 0; i < 8; i++) {
             var index = i;
-            _buttons.Add(MakeButton(card, 0, 0, 278, 48, () => Press(index)));
+            var action = MakeButton(_panel, 0, 0, 324, 48, () => Press(index));
+            var hover = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            hover.callback.AddListener(_ => {
+                if (_closing || !action.Button.interactable || index >= _choices.Count) return;
+                _focus = index;
+                ShowFocus();
+            });
+            action.Button.gameObject.AddComponent<EventTrigger>().triggers.Add(hover);
+            _buttons.Add(action);
         }
+        _selection = Rect("Menu selection", _panel, 0, 0, 0, 48);
+        _entryLabel.gameObject.AddComponent<Outline>().effectColor = Color.black;
         _shade.SetActive(false);
     }
 
@@ -103,16 +121,40 @@ internal sealed class LoanInterface {
 
     private static (Button Button, Text Label) MakeButton(Transform parent, float x, float y, float w, float h, Action press) {
         var rect = Rect("Loan action", parent, x, y, w, h);
-        rect.gameObject.AddComponent<Image>().color = new Color(.19f, .18f, .16f);
+        rect.gameObject.AddComponent<Image>().color = Color.clear;
+        var label = Label(rect, 0, 0, w - 36, h, 26);
         var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = rect.GetComponent<Image>();
+        button.targetGraphic = label;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(() => press());
-        return (button, Label(rect, 0, 0, w - 12, h, 23));
+        return (button, label);
     }
 
-    private static bool InPauseMenu => UIManager.instance != null && UIManager.instance.uiState == UIState.PAUSED &&
-                                       UIManager.instance.menuState == MainMenuState.PAUSE_MENU;
+    private static bool InSettings => UIManager.instance is {
+        uiState: UIState.PAUSED, menuState: MainMenuState.OPTIONS_MENU
+    };
+
+    private static bool CanShowIncoming() {
+        var game = global::GameManager.SilentInstance;
+        var hero = HeroController.SilentInstance;
+        if (game == null || game.IsInSceneTransition || hero == null || hero.cState.dead ||
+            hero.cState.hazardDeath || hero.cState.hazardRespawning || hero.cState.transitioning ||
+            PlayerTargetRegistry.IsPlayerDown(hero.gameObject) || CoopMessageBox.IsOpen ||
+            PlayerData.instance is not { isInventoryOpen: false }) return false;
+        if (UIManager.instance is not { } ui) return false;
+        if (ui.uiState == UIState.PAUSED) {
+            return ui.menuState is MainMenuState.PAUSE_MENU or MainMenuState.OPTIONS_MENU;
+        }
+        return ui.uiState == UIState.PLAYING && game.GameState == GameState.PLAYING &&
+            hero.acceptingInput && !hero.controlReqlinquished && hero.cState.onGround &&
+            !hero.cState.attacking && !hero.cState.dashing && !hero.cState.recoiling;
+    }
+
+    private bool ContextValid() => Application.isFocused && !UiManager.InternalChatBox.IsOpen && (_origin switch {
+        Origin.Shop => _ui.ShopLoanContextValid?.Invoke() == true,
+        Origin.Settings => InSettings,
+        _ => CanShowIncoming()
+    });
 
     public void Tick() {
         if (!_net.IsConnected || global::GameManager.instance == null ||
@@ -121,27 +163,40 @@ internal sealed class LoanInterface {
             return;
         }
 
-        if (IsOpen && (!Application.isFocused || (_fromShop ? _ui.ShopLoanContextValid?.Invoke() != true : !InPauseMenu))) {
+        if (IsOpen && !ContextValid()) {
             Reset();
             return;
         }
         if (_closing) {
-            if (!ClosingButtonHeld()) Reset();
+            if (!ClosingButtonHeld()) {
+                if (_underOffer is { } previous) {
+                    _underOffer = null;
+                    _closing = false;
+                    _lastActionFrame = Time.frameCount;
+                    (_page, _focus, _error) = previous;
+                    Render();
+                } else Reset();
+            }
             return;
         }
 
         if (Time.unscaledTime >= _nextRefresh) {
             _nextRefresh = Time.unscaledTime + .2f;
-            if (IsOpen) Render();
-            else UpdateEntry();
+            if (!IsOpen) UpdateClosed();
+            else if (_page != Page.Offer && _loans.NextLoanRequest is { } pending) {
+                _underOffer = (_page, _focus, _error);
+                _request = pending.Id;
+                _openedFrame = _lastActionFrame = Time.frameCount;
+                _waitingForRelease = ClosingButtonHeld();
+                Go(Page.Offer);
+            } else Render();
         }
-        if (!IsOpen) {
-            if (_entry.gameObject.activeSelf && (Input.GetKeyDown(KeyCode.F6) || Pad(InputControlType.LeftStickButton))) {
-                OpenEntry();
-            }
+        if (!IsOpen || _closing || Time.frameCount == _openedFrame || _choices.Count == 0) return;
+        if (_waitingForRelease) {
+            _waitingForRelease = ClosingButtonHeld();
+            _lastActionFrame = Time.frameCount;
             return;
         }
-        if (Time.frameCount == _openedFrame || _choices.Count == 0) return;
 
         if (Input.GetKeyDown(KeyCode.Escape) || Pad(InputControlType.Action2)) {
             Back();
@@ -154,7 +209,11 @@ internal sealed class LoanInterface {
                 Input.GetKeyDown(KeyCode.UpArrow) || Pad(InputControlType.DPadUp) || Pad(InputControlType.LeftStickUp) ? -2 :
                 Input.GetKeyDown(KeyCode.DownArrow) || Pad(InputControlType.DPadDown) || Pad(InputControlType.LeftStickDown) ? 2 : 0;
             if (delta != 0) {
-                _focus = Mathf.Clamp(_focus + delta, 0, _choices.Count - 1);
+                var next = Mathf.Clamp(_focus + delta, 0, _choices.Count - 1);
+                while (next >= 0 && next < _choices.Count && !_choices[next].Enabled) {
+                    next += System.Math.Sign(delta);
+                }
+                if (next >= 0 && next < _choices.Count) _focus = next;
                 ShowFocus();
             }
         }
@@ -167,43 +226,38 @@ internal sealed class LoanInterface {
         InputManager.ActiveDevice.GetControl(InputControlType.Action1).IsPressed ||
         InputManager.ActiveDevice.GetControl(InputControlType.Action2).IsPressed;
 
-    private void UpdateEntry() {
-        var paused = InPauseMenu;
-        _shortage = !paused && !UiManager.InternalChatBox.IsOpen ? _ui.ShopLoanShortage?.Invoke() ?? 0 : 0;
-        var show = (paused || _shortage > 0) && !UiManager.InternalChatBox.IsOpen;
-        _entry.gameObject.SetActive(show);
-        if (show) {
-            var shortcut = InputHandler._controllerPressed ? "L3" : "F6";
-            var pauseLabel = _ui.NeedleSelection.HasChoices
-                ? Pick("Teammate guide / Rosary loans", "队友指引 / 念珠往来")
-                : Pick("Rosary loans", "念珠往来");
-            _entryLabel.text = paused
-                ? $"[{shortcut}]  {pauseLabel}"
-                : Pick($"[{shortcut}]  Borrow the missing {_shortage}", $"[{shortcut}]  借差额 {_shortage} 枚");
+    private void UpdateClosed() {
+        var available = Application.isFocused && !UiManager.InternalChatBox.IsOpen;
+        if (available && _loans.NextLoanRequest is { } pending && CanShowIncoming() &&
+            (UIManager.instance.uiState == UIState.PAUSED ||
+             InputHandler.Instance?.inputActions is { Enabled: true } actions && !actions.Actions.Any(action => action.IsPressed))) {
+            Begin(Origin.Incoming, pending);
+            if (IsOpen) return;
         }
-        var pending = _loans.IncomingLoans.FirstOrDefault();
-        _notice.text = Time.unscaledTime < _toastUntil ? _toast : pending == null ? "" :
-            Pick($"{pending.Name} asks for {pending.Amount} rosaries · Pause → Rosary loans",
-                $"{pending.Name} 想借 {pending.Amount} 枚念珠 · 暂停 → 念珠往来");
+        _shortage = available && UIManager.instance?.uiState != UIState.PAUSED ? _ui.ShopLoanShortage?.Invoke() ?? 0 : 0;
+        _entry.gameObject.SetActive(_shortage > 0);
+        if (_shortage > 0) _entryLabel.text = Pick($"Borrow the missing {_shortage}", $"借差额 {_shortage} 枚");
+        _notice.text = Time.unscaledTime < _toastUntil ? _toast : "";
+    }
+
+    public void OpenFromSettings() {
+        if (InSettings) Begin(Origin.Settings);
     }
 
     private void OpenEntry() {
-        if (InPauseMenu) {
-            Begin(false);
-            return;
-        }
         _shortage = _ui.ShopLoanShortage?.Invoke() ?? 0;
         if (_shortage > 0 && _ui.ShopLoanContextValid?.Invoke() == true) {
             _shopCost = _shortage + _loans.LooseRosaries;
-            Begin(true);
+            Begin(Origin.Shop);
         }
     }
 
-    private void Begin(bool shop) {
+    private void Begin(Origin origin, LoanRequest? incoming = null) {
         if (IsOpen || !_net.IsConnected || UiManager.InternalChatBox.IsOpen ||
             InputHandler.Instance?.inputActions is not { } actions) return;
-        _fromShop = shop;
-        _value = shop ? _shortage : 1;
+        _origin = origin;
+        _value = FromShop ? _shortage : 1;
+        _waitingForRelease = ClosingButtonHeld();
         _openedFrame = Time.frameCount;
         _lastActionFrame = _openedFrame;
         _focus = 0;
@@ -221,6 +275,7 @@ internal sealed class LoanInterface {
             _navigation.Add(system);
             system.sendNavigationEvents = false;
         }
+        EventSystem.current?.SetSelectedGameObject(null);
         _cursorVisible = Cursor.visible;
         Cursor.visible = true;
         _entry.gameObject.SetActive(false);
@@ -230,9 +285,8 @@ internal sealed class LoanInterface {
         var peers = _loans.LoanPeers;
         var first = peers.FirstOrDefault(p => p.Online) ?? peers.FirstOrDefault();
         _peer = first?.Key ?? "";
-        var incoming = shop ? null : _loans.IncomingLoans.FirstOrDefault();
         _request = incoming?.Id ?? "";
-        _page = incoming != null ? Page.Offer : shop && peers.Count(p => p.Online) == 1 ? Page.Borrow : Page.Peers;
+        _page = incoming != null ? Page.Offer : FromShop && peers.Count(p => p.Online) == 1 ? Page.Borrow : Page.Peers;
         Render();
     }
 
@@ -256,7 +310,7 @@ internal sealed class LoanInterface {
             Cursor.visible = _cursorVisible;
         }
         _closing = false;
-        _fromShop = false;
+        _underOffer = null;
         _page = Page.Closed;
         _shade.SetActive(false);
         _entry.gameObject.SetActive(false);
@@ -272,10 +326,13 @@ internal sealed class LoanInterface {
     }
 
     private void Back() {
-        if (_page == Page.ConfirmRepay) Go(Page.Repay);
-        else if (!_fromShop && _page != Page.Peers) Go(Page.Peers);
+        if (_page == Page.Offer) Decline();
+        else if (_page == Page.ConfirmRepay) Go(Page.Repay);
+        else if (!FromShop && _page != Page.Peers) Go(Page.Peers);
         else _closing = true;
     }
+
+    private void Decline() => Complete(_loans.AnswerLoan(_request, false), Pick("Request declined", "已婉拒请求"));
 
     private void Complete(string? error, string success) {
         if (error != null) {
@@ -292,7 +349,7 @@ internal sealed class LoanInterface {
         var peers = _loans.LoanPeers;
         var peer = peers.FirstOrDefault(p => p.Key == _peer);
         var cash = _loans.LooseRosaries;
-        if (_fromShop) {
+        if (FromShop && _page != Page.Offer) {
             var missing = System.Math.Max(0, _shopCost - cash);
             if (missing == 0) {
                 Complete(null, Pick("You can afford the item now.", "身上的念珠已经够购买这件商品了。"));
@@ -310,10 +367,14 @@ internal sealed class LoanInterface {
         if (_page == Page.Guidance) {
             ShowGuidance();
         } else if (_page == Page.Offer) {
-            var offer = _loans.IncomingLoans.FirstOrDefault(i => i.Id == _request);
+            var offer = _loans.FindLoanRequest(_request);
             if (offer == null) {
-                Go(Page.Peers);
+                _closing = true;
                 return;
+            }
+            if (_error.Length == 0) {
+                _message.text = InputHandler._controllerPressed ? Pick("A to select · B to decline", "A 确认 · B 婉拒") :
+                    Pick("Enter to select · Esc to decline", "回车确认 · Esc 婉拒");
             }
             ShowOffer(offer, cash);
         } else if (_page == Page.Peers) {
@@ -328,13 +389,23 @@ internal sealed class LoanInterface {
             ShowAmount(peer, cash);
         }
         _focus = Mathf.Clamp(_focus, 0, _choices.Count - 1);
+        if (!_choices[_focus].Enabled) _focus = _choices.FindIndex(choice => choice.Enabled);
+        var height = 430 + 55 * ((_choices.Count + 1) / 2);
+        _panel.sizeDelta = new Vector2(_panel.sizeDelta.x, height);
+        var top = height / 2f - 90;
+        _title.rectTransform.anchoredPosition = new Vector2(0, top);
+        _body.rectTransform.anchoredPosition = new Vector2(0, top - 72);
+        _amount.rectTransform.anchoredPosition = new Vector2(0, top - 144);
+        _message.rectTransform.anchoredPosition = new Vector2(0, -height / 2f + 70);
+        if (Time.frameCount == _openedFrame) PrepareDialogue();
         for (var i = 0; i < _buttons.Count; i++) {
             var (button, label) = _buttons[i];
             button.gameObject.SetActive(i < _choices.Count);
             if (i >= _choices.Count) continue;
             button.interactable = _choices[i].Enabled;
             label.text = _choices[i].Label;
-            ((RectTransform)button.transform).anchoredPosition = new Vector2(i % 2 == 0 ? -145 : 145, 4 - (i / 2) * 55);
+            var x = i == _choices.Count - 1 && i % 2 == 0 ? 0 : i % 2 == 0 ? -174 : 174;
+            ((RectTransform) button.transform).anchoredPosition = new Vector2(x, top - 218 - (i / 2) * 55);
         }
         ShowFocus();
     }
@@ -345,20 +416,18 @@ internal sealed class LoanInterface {
         _body.text = cash >= offer.Amount
             ? Pick($"Carrying {cash} · After lending {cash - offer.Amount}", $"身上有 {cash} 枚 · 借出后剩 {cash - offer.Amount} 枚")
             : Pick($"Carrying {cash} · Not enough loose rosaries", $"身上有 {cash} 枚 · 散装念珠不足");
-        Choice(Pick("Decline", "婉拒"), () => Complete(_loans.AnswerLoan(offer.Id, false), Pick("Request declined", "已婉拒请求")));
+        Choice(Pick("Decline", "婉拒"), Decline);
         Choice(Pick("Lend rosaries", "确认借出"), () => Complete(_loans.AnswerLoan(offer.Id, true), Pick("Loan approved", "已同意借出")), cash >= offer.Amount);
-        Choice(Pick("Back", "返回"), Back);
     }
 
     private void ShowPeers(IReadOnlyList<LoanPeer> peers, LoanPeer? peer, int cash) {
-        var incoming = _loans.IncomingLoans;
-        var showGuide = !_fromShop && _ui.NeedleSelection.HasChoices;
-        _title.text = showGuide ? Pick("Teammates", "队友") : Pick("Rosary loans", "念珠往来");
+        var showGuide = !FromShop && _ui.NeedleSelection.HasChoices;
+        _title.text = Pick("Rosary loans", "念珠往来");
         _body.text = peer == null ? Pick("No teammates available", "暂无队友") :
             Pick($"{peer.Name}{(peer.Online ? "" : " · Offline")}\nYou owe {peer.Owed} · Owed to you {peer.OwedToYou}",
                 $"{peer.Name}{(peer.Online ? "" : " · 离线")}\n你欠对方 {peer.Owed} 枚 · 对方欠你 {peer.OwedToYou} 枚");
         _amount.text = Pick($"Carrying {cash}", $"身上有 {cash} 枚");
-        var available = (_fromShop ? peers.Where(p => p.Online) : peers).ToArray();
+        var available = (FromShop ? peers.Where(p => p.Online) : peers).ToArray();
         if (available.Length > 1) {
             void Move(int delta) {
                 var i = Array.FindIndex(available, p => p.Key == _peer);
@@ -370,22 +439,16 @@ internal sealed class LoanInterface {
         } else if (peer == null && available.Length == 1) {
             _peer = available[0].Key;
         }
+        Choice(Pick("Borrow", "借念珠"), () => { _value = FromShop ? _shortage : 1; Go(Page.Borrow); }, peer?.Online == true);
+        if (!FromShop) {
+            Choice(Pick("Repay", "还念珠"), () => { _value = System.Math.Min(cash, peer!.Owed); Go(Page.Repay); },
+                peer?.Online == true && peer.Owed > 0 && cash > 0);
+        }
         if (showGuide) {
             Choice(Pick("Choose needle target", "选择绣针指引队友"), () => {
                 _guidePage = 0;
                 Go(Page.Guidance);
             });
-        }
-        Choice(Pick("Borrow", "借念珠"), () => { _value = _fromShop ? _shortage : 1; Go(Page.Borrow); }, peer?.Online == true);
-        if (!_fromShop) {
-            Choice(Pick("Repay", "还念珠"), () => { _value = System.Math.Min(cash, peer!.Owed); Go(Page.Repay); },
-                peer?.Online == true && peer.Owed > 0 && cash > 0);
-            if (incoming.Count > 0) {
-                Choice(Pick($"View request ({incoming.Count})", $"查看请求（{incoming.Count}）"), () => {
-                    _request = incoming[0].Id;
-                    Go(Page.Offer);
-                });
-            }
         }
         Choice(Pick("Close", "关闭"), () => _closing = true);
     }
@@ -433,18 +496,18 @@ internal sealed class LoanInterface {
         _value = max == 0 ? 0 : System.Math.Min(max, System.Math.Max(1, _value));
         _title.text = repay ? Pick($"Repay {peer.Name}", $"归还给{peer.Name}") : Pick($"Borrow from {peer.Name}", $"向{peer.Name}借念珠");
         _body.text = repay ? Pick($"Carrying {cash} · You owe {peer.Owed}", $"身上有 {cash} 枚 · 还欠 {peer.Owed} 枚") :
-            _fromShop ? Pick($"Carrying {cash} · Short {_shortage} at the shop", $"身上有 {cash} 枚 · 购买商品还差 {_shortage} 枚")
+            FromShop ? Pick($"Carrying {cash} · Short {_shortage} at the shop", $"身上有 {cash} 枚 · 购买商品还差 {_shortage} 枚")
             : Pick($"Carrying {cash} loose rosaries", $"身上有 {cash} 枚散装念珠");
         _amount.text = Pick($"{_value} rosaries", $"{_value} 枚念珠");
         ChooseDelta(-10, max);
         ChooseDelta(10, max);
         ChooseDelta(-1, max);
         ChooseDelta(1, max);
-        if (repay || _fromShop) {
+        if (repay || FromShop) {
             Choice(repay ? Pick("Maximum repayment", "归还可还金额") : Pick("Shop shortfall", "借差额"),
                 () => { _value = repay ? max : _shortage; Render(); });
         }
-        if (_fromShop && Time.frameCount == _openedFrame) _focus = _choices.Count;
+        if (FromShop && Time.frameCount == _openedFrame) _focus = _choices.Count;
         Choice(repay ? Pick("Review repayment", "核对还款") : Pick("Send request", "发送请求"), () => {
             if (repay) Go(Page.ConfirmRepay);
             else Complete(_loans.RequestLoan(peer.Key, _value), Pick("Loan request sent", "借款请求已发送"));
@@ -462,16 +525,52 @@ internal sealed class LoanInterface {
     private void Choice(string name, Action action, bool enabled = true) => _choices.Add((name, action, enabled));
 
     private void Press(int index) {
-        if (_closing || !IsOpen || Time.frameCount == _lastActionFrame || index < 0 ||
+        if (_closing || _waitingForRelease || !IsOpen || Time.frameCount == _lastActionFrame || index < 0 ||
             index >= _choices.Count || !_choices[index].Enabled) return;
         _lastActionFrame = Time.frameCount;
         _focus = index;
         _choices[index].Press();
     }
 
+    private void PrepareDialogue() {
+        if (!_hasDialogueSkin) _hasDialogueSkin = DialoguePanel.TryStyle(_panel);
+        var font = Resources.FontManager.UIFontRegular;
+        foreach (var label in _panel.GetComponentsInChildren<Text>(true)) label.font = font;
+        _entryLabel.font = _notice.font = font;
+        if (_selection.childCount == 0) {
+            var template = UIManager.instance?.pauseMenuScreen?.defaultHighlight as MenuSelectable;
+            if (template == null || template.leftCursor == null || template.rightCursor == null) {
+                template = UIManager.instance?.GenericMessageCanvas?.transform.Find("Panel/Buttons/OkButton")?.GetComponent<MenuButton>();
+            }
+            if (template?.leftCursor?.transform is not RectTransform || template.rightCursor?.transform is not RectTransform) return;
+            CopyCursor(template.leftCursor, 0);
+            CopyCursor(template.rightCursor, 1);
+        }
+        foreach (var cursor in _selection.GetComponentsInChildren<Animator>()) {
+            cursor.SetTrigger("show");
+        }
+    }
+
+    private void CopyCursor(Animator source, float anchorX) {
+        var cursor = UnityEngine.Object.Instantiate(source, _selection, false);
+        var rect = (RectTransform) cursor.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(anchorX, .5f);
+        rect.anchoredPosition = Vector2.zero;
+        foreach (var graphic in cursor.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+        cursor.gameObject.SetActive(true);
+        cursor.updateMode = AnimatorUpdateMode.UnscaledTime;
+    }
+
     private void ShowFocus() {
         for (var i = 0; i < _choices.Count; i++) {
-            _buttons[i].Button.targetGraphic.color = i == _focus ? new Color(.43f, .34f, .21f) : new Color(.19f, .18f, .16f);
+            var (button, label) = _buttons[i];
+            var selected = i == _focus;
+            label.color = !button.interactable ? Color.gray : selected ? Color.white : new Color(.84f, .84f, .84f);
+            label.fontStyle = selected && _selection.childCount == 0 ? FontStyle.Bold : FontStyle.Normal;
+            if (!selected) continue;
+            _selection.anchoredPosition = ((RectTransform) button.transform).anchoredPosition;
+            var width = Mathf.Min(label.preferredWidth, label.rectTransform.rect.width);
+            _selection.sizeDelta = new Vector2(width + 34, 48);
         }
     }
 }
