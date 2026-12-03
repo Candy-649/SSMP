@@ -329,6 +329,8 @@ internal class UiManager : IUiManager {
     public Func<bool>? ShopLoanContextValid { get; set; }
     public void BindLoans(CoopSave loans) => _loans = loans;
 
+    internal TeammateSelection NeedleSelection { get; } = new();
+
     /// <summary>
     /// The line in game, at the bottom of the screen, that says whose round of a game a player watches, and how to
     /// watch another player's or stop.

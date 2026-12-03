@@ -17,7 +17,7 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// A class that manages player locations on the in-game map.
 /// </summary>
-internal class MapManager : IMapManager {
+internal partial class MapManager : IMapManager {
     /// <summary>
     /// What tells the game's own head on the map that the player stopped walking with the map open, which has it stop
     /// walking (Map Control's Map Idle to Mapwalk Bob).
@@ -272,8 +272,13 @@ internal class MapManager : IMapManager {
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="hasMapIcon">Whether the player has an active map icon.</param>
-    public void UpdatePlayerHasIcon(ushort id, bool hasMapIcon) {
+    /// <param name="order">Original packet order, including when the update is resent.</param>
+    public void UpdatePlayerHasIcon(ushort id, bool hasMapIcon, long order) {
         var mapEntry = GetOrCreateEntry(id);
+
+        if (!mapEntry.Sample.AcceptIcon(order)) {
+            return;
+        }
 
         if (mapEntry.HasMapIcon) {
             if (!hasMapIcon) {
@@ -299,8 +304,13 @@ internal class MapManager : IMapManager {
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="position">The new position on the map.</param>
-    public void UpdatePlayerIcon(ushort id, Math_Vector2 position) {
+    /// <param name="order">Order of the packet carrying this position.</param>
+    public void UpdatePlayerIcon(ushort id, Math_Vector2 position, long order) {
         var mapEntry = GetOrCreateEntry(id);
+
+        if (!mapEntry.Sample.AcceptPosition(order, Time.unscaledTime)) {
+            return;
+        }
 
         // Always store the position in case we later get an active map icon without position
         mapEntry.Position = position;
@@ -548,6 +558,7 @@ internal class MapManager : IMapManager {
         // Reset variables to their initial values
         _lastPosition = Vector3.zero;
         _lastSentMapIcon = false;
+        _displayingIcons = false;
     }
 
     /// <summary>
@@ -588,6 +599,8 @@ internal class MapManager : IMapManager {
 
         /// <inheritdoc />
         public Math_Vector2 Position { get; set; } = Math_Vector2.Zero;
+
+        public NeedleMapSample Sample { get; } = new();
 
         /// <summary>
         /// The game object corresponding to the map icon.

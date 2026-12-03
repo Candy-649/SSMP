@@ -26,6 +26,10 @@ To select a particular Steam library, open PowerShell in the **extracted package
 
 You can also join via a matchmaking room ID or connect directly to the host's IP and port on a LAN. For an internet game over direct IP, the host may need to forward the selected UDP port (default `26960`).
 
+Everyone shares their location by default, even without a compass equipped. Existing hosts automatically start with location sharing enabled after upgrading. Any sharing preference the host chooses afterward carries over to future sessions.
+
+A red-threaded needle at the screen edge helps you regroup. A solid needle points to an off-screen teammate in your room or to a local exit leading directly to their room. A hollow needle shows their approximate map direction. With one teammate sharing their location, tracking starts automatically. To choose among several, pause and press `F6` or controller `L3`, then select **Teammate guide / Rosary loans → Choose needle target**.
+
 ## Updates and troubleshooting
 
 | Situation | What to do |
@@ -79,9 +83,9 @@ The values below can be read and modified by the `/set` command described above.
 All names for the settings are case-insensitive, but are written in case for clarity.
 - `IsPvpEnabled`: whether player vs. player damage is enabled.
     - Aliases: `pvp`
-- `AlwaysShowMapIcons`: whether player's map locations are always shared on the in-game map.
+- `AlwaysShowMapIcons` (default `true`): shares all players' locations regardless of their equipped tools.
     - Aliases: `globalmapicons`
-- `OnlyBroadcastMapIconWithWaywardCompass`: whether a player's map location is only shared when they have the Wayward Compass charm equipped.
+- `OnlyBroadcastMapIconWithCompass`: shares a player's location when they have the compass equipped.
   Note that if map locations are always shared, this setting has no effect.
     - Aliases: `compassicon`, `compassicons`, `waywardicon`, `waywardicons`
 - `DisplayNames`: Whether overhead names should be displayed.

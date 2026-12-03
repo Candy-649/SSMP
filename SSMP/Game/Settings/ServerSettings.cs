@@ -1,4 +1,5 @@
 using System;
+using Newtonsoft.Json;
 using SSMP.Api.Server;
 
 // ReSharper disable UnusedAutoPropertyAccessor.Global
@@ -25,6 +26,8 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
 
     /// <inheritdoc />
     [SettingAlias("globalmapicons")]
+    // Older configs saved AlwaysShowMapIcons=false even when the host never chose a sharing policy.
+    [JsonProperty("ShareLocationWithoutCompass")]
     public bool AlwaysShowMapIcons {
         get;
         set {
@@ -32,7 +35,7 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
             field = value;
             ChangeEvent?.Invoke(nameof(AlwaysShowMapIcons));
         }
-    }
+    } = true;
 
     /// <inheritdoc />
     [SettingAlias("compassicon", "compassicons")]

@@ -2,7 +2,7 @@ using SSMP.Game.Client.Save;
 using UnityEngine;
 
 namespace UnityEngine {
-    internal readonly record struct Vector2(float x, float y);
+    internal readonly partial record struct Vector2(float x, float y);
 }
 
 namespace ProtocolCheck {

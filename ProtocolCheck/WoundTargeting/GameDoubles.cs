@@ -57,5 +57,5 @@ namespace UnityEngine {
         public static Vector3 operator -(Vector3 left, Vector3 right) => throw new NotSupportedException();
     }
 
-    internal sealed class Collider2D;
+    internal sealed partial class Collider2D;
 }

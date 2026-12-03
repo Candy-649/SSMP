@@ -14,7 +14,7 @@ using static SSMP.Util.Lang;
 namespace SSMP.Ui;
 
 internal sealed class LoanInterface {
-    private enum Page { Closed, Peers, Borrow, Repay, ConfirmRepay, Offer }
+    private enum Page { Closed, Peers, Borrow, Repay, ConfirmRepay, Offer, Guidance }
 
     private readonly UiManager _ui;
     private readonly CoopSave _loans;
@@ -32,6 +32,7 @@ internal sealed class LoanInterface {
     private bool _heroEnabled, _keysEnabled, _cursorVisible;
     private bool _fromShop, _closing;
     private int _focus, _value, _shortage, _shopCost, _openedFrame, _lastActionFrame;
+    private int _guidePage;
     private float _nextRefresh, _toastUntil;
     private string _peer = "", _request = "", _error = "", _toast = "";
     private Page _page;
@@ -173,8 +174,11 @@ internal sealed class LoanInterface {
         _entry.gameObject.SetActive(show);
         if (show) {
             var shortcut = InputHandler._controllerPressed ? "L3" : "F6";
+            var pauseLabel = _ui.NeedleSelection.HasChoices
+                ? Pick("Teammate guide / Rosary loans", "队友指引 / 念珠往来")
+                : Pick("Rosary loans", "念珠往来");
             _entryLabel.text = paused
-                ? Pick($"[{shortcut}]  Rosary loans", $"[{shortcut}]  念珠往来")
+                ? $"[{shortcut}]  {pauseLabel}"
                 : Pick($"[{shortcut}]  Borrow the missing {_shortage}", $"[{shortcut}]  借差额 {_shortage} 枚");
         }
         var pending = _loans.IncomingLoans.FirstOrDefault();
@@ -303,7 +307,9 @@ internal sealed class LoanInterface {
             ? Pick("D-pad to move · A to select · B to go back", "方向键移动 · A 确认 · B 返回")
             : Pick("Arrow keys to move · Enter to select · Esc to go back", "方向键移动 · 回车确认 · Esc 返回");
 
-        if (_page == Page.Offer) {
+        if (_page == Page.Guidance) {
+            ShowGuidance();
+        } else if (_page == Page.Offer) {
             var offer = _loans.IncomingLoans.FirstOrDefault(i => i.Id == _request);
             if (offer == null) {
                 Go(Page.Peers);
@@ -346,7 +352,8 @@ internal sealed class LoanInterface {
 
     private void ShowPeers(IReadOnlyList<LoanPeer> peers, LoanPeer? peer, int cash) {
         var incoming = _loans.IncomingLoans;
-        _title.text = Pick("Rosary loans", "念珠往来");
+        var showGuide = !_fromShop && _ui.NeedleSelection.HasChoices;
+        _title.text = showGuide ? Pick("Teammates", "队友") : Pick("Rosary loans", "念珠往来");
         _body.text = peer == null ? Pick("No teammates available", "暂无队友") :
             Pick($"{peer.Name}{(peer.Online ? "" : " · Offline")}\nYou owe {peer.Owed} · Owed to you {peer.OwedToYou}",
                 $"{peer.Name}{(peer.Online ? "" : " · 离线")}\n你欠对方 {peer.Owed} 枚 · 对方欠你 {peer.OwedToYou} 枚");
@@ -363,6 +370,12 @@ internal sealed class LoanInterface {
         } else if (peer == null && available.Length == 1) {
             _peer = available[0].Key;
         }
+        if (showGuide) {
+            Choice(Pick("Choose needle target", "选择绣针指引队友"), () => {
+                _guidePage = 0;
+                Go(Page.Guidance);
+            });
+        }
         Choice(Pick("Borrow", "借念珠"), () => { _value = _fromShop ? _shortage : 1; Go(Page.Borrow); }, peer?.Online == true);
         if (!_fromShop) {
             Choice(Pick("Repay", "还念珠"), () => { _value = System.Math.Min(cash, peer!.Owed); Go(Page.Repay); },
@@ -375,6 +388,33 @@ internal sealed class LoanInterface {
             }
         }
         Choice(Pick("Close", "关闭"), () => _closing = true);
+    }
+
+    private void ShowGuidance() {
+        const int pageSize = 4;
+        var selection = _ui.NeedleSelection;
+        var players = selection.Choices();
+        var current = selection.Target;
+        var lastPage = System.Math.Max(0, (players.Length - 1) / pageSize);
+        _guidePage = Mathf.Clamp(_guidePage, 0, lastPage);
+        _title.text = Pick("Silk needle", "红丝绣针");
+        _body.text = players.Length == 0 ? Pick("No visible teammates", "暂无可见队友")
+            : current == null ? Pick("Choose a teammate to follow", "选择要跟随的队友")
+            : Pick($"Following {current.Username}", $"正在指向 {current.Username}");
+        for (var i = _guidePage * pageSize; i < players.Length && i < (_guidePage + 1) * pageSize; i++) {
+            var player = players[i];
+            var sameName = players.Count(other => other.Username == player.Username) > 1;
+            var label = sameName ? $"{player.Username} (#{player.Id})" : player.Username;
+            Choice(label, () => {
+                selection.Select(player);
+                Render();
+            });
+        }
+        if (lastPage > 0) {
+            Choice(Pick("Previous page", "上一页"), () => { _guidePage--; Go(Page.Guidance); }, _guidePage > 0);
+            Choice(Pick("Next page", "下一页"), () => { _guidePage++; Go(Page.Guidance); }, _guidePage < lastPage);
+        }
+        Choice(Pick("Back", "返回"), Back);
     }
 
     private void ShowRepaymentConfirmation(LoanPeer peer, int cash) {
