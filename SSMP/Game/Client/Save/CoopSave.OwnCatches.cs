@@ -968,9 +968,16 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a creature that every game runs by itself plays a leap, a strike back, a catch or a talk here by itself
-    /// now, in a game that follows the scene host's (see <see cref="PlaysOwnLeap"/>).
+    /// now, in a game that follows the scene host's (see <see cref="PlaysOwnLeap"/>). Not one that is gone, which may
+    /// have died in a move of its own that never got through here: the lace of the tower died in her leap at the user
+    /// from 20:35:38.637 on, and the words of her corpse, of the side it turned to as it landed, would have waited for
+    /// the end of it for good (the user's log of 12-01; review of 55ace97).
     /// </summary>
     private bool InOwnLeap(GameObject creature) {
+        if (creature == null) {
+            return false;
+        }
+
         foreach (var pair in _ownLeaps) {
             if (!pair.Value.Through && pair.Key.GameObject == creature) {
                 return true;
