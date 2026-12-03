@@ -221,8 +221,10 @@ internal enum CoopHitKind : byte {
 
     /// <summary>
     /// A thing that a creature threw, found by its name in <see cref="CoopHitUpdate.Path"/> (see ThrownThings.PathOf),
-    /// that hurt the sender's player through its part that hurts at <see cref="CoopHitUpdate.Index"/> among those of
-    /// its object; the other game tells its own of it the same way.
+    /// or a part of the room, found by its path, that hurt the sender's player through its part that hurts at
+    /// <see cref="CoopHitUpdate.Index"/> among those of its object; the other game tells its own of it the same way.
+    /// For a part of the room, <see cref="CoopHitUpdate.Hit"/> holds the state that its state machine went on from (see
+    /// CoopHits.ReplayPartHurt).
     /// </summary>
     ObjectHurtPlayer,
 
