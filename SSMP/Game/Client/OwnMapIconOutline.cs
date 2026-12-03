@@ -8,8 +8,7 @@ namespace SSMP.Game.Client;
 /// Every head on the map is the same icon: the other players' heads are copies of this player's own. So the head
 /// that stands out is this player's own, the same rule as the name over their head, and only on this machine.
 /// Marking the others instead would mark everyone but one once there are more than two, and the eye goes to what
-/// stands out. The game shows this player's own head only while they wear the compass, so without it every head on
-/// the map is someone else's.
+/// stands out.
 ///
 /// One ring in the player's own name colour, drawn from copies of the head (<see cref="SpriteOutline"/>), below the
 /// head. A dark ring used to lie around it; the player wanted none (USER 2026-10-20: "无论是大黄蜂的描边还是头像的描边

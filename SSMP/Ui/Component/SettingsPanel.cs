@@ -2437,23 +2437,23 @@ internal class SettingsPanel : IRootedComponent {
         var followsCloak = inCloak && PlayerColorMod.ChosenColour() != null;
         _outlineNoteText.text = !cloakShown
             ? Lang.Pick(
-                "In the colour above: your map head (with the compass) and your Hornet in fights beside the other " +
+                "In the colour above: your map head and your Hornet in fights beside the other " +
                 "player.",
-                "用上面选的颜色：戴着罗盘时描地图上你的头像；队友在你画面里、有人在打怪时描你的大黄蜂。"
+                "用上面选的颜色：联机时描出你在地图上的头像；队友在你画面里、有人在打怪时描你的大黄蜂。"
             )
             : inCloak
                 ? Lang.Pick(
                     "In the colour you chose for your cloak in Player Color, another mod (by PDE26jjk), as is your " +
-                    "name, or in the colour above while you keep the cloak's own: your map head (with the compass) " +
+                    "name, or in the colour above while you keep the cloak's own: your map head " +
                     "and your Hornet in fights beside the other player.",
                     "名字的颜色和描边都用你给斗篷选的颜色（来自另一个模组 Player Color，作者 PDE26jjk；斗篷选的是原色时" +
-                    "用上面选的颜色）：戴着罗盘时描地图上你的头像；队友在你画面里、有人在打怪时描你的大黄蜂。"
+                    "用上面选的颜色）：联机时描出你在地图上的头像；队友在你画面里、有人在打怪时描你的大黄蜂。"
                 )
                 : Lang.Pick(
-                    "In the colour above: your map head (with the compass) and your Hornet in fights beside the other " +
+                    "In the colour above: your map head and your Hornet in fights beside the other " +
                     "player. With the cloak's colour on, these and your name take the colour you chose for your cloak " +
                     "in Player Color, another mod (by PDE26jjk).",
-                    "用上面选的颜色：戴着罗盘时描地图上你的头像；队友在你画面里、有人在打怪时描你的大黄蜂。打开“跟斗篷" +
+                    "用上面选的颜色：联机时描出你在地图上的头像；队友在你画面里、有人在打怪时描你的大黄蜂。打开“跟斗篷" +
                     "同色”，名字的颜色和描边就都改用你给斗篷选的颜色（来自另一个模组 Player Color，作者 PDE26jjk）。"
                 );
         var selectedEffect = TeammateEffects.IndexOf(_modSettings.TeammateEffects);
