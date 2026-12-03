@@ -174,7 +174,12 @@ internal partial class CoopSave {
     /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
-        var whole = OwnCreatures.Owning(creature) ?? creature;
+        // A part is of its creature also once the creature is gone (see OwnCreatures.Owning), like the corpse that a
+        // boss leaves, which lies on and is talked to after the fight: its words are then its own. The gone creature
+        // threw here, and the corpse's word of the side it turned to as it landed was lost, so that it lay and was
+        // talked to on the other side in the user's game (the user's log of 12-01, 20:36:06 and 21:28:16)
+        var owner = OwnCreatures.Owning(creature);
+        var whole = owner != null ? owner : creature;
         if (_wordsAsItComesOut.TryGetValue(whole, out var words)) {
             words.RemoveAll(
                 kept => kept.Word.FsmName == update.FsmName && kept.Word.ObjectPath == update.ObjectPath &&
