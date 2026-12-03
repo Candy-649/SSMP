@@ -27,6 +27,15 @@ internal sealed class SkinLook {
     /// </summary>
     public PlayerColorLook? PlayerColor { get; set; }
 
+    public Color? MapColourOverride { get; set; }
+
+    public Color MapCloakColour {
+        get {
+            var colour = MapColourOverride ?? PlayerColor?.Color ?? PlayerColorOriginal;
+            return new Color(Mathf.Clamp01(colour.r), Mathf.Clamp01(colour.g), Mathf.Clamp01(colour.b), 1f);
+        }
+    }
+
     /// <summary>
     /// The skin mods that the game of the player has loaded and that no other game can show yet.
     /// </summary>
@@ -62,6 +71,10 @@ internal sealed class SkinLook {
                 Number(color.Saturation),
                 Number(color.Brightness)
             );
+        }
+
+        if (MapColourOverride is { } mapColour) {
+            Line("m", Number(mapColour.r), Number(mapColour.g), Number(mapColour.b));
         }
 
         foreach (var mod in Unshown) {
@@ -111,6 +124,12 @@ internal sealed class SkinLook {
                             numbers[4],
                             numbers[5]
                         );
+                    }
+
+                    break;
+                case "m" when fields.Length == 4:
+                    if (TryNumbers(fields, 1, 3, out var rgb)) {
+                        look.MapColourOverride = new Color(rgb[0], rgb[1], rgb[2], 1f);
                     }
 
                     break;

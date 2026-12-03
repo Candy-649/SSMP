@@ -150,6 +150,9 @@ internal class SkinManager {
 
         // None while Hornet wears a skin, whatever colour is chosen: Player Color colours nothing here then
         look.PlayerColor = OwnSkin.Worn ? null : PlayerColorMod.LocalLook();
+        if (look.PlayerColor == null) {
+            look.MapColourOverride = PlayerColorMod.ChosenColour();
+        }
         look.Unshown.AddRange(SkinModPlugins.Unshown());
         look.Slash = SlashSkin.LocalLook();
 

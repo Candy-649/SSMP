@@ -3,6 +3,7 @@ using System.Diagnostics;
 using GlobalEnums;
 using GlobalSettings;
 using SSMP.Api.Client;
+using SSMP.Game.Client.Skin;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
@@ -61,14 +62,15 @@ internal class MapManager : IMapManager {
     private bool _displayingIcons;
 
     /// <summary>
-    /// The settings of this player, for the colour of the outline around their own head.
+    /// The settings of this player.
     /// </summary>
     private readonly ModSettings _modSettings;
 
     /// <summary>
-    /// The outline around this player's own head on the map, while connected and once the map has been opened.
+    /// The local player's outlines on the map views opened during this session.
     /// </summary>
-    private OwnMapIconOutline? _ownOutline;
+    private readonly List<MapIconOutline> _ownOutlines = [];
+    private Color _ownCloakColour = SkinLook.PlayerColorOriginal;
 
     public MapManager(NetClient netClient, ServerSettings serverSettings, ModSettings modSettings) {
         _netClient = netClient;
@@ -98,6 +100,7 @@ internal class MapManager : IMapManager {
 
         // Register when the player opens their map, which is when the compass position is calculated
         EventHooks.GameMapPositionCompassAndCorpse += OnPositionCompass;
+        EventHooks.InventoryWideMapUpdatePositions += OnWideMapPositions;
     }
 
     /// <summary>
@@ -109,6 +112,7 @@ internal class MapManager : IMapManager {
         EventHooks.GameMapCloseQuickMap -= OnCloseQuickMap;
 
         EventHooks.GameMapPositionCompassAndCorpse -= OnPositionCompass;
+        EventHooks.InventoryWideMapUpdatePositions -= OnWideMapPositions;
     }
 
     /// <summary>
@@ -269,10 +273,7 @@ internal class MapManager : IMapManager {
     /// <param name="id">The ID of the player.</param>
     /// <param name="hasMapIcon">Whether the player has an active map icon.</param>
     public void UpdatePlayerHasIcon(ushort id, bool hasMapIcon) {
-        // If there does not exist an entry for this ID yet, we create it
-        if (!_mapEntries.TryGetValue(id, out var mapEntry)) {
-            _mapEntries[id] = mapEntry = new PlayerMapEntry();
-        }
+        var mapEntry = GetOrCreateEntry(id);
 
         if (mapEntry.HasMapIcon) {
             if (!hasMapIcon) {
@@ -299,10 +300,7 @@ internal class MapManager : IMapManager {
     /// <param name="id">The ID of the player.</param>
     /// <param name="position">The new position on the map.</param>
     public void UpdatePlayerIcon(ushort id, Math_Vector2 position) {
-        // If there does not exist an entry for this id yet, we create it
-        if (!_mapEntries.TryGetValue(id, out var mapEntry)) {
-            _mapEntries[id] = mapEntry = new PlayerMapEntry();
-        }
+        var mapEntry = GetOrCreateEntry(id);
 
         // Always store the position in case we later get an active map icon without position
         mapEntry.Position = position;
@@ -382,50 +380,69 @@ internal class MapManager : IMapManager {
 
         UpdateMapIconsActive();
 
-        OutlineOwnIcon(gameMap);
+        OutlineOwnIcon(gameMap.compassIcon);
     }
 
-    /// <summary>
-    /// Put the outline around this player's own head on the map, or bring its colour up to date. The colour is the
-    /// one this player picked for their own name, so that the same colour means them in the room and on the map.
-    /// </summary>
-    /// <param name="gameMap">The GameMap instance.</param>
-    private void OutlineOwnIcon(GameMap gameMap) {
-        if (!_netClient.IsConnected) {
+    private void OnWideMapPositions(InventoryWideMap map) {
+        if (map.compassIcon != null) {
+            OutlineOwnIcon(map.compassIcon.gameObject);
+        }
+    }
+
+    private void OutlineOwnIcon(GameObject head) {
+        if (!_netClient.IsConnected || !head) {
             return;
         }
 
-        // Turned off in the settings, which only change in the menu, so the next time the map opens is soon enough
         if (!_modSettings.OutlineOwnMapIcon) {
-            RemoveOwnOutline();
+            RemoveOwnOutlines();
             return;
         }
 
-        var head = gameMap.compassIcon;
-        if (head == null) {
-            return;
+        _ownOutlines.RemoveAll(outline => !outline);
+        foreach (var outline in _ownOutlines) {
+            if (outline.transform.parent == head.transform) {
+                return;
+            }
         }
 
-        var colour = PlayerManager.OwnColour(_modSettings);
-
-        if (_ownOutline != null && _ownOutline.transform.parent == head.transform) {
-            _ownOutline.SetColour(colour);
-            return;
+        var added = MapIconOutline.Attach(head, _ownCloakColour);
+        if (added != null) {
+            _ownOutlines.Add(added);
         }
-
-        RemoveOwnOutline();
-        _ownOutline = OwnMapIconOutline.Attach(head, colour);
     }
 
-    /// <summary>
-    /// Remove the outline around this player's own head, if there is one.
-    /// </summary>
-    private void RemoveOwnOutline() {
-        if (_ownOutline != null) {
-            Object.Destroy(_ownOutline.gameObject);
+    public void SetOwnCloakColour(Color colour) {
+        _ownCloakColour = colour;
+        foreach (var outline in _ownOutlines) {
+            if (outline) {
+                outline.SetColour(colour);
+            }
         }
+    }
 
-        _ownOutline = null;
+    private PlayerMapEntry GetOrCreateEntry(ushort id) {
+        if (!_mapEntries.TryGetValue(id, out var entry)) {
+            _mapEntries[id] = entry = new PlayerMapEntry();
+        }
+        return entry;
+    }
+
+    public void SetPlayerCloakColour(ushort id, Color colour) {
+        var entry = GetOrCreateEntry(id);
+        entry.CloakColour = colour;
+        if (entry.Outline != null) {
+            entry.Outline.SetColour(colour);
+        }
+    }
+
+    private void RemoveOwnOutlines() {
+        foreach (var outline in _ownOutlines) {
+            if (outline) {
+                Object.Destroy(outline.gameObject);
+            }
+        }
+        _ownOutlines.Clear();
     }
 
     /// <summary>
@@ -467,17 +484,9 @@ internal class MapManager : IMapManager {
         );
         mapIcon.SetActive(_displayingIcons);
 
-        // The copy is taken from this player's own head, outline and all. The outline is only for this player's own
-        // head, and the copy is drawn below it and its outline, so that a head over this player's own does not hide it
-        var copiedOutline = mapIcon.transform.Find(OwnMapIconOutline.ObjectName);
-        if (copiedOutline != null) {
-            copiedOutline.gameObject.SetActive(false);
-            Object.Destroy(copiedOutline.gameObject);
-        }
-
         if (mapIcon.TryGetComponent<tk2dSprite>(out var sprite) &&
             compassIconPrefab.TryGetComponent<Renderer>(out var ownRenderer)) {
-            sprite.SortingOrder = ownRenderer.sortingOrder - OwnMapIconOutline.OtherHeadsBelow;
+            sprite.SortingOrder = ownRenderer.sortingOrder - MapIconOutline.OtherHeadsBelow;
         }
 
         var unityPosition = new Vector3(
@@ -491,6 +500,7 @@ internal class MapManager : IMapManager {
 
         // Outside what the map shows, the head waits at its edge with the game's arrow pointing to it
         MapHeadPointer.Attach(mapIcon, gameMap, new Vector2(position.X, position.Y));
+        mapEntry.Outline = MapIconOutline.Attach(mapIcon, mapEntry.CloakColour);
 
         // Remove the bob effect when walking with the map
         Object.Destroy(mapIcon.LocateMyFSM("Mapwalk Bob"));
@@ -530,7 +540,8 @@ internal class MapManager : IMapManager {
     /// </summary>
     private void OnDisconnect() {
         RemoveAllIcons();
-        RemoveOwnOutline();
+        RemoveOwnOutlines();
+        _ownCloakColour = SkinLook.PlayerColorOriginal;
 
         _mapEntries.Clear();
 
@@ -569,6 +580,9 @@ internal class MapManager : IMapManager {
     /// An entry for an icon of a player.
     /// </summary>
     private class PlayerMapEntry : IPlayerMapEntry {
+        public Color CloakColour { get; set; } = SkinLook.PlayerColorOriginal;
+        public MapIconOutline? Outline { get; set; }
+
         /// <inheritdoc />
         public bool HasMapIcon { get; set; }
 

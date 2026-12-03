@@ -101,10 +101,7 @@ internal class PlayerManager : IPlayerManager {
         OwnNameColours.TryGetValue(modSettings.OwnNameColour ?? "", out var colour) ? colour : OwnNameColours["yellow"];
 
     /// <summary>
-    /// The colour of this player's own marks - their name, where they colour it, and their outlines, of their head on
-    /// the map and of their hero in fights: the colour that they chose for their cloak in Player Color, where they chose
-    /// to follow it and didn't keep the cloak's own - also while a skin keeps the cloak from showing it - or else the
-    /// colour they picked for their name.
+    /// The colour of the local player's name and combat outline, taken from their cloak or name settings.
     /// </summary>
     /// <param name="modSettings">The settings of this machine.</param>
     /// <returns>The colour.</returns>
