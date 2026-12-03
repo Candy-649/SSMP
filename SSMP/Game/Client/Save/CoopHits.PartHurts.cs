@@ -15,7 +15,8 @@ namespace SSMP.Game.Client.Save;
 /// went on as it was in the others' games and could hurt their players there: a barb that hurt Luminary broke in her
 /// game, and blew its spikes out two seconds later in the user's (both logs of 12-01, 20:41:49). The game of the player
 /// hurt tells the others which part it was and the state that its machine went on from, and a twin of it whose machine
-/// the hurt takes to the same state from where it is here is told of the hurt the same way, at once (USER 12-03 "按2做呗",
+/// answers the hurt where it is here is told of it the same way, at once, and answers it as the game has it answer
+/// there: a barb that still lies breaks small, one that blows its spikes out already breaks (USER 12-03 "按2做呗",
 /// to "谁被扎，谁那边告诉别人'房间里哪个东西扎到我了、它当时在什么状态'；别人那边同一个东西如果还在那个状态，就照样收到'扎到人了'，
 /// 自己演后面的反应"). It is one rule for all of them, as for the things that creatures throw (see ReplayHurt): the
 /// clumps of coral had a row of their own in the traps that a player sets off before (2596e15), and the other kinds sit
@@ -96,8 +97,8 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Tells the twin here of a part of the room that it hurt the player of another game, as that game told it, if the
-    /// hurt takes its state machine where it took theirs (see above).
+    /// Tells the twin here of a part of the room that it hurt the player of another game, as that game told it, if its
+    /// state machine answers the hurt where it is (see above).
     /// </summary>
     private void ReplayPartHurt(CoopHitUpdate update) {
         var target = FindPlace(update);
@@ -124,23 +125,24 @@ internal partial class CoopHits {
         try {
             using var reader = new BinaryReader(new MemoryStream(update.Hit));
             fromThere = reader.ReadString();
-        } catch (IOException e) {
+        } catch (Exception e) when (e is IOException or FormatException) {
             Logger.Warn($"Could not read the hurt of the partner by {update.Path}: {e.Message}");
             return;
         }
 
-        // A way of every state takes it on from where it was there, or from where it is on its way somewhere else
+        // It answers the hurt from where it is, as the game has it answer there: a barb that still lies breaks small,
+        // one that blows its spikes out already breaks. A way of every state takes it on only from where theirs was,
+        // or from where it is on its way somewhere else and not there already
         var fsm = machine.Fsm;
         var here = fsm.ActiveState;
-        var wayThere = fsm.GetState(fromThere) is { } there ? TakenOn(fsm, there, eventName) : null;
         var wayHere = here != null ? TakenOn(fsm, here, eventName) : null;
-        if (here == null || wayThere == null || wayHere == null || wayHere.ToState != wayThere.ToState ||
+        if (here == null || wayHere == null ||
             Array.IndexOf(fsm.GlobalTransitions, wayHere) >= 0 && here.Name != fromThere &&
             (here.Name == wayHere.ToState || !IsOnItsWay(here))) {
             NotReplayed(
                 update, "hurt",
-                $"its '{machine.FsmName}' is in '{here?.Name}' here, from which the hurt does not take it on as it " +
-                $"did from '{fromThere}' there"
+                $"its '{machine.FsmName}' is in '{here?.Name}' here, which does not answer the hurt as from " +
+                $"'{fromThere}' there"
             );
             return;
         }
