@@ -104,7 +104,7 @@ internal partial class CoopSave {
     /// creature is (see MovesAt), with that player in <see cref="CoopSaveUpdate.Key"/>, as a throw names a player
     /// (see ThrownThings.CodeOf), and the number of the blow in their game in <see cref="CoopSaveUpdate.Sequence"/>:
     /// their game plays it with the moment that the game stands still for, the feel of their blow, which every other
-    /// game leaves out (see CoopHits.TakesAnothersBlow).
+    /// game leaves out, but for a parry of the creature, which every game plays (see CoopHits.TakesAnothersBlow).
     /// </summary>
     private const ushort OwnStruckPart = 10;
 
@@ -112,9 +112,9 @@ internal partial class CoopSave {
     /// What an update of a creature that every game runs by itself is when it tells a step that a blow of this game's
     /// player set off here as the game took the blow, which every other game takes where its own creature is (see
     /// StaysWhereItIs), without the moment that the game stands still for, which is this game's player's feel of their
-    /// blow (see CoopHits.TakesAnothersBlow). So is a step that this game took as it struck back at a blow of another
-    /// player at the word of their game, which played it first (see CoopSave.OwnStrikeBacks): the step of the knight's
-    /// parry stood still the game of a third player (review). The number of a blow of this game's player is in
+    /// blow, but for a parry of the creature, which every game plays (see CoopHits.TakesAnothersBlow). So is a step
+    /// that this game took as it struck back at a blow of another player at the word of their game, which played it
+    /// first (see CoopSave.OwnStrikeBacks). The number of a blow of this game's player is in
     /// <see cref="CoopSaveUpdate.Key"/> (see CoopSave.OwnBlowSteps).
     /// </summary>
     private const ushort OwnHostStruckPart = 11;
@@ -2550,9 +2550,9 @@ internal partial class CoopSave {
         // Put where the scene host's was as it makes a move, if it is far from there; a state machine that makes no
         // move of it leaves it where it is, and so does a step that a blow set off there (see StaysWhereItIs). What a
         // blow set off there plays here as the creature's own, but for the moment that the game stands still, which is
-        // the feel of the blow of the player who struck (see CoopHits.TakesAnothersBlow), and which this game plays
-        // when that player is its own: the knight a moment behind here, still on its way to the guard that parried a
-        // blow of this game's player there (review)
+        // the feel of the blow of the player who struck, unless every game stands still for it, as for a parry (see
+        // CoopHits.TakesAnothersBlow), and which this game plays when that player is its own: the knight a moment
+        // behind here, still on its way to the guard that parried a blow of this game's player there (review)
         _waysThrough.Remove(fsm);
         var way = WayInto(fsm, update.StateName);
         var from = fsm.ActiveStateName;
