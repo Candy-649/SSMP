@@ -80,9 +80,7 @@ internal partial class CoopSave {
     private const float OwnCreatureDrift = 0.5f;
 
     /// <summary>
-    /// How far a creature that every game runs by itself may be from where the scene host's was as it made a move, and
-    /// make the move from where it is (see <see cref="StaysNear"/>): about as far as a needle reaches, within which a
-    /// player who strikes it in one game stands by it in every other.
+    /// Distance within which an external event can play without moving the local creature.
     /// </summary>
     private const float OwnCreatureNear = 3f;
 
@@ -4127,8 +4125,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature that every game runs by itself takes a step of the scene host's that it goes on from as that
     /// one did (see <see cref="MovesAt"/>) where it is here: a step that a blow of the scene host's player set off
-    /// there or that strikes back at a blow, but of one out of sight here (see <see cref="IsUnseen"/>), one that is
-    /// near where that one was (see <see cref="StaysNear"/>), but in a catch (see <see cref="IsOfACatch"/>), and one
+    /// there or that strikes back at a blow, but of one out of sight here (see <see cref="IsUnseen"/>), and one
     /// whose move puts it at a place of its own (see <see cref="KeepsItsPlace"/>). The knight that a slash of the
     /// user's stunned in its run-up had run on past the user in Luminary's game, faced the other way there and was
     /// thrown off the other way into its stun (Luminary's log of 11-19, 20:39:14.575; USER "第一次瘫痪，我是向右飞针的，但是我朋友那边boss是向
@@ -4136,7 +4133,7 @@ internal partial class CoopSave {
     /// </summary>
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
-               StaysNear(fsm.GameObject, update) && !IsOfACatch(fsm, update) || KeepsItsPlace(fsm, update);
+               KeepsItsPlace(fsm, update);
     }
 
     /// <summary>
@@ -4152,7 +4149,7 @@ internal partial class CoopSave {
     /// Whether a creature that every game runs by itself is near enough to where that of another game was, as that game
     /// tells of it, to go on from where it is here (see <see cref="OwnCreatureNear"/>; USER 12-01 "着重于演出的，就并不需要卡的这么死").
     /// Not one out of sight here (see <see cref="IsUnseen"/>), nor one that a member who has just come in is told of.
-    /// What is wrong of where it is does not grow: one that is far is put there as it makes its next move.
+    /// Its next move uses the scene host's position.
     /// </summary>
     private static bool StaysNear(GameObject creature, CoopSaveUpdate update) {
         return update.PartCount != OwnToldPart &&
