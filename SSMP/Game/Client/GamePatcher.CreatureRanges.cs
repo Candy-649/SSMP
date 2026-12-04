@@ -13,7 +13,6 @@ internal partial class GamePatcher {
 
     private void RegisterCreatureRangeHooks() {
         AddHook(typeof(ActivationRange), "Start", OnActivationRangeStart);
-        AddHook(typeof(ActivationRange), "OnTriggerEnter2D", OnActivationRangeEnter);
         AddHook(typeof(ActivationRange), "OnTriggerExit2D", OnActivationRangeExit);
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnCreatureRangesUpdate;
     }
@@ -42,23 +41,6 @@ internal partial class GamePatcher {
         );
     }
 
-    private static void OnActivationRangeEnter(
-        Action<ActivationRange, Collider2D> orig,
-        ActivationRange self,
-        Collider2D collision
-    ) {
-        orig(self, collision);
-        if (!CreatureRanges.TryGetValue(self, out var range) || !IsLocalRangeCollision(collision) || range.LocalIn) {
-            return;
-        }
-
-        range.LocalIn = true;
-        Logger.Info(
-            $"[Ranges] The local player came into '{RangePath(self.transform)}', which has its creatures out" +
-            (range.PartnerIn ? $", as it had for {range.PartnerName}" : "")
-        );
-    }
-
     private static void OnActivationRangeExit(
         Action<ActivationRange, Collider2D> orig,
         ActivationRange self,
@@ -69,7 +51,10 @@ internal partial class GamePatcher {
             return;
         }
 
-        range.LocalIn = false;
+        if (LocalPlayerInRange(range)) {
+            return;
+        }
+
         if (PartnerInRange(range) is { } partner) {
             range.PartnerIn = true;
             range.PartnerName = DescribePlayer(partner);
@@ -125,7 +110,7 @@ internal partial class GamePatcher {
                 Logger.Info(
                     $"[Ranges] '{RangePath(self.transform)}' lets its creatures out, as {range.PartnerName} is in it"
                 );
-            } else if (partner == null && wasIn && !range.LocalIn && areOut) {
+            } else if (partner == null && wasIn && areOut && !LocalPlayerInRange(range)) {
                 self.DeactivateChildren();
                 Logger.Info(
                     $"[Ranges] '{RangePath(self.transform)}' takes its creatures in, as {range.PartnerName} left it " +
@@ -141,22 +126,30 @@ internal partial class GamePatcher {
                 continue;
             }
 
-            var body = GetBody(player);
-            foreach (var collider in range.Colliders) {
-                if (collider == null || !collider.enabled) {
-                    continue;
-                }
-
-                var inside = body != null
-                    ? collider.Distance(body).isOverlapped
-                    : collider.OverlapPoint(player.transform.position);
-                if (inside) {
-                    return player;
-                }
+            if (PlayerInRange(range, player, GetBody(player))) {
+                return player;
             }
         }
 
         return null;
+    }
+
+    private static bool LocalPlayerInRange(CreatureRange range) =>
+        HeroController.SilentInstance is { } hero && hero != null &&
+        GetBody(hero.gameObject) is { } body && PlayerInRange(range, hero.gameObject, body);
+
+    private static bool PlayerInRange(CreatureRange range, GameObject player, Collider2D? body) {
+        foreach (var collider in range.Colliders) {
+            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy) {
+                continue;
+            }
+
+            if (body != null ? collider.Distance(body).isOverlapped : collider.OverlapPoint(player.transform.position)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsLocalRangeCollision(Collider2D collision) =>
@@ -185,7 +178,6 @@ internal partial class GamePatcher {
     private sealed class CreatureRange(Collider2D[] colliders) {
         public Collider2D[] Colliders { get; } = colliders;
 
-        public bool LocalIn { get; set; }
 
         public bool PartnerIn { get; set; }
 
