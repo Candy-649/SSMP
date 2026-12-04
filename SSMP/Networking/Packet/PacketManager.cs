@@ -129,7 +129,7 @@ internal class PacketManager {
 
     #region Client-related update packet handling
 
-    public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
+    public void HandleClientUpdatePacket(ClientUpdatePacket packet, QuickEpochFence fence) {
         var packetData = packet.GetPacketData();
         if (packet.ContainsResentData && packetData.TryGetValue(ClientUpdatePacketId.PlayerRoom, out var roomData) &&
             roomData is PacketDataCollection<ClientPlayerRoom> rooms) {
@@ -138,7 +138,7 @@ internal class PacketManager {
 
         UnpackPacketDataDict(
             packetData,
-            (Registry: _clientUpdateRegistry, Packet: packet, Reentries: FindSceneReentries(packetData)),
+            (Registry: _clientUpdateRegistry, Packet: packet, Fence: fence, Reentries: FindSceneReentries(packetData)),
             static (state, id, data) => {
                 if (data is ClientPlayerEnterScene entry && state.Reentries?.ContainsValue(entry) == true) {
                     return;
@@ -158,14 +158,21 @@ internal class PacketManager {
                     data = state.Packet.LatestSceneAuthority(id, authority);
                 }
 
-                state.Registry.Execute(id, 0, data, InvokeClientHandler);
+                var guard = state.Packet.CrossesQuickLoad(id, data) ? null : state.Fence;
+                state.Registry.Execute(id, 0, data, InvokeClientHandler, guard, state.Packet.QuickEpoch);
                 if (data is ClientPlayerLeaveScene leave &&
                     state.Reentries?.TryGetValue(leave, out var reentry) == true) {
-                    state.Registry.Execute(ClientUpdatePacketId.PlayerEnterScene, 0, reentry, InvokeClientHandler);
+                    state.Registry.Execute(
+                        ClientUpdatePacketId.PlayerEnterScene, 0, reentry, InvokeClientHandler,
+                        state.Fence, state.Packet.QuickEpoch
+                    );
                 }
             }
         );
 
+        if (fence.Value != packet.QuickEpoch) {
+            return;
+        }
         foreach (var pair in packet.GetAddonPacketData()) {
             HandleClientAddonPacket(
                 pair.Key, pair.Value.PacketData, _clientAddonUpdateRegistries, "client addon update"
@@ -260,13 +267,21 @@ internal class PacketManager {
 
     #region Server-related update packet handling
 
-    public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet) {
+    public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet, QuickEpochFence fence) {
         UnpackPacketDataDict(
             packet.GetPacketData(),
-            (Registry: _serverUpdateRegistry, ClientId: id),
-            static (state, packetId, data) => state.Registry.Execute(packetId, state.ClientId, data, InvokeServerHandler)
+            (Registry: _serverUpdateRegistry, ClientId: id, Fence: fence, Packet: packet),
+            static (state, packetId, data) => {
+                var guard = state.Packet.CrossesQuickLoad(packetId, data) ? null : state.Fence;
+                state.Registry.Execute(
+                    packetId, state.ClientId, data, InvokeServerHandler, guard, state.Packet.QuickEpoch
+                );
+            }
         );
 
+        if (fence.Value != packet.QuickEpoch) {
+            return;
+        }
         foreach (var pair in packet.GetAddonPacketData()) {
             HandleServerAddonPacket(
                 id, pair.Key, pair.Value.PacketData, _serverAddonUpdateRegistries, "server addon update"

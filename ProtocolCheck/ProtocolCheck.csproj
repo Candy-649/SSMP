@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
+        <Compile Include="../SSMP/Game/Client/Save/QuickSaveStore.cs" Link="QuickSaveStore.cs"/>
         <Compile Include="../SSMP/Ui/NeedleLayout.cs" Link="NeedleLayout.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/CoopSave.QuickSession.cs" Link="CoopSave.QuickSession.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/QuickSaveLocation.cs" Link="QuickSaveLocation.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/QuickSaveTransfer.cs" Link="QuickSaveTransfer.cs"/>
+        <Compile Include="../SSMP/Networking/Packet/Data/QuickAction.cs" Link="QuickAction.cs"/>
         <Compile Include="../SSMP/Game/Client/NeedleMapSample.cs" Link="NeedleMapSample.cs"/>
         <Compile Include="../SSMP/Game/Client/NeedleExit.cs" Link="NeedleExit.cs"/>
         <Compile Include="../SSMP/Game/Client/GamePatcher.RoomHazardTargeting.cs" Link="GamePatcher.RoomHazardTargeting.cs"/>

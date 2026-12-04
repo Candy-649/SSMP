@@ -319,6 +319,7 @@ internal partial class CoopSave {
         ToldParts.KeepsOwnName = machine => BeatMachineOf(machine) != null;
         ThrownThings.RoundOf = fsm => _roundThrows.TryGetValue(fsm, out var round) ? round : null;
         RegisterHostSyncHooks();
+        MonoBehaviourUtil.Instance.OnUpdateEvent += UpdateQuickSession;
 
         EventHooks.HeroControllerUpdate += OnHeroControllerUpdate;
         EventHooks.UIManagerReturnToMainMenu += OnReturnToMainMenu;
@@ -972,6 +973,7 @@ internal partial class CoopSave {
     /// member of the loaded save comes into its next round.
     /// </summary>
     public void OnPlayerConnect(ClientPlayerData player) {
+        _quickSendCatalog = true;
         // Before their game comes into a room, whose visit it goes by (see CoopSave.RoomVisits)
         SendRoomVisits(player.Id);
 
@@ -1003,6 +1005,7 @@ internal partial class CoopSave {
     /// Called when a player disconnects, after which the loaded save waits for them again if they are a member of it.
     /// </summary>
     public void OnPlayerDisconnect(ushort id, string username) {
+        QuickPlayerLeft(id);
         _stepsCame.Forget(id);
         _hostSaveRequests.Remove(id);
         _hostSaveWaitTold.Remove(id);
@@ -1116,6 +1119,7 @@ internal partial class CoopSave {
     /// Called when the local player disconnects from the server.
     /// </summary>
     public void OnLocalDisconnect() {
+        ResetQuickConnection();
         ForgetPartLooks(finishLocally: true);
         ResetCreatureConnection();
         ResetLoanConnections();
@@ -1177,6 +1181,13 @@ internal partial class CoopSave {
     /// ……不用敲环就在，但是我朋友那边需要敲").
     /// </summary>
     public void OnCoopSaveUpdate(CoopSaveUpdate update) {
+        if (update.Kind == CoopSaveUpdateKind.QuickSession) {
+            if (_playerData.TryGetValue(update.PlayerId, out var sender)) {
+                ReceiveQuick(sender, update);
+            }
+            return;
+        }
+
         // Not the ones about joining a host from the menu, which read nothing of the loaded save: a host on a ride who
         // held the first answer to a join kept the joining player waiting, and after ten seconds of that they are told
         // nobody answered and offered their save as it is

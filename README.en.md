@@ -38,6 +38,8 @@ To borrow rosaries, open **Pause → Options → Rosary loans**, choose a teamma
 
 A red-threaded needle at the screen edge helps you regroup. A solid needle points to an off-screen teammate in your room or to a local exit leading directly to their room. A hollow needle shows their approximate map direction. With one teammate sharing their location, tracking starts automatically. To choose among several, select **Choose needle target** in **Rosary loans**.
 
+For boss practice, stand still together on safe ground in the same room and have the host press `F5`. Hold `F9` for 0.8 seconds to return everyone to their saved positions and state, including during combat or while downed. Release early to cancel. **Pause → Team quick save** offers the current and previous checkpoints plus keyboard and controller bindings. Guests can request a load from the host. Use the same team and co-op slots that created the checkpoint.
+
 ## Updates and troubleshooting
 
 | Situation | What to do |

@@ -1784,6 +1784,7 @@ internal partial class CoopSave {
     /// their cocoon, as at the blow that killed the boss (see <see cref="StandUpAsABossDies"/>).
     /// </summary>
     private void EndFightOfFallenBoss() {
+        _quickFightScene = null;
         if (GetCurrentMarker() is { BossScene: { } bossScene } marker && bossScene == SceneUtil.GetCurrentSceneName()) {
             Logger.Info($"The boss in '{bossScene}' fell, so its checkpoint ends");
             ClearCheckpoint(marker);

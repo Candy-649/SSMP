@@ -459,10 +459,11 @@ internal class ClientManager : IClientManager {
             IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost,
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
             IsHosting = () => _isHostingServer,
+            DisconnectQuickSession = Disconnect,
             IsLeavingOnDebugTrip = () => _bossRoomCoop.IsLeavingOnDebugTrip,
             StartsBossFight = _bossRoomCoop.StartsFight
         };
-        uiManager.BindLoans(_coopSave);
+        uiManager.BindCoopSave(_coopSave);
         _bossRoomCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
 
         // What the scene host's game tells a player who walks in, for those who walked in before it was settled that
@@ -550,6 +551,11 @@ internal class ClientManager : IClientManager {
         _netClient.TimeoutEvent += OnTimeout;
         _netClient.UpdateManager.ReceiveResumed += gap => ThreadUtil.RunActionOnMainThread(() => OnReceiveResumed(gap));
         _ownServer = serverManager;
+        _netClient.QuickEpochChanged += epoch => {
+            if (_isHostingServer) {
+                serverManager.BeginQuickEpoch(epoch, _playerData.Keys);
+            }
+        };
         _netClient.UpdateManager.LinkStalled += () => ThreadUtil.RunActionOnMainThread(OnLinkStalled);
         serverManager.PlayerLinkStalled += (id, username) =>
             ThreadUtil.RunActionOnMainThread(() => OnPlayerLinkStalled(id, username));

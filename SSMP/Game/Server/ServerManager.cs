@@ -49,6 +49,13 @@ internal abstract class ServerManager : IServerManager {
     /// </summary>
     private readonly NetServer _netServer;
 
+    internal void BeginQuickEpoch(ulong epoch, IEnumerable<ushort> guests) {
+        var host = _playerData.Values.FirstOrDefault(IsRoomHost);
+        if (host != null) {
+            _netServer.BeginQuickEpoch(epoch, guests.Append(host.Id));
+        }
+    }
+
     /// <summary>
     /// The packet manager instance for register and deregistering packet handlers.
     /// </summary>
@@ -96,6 +103,8 @@ internal abstract class ServerManager : IServerManager {
     /// The server settings.
     /// </summary>
     public readonly ServerSettings InternalServerSettings;
+
+    protected abstract bool IsRoomHost(ServerPlayerData player);
 
     /// <summary>
     /// Lock to synchronize Start/Stop operations, ensuring cleanup completes before restart.
@@ -1182,6 +1191,19 @@ internal abstract class ServerManager : IServerManager {
     private void OnCoopSaveUpdate(ushort id, CoopSaveUpdate update) {
         if (!_playerData.TryGetValue(id, out var playerData)) {
             Logger.Warn($"Received CoopSaveUpdate data, but player with ID {id} is not in mapping");
+            return;
+        }
+
+        if (update.Kind == CoopSaveUpdateKind.QuickSession) {
+            var action = (QuickAction) update.Part;
+            update.PlayerId = id;
+            var fromHost = IsRoomHost(playerData);
+            foreach (var target in GetCoopTargets(id, update.TargetId)) {
+                if (_playerData.TryGetValue(target, out var recipient) &&
+                    QuickAuthority.MaySend(action, fromHost, IsRoomHost(recipient))) {
+                    _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update);
+                }
+            }
             return;
         }
 

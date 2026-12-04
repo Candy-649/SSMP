@@ -7,6 +7,16 @@ namespace SSMP.Networking.Packet.Update;
 /// Specialization of the update packet for server to client communication.
 /// </summary>
 internal class ClientUpdatePacket : UpdatePacket<ClientUpdatePacketId> {
+    protected override bool IsConnectionData(ClientUpdatePacketId id) => id is
+        ClientUpdatePacketId.Slice or
+        ClientUpdatePacketId.SliceAck or
+        ClientUpdatePacketId.ChatMessage or
+        ClientUpdatePacketId.PlayerDisconnect or
+        ClientUpdatePacketId.PlayerSetting or
+        ClientUpdatePacketId.PlayerConnect or
+        ClientUpdatePacketId.ServerClientDisconnect or
+        ClientUpdatePacketId.ServerSettingsUpdated;
+
     protected override void OnReadResend(ushort sequence, Dictionary<ClientUpdatePacketId, IPacketData> data) {
         if (data.TryGetValue(ClientUpdatePacketId.PlayerRoom, out var value) &&
             value is PacketDataCollection<ClientPlayerRoom> rooms) {

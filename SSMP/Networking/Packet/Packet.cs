@@ -40,6 +40,8 @@ internal class Packet : IPacket {
     /// </summary>
     public int Length { get; private set; }
 
+    internal int RemainingBytes => Length - _readPos;
+
     /// <summary>
     /// Thread-local length counting packet for zero-allocation size validation.
     /// </summary>

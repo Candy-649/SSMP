@@ -31,6 +31,14 @@ internal class NetClient : INetClient {
     /// The client update manager for this net client.
     /// </summary>
     public ClientUpdateManager UpdateManager { get; }
+
+    internal event Action<ulong>? QuickEpochChanged;
+
+    internal void BeginQuickEpoch(ulong id) {
+        UpdateManager.RestoringQuickWorld = true;
+        QuickEpochChanged?.Invoke(id);
+        UpdateManager.BeginQuickEpoch(id);
+    }
     public DirectJoinDiagnostics? DirectJoin => UpdateManager.DirectJoin;
 
     /// <summary>
@@ -430,7 +438,7 @@ internal class NetClient : INetClient {
             return;
         }
 
-        _packetManager.HandleClientUpdatePacket(clientUpdatePacket);
+        _packetManager.HandleClientUpdatePacket(clientUpdatePacket, UpdateManager.QuickEpoch);
     }
 
     private void OnServerInfoReceived(TransportConnection connection, ServerInfo serverInfo) {
@@ -466,7 +474,7 @@ internal class NetClient : INetClient {
 
                     connection.Ready = true;
                     foreach (var packet in _cameBeforeAccepted) {
-                        _packetManager.HandleClientUpdatePacket(packet);
+                        _packetManager.HandleClientUpdatePacket(packet, UpdateManager.QuickEpoch);
                     }
                     _cameBeforeAccepted.Clear();
                 }

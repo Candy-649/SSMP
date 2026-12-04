@@ -29,7 +29,8 @@ internal class ModSettings : IModSettings {
     /// The keybinds for SSMP.
     /// </summary>
     [JsonConverter(typeof(PlayerActionSetConverter))]
-    public Keybinds Keybinds { get; } = new();
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public Keybinds Keybinds { get; private set; } = new();
 
     /// <inheritdoc/>
     public string ConnectAddress {

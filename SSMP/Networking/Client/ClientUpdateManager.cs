@@ -15,6 +15,7 @@ namespace SSMP.Networking.Client;
 /// </summary>
 internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpdatePacketId> {
     internal volatile DirectJoinDiagnostics? DirectJoin;
+    internal volatile bool RestoringQuickWorld;
 
     /// <inheritdoc />
     protected override int RenewalHoldMs => 8000;
@@ -286,6 +287,9 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// </summary>
     public void SetSemiPersistentReset() {
         lock (Lock) {
+            if (RestoringQuickWorld) {
+                return;
+            }
             CurrentUpdatePacket.SetSendingPacketData(
                 ServerUpdatePacketId.SemiPersistentReset,
                 new ReliableEmptyData()
@@ -299,6 +303,9 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The state of the arena.</param>
     public void SetBattleSceneUpdate(BattleSceneUpdate update) {
         lock (Lock) {
+            if (RestoringQuickWorld) {
+                return;
+            }
             var battleSceneUpdateCollection =
                 GetOrCreateCollection<BattleSceneUpdate>(ServerUpdatePacketId.BattleSceneUpdate);
             battleSceneUpdateCollection.DataInstances.Add(update);
@@ -311,6 +318,9 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">What happened in the room.</param>
     public void SetBossRoomUpdate(BossRoomUpdate update) {
         lock (Lock) {
+            if (RestoringQuickWorld) {
+                return;
+            }
             var bossRoomUpdateCollection = GetOrCreateCollection<BossRoomUpdate>(ServerUpdatePacketId.BossRoomUpdate);
             bossRoomUpdateCollection.DataInstances.Add(update);
         }
@@ -328,6 +338,9 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The update of the two-player save.</param>
     public void SetCoopSaveUpdate(CoopSaveUpdate update) {
         lock (Lock) {
+            if (RestoringQuickWorld && update.Kind != CoopSaveUpdateKind.QuickSession) {
+                return;
+            }
             var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ServerUpdatePacketId.CoopSaveUpdate);
             coopSaveUpdateCollection.DataInstances.Add(update);
             CoopSaveUpdatesSet++;
@@ -358,6 +371,9 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The hit.</param>
     public void SetCoopHitUpdate(CoopHitUpdate update) {
         lock (Lock) {
+            if (RestoringQuickWorld) {
+                return;
+            }
             var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate);
             coopHitUpdateCollection.DataInstances.Add(update);
         }
@@ -369,6 +385,9 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The comparison.</param>
     public void SetCoopCheckUpdate(CoopCheckUpdate update) {
         lock (Lock) {
+            if (RestoringQuickWorld) {
+                return;
+            }
             var coopCheckUpdateCollection =
                 GetOrCreateCollection<CoopCheckUpdate>(ServerUpdatePacketId.CoopCheckUpdate);
             coopCheckUpdateCollection.DataInstances.Add(update);

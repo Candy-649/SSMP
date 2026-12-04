@@ -647,6 +647,17 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// </summary>
     protected TOutgoing CurrentUpdatePacket { get; private set; }
 
+    internal QuickEpochFence QuickEpoch { get; } = new();
+
+    internal void BeginQuickEpoch(ulong epoch) {
+        lock (Lock) {
+            if (QuickEpoch.Value != epoch) {
+                CurrentUpdatePacket.ChangeQuickEpoch(epoch);
+                QuickEpoch.Set(epoch);
+            }
+        }
+    }
+
     /// <summary>
     /// Lock object for synchronizing packet assembly. Protected for subclass access.
     /// </summary>
@@ -780,7 +791,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Construct the update manager with a UDP socket.
     /// </summary>
     protected UpdateManager() {
-        CurrentUpdatePacket = new TOutgoing();
+        CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
     }
 
     /// <summary>
@@ -950,7 +961,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     CurrentUpdatePacket.CreatePacket(rawPacket);
                 } catch (Exception again) {
                     Logger.Error($"Failed to create packet again, so all that was in it is dropped:\n{again}");
-                    CurrentUpdatePacket = new TOutgoing();
+                    CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
                     Monitor.PulseAll(Lock);
                     return;
                 }
@@ -959,7 +970,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             // Reset the packet by creating a new instance,
             // but keep the original instance for reliability data re-sending
             packetToSend = CurrentUpdatePacket;
-            CurrentUpdatePacket = new TOutgoing();
+            CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
             NoteSent(packetToSend.Sequence);
             _localSequence++;
 
@@ -1632,12 +1643,13 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         lock (Lock) {
             _receivedSequences = default;
             _localSequence = 0;
+            QuickEpoch.Set(0);
 
             // A new connection numbers its packets from 0 again
             Array.Clear(_lossSent, 0, LossStretches);
             Array.Clear(_lossArrived, 0, LossStretches);
             _lossCounting = false;
-            CurrentUpdatePacket = new TOutgoing();
+            CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
 
             // A new connection numbers its packets from 0 again, which the last one's must not be taken for
             Array.Clear(_sentAt, 0, SentAtKept);

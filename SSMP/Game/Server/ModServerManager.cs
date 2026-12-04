@@ -44,6 +44,9 @@ internal class ModServerManager : ServerManager {
         _settingsCommand = new SettingsCommand(this, InternalServerSettings);
     }
 
+    protected override bool IsRoomHost(ServerPlayerData player) =>
+        !string.IsNullOrEmpty(_modSettings.AuthKey) && player.AuthKey == _modSettings.AuthKey;
+
     /// <inheritdoc />
     public override void Initialize() {
         base.Initialize();

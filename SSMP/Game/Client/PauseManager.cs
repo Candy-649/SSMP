@@ -192,6 +192,10 @@ internal sealed class PauseManager {
     /// <param name="self">The game manager instance.</param>
     /// <param name="timeScale">The requested time scale.</param>
     private void GameManagerOnSetTimeScale(OrigSetTimeScale orig, global::GameManager self, float timeScale) {
+        if (_quickResumeScale.HasValue) {
+            _quickResumeScale = timeScale;
+            return;
+        }
         if (!_keepTimeRunning) {
             orig(self, timeScale);
         }
@@ -210,6 +214,7 @@ internal sealed class PauseManager {
     /// <param name="orig">The original vanilla method.</param>
     /// <param name="self">The UI manager instance.</param>
     private void UIManagerOnTogglePauseGame(OrigTogglePauseGame orig, UIManager self) {
+        if (_quickResumeScale.HasValue) return;
         if (!_netClient.IsConnected) {
             IsMultiplayerPauseMenuOpen = false;
             orig(self);
@@ -319,7 +324,7 @@ internal sealed class PauseManager {
     /// Unpauses the game immediately if the UI is currently in the paused state.
     /// Used for death, hazard death, and scene transitions where the pause menu must not remain open.
     /// </summary>
-    private static void ImmediateUnpauseIfPaused() {
+    internal static void ImmediateUnpauseIfPaused() {
         IsMultiplayerPauseMenuOpen = false;
 
         if (UIManager.instance == null || UIManager.instance.uiState != UIState.PAUSED) {
@@ -352,6 +357,23 @@ internal sealed class PauseManager {
     /// </summary>
     /// <param name="timeScale">The requested time scale.</param>
     public static void SetTimeScale(float timeScale) {
+        if (_quickResumeScale.HasValue) {
+            _quickResumeScale = timeScale;
+            return;
+        }
         Time.timeScale = timeScale > MinPositiveTimeScale ? timeScale : 0f;
+    }
+
+    private static float? _quickResumeScale;
+
+    internal static void HoldQuickTime() {
+        _quickResumeScale ??= Time.timeScale;
+        Time.timeScale = 0f;
+    }
+
+    internal static void ReleaseQuickTime() {
+        if (_quickResumeScale is not { } scale) return;
+        _quickResumeScale = null;
+        SetTimeScale(scale);
     }
 }

@@ -180,15 +180,26 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         IPacketData data,
         Action<THandler, ushort, IPacketData> invoke
     ) {
+        Execute(packetId, clientId, data, invoke, null, 0);
+    }
+
+    public void Execute(
+        TPacketId packetId,
+        ushort clientId,
+        IPacketData data,
+        Action<THandler, ushort, IPacketData> invoke,
+        QuickEpochFence? fence,
+        ulong epoch
+    ) {
         HandlerCall call;
         lock (_lock) {
             if (!_handlers.TryGetValue(packetId, out var registration)) {
-                Wait(packetId, Invoker(invoke, clientId, data));
+                Wait(packetId, Invoker(invoke, clientId, data, fence, epoch));
                 return;
             }
 
             call = _keptCalls.Count > 0 ? _keptCalls.Pop() : new HandlerCall(this);
-            call.Set(packetId, registration, invoke, clientId, data);
+            call.Set(packetId, registration, invoke, clientId, data, fence, epoch);
         }
 
         _dispatcher.Dispatch(call.Run);
@@ -224,8 +235,14 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     private static Action<THandler> Invoker(
         Action<THandler, ushort, IPacketData> invoke,
         ushort clientId,
-        IPacketData data
-    ) => handler => invoke(handler, clientId, data);
+        IPacketData data,
+        QuickEpochFence? fence,
+        ulong epoch
+    ) => handler => {
+        if (fence == null || fence.Value == epoch) {
+            invoke(handler, clientId, data);
+        }
+    };
 
     /// <summary>
     /// Takes back a call that ran, for the next piece of data.
@@ -297,6 +314,8 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
         /// The data.
         /// </summary>
         private IPacketData? _data;
+        private QuickEpochFence? _fence;
+        private ulong _epoch;
 
         public HandlerCall(PacketHandlerRegistry<TPacketId, THandler> registry) {
             _registry = registry;
@@ -311,8 +330,12 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
             Registration registration,
             Action<THandler, ushort, IPacketData> invoke,
             ushort clientId,
-            IPacketData data
+            IPacketData data,
+            QuickEpochFence? fence,
+            ulong epoch
         ) {
+            _fence = fence;
+            _epoch = epoch;
             _packetId = packetId;
             _registration = registration;
             _invoke = invoke;
@@ -333,9 +356,11 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
             _registration = null;
             _invoke = null;
             _data = null;
+            var expired = _fence != null && _fence.Value != _epoch;
+            _fence = null;
             _registry.Keep(this);
 
-            if (registration.Retired) {
+            if (registration.Retired || expired) {
                 return;
             }
 
