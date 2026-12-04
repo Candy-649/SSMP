@@ -714,6 +714,11 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         Func<int>? readFull = null
     ) {
         /// <summary>
+        /// The event by which the game tells the state machines of a creature that it has no health left.
+        /// </summary>
+        private const string NoHealthEvent = "ZERO HP";
+
+        /// <summary>
         /// The object of the creature.
         /// </summary>
         private readonly GameObject _creature = creature;
@@ -801,6 +806,12 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         /// <see cref="FollowHealth"/>).
         /// </summary>
         private bool _isSpent;
+
+        /// <summary>
+        /// Whether the creature is a boss that fights on with no health left, once looked at (see
+        /// <see cref="GoesOnSpent"/>).
+        /// </summary>
+        private bool? _goesOnSpent;
 
         /// <summary>
         /// Whether the creature was active in the previous frame.
@@ -897,8 +908,25 @@ internal class EnemyHealthBars(ModSettings modSettings) {
                 FollowHealth(health, blowLanded);
             }
 
-            IsShown = isAlive && !_isUnbeatable && _fullHealth > 1 && _fullHealth < UnbeatableHealth &&
+            IsShown = (isAlive || isActive && !isDead() && GoesOnSpent()) && !_isUnbeatable && _fullHealth > 1 &&
+                      _fullHealth < UnbeatableHealth &&
                       (IsBoss ? !_fightOver && (_fightStarted || _isStartSettled) : _isHurt);
+        }
+
+        /// <summary>
+        /// Whether the creature is a boss that fights on with no health left: nothing of it goes on as the game tells
+        /// it that it has none, like the two drillers, which die together at a blow once both have none. Its bar stays,
+        /// empty: gone in the middle of the fight, it was taken for a fault (USER 12-01 "两个螺蝇那场boss血条后来莫名其妙没了").
+        /// </summary>
+        private bool GoesOnSpent() {
+            return _goesOnSpent ??= IsBoss && !Array.Exists(
+                _creature.GetComponents<PlayMakerFSM>(),
+                machine => Array.Exists(machine.Fsm.GlobalTransitions, IsAtNoHealth) || Array.Exists(
+                    machine.Fsm.States, state => Array.Exists(state.Transitions, IsAtNoHealth)
+                )
+            );
+
+            static bool IsAtNoHealth(HutongGames.PlayMaker.FsmTransition way) => way.EventName == NoHealthEvent;
         }
 
         /// <summary>

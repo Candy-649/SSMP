@@ -30,6 +30,9 @@ internal partial class CoopSave {
     /// by themselves until they next wait for a step of the scene host's (see TakeOwnStep).
     /// </summary>
     private readonly HashSet<Fsm> _ownWays = new();
+    private readonly Dictionary<Fsm, HashSet<string>> _statesBehind = new();
+    private readonly Dictionary<Fsm, int> _cameInFrame = new();
+    private readonly Dictionary<Fsm, (FsmState Check, Rigidbody2D Body, Vector2 Speed)> _heldStill = new();
 
     /// <summary>
     /// The steps of the scene host's, with whose game they came from, that a state machine of a creature that every
@@ -173,6 +176,20 @@ internal partial class CoopSave {
 
     private void ResetCreatureReplay() {
         _creatureReplayGeneration++;
+        foreach (var held in _heldStill.Values) {
+            if (held.Body != null && held.Body.linearVelocity == Vector2.zero) {
+                held.Body.linearVelocity = held.Speed;
+            }
+        }
+
+        _heldStill.Clear();
+        _cameInFrame.Clear();
+        foreach (var leap in _ownLeaps.Values) {
+            leap.Steps.Clear();
+            leap.Latest = null;
+            leap.Host = null;
+        }
+
         _creatureRecovery.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
@@ -193,6 +210,9 @@ internal partial class CoopSave {
         ResetCreatureReplay();
         _ownSteps.Clear();
         _ownWays.Clear();
+        _statesBehind.Clear();
+        _ownSwitches.Clear();
+        _comersBeforeCheck.Clear();
         _blowsAsThere.Clear();
         _diedOfBlows.Clear();
         _partStepsInLeap.Clear();
@@ -896,12 +916,17 @@ internal partial class CoopSave {
     /// as it starts. What a state on the way sets off in a part stays as quiet as it.
     /// </summary>
     private void EnterQuietOnTheWay(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
-        if (!_takingKeptSteps && !_settingOntoLatest) {
+        if (_playOn?.Fsm == fsm) {
+            _playedOn.Add(toState.Name);
+        }
+
+        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null && _gettingUpFrom == null) {
             orig(fsm, toState);
             return;
         }
 
-        if (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm)) {
+        if (_playOn == null && _gettingUpFrom == null &&
+            (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm))) {
             _playingAsIs++;
             try {
                 orig(fsm, toState);
@@ -1095,6 +1120,13 @@ internal partial class CoopSave {
     /// the actions of the state machine (see SharedDice.SameRollsOf).
     /// </summary>
     private static int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
+        if (update.PartCount == OwnToldPart) {
+            return steps.Count > 0 && fsm.ActiveStateName == update.StateName && steps[^1].State == update.StateName &&
+                   SharedDice.SameRollsOf(fsm, steps[^1].Counts, update.Amounts)
+                ? steps.Count - 1
+                : -1;
+        }
+
         return CreatureStepOrder.FindLocalStep(
             steps, update.StateName, static step => step.State,
             step => SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts), static step => step.OwnWay
@@ -1153,4 +1185,89 @@ internal partial class CoopSave {
     private readonly record struct OwnStep(
         string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false
     );
+
+    private static void TakeWhomItGoesAfter(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
+        if (update.Part != ThrownThings.NoPlayer &&
+            ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } target && target != null) {
+            GamePatcher.TakeSceneHostsTarget(creature, target);
+        }
+    }
+
+    /// <summary>
+    /// Whether a step of the scene host's, which is none that a state machine here took a moment ago, goes into a state
+    /// that the state machine here is past: it went through it since it last started, and nothing takes it there any
+    /// more from where it is now, which it got to from there.
+    /// </summary>
+    private bool IsPast(Fsm fsm, CoopSaveUpdate update) {
+        var name = update.StateName;
+        return fsm.ActiveStateName != name && _statesBehind.TryGetValue(fsm, out var behind) &&
+               behind.Contains(name) && !HasOwnStep(fsm, update) && !IsDead(fsm.GameObject) &&
+               !GetsTo(fsm, fsm.ActiveState, name) && GetsTo(fsm, fsm.GetState(name), fsm.ActiveStateName);
+
+        static bool IsDead(GameObject creature) {
+            return OwnCreatures.IsMarkedDead(creature) ||
+                   creature.TryGetComponent<HealthManager>(out var health) && health.isDead;
+        }
+
+        static bool GetsTo(Fsm fsm, FsmState? from, string to) {
+            if (from == null) {
+                return false;
+            }
+
+            var ahead = new Stack<FsmTransition>(from.Transitions.Concat(fsm.GlobalTransitions));
+            var seen = new HashSet<string>();
+            while (ahead.Count > 0) {
+                var next = ahead.Pop().ToState;
+                if (next == to) {
+                    return true;
+                }
+
+                if (!seen.Add(next) || fsm.GetState(next) is not { } state) {
+                    continue;
+                }
+
+                foreach (var transition in state.Transitions) {
+                    ahead.Push(transition);
+                }
+            }
+
+            return false;
+        }
+    }
+
+
+    private bool HoldStillAtCheck(Fsm fsm) {
+        var check = fsm.ActiveState;
+        if (!_cameInFrame.TryGetValue(fsm, out var frame) || frame != Time.frameCount || !MakesMoves(fsm) ||
+            check.ActiveActions.Exists(action => !action.Finished) ||
+            !fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body) || body.linearVelocity == Vector2.zero) {
+            return false;
+        }
+
+        _heldStill[fsm] = (check, body, body.linearVelocity);
+        body.linearVelocity = Vector2.zero;
+        return true;
+    }
+
+    private void GoOnFromCheck(Fsm fsm) {
+        if (_heldStill.Remove(fsm, out var held) && held.Body != null) {
+            held.Body.linearVelocity = held.Speed;
+        }
+    }
+
+    private void UpdateHeldStill() {
+        if (_heldStill.Count == 0) {
+            return;
+        }
+
+        using var heldStill = CreatureReplaySnapshot.Copy(_heldStill);
+        foreach (var pair in heldStill.Items) {
+            if (pair.Value.Body == null || pair.Key.ActiveState != pair.Value.Check) {
+                _heldStill.Remove(pair.Key);
+            } else {
+                pair.Value.Body.linearVelocity = Vector2.zero;
+            }
+        }
+    }
+
 }

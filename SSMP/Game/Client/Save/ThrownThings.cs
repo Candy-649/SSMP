@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -279,9 +280,54 @@ internal static class ThrownThings {
         }
 
         var target = PlayerTargetRegistry.CanRetargetTo(pending.Target) ? pending.Target : null;
-        mark.Begin(key, target);
+        mark.Begin(key, target, target != null ? OwnCreatures.TargetSeen?.Place : null);
         ByKey[key] = mark;
         GamePatcher.AimThrownAt(mark.Owners, target);
+        if (mark.LooksWhere != null) {
+            _lookedWhereIn = Time.frameCount;
+        }
+    }
+
+    /// <summary>
+    /// How many frames after a thing is thrown its first looks at the player come, as its state machines start: in the
+    /// frame that it is thrown in, or in the next one, where they wait a frame first.
+    /// </summary>
+    private const int FirstLookFrames = 2;
+
+    /// <summary>
+    /// The frame in which a thing was last thrown that looks where another game had the player (see
+    /// <see cref="LookOf"/>), or a frame before the first one.
+    /// </summary>
+    private static int _lookedWhereIn = int.MinValue / 2;
+
+    /// <summary>
+    /// The stand-in for the player that a thrown thing looks at (see <see cref="LookOf"/>), made once.
+    /// </summary>
+    private static GameObject? _lookThere;
+
+    /// <summary>
+    /// The stand-in for the player that a thrown thing goes after, where another game had them as it took the step that
+    /// the creature threw the thing in (see OwnCreatures.TargetThere), for the first looks of the thing itself at where
+    /// they are, or null for anything else. The sickles that the white stag calls up round the player keep as far from
+    /// them, as they come up, as they found that they were as they started: the stag put them round where the player
+    /// was in the scene host's game, and they found that they were otherwise away from where this game had them by then
+    /// (USER 12-01 "第7个boss召唤的轮环和我这边的位置不一样，似乎差的有点大").
+    /// </summary>
+    /// <param name="looker">The object that looks.</param>
+    public static GameObject? LookOf(GameObject looker) {
+        if (Time.frameCount - _lookedWhereIn > FirstLookFrames || !TryGetMark(looker, out var mark) ||
+            !PlayerTargetRegistry.CanRetargetTo(mark.Target) || mark.LooksWhere is not { } place ||
+            Time.frameCount - mark.NamedIn > FirstLookFrames) {
+            return null;
+        }
+
+        if (_lookThere == null) {
+            _lookThere = new GameObject("Where another game had the player for a thing thrown");
+            UnityEngine.Object.DontDestroyOnLoad(_lookThere);
+        }
+
+        _lookThere.transform.position = place;
+        return _lookThere;
     }
 
     /// <summary>
@@ -481,6 +527,12 @@ internal sealed class ThrownMark : MonoBehaviour {
     public GameObject? Target { get; set; }
 
     /// <summary>
+    /// Where the first looks of the thing have that player, thrown in a step that another game took (see
+    /// ThrownThings.LookOf), or null for where they are here.
+    /// </summary>
+    public Vector3? LooksWhere { get; private set; }
+
+    /// <summary>
     /// Whether the thing goes after a player by itself, as it was seen to start its chase (CoopHits.Chasers): its
     /// ranges then ask about the player it goes after alone.
     /// </summary>
@@ -521,10 +573,11 @@ internal sealed class ThrownMark : MonoBehaviour {
     /// <summary>
     /// Gives the thing a name.
     /// </summary>
-    public void Begin(string key, GameObject? target) {
+    public void Begin(string key, GameObject? target, Vector3? looksWhere) {
         Key = key;
         NamedIn = Time.frameCount;
         Target = target;
+        LooksWhere = looksWhere;
         Chasing = false;
         ToldChase = false;
         HeldStep = null;

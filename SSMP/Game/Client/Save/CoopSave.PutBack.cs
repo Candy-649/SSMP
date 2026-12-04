@@ -187,8 +187,17 @@ internal partial class CoopSave {
             return false;
         }
 
+        // Told of by the same name in every game, whether this game's player was put back, as a state machine of it
+        // goes to switch, or another, as the word of that came, rather than by the hook on the heal, which named it by
+        // the state machine that runs then, and told of it once more (review of b36f8d9)
         var hp = healthManager.hp;
-        healthManager.HealToMax();
+        _healsLeftAlone++;
+        try {
+            healthManager.HealToMax();
+        } finally {
+            _healsLeftAlone--;
+        }
+
         GivenHealthAnew(healthManager, null, nameof(HealthManager.HealToMax));
         return healthManager.hp != hp;
     }

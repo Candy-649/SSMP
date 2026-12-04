@@ -15,14 +15,17 @@ namespace SSMP.Game.Client.Entity;
 /// creature set on one of its state machines along with the event that it told it, like where the thing it caught was,
 /// which a tendril puts on the creature before it tells the creature to reel the thing in (see <see cref="SetBy"/>); an
 /// object placed in the room that it picked, like the platform nearest the player that a creature comes up out of, by
-/// its path there (see <see cref="RoomObject"/>); and the creature that an ally fights (see
-/// <see cref="FoughtCreature"/>).
+/// its path there (see <see cref="RoomObject"/>); the creature that an ally fights (see
+/// <see cref="FoughtCreature"/>); and where a piece of a creature that it let go into the room stands (see
+/// <see cref="PlacedAt"/>).
 /// </summary>
 internal sealed partial class ToldValues {
     /// <summary>
     /// No values.
     /// </summary>
     public static readonly ToldValues None = new([]);
+
+    private const string PlacedAtPrefix = "\0SSMP:position:";
 
     /// <summary>
     /// The most values that are sent.
@@ -95,10 +98,13 @@ internal sealed partial class ToldValues {
     /// <param name="names">The names of the variables.</param>
     /// <param name="fought">The names of those in which it keeps the creature that it fights (see
     /// <see cref="FoughtCreature"/>).</param>
+    /// <param name="placed">The names of those that hold an object that goes where it stands here (see
+    /// <see cref="PlacedAt"/>).</param>
     public static ToldValues Of(
         HutongGames.PlayMaker.Fsm fsm,
         IEnumerable<string> names,
-        ICollection<string>? fought = null
+        ICollection<string>? fought = null,
+        IEnumerable<string>? placed = null
     ) {
         var values = new List<(string Name, object Value)>();
         foreach (var name in names) {
@@ -112,6 +118,17 @@ internal sealed partial class ToldValues {
                 : ValueOf(variable);
             if (value != null) {
                 values.Add((name, value));
+            }
+        }
+
+        // After what each variable holds, which the other game sets first
+        foreach (var name in placed ?? []) {
+            if (values.Count >= MaxValues) {
+                break;
+            }
+
+            if (fsm.Variables.FindFsmGameObject(name) is { Value: { } thing } && thing != null) {
+                values.Add((name, new PlacedAt(thing.transform.position)));
             }
         }
 
@@ -175,6 +192,17 @@ internal sealed partial class ToldValues {
 
                     variable.Value = here;
                     break;
+                case PlacedAt placed when variables.FindFsmGameObject(name) is { Value: { } thing } && thing != null:
+                    var away = Vector3.Distance(thing.transform.position, placed.Position);
+                    if (away >= 0.05f) {
+                        Logger.Info(
+                            $"[Told values] '{fsm.GameObject.name}' '{fsm.Name}' puts '{thing.name}', which it holds " +
+                            $"in '{name}', where it was told it stands, {away:F1} from where it stood here"
+                        );
+                    }
+
+                    thing.transform.position = placed.Position;
+                    break;
             }
         }
     }
@@ -185,21 +213,30 @@ internal sealed partial class ToldValues {
     /// for the other at each end of it (see OwnCreatures.PieceOf). A step of the scene host's that set a member's
     /// creature where that one was, at the far end of its round, left its point as it was: the two flew to opposite
     /// ends, and swapped at each end, the member's put 8 units back at each (the user's log of 11-28, 16:40:28 to
-    /// 16:40:34, the flying feeders of Dust_02).
+    /// 16:40:34, the flying feeders of Dust_02). So are those given it through a slot of any kind, by which an action
+    /// hands out what it picked, like the next point of the round that ArrayGetNext picks by a count that it keeps
+    /// inside itself, which each game counts by itself: the flyer of the bone town that patrols up high flew to its
+    /// own next point in a game that had come in on it at another point of its round, and was put back 18.0 at its next
+    /// point (the user's log of 12-01, 20:10:40.937 and 20:10:43.582).
     /// </summary>
     public static IEnumerable<string> OwnPiecesHeldBy(FsmStateAction action) {
         var type = action.GetType();
         if (!ObjectFields.TryGetValue(type, out var fields)) {
             fields = Array.FindAll(
                 type.GetFields(BindingFlags.Instance | BindingFlags.Public),
-                field => field.FieldType == typeof(FsmGameObject)
+                field => field.FieldType == typeof(FsmGameObject) || field.FieldType == typeof(FsmVar)
             );
             ObjectFields[type] = fields;
         }
 
         foreach (var field in fields) {
-            if (field.GetValue(action) is FsmGameObject { UseVariable: true, Name.Length: > 0, Value: { } thing } held
-                && thing != null && OwnCreatures.PieceOf(thing) != null) {
+            var held = field.GetValue(action) switch {
+                FsmGameObject { UseVariable: true, Name.Length: > 0 } variable => variable,
+                FsmVar { useVariable: true, variableName.Length: > 0 } slot =>
+                    action.Fsm.Variables.FindFsmGameObject(slot.variableName),
+                _ => null
+            };
+            if (held is { Value: { } thing } && thing != null && OwnCreatures.PieceOf(thing) != null) {
                 yield return held.Name;
             }
         }
@@ -211,7 +248,7 @@ internal sealed partial class ToldValues {
     public void Write(BinaryWriter writer) {
         writer.Write((byte) _values.Count);
         foreach (var (name, value) in _values) {
-            writer.Write(name);
+            writer.Write(value is PlacedAt ? PlacedAtPrefix + name : name);
             switch (value) {
                 case float number:
                     writer.Write((byte) VariableType.Float);
@@ -251,6 +288,12 @@ internal sealed partial class ToldValues {
                     writer.Write(creature.Scene);
                     writer.Write(creature.Place);
                     break;
+                case PlacedAt placed:
+                    writer.Write((byte) VariableType.Vector3);
+                    writer.Write(placed.Position.x);
+                    writer.Write(placed.Position.y);
+                    writer.Write(placed.Position.z);
+                    break;
             }
         }
     }
@@ -275,6 +318,11 @@ internal sealed partial class ToldValues {
                 VariableType.Object => new FoughtCreature(reader.ReadString(), reader.ReadString()),
                 var kind => throw new IOException($"A told value of the kind {kind} is never written")
             };
+            if (value is Vector3 position && name.StartsWith(PlacedAtPrefix, StringComparison.Ordinal)) {
+                name = name[PlacedAtPrefix.Length..];
+                value = new PlacedAt(position);
+            }
+
             values.Add((name, value));
         }
 
@@ -317,6 +365,19 @@ internal sealed partial class ToldValues {
             return path.Contains("(Clone)") ? null : new RoomObject(scene, path);
         }
     }
+
+    /// <summary>
+    /// Where a piece of a creature that every game runs by itself stood that it let go into the room, which the state
+    /// that its state machine left put somewhere, under the name of the variable that holds it (see CoopSave's
+    /// PiecesPutBy). Each game holds its own of it in that variable, and the other game puts its own there. The
+    /// grasshopper of the clover woods casts rays from a mark that it puts on the player it goes after, and pushes the
+    /// mark out only once they hit nothing: the user's game had its rays hit where those of Luminary's game did not,
+    /// stopped there for the scene host's step, which went on, and teleported onto the mark where it lay, on Luminary,
+    /// beside whom the user stood and was hurt, 8.4 from where it came out in her game (both logs of 12-01,
+    /// 22:13:43.476 and 22:13:44.007; USER 12-03
+    /// "房主直接把结果发过来呢（，就是重投完的结果，然后客机直接执行。别管什么通不通的了", "做吧").
+    /// </summary>
+    private sealed record PlacedAt(Vector3 Position);
 
     /// <summary>
     /// The creature that a creature that fights the room's creatures beside the players picked to fight (see

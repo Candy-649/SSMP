@@ -607,14 +607,14 @@ internal partial class CoopSave {
         // set onto the latest, before the creatures through their move here take those that came meanwhile
         try {
             UpdateKeptSteps();
+            UpdateHeldStill();
         } catch (Exception e) {
             LogInteractionError(e);
         }
 
-        // The steps of the scene host's that a machine that every game runs to a beat of its own goes through here
-        // after it was apart from them (see CoopSave.BeatMachines)
+        // Correct the local beat when it drifts from the scene host.
         try {
-            UpdateBeatWalks();
+            PutBeatRight();
         } catch (Exception e) {
             LogInteractionError(e);
         }
@@ -1055,6 +1055,7 @@ internal partial class CoopSave {
         // button that waited on them tells them it is over. Afterwards there is nobody left to address either to.
         ResetWishConfirm();
         _checkedMembers.Remove(id);
+        _comersBeforeCheck.Remove(id);
         _memberChecks.Remove(id);
         ForgetDepartureReadinessOf(id);
 
