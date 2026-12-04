@@ -166,14 +166,6 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// The event that frees the player whom a creature of the given type holds as another player strikes it free of
-    /// them (see <see cref="StruckFreeBy"/>), the first that its entry gives, or null if no strike frees them.
-    /// </summary>
-    public static string? FreeingOf(EntityType type) {
-        return StruckFree.TryGetValue(type, out var events) ? events.Values.First() : null;
-    }
-
-    /// <summary>
     /// Filters out entries whose <see cref="EntityRegistryEntry.TypeName"/> has no mapping in
     /// <see cref="EntityType"/>.
     /// </summary>
@@ -493,7 +485,9 @@ internal class EntityRegistryEntry {
     /// <summary>
     /// Events with which an FSM of the creature catches the player who touches what the FSM itself watches for them,
     /// and carries them off, like the cage that a creature drops on the player to take them away: a catch of the
-    /// player of the game that it happens in, which that game leads (see CoopSave.OwnCatches).
+    /// player of the game that it happens in, which that game leads (see CoopSave.OwnCatches). Only events under
+    /// names that the game's own catches and grabs do not have (Catches.CatchEvents, CoopSave.GrabEvents), which
+    /// are known for every kind.
     /// </summary>
     [JsonProperty("catch_events")]
     public List<string>? CatchEvents { get; set; }
@@ -503,7 +497,7 @@ internal class EntityRegistryEntry {
     /// give to other things: the ghost of the maze that charges at the player and drains their silk is told GRAB by the
     /// part of its charge that grabbed them, the name of a move of the large fly of the prison. Its grab goes as the
     /// grabs of the game's own names do (CoopSave.OwnCatches): the game of the player grabbed leads it, and the
-    /// creature grabs only the player it goes after.
+    /// creature grabs whoever it touches.
     /// </summary>
     [JsonProperty("grab_events")]
     public List<string>? GrabEvents { get; set; }

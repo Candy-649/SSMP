@@ -254,9 +254,6 @@
     "internal_name": "Bone Circler Vicious",
     "fsm_names": [
       "Control"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -458,9 +455,6 @@
     "fsm_names": [
       "Control",
       "FSM"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -523,9 +517,6 @@
       "Control",
       "Enter Water",
       "grasshopper_block_control"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -659,9 +650,6 @@
     ],
     "each_game_fsms": [
       "Detect Grab"
-    ],
-    "catch_events": [
-      "GRAB HERO"
     ]
   },
   {
@@ -706,9 +694,6 @@
     ],
     "each_game_fsms": [
       "detect_taunt"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -944,9 +929,6 @@
       "Stun Control",
       "Tornado Emission",
       "Tween Y Pos"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -1038,9 +1020,6 @@
     "fsm_names": [
       "Control",
       "FSM"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -1175,9 +1154,6 @@
       "Control",
       "Cut Check",
       "Shift Pos"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -1189,9 +1165,6 @@
       "Control",
       "Enter Water",
       "grasshopper_block_control"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -1284,9 +1257,6 @@
     "fsm_names": [
       "Attack",
       "Pull Hero"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -1526,9 +1496,6 @@
       "Detect Grab",
       "Detect Attack"
     ],
-    "catch_events": [
-      "GRAB HERO"
-    ],
     "struck_free": {
       "TENDRIL ATTACKED": "HERO DAMAGED"
     }
@@ -1564,9 +1531,6 @@
       "Hazard Cooldown",
       "hornet_multi_wounder"
     ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
-    ],
     "each_game_fsms": [
       "hornet_multi_wounder"
     ]
@@ -1597,10 +1561,6 @@
       "Stun Control",
       "Summon Bullets",
       "Tendril Cooldown"
-    ],
-    "catch_events": [
-      "CS TELE",
-      "CS READY"
     ]
   },
   {
@@ -2225,9 +2185,6 @@
       "Control",
       "Flap Sfx",
       "Stun Control"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -2455,9 +2412,6 @@
     "fsm_names": [
       "Control",
       "Detect Silk Dash"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -2468,9 +2422,6 @@
     "fsm_names": [
       "Control",
       "Death Checker"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -2491,9 +2442,6 @@
     "fsm_names": [
       "Control",
       "Death Checker"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -2513,9 +2461,6 @@
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
@@ -2717,10 +2662,7 @@
       "Control": {
         "Parry Ready": "PARRY"
       }
-    },
-    "catch_events": [
-      "MULTI HIT CONNECT"
-    ]
+    }
   },
   {
     "base_object_name": "Trobbio",
@@ -2731,9 +2673,6 @@
       "Control",
       "Stun Control",
       "Tornado Emission"
-    ],
-    "catch_events": [
-      "MULTI HIT CONNECT"
     ]
   },
   {
