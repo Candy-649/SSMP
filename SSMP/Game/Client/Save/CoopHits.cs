@@ -700,6 +700,7 @@ internal partial class CoopHits {
         RegisterBreakHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
     }
 
     /// <summary>
@@ -715,8 +716,10 @@ internal partial class CoopHits {
         _hooks.Clear();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateEarlyThingStrikes;
         _heldReplays.Clear();
         _earlyChases.Clear();
+        _earlyThingStrikes.Clear();
         _heldChasers.Clear();
         _releasingReplays.Clear();
         DeregisterThrownHooks();
@@ -754,6 +757,11 @@ internal partial class CoopHits {
     public void OnCoopHitUpdate(CoopHitUpdate update) {
         if (!_getMembers().Contains(update.PlayerId) || !_playerData.TryGetValue(update.PlayerId, out var member) ||
             !member.IsInLocalScene) {
+            return;
+        }
+
+        // A strike on a thing that a creature here has not thrown yet, as this game is a moment behind, waits for it
+        if (WaitsForItsThing(update)) {
             return;
         }
 
