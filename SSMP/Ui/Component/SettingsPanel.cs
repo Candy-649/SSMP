@@ -39,6 +39,8 @@ internal sealed class RoomSettingsLink(
 
     /// <inheritdoc cref="RoomSettingsLink"/>
     public Action SendToAll { get; } = sendToAll;
+
+    internal Func<string>? SteelCheckpoint { get; set; }
 }
 
 /// <summary>

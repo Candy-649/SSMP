@@ -58,21 +58,40 @@ internal partial class CoopSave {
         type.GetFields(InstanceFlags).Where(f => !f.IsInitOnly && !f.IsNotSerialized && f.DeclaringType == type)
             .ToArray();
 
+    private bool _quickHeld;
+    private bool _steelHeld;
+    private bool _runtimeHeld;
+
     private void HoldQuickRuntime() {
+        _quickHeld = true;
+        UpdateRuntimeHold();
+    }
+
+    private void UnholdQuickRuntime() {
+        _quickHeld = false;
+        UpdateRuntimeHold();
+    }
+
+    private void UpdateRuntimeHold() {
+        var loadingCancelledScene = _quickRuntime is { Committed: true, Released: true } &&
+                                    global::GameManager.UnsafeInstance is { IsInSceneTransition: true };
+        var hold = _quickHeld || (_steelHeld && !loadingCancelledScene);
+        if (_runtimeHeld == hold) return;
+        _runtimeHeld = hold;
+        if (!hold) {
+            PauseManager.ReleaseQuickTime();
+            if (_quickInputOwner != null && !_quickInputOwner.cState.dead && !_quickInputOwner.controlReqlinquished) {
+                _quickInputOwner.AcceptInput();
+            }
+            _quickInputOwner = null;
+            return;
+        }
         var hero = HeroController.UnsafeInstance;
         if (hero != null && hero.CanInput()) {
             _quickInputOwner = hero;
             hero.IgnoreInputWithoutReset();
         }
         PauseManager.HoldQuickTime();
-    }
-
-    private void UnholdQuickRuntime() {
-        PauseManager.ReleaseQuickTime();
-        if (_quickInputOwner != null && !_quickInputOwner.cState.dead && !_quickInputOwner.controlReqlinquished) {
-            _quickInputOwner.AcceptInput();
-        }
-        _quickInputOwner = null;
     }
 
     private void FreezeQuickMember(string scene) {
@@ -154,6 +173,9 @@ internal partial class CoopSave {
             throw new InvalidOperationException(Lang.Pick("The quick save is incomplete.", "快速档不完整。"));
         }
 
+        if (_steelProtectedSlot > 0 && data.playerData.permadeathMode != gm.playerData.permadeathMode) {
+            throw new InvalidOperationException(Lang.Pick("The checkpoint was saved in a different mode.", "这个快速档与当前存档的游戏模式不同。"));
+        }
         foreach (var field in QuickTransientFields) {
             if (!member.Transient.TryGetValue(field.Name, out var token)) {
                 throw new InvalidOperationException(Lang.Pick("The quick save is incomplete.", "快速档不完整。"));
@@ -170,6 +192,7 @@ internal partial class CoopSave {
         var restore = _quickRuntime ?? throw new InvalidOperationException("No prepared quick save.");
         if (restore.Committed) return;
         restore.Committed = true;
+        _steelHeld = false;
         UnholdQuickRuntime();
         var routine = ReloadQuickScene(restore);
         MonoBehaviourUtil.Instance.StartCoroutine(Run());
@@ -194,8 +217,10 @@ internal partial class CoopSave {
             } finally {
                 (routine as IDisposable)?.Dispose();
                 restore.Committed = false;
-                if (restore.Released) _quickRuntime = null;
-                else if (success) HoldQuickRuntime();
+                if (restore.Released) {
+                    if (ReferenceEquals(_quickRuntime, restore)) _quickRuntime = null;
+                    UpdateRuntimeHold();
+                } else if (success) HoldQuickRuntime();
                 done(success);
             }
         }
@@ -285,7 +310,8 @@ internal partial class CoopSave {
                 SceneName = member.Scene, EntryGateName = "dreamGate", WaitForSceneTransitionCameraFade = true
             })) throw new InvalidOperationException("The game declined the quick-load scene transition.");
             while (!positioned || gm.IsInSceneTransition || !gm.HasFinishedEnteringScene) {
-                if (Time.realtimeSinceStartup >= deadline || !SameSlot()) {
+                if (Time.realtimeSinceStartup >= deadline || !SameSlot() ||
+                    restore.Released && !gm.IsInSceneTransition) {
                     throw new TimeoutException("The quick-load scene did not become ready.");
                 }
                 yield return null;

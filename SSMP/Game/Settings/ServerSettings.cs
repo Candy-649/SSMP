@@ -334,15 +334,27 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
         }
     } = 15;
 
+    /// <inheritdoc/>
+    public bool AskBeforeSteelSoulDeath {
+        get;
+        set {
+            if (field == value) return;
+            field = value;
+            ChangeEvent?.Invoke(nameof(AskBeforeSteelSoulDeath));
+        }
+    }
+
     /// <summary>
     /// Set all properties in this <see cref="ServerSettings"/> instance to the values from the given
     /// <see cref="ServerSettings"/> instance.
     /// </summary>
     /// <param name="serverSettings">The instance to copy from.</param>
-    public void SetAllProperties(ServerSettings serverSettings) {
+    public void SetAllProperties(ServerSettings serverSettings) => SetAllProperties(serverSettings, true);
+
+    internal void SetAllProperties(ServerSettings serverSettings, bool includeHostRules) {
         // Use reflection to copy over all properties into this object
         foreach (var prop in GetType().GetProperties()) {
-            if (!prop.CanRead || !prop.CanWrite) {
+            if (!prop.CanRead || !prop.CanWrite || (!includeHostRules && prop.Name == nameof(AskBeforeSteelSoulDeath))) {
                 continue;
             }
 

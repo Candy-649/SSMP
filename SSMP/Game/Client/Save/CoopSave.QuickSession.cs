@@ -12,7 +12,8 @@ namespace SSMP.Game.Client.Save;
 internal partial class CoopSave {
     private enum QuickPhase { Freezing, Capturing, Preparing, Applying }
 
-    private sealed class QuickRound(ulong id, string scene, int slot, QuickPhase phase, ushort host) {
+    private sealed class QuickRound(ulong id, string scene, int slot, QuickPhase phase, ushort host, ulong steelCase = 0) {
+        internal readonly ulong SteelCase = steelCase;
         internal readonly ulong Id = id;
         internal readonly string Scene = scene;
         internal readonly int Slot = slot;
@@ -63,14 +64,15 @@ internal partial class CoopSave {
         GetSaveFolder() ?? throw new IOException(Lang.Pick("The save folder is unavailable.", "无法读取存档目录。")), slot
     );
 
-    private void RefreshQuickCatalog(int slot) {
+    private void RefreshQuickCatalog(int slot, bool validate = false) {
         _quickSendCatalog = false;
         _quickCatalogSlot = slot;
         _quickCurrent = _quickPrevious = null;
         if (slot > 0 && GetSaveFolder() != null) {
             var store = QuickStore(slot);
-            _quickCurrent = ReadQuickLocation(store, false);
-            _quickPrevious = ReadQuickLocation(store, true);
+            validate |= SteelPending || SteelProtectionEnabled();
+            _quickCurrent = ReadQuickLocation(store, false, validate);
+            _quickPrevious = ReadQuickLocation(store, true, validate);
         }
         var packet = QuickPacket(QuickAction.Catalog, CoopTargets.Everyone, NextQuickId(_quickLastCatalog));
         _quickLastCatalog = packet.Key;
@@ -79,8 +81,14 @@ internal partial class CoopSave {
         Send(packet);
     }
 
-    private static QuickSaveLocation? ReadQuickLocation(QuickSaveStore store, bool previous) {
+    private QuickSaveLocation? ReadQuickLocation(QuickSaveStore store, bool previous, bool validate) {
         try {
+            if (validate && store.Exists(previous)) {
+                var record = store.Read(previous);
+                var members = SteelMembers().Select(p => p.SaveKey).Append(LocalKey);
+                return new HashSet<string>(members, StringComparer.Ordinal).SetEquals(record.Players.Keys)
+                    ? new QuickSaveLocation(record.Scene, record.SavedUtc) : null;
+            }
             return store.Describe(previous) is { } entry ? new QuickSaveLocation(entry.Scene, entry.SavedUtc) : null;
         } catch (Exception e) {
             Logger.Warn("Cannot read quick save header: " + e.Message);
@@ -91,6 +99,7 @@ internal partial class CoopSave {
     internal void QuickSaveNow() => StartQuickRound(false, false);
 
     internal void QuickLoadNow(bool previous) {
+        if (SteelPending) return;
         if (QuickIsHost) {
             StartQuickRound(true, previous);
             return;
@@ -130,8 +139,8 @@ internal partial class CoopSave {
     private static CoopSaveUpdate QuickPacket(QuickAction action, ushort target, ulong id) =>
         new() { Kind = CoopSaveUpdateKind.QuickSession, Key = id, TargetId = target, Part = (ushort) action };
 
-    private void StartQuickRound(bool load, bool previous) {
-        if (!QuickIsHost || QuickBusy) {
+    private void StartQuickRound(bool load, bool previous, ulong steelCase = 0) {
+        if (!QuickIsHost || QuickBusy || SteelPending && (steelCase == 0 || steelCase != _steel!.Id)) {
             return;
         }
 
@@ -140,8 +149,9 @@ internal partial class CoopSave {
                 throw new InvalidOperationException(Lang.Pick("Join a co-op game first.", "请先进入联机游戏。"));
             }
 
-            var keys = new HashSet<string>(_playerData.Values.Select(p => p.SaveKey), StringComparer.Ordinal) { LocalKey };
-            if (keys.Count != _playerData.Count + 1 || keys.Contains("")) {
+            var players = (steelCase == 0 ? _playerData.Values.AsEnumerable() : SteelMembers()).ToArray();
+            var keys = new HashSet<string>(players.Select(p => p.SaveKey), StringComparer.Ordinal) { LocalKey };
+            if (keys.Count != players.Length + 1 || keys.Contains("")) {
                 throw new InvalidOperationException(Lang.Pick("The team identities are unavailable.", "无法识别全队成员。"));
             }
 
@@ -163,9 +173,9 @@ internal partial class CoopSave {
             }
 
             var round = _quick = new QuickRound(NextQuickId(_quickLastRound), scene, QuickSlot,
-                load ? QuickPhase.Preparing : QuickPhase.Freezing, CoopTargets.Everyone);
+                load ? QuickPhase.Preparing : QuickPhase.Freezing, CoopTargets.Everyone, steelCase);
             _quickLastRound = round.Id;
-            foreach (var member in _playerData.Values) {
+            foreach (var member in players) {
                 round.Members.Add(member.Id, member.SaveKey);
             }
             ClearQuickRequest();
@@ -202,7 +212,12 @@ internal partial class CoopSave {
 
     private void TakeQuick(ClientPlayerData sender, CoopSaveUpdate packet) {
         var action = (QuickAction) packet.Part;
+        if (action is >= QuickAction.SteelDeath and <= QuickAction.SteelReceipt) {
+            ReceiveSteel(sender, action, packet);
+            return;
+        }
         if (action == QuickAction.Catalog && !QuickIsHost && packet.Names.Count == 4 && packet.Key > _quickLastCatalog) {
+            _quickHostKey = sender.SaveKey;
             _quickLastCatalog = packet.Key;
             _quickCurrent = QuickSaveLocation.FromWire(packet.Names[0], packet.Names[1]);
             _quickPrevious = QuickSaveLocation.FromWire(packet.Names[2], packet.Names[3]);
@@ -212,7 +227,7 @@ internal partial class CoopSave {
             _quickSendCatalog = true;
             return;
         }
-        if (action == QuickAction.RequestLoad && QuickIsHost && !QuickBusy && _quickRequest == null) {
+        if (action == QuickAction.RequestLoad && QuickIsHost && !SteelPending && !QuickBusy && _quickRequest == null) {
             var previous = packet.Sequence == 1;
             var label = QuickSlotLabel(previous);
             if (label.Length == 0) {
@@ -231,6 +246,10 @@ internal partial class CoopSave {
 
         if (!QuickIsHost && packet.Key > _quickLastRound &&
             action is QuickAction.Freeze or QuickAction.LoadPart or QuickAction.Abort) {
+            if (action != QuickAction.Abort && (SteelPending
+                    ? action != QuickAction.LoadPart || _steel!.Id == 0 || _steel.HostKey != sender.SaveKey ||
+                        !ulong.TryParse(packet.StateName, out var guard) || guard != _steel.Id
+                    : packet.StateName.Length != 0)) return;
             if (_quick is { } older) {
                 if (older.Host != sender.Id || older.Phase == QuickPhase.Applying && !older.LocalReady) {
                     return;
@@ -247,7 +266,7 @@ internal partial class CoopSave {
             }
 
             var phase = action == QuickAction.Freeze ? QuickPhase.Freezing : QuickPhase.Preparing;
-            _quick = new QuickRound(packet.Key, packet.Scene, QuickSlot, phase, sender.Id);
+            _quick = new QuickRound(packet.Key, packet.Scene, QuickSlot, phase, sender.Id, _steel?.Id ?? 0);
             if (phase == QuickPhase.Freezing) {
                 if (!_checkedMembers.Contains(sender.Id) || SceneUtil.GetCurrentSceneName() != packet.Scene) {
                     throw new InvalidOperationException(Lang.Pick("The team changed rooms.", "队员正在换房间。"));
@@ -355,11 +374,12 @@ internal partial class CoopSave {
     }
 
     private void ApplyQuickRound(QuickRound round) {
+        if (round.SteelCase != 0 && _steel != null) _steel.Applied = true;
         round.Phase = QuickPhase.Applying;
         round.Acknowledged.Clear();
         round.LocalReady = false;
         round.Deadline = Time.realtimeSinceStartup + 90f;
-        _netClient.BeginQuickEpoch(round.Id);
+        _netClient.BeginQuickEpoch(round.Id, round.Members.Keys);
         CommitQuickRestore(ok => {
             if (_quick != round) {
                 return;
@@ -369,6 +389,7 @@ internal partial class CoopSave {
                 return;
             }
             round.LocalReady = true;
+            if (round.SteelCase != 0 && _steel != null) _steel.LocalLoaded = round.Id;
             if (QuickIsHost) {
                 TryCompleteQuickLoad(round);
             } else {
@@ -388,11 +409,13 @@ internal partial class CoopSave {
         packet.Sequence = (ulong) round.SavedUtc.Ticks;
         Send(packet);
         ReleaseQuickRound(round);
+        if (round.SteelCase != 0 && _steel?.Id == round.SteelCase) CloseHostSteel(round.Id);
     }
 
     private void ReleaseQuickRound(QuickRound round) {
         _quick = null;
         ReleaseQuickRuntime();
+        if (SteelPending) HoldSteelRuntime();
         if (round.Phase == QuickPhase.Applying) {
             _netClient.UpdateManager.SetSceneResyncRequest();
         }
@@ -406,7 +429,8 @@ internal partial class CoopSave {
     }
 
     private bool QuickTeamMatches(QuickRound round) =>
-        round.Slot == QuickSlot && round.Members.Count == _playerData.Count &&
+        round.Slot == QuickSlot &&
+        (round.SteelCase == 0 ? round.Members.Count == _playerData.Count : _steel?.Id == round.SteelCase) &&
         round.Members.All(entry => _playerData.TryGetValue(entry.Key, out var p) && p.SaveKey == entry.Value);
 
     private void UpdateQuickSession() {
@@ -414,6 +438,7 @@ internal partial class CoopSave {
             return;
         }
         try {
+            TickSteelDecision();
             if (QuickIsHost && (_quickSendCatalog || _quickCatalogSlot != QuickSlot)) {
                 RefreshQuickCatalog(QuickSlot);
             }
@@ -460,6 +485,7 @@ internal partial class CoopSave {
         packet.ObjectPath = stream.Digest;
         packet.Scene = round.Scene;
         packet.Amounts = [stream.Packed.Length];
+        if (round.SteelCase != 0) packet.StateName = round.SteelCase.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Send(packet);
         if (offset + length < stream.Packed.Length) {
             round.Streams.Enqueue(stream);
@@ -485,12 +511,25 @@ internal partial class CoopSave {
         }
         Logger.Warn("Team quick save/load: " + reason);
         QuickNotice?.Invoke(reason);
-        if (disconnect) {
+        if (_steel is { } pending) {
+            pending.RecoveryFailed |= pending.Applied;
+            _steelStatus = reason;
+            HoldSteelRuntime();
+            _quickSendCatalog = true;
+        } else if (disconnect) {
             DisconnectQuickSession?.Invoke();
         }
     }
 
     private void QuickPlayerLeft(ushort id) {
+        if (_steel is { } s && QuickIsHost &&
+            !s.Members.IsSubsetOf(_playerData.Values.Select(p => p.SaveKey))) {
+            s.LostPeer = true;
+            s.Frozen.Clear();
+            CancelSteelVerification();
+            SteelRevision++;
+            _steelNextSend = 0;
+        }
         if (_quickRequest?.Id == id) {
             ClearQuickRequest();
         }
@@ -500,6 +539,13 @@ internal partial class CoopSave {
     }
 
     private void ResetQuickConnection() {
+        if (_steel is { } active) {
+            active.LostPeer = true;
+            active.Frozen.Clear();
+            CancelSteelVerification();
+            SteelRevision++;
+            _steelNextSend = 0;
+        }
         ClearQuickRequest();
         if (_quick != null) {
             _quick = null;
@@ -507,8 +553,12 @@ internal partial class CoopSave {
         }
         _quickSendCatalog = true;
         _quickAskAgain = _quickNextCatalogRequest = 0;
+        _quickHostKey = "";
+        _steelCatalogStamp = null;
+        _steelNextCatalogCheck = 0;
         _quickCatalogSlot = -1;
         _quickLastRound = _quickLastCatalog = 0;
         _quickCurrent = _quickPrevious = null;
+        if (SteelPending) HoldSteelRuntime();
     }
 }

@@ -32,11 +32,11 @@ internal class NetClient : INetClient {
     /// </summary>
     public ClientUpdateManager UpdateManager { get; }
 
-    internal event Action<ulong>? QuickEpochChanged;
+    internal event Action<ulong, IEnumerable<ushort>>? QuickEpochChanged;
 
-    internal void BeginQuickEpoch(ulong id) {
+    internal void BeginQuickEpoch(ulong id, IEnumerable<ushort> participants) {
         UpdateManager.RestoringQuickWorld = true;
-        QuickEpochChanged?.Invoke(id);
+        QuickEpochChanged?.Invoke(id, participants);
         UpdateManager.BeginQuickEpoch(id);
     }
     public DirectJoinDiagnostics? DirectJoin => UpdateManager.DirectJoin;

@@ -158,4 +158,7 @@ public interface IServerSettings {
     /// The n of <see cref="EnemyHealthMode"/> 3, in tenths: what enemy health is multiplied by, however many play.
     /// </summary>
     byte EnemyHealthFixedFactor { get; }
+
+    /// <summary>Whether a lethal Steel Soul hit waits for the room host to choose recovery or permanent death.</summary>
+    bool AskBeforeSteelSoulDeath { get; }
 }

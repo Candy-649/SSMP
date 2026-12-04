@@ -97,14 +97,14 @@ internal static class QuickSaveSessionCheck {
         Expect(team.All(p => !p.Connected), "Divergent players continued after commit failure.");
     }
 
-    private static void Pump(CoopSave[] team, Func<CoopSave, CoopSaveUpdate, bool>? deliver = null) {
+    internal static void Pump(CoopSave[] team, Func<CoopSave, CoopSaveUpdate, bool>? deliver = null) {
         for (var i = 0; i < 100; i++) {
             Time.realtimeSinceStartup += .06f;
             foreach (var sender in team) {
                 sender.Tick();
                 while (sender.Sent.TryDequeue(out var packet)) {
                     if (deliver?.Invoke(sender, packet) == false) continue;
-                    foreach (var peer in team.Where(p => p != sender &&
+                    foreach (var peer in team.Where(p => p.Connected && p != sender &&
                         (packet.TargetId == CoopTargets.Everyone || packet.TargetId == p.Self.Id))) {
                         if (QuickAuthority.MaySend((QuickAction) packet.Part, sender.QuickIsHost, peer.QuickIsHost)) {
                             peer.Receive(sender, packet);

@@ -459,6 +459,7 @@ internal class ClientManager : IClientManager {
             IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost,
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
             IsHosting = () => _isHostingServer,
+            SteelProtectionEnabled = () => _isHostingServer ? _modSettings.ServerSettings?.AskBeforeSteelSoulDeath == true : _serverSettings.AskBeforeSteelSoulDeath,
             DisconnectQuickSession = Disconnect,
             IsLeavingOnDebugTrip = () => _bossRoomCoop.IsLeavingOnDebugTrip,
             StartsBossFight = _bossRoomCoop.StartsFight
@@ -551,9 +552,9 @@ internal class ClientManager : IClientManager {
         _netClient.TimeoutEvent += OnTimeout;
         _netClient.UpdateManager.ReceiveResumed += gap => ThreadUtil.RunActionOnMainThread(() => OnReceiveResumed(gap));
         _ownServer = serverManager;
-        _netClient.QuickEpochChanged += epoch => {
+        _netClient.QuickEpochChanged += (epoch, participants) => {
             if (_isHostingServer) {
-                serverManager.BeginQuickEpoch(epoch, _playerData.Keys);
+                serverManager.BeginQuickEpoch(epoch, participants);
             }
         };
         _netClient.UpdateManager.LinkStalled += () => ThreadUtil.RunActionOnMainThread(OnLinkStalled);

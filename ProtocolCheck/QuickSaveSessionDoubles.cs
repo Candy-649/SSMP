@@ -89,14 +89,54 @@ namespace SSMP.Game.Client.Save {
         internal bool Frozen { get; private set; }
         internal ulong Epoch => _netClient.Epoch;
         internal bool Connected => _netClient.IsConnected;
+        internal Func<bool> SteelProtectionEnabled { get; set; } = () => false;
+        internal bool SteelRuntimeSlotActive { get; set; } = true;
+        internal bool HasLocalSteelDeath { get; private set; }
+        internal int VanillaDeaths { get; private set; }
+        internal bool SteelHeld { get; private set; }
+
+        internal void ReceiveFatalHit() {
+            if (HasLocalSteelDeath) return;
+            if (!CanInterceptSteelDeath) {
+                VanillaDeaths++;
+                return;
+            }
+            HasLocalSteelDeath = true;
+            HoldSteelRuntime();
+            ReportLocalSteelDeath();
+        }
+
+        private void HoldSteelRuntime() => SteelHeld = true;
+
+        private void FinishSteelRuntime(bool acceptDeath) {
+            if (HasLocalSteelDeath && acceptDeath) VanillaDeaths++;
+            HasLocalSteelDeath = false;
+            SteelHeld = false;
+        }
+
         internal readonly Queue<CoopSaveUpdate> Sent = new();
         internal readonly ClientPlayerData Self = new(id, "member-" + id, "BossGate", "player" + id);
 
-        internal void Connect(CoopSave other) {
-            _playerData[other.Self.Id] = other.Self;
-            _checkedMembers.Add(other.Self.Id);
+        internal void Connect(CoopSave other, bool loaded = true) {
+            _netClient.IsConnected = true;
+            _playerData[other.Self.Id] = loaded ? other.Self : other.Self with { Room = "" };
+            if (loaded) _checkedMembers.Add(other.Self.Id);
             DisconnectQuickSession = () => _netClient.IsConnected = false;
         }
+        internal void LosePeer(CoopSave peer) {
+            _playerData.Remove(peer.Self.Id);
+            _checkedMembers.Remove(peer.Self.Id);
+            QuickPlayerLeft(peer.Self.Id);
+        }
+
+        internal void LoseConnection() {
+            _netClient.IsConnected = false;
+            Sent.Clear();
+            ResetQuickConnection();
+            _playerData.Clear();
+            _checkedMembers.Clear();
+        }
+
         internal void Receive(CoopSave other, CoopSaveUpdate packet) => ReceiveQuick(other.Self, packet);
         internal void Tick() => UpdateQuickSession();
         private void Send(CoopSaveUpdate update) => Sent.Enqueue(update);
@@ -126,7 +166,7 @@ namespace SSMP.Game.Client.Save {
             internal bool IsConnected = true;
             internal ulong Epoch { get; private set; }
             internal readonly FakeUpdates UpdateManager = new();
-            internal void BeginQuickEpoch(ulong epoch) => Epoch = epoch;
+            internal void BeginQuickEpoch(ulong epoch, IEnumerable<ushort> participants) => Epoch = epoch;
         }
 
         private sealed class FakeUpdates {

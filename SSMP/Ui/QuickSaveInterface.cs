@@ -15,8 +15,8 @@ using static SSMP.Util.Lang;
 
 namespace SSMP.Ui;
 
-internal sealed class QuickSaveInterface {
-    private enum Page { Saves, Bindings, Request }
+internal sealed partial class QuickSaveInterface {
+    private enum Page { Saves, Bindings, Request, Steel, ConfirmSteelDeath }
     private const float HoldTime = .8f;
     private readonly CoopSave _save;
     private readonly ModSettings _settings;
@@ -65,6 +65,9 @@ internal sealed class QuickSaveInterface {
         _menuInput = _panel.gameObject.AddComponent<CanvasGroup>();
         _title = Label(_panel, "Title", 260, 42);
         _hint = Label(_panel, "Message", 181, 25);
+        _hint.resizeTextForBestFit = true;
+        _hint.resizeTextMinSize = 15;
+        _hint.resizeTextMaxSize = 25;
         for (var i = 0; i < _rows.Length; i++) {
             var index = i;
             var row = WaitingRoomPanel.CreateButton(_panel, "Choice " + i, "", Vector2.one * .5f,
@@ -105,11 +108,15 @@ internal sealed class QuickSaveInterface {
         _vanilla = screen.GetComponent<CanvasGroup>() ?? screen.AddComponent<CanvasGroup>();
         _vanillaInput = _vanilla.interactable;
         _vanilla.interactable = false;
+        ShowPanel();
+        ChangePage(_save.QuickRequester.Length == 0 ? Page.Saves : Page.Request);
+    }
+
+    private void ShowPanel() {
         _shade.SetActive(true);
         if (!_hasDialogueSkin) _hasDialogueSkin = DialoguePanel.TryStyle(_panel);
         foreach (var label in _panel.GetComponentsInChildren<Text>(true)) label.font = Resources.FontManager.UIFontRegular;
         PadNavigation.KeyboardMenu = _panel;
-        ChangePage(_save.QuickRequester.Length == 0 ? Page.Saves : Page.Request);
     }
 
     private void ChangePage(Page page) {
@@ -125,6 +132,7 @@ internal sealed class QuickSaveInterface {
     private void Close() {
         if (!IsOpen) return;
         EndBinding();
+        if (ShowsSteel) ReleaseSteelInput();
         _shade.SetActive(false);
         PadNavigation.KeyboardMenu = null;
         if (_vanilla != null) _vanilla.interactable = _vanillaInput;
@@ -150,6 +158,14 @@ internal sealed class QuickSaveInterface {
 
     internal void Tick(bool online, bool otherModal, MenuButton? entry) {
         var game = global::GameManager.SilentInstance;
+        if (game != null && game.GameState != GameState.MAIN_MENU && _save.SteelPending) {
+            TickSteel(online);
+            return;
+        }
+        if (ShowsSteel) {
+            Close();
+            return;
+        }
         if (!online || game == null || game.GameState == GameState.MAIN_MENU) {
             Reset();
             return;
@@ -258,7 +274,9 @@ internal sealed class QuickSaveInterface {
         _refreshAt = Time.unscaledTime + .25f;
         _rowsUsed = 0;
         _hint.text = "";
-        if (_page == Page.Request) {
+        if (ShowsSteel) {
+            RenderSteel();
+        } else if (_page == Page.Request) {
             _title.text = Pick("Teammate requests a load", "队友请求读档");
             var requester = _save.QuickRequester;
             _hint.text = requester;
@@ -312,8 +330,12 @@ internal sealed class QuickSaveInterface {
     }
 
     private void Choose(int index) {
-        if (!_waitForRelease && !_leave && Time.frameCount != _openedFrame && _listening == null &&
-            index < _rowsUsed && _rows[index].Button.IsInteractable()) _commands[index]?.Invoke();
+        if (_waitForRelease || _leave || Time.frameCount == _openedFrame || _listening != null ||
+            index >= _rowsUsed || !_rows[index].Button.IsInteractable()) return;
+        if (ShowsSteel && (!Application.isFocused || !_save.SteelPending ||
+            _steelRevision != _save.SteelRevision || _steelChoiceFrame == Time.frameCount)) return;
+        _steelChoiceFrame = Time.frameCount;
+        _commands[index]?.Invoke();
     }
 
     private void FromMenu(Action action) {

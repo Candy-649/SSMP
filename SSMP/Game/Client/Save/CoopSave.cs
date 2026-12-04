@@ -873,6 +873,10 @@ internal partial class CoopSave {
         // The load that a new save starts with the opening in has ended by now, either way
         _openingSlot = -1;
         if (newScene.name == MenuSceneName) {
+            if (_steelProtectedSlot > 0) {
+                FinishSteelRuntime(false);
+                ForgetSteelSession();
+            }
             OnReturnToMainMenu();
             return;
         }

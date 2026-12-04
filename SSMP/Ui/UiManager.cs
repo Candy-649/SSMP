@@ -344,6 +344,11 @@ internal class UiManager : IUiManager {
     public void BindCoopSave(CoopSave save) => _coopSave = save;
 
     internal void SetRoomSettings(RoomSettingsLink link) {
+        link.SteelCheckpoint = () => {
+            if (_coopSave == null || !_netClient.IsConnected) return "";
+            var current = _coopSave.SteelSlotLabel(false);
+            return current.Length > 0 ? current : _coopSave.SteelSlotLabel(true);
+        };
         _roomSettingsLink = link;
         _connectInterface.SetRoomSettings(link);
     }
@@ -629,7 +634,7 @@ internal class UiManager : IUiManager {
     /// 结局之后会回到主菜单，但是没有断开连接，过了好一会儿才断开"); and a quit of the pause menu that the game turns
     /// down, while it lets no one save and quit, left the game with the others while the player stayed in theirs.
     /// </summary>
-    private void LeaveTheGame() {
+    internal void LeaveTheGame() {
         RequestClientDisconnectEvent?.Invoke();
         RequestServerStopHostEvent?.Invoke();
 
@@ -1577,6 +1582,15 @@ internal class UiManager : IUiManager {
     /// Called every frame by Unity's update system.
     /// </summary>
     private void CheckKeyBinds() {
+        if (_quickSave != null && (_coopSave?.SteelPending == true || _quickSave.ShowsSteel)) {
+            if (!_quickSave.ShowsSteel) {
+                _pauseSettings?.Close();
+                if (_loanInterface?.IsOpen == true) _loanInterface.Reset();
+                InternalChatBox.CloseForModal();
+            }
+            _quickSave.Tick(_netClient.IsConnected, false, null);
+            return;
+        }
         if (_quickSave is not { IsOpen: true }) _loanInterface?.Tick();
         UpdateQuickSaveEntry();
         _quickSave?.Tick(_netClient.IsConnected, _loanInterface is { IsOpen: true } || _pauseSettings is { IsOpen: true } ||

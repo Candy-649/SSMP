@@ -26,6 +26,11 @@ internal sealed class QuickSaveStore {
         _previous = _current + ".previous";
     }
 
+    internal (long Written, long Size) Stamp(bool previous) {
+        var file = new FileInfo(previous ? _previous : _current);
+        return file.Exists ? (file.LastWriteTimeUtc.Ticks, file.Length) : default;
+    }
+
     public bool Exists(bool previous) => File.Exists(previous ? _previous : _current);
 
     public (string Scene, DateTime SavedUtc)? Describe(bool previous) {

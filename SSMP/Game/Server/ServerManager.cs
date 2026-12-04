@@ -106,6 +106,8 @@ internal abstract class ServerManager : IServerManager {
 
     protected abstract bool IsRoomHost(ServerPlayerData player);
 
+    internal bool IsRoomHost(ushort id) => _playerData.TryGetValue(id, out var player) && IsRoomHost(player);
+
     /// <summary>
     /// Lock to synchronize Start/Stop operations, ensuring cleanup completes before restart.
     /// </summary>
@@ -1768,7 +1770,7 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        InternalServerSettings.SetAllProperties(serverSettingsUpdate.ServerSettings);
+        InternalServerSettings.SetAllProperties(serverSettingsUpdate.ServerSettings, IsRoomHost(playerData));
         OnUpdateServerSettings();
     }
 

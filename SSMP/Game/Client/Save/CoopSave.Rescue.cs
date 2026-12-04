@@ -639,6 +639,7 @@ internal partial class CoopSave {
     /// Takes over how a death of the local player plays out.
     /// </summary>
     private void RegisterRescueHooks() {
+        RegisterSteelRuntime();
         EventHooks.HeroControllerDieWrapper = WrapDeath;
         _hazardRespawnHook = WatchForTheRoomPuttingThePlayerBack();
         _burnHook = WatchForBurns();

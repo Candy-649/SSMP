@@ -82,6 +82,12 @@ internal class SettingsCommand : IServerCommand, ICommandWithDescription {
             return;
         }
 
+        if (propName == nameof(ServerSettings.AskBeforeSteelSoulDeath) &&
+            commandSender is IPlayerCommandSender player && !_serverManager.IsRoomHost(player.Id)) {
+            commandSender.SendMessage("Only the room host may change Steel Soul protection.");
+            return;
+        }
+
         var newValueString = args[2];
 
         if (!settingProperty.CanWrite) {
