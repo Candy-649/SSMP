@@ -725,9 +725,7 @@ internal partial class BossRoomCoop {
         var fromState = self.ActiveState;
 
         // Before the state does anything to the local player's figure, which the game would play over otherwise
-        if (toState != null) {
-            StopAnimationForPose(self, toState);
-        }
+        HoldForChallengeIntro(self, toState);
 
         orig(self, toState);
 

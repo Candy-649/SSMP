@@ -450,12 +450,12 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Takes control from the local player as another player's challenge is first told to an FSM of this game's
-    /// receiver, as the challenge took it from that player in their game: the intro turns them to the boss and has them
-    /// stand as for the fight too (see <see cref="StopAnimationForPose"/>), and the boss gives control back to them as
-    /// the fight begins. Taken as the intro runs, so that a heal goes on first, as through any intro (see BindCoop):
-    /// the heal has control itself while it lasts. Only the control: their figure goes on as the game has it, so that
-    /// one in the air lands and stands, until the intro turns it. One who lies in their cocoon is left as they are.
-    /// Whether it took it.
+    /// receiver, as the challenge took it from that player in their game: the intro holds them through its states and
+    /// turns them to the boss and has them stand as for the fight too (see <see cref="HoldForChallengeIntro"/>), and the
+    /// boss gives control back to them as the fight begins. Taken as the intro runs, so that a heal goes on first, as
+    /// through any intro (see BindCoop): the heal has control itself while it lasts. Only the control: their figure goes
+    /// on as the game has it, so that one in the air lands and stands, until the intro turns it. One who lies in their
+    /// cocoon is left as they are. Whether it took them.
     /// </summary>
     private static bool TakeLocalPlayerForChallenge(Fsm fsm) {
         var hero = HeroController.instance;
@@ -482,26 +482,45 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Stops the local player's own animation as the intro of another player's challenge, which took control from them
-    /// (see <see cref="TakeLocalPlayerForChallenge"/>), goes into a state that turns their figure or plays a clip on
-    /// it: the game would play over the clip at once otherwise. The challenge stopped it in the game of the player who
-    /// made it as it took them (the spot's 'Take Control', or the interaction). As the intro runs, so that it waits
-    /// for a heal (see BindCoop).
+    /// Holds the local player as the intro of another player's challenge, which took them (see
+    /// <see cref="TakeLocalPlayerForChallenge"/>), goes into each of its states, all of which come before the boss gives
+    /// control back, as the last of them tells the boss to rise. Control is taken again from one who has it back: what
+    /// had it already as the challenge was made, like a silk skill, gave it back as it ended, and they ran free through
+    /// the rest of the intro, which did not turn them either. Their own animation is stopped as the intro goes into a
+    /// state that turns their figure or plays a clip on it, as the game would play over the clip at once otherwise. The
+    /// challenge did both in the game of the player who made it as it took them (the spot's 'Take Control', or the
+    /// interaction). As the intro runs, so that it waits for a heal (see BindCoop). One who lies in their cocoon is left
+    /// as they are.
     /// </summary>
-    private void StopAnimationForPose(Fsm fsm, FsmState toState) {
-        if (_challengeIntros.Count == 0 || !_challengeIntros.Contains(fsm) || HeroController.instance is not
-                { controlReqlinquished: true, AnimCtrl.controlEnabled: true } hero ||
-            !Array.Exists(toState.Actions ?? [], action => action.Enabled && IsDoneToThePlayer(action))) {
+    private void HoldForChallengeIntro(Fsm fsm, FsmState? toState) {
+        if (_challengeIntros.Count == 0 || toState == null || !_challengeIntros.Contains(fsm) ||
+            HeroController.instance is not { } hero || PlayerTargetRegistry.IsPlayerDown(hero.gameObject)) {
             return;
         }
 
-        Logger.Info(
-            $"Stopping the local player's own animation as '{GetPath(fsm)}' goes to '{toState.Name}', which turns them " +
-            "to the boss for the fight"
-        );
+        var isFree = !hero.controlReqlinquished;
+        var isPose = Array.Exists(toState.Actions ?? [], action => action.Enabled && IsDoneToThePlayer(action));
+        if (!isFree && !(isPose && hero.AnimCtrl.controlEnabled)) {
+            return;
+        }
+
         FsmExecutionStack.PushFsm(fsm);
         try {
-            hero.StopAnimationControl();
+            if (isFree) {
+                Logger.Info(
+                    $"Taking control from the local player again as '{GetPath(fsm)}' goes to '{toState.Name}': the " +
+                    "intro of another player's challenge holds them until the boss gives it back"
+                );
+                hero.RelinquishControl();
+            }
+
+            if (isPose && hero is { controlReqlinquished: true, AnimCtrl.controlEnabled: true }) {
+                Logger.Info(
+                    $"Stopping the local player's own animation as '{GetPath(fsm)}' goes to '{toState.Name}', which " +
+                    "turns them to the boss for the fight"
+                );
+                hero.StopAnimationControl();
+            }
         } finally {
             FsmExecutionStack.PopFsm();
         }
