@@ -1,3 +1,4 @@
+using System;
 using SSMP.Game.Settings;
 using SSMP.Ui.Component;
 using SSMP.Ui.Util;
@@ -13,7 +14,8 @@ internal sealed class PauseSettingsMenu {
     private readonly RoomSettingsView _view;
     private readonly ConnectInterface _connect;
     private readonly RectTransform _roomBox, _personalBox;
-    private readonly Text _title, _backLabel;
+    private readonly Text _title, _backLabel, _reportLabel;
+    private readonly RectTransform _backButton, _reportButton;
     private CanvasGroup? _options;
     private MenuButton? _returnTo;
     private bool _wasInteractable, _closing;
@@ -21,7 +23,8 @@ internal sealed class PauseSettingsMenu {
 
     internal bool IsOpen => _root.activeSelf;
 
-    internal PauseSettingsMenu(GameObject canvasRoot, ModSettings settings, RoomSettingsLink link, ConnectInterface connect) {
+    internal PauseSettingsMenu(GameObject canvasRoot, ModSettings settings, RoomSettingsLink link, ConnectInterface connect,
+        Action<GameObject> reportBug) {
         _connect = connect;
         var root = Rect("SSMP Pause settings", canvasRoot.transform, Vector2.zero, Vector2.one);
         root.offsetMin = root.offsetMax = Vector2.zero;
@@ -52,9 +55,13 @@ internal sealed class PauseSettingsMenu {
 
         var back = WaitingRoomPanel.CreateButton(panel, "Back", "", new Vector2(.5f, 0), new Vector2(.5f, 0),
             WaitingRoomPanel.ReadyOff, () => _closing = true, out _, out _backLabel);
-        var backRect = (RectTransform) back.transform;
-        backRect.sizeDelta = new Vector2(120, 29);
-        backRect.anchoredPosition = new Vector2(0, 44);
+        _backButton = (RectTransform) back.transform;
+        _backButton.sizeDelta = new Vector2(120, 29);
+        var report = WaitingRoomPanel.CreateButton(panel, "Report a bug", "", new Vector2(.5f, 0), new Vector2(.5f, 0),
+            WaitingRoomPanel.ReadyOff, () => reportBug(_root), out _, out _reportLabel);
+        _reportButton = (RectTransform) report.transform;
+        _reportButton.sizeDelta = new Vector2(136, 29);
+        _reportButton.anchoredPosition = new Vector2(90, 44);
         PadFocusFrame.Create(_root);
     }
 
@@ -76,6 +83,9 @@ internal sealed class PauseSettingsMenu {
         _personalBox.gameObject.SetActive(personal);
         _roomBox.gameObject.SetActive(!personal);
         _backLabel.text = Lang.Pick("Back", "返回");
+        _backButton.anchoredPosition = new Vector2(personal ? -90 : 0, 44);
+        _reportButton.gameObject.SetActive(personal);
+        _reportLabel.text = BugReportMenu.ButtonText;
         _openedFrame = Time.frameCount;
         _closing = false;
         _root.SetActive(true);

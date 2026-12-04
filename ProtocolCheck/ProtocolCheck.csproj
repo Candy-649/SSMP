@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
+        <Compile Include="../SSMP/Logging/BugReport.cs" Link="BugReport.cs"/>
+        <Compile Include="../SSMP/Logging/BugReportLog.cs" Link="BugReportLog.cs"/>
         <Compile Include="../SSMP/Ui/NeedleLayout.cs" Link="NeedleLayout.cs"/>
         <Compile Include="../SSMP/Game/Client/NeedleMapSample.cs" Link="NeedleMapSample.cs"/>
         <Compile Include="../SSMP/Game/Client/NeedleExit.cs" Link="NeedleExit.cs"/>

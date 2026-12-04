@@ -7,6 +7,7 @@ using SSMP.Api.Client;
 using SSMP.Game.Client.Save;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
+using SSMP.Logging;
 using SSMP.Networking.Client;
 using SSMP.Networking.Transport.Common;
 using SSMP.Ui.Chat;
@@ -334,6 +335,9 @@ internal class UiManager : IUiManager {
     private MenuButton? _roomSettingsButton, _personalSettingsButton;
     private RoomSettingsLink? _roomSettingsLink;
     private PauseSettingsMenu? _pauseSettings;
+    private BugReportMenu? _bugReportMenu;
+    private (TransportType Transport, bool Host)? _lastConnectionAttempt;
+    private string? _lastGameplayScene;
     private MenuButton _gameOptionsButton = null!;
     private MenuButton _audioOptionsButton = null!;
     public Func<int>? ShopLoanShortage { get; set; }
@@ -585,9 +589,13 @@ internal class UiManager : IUiManager {
     /// Handles scene changes to manage UI visibility and event system state.
     /// </summary>
     private void OnSceneChanged(UnityEngine.SceneManagement.Scene oldScene, UnityEngine.SceneManagement.Scene newScene) {
+        _bugReportMenu?.Close();
         _loanInterface?.Reset();
         _pauseSettings?.Close();
         var isNonGameplayScene = SceneUtil.IsNonGameplayScene(newScene.name);
+        if (!string.IsNullOrEmpty(oldScene.name) && !SceneUtil.IsNonGameplayScene(oldScene.name)) {
+            _lastGameplayScene = oldScene.name;
+        }
 
         if (_eventSystem != null) {
             _eventSystem.enabled = !isNonGameplayScene;
@@ -714,7 +722,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void CreateConnectionInterface(ComponentGroup parent) {
         _connectGroup = new ComponentGroup(false, parent);
-        _connectInterface = new ConnectInterface(_modSettings, _connectGroup);
+        _connectInterface = new ConnectInterface(_modSettings, _connectGroup, OpenBugReport);
     }
 
     /// <summary>
@@ -798,6 +806,7 @@ internal class UiManager : IUiManager {
         if (_hostStartedBeforeSave) {
             return;
         }
+        _lastConnectionAttempt = (transportType, true);
 
         // The same state the save menu uses when a two-player save hosts before loading, so that choosing the save
         // later does not try to start a second server
@@ -880,8 +889,10 @@ internal class UiManager : IUiManager {
         string username,
         TransportType transportType,
         string? fallbackAddress
-    ) =>
+    ) {
+        _lastConnectionAttempt = (transportType, false);
         RequestClientConnectEvent?.Invoke(address, port, username, transportType, false, fallbackAddress);
+    }
 
     #endregion
 
@@ -893,6 +904,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     /// <param name="newGame">True to start a new game, false to continue existing save</param>
     public void EnterGameFromMultiplayerMenu(bool newGame) {
+        _bugReportMenu?.Close();
         IH.StopUIInput();
         _connectGroup.SetActive(false);
         PlayMenuTransitionAudio();
@@ -1276,8 +1288,30 @@ internal class UiManager : IUiManager {
         var entry = personal ? _personalSettingsButton : _roomSettingsButton;
         if (_roomSettingsLink == null || entry == null || _loanInterface is { IsOpen: true } ||
             !_netClient.IsConnected || UM.menuState != MainMenuState.OPTIONS_MENU || UM.uiState != UIState.PAUSED) return;
-        _pauseSettings ??= new PauseSettingsMenu(UiGameObject!, _modSettings, _roomSettingsLink, _connectInterface);
+        _pauseSettings ??= new PauseSettingsMenu(UiGameObject!, _modSettings, _roomSettingsLink, _connectInterface,
+            OpenBugReport);
         _pauseSettings.Open(UM.optionsMenuScreen.gameObject, entry, personal);
+    }
+
+    private void OpenBugReport(GameObject source) {
+        if (_loanInterface is { IsOpen: true } || _bugReportMenu is { IsOpen: true }) return;
+        _bugReportMenu ??= new BugReportMenu(UiGameObject!.transform);
+        var transport = (_lastConnectionAttempt?.Transport ?? _connectInterface.ReportTransport) switch {
+            TransportType.SteamRelay => "Steam relay",
+            TransportType.Udp => "Direct IP",
+            _ => "Matchmaking"
+        };
+        var role = _roomSettingsLink?.IsHosting() == true ? "Host" : "Guest";
+        var connection = _netClient.ConnectionStatus switch {
+            ClientConnectionStatus.Connected => $"{role} · {transport}",
+            ClientConnectionStatus.Connecting => $"Connecting as {role.ToLowerInvariant()} · {transport}",
+            _ when _lastConnectionAttempt is { } last => $"Offline · last attempt as {(last.Host ? "host" : "guest")} · {transport}",
+            _ => $"Offline · selected {transport}"
+        };
+        var scene = SceneUtil.GetCurrentSceneName();
+        var lastScene = SceneUtil.IsNonGameplayScene(scene) ? _lastGameplayScene : null;
+        _bugReportMenu.Open(source, new BugReport(ModVersion.Short, GameVersion.Running ?? Application.version, connection,
+            scene, lastScene, BugReportLog.Snapshot()));
     }
 
     private void UpdateOptionsEntries() {
@@ -1399,6 +1433,7 @@ internal class UiManager : IUiManager {
     /// Hides the multiplayer connection interface.
     /// </summary>
     private void HideMultiplayerMenu() {
+        _bugReportMenu?.Close();
         _connectGroup.SetActive(false);
         _connectInterface.SetMenuActive(false);
     }
@@ -1532,11 +1567,19 @@ internal class UiManager : IUiManager {
     /// Called every frame by Unity's update system.
     /// </summary>
     private void CheckKeyBinds() {
+        if (_pauseSettings is { IsOpen: true } && (!_netClient.IsConnected || UM == null ||
+            UM.uiState != UIState.PAUSED || UM.menuState != MainMenuState.OPTIONS_MENU)) {
+            _bugReportMenu?.Close();
+            _pauseSettings.Close();
+        }
+        if (_bugReportMenu is { IsOpen: true }) {
+            if (_bugReportMenu.SourceVisible) _bugReportMenu.Tick();
+            else _bugReportMenu.Close();
+            return;
+        }
         _loanInterface?.Tick();
-        if (_pauseSettings is { IsOpen: true }) {
-            if (!_netClient.IsConnected || UM == null || UM.uiState != UIState.PAUSED ||
-                UM.menuState != MainMenuState.OPTIONS_MENU) _pauseSettings.Close();
-            else if (_loanInterface is not { IsOpen: true }) _pauseSettings.Tick();
+        if (_pauseSettings is { IsOpen: true } && _loanInterface is not { IsOpen: true }) {
+            _pauseSettings.Tick();
         }
         if (_loanInterface != null) UpdateOptionsEntries();
         if (!_connectGroup.IsActive()) {

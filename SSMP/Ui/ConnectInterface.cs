@@ -488,6 +488,7 @@ internal class ConnectInterface {
     /// Tab button for the settings page.
     /// </summary>
     private readonly TabButtonComponent _settingsTab;
+    private readonly UnityEngine.UI.Text _bugReportLabel;
 
     // Tab content groups
     /// <summary>
@@ -825,12 +826,19 @@ internal class ConnectInterface {
 
     internal bool PersonalTextInputActive => _settingsPanel.PersonalTextInputActive;
 
+    internal TransportType ReportTransport => _lastConnectTab switch {
+        Tab.Steam => TransportType.SteamRelay,
+        Tab.DirectIp => TransportType.Udp,
+        _ => TransportType.HolePunch
+    };
+
     /// <summary>
     /// Initializes the multiplayer connection interface with all tabs and UI elements.
     /// </summary>
     /// <param name="modSettings">Persistent mod settings for storing connection preferences.</param>
     /// <param name="connectGroup">Parent component group for the interface.</param>
-    public ConnectInterface(ModSettings modSettings, ComponentGroup connectGroup) {
+    /// <param name="reportBug">Opens the bug report dialog from the connection menu.</param>
+    public ConnectInterface(ModSettings modSettings, ComponentGroup connectGroup, Action<GameObject> reportBug) {
         _modSettings = modSettings;
         MmsClient = new MmsClient(modSettings.MmsSettings.MmsUrl, modSettings.MmsSettings.UdpDiscoveryPort);
 
@@ -846,6 +854,11 @@ internal class ConnectInterface {
         _glowingNotch = CreateNotch(ref currentY);
         _backgroundPanel = CreateBackgroundPanel(ref currentY);
         CreateVersionLabel(_backgroundPanel.transform);
+        var report = WaitingRoomPanel.CreateButton(_backgroundPanel.transform, "Report a bug", "", Vector2.zero,
+            Vector2.zero, WaitingRoomPanel.ReadyOff, () => reportBug(_backgroundPanel), out _, out _bugReportLabel);
+        var reportRect = (RectTransform) report.transform;
+        reportRect.sizeDelta = new Vector2(120, 24);
+        reportRect.anchoredPosition = new Vector2(78, ConnectInterfaceHelpers.PanelFooterHeight / 2f);
 
         _usernameInput = CreateUsernameSection(ref currentY);
         var tabElements = CreateTabButtons(ref currentY);
@@ -1849,6 +1862,7 @@ internal class ConnectInterface {
     /// </summary>
     /// <param name="active">True to show the menu, false to hide it.</param>
     public void SetMenuActive(bool active) {
+        if (active) _bugReportLabel.text = BugReportMenu.ButtonText;
         _backgroundPanel.SetActive(active);
         _glowingNotch.SetActive(active);
 
