@@ -45,6 +45,7 @@ internal class DtlsServer {
     private ServerTlsServer? _tlsServer;
     private readonly bool _advertiseUdpFraming;
     private readonly bool _limitSidecarConnections;
+    private readonly Func<IPEndPoint, byte[], int, bool>? _tryConsumeDatagram;
 
     public byte[] CertificateFingerprint =>
         (_tlsServer ?? throw new InvalidOperationException("DTLS server is not started")).CertificateFingerprint;
@@ -74,9 +75,14 @@ internal class DtlsServer {
     /// <summary>
     /// Constructs a new DtlsServer instance.
     /// </summary>
-    public DtlsServer(bool advertiseUdpFraming = false, bool limitSidecarConnections = false) {
+    public DtlsServer(
+        bool advertiseUdpFraming = false,
+        bool limitSidecarConnections = false,
+        Func<IPEndPoint, byte[], int, bool>? tryConsumeDatagram = null
+    ) {
         _advertiseUdpFraming = advertiseUdpFraming;
         _limitSidecarConnections = limitSidecarConnections;
+        _tryConsumeDatagram = tryConsumeDatagram;
         _connections = new ConcurrentDictionary<IPEndPoint, ConnectionInfo>();
     }
 
@@ -275,6 +281,7 @@ internal class DtlsServer {
             if (numReceived == 0 || cancellationToken.IsCancellationRequested) continue;
 
             var ipEndPoint = (IPEndPoint) endPoint;
+            if (_tryConsumeDatagram?.Invoke(ipEndPoint, buffer, numReceived) == true) continue;
 
             // Create a precise copy of the buffer for this packet (required for async processing)
             var packetBuffer = new byte[numReceived];

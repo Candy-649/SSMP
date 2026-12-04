@@ -1,4 +1,3 @@
-using System.Net;
 using BepInEx;
 using SSMP.Hooks;
 using SSMP.Logging;
@@ -57,8 +56,8 @@ public partial class SSMPPlugin : BaseUnityPlugin {
     }
 
     private void ConfigureSteamDirect() {
-        var address = Config.Bind(
-            "Steam Direct", "PublicIPv4", "", "Public IPv4 to advertise when hosting a Steam room. Empty disables the direct listener."
+        var offerDirect = Config.Bind(
+            "Steam Direct", "OfferDirect", true, "Discover a public UDP endpoint and offer direct play when hosting a Steam room."
         ).Value;
         var port = Config.Bind(
             "Steam Direct", "UdpPort", 26960, "UDP listening port for Steam rooms. Forward this port to this computer if needed."
@@ -67,11 +66,9 @@ public partial class SSMPPlugin : BaseUnityPlugin {
             "Steam Direct", "AcceptDirect", true, "Try an encrypted direct UDP path when joining a Steam room."
         ).Value;
 
-        if (string.IsNullOrWhiteSpace(address)) return;
-        if (IPAddress.TryParse(address.Trim(), out var ip) && SteamDirectProtocol.IsPublicV4(ip) && port is > 0 and <= 65535) {
-            SteamDirectHost.ConfiguredEndpoint = new IPEndPoint(ip, port);
-        } else {
-            Logging.Logger.Warn("Steam UDP: invalid public IPv4 or UDP port; using Steam relay");
+        SteamDirectHost.ConfiguredPort = offerDirect && port is > 0 and <= 65535 ? port : null;
+        if (offerDirect && SteamDirectHost.ConfiguredPort == null) {
+            Logging.Logger.Warn("Steam UDP: invalid UDP port; using Steam relay");
         }
     }
 

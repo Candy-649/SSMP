@@ -15,6 +15,7 @@ internal static class SteamDirectProtocol {
     private const int GuidSize = 16;
     private const int FingerprintSize = 32;
     private const int OfferSize = 1 + 2 * GuidSize + 4 + 2 + FingerprintSize;
+    private const int ExtendedOfferSize = OfferSize + sizeof(ushort);
     private const int ProbeSize = 2 + 4 + 1 + GuidSize + 4;
 
     public static bool IsPublicV4(IPAddress address) {
@@ -43,19 +44,25 @@ internal static class SteamDirectProtocol {
         return request != Guid.Empty;
     }
 
-    public static byte[] WriteOffer(Guid request, Guid token, IPEndPoint endpoint, byte[] fingerprint) {
-        var data = new byte[OfferSize];
+    public static byte[] WriteOffer(Guid request, Guid token, IPEndPoint endpoint, byte[] fingerprint, int alternatePort = 0) {
+        if (alternatePort is < 0 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(alternatePort));
+        var hasAlternate = alternatePort != 0 && alternatePort != endpoint.Port;
+        var data = new byte[hasAlternate ? ExtendedOfferSize : OfferSize];
         data[0] = Offer;
         request.TryWriteBytes(data.AsSpan(1, GuidSize));
         token.TryWriteBytes(data.AsSpan(17, GuidSize));
         endpoint.Address.TryWriteBytes(data.AsSpan(33, 4), out _);
         BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(37), (ushort) endpoint.Port);
-        fingerprint.CopyTo(data.AsSpan(39));
+        fingerprint.CopyTo(data.AsSpan(39, FingerprintSize));
+        if (hasAlternate) {
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OfferSize), (ushort) alternatePort);
+        }
         return data;
     }
 
     public static DirectOffer? ReadOffer(ReadOnlySpan<byte> data, Guid request) {
-        if (data.Length != OfferSize || data[0] != Offer || new Guid(data.Slice(1, GuidSize)) != request) {
+        if (data.Length is not (OfferSize or ExtendedOfferSize) || data[0] != Offer ||
+            new Guid(data.Slice(1, GuidSize)) != request) {
             return null;
         }
 
@@ -63,7 +70,14 @@ internal static class SteamDirectProtocol {
         var address = new IPAddress(data.Slice(33, 4));
         var port = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(37));
         if (token == Guid.Empty || port == 0 || !IsPublicV4(address)) return null;
-        return new DirectOffer(token, new IPEndPoint(address, port), data.Slice(39).ToArray());
+
+        IPEndPoint? alternate = null;
+        if (data.Length == ExtendedOfferSize) {
+            var alternatePort = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(OfferSize));
+            if (alternatePort == 0 || alternatePort == port) return null;
+            alternate = new IPEndPoint(address, alternatePort);
+        }
+        return new DirectOffer(token, new IPEndPoint(address, port), data.Slice(39, FingerprintSize).ToArray(), alternate);
     }
 
     public static byte[] WriteProbe(Guid token, uint id, bool reply, bool ready = false) {
@@ -83,6 +97,6 @@ internal static class SteamDirectProtocol {
         return true;
     }
 
-    internal sealed record DirectOffer(Guid Token, IPEndPoint Endpoint, byte[] Fingerprint);
+    internal sealed record DirectOffer(Guid Token, IPEndPoint Endpoint, byte[] Fingerprint, IPEndPoint? AlternateEndpoint);
     internal readonly record struct DirectProbe(Guid Token, uint Id, byte Kind);
 }

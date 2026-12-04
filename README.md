@@ -44,16 +44,9 @@
 
 #### Steam 房间自动尝试 UDP 直连
 
-双方安装支持此功能的版本。房主先启动一次游戏生成配置，退出后在游戏目录的 `BepInEx/config/ssmp.cfg` 中填入自己的公网 IPv4。默认监听 `26960/UDP`，如果路由器需要端口转发，外部和内部端口都使用这个值。客机照常接受 Steam 邀请，无需填写房主地址。
+房主照常创建 Steam 房间，客机接受 Steam 邀请，双方都无需填写 IP。模组从监听游戏的 UDP socket 向 Cloudflare STUN 发送地址探测，自动给客机提供公网 IPv4 和端口。默认监听 `26960/UDP`。已有同端口转发的房主可继续使用，其他网络能否直连以双向探测为准。
 
-```ini
-[Steam Direct]
-PublicIPv4 = 房主的公网 IPv4
-UdpPort = 26960
-AcceptDirect = true
-```
-
-房主重新启动游戏并创建 Steam 房间。双方验证 UDP 双向可达后，能放进单个数据报的游戏更新会走 UDP，较大的消息仍走 Steam。探测失败、打开选档时直连仍未就绪，或玩到一半直连中断，游戏更新会走 Steam 中继。用 `BepInEx/LogOutput.log` 中的 `Steam UDP: direct link active` 和 `Steam UDP: using Steam relay` 确认实际选路。房主留空 `PublicIPv4` 即可关闭监听，客机可以用 `AcceptDirect = false` 关闭尝试。
+直连验证通过后，能放进单个数据报的游戏更新会走 UDP，较大的消息继续走 Steam。探测失败、选档时直连尚未就绪，或玩到一半直连断开，游戏更新会走 Steam 中继。可在 `BepInEx/LogOutput.log` 搜索 `Steam UDP: direct link active` 或 `using Steam relay` 确认实际选路。房主可以在 `BepInEx/config/ssmp.cfg` 的 `[Steam Direct]` 中设 `OfferDirect = false` 关闭探测和 UDP 监听，客机可以设 `AcceptDirect = false` 关闭尝试。
 
 ## 更新与排错
 

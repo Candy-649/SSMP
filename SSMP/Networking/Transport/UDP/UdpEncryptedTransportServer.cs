@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Net;
 using SSMP.Networking.Server;
 using SSMP.Networking.Transport.Common;
 
@@ -21,8 +22,13 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     /// <inheritdoc />
     public event Action<IEncryptedTransportClient>? ClientConnectedEvent;
 
-    public UdpEncryptedTransportServer(bool limitSidecarConnections = false) {
-        _dtlsServer = new DtlsServer(advertiseUdpFraming: true, limitSidecarConnections: limitSidecarConnections);
+    public UdpEncryptedTransportServer(
+        bool limitSidecarConnections = false, Func<IPEndPoint, byte[], int, bool>? tryConsumeDatagram = null
+    ) {
+        _dtlsServer = new DtlsServer(
+            advertiseUdpFraming: true, limitSidecarConnections: limitSidecarConnections,
+            tryConsumeDatagram: tryConsumeDatagram
+        );
         _dtlsServer.DataReceivedEvent += OnClientDataReceived;
         if (limitSidecarConnections) {
             _dtlsServer.SidecarClientClosed += client => _clients.TryRemove(client, out _);
@@ -30,6 +36,8 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     }
 
     public byte[] CertificateFingerprint => _dtlsServer.CertificateFingerprint;
+
+    public void SendRaw(byte[] data, IPEndPoint endpoint) => _dtlsServer.SendRaw(data, endpoint);
 
     public bool ConfirmSidecarClient(IEncryptedTransportClient client) =>
         client is UdpEncryptedTransportClient udpClient && _dtlsServer.ConfirmSidecarClient(udpClient.DtlsClient);

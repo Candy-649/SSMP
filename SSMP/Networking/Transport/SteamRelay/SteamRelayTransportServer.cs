@@ -106,12 +106,12 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         _loopbackChannel = SteamRelayLoopbackChannel.GetOrCreate();
         _loopbackChannel.RegisterServer(this);
 
-        if (SteamDirectHost.ConfiguredEndpoint is { } endpoint) {
-            var directHost = new SteamDirectHost(endpoint, FindDirectLink);
+        if (SteamDirectHost.ConfiguredPort is { } directPort) {
+            var directHost = new SteamDirectHost(directPort, FindDirectLink);
             try {
                 directHost.Start();
                 _directHost = directHost;
-                Logger.Info($"Steam UDP: direct listener ready on UDP port {endpoint.Port}");
+                Logger.Info($"Steam UDP: direct listener ready on UDP port {directPort}");
             } catch (Exception e) {
                 Logger.Warn($"Steam UDP: starting the direct listener failed ({e.GetType().Name}); using Steam relay");
                 directHost.Stop();

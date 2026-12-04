@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using SSMP.Logging;
@@ -70,23 +71,30 @@ internal sealed class SteamDirectGuest(ulong host, Action<byte[], int> receiveGa
             link = new SteamDirectLink(offer.Token, receiveGame, _onFallback);
             Volatile.Write(ref _link, link);
         }
-        _ = Task.Run(() => Connect(link, offer));
+        _ = ConnectCandidatesAsync(link, offer);
     }
 
-    private static void Connect(SteamDirectLink link, SteamDirectProtocol.DirectOffer offer) {
-        if (link.Closed) return;
-        var transport = new UdpEncryptedTransport(offer.Fingerprint);
-        transport.DataReceivedEvent += link.Receive;
+    private static async Task ConnectCandidatesAsync(SteamDirectLink link, SteamDirectProtocol.DirectOffer offer) {
+        var primary = Task.Run(() => TryConnect(link, offer.Endpoint, offer.Fingerprint));
+        var alternate = offer.AlternateEndpoint is { } endpoint
+            ? Task.Run(() => TryConnect(link, endpoint, offer.Fingerprint))
+            : Task.FromResult(false);
+        var connected = await Task.WhenAll(primary, alternate).ConfigureAwait(false);
+        if (!connected[0] && !connected[1]) link.Fail("no UDP candidate completed DTLS with framing");
+    }
+
+    private static bool TryConnect(SteamDirectLink link, IPEndPoint endpoint, byte[] fingerprint) {
+        if (link.Closed) return false;
+        var transport = new UdpEncryptedTransport(fingerprint);
         var attached = false;
         try {
-            transport.Connect(offer.Endpoint.Address.ToString(), offer.Endpoint.Port);
-            if (!transport.HandlesFragmentation) {
-                link.Fail("UDP framing could not be negotiated");
-                return;
-            }
-            attached = link.Attach(transport.Send, transport.Disconnect);
+            transport.Connect(endpoint.Address.ToString(), endpoint.Port);
+            attached = transport.HandlesFragmentation && link.Attach(transport.Send, transport.Disconnect);
+            if (attached) transport.DataReceivedEvent += link.Receive;
+            return attached;
         } catch (Exception e) {
-            link.Fail($"direct connection failed: {e.GetType().Name}");
+            Logger.Debug($"Steam UDP: direct candidate failed ({e.GetType().Name})");
+            return false;
         } finally {
             if (!attached) {
                 try {

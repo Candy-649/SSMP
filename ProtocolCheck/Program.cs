@@ -29,6 +29,7 @@ internal static class Program {
         ("--needle-layout", NeedleLayoutCheck.Run),
         ("--scene-reentry", SceneReentryCheck.Run),
         ("--udp-framing", UdpFramingCheck.Run),
+        ("--stun-discovery", StunEndpointDiscoveryCheck.Run),
         ("--steam-receive-poll", SteamReceivePollCheck.Run),
         ("--steam-direct-health", SteamDirectHealthCheck.Run),
         ("--steam-direct-protocol", SteamDirectProtocolCheck.Run),

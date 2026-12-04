@@ -78,6 +78,12 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
 
     internal SteamDirectLink? DirectLink => Volatile.Read(ref _directLink);
 
+    internal bool CanOfferDirect {
+        get {
+            lock (_directGate) return !_closed && _onFallback != null;
+        }
+    }
+
     public SteamRelayTransportClient(ulong steamId) {
         SteamId = steamId;
         IsLocal = SteamManager.IsInitialized && steamId == SteamUser.GetSteamID().m_SteamID;

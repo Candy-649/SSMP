@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using SSMP.Networking.Transport.SteamRelay;
 using SSMP.Networking.Transport.UDP;
@@ -13,7 +14,7 @@ internal static class SteamDirectProtocolCheck {
         CheckOffer();
         CheckProbes();
 
-        Console.WriteLine("Steam direct protocol passed: request binding, malformed offers, endpoint filtering, certificate and UDP-framed probes.");
+        Console.WriteLine("Steam direct protocol passed: request binding, single and dual endpoint offers, endpoint filtering, certificate and UDP-framed probes.");
     }
 
     private static void CheckHello() {
@@ -36,8 +37,12 @@ internal static class SteamDirectProtocolCheck {
         var fingerprint = Enumerable.Range(0, 32).Select(index => (byte) (index * 17)).ToArray();
         var data = SteamDirectProtocol.WriteOffer(Request, Token, endpoint, fingerprint);
         var offer = SteamDirectProtocol.ReadOffer(data, Request);
-        Check(offer != null && offer.Token == Token && offer.Endpoint.Equals(endpoint) &&
+        Check(offer is { AlternateEndpoint: null } && offer.Token == Token && offer.Endpoint.Equals(endpoint) &&
               offer.Fingerprint.AsSpan().SequenceEqual(fingerprint), "Offer did not preserve its endpoint or credentials.");
+        Check(data.Length == 71 && data.AsSpan().SequenceEqual(
+                SteamDirectProtocol.WriteOffer(Request, Token, endpoint, fingerprint, endpoint.Port)
+            ), "A single endpoint no longer uses the legacy encoding.");
+        CheckAlternateEndpoint(endpoint, fingerprint, data);
 
         Check(SteamDirectProtocol.ReadOffer(data, Token) == null, "Accepted an offer for another request.");
         Check(SteamDirectProtocol.ReadOffer(data.AsSpan(0, data.Length - 1), Request) == null,
@@ -60,6 +65,25 @@ internal static class SteamDirectProtocolCheck {
         Check(!SteamDirectProtocol.IsPublicV4(IPAddress.IPv6Loopback), "Treated IPv6 as a public IPv4 candidate.");
         data[0] = SteamDirectProtocol.KeepAlive;
         Check(SteamDirectProtocol.ReadOffer(data, Request) == null, "Accepted the wrong control message as an offer.");
+    }
+
+    private static void CheckAlternateEndpoint(IPEndPoint primary, byte[] fingerprint, byte[] legacy) {
+        const ushort alternatePort = ushort.MaxValue;
+        var data = SteamDirectProtocol.WriteOffer(Request, Token, primary, fingerprint, alternatePort);
+        var offer = SteamDirectProtocol.ReadOffer(data, Request);
+        Check(data.Length == legacy.Length + sizeof(ushort) && data.AsSpan(0, legacy.Length).SequenceEqual(legacy),
+            "The alternate port changed the primary offer encoding.");
+        Check(offer?.AlternateEndpoint is { } alternate && alternate.Port == alternatePort &&
+              alternate.Address.Equals(primary.Address) && offer.Endpoint.Equals(primary) && offer.Token == Token &&
+              offer.Fingerprint.AsSpan().SequenceEqual(fingerprint), "The two endpoints or their credentials changed.");
+        Check(SteamDirectProtocol.ReadOffer(data.AsSpan(0, data.Length - 1), Request) == null,
+            "Accepted a truncated alternate port.");
+        byte[] overlong = [.. data, 0];
+        Check(SteamDirectProtocol.ReadOffer(overlong, Request) == null, "Accepted extra data after the alternate port.");
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(legacy.Length), (ushort) primary.Port);
+        Check(SteamDirectProtocol.ReadOffer(data, Request) == null, "Accepted a duplicate alternate port.");
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(legacy.Length), 0);
+        Check(SteamDirectProtocol.ReadOffer(data, Request) == null, "Accepted a zero alternate port.");
     }
 
     private static void CheckProbes() {
