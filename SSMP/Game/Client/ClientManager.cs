@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net.Sockets;
 using GlobalEnums;
 using Steamworks;
 using SSMP.Animation;
@@ -193,6 +194,7 @@ internal class ClientManager : IClientManager {
     /// Stores the fallback address (IP:Port) of the last connection attempt for automatic retries.
     /// </summary>
     private string? _lastFallbackAddress;
+    private Action? _pendingRoomRetry;
 
     /// <summary>
     /// The Steam lobby this connection was made through, if any, which is left with it.
@@ -459,10 +461,13 @@ internal class ClientManager : IClientManager {
             IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost,
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
             IsHosting = () => _isHostingServer,
+            SteelProtectionEnabled = () => _isHostingServer ? _modSettings.ServerSettings?.AskBeforeSteelSoulDeath == true : _serverSettings.AskBeforeSteelSoulDeath,
+            IsJoiningOriginalLobby = () => _uiManager.ConnectInterface.IsRejoiningMatchmaking,
+            DisconnectQuickSession = Disconnect,
             IsLeavingOnDebugTrip = () => _bossRoomCoop.IsLeavingOnDebugTrip,
             StartsBossFight = _bossRoomCoop.StartsFight
         };
-        uiManager.BindLoans(_coopSave);
+        uiManager.BindCoopSave(_coopSave);
         _bossRoomCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
 
         // What the scene host's game tells a player who walks in, for those who walked in before it was settled that
@@ -529,9 +534,14 @@ internal class ClientManager : IClientManager {
 
         // Register handlers for events from UI
         _uiManager.RequestClientConnectEvent +=
-            (address, port, username, transportType, autoConnect, fallbackAddress) => {
+            (address, port, username, transportType, autoConnect, fallbackAddress, socket) => {
+                if (_coopSave.SteelPending || _netClient.ConnectionStatus == ClientConnectionStatus.Connecting) {
+                    socket?.Dispose();
+                    return;
+                }
+                _pendingRoomRetry = CreateRoomRetry(address, port, username, transportType, autoConnect, fallbackAddress != null);
                 _autoConnect = autoConnect;
-                Connect(address, port, username, transportType, fallbackAddress);
+                Connect(address, port, username, transportType, fallbackAddress, socket);
             };
         _uiManager.RequestClientDisconnectEvent += Disconnect;
         _uiManager.RequestServerStartHostEvent += (_, _, _, _, _) => { _isHostingServer = true; };
@@ -550,6 +560,11 @@ internal class ClientManager : IClientManager {
         _netClient.TimeoutEvent += OnTimeout;
         _netClient.UpdateManager.ReceiveResumed += gap => ThreadUtil.RunActionOnMainThread(() => OnReceiveResumed(gap));
         _ownServer = serverManager;
+        _netClient.QuickEpochChanged += (epoch, participants) => {
+            if (_isHostingServer) {
+                serverManager.BeginQuickEpoch(epoch, participants);
+            }
+        };
         _netClient.UpdateManager.LinkStalled += () => ThreadUtil.RunActionOnMainThread(OnLinkStalled);
         serverManager.PlayerLinkStalled += (id, username) =>
             ThreadUtil.RunActionOnMainThread(() => OnPlayerLinkStalled(id, username));
@@ -774,6 +789,30 @@ internal class ClientManager : IClientManager {
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.SceneHostTransfer);
     }
 
+    private Action CreateRoomRetry(string address, int port, string username, TransportType transport, bool host, bool usedLan) {
+        if (host || transport != TransportType.HolePunch || _uiManager.ConnectInterface.MatchmakingLobbyId is not { } lobbyId) {
+            return () => {
+                _autoConnect = host;
+                Connect(address, port, username, transport);
+            };
+        }
+
+        var preferLan = usedLan;
+        return () => {
+            var revision = _coopSave.SteelRevision;
+            _uiManager.ConnectInterface.RejoinMatchmaking(lobbyId, username, preferLan, (ip, freshPort, socket) => {
+                if (!_coopSave.SteelPending || _coopSave.SteelRevision != revision ||
+                    _netClient.ConnectionStatus != ClientConnectionStatus.NotConnected) {
+                    socket.Dispose();
+                    return;
+                }
+                preferLan = usedLan && !preferLan;
+                _autoConnect = false;
+                Connect(ip, freshPort, username, TransportType.HolePunch, coordinatedSocket: socket);
+            });
+        };
+    }
+
     /// <summary>
     /// Connect the client to the server with the given address, port, username and TransportType.
     /// </summary>
@@ -782,12 +821,14 @@ internal class ClientManager : IClientManager {
     /// <param name="username">The username of the client.</param>
     /// <param name="transportType">The transport type to use.</param>
     /// <param name="fallbackAddress">Optional fallback address for hole punching.</param>
+    /// <param name="coordinatedSocket">The bound UDP socket used for this matchmaking join.</param>
     private void Connect(
         string address,
         int port,
         string username,
         TransportType transportType,
-        string? fallbackAddress = null
+        string? fallbackAddress = null,
+        Socket? coordinatedSocket = null
     ) {
         // Kept only for the transport it belongs to. A fallback address is a hole punch address, but it was stored
         // for every connection and handed to the failure handler whichever transport had just failed - which then
@@ -833,7 +874,7 @@ internal class ClientManager : IClientManager {
         // Create the appropriate transport
         IEncryptedTransport transport = transportType switch {
             TransportType.Udp => new UdpEncryptedTransport(),
-            TransportType.HolePunch => new HolePunchEncryptedTransport(),
+            TransportType.HolePunch => new HolePunchEncryptedTransport(coordinatedSocket),
             TransportType.SteamRelay => new SteamRelayTransport(),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(transportType), transportType, "Unsupported transport type"
@@ -841,7 +882,7 @@ internal class ClientManager : IClientManager {
         };
 
         // Connect the network client
-        _netClient.Connect(
+        var started = _netClient.Connect(
             address,
             port,
             username,
@@ -850,6 +891,7 @@ internal class ClientManager : IClientManager {
             transport,
             reportDirectJoin: transportType == TransportType.Udp && !_autoConnect
         );
+        if (!started) coordinatedSocket?.Dispose();
     }
 
     /// <inheritdoc />
@@ -996,6 +1038,7 @@ internal class ClientManager : IClientManager {
     /// <param name="serverInfo">The server info received from the server.</param>
     private void OnClientConnect(ServerInfo serverInfo) {
         Logger.Info("Received server info from server");
+        _coopSave.RetryOriginalRoom = _pendingRoomRetry;
 
         // Counted from the first room this game comes into on this connection, as the server counts them
         RoomsEntered = 0;
@@ -1042,8 +1085,8 @@ internal class ClientManager : IClientManager {
         var activeScene = SceneManager.GetActiveScene();
         var resumesLoadedSave = HeroController.SilentInstance is { isHeroInPosition: true } &&
                                 global::GameManager.instance is { IsInSceneTransition: false } &&
-                                _coopSave.CanResumeLoadedSaveIn(activeScene.name);
-        if (!_autoConnect && !resumesLoadedSave) {
+                                (_coopSave.SteelPending || _coopSave.CanResumeLoadedSaveIn(activeScene.name));
+        if (!_autoConnect && !resumesLoadedSave && !_coopSave.SteelPending) {
             // Held back until both players say they are ready in the waiting room. Joining used to open this at
             // once, which dropped one player into the save menu while the other was still waiting for them - the
             // lopsidedness that made the whole flow so hard to follow.
@@ -2213,7 +2256,7 @@ internal class ClientManager : IClientManager {
             return;
         }
 
-        Logger.Info("Connection to server timed out, moving to main menu");
+        Logger.Info("Connection to server timed out");
 
         _uiManager.ReturnToMainMenuFromGame();
 

@@ -78,6 +78,7 @@ internal class HolePunchEncryptedTransport : IEncryptedTransport {
     /// Handles encryption, decryption, and secure handshaking.
     /// </summary>
     private readonly DtlsClient _dtlsClient;
+    private Socket? _boundSocket;
 
     /// <summary>
     /// Event raised when encrypted data is received from the peer.
@@ -111,7 +112,8 @@ internal class HolePunchEncryptedTransport : IEncryptedTransport {
     /// Initializes a new instance of the <see cref="HolePunchEncryptedTransport"/> class.
     /// Sets up the DTLS client and subscribes to its data events.
     /// </summary>
-    public HolePunchEncryptedTransport() {
+    public HolePunchEncryptedTransport(Socket? coordinatedSocket = null) {
+        _boundSocket = coordinatedSocket;
         _dtlsClient = new DtlsClient();
 
         // Forward decrypted data from DTLS to our event subscribers
@@ -151,7 +153,7 @@ internal class HolePunchEncryptedTransport : IEncryptedTransport {
     private void ConnectLan(string address, int port) {
         Logger.Debug($"HolePunch: LAN connection detected ({address}), using direct DTLS.");
 
-        CleanupHolePunchSocket();
+        Interlocked.Exchange(ref _boundSocket, null)?.Dispose();
         _dtlsClient.Connect(address, port);
     }
 
@@ -162,18 +164,6 @@ internal class HolePunchEncryptedTransport : IEncryptedTransport {
         Logger.Info($"HolePunch: Starting NAT traversal to {address}:{port}");
         var socket = PerformHolePunch(address, port);
         _dtlsClient.Connect(address, port, socket);
-    }
-
-    /// <summary>
-    /// Cleans up the pre-bound hole punch socket if it exists.
-    /// </summary>
-    private static void CleanupHolePunchSocket() {
-        if (HolePunchSocket == null) {
-            return;
-        }
-
-        HolePunchSocket.Close();
-        HolePunchSocket = null;
     }
 
     /// <summary>
@@ -199,14 +189,9 @@ internal class HolePunchEncryptedTransport : IEncryptedTransport {
     /// Closes the DTLS session and underlying socket.
     /// </summary>
     public void Disconnect() {
+        Interlocked.Exchange(ref _boundSocket, null)?.Dispose();
         _dtlsClient.Disconnect();
     }
-
-    /// <summary>
-    /// Pre-bound socket for NAT hole-punching.
-    /// Created by ConnectInterface when joining a lobby, consumed by HolePunchEncryptedTransport.
-    /// </summary>
-    public static Socket? HolePunchSocket { get; set; }
 
     /// <summary>
     /// Performs UDP hole punching to the specified endpoint.
@@ -228,11 +213,10 @@ internal class HolePunchEncryptedTransport : IEncryptedTransport {
     /// While step 5 shouldn't be necessary as the DTLS handshake also sends packets over the same socket, which should
     /// maintain the NAT UDP port mapping, it doesn't work without it.
     /// </remarks>
-    private static Socket PerformHolePunch(string address, int port) {
+    private Socket PerformHolePunch(string address, int port) {
         // Attempt to reuse the socket passed from ConnectInterface
         // This is important because the NAT mapping was created with this socket
-        var socket = HolePunchSocket;
-        HolePunchSocket = null;
+        var socket = Interlocked.Exchange(ref _boundSocket, null);
 
         if (socket == null) {
             socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);

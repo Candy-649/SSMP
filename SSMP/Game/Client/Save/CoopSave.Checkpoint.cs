@@ -125,6 +125,7 @@ internal partial class CoopSave {
     /// </summary>
     public void OnBossFightStarted() {
         var scene = SceneUtil.GetCurrentSceneName();
+        _quickFightScene = scene;
         if (GetFightMembers(scene, out var marker) is null || marker == null) {
             return;
         }
@@ -155,6 +156,7 @@ internal partial class CoopSave {
             return;
         }
 
+        _quickFightScene = scene;
         _fightStartedScene = scene;
         StartCheckpoint(marker, scene);
     }
@@ -507,6 +509,7 @@ internal partial class CoopSave {
     /// Forgets what the session knows about boss checkpoints, while the checkpoint itself stays with the save.
     /// </summary>
     private void ResetCheckpointSession() {
+        _quickFightScene = null;
         _fightStartedScene = null;
         _fightSaveScene = null;
         _interruptPending = false;
@@ -522,6 +525,7 @@ internal partial class CoopSave {
     /// than a move for the checkpoint, like by walking out or dying. Going to the menu keeps it.
     /// </summary>
     private void OnCheckpointSceneChanged(string sceneName) {
+        _quickFightScene = null;
         _fightStartedScene = null;
         _fightSaveScene = null;
         _membersWereInScene.Clear();

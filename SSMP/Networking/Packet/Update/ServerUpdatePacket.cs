@@ -6,6 +6,14 @@ namespace SSMP.Networking.Packet.Update;
 /// Specialization of the update packet for client to server communication.
 /// </summary>
 internal class ServerUpdatePacket : UpdatePacket<ServerUpdatePacketId> {
+    protected override bool IsConnectionData(ServerUpdatePacketId id) => id is
+        ServerUpdatePacketId.Slice or
+        ServerUpdatePacketId.SliceAck or
+        ServerUpdatePacketId.ChatMessage or
+        ServerUpdatePacketId.PlayerDisconnect or
+        ServerUpdatePacketId.PlayerSetting or
+        ServerUpdatePacketId.ServerSettings;
+
     /// <inheritdoc />
     protected override IPacketData InstantiatePacketDataFromId(ServerUpdatePacketId packetId) {
         switch (packetId) {

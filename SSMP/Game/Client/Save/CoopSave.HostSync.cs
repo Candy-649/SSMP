@@ -87,6 +87,8 @@ internal partial class CoopSave {
     /// </summary>
     public Func<bool>? IsHosting { get; set; }
 
+    internal Func<bool> SteelProtectionEnabled { get; set; } = () => false;
+
     /// <summary>
     /// The rules of what a joining save takes from the host's, loaded when first needed.
     /// </summary>
@@ -419,6 +421,17 @@ internal partial class CoopSave {
     /// of a check (CoopSave.Check), which go at the same pace, so that both never fill one packet together.
     /// </summary>
     private void UpdateHostSaveRequests() {
+        if (SteelPending) {
+            if (_hostSaveSends.Count > 0) {
+                foreach (var part in _hostSaveSends.Select(p => (p.TargetId, p.Key)).Distinct()) {
+                    SendHostSaveWait(part.TargetId, part.Key, HostSaveWait.Failed,
+                        Lang.Pick("Retry after the Steel Soul decision.", "请在钢魂裁决结束后重新进档。"));
+                }
+                _hostSaveSends.Clear();
+            }
+            TellHostSaveWait(HostSaveWait.Busy);
+            return;
+        }
         var now = UnityEngine.Time.unscaledTime;
         if ((_hostSaveSends.Count > 0 || _worldStateSends.Count > 0) && now >= _hostSaveNextSend) {
             _hostSaveNextSend = now + HostSaveSendInterval;
@@ -543,6 +556,7 @@ internal partial class CoopSave {
     /// middle of a fight, in which the save would be taken before it ends whether this waited for cutscenes or not.
     /// </summary>
     private HostSaveWait GetHostSaveWait() {
+        if (SteelPending) return HostSaveWait.Busy;
         // The quiet getters: the others search the scenes and log an error in every frame without one, like the frames
         // between quitting to the menu and the menu
         var gameManager = global::GameManager.UnsafeInstance;

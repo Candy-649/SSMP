@@ -97,6 +97,10 @@ internal class ChatBox : IChatBox {
     private readonly ModSettings _modSettings;
     /// <inheritdoc />
     public bool IsOpen { get; private set; }
+
+    internal void CloseForModal() {
+        if (IsOpen) HideChatInput();
+    }
     /// <summary>
     /// The current scroll offset based on how much the user has scrolled the chat when opened.
     /// </summary>

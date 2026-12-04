@@ -16,6 +16,49 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public ushort Sequence { get; set; }
 
     public long ReceivedOrder { get; set; }
+    internal ulong QuickEpoch { get; set; }
+
+    protected abstract bool IsConnectionData(TPacketId id);
+
+    internal bool CrossesQuickLoad(TPacketId id, IPacketData data) =>
+        IsConnectionData(id) || data is CoopSaveUpdate { Kind: CoopSaveUpdateKind.QuickSession };
+
+    private Dictionary<TPacketId, IPacketData> KeepConnectionData(Dictionary<TPacketId, IPacketData> entries) {
+        var kept = new Dictionary<TPacketId, IPacketData>();
+        foreach (var (id, data) in entries) {
+            if (IsConnectionData(id)) {
+                kept.Add(id, data);
+            } else if (data is PacketDataCollection<CoopSaveUpdate> saves) {
+                var control = new PacketDataCollection<CoopSaveUpdate>();
+                control.DataInstances.AddRange(saves.DataInstances.FindAll(item => CrossesQuickLoad(id, item)));
+                if (control.DataInstances.Count > 0) {
+                    kept.Add(id, control);
+                }
+            }
+        }
+        return kept;
+    }
+
+    internal void ChangeQuickEpoch(ulong epoch) {
+        var kept = KeepConnectionData(NormalPacketData);
+        NormalPacketData.Clear();
+        foreach (var (id, value) in kept) {
+            NormalPacketData.Add(id, value);
+        }
+        if (_resendPacketData != null) {
+            foreach (var sequence in new List<ushort>(_resendPacketData.Keys)) {
+                var controls = KeepConnectionData(_resendPacketData[sequence]);
+                if (controls.Count > 0) {
+                    _resendPacketData[sequence] = controls;
+                } else {
+                    _resendPacketData.Remove(sequence);
+                }
+            }
+        }
+        AddonPacketData.Clear();
+        _resendAddonPacketData = null;
+        QuickEpoch = epoch;
+    }
 
     /// <summary>
     /// The acknowledgement number of this packet.
@@ -154,6 +197,10 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
             packet.Write((ushort) 0);
         }
 
+        if (QuickEpoch != 0) {
+            packet.Write(QuickEpoch);
+        }
+
         // The length goes in front of everything, which moves the numbering of reliable data along with the rest
         var unprefixed = packet.Length;
         packet.WriteLength();
@@ -229,6 +276,11 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
                 // Input the dictionary into the resend dictionary keyed by its sequence number
                 (_resendAddonPacketData ??= new())[seq] = addonDataDict;
             }
+            QuickEpoch = packet.RemainingBytes switch {
+                0 => 0,
+                sizeof(ulong) => packet.ReadULong(),
+                _ => throw new FormatException("Invalid quick-load epoch trailer")
+            };
         } catch (Exception e) {
             WarnUnreadable("its resent data", e);
             OnlyHeadersRead = true;
@@ -252,13 +304,18 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     /// </summary>
     /// <param name="lostPacket">The update packet instance that was lost.</param>
     public void SetLostReliableData(UpdatePacket<TPacketId> lostPacket) {
-        KeepReliableData(lostPacket.Sequence, lostPacket.NormalPacketData);
+        var current = lostPacket.QuickEpoch == QuickEpoch;
+        var normal = lostPacket.NormalPacketData;
+        KeepReliableData(lostPacket.Sequence, current ? normal : KeepConnectionData(normal));
         if (lostPacket._resendPacketData != null) {
             foreach (var (sequence, data) in lostPacket._resendPacketData) {
-                KeepReliableData(sequence, data);
+                KeepReliableData(sequence, current ? data : KeepConnectionData(data));
             }
         }
 
+        if (!current) {
+            return;
+        }
         KeepReliableAddonData(lostPacket.Sequence, lostPacket.AddonPacketData);
         if (lostPacket._resendAddonPacketData != null) {
             foreach (var (sequence, addons) in lostPacket._resendAddonPacketData) {

@@ -229,6 +229,9 @@ public static class EventHooks {
     /// The first parameter is nonLethal, the second is frostDeath.
     /// </summary>
     public static event Action<bool, bool>? HeroControllerDie;
+    internal static Func<HeroController, IEnumerator, bool, bool, IEnumerator?>? InterceptSteelDeath;
+    internal static void AnnounceHeroDeath(bool nonLethal, bool frostDeath) =>
+        HeroControllerDie?.Invoke(nonLethal, frostDeath);
 
     /// <summary>
     /// Wraps the coroutine that plays out a death of the local player, for the one consumer that needs to hold a death
@@ -613,9 +616,9 @@ public static class EventHooks {
         bool nonLethal,
         bool frostDeath
         ) {
-        HeroControllerDie?.Invoke(nonLethal, frostDeath);
-
         var death = orig(self, nonLethal, frostDeath);
+        if (InterceptSteelDeath?.Invoke(self, death, nonLethal, frostDeath) is { } pending) return pending;
+        AnnounceHeroDeath(nonLethal, frostDeath);
         var wrapper = HeroControllerDieWrapper;
 
         return wrapper == null ? death : wrapper(death, nonLethal, frostDeath);

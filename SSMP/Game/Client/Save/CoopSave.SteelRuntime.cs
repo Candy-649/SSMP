@@ -1,0 +1,204 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Threading;
+using GlobalEnums;
+using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
+using SSMP.Util;
+
+namespace SSMP.Game.Client.Save;
+
+internal partial class CoopSave {
+    private SteelDeathGate? _steelDeath;
+    private HeroController? _steelHero;
+    private bool _steelFrost;
+    private volatile int _steelProtectedSlot;
+    private bool _leavingSteel;
+    private int _steelFinishToken;
+    private int _pendingSaveEncodings;
+    private int _steelWriteFence;
+    private bool _steelWritesDrained;
+    private readonly List<Hook> _steelSaveHooks = new();
+
+    private bool HasLocalSteelDeath => _steelDeath != null;
+
+    private bool SteelRuntimeSlotActive => global::GameManager.UnsafeInstance is { } gm &&
+        gm.profileID > 0 && gm.profileID == _sessionSlot && GetCurrentMarker() != null &&
+        HeroController.UnsafeInstance != null;
+
+    private void RegisterSteelRuntime() {
+        EventHooks.InterceptSteelDeath = InterceptSteelDeath;
+        var manager = typeof(global::GameManager);
+        void HookSave(Type type, string name, Type[] signature, Delegate detour) {
+            if (CreateHook(type.GetMethod(name, InstanceFlags, null, signature, null), detour) is { } hook) {
+                _steelSaveHooks.Add(hook);
+            }
+        }
+        HookSave(manager, "SaveGame", [typeof(int), typeof(Action<bool>), typeof(bool), typeof(AutoSaveName)],
+            new Action<Action<global::GameManager, int, Action<bool>, bool, AutoSaveName>,
+                global::GameManager, int, Action<bool>, bool, AutoSaveName>(OnSteelSave));
+        HookSave(manager, "SaveGameData", [typeof(int), typeof(SaveGameData), typeof(bool), typeof(Action<bool>)],
+            new Action<Action<global::GameManager, int, SaveGameData, bool, Action<bool>>,
+                global::GameManager, int, SaveGameData, bool, Action<bool>>(OnSteelSaveData));
+        HookSave(manager, "GetBytesForSaveJsonAsync", [typeof(string), typeof(Action<byte[]>)],
+            new Action<Action<global::GameManager, string, Action<byte[]>>, global::GameManager, string,
+                Action<byte[]>>(TrackSaveEncoding));
+        HookSave(typeof(DesktopPlatform), "WriteSaveSlot", [typeof(int), typeof(byte[]), typeof(Action<bool>)],
+            new Action<Action<DesktopPlatform, int, byte[], Action<bool>>, DesktopPlatform, int, byte[],
+                Action<bool>>(OnSteelSlotWrite));
+        HookSave(typeof(Platform), "WriteSaveBackup", [typeof(int), typeof(byte[]), typeof(Action<bool>)],
+            new Action<Action<Platform, int, byte[], Action<bool>>, Platform, int, byte[], Action<bool>>(OnSteelSlotWrite));
+        HookSave(manager, "DoSaveRestorePoint", [typeof(int), typeof(AutoSaveName), typeof(SaveGameData), typeof(Action<bool>)],
+            new Action<Action<global::GameManager, int, AutoSaveName, SaveGameData, Action<bool>>,
+                global::GameManager, int, AutoSaveName, SaveGameData, Action<bool>>(OnSteelRestorePoint));
+    }
+
+    private void TrackSaveEncoding(Action<global::GameManager, string, Action<byte[]>> orig,
+        global::GameManager self, string json, Action<byte[]> result) {
+        Interlocked.Increment(ref _pendingSaveEncodings);
+        var pending = 1;
+        void Completed() {
+            if (Interlocked.Exchange(ref pending, 0) != 0) Interlocked.Decrement(ref _pendingSaveEncodings);
+        }
+        try {
+            orig(self, json, bytes => {
+                try {
+                    result?.Invoke(bytes);
+                } finally {
+                    Completed();
+                }
+            });
+        } catch {
+            Completed();
+            throw;
+        }
+    }
+
+    private bool BlockSteelWrite(int slot) => slot > 0 && _steelProtectedSlot == slot;
+
+    private void OnSteelSave(Action<global::GameManager, int, Action<bool>, bool, AutoSaveName> orig,
+        global::GameManager self, int slot, Action<bool> result, bool auto, AutoSaveName name) {
+        if (BlockSteelWrite(slot)) result?.Invoke(false);
+        else orig(self, slot, result, auto, name);
+    }
+
+    private void OnSteelSaveData(Action<global::GameManager, int, SaveGameData, bool, Action<bool>> orig,
+        global::GameManager self, int slot, SaveGameData data, bool icon, Action<bool> result) {
+        if (BlockSteelWrite(slot)) result?.Invoke(false);
+        else orig(self, slot, data, icon, result);
+    }
+
+    private void OnSteelSlotWrite<T>(Action<T, int, byte[], Action<bool>> orig, T self, int slot,
+        byte[] bytes, Action<bool> result) where T : Platform {
+        if (BlockSteelWrite(slot)) result?.Invoke(false);
+        else orig(self, slot, bytes, result);
+    }
+
+    private void OnSteelRestorePoint(Action<global::GameManager, int, AutoSaveName, SaveGameData, Action<bool>> orig,
+        global::GameManager self, int slot, AutoSaveName name, SaveGameData data, Action<bool> result) {
+        if (BlockSteelWrite(slot)) result?.Invoke(false);
+        else orig(self, slot, name, data, result);
+    }
+
+    private IEnumerator? InterceptSteelDeath(HeroController hero, IEnumerator death, bool nonLethal, bool frostDeath) {
+        if (_steelDeath != null) {
+            (death as IDisposable)?.Dispose();
+            return Array.Empty<object>().GetEnumerator();
+        }
+        if (nonLethal || hero.cState.dead || !(CanInterceptSteelDeath || BlockSteelWrite(_sessionSlot)) ||
+            PlayerData.instance?.permadeathMode != PermadeathModes.On || global::GameManager.instance.IsMemoryScene()) {
+            return null;
+        }
+        var gate = _steelDeath = new SteelDeathGate(death);
+        _steelHero = hero;
+        _steelFrost = frostDeath;
+        HoldSteelRuntime();
+        try {
+            ReportLocalSteelDeath();
+        } catch (Exception ex) {
+            SSMP.Logging.Logger.Error($"Could not announce the held Steel Soul death: {ex}");
+        }
+        return gate.Wait();
+    }
+
+    private void HoldSteelRuntime() {
+        if (_leavingSteel) return;
+        _steelFinishToken++;
+        if (_steelProtectedSlot == 0 && SteelRuntimeSlotActive) {
+            _steelProtectedSlot = _sessionSlot;
+            _steelWritesDrained = false;
+            MonoBehaviourUtil.Instance.StartCoroutine(DrainSteelWrites(++_steelWriteFence));
+        }
+        if (UIManager.instance?.uiState == UIState.PAUSED) PauseManager.ImmediateUnpauseIfPaused();
+        _steelHeld = true;
+        UpdateRuntimeHold();
+    }
+
+    private IEnumerator DrainSteelWrites(int fence) {
+        while (SaveDataUtility._runningSaveTask != null || SaveDataUtility._saveTaskQueue is { Count: > 0 } ||
+               Volatile.Read(ref _pendingSaveEncodings) != 0) {
+            if (fence != _steelWriteFence) yield break;
+            yield return null;
+        }
+
+        // The byte callback can enqueue a final restore-point write on the save worker.
+        var drained = 0;
+        SaveDataUtility.AddTaskToAsyncQueue(() => Volatile.Write(ref drained, 1));
+        while (Volatile.Read(ref drained) == 0) {
+            if (fence != _steelWriteFence) yield break;
+            yield return null;
+        }
+        if (fence == _steelWriteFence) _steelWritesDrained = true;
+    }
+
+    private void FinishSteelRuntime(bool acceptDeath) {
+        var token = ++_steelFinishToken;
+        if (_steelProtectedSlot == 0 || _steelWritesDrained) {
+            ReleaseSteelDecision(acceptDeath);
+            return;
+        }
+        MonoBehaviourUtil.Instance.StartCoroutine(WaitForWrites());
+
+        IEnumerator WaitForWrites() {
+            while (!_steelWritesDrained) {
+                if (token != _steelFinishToken) yield break;
+                yield return null;
+            }
+            if (token == _steelFinishToken) ReleaseSteelDecision(acceptDeath);
+        }
+    }
+
+    private void ReleaseSteelDecision(bool acceptDeath) {
+        var gate = _steelDeath;
+        var hero = _steelHero;
+        var canFinish = acceptDeath && hero != null && HeroController.UnsafeInstance == hero &&
+                        global::GameManager.UnsafeInstance?.profileID == _steelProtectedSlot;
+        _steelHero = null;
+        _steelProtectedSlot = 0;
+        _steelHeld = false;
+        _leavingSteel = false;
+        UpdateRuntimeHold();
+        try {
+            if (canFinish && gate?.Confirm() is { } death) {
+                EventHooks.AnnounceHeroDeath(false, _steelFrost);
+                TellNobodyIsComing();
+                MonoBehaviourUtil.Instance.StartCoroutine(death);
+            } else {
+                gate?.Cancel();
+            }
+        } finally {
+            _steelDeath = null;
+        }
+    }
+
+    internal void LeaveSteelWithoutSaving() {
+        if (!SteelCanLeave || _leavingSteel || _steelProtectedSlot <= 0 ||
+            global::GameManager.UnsafeInstance is not { } gm) return;
+        _leavingSteel = true;
+        _uiManager.LeaveTheGame();
+        _steelHeld = false;
+        UnholdQuickRuntime();
+        gm.ReturnToMainMenuNoSave();
+    }
+}

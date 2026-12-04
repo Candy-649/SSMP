@@ -42,7 +42,15 @@ internal class ModServerManager : ServerManager {
         _uiManager = uiManager;
         _modSettings = modSettings;
         _settingsCommand = new SettingsCommand(this, InternalServerSettings);
+        serverSettings.ChangeEvent += name => {
+            if (name == nameof(ServerSettings.AskBeforeSteelSoulDeath)) {
+                SSMP.Util.ThreadUtil.RunActionOnMainThread(modSettings.Save);
+            }
+        };
     }
+
+    protected override bool IsRoomHost(ServerPlayerData player) =>
+        !string.IsNullOrEmpty(_modSettings.AuthKey) && player.AuthKey == _modSettings.AuthKey;
 
     /// <inheritdoc />
     public override void Initialize() {

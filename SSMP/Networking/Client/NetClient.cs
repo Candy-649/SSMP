@@ -31,6 +31,14 @@ internal class NetClient : INetClient {
     /// The client update manager for this net client.
     /// </summary>
     public ClientUpdateManager UpdateManager { get; }
+
+    internal event Action<ulong, IEnumerable<ushort>>? QuickEpochChanged;
+
+    internal void BeginQuickEpoch(ulong id, IEnumerable<ushort> participants) {
+        UpdateManager.RestoringQuickWorld = true;
+        QuickEpochChanged?.Invoke(id, participants);
+        UpdateManager.BeginQuickEpoch(id);
+    }
     public DirectJoinDiagnostics? DirectJoin => UpdateManager.DirectJoin;
 
     /// <summary>
@@ -139,7 +147,7 @@ internal class NetClient : INetClient {
     /// <param name="addonData">A list of addon data that the client has.</param>
     /// <param name="transport">The transport to use.</param>
     /// <param name="reportDirectJoin">Whether to collect diagnostics for a manual UDP connection.</param>
-    public void Connect(
+    public bool Connect(
         string address,
         int port,
         string username,
@@ -156,13 +164,13 @@ internal class NetClient : INetClient {
         lock (_connectionLock) {
             if (_disconnecting) {
                 Logger.Warn("Connection teardown still in progress, ignoring connection request");
-                return;
+                return false;
             }
 
             switch (ConnectionStatus) {
                 case ClientConnectionStatus.Connecting:
                     Logger.Warn("Connection attempt already in progress, ignoring duplicate request");
-                    return;
+                    return false;
                 case ClientConnectionStatus.Connected:
                     disconnectExisting = _connection;
                     break;
@@ -176,13 +184,13 @@ internal class NetClient : INetClient {
         if (disconnectExisting != null) {
             Logger.Warn("Already connected, disconnecting first");
             if (!InternalDisconnect(shouldFireEvent: false, expected: disconnectExisting)) {
-                return;
+                return false;
             }
 
             lock (_connectionLock) {
                 if (_disconnecting || ConnectionStatus != ClientConnectionStatus.NotConnected) {
                     Logger.Warn("Connection attempt already in progress, ignoring duplicate request");
-                    return;
+                    return false;
                 }
 
                 BeginConnection(connection, directJoin);
@@ -231,6 +239,7 @@ internal class NetClient : INetClient {
                 HandleConnectFailed(new ConnectionFailedResult { Reason = ConnectionFailedReason.IOException }, connection);
             }
         }) { IsBackground = true }.Start();
+        return true;
     }
 
     private void BeginConnection(TransportConnection connection, DirectJoinDiagnostics? directJoin) {
@@ -430,7 +439,7 @@ internal class NetClient : INetClient {
             return;
         }
 
-        _packetManager.HandleClientUpdatePacket(clientUpdatePacket);
+        _packetManager.HandleClientUpdatePacket(clientUpdatePacket, UpdateManager.QuickEpoch);
     }
 
     private void OnServerInfoReceived(TransportConnection connection, ServerInfo serverInfo) {
@@ -466,7 +475,7 @@ internal class NetClient : INetClient {
 
                     connection.Ready = true;
                     foreach (var packet in _cameBeforeAccepted) {
-                        _packetManager.HandleClientUpdatePacket(packet);
+                        _packetManager.HandleClientUpdatePacket(packet, UpdateManager.QuickEpoch);
                     }
                     _cameBeforeAccepted.Clear();
                 }

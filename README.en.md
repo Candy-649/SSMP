@@ -38,6 +38,10 @@ To borrow rosaries, open **Pause → Options → Rosary loans**, choose a teamma
 
 A red-threaded needle at the screen edge helps you regroup. A solid needle points to an off-screen teammate in your room or to a local exit leading directly to their room. A hollow needle shows their approximate map direction. With one teammate sharing their location, tracking starts automatically. To choose among several, select **Choose needle target** in **Rosary loans**.
 
+For boss practice, stand still together on safe ground in the same room and have the host press `F5`. Hold `F9` for 0.8 seconds to return everyone to their saved positions and state, including during combat or while downed. Release early to cancel. **Pause → Team quick save** offers the current and previous checkpoints plus keyboard and controller bindings. Guests can request a load from the host. Use the same team and co-op slots that created the checkpoint.
+
+For Steel Soul, the host can enable the lethal-hit prompt in **Pause → Options → Room settings**. It is off by default. With it on, a lethal hit suspends the death locally while the host decides for the team. The prompt shows who was hit and the location and time of the available checkpoints. The host can restore the previous checkpoint if the latest is damaged, retry a failed load, or confirm twice to allow permanent death. Create a team checkpoint with F5 before the fight.
+
 ## Updates and troubleshooting
 
 | Situation | What to do |

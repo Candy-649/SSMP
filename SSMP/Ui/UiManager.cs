@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Net.Sockets;
 using GlobalEnums;
 using MonoMod.RuntimeDetour;
 using SSMP.Api.Client;
@@ -62,6 +63,7 @@ internal class UiManager : IUiManager {
     private const string RosaryLoansButtonKey = "SSMPRosaryLoans";
     private const string PersonalSettingsButtonKey = "SSMPPersonalSettings";
     private const string RoomSettingsButtonKey = "SSMPRoomSettings";
+    private const string QuickSaveButtonKey = "SSMPQuickSave";
     
     /// <summary>
     /// Localization sheet name for main menu text.
@@ -144,7 +146,7 @@ internal class UiManager : IUiManager {
     /// Event raised when the user requests to connect to a server from the UI.
     /// Parameters: address, port, username, transport type, is auto-connect (localhost), fallback address.
     /// </summary>
-    public event Action<string, int, string, TransportType, bool, string?>? RequestClientConnectEvent;
+    public event Action<string, int, string, TransportType, bool, string?, Socket?>? RequestClientConnectEvent;
 
     /// <summary>
     /// Event raised when the user requests to disconnect from the current server.
@@ -329,12 +331,14 @@ internal class UiManager : IUiManager {
     /// </summary>
     public CoopPromptInterface CoopPrompt => _coopPromptInterface;
 
-    private CoopSave? _loans;
+    private CoopSave? _coopSave;
     private LoanInterface? _loanInterface;
     private MenuButton? _loanSettingsButton;
     private MenuButton? _roomSettingsButton, _personalSettingsButton;
     private RoomSettingsLink? _roomSettingsLink;
     private PauseSettingsMenu? _pauseSettings;
+    private QuickSaveInterface? _quickSave;
+    private MenuButton? _quickEntry;
     private BugReportMenu? _bugReportMenu;
     private (TransportType Transport, bool Host)? _lastConnectionAttempt;
     private string? _lastGameplayScene;
@@ -342,9 +346,14 @@ internal class UiManager : IUiManager {
     private MenuButton _audioOptionsButton = null!;
     public Func<int>? ShopLoanShortage { get; set; }
     public Func<bool>? ShopLoanContextValid { get; set; }
-    public void BindLoans(CoopSave loans) => _loans = loans;
+    public void BindCoopSave(CoopSave save) => _coopSave = save;
 
     internal void SetRoomSettings(RoomSettingsLink link) {
+        link.SteelCheckpoint = () => {
+            if (_coopSave == null || !_netClient.IsConnected) return "";
+            var current = _coopSave.SteelSlotLabel(false);
+            return current.Length > 0 ? current : _coopSave.SteelSlotLabel(true);
+        };
         _roomSettingsLink = link;
         _connectInterface.SetRoomSettings(link);
     }
@@ -564,6 +573,10 @@ internal class UiManager : IUiManager {
     /// <param name="self">The menu button that was cancelled on.</param>
     /// <param name="eventData">The event.</param>
     private void OnMenuCancel(Action<MenuSelectable, BaseEventData> orig, MenuSelectable self, BaseEventData eventData) {
+        if (self == _quickEntry && UM.uiState == UIState.PAUSED) {
+            UM.TogglePauseGame();
+            return;
+        }
         if (_saveMenuAwaitingChoice && _isSlotSelectionActive && self.interactable &&
             (self is SaveSlotButton || self.gameObject == FindSaveMenuBackButton())) {
             OnSaveMenuBackPressed();
@@ -589,6 +602,7 @@ internal class UiManager : IUiManager {
     /// Handles scene changes to manage UI visibility and event system state.
     /// </summary>
     private void OnSceneChanged(UnityEngine.SceneManagement.Scene oldScene, UnityEngine.SceneManagement.Scene newScene) {
+        _quickSave?.Reset();
         _bugReportMenu?.Close();
         _loanInterface?.Reset();
         _pauseSettings?.Close();
@@ -608,7 +622,7 @@ internal class UiManager : IUiManager {
     /// Handles language system queries for custom text keys.
     /// </summary>
     private bool? OnLanguageHas(string key, string sheet) =>
-        sheet == MainMenuSheet && key is MultiplayerButtonKey or RosaryLoansButtonKey or RoomSettingsButtonKey or PersonalSettingsButtonKey ? true : null;
+        sheet == MainMenuSheet && key is MultiplayerButtonKey or RosaryLoansButtonKey or RoomSettingsButtonKey or PersonalSettingsButtonKey or QuickSaveButtonKey ? true : null;
 
     /// <summary>
     /// Provides localized text for custom UI elements.
@@ -618,6 +632,7 @@ internal class UiManager : IUiManager {
         RosaryLoansButtonKey => Lang.Pick("Rosary loans", "念珠往来"),
         PersonalSettingsButtonKey => Lang.Pick("Personal settings", "个人设置"),
         RoomSettingsButtonKey => Lang.Pick("Room settings", "房间设置"),
+        QuickSaveButtonKey => Lang.Pick("Team quick save", "全队快速存档"),
         _ => null
     };
 
@@ -628,7 +643,7 @@ internal class UiManager : IUiManager {
     /// 结局之后会回到主菜单，但是没有断开连接，过了好一会儿才断开"); and a quit of the pause menu that the game turns
     /// down, while it lets no one save and quit, left the game with the others while the player stayed in theirs.
     /// </summary>
-    private void LeaveTheGame() {
+    internal void LeaveTheGame() {
         RequestClientDisconnectEvent?.Invoke();
         RequestServerStopHostEvent?.Invoke();
 
@@ -745,8 +760,9 @@ internal class UiManager : IUiManager {
         _minigamePromptInterface = new CoopPromptInterface(
             minigamePromptGroup, CoopPromptInterface.BottomLineTopMargin
         );
-        if (_loans != null) {
-            _loanInterface = new LoanInterface(this, _loans, _netClient, _modSettings);
+        if (_coopSave != null) {
+            _loanInterface = new LoanInterface(this, _coopSave, _netClient, _modSettings);
+            _quickSave = new QuickSaveInterface(UiGameObject!, _coopSave, _modSettings);
         }
     }
 
@@ -824,7 +840,7 @@ internal class UiManager : IUiManager {
             return;
         }
 
-        RequestClientConnectEvent?.Invoke(LocalhostAddress, port, username, transportType, true, null);
+        RequestClientConnectEvent?.Invoke(LocalhostAddress, port, username, transportType, true, null, null);
     }
 
     /// <summary>
@@ -888,10 +904,11 @@ internal class UiManager : IUiManager {
         int port,
         string username,
         TransportType transportType,
-        string? fallbackAddress
+        string? fallbackAddress,
+        Socket? socket
     ) {
         _lastConnectionAttempt = (transportType, false);
-        RequestClientConnectEvent?.Invoke(address, port, username, transportType, false, fallbackAddress);
+        RequestClientConnectEvent?.Invoke(address, port, username, transportType, false, fallbackAddress, socket);
     }
 
     #endregion
@@ -931,8 +948,9 @@ internal class UiManager : IUiManager {
     /// Used when player disconnects from the current server.
     /// </summary>
     /// <param name="save">Whether to save the game before returning to menu</param>
-    public void ReturnToMainMenuFromGame(bool save = true) =>
-        GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(save));
+    public void ReturnToMainMenuFromGame(bool save = true) {
+        if (_coopSave?.SteelPending != true) GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(save));
+    }
 
     /// <summary>
     /// Returns to the main menu once a scene that is still loading has loaded, because the game doesn't wait for it and
@@ -958,6 +976,7 @@ internal class UiManager : IUiManager {
             yield return null;
         }
 
+        if (_coopSave?.SteelPending == true) yield break;
         Logger.Info("Going back to the main menu with the world and the menus stopped, as from the game's pause menu");
         var timeScale = TimeManager.TimeScale;
         GM.SetTimeScale(0f);
@@ -1371,6 +1390,41 @@ internal class UiManager : IUiManager {
         }
     }
 
+    private void UpdateQuickSaveEntry() {
+        var manager = UM;
+        if (manager == null || manager.uiState != UIState.PAUSED || manager.menuState != MainMenuState.PAUSE_MENU) return;
+        if (manager.pauseMenuScreen?.defaultHighlight is not Selectable resume ||
+            resume.transform.parent.Find("OptionsButton")?.GetComponent<Selectable>() is not { } options) return;
+        if (_quickEntry == null) {
+            if (!_netClient.IsConnected || manager.optionsMenuScreen.transform.Find("Content/GameOptions/GameOptionsButton")
+                    ?.GetComponent<MenuButton>() is not { } template) return;
+            var entry = Object.Instantiate(template, options.transform.parent);
+            entry.gameObject.name = QuickSaveButtonKey;
+            entry.transform.SetSiblingIndex(options.transform.GetSiblingIndex());
+            ((RectTransform) entry.transform).sizeDelta = ((RectTransform) options.transform).sizeDelta;
+            _quickEntry = ConfigureOptionsEntry(entry, QuickSaveButtonKey, () => _quickSave?.Open(entry));
+            var nav = entry.navigation;
+            nav.mode = Navigation.Mode.Explicit;
+            nav.selectOnUp = resume;
+            nav.selectOnDown = options;
+            entry.navigation = nav;
+        }
+        var online = _netClient.IsConnected;
+        if (_quickEntry.gameObject.activeSelf != online) _quickEntry.gameObject.SetActive(online);
+        var resumeNav = resume.navigation;
+        var optionsNav = options.navigation;
+        Selectable next = online ? _quickEntry : options;
+        Selectable previous = online ? _quickEntry : resume;
+        if (resumeNav.selectOnDown != next) {
+            resumeNav.selectOnDown = next;
+            resume.navigation = resumeNav;
+        }
+        if (optionsNav.selectOnUp != previous) {
+            optionsNav.selectOnUp = previous;
+            options.navigation = optionsNav;
+        }
+    }
+
     /// <summary>
     /// Handles the multiplayer menu request by firing the notification event, then invoking the hook chain.
     /// </summary>
@@ -1567,6 +1621,16 @@ internal class UiManager : IUiManager {
     /// Called every frame by Unity's update system.
     /// </summary>
     private void CheckKeyBinds() {
+        if (_quickSave != null && (_coopSave?.SteelPending == true || _quickSave.ShowsSteel)) {
+            if (!_quickSave.ShowsSteel) {
+                _bugReportMenu?.Close();
+                _pauseSettings?.Close();
+                if (_loanInterface?.IsOpen == true) _loanInterface.Reset();
+                InternalChatBox.CloseForModal();
+            }
+            _quickSave.Tick(_netClient.IsConnected, false, null);
+            return;
+        }
         if (_pauseSettings is { IsOpen: true } && (!_netClient.IsConnected || UM == null ||
             UM.uiState != UIState.PAUSED || UM.menuState != MainMenuState.OPTIONS_MENU)) {
             _bugReportMenu?.Close();
@@ -1577,7 +1641,10 @@ internal class UiManager : IUiManager {
             else _bugReportMenu.Close();
             return;
         }
-        _loanInterface?.Tick();
+        if (_quickSave is not { IsOpen: true }) _loanInterface?.Tick();
+        UpdateQuickSaveEntry();
+        _quickSave?.Tick(_netClient.IsConnected, _loanInterface is { IsOpen: true } || _pauseSettings is { IsOpen: true } ||
+            InternalChatBox.IsOpen || _connectInterface.PersonalTextInputActive || CoopMessageBox.IsOpen, _quickEntry);
         if (_pauseSettings is { IsOpen: true } && _loanInterface is not { IsOpen: true }) {
             _pauseSettings.Tick();
         }

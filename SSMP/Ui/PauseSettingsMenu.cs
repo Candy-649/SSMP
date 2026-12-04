@@ -97,6 +97,7 @@ internal sealed class PauseSettingsMenu {
     }
 
     internal void Tick() {
+        _view.TickCheckpoint();
         if (Time.frameCount == _openedFrame) return;
         var actions = InputHandler.Instance.inputActions;
         if (_connect.PersonalTextInputActive) {

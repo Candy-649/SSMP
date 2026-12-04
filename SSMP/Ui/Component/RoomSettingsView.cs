@@ -16,7 +16,8 @@ internal sealed class RoomSettingsView {
     private readonly bool _allowOfflineChanges;
     private readonly Transform _box;
     private readonly RectTransform _content;
-    private readonly Text _title, _status;
+    private readonly Text _title, _status, _checkpoint;
+    private float _nextCheckpointRefresh;
     private readonly List<Page> _pages = [];
     private int _current;
     private RoomSettingsLink? _room;
@@ -46,6 +47,12 @@ internal sealed class RoomSettingsView {
         body.offsetMax = new Vector2(0f, -58f);
         _content = SettingsPanel.CreateScrollingPage(body);
         var rules = AddPage("Room rules", "房间规则");
+        AddSwitch(rules, nameof(IServerSettings.AskBeforeSteelSoulDeath),
+            "Ask before a Steel Soul death", "钢魂致死时询问回档");
+        _checkpoint = Label(rules.Root, "SteelCheckpoint", "", .03f, .97f, rules.Height);
+        _checkpoint.fontSize = 13;
+        rules.RefreshRows.Add((_, _) => RefreshCheckpoint());
+        rules.Height += RowHeight;
         AddSwitch(rules, nameof(IServerSettings.IsPvpEnabled), "Player vs player", "玩家对战（PvP）");
         AddSwitch(rules, nameof(IServerSettings.TeamsEnabled), "Teams", "允许组队");
         AddSwitch(rules, nameof(IServerSettings.DisplayNames), "Player names", "显示玩家名称");
@@ -101,6 +108,17 @@ internal sealed class RoomSettingsView {
         for (var i = 0; i < _pages.Count; i++) _pages[i].Root.gameObject.SetActive(i == _current);
         foreach (var refresh in page.RefreshRows) refresh(shown, editable);
         _content.sizeDelta = new Vector2(0f, page.Height);
+    }
+
+    internal void TickCheckpoint() {
+        if (_checkpoint.gameObject.activeInHierarchy && Time.unscaledTime >= _nextCheckpointRefresh) RefreshCheckpoint();
+    }
+
+    private void RefreshCheckpoint() {
+        _nextCheckpointRefresh = Time.unscaledTime + 1f;
+        var location = _room?.SteelCheckpoint?.Invoke();
+        _checkpoint.text = string.IsNullOrEmpty(location) ? Pick("No team checkpoint yet", "暂无全队快速档") :
+            Pick($"Latest checkpoint: {location}", $"最近可恢复：{location}");
     }
 
     private void MovePage(int offset) {
