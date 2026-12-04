@@ -485,7 +485,9 @@ internal class EntityRegistryEntry {
     /// <summary>
     /// Events with which an FSM of the creature catches the player who touches what the FSM itself watches for them,
     /// and carries them off, like the cage that a creature drops on the player to take them away: a catch of the
-    /// player of the game that it happens in, which that game leads (see CoopSave.OwnCatches).
+    /// player of the game that it happens in, which that game leads (see CoopSave.OwnCatches). Only events under
+    /// names that the game's own catches and grabs do not have (Catches.CatchEvents, CoopSave.GrabEvents), which
+    /// are known for every kind.
     /// </summary>
     [JsonProperty("catch_events")]
     public List<string>? CatchEvents { get; set; }
