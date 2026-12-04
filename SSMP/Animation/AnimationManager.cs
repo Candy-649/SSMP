@@ -1197,6 +1197,18 @@ internal class AnimationManager {
         return AnimationClip.Prostrate;
     }
 
+    public AnimationClip ClipOfResumedScene() {
+        _liesAsArriving = false;
+        var current = GetCurrentAnimationClip();
+        if (_stateClip != current) {
+            _stateClip = null;
+            _stateEffectInfo = null;
+            _lastAnimationClip = null;
+        }
+
+        return current;
+    }
+
     /// <summary>
     /// Whether the game lays the hero on the ground as they come in by a gate: the gate has a state machine that wakes
     /// them, with a state that plays the pose.
