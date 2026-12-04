@@ -36,15 +36,17 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     public bool RequiresSequencing => false;
 
     /// <inheritdoc />
-    public int? Ping => _isLoopback ? 0 : SteamRelayMessaging.PingTo(_remoteSteamId);
+    public int? Ping => _isLoopback ? 0 : _direct?.Link?.Ping ?? SteamRelayMessaging.PingTo(_remoteSteamId);
 
     /// <inheritdoc />
-    public bool SessionUp => _isLoopback || SteamRelayMessaging.SessionUp(_remoteSteamId);
+    public bool SessionUp => _isLoopback || _direct?.Link?.Active == true || SteamRelayMessaging.SessionUp(_remoteSteamId);
 
     /// <inheritdoc />
     public string DescribeSession() => _isLoopback
         ? "the host is this player, so nothing leaves the machine"
-        : SteamRelayMessaging.DescribeSession(_remoteSteamId);
+        : _direct?.Link?.Ping is { } ping
+            ? $"UDP direct, {ping} ms"
+            : SteamRelayMessaging.DescribeSession(_remoteSteamId);
 
     /// <inheritdoc />
     public void RecordSession(string why, int secondsBack) {
@@ -59,7 +61,9 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
 
     /// <inheritdoc />
     public bool RenewSession() =>
-        _isConnected && !_isLoopback && SteamRelayMessaging.RenewSession(_remoteSteamId, "the host");
+        _isConnected && !_isLoopback &&
+        (_direct?.Link?.FailIfActive("game traffic stalled or lost packets") == true ||
+         SteamRelayMessaging.RenewSession(_remoteSteamId, "the host"));
 
     /// <inheritdoc />
     public int MaxPacketSize => SteamRelayMessaging.MaxPacketSize;
@@ -110,6 +114,12 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     private CancellationTokenSource? _receiveTokenSource;
     private Thread? _receiveThread;
     private SteamRelayLoopbackChannel? _loopbackChannel;
+    private SteamDirectGuest? _direct;
+    private Action<ulong, byte[], int>? _onDirectControl;
+
+    public void AllowDirect(Action onFallback) => _direct?.Begin(onFallback);
+    public void FinishDirectSelection() => _direct?.FinishSelection();
+    public bool UseRelayForFinalUpdate() => _direct?.Stop() == true;
 
     /// <inheritdoc />
     public void Connect(string address, int port) {
@@ -136,6 +146,10 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
             _loopbackChannel = SteamRelayLoopbackChannel.GetOrCreate();
             _loopbackChannel.RegisterClient(this);
         } else {
+            if (SteamDirectHost.AcceptDirect) {
+                _direct = new SteamDirectGuest(steamId, ReceiveDirectGame);
+            }
+
             // A game that this one hosted until a moment ago may have left the session with them open for its last
             // word, which would close it under this connection
             SteamRelayMessaging.KeepSession(steamId);
@@ -190,6 +204,8 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
             return;
         }
 
+        if (_direct?.Link?.TrySend(buffer, offset, length) == true) return;
+
         SteamRelayMessaging.Send(
             _remoteSteamId, buffer, offset, length, SteamRelayMessaging.ClientToServerChannel, reliable
         );
@@ -232,7 +248,21 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
         if (handler == null) return 0;
 
         _drainHandler = handler;
-        return SteamRelayMessaging.Drain(SteamRelayMessaging.ServerToClientChannel, _messageBuffer, _onMessage ??= OnMessage);
+        _direct?.Tick();
+        var controls = SteamRelayMessaging.Drain(
+            SteamDirectProtocol.ServerChannel, _messageBuffer, _onDirectControl ??= OnDirectControl
+        );
+        return controls + SteamRelayMessaging.Drain(
+            SteamRelayMessaging.ServerToClientChannel, _messageBuffer, _onMessage ??= OnMessage
+        );
+    }
+
+    private void OnDirectControl(ulong sender, byte[] data, int size) {
+        if (_isConnected && sender == _remoteSteamId) _direct?.ReceiveOffer(data, size);
+    }
+
+    private void ReceiveDirectGame(byte[] data, int length) {
+        if (_isConnected) DataReceivedEvent?.Invoke(data, length);
     }
 
     /// <summary>
@@ -332,6 +362,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
         // connecting finds nothing else to do here, while the connecting still started the record
         var wasConnected = _isConnected;
         _isConnected = false;
+        _direct?.Stop();
         StopRecording();
 
         if (!wasConnected) return;

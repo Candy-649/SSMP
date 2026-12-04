@@ -56,6 +56,8 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
     private CancellationTokenSource? _receiveTokenSource;
     private Thread? _receiveThread;
     private SteamRelayLoopbackChannel? _loopbackChannel;
+    private SteamDirectHost? _directHost;
+    private Action<ulong, byte[], int>? _onDirectControl;
 
     /// <summary>
     /// The time this server has run for, which the receive loop marks each time it looks for messages.
@@ -104,6 +106,18 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         _loopbackChannel = SteamRelayLoopbackChannel.GetOrCreate();
         _loopbackChannel.RegisterServer(this);
 
+        if (SteamDirectHost.ConfiguredPort is { } directPort) {
+            var directHost = new SteamDirectHost(directPort, FindDirectLink);
+            try {
+                directHost.Start();
+                _directHost = directHost;
+                Logger.Info($"Steam UDP: direct listener ready on UDP port {directPort}");
+            } catch (Exception e) {
+                Logger.Warn($"Steam UDP: starting the direct listener failed ({e.GetType().Name}); using Steam relay");
+                directHost.Stop();
+            }
+        }
+
         Logger.Info($"Steam relay: server started, waiting for players; {SteamRelayMessaging.DescribeRelayNetwork()}");
 
         _receiveTokenSource = new CancellationTokenSource();
@@ -148,6 +162,8 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         }
 
         _clients.Clear();
+        _directHost?.Stop();
+        _directHost = null;
 
         if (_loopbackChannel != null) {
             _loopbackChannel.UnregisterServer();
@@ -184,6 +200,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         // 54f7161)
         var entry = new KeyValuePair<ulong, SteamRelayTransportClient>(client.SteamId, client);
         if (!((ICollection<KeyValuePair<ulong, SteamRelayTransportClient>>) _clients).Remove(entry)) return;
+        client.CloseDirect();
 
         // Whichever way they leave: a player who heard nothing from here leaves by their own game's choice, which this
         // game is told as an ordinary leave, and this is all that is left to tell where its messages stopped
@@ -281,7 +298,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
 
         Logger.Warn($"Steam relay: the session with {steamId} failed: {SteamRelayMessaging.DescribeFailure(info)}");
 
-        if (_clients.TryGetValue(steamId, out var client)) {
+        if (_clients.TryGetValue(steamId, out var client) && client.DirectLink?.Active != true) {
             DisconnectClientInternal(client);
         }
     }
@@ -292,7 +309,39 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
     private int ProcessIncomingPackets() {
         if (!_isRunning) return 0;
 
-        return SteamRelayMessaging.Drain(SteamRelayMessaging.ClientToServerChannel, _messageBuffer, _onMessage ??= OnMessage);
+        var controls = SteamRelayMessaging.Drain(
+            SteamDirectProtocol.ClientChannel, _messageBuffer, _directHost == null ? null : _onDirectControl ??= OnDirectControl
+        );
+        if (_directHost != null) {
+            foreach (var entry in _clients) {
+                if (entry.Value.DirectLink?.Tick() == true) {
+                    byte[] keepAlive = [SteamDirectProtocol.KeepAlive];
+                    SteamRelayMessaging.Send(
+                        entry.Key, keepAlive, 0, keepAlive.Length, SteamDirectProtocol.ServerChannel, reliable: true
+                    );
+                }
+            }
+        }
+        return controls + SteamRelayMessaging.Drain(
+            SteamRelayMessaging.ClientToServerChannel, _messageBuffer, _onMessage ??= OnMessage
+        );
+    }
+
+    private void OnDirectControl(ulong sender, byte[] data, int size) {
+        if (!_isRunning || !_clients.TryGetValue(sender, out var client)) return;
+        if (SteamDirectProtocol.TryReadHello(data.AsSpan(0, size), out var request)) {
+            _directHost?.Offer(client, request);
+        } else if (SteamDirectProtocol.TryReadHello(data.AsSpan(0, size), out request, cancel: true)) {
+            client.CancelDirect(request);
+        }
+    }
+
+    private SteamDirectLink? FindDirectLink(Guid token) {
+        if (!_isRunning) return null;
+        foreach (var entry in _clients) {
+            if (entry.Value.DirectLink is { } link && link.Token == token) return link;
+        }
+        return null;
     }
 
     /// <summary>

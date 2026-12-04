@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using System.Threading;
 using SSMP.Game;
 using SSMP.Logging;
 using SSMP.Networking.Transport.Common;
@@ -21,7 +22,7 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     public ulong SteamId { get; }
 
     /// <inheritdoc />
-    public string ToDisplayString() => "SteamRelay";
+    public string ToDisplayString() => DirectLink?.Active == true ? "UDP Direct (Steam room)" : "SteamRelay";
 
     /// <inheritdoc />
     public string GetUniqueIdentifier() => SteamId.ToString();
@@ -45,13 +46,15 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     public int MaxPacketSize => SteamRelayMessaging.MaxPacketSize;
 
     /// <inheritdoc />
-    public int? Ping => SteamRelayMessaging.PingTo(SteamId);
+    public int? Ping => DirectLink?.Ping ?? SteamRelayMessaging.PingTo(SteamId);
 
     /// <inheritdoc />
-    public bool SessionUp => SteamRelayMessaging.SessionUp(SteamId);
+    public bool SessionUp => DirectLink?.Active == true || SteamRelayMessaging.SessionUp(SteamId);
 
     /// <inheritdoc />
-    public string DescribeSession() => SteamRelayMessaging.DescribeSession(SteamId);
+    public string DescribeSession() => DirectLink?.Ping is { } ping
+        ? $"UDP direct, {ping} ms"
+        : SteamRelayMessaging.DescribeSession(SteamId);
 
     /// <inheritdoc />
     public void RecordSession(string why, int secondsBack) => SteamRelayRecorder.Record(SteamId, why, secondsBack);
@@ -60,14 +63,64 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     public bool SessionConnected => SteamRelayMessaging.SessionConnected(SteamId);
 
     /// <inheritdoc />
-    public bool RenewSession() => SteamRelayMessaging.RenewSession(SteamId, "a player");
+    public bool RenewSession() =>
+        DirectLink?.FailIfActive("game traffic stalled or lost packets") == true ||
+        SteamRelayMessaging.RenewSession(SteamId, "a player");
 
     /// <inheritdoc />
     public event Action<byte[], int>? DataReceivedEvent;
 
+    private readonly object _directGate = new();
+    private SteamDirectLink? _directLink;
+    private Action? _onFallback;
+    private Guid _directRequest;
+    private bool _closed;
+
+    internal SteamDirectLink? DirectLink => Volatile.Read(ref _directLink);
+
+    internal bool CanOfferDirect {
+        get {
+            lock (_directGate) return !_closed && _onFallback != null;
+        }
+    }
+
     public SteamRelayTransportClient(ulong steamId) {
         SteamId = steamId;
         IsLocal = SteamManager.IsInitialized && steamId == SteamUser.GetSteamID().m_SteamID;
+    }
+
+    internal void AllowDirect(Action onFallback) {
+        lock (_directGate) {
+            if (!_closed && !IsLocal) _onFallback = onFallback;
+        }
+    }
+
+    internal SteamDirectLink? GetDirectOffer(Guid request) {
+        lock (_directGate) {
+            if (_closed || _onFallback == null || (_directRequest != Guid.Empty && _directRequest != request)) {
+                return null;
+            }
+            _directRequest = request;
+            if (_directLink == null) {
+                Volatile.Write(
+                    ref _directLink, new SteamDirectLink(Guid.NewGuid(), RaiseDataReceived, _onFallback)
+                );
+            }
+            return _directLink;
+        }
+    }
+
+    internal void CancelDirect(Guid request) {
+        lock (_directGate) {
+            if (_directRequest == request) _directLink?.Fail("peer selected Steam relay");
+        }
+    }
+
+    internal bool CloseDirect() {
+        lock (_directGate) {
+            _closed = true;
+            return _directLink?.Stop() == true;
+        }
     }
 
     /// <inheritdoc/>
@@ -91,6 +144,8 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
             SteamRelayLoopbackChannel.GetOrCreate().SendToClient(buffer, offset, length);
             return;
         }
+
+        if (DirectLink?.TrySend(buffer, offset, length) == true) return;
 
         SteamRelayMessaging.Send(
             SteamId, buffer, offset, length, SteamRelayMessaging.ServerToClientChannel, reliable

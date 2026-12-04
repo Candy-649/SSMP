@@ -42,6 +42,12 @@
 
 屏边的红丝绣针可以帮你和队友会合。实心针指向同房但在屏幕外的队友，或当前房间里直通队友房间的出口。空心针表示队友在地图上的大致方位。只有一名队友共享位置时会自动跟随，多人共享时可在「念珠往来」中选择「选择绣针指引队友」。
 
+#### Steam 房间自动尝试 UDP 直连
+
+房主照常创建 Steam 房间，客机接受 Steam 邀请，双方都无需填写 IP。模组从监听游戏的 UDP socket 向 Cloudflare STUN 发送地址探测，自动给客机提供公网 IPv4 和端口。默认监听 `26960/UDP`。已有同端口转发的房主可继续使用，其他网络能否直连以双向探测为准。
+
+直连验证通过后，能放进单个数据报的游戏更新会走 UDP，较大的消息继续走 Steam。探测失败、选档时直连尚未就绪，或玩到一半直连断开，游戏更新会走 Steam 中继。可在 `BepInEx/LogOutput.log` 搜索 `Steam UDP: direct link active` 或 `using Steam relay` 确认实际选路。房主可以在 `BepInEx/config/ssmp.cfg` 的 `[Steam Direct]` 中设 `OfferDirect = false` 关闭探测和 UDP 监听，客机可以设 `AcceptDirect = false` 关闭尝试。
+
 ## 更新与排错
 
 | 遇到的情况 | 怎么做 |

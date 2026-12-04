@@ -20,7 +20,7 @@ internal class ServerDatagramTransport : UdpDatagramTransport {
     /// </summary>
     public IPEndPoint? IPEndPoint { get; init; }
 
-    public ServerDatagramTransport(Socket socket) {
+    public ServerDatagramTransport(Socket socket, int? queueCapacity = null) : base(queueCapacity) {
         _socket = socket;
     }
 

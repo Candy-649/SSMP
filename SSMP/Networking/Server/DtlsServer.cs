@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -20,6 +21,10 @@ internal class DtlsServer {
     /// The maximum packet size for sending and receiving DTLS packets.
     /// </summary>
     public const int MaxPacketSize = 1400;
+    private const int SidecarConnectionLimit = 32;
+    private const int SidecarQueueCapacity = 128;
+    private const int SidecarBindTimeoutMillis = 5000;
+    private const int SidecarIdleTimeoutMillis = 15000;
 
     /// <summary>
     /// The socket instance for the underlying networking.
@@ -39,6 +44,11 @@ internal class DtlsServer {
     /// </summary>
     private ServerTlsServer? _tlsServer;
     private readonly bool _advertiseUdpFraming;
+    private readonly bool _limitSidecarConnections;
+    private readonly Func<IPEndPoint, byte[], int, bool>? _tryConsumeDatagram;
+
+    public byte[] CertificateFingerprint =>
+        (_tlsServer ?? throw new InvalidOperationException("DTLS server is not started")).CertificateFingerprint;
 
     // Threading & State
     /// <summary>
@@ -60,13 +70,35 @@ internal class DtlsServer {
     /// Event that is called when data is received from the given DTLS server client.
     /// </summary>
     public event Action<DtlsServerClient, byte[], int>? DataReceivedEvent;
+    public event Action<DtlsServerClient>? SidecarClientClosed;
 
     /// <summary>
     /// Constructs a new DtlsServer instance.
     /// </summary>
-    public DtlsServer(bool advertiseUdpFraming = false) {
+    public DtlsServer(
+        bool advertiseUdpFraming = false,
+        bool limitSidecarConnections = false,
+        Func<IPEndPoint, byte[], int, bool>? tryConsumeDatagram = null
+    ) {
         _advertiseUdpFraming = advertiseUdpFraming;
+        _limitSidecarConnections = limitSidecarConnections;
+        _tryConsumeDatagram = tryConsumeDatagram;
         _connections = new ConcurrentDictionary<IPEndPoint, ConnectionInfo>();
+    }
+
+    public bool ConfirmSidecarClient(DtlsServerClient client) {
+        if (!_limitSidecarConnections || !_connections.TryGetValue(client.EndPoint, out var connection)) {
+            return false;
+        }
+
+        lock (connection.SyncRoot) {
+            if (connection.State != ConnectionState.Connected || connection.Client != client) {
+                return false;
+            }
+
+            Volatile.Write(ref connection.SidecarConfirmed, true);
+            return true;
+        }
     }
 
     /// <summary>
@@ -77,16 +109,23 @@ internal class DtlsServer {
     public void Start(int port, Socket? existingSocket = null) {
         _port = port;
         _tlsServer = new ServerTlsServer(new BcTlsCrypto());
-        _cancellationTokenSource = new CancellationTokenSource();
 
         if (existingSocket != null) {
             _socket = existingSocket;
         } else {
-            _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            _socket.Bind(new IPEndPoint(IPAddress.Any, _port));
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try {
+                socket.Bind(new IPEndPoint(IPAddress.Any, _port));
+                _socket = socket;
+            } catch {
+                socket.Dispose();
+                throw;
+            }
         }
 
-        _socketReceiveThread = new Thread(() => SocketReceiveLoop(_cancellationTokenSource.Token)) {
+        _cancellationTokenSource = new CancellationTokenSource();
+        var cancellationToken = _cancellationTokenSource.Token;
+        _socketReceiveThread = new Thread(() => SocketReceiveLoop(cancellationToken)) {
             IsBackground = true
         };
         _socketReceiveThread.Start();
@@ -126,11 +165,8 @@ internal class DtlsServer {
             lock (connInfo.SyncRoot) {
                 if (connInfo is { State: ConnectionState.Connected, Client: not null }) {
                     // Signal cancellation but don't join
-                    connInfo.Client.ReceiveLoopTokenSource.Cancel();
-                    connInfo.Client.DtlsTransport.Close();
-                    connInfo.Client.DatagramTransport.Dispose();
-                    connInfo.Client.ReceiveLoopTokenSource.Dispose();
-                } else {
+                    CloseClient(connInfo, waitForReceiveThread: false);
+                } else if (connInfo.State == ConnectionState.Handshaking) {
                     connInfo.DatagramTransport.Close();
                 }
 
@@ -150,13 +186,14 @@ internal class DtlsServer {
     /// <param name="expectedClient">The session to disconnect if the endpoint has been reused.</param>
     public void DisconnectClient(IPEndPoint endPoint, DtlsServerClient? expectedClient = null) {
         if (!_connections.TryGetValue(endPoint, out var connInfo)) {
-            Logger.Warn("Could not find connection to disconnect");
+            if (!_limitSidecarConnections) Logger.Warn("Could not find connection to disconnect");
             return;
         }
 
+        DtlsServerClient client;
         lock (connInfo.SyncRoot) {
             if (connInfo.State != ConnectionState.Connected || connInfo.Client == null) {
-                Logger.Warn($"Connection {endPoint} not in connected state");
+                if (!_limitSidecarConnections) Logger.Warn($"Connection {endPoint} not in connected state");
                 return;
             }
 
@@ -165,38 +202,42 @@ internal class DtlsServer {
             }
 
             connInfo.State = ConnectionState.Disconnecting;
+            client = connInfo.Client;
 
-            InternalDisconnectClient(connInfo.Client);
-            connInfo.State = ConnectionState.Disconnected;
+            try {
+                CloseClient(connInfo, waitForReceiveThread: !_limitSidecarConnections);
+            } finally {
+                connInfo.State = ConnectionState.Disconnected;
+                RemoveConnection(endPoint, connInfo);
+            }
         }
 
-        RemoveConnection(endPoint, connInfo);
+        if (_limitSidecarConnections) SidecarClientClosed?.Invoke(client);
     }
 
     /// <summary>
     /// Disconnect the given DTLS server client from the server. This will request cancellation of the "receive loop"
     /// for the client and close/cleanup the underlying DTLS objects.
     /// </summary>
-    /// <param name="dtlsServerClient">The DTLS server client to disconnect.</param>
-    private void InternalDisconnectClient(DtlsServerClient dtlsServerClient) {
-        dtlsServerClient.ReceiveLoopTokenSource.Cancel();
+    /// <param name="connection">The DTLS server connection to close.</param>
+    /// <param name="waitForReceiveThread">Whether to wait for the receive thread.</param>
+    private void CloseClient(ConnectionInfo connection, bool waitForReceiveThread) {
+        var client = connection.Client!;
+        client.ReceiveLoopTokenSource.Cancel();
 
         // Wait for the receive loop thread to exit if we can find it
-        Thread? receiveThread = null;
-        foreach (var kvp in _connections) {
-            if (kvp.Value.Client == dtlsServerClient) {
-                receiveThread = kvp.Value.ReceiveThread;
-                break;
-            }
-        }
-
-        if (receiveThread is { IsAlive: true }) {
+        if (waitForReceiveThread && connection.ReceiveThread is { IsAlive: true } receiveThread) {
             receiveThread.Join(TimeSpan.FromSeconds(2));
         }
 
-        dtlsServerClient.DtlsTransport.Close();
-        dtlsServerClient.DatagramTransport.Dispose();
-        dtlsServerClient.ReceiveLoopTokenSource.Dispose();
+        try {
+            client.DtlsTransport.Close();
+        } catch (Exception e) when (_limitSidecarConnections) {
+            Logger.Debug($"Steam UDP direct: DTLS close failed: {e.Message}");
+        } finally {
+            client.DatagramTransport.Dispose();
+            client.ReceiveLoopTokenSource.Dispose();
+        }
     }
 
     /// <summary>
@@ -240,6 +281,7 @@ internal class DtlsServer {
             if (numReceived == 0 || cancellationToken.IsCancellationRequested) continue;
 
             var ipEndPoint = (IPEndPoint) endPoint;
+            if (_tryConsumeDatagram?.Invoke(ipEndPoint, buffer, numReceived) == true) continue;
 
             // Create a precise copy of the buffer for this packet (required for async processing)
             var packetBuffer = new byte[numReceived];
@@ -275,7 +317,9 @@ internal class DtlsServer {
             RemoveConnection(ipEndPoint, connInfo);
         }
 
-        StartNewConnection(ipEndPoint, buffer, numReceived, cancellationToken);
+        if (!_limitSidecarConnections || _connections.Count < SidecarConnectionLimit) {
+            StartNewConnection(ipEndPoint, buffer, numReceived, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -285,7 +329,7 @@ internal class DtlsServer {
     /// <see langword="true"/> if the datagram was handled (routed or intentionally dropped);
     /// <see langword="false"/> if the connection is in a terminal state and should be evicted.
     /// </returns>
-    private static bool TryRouteToExistingConnection(
+    private bool TryRouteToExistingConnection(
         ConnectionInfo connInfo,
         IPEndPoint ipEndPoint,
         byte[] buffer,
@@ -304,6 +348,8 @@ internal class DtlsServer {
                         return true;
                     }
 
+                    if (_limitSidecarConnections) return true;
+
                     connInfo.State = ConnectionState.Disconnected;
                     connInfo.DatagramTransport.Close();
                     Logger.Warn($"Failed to enqueue datagram for handshaking connection {ipEndPoint}. Evicting.");
@@ -314,7 +360,9 @@ internal class DtlsServer {
                             buffer, numReceived, cancellationToken,
                             $"ProcessReceivedPacket(connected, endpoint={ipEndPoint})"
                     )) {
-                        Logger.Warn($"Failed to enqueue datagram for connected client {ipEndPoint}. Packet dropped.");
+                        if (!_limitSidecarConnections) {
+                            Logger.Warn($"Failed to enqueue datagram for connected client {ipEndPoint}. Packet dropped.");
+                        }
                     }
 
                     // Enqueue failure on a connected client is non-fatal -> keep the connection.
@@ -337,7 +385,9 @@ internal class DtlsServer {
     ) {
         Logger.Debug($"New endpoint {ipEndPoint} ({numReceived} bytes). Starting handshake.");
 
-        var transport = new ServerDatagramTransport(_socket!) { IPEndPoint = ipEndPoint };
+        var transport = new ServerDatagramTransport(_socket!, _limitSidecarConnections ? SidecarQueueCapacity : null) {
+            IPEndPoint = ipEndPoint
+        };
         var newConnInfo = new ConnectionInfo {
             DatagramTransport = transport,
             State = ConnectionState.Handshaking,
@@ -407,21 +457,25 @@ internal class DtlsServer {
         var handshakeSucceeded = false;
 
         var serverProtocol = new DtlsServerProtocol();
-        var tlsServer = _advertiseUdpFraming ? _tlsServer!.CreateFramedHandshake() : _tlsServer!;
+        var tlsServer = _advertiseUdpFraming ? _tlsServer!.CreateFramedHandshake(_limitSidecarConnections) : _tlsServer!;
 
         try {
-            var handshakeTask = Task.Run(
-                () => serverProtocol.Accept(tlsServer, connInfo.DatagramTransport),
-                cancellationToken
-            );
+            if (_limitSidecarConnections) {
+                dtlsTransport = serverProtocol.Accept(tlsServer, connInfo.DatagramTransport);
+            } else {
+                var handshakeTask = Task.Run(
+                    () => serverProtocol.Accept(tlsServer, connInfo.DatagramTransport),
+                    cancellationToken
+                );
 
-            try {
-                handshakeTask.Wait(cancellationToken);
-                dtlsTransport = handshakeTask.Result;
-                handshakeSucceeded = dtlsTransport != null;
-            } catch (OperationCanceledException) {
-                Logger.Warn($"Handshake cancelled for {endPoint}");
+                try {
+                    handshakeTask.Wait(cancellationToken);
+                    dtlsTransport = handshakeTask.Result;
+                } catch (OperationCanceledException) {
+                    Logger.Warn($"Handshake cancelled for {endPoint}");
+                }
             }
+            handshakeSucceeded = dtlsTransport != null;
 
             if (handshakeSucceeded) Logger.Info($"Handshake successful for {endPoint}");
             else Logger.Warn($"Handshake failed (or returned null) for {endPoint}");
@@ -442,7 +496,9 @@ internal class DtlsServer {
         }
 
         if (!handshakeSucceeded || dtlsTransport == null || cancellationToken.IsCancellationRequested) {
-            if (RemoveConnection(endPoint, connInfo)) {
+            if (_limitSidecarConnections) {
+                DiscardSidecarHandshake(endPoint, connInfo);
+            } else if (RemoveConnection(endPoint, connInfo)) {
                 connInfo.DatagramTransport.Close();
             }
             return;
@@ -452,12 +508,21 @@ internal class DtlsServer {
         lock (connInfo.SyncRoot) {
             if (connInfo.State != ConnectionState.Handshaking) {
                 Logger.Warn($"Connection {endPoint} no longer in handshaking state");
-                dtlsTransport.Close();
-                RemoveConnection(endPoint, connInfo);
+                if (_limitSidecarConnections) {
+                    DiscardSidecarHandshake(endPoint, connInfo);
+                } else {
+                    dtlsTransport.Close();
+                    RemoveConnection(endPoint, connInfo);
+                }
                 return;
             }
 
             var usesUdpFraming = _advertiseUdpFraming && tlsServer.UsesUdpFraming;
+            if (_limitSidecarConnections && !usesUdpFraming) {
+                DiscardSidecarHandshake(endPoint, connInfo);
+                return;
+            }
+
             if (_advertiseUdpFraming) {
                 Logger.Info($"{endPoint}: {(usesUdpFraming ? "UDP framing v1 negotiated" : "Using legacy UDP framing")}");
             }
@@ -474,9 +539,8 @@ internal class DtlsServer {
             connInfo.State = ConnectionState.Connected;
 
 
-            var receiveThread = new Thread(
-                () => ClientReceiveLoop(dtlsServerClient, dtlsServerClient.ReceiveLoopTokenSource.Token)
-            ) {
+            var receiveToken = dtlsServerClient.ReceiveLoopTokenSource.Token;
+            var receiveThread = new Thread(() => ClientReceiveLoop(connInfo, dtlsServerClient, receiveToken)) {
                 IsBackground = true
             };
             
@@ -488,26 +552,48 @@ internal class DtlsServer {
     private bool RemoveConnection(IPEndPoint endPoint, ConnectionInfo expected) =>
         ((ICollection<KeyValuePair<IPEndPoint, ConnectionInfo>>) _connections).Remove(new(endPoint, expected));
 
+    private void DiscardSidecarHandshake(IPEndPoint endPoint, ConnectionInfo connection) {
+        lock (connection.SyncRoot) {
+            connection.State = ConnectionState.Disconnected;
+            RemoveConnection(endPoint, connection);
+            connection.DatagramTransport.Dispose();
+        }
+    }
+
     /// <summary>
     /// Start a loop for the given DTLS server client that will continuously check whether new data is available
     /// on the DTLS transport for that client. Will evoke the DataReceivedEvent in case data is received for that
     /// client.
     /// </summary>
+    /// <param name="connection">The client's admission state.</param>
     /// <param name="dtlsServerClient">The DTLS server client to receive data for.</param>
     /// <param name="cancellationToken">The cancellation token for checking whether this task is requested to cancel.
     /// </param>
-    private void ClientReceiveLoop(DtlsServerClient dtlsServerClient, CancellationToken cancellationToken) {
+    private void ClientReceiveLoop(
+        ConnectionInfo connection, DtlsServerClient dtlsServerClient, CancellationToken cancellationToken
+    ) {
         var dtlsTransport = dtlsServerClient.DtlsTransport;
         var receiveLimit = dtlsTransport.GetReceiveLimit();
+        var clock = _limitSidecarConnections ? Stopwatch.StartNew() : null;
+        var lastReceivedAt = 0L;
     
         // Use pooled buffer to reduce GC pressure in hot path
         var buffer = ArrayPool<byte>.Shared.Rent(receiveLimit);
 
         try {
             while (!cancellationToken.IsCancellationRequested) {
+                if (clock != null) {
+                    var now = clock.ElapsedMilliseconds;
+                    var timedOut = Volatile.Read(ref connection.SidecarConfirmed)
+                        ? now - lastReceivedAt >= SidecarIdleTimeoutMillis
+                        : now >= SidecarBindTimeoutMillis;
+                    if (timedOut) break;
+                }
+
                 var numReceived = dtlsTransport.Receive(buffer, 0, receiveLimit, 100);
 
-                if (numReceived <= 0) continue;
+                if (numReceived <= 0 || cancellationToken.IsCancellationRequested) continue;
+                lastReceivedAt = clock?.ElapsedMilliseconds ?? 0;
 
                 // Create a precise copy of the buffer for this packet (required for async processing of the event)
                 var packetBuffer = new byte[numReceived];
@@ -522,6 +608,9 @@ internal class DtlsServer {
             }
         } finally {
             ArrayPool<byte>.Shared.Return(buffer);
+            if (_limitSidecarConnections && !cancellationToken.IsCancellationRequested) {
+                DisconnectClient(dtlsServerClient.EndPoint, dtlsServerClient);
+            }
         }
     }
     
@@ -563,5 +652,6 @@ internal class DtlsServer {
         /// The client receive loop thread.
         /// </summary>
         public Thread? ReceiveThread { get; set; }
+        public bool SidecarConfirmed;
     }
 }

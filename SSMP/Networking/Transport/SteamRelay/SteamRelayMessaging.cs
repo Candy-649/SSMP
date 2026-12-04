@@ -673,7 +673,9 @@ internal static class SteamRelayMessaging {
                 channel
             );
 
-            SteamRelayRecorder.Gave(steamId, length, result == EResult.k_EResultOK);
+            if (channel is ClientToServerChannel or ServerToClientChannel) {
+                SteamRelayRecorder.Gave(steamId, length, result == EResult.k_EResultOK);
+            }
             if (result == EResult.k_EResultOK) {
                 return true;
             }
@@ -691,7 +693,8 @@ internal static class SteamRelayMessaging {
     /// </summary>
     /// <returns>How many messages were handled.</returns>
     public static int Drain(int channel, IntPtr[] messageBuffer, Action<ulong, byte[], int>? handle) {
-        if (handle != null) {
+        var record = handle != null && channel is ClientToServerChannel or ServerToClientChannel;
+        if (record) {
             SteamRelayRecorder.Looked(channel);
         }
         var count = SteamNetworkingMessages.ReceiveMessagesOnChannel(channel, messageBuffer, messageBuffer.Length);
@@ -699,7 +702,7 @@ internal static class SteamRelayMessaging {
             return 0;
         }
 
-        var dequeuedAt = handle == null ? 0 : SteamRelayRecorder.BatchReceived(channel, count == messageBuffer.Length);
+        var dequeuedAt = record ? SteamRelayRecorder.BatchReceived(channel, count == messageBuffer.Length) : 0;
         for (var i = 0; i < count; i++) {
             var pointer = messageBuffer[i];
             if (pointer == IntPtr.Zero) {
@@ -718,7 +721,9 @@ internal static class SteamRelayMessaging {
                     Marshal.Copy(message.m_pData, data, 0, size);
                     var sender = message.m_identityPeer.GetSteamID64();
                     var arrivedAt = message.m_usecTimeReceived.m_SteamNetworkingMicroseconds;
-                    SteamRelayRecorder.Took(sender, size, dequeuedAt, arrivedAt);
+                    if (record) {
+                        SteamRelayRecorder.Took(sender, size, dequeuedAt, arrivedAt);
+                    }
                     handle(sender, data, size);
                 }
             } catch (Exception e) {

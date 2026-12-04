@@ -1,6 +1,7 @@
 using BepInEx;
 using SSMP.Hooks;
 using SSMP.Logging;
+using SSMP.Networking.Transport.SteamRelay;
 using SSMP.Util;
 
 namespace SSMP;
@@ -36,6 +37,7 @@ public partial class SSMPPlugin : BaseUnityPlugin {
         // The game's own version and build: two players' logs then tell whether they run the same game
         Logging.Logger.Info(GameVersion.Describe());
 
+        ConfigureSteamDirect();
         PluginBackups.Tidy();
         StackOverflowRecovery.Apply();
 
@@ -51,6 +53,23 @@ public partial class SSMPPlugin : BaseUnityPlugin {
 
         // Register the event to initialize SSMP once we enter the main menu.
         EventHooks.UIManagerUIGoToMainMenu += Initialize;
+    }
+
+    private void ConfigureSteamDirect() {
+        var offerDirect = Config.Bind(
+            "Steam Direct", "OfferDirect", true, "Discover a public UDP endpoint and offer direct play when hosting a Steam room."
+        ).Value;
+        var port = Config.Bind(
+            "Steam Direct", "UdpPort", 26960, "UDP listening port for Steam rooms. Forward this port to this computer if needed."
+        ).Value;
+        SteamDirectHost.AcceptDirect = Config.Bind(
+            "Steam Direct", "AcceptDirect", true, "Try an encrypted direct UDP path when joining a Steam room."
+        ).Value;
+
+        SteamDirectHost.ConfiguredPort = offerDirect && port is > 0 and <= 65535 ? port : null;
+        if (offerDirect && SteamDirectHost.ConfiguredPort == null) {
+            Logging.Logger.Warn("Steam UDP: invalid UDP port; using Steam relay");
+        }
     }
 
     /// <summary>

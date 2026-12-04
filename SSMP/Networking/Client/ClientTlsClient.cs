@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Security;
@@ -15,7 +16,8 @@ namespace SSMP.Networking.Client;
 /// Client-side TLS client implementation that handles reporting supported cipher suites, provides client
 /// authentication and checks server certificate.
 /// </summary>
-internal class ClientTlsClient(TlsCrypto crypto, bool advertiseUdpFraming) : AbstractTlsClient(crypto) {
+internal class ClientTlsClient(TlsCrypto crypto, bool advertiseUdpFraming, byte[]? expectedServerFingerprint = null)
+    : AbstractTlsClient(crypto) {
     public bool UsesUdpFraming =>
         m_context?.SecurityParameters.ApplicationProtocol?.GetUtf8Decoding() == UdpMessageFraming.ApplicationProtocol;
 
@@ -61,14 +63,14 @@ internal class ClientTlsClient(TlsCrypto crypto, bool advertiseUdpFraming) : Abs
     /// </summary>
     /// <returns>The TlsAuthentication instance for this TLS client.</returns>
     public override TlsAuthentication GetAuthentication() {
-        return new TlsAuthenticationImpl();
+        return new TlsAuthenticationImpl(expectedServerFingerprint);
     }
 
     /// <summary>
     /// Implementation for TLS authentication that handles providing client credentials and checking server
     /// certificates.
     /// </summary>
-    private class TlsAuthenticationImpl : TlsAuthentication {
+    private class TlsAuthenticationImpl(byte[]? expectedServerFingerprint) : TlsAuthentication {
         /// <summary>
         /// Notify the TLS client of the server certificate that the server has sent. This method checks whether to
         /// trust the server based on this certificate or not. If not, the method will throw an exception which will
@@ -84,6 +86,11 @@ internal class ClientTlsClient(TlsCrypto crypto, bool advertiseUdpFraming) : Abs
             }
 
             var chain = serverCertificate.Certificate.GetCertificateList();
+            if (expectedServerFingerprint != null && !CryptographicOperations.FixedTimeEquals(
+                    expectedServerFingerprint, DigestUtilities.CalculateDigest("SHA256", chain[0].GetEncoded())
+                )) {
+                throw new TlsFatalAlert(AlertDescription.bad_certificate);
+            }
 
             Logger.Info("Server certificate fingerprint(s):");
             foreach (var entry in chain.Select(t => X509CertificateStructure.GetInstance(t.GetEncoded()))) {

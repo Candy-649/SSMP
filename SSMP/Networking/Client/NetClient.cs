@@ -13,6 +13,7 @@ using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
 using SSMP.Networking.Packet.Update;
 using SSMP.Networking.Transport.Common;
+using SSMP.Networking.Transport.SteamRelay;
 using SSMP.Util;
 
 namespace SSMP.Networking.Client;
@@ -74,6 +75,10 @@ internal class NetClient : INetClient {
 
     /// <inheritdoc />
     public bool IsConnected => ConnectionStatus == ClientConnectionStatus.Connected;
+
+    public void FinishDirectSelection() {
+        if (Volatile.Read(ref _connection)?.Transport is SteamRelayTransport relay) relay.FinishDirectSelection();
+    }
 
     /// <summary>
     /// The encrypted transport instance for handling encrypted connections.
@@ -455,6 +460,9 @@ internal class NetClient : INetClient {
                 UpdateManager.MarkAccepted();
                 ConnectionStatus = ClientConnectionStatus.Connected;
                 EnterPostAuthChunkMode();
+                if (connection.Transport is SteamRelayTransport relay) {
+                    relay.AllowDirect(UpdateManager.ReplayUnacknowledgedOnNextAck);
+                }
             }
 
             ThreadUtil.RunActionOnMainThread(() => {

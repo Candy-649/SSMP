@@ -8,6 +8,7 @@ using SSMP.Networking.Packet;
 using SSMP.Networking.Packet.Data;
 using SSMP.Networking.Packet.Update;
 using SSMP.Networking.Transport.Common;
+using SSMP.Networking.Transport.SteamRelay;
 
 namespace SSMP.Networking;
 
@@ -47,7 +48,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// (09-21, 09-22, 10-09) to come back by themselves; on 11-08 nothing arrived for 19 s, things arrived again 4 s
     /// after the link was opened anew at 15 s, and the user chose 10 s (USER 11-08 "10秒呢"). What was on its way over
     /// the old link is lost; the packets with reliable data among it go again over the new one
-    /// (<see cref="SendAgainAfterRenewal"/>).
+    /// (<see cref="ReplayUnacknowledgedOnNextAck"/>).
     /// </summary>
     private const int RenewLinkAfter = 10000;
 
@@ -834,6 +835,17 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         _isUpdating = false;
 
+        var movedToRelay = _transportSender switch {
+            SteamRelayTransport relay => relay.UseRelayForFinalUpdate(),
+            SteamRelayTransportClient relayClient => relayClient.CloseDirect(),
+            _ => false
+        };
+        if (movedToRelay) {
+            lock (_reliableLock) {
+                _sendAgainNow ??= "the final update uses Steam relay";
+            }
+        }
+
         Logger.Debug("Stopping UDP updates, sending last packet");
         // TODO: Split "flush final packet" from teardown so disconnect/shutdown does not depend on a synchronous
         // TODO: transport write on the caller thread.
@@ -1433,7 +1445,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// what the other side took in. What the other side sent is asked for once this side hears how far it went (see
     /// <see cref="WatchBehind"/>).
     /// </summary>
-    private void SendAgainAfterRenewal() {
+    internal void ReplayUnacknowledgedOnNextAck() {
         if (!NumbersReliable) {
             return;
         }
@@ -2046,7 +2058,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// <summary>
     /// Has the transport open its link to the other side anew (<see cref="ISessionStateTransport.RenewSession"/>),
     /// after which this side sends nothing for a while (<see cref="RenewalHoldMs"/>), and what it sent with reliable
-    /// data that the other side has not taken in goes again (<see cref="SendAgainAfterRenewal"/>).
+    /// data that the other side has not taken in goes again (<see cref="ReplayUnacknowledgedOnNextAck"/>).
     /// </summary>
     /// <returns>Whether it was opened anew.</returns>
     private bool RenewLink() {
@@ -2063,7 +2075,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         }
 
         _heldUntil = DateTime.UtcNow.Ticks + RenewalHoldMs * TimeSpan.TicksPerMillisecond;
-        SendAgainAfterRenewal();
+        ReplayUnacknowledgedOnNextAck();
         return true;
     }
 
