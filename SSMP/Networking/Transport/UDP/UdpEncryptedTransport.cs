@@ -31,8 +31,10 @@ internal class UdpEncryptedTransport : IEncryptedTransport, ITransportFragmentat
     public int MaxPacketSize => UdpMessageFraming.DatagramLimit;
     public bool HandlesFragmentation => _dtlsClient.UsesUdpFraming;
 
-    public UdpEncryptedTransport() {
-        _dtlsClient = new DtlsClient(advertiseUdpFraming: true);
+    public UdpEncryptedTransport(byte[]? expectedServerFingerprint = null) {
+        _dtlsClient = new DtlsClient(
+            advertiseUdpFraming: true, expectedServerFingerprint: (byte[]?) expectedServerFingerprint?.Clone()
+        );
         _dtlsClient.DataReceivedEvent += OnDataReceived;
     }
 

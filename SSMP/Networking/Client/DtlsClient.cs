@@ -13,7 +13,7 @@ namespace SSMP.Networking.Client;
 /// <summary>
 /// DTLS implementation for a client-side peer for networking.
 /// </summary>
-internal class DtlsClient(bool advertiseUdpFraming = false) {
+internal class DtlsClient(bool advertiseUdpFraming = false, byte[]? expectedServerFingerprint = null) {
     /// <summary>
     /// The maximum packet size for sending and receiving DTLS packets.
     /// </summary>
@@ -97,7 +97,7 @@ internal class DtlsClient(bool advertiseUdpFraming = false) {
         }
 
         var clientProtocol = new DtlsClientProtocol();
-        var tlsClient = _tlsClient = new ClientTlsClient(new BcTlsCrypto(), advertiseUdpFraming);
+        var tlsClient = _tlsClient = new ClientTlsClient(new BcTlsCrypto(), advertiseUdpFraming, expectedServerFingerprint);
         var datagramTransport = _clientDatagramTransport = new ClientDatagramTransport(socket);
 
         // Create the token source, because we need the token for the receive loop
@@ -124,10 +124,11 @@ internal class DtlsClient(bool advertiseUdpFraming = false) {
         _handshakeThread.Start();
 
         // Wait for handshake to complete or timeout
-        // Time-out of 20s for hole punching
-        if (!_handshakeThread.Join(20000)) {
+        // Keep the longer outer deadline for the existing transports.
+        var handshakeDeadline = expectedServerFingerprint == null ? 20000 : DtlsHandshakeTimeoutMillis + 1000;
+        if (!_handshakeThread.Join(handshakeDeadline)) {
             // Handshake timed out - close socket to force handshake thread to abort
-            Logger.Error($"DTLS handshake timed out after 20000ms");
+            Logger.Error($"DTLS handshake timed out after {handshakeDeadline}ms");
             socket.Close();
             
             // Give handshake thread a brief moment to exit after socket closure
@@ -251,11 +252,17 @@ internal class DtlsClient(bool advertiseUdpFraming = false) {
     /// </summary>
     private void DtlsReceiveLoop(DtlsTransport transport, CancellationToken cancellationToken) {
         var buffer = new byte[MaxPacketSize];
-        while (!cancellationToken.IsCancellationRequested) {
-            var length = transport.Receive(buffer, 0, buffer.Length, 5);
-            if (length > 0 && !cancellationToken.IsCancellationRequested && DataReceivedEvent is { } received) {
-                received(buffer, length);
-                buffer = new byte[MaxPacketSize];
+        try {
+            while (!cancellationToken.IsCancellationRequested) {
+                var length = transport.Receive(buffer, 0, buffer.Length, 5);
+                if (length > 0 && !cancellationToken.IsCancellationRequested && DataReceivedEvent is { } received) {
+                    received(buffer, length);
+                    buffer = new byte[MaxPacketSize];
+                }
+            }
+        } catch (Exception e) when (expectedServerFingerprint != null) {
+            if (!cancellationToken.IsCancellationRequested) {
+                Logger.Debug($"Steam UDP direct: DTLS receive ended: {e.Message}");
             }
         }
     }

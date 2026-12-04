@@ -13,6 +13,7 @@ using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
 using SSMP.Networking.Packet.Update;
 using SSMP.Networking.Transport.Common;
+using SSMP.Networking.Transport.SteamRelay;
 
 namespace SSMP.Networking.Server;
 
@@ -419,15 +420,17 @@ internal class NetServer : INetServer {
             );
 
             client.ConnectionManager.FinishConnection(() => {
-                    Logger.Debug("Connection has finished sending data, registering client");
+                Logger.Debug("Connection has finished sending data, registering client");
 
-                    client.IsRegistered = true;
-                    client.UpdateManager.MarkAccepted();
-                    client.ChunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxChunkSize;
-                    client.ConnectionManager.AllowAddonChunks = true;
-                    client.ConnectionManager.StopAcceptingConnection();
+                client.IsRegistered = true;
+                client.UpdateManager.MarkAccepted();
+                client.ChunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxChunkSize;
+                client.ConnectionManager.AllowAddonChunks = true;
+                client.ConnectionManager.StopAcceptingConnection();
+                if (client.TransportClient is SteamRelayTransportClient relay) {
+                    relay.AllowDirect(client.UpdateManager.ReplayUnacknowledgedOnNextAck);
                 }
-            );
+            });
         } else {
             // Connection rejected - stop accepting new connection attempts immediately
             // FinishConnection and throttling will be handled in OnClientInfoReceived after

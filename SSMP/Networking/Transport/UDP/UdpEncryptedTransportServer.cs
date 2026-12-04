@@ -21,10 +21,18 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     /// <inheritdoc />
     public event Action<IEncryptedTransportClient>? ClientConnectedEvent;
 
-    public UdpEncryptedTransportServer() {
-        _dtlsServer = new DtlsServer(advertiseUdpFraming: true);
+    public UdpEncryptedTransportServer(bool limitSidecarConnections = false) {
+        _dtlsServer = new DtlsServer(advertiseUdpFraming: true, limitSidecarConnections: limitSidecarConnections);
         _dtlsServer.DataReceivedEvent += OnClientDataReceived;
+        if (limitSidecarConnections) {
+            _dtlsServer.SidecarClientClosed += client => _clients.TryRemove(client, out _);
+        }
     }
+
+    public byte[] CertificateFingerprint => _dtlsServer.CertificateFingerprint;
+
+    public bool ConfirmSidecarClient(IEncryptedTransportClient client) =>
+        client is UdpEncryptedTransportClient udpClient && _dtlsServer.ConfirmSidecarClient(udpClient.DtlsClient);
 
     /// <inheritdoc />
     public void Start(int port) {
@@ -54,15 +62,21 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     /// <param name="data">The data as a byte array.</param>
     /// <param name="length">The length of the data.</param>
     private void OnClientDataReceived(DtlsServerClient dtlsClient, byte[] data, int length) {
-        // Get or create the wrapper client
-        var client = _clients.GetOrAdd(dtlsClient, _ => {
-            var newClient = new UdpEncryptedTransportClient(dtlsClient);
-            // Notify about new connection
-            ClientConnectedEvent?.Invoke(newClient);
-            return newClient;
-        });
+        var cancellation = dtlsClient.ReceiveLoopTokenSource;
+        if (cancellation.IsCancellationRequested) return;
 
-        // Forward the data received event
-        client.RaiseDataReceived(data, length);
+        if (!_clients.TryGetValue(dtlsClient, out var client)) {
+            client = new UdpEncryptedTransportClient(dtlsClient);
+            _clients[dtlsClient] = client;
+            if (cancellation.IsCancellationRequested) {
+                _clients.TryRemove(dtlsClient, out _);
+                return;
+            }
+            ClientConnectedEvent?.Invoke(client);
+        }
+
+        if (!cancellation.IsCancellationRequested) {
+            client.RaiseDataReceived(data, length);
+        }
     }
 }

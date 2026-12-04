@@ -1313,7 +1313,9 @@ internal class ClientManager : IClientManager {
     private void OpenSaveAfterReady() {
         var open = _openSaveAfterReady;
         _openSaveAfterReady = null;
-        open?.Invoke();
+        if (open == null) return;
+        _netClient.FinishDirectSelection();
+        open.Invoke();
     }
 
     /// <summary>

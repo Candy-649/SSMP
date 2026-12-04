@@ -30,6 +30,8 @@ internal static class Program {
         ("--scene-reentry", SceneReentryCheck.Run),
         ("--udp-framing", UdpFramingCheck.Run),
         ("--steam-receive-poll", SteamReceivePollCheck.Run),
+        ("--steam-direct-health", SteamDirectHealthCheck.Run),
+        ("--steam-direct-protocol", SteamDirectProtocolCheck.Run),
         ("--udp-ack-window", ReceivedSequenceWindowCheck.Run),
         ("--creature-blow-order", CreatureBlowOrderCheck.Run),
         ("--creature-lifecycle", CreatureLifecycleCheck.Run),

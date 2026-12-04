@@ -68,6 +68,7 @@ internal class ServerTlsServer : AbstractTlsServer {
     /// </summary>
     private readonly X509Certificate _certificate;
     private readonly bool _advertiseUdpFraming;
+    private readonly bool _limitHandshakeTime;
 
     public ServerTlsServer(TlsCrypto crypto) : base(crypto) {
         KeyPairFilePath = Path.Combine(FileUtil.GetCurrentPath(), KeyPairFileName);
@@ -77,15 +78,20 @@ internal class ServerTlsServer : AbstractTlsServer {
         _certificate = LoadOrGenerateCertificate();
     }
 
-    private ServerTlsServer(ServerTlsServer credentials) : base(new BcTlsCrypto()) {
+    private ServerTlsServer(ServerTlsServer credentials, bool limitHandshakeTime) : base(new BcTlsCrypto()) {
         KeyPairFilePath = credentials.KeyPairFilePath;
         CertificateFilePath = credentials.CertificateFilePath;
         _keyPair = credentials._keyPair;
         _certificate = credentials._certificate;
         _advertiseUdpFraming = true;
+        _limitHandshakeTime = limitHandshakeTime;
     }
 
-    public ServerTlsServer CreateFramedHandshake() => new(this);
+    public ServerTlsServer CreateFramedHandshake(bool limitHandshakeTime = false) => new(this, limitHandshakeTime);
+
+    public byte[] CertificateFingerprint => DigestUtilities.CalculateDigest("SHA256", _certificate.GetEncoded());
+
+    public override int GetHandshakeTimeoutMillis() => _limitHandshakeTime ? 5000 : base.GetHandshakeTimeoutMillis();
 
     public bool UsesUdpFraming =>
         m_context?.SecurityParameters.ApplicationProtocol?.GetUtf8Decoding() == UdpMessageFraming.ApplicationProtocol;

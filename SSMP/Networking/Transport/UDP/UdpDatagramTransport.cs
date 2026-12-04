@@ -10,7 +10,7 @@ namespace SSMP.Networking.Transport.UDP;
 /// <summary>
 /// Abstract base class of the client and server datagram transports for DTLS over UDP.
 /// </summary>
-internal abstract class UdpDatagramTransport : DatagramTransport {
+internal abstract class UdpDatagramTransport(int? queueCapacity = null) : DatagramTransport {
 
     /// <summary>
     /// Token source for cancelling the blocking call on the received data collection.
@@ -26,7 +26,8 @@ internal abstract class UdpDatagramTransport : DatagramTransport {
     /// A thread-safe queue of complete UDP datagrams handed off from the socket receive loop to DTLS.
     /// Each entry represents exactly one received datagram and must never be treated as a stream fragment.
     /// </summary>
-    private BlockingCollection<ReceivedData> ReceivedDataCollection { get; } = new();
+    private BlockingCollection<ReceivedData> ReceivedDataCollection { get; } =
+        queueCapacity is { } capacity ? new(capacity) : new();
 
     /// <summary>
     /// Called by the DTLS stack to dequeue a single datagram and copy it into <paramref name="buf"/>.
@@ -127,8 +128,7 @@ internal abstract class UdpDatagramTransport : DatagramTransport {
         }
 
         try {
-            ReceivedDataCollection.Add(new ReceivedData { Buffer = buffer, Length = length }, cancellationToken);
-            return true;
+            return ReceivedDataCollection.TryAdd(new ReceivedData { Buffer = buffer, Length = length }, 0, cancellationToken);
         } catch (OperationCanceledException) {
             return false;
         } catch (InvalidOperationException) {

@@ -10,6 +10,7 @@ internal sealed class UdpMessageFraming {
     public const string ApplicationProtocol = "ssmp/udp-framing-1";
     public const int DatagramLimit = 1200;
     private const int HeaderSize = 12;
+    public const int SingleDatagramPayloadLimit = DatagramLimit - HeaderSize;
     private const int MaxMessageSize = ushort.MaxValue + sizeof(ushort);
     private const int MaxFragments = 64;
     private const int MaxPendingMessages = 16;
