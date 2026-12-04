@@ -510,6 +510,7 @@ internal class ClientManager : IClientManager {
     /// </summary>
     public void Initialize(ServerManager serverManager) {
         _animationManager.Initialize(_serverSettings);
+        _animationManager.IsArriving = () => _bossRoomCoop.IsLocalPlayerArriving;
         _mapManager.Initialize();
 
         _coopSave.Initialize();
@@ -1083,7 +1084,7 @@ internal class ClientManager : IClientManager {
 
         if (resumesLoadedSave) {
             _entityManager.FindLoadedRoom(activeScene);
-            OnEnterScene();
+            SendSceneEntry(isActualArrival: false);
         }
 
         // Add the username to the player if we are in-game already
@@ -1986,7 +1987,9 @@ internal class ClientManager : IClientManager {
     /// <summary>
     /// Callback method for the local player enters a scene. Used to network to the server that a scene is entered.
     /// </summary>
-    private void OnEnterScene() {
+    private void OnEnterScene() => SendSceneEntry(isActualArrival: true);
+
+    private void SendSceneEntry(bool isActualArrival) {
         var sceneName = SceneManager.GetActiveScene().name;
         RoomsEntered++;
 
@@ -2007,7 +2010,9 @@ internal class ClientManager : IClientManager {
 
             position = new Math_Vector2(transformPos.x, transformPos.y);
             scale = transform.localScale;
-            animationClipId = (ushort) AnimationManager.GetCurrentAnimationClip();
+            animationClipId = (ushort) (isActualArrival
+                ? _animationManager.ClipOfArrival(global::GameManager.instance.GetEntryGateName())
+                : _animationManager.ClipOfResumedScene());
         }
 
         Logger.Debug($"Sending EnterScene packet");
