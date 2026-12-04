@@ -4,7 +4,7 @@
 
 和好友一起玩《空洞骑士：丝之歌》，用房主的世界继续同一段冒险。Boss、机关和任务进度会同步，念珠、消耗品和装备搭配由各自保管。本分支基于 Extremelyd1 的 SSMP 和 Candy-649 的联机存档版本。
 
-[安装包发布页](https://github.com/liangyuR/SSMP/releases) · [完整玩家手册](installer/INSTALL.txt) · [安装脚本](installer/install.ps1)
+[安装包发布页](https://github.com/liangyuR/SSMP/releases) · [更新日志](CHANGELOG.md) · [完整玩家手册](installer/INSTALL.txt) · [安装脚本](installer/install.ps1)
 
 ## 安装到 Windows
 

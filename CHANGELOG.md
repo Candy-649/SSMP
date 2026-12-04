@@ -1,0 +1,52 @@
+# 更新日志
+
+这里记录 SSMP fork 每次发布中对玩家有影响的改动。
+
+## [Unreleased]
+
+### 兼容性
+
+- 联机握手版本升至 0.5.29。同一房间的玩家需要使用同一版本。 [#38](https://github.com/JadeWithinInk/SSMP/pull/38)、[#40](https://github.com/JadeWithinInk/SSMP/pull/40)
+
+### 新增
+
+- 联机地图自动显示自己的位置，玩家头像的描边使用各自的斗篷颜色。 [#27](https://github.com/JadeWithinInk/SSMP/pull/27)
+- 新增红丝绣针队友指引，指向队友或通往队友房间的出口。共享位置的队友有多人时，可以选择追踪对象。 [#28](https://github.com/JadeWithinInk/SSMP/pull/28)
+- 大厅和暂停菜单新增房间设置入口。房主可调整房间规则，所有玩家都能在暂停菜单调整个人设置。 [#31](https://github.com/JadeWithinInk/SSMP/pull/31)
+
+### 调整
+
+- 房间默认全员共享位置，无需装备罗盘。已有房主配置会自动启用这一默认值，之后保留房主重新作出的选择。 [#28](https://github.com/JadeWithinInk/SSMP/pull/28)
+- 念珠借款移到暂停菜单的「念珠往来」。收到请求的玩家可以先继续战斗，暂停后再答复。 [#30](https://github.com/JadeWithinInk/SSMP/pull/30)
+- 敌人的抓取、扑击和连砍按实际碰撞判定。多名玩家同时被抓时，各自在本机播放演出。 [#32](https://github.com/JadeWithinInk/SSMP/pull/32)
+- 同房间玩家同步拼刀、弹反和暴击停顿。普通受伤仍会击退，联机时取消受伤者单独经历的短暂停顿。 [#38](https://github.com/JadeWithinInk/SSMP/pull/38)
+
+### 修复
+
+- 修复遭遇战大怪延迟死亡导致的提前结算。队友打出最后一击时也会播放结算慢放。 [#33](https://github.com/JadeWithinInk/SSMP/pull/33)、[#38](https://github.com/JadeWithinInk/SSMP/pull/38)
+- 修正梦醒后的倒地姿态和过场中的头顶名字显示。 [#34](https://github.com/JadeWithinInk/SSMP/pull/34)
+- 队友切换动作或倒地时及时收起灵丝风暴，避免迟到消息重新启动风暴。 [#35](https://github.com/JadeWithinInk/SSMP/pull/35)
+- 敌人在关键招式起手时对齐位置，改善 Boss 节拍、血量、死亡朝向和中途加入时的状态同步。 [#36](https://github.com/JadeWithinInk/SSMP/pull/36)、[#40](https://github.com/JadeWithinInk/SSMP/pull/40)
+- 普通悬挂落石由每位玩家在本机触发。同步房间机关的命中反馈和怪物出场，Boss 机关的后续瞄准采用场景主机记录的位置。 [#29](https://github.com/JadeWithinInk/SSMP/pull/29)、[#39](https://github.com/JadeWithinInk/SSMP/pull/39)、[#41](https://github.com/JadeWithinInk/SSMP/pull/41)
+- 修正调试跳转的战斗入口、落点和 Boss 开场状态。 [#37](https://github.com/JadeWithinInk/SSMP/pull/37)
+
+## [0.5.28] - 2026-12-02
+
+### 修复
+
+- 联机时，织针按房主出招时记录的目标位置瞄准，修复两边看到的针阵位置不一致的问题
+- 修复落石等机关收到重复联机消息时多触发一轮的问题。连续施放的每一轮仍会正常出现
+
+## [0.5.27] - 2026-12-02
+
+### 新增
+
+- 本分支首次发布 Windows 离线安装包，包含联机插件、加载器和斗篷改色。首页提供中英双语安装、联机和更新说明，安装器支持指定游戏目录
+
+## 历史归档
+
+[早期版本和上游改动记录](installer/CHANGES.txt)
+
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.28...main
+[0.5.28]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.28
+[0.5.27]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.27
