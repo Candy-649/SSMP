@@ -723,6 +723,12 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void OnSwitchState(Action<Fsm, FsmState> orig, Fsm self, FsmState toState) {
         var fromState = self.ActiveState;
+
+        // Before the state does anything to the local player's figure, which the game would play over otherwise
+        if (toState != null) {
+            StopAnimationForPose(self, toState);
+        }
+
         orig(self, toState);
 
         // A boss fight that began doesn't wait for players anymore

@@ -29,8 +29,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// which plays the intro - the camera, the passage that falls in behind the players, the cocoon - and tells the boss to
 /// rise. That played out in the game of the player who challenged alone. A challenge there now waits until every player
 /// is in the room and past the passage, and the game that makes it tells the others what its spot told the intro, so
-/// that the intro plays in every game. What the intro does to the figure of the player who challenged is kept off the
-/// others.
+/// that the intro plays in every game. It takes every player in the room as it takes the one who challenged, wherever
+/// they stand: control is taken from them as the challenge is made, the intro turns them to the boss and has them stand
+/// as for the fight, and the boss gives control back to all as the fight begins, as in a game of one (USER 12-04 "那就乙
+/// 吧", asked whether everyone should be held through the intro like the one who challenged, "那如果有人离得很远，只是也在这个
+/// 房间怎么办" answered: the room is a screen wide or so, and nobody stands in the passage). Before, the others were left
+/// free through the intro, what it did to the figure was kept off them, and only the one who challenged stood still for
+/// the roar of the boss.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -117,6 +122,12 @@ internal partial class BossRoomCoop {
     /// not challenged there.
     /// </summary>
     private readonly HashSet<BossRoom> _roomsChallengedElsewhere = [];
+
+    /// <summary>
+    /// The FSMs of this game's receivers that were told what another player's challenge told theirs, whose intro took
+    /// control from the local player too (see <see cref="TakeLocalPlayerForChallenge"/>).
+    /// </summary>
+    private readonly HashSet<Fsm> _challengeIntros = [];
 
     /// <summary>
     /// When what other players' challenges told is tried again, in unscaled time.
@@ -352,9 +363,10 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Tells this game's receivers of challenge spots what other players' challenges told theirs, each word once an FSM
-    /// of the receiver takes it, so that the intro of the room plays here as well. What the intro does to the figure of
-    /// the player who challenged is kept off the local player first. A word that nothing takes in time, like when the
-    /// local player challenged too and the intro went on from theirs, is let go of with what came after it.
+    /// of the receiver takes it, so that the intro of the room plays here as well, and takes the local player as it
+    /// takes the one who challenged (see <see cref="TakeLocalPlayerForChallenge"/>). A word that nothing takes in
+    /// time, like when the local player challenged too and the intro went on from theirs, is let go of with what came
+    /// after it.
     /// </summary>
     private void DeliverToldChallenges() {
         if (_toldChallenges.Count == 0 || Time.unscaledTime < _nextToldChallengeTry) {
@@ -400,11 +412,22 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Tells an FSM of this game's receiver at a path an event that another player's challenge told theirs.
+    /// Tells an FSM of this game's receiver at a path an event that another player's challenge told theirs. With the
+    /// first, the intro takes the local player as it took the one who challenged (see
+    /// <see cref="TakeLocalPlayerForChallenge"/>), and what it does to the figure of a local player that it could not
+    /// take, as they lie in their cocoon, is kept off them.
     /// </summary>
     private void TellToldChallenge(string path, Fsm fsm, string eventName, ToldChallenge told) {
-        if (told.KeptOff.Add(fsm)) {
-            KeepChallengeOffLocalPlayer(fsm);
+        if (told.Intros.Add(fsm)) {
+            if (told.Intros.Count == 1) {
+                told.TookLocalPlayer = TakeLocalPlayerForChallenge(fsm);
+            }
+
+            if (told.TookLocalPlayer) {
+                _challengeIntros.Add(fsm);
+            } else {
+                KeepChallengeOffLocalPlayer(fsm);
+            }
         }
 
         if (GetBossRoom(fsm) is { } room) {
@@ -426,11 +449,70 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
+    /// Takes control from the local player as another player's challenge is first told to an FSM of this game's
+    /// receiver, as the challenge took it from that player in their game: the intro turns them to the boss and has them
+    /// stand as for the fight too (see <see cref="StopAnimationForPose"/>), and the boss gives control back to them as
+    /// the fight begins. Taken as the intro runs, so that a heal goes on first, as through any intro (see BindCoop):
+    /// the heal has control itself while it lasts. Only the control: their figure goes on as the game has it, so that
+    /// one in the air lands and stands, until the intro turns it. One who lies in their cocoon is left as they are.
+    /// Whether it took it.
+    /// </summary>
+    private static bool TakeLocalPlayerForChallenge(Fsm fsm) {
+        var hero = HeroController.instance;
+        if (PlayerTargetRegistry.IsPlayerDown(hero.gameObject)) {
+            Logger.Info(
+                $"'{GetPath(fsm)}' plays the intro of another player's challenge here, and the local player, who lies " +
+                "in their cocoon, is left as they are"
+            );
+            return false;
+        }
+
+        Logger.Info(
+            $"Taking control from the local player as '{GetPath(fsm)}' plays the intro of another player's challenge " +
+            "here, as the challenge took it from them"
+        );
+        FsmExecutionStack.PushFsm(fsm);
+        try {
+            hero.RelinquishControl();
+        } finally {
+            FsmExecutionStack.PopFsm();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Stops the local player's own animation as the intro of another player's challenge, which took control from them
+    /// (see <see cref="TakeLocalPlayerForChallenge"/>), goes into a state that turns their figure or plays a clip on
+    /// it: the game would play over the clip at once otherwise. The challenge stopped it in the game of the player who
+    /// made it as it took them (the spot's 'Take Control', or the interaction). As the intro runs, so that it waits
+    /// for a heal (see BindCoop).
+    /// </summary>
+    private void StopAnimationForPose(Fsm fsm, FsmState toState) {
+        if (_challengeIntros.Count == 0 || !_challengeIntros.Contains(fsm) || HeroController.instance is not
+                { controlReqlinquished: true, AnimCtrl.controlEnabled: true } hero ||
+            !Array.Exists(toState.Actions ?? [], action => action.Enabled && IsDoneToThePlayer(action))) {
+            return;
+        }
+
+        Logger.Info(
+            $"Stopping the local player's own animation as '{GetPath(fsm)}' goes to '{toState.Name}', which turns them " +
+            "to the boss for the fight"
+        );
+        FsmExecutionStack.PushFsm(fsm);
+        try {
+            hero.StopAnimationControl();
+        } finally {
+            FsmExecutionStack.PopFsm();
+        }
+    }
+
+    /// <summary>
     /// Whether the game is about to give control back to the local player, or to start their figure's animation over,
-    /// for a creature of a room whose challenge another player made, while the local player has both: the creature
-    /// gives back the player whom its challenge took, who is in another game. Giving back what was never taken still
-    /// sets the figure going from standing, cutting short a run or a hard landing, and plays the end of a run, at the
-    /// start of the fight.
+    /// for a creature of a room whose challenge another player made, while the local player has both, as the intro
+    /// did not take them (see <see cref="TakeLocalPlayerForChallenge"/>): the creature gives back the players whom the
+    /// challenge took. Giving back what was never taken still sets the figure going from standing, cutting short a run
+    /// or a hard landing, and plays the end of a run, at the start of the fight.
     /// </summary>
     /// <param name="isFree">Whether the local player has what is being given back.</param>
     private bool IsGiveBackForTheChallenger(bool isFree) {
@@ -471,15 +553,16 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Switches off the actions of an FSM of a receiver that do something to the local player's figure - turn it, play
-    /// its part of the challenge, move it, or send it a message, an event or a value - as the intro does that to the
-    /// player who challenged, who is someone else. Sounds played where the figure is are left. The FSM is the room's own
-    /// and plays its intro once a visit, so the actions stay off.
+    /// its part of the challenge, move it, or send it a message, an event or a value - where the intro of another
+    /// player's challenge could not take them (see <see cref="TakeLocalPlayerForChallenge"/>), as they lie in their
+    /// cocoon. Sounds played where the figure is are left. The FSM is the room's own and plays its intro once a visit,
+    /// so the actions stay off.
     /// </summary>
     private static void KeepChallengeOffLocalPlayer(Fsm fsm) {
         var kept = new List<string>();
         foreach (var state in fsm.States ?? []) {
             foreach (var action in state.Actions ?? []) {
-                if (action is not { Enabled: true } || !IsDoneToTheChallenger(action)) {
+                if (action is not { Enabled: true } || !IsDoneToThePlayer(action)) {
                     continue;
                 }
 
@@ -490,17 +573,17 @@ internal partial class BossRoomCoop {
 
         if (kept.Count > 0) {
             Logger.Info(
-                $"Keeping what '{GetPath(fsm)}' does to the player who challenged off the local player: " +
-                string.Join(", ", kept)
+                $"Keeping what '{GetPath(fsm)}' does to the player who challenged off the local player, whom it " +
+                $"could not take: {string.Join(", ", kept)}"
             );
         }
     }
 
     /// <summary>
-    /// Whether an action of the intro of a challenge does something to the local player's figure that is about the
-    /// player who challenged.
+    /// Whether an action of the intro of a challenge does something to the local player's figure: turns it, plays a
+    /// clip on it, moves it, or sends it a message, an event or a value.
     /// </summary>
-    private static bool IsDoneToTheChallenger(FsmStateAction action) {
+    private static bool IsDoneToThePlayer(FsmStateAction action) {
         var name = action.GetType().Name;
         return (name.StartsWith("Tk2dPlay", StringComparison.Ordinal) ||
                 name.StartsWith("FaceObject", StringComparison.Ordinal) ||
@@ -615,6 +698,7 @@ internal partial class BossRoomCoop {
         _localChallengeTells.Clear();
         _toldChallenges.Clear();
         _roomsChallengedElsewhere.Clear();
+        _challengeIntros.Clear();
         _nextToldChallengeTry = 0f;
         _challengeGates.Clear();
     }
@@ -680,8 +764,14 @@ internal partial class BossRoomCoop {
         public bool Started;
 
         /// <summary>
-        /// The FSMs of the receiver whose actions on the local player's figure are switched off.
+        /// The FSMs of the receiver that were told what it told, each of which plays the intro here.
         /// </summary>
-        public readonly HashSet<Fsm> KeptOff = [];
+        public readonly HashSet<Fsm> Intros = [];
+
+        /// <summary>
+        /// Whether the intro took control from the local player as it took it from the player who challenged (see
+        /// <see cref="TakeLocalPlayerForChallenge"/>).
+        /// </summary>
+        public bool TookLocalPlayer;
     }
 }
