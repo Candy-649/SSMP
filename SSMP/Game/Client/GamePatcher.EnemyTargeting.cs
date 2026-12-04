@@ -1058,10 +1058,16 @@ internal partial class GamePatcher {
     private static readonly Dictionary<Type, FieldInfo?> EveryFrameFields = new();
 
     /// <summary>
-    /// Whether an action does what it does only as it starts: one that may go on every frame and does not.
+    /// Whether an action does what it does only as it starts: one that may go on every frame and does not, a ray that
+    /// casts no more after its first, or a chase along the ground that looks only as its state starts (the
+    /// sideways chase of the crows).
     /// </summary>
     /// <param name="action">The action.</param>
     internal static bool LooksOnce(FsmStateAction action) {
+        if (action is ChaseObjectGround chase) {
+            return chase.onlyOnStateEntry;
+        }
+
         var castAgainIn = action switch {
             RayCast2d ray => ray.repeatInterval,
             RayCast2dV2 ray => ray.repeatInterval,
