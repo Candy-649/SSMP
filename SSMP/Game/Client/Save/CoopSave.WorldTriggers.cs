@@ -237,21 +237,30 @@ internal partial class CoopSave {
     /// <summary>
     /// Sends a member who walked into the room the plates here that the local player holds down, which were only sent
     /// as they were stepped on: in the member's game, a plate that the local player stood on before they came in was
-    /// up, and the door that it opens shut (USER 12-04 "123去修"). A plate going down under the local player, and one
-    /// that went down for a while, not for a member (see <see cref="OnWorldTrigger"/>), stand on themselves there as
-    /// for a step, and get off again as the local player's getting off is sent to the members; one that stays down
-    /// for good is the save's, and a lift's is the lift's (see OnLiftPlateActivate). A trap plate of the prison that
-    /// the local player stands on is told as one that was down already: it stays down there for as long as the local
-    /// player stands on it, once it goes down there, but is not pressed, which would set its trap off in their game
-    /// alone, long after it went off here.
+    /// up, and the door that it opens shut (USER 12-04 "123去修"). Each stands on itself there as for a step, and gets
+    /// off again as the local player's getting off is sent to the members: a plate going down under the local player,
+    /// and a door's plate that went down, not for a member (see <see cref="OnWorldTrigger"/>), one of a timed door or
+    /// one that stays down for good, whose save opens no door that is there already (review of 06f0f71). Not another
+    /// plate that is down for a while: one that started a run of bounce pods would start it anew there (review of
+    /// 06f0f71), and a lift's is the lift's (see OnLiftPlateActivate). A trap plate of the prison that the local player
+    /// stands on is told as one that was down already: it stays down there for as long as the local player stands on
+    /// it, once it goes down there, but is not pressed, which would set its trap off in their game alone, long after it
+    /// went off here.
     /// </summary>
     /// <param name="player">The member who walked in.</param>
     private void SendPlatesTo(ClientPlayerData player) {
-        var lifts = FindRoomLifts();
+        var doors = new HashSet<TempPressurePlate>();
+        foreach (var gate in UnityEngine.Object.FindObjectsByType<TempGate>(FindObjectsSortMode.None)) {
+            doors.Add(gate.plate);
+        }
+
         foreach (var plate in UnityEngine.Object.FindObjectsByType<PressurePlateBase>(FindObjectsSortMode.None)) {
-            var goingDown = plate.col.enabled && plate.player != null && plate.player != plate.gameObject;
-            var down = !plate.col.enabled && plate.player != plate.gameObject && plate is TempPressurePlate temp &&
-                       !lifts.Exists(lift => lift.HasPlate(temp));
+            // A plate that came up again may keep whom it last felt as its player, with nothing on it, which its rise
+            // marks as untouched (review of 06f0f71)
+            var goingDown = plate.col.enabled && plate.isTouched && plate.player != null &&
+                            plate.player != plate.gameObject;
+            var door = plate is PersistentPressurePlate || plate is TempPressurePlate temp && doors.Contains(temp);
+            var down = !plate.col.enabled && plate.player != plate.gameObject && door;
             if (!goingDown && !down) {
                 continue;
             }
@@ -702,6 +711,12 @@ internal partial class CoopSave {
                     plate.OnTouchEnd(target);
                 }
             } else if (plate.CanDepress && plate.col.enabled && (plate.player == null || plate.player == target)) {
+                // Those counted on a plate that stands on nothing are left from a press that went down, whose getting
+                // off never came: one of them kept it down here as a third member got off in time (review of 06f0f71)
+                if (plate.player == null) {
+                    standers.Clear();
+                }
+
                 standers.Add(player.Id);
                 plate.OnTouchStart(target);
                 Logger.Info($"{player.Username} is on the plate '{target.name}'");

@@ -163,6 +163,15 @@ internal static class ThrownThings {
     }
 
     /// <summary>
+    /// The part of a path that names a thrown thing, without the object under it (see
+    /// <see cref="PathOf(string, ThrownMark, GameObject)"/>).
+    /// </summary>
+    public static string ThingOf(string path) {
+        var partStart = path.IndexOf(PartStart);
+        return partStart < 0 ? path : path.Substring(0, partStart);
+    }
+
+    /// <summary>
     /// Finds the object of a thrown thing that a path names (see <see cref="PathOf(string, ThrownMark, GameObject)"/>).
     /// </summary>
     /// <returns>The object, or null if no thrown thing here has that name.</returns>
