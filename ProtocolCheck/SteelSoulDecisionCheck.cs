@@ -143,6 +143,20 @@ internal static class SteelSoulDecisionCheck {
         Pump(team);
         Expect(victim.HasLocalSteelDeath && victim.SteelHeld && host.SteelPending && !host.SteelCanDecide,
             "A disconnect accepted an irreversible decision or released the victim.");
+        var attempts = 0;
+        victim.RetryOriginalRoom = () => {
+            attempts++;
+            victim.BeginConnectionAttempt();
+        };
+        Expect(victim.SteelCanReconnect, "The held decision has no reconnect action.");
+        victim.ReconnectSteelRoom();
+        victim.ReconnectSteelRoom();
+        Expect(attempts == 1 && victim.SteelConnecting && !victim.SteelCanLeave && victim.SteelHeld,
+            "A repeated click duplicated the connection attempt or dropped the hold.");
+        victim.LoseConnection();
+        Expect(victim.SteelCanReconnect && victim.HasLocalSteelDeath, "Failed reconnect lost the held decision.");
+        victim.ReconnectSteelRoom();
+        Expect(attempts == 2, "Could not redial the original room after a failed attempt.");
         foreach (var peer in team.Where(p => p != victim)) {
             victim.Connect(peer);
             peer.Connect(victim);

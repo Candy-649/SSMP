@@ -193,6 +193,7 @@ internal class ClientManager : IClientManager {
     /// Stores the fallback address (IP:Port) of the last connection attempt for automatic retries.
     /// </summary>
     private string? _lastFallbackAddress;
+    private Action? _pendingRoomRetry;
 
     /// <summary>
     /// The Steam lobby this connection was made through, if any, which is left with it.
@@ -532,6 +533,11 @@ internal class ClientManager : IClientManager {
         // Register handlers for events from UI
         _uiManager.RequestClientConnectEvent +=
             (address, port, username, transportType, autoConnect, fallbackAddress) => {
+                if (_coopSave.SteelPending || _netClient.ConnectionStatus == ClientConnectionStatus.Connecting) return;
+                _pendingRoomRetry = () => {
+                    _autoConnect = autoConnect;
+                    Connect(address, port, username, transportType);
+                };
                 _autoConnect = autoConnect;
                 Connect(address, port, username, transportType, fallbackAddress);
             };
@@ -1003,6 +1009,7 @@ internal class ClientManager : IClientManager {
     /// <param name="serverInfo">The server info received from the server.</param>
     private void OnClientConnect(ServerInfo serverInfo) {
         Logger.Info("Received server info from server");
+        _coopSave.RetryOriginalRoom = _pendingRoomRetry;
 
         // Counted from the first room this game comes into on this connection, as the server counts them
         RoomsEntered = 0;
@@ -1049,8 +1056,8 @@ internal class ClientManager : IClientManager {
         var activeScene = SceneManager.GetActiveScene();
         var resumesLoadedSave = HeroController.SilentInstance is { isHeroInPosition: true } &&
                                 global::GameManager.instance is { IsInSceneTransition: false } &&
-                                _coopSave.CanResumeLoadedSaveIn(activeScene.name);
-        if (!_autoConnect && !resumesLoadedSave) {
+                                (_coopSave.SteelPending || _coopSave.CanResumeLoadedSaveIn(activeScene.name));
+        if (!_autoConnect && !resumesLoadedSave && !_coopSave.SteelPending) {
             // Held back until both players say they are ready in the waiting room. Joining used to open this at
             // once, which dropped one player into the save menu while the other was still waiting for them - the
             // lopsidedness that made the whole flow so hard to follow.
@@ -2220,7 +2227,7 @@ internal class ClientManager : IClientManager {
             return;
         }
 
-        Logger.Info("Connection to server timed out, moving to main menu");
+        Logger.Info("Connection to server timed out");
 
         _uiManager.ReturnToMainMenuFromGame();
 

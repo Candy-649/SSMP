@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -40,16 +41,27 @@ internal partial class CoopSave {
     private string _steelStatus = "";
 
     internal bool SteelPending => _steel != null;
+    internal Action? RetryOriginalRoom { private get; set; }
+    internal bool SteelConnecting => _netClient.ConnectionStatus == ClientConnectionStatus.Connecting;
+    internal bool SteelCanReconnect => SteelPending && RetryOriginalRoom != null &&
+                                       _netClient.ConnectionStatus == ClientConnectionStatus.NotConnected;
+
+    internal void ReconnectSteelRoom() {
+        if (SteelCanReconnect) RetryOriginalRoom!();
+    }
+
     internal ulong SteelRevision { get; private set; }
     internal string SteelVictims => _steel == null ? "" : string.Join(", ", _steel.Victims.Values);
     internal bool SteelCanDecide => _steel is { Verification: 0, ClosingLoad: null } s &&
         QuickIsHost && s.HostKey == LocalKey && !QuickBusy &&
         _netClient.IsConnected && s.Slot == QuickSlot && s.Frozen.SetEquals(s.Members) &&
         s.Members.IsSubsetOf(_playerData.Values.Select(p => p.SaveKey));
-    internal bool SteelCanLeave => _steel is { } s && (!_netClient.IsConnected ||
+    internal bool SteelCanLeave => _steel is { } s && !SteelConnecting && (!_netClient.IsConnected ||
         !QuickBusy && (s.LostPeer || s.RecoveryFailed && !s.ClosingLoad.HasValue));
     internal bool SteelCanAcceptDeath => SteelCanDecide && !_steel!.Applied;
-    internal string SteelStatus => !_netClient.IsConnected
+    internal string SteelStatus => SteelConnecting
+        ? Lang.Pick("Reconnecting to the original room…", "正在重连原房间…")
+        : !_netClient.IsConnected
         ? Lang.Pick("Disconnected. The death is still on hold.", "连接已断开，死亡结算仍然暂停。")
         : _steel is { ClosingLoad: not null } ? Lang.Pick("Waiting for teammates to receive the decision.", "等待队友收到裁决。")
         : _steel is { Verification: > 0 } ? Lang.Pick("Checking all affected players…", "正在核对全体受击队员…")

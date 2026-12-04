@@ -10,6 +10,7 @@
         <Compile Include="../SSMP/Game/Client/Save/CoopSave.QuickSession.cs" Link="CoopSave.QuickSession.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/QuickSaveLocation.cs" Link="QuickSaveLocation.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/QuickSaveTransfer.cs" Link="QuickSaveTransfer.cs"/>
+        <Compile Include="../SSMP/Networking/Client/ClientConnectionStatus.cs" Link="ClientConnectionStatus.cs"/>
         <Compile Include="../SSMP/Networking/Packet/Data/QuickAction.cs" Link="QuickAction.cs"/>
         <Compile Include="../SSMP/Game/Client/NeedleMapSample.cs" Link="NeedleMapSample.cs"/>
         <Compile Include="../SSMP/Game/Client/NeedleExit.cs" Link="NeedleExit.cs"/>

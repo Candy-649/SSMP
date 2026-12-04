@@ -8,7 +8,7 @@ namespace SSMP.Ui;
 
 internal sealed partial class QuickSaveInterface {
     private ulong _steelRevision;
-    private (bool Online, bool Ready, bool MayDecline, bool MayLeave, bool Loading) _steelChoices;
+    private (bool Online, bool Ready, bool MayDecline, bool MayLeave, bool Loading, bool CanReconnect) _steelChoices;
     private bool _steelOnline, _steelCursor, _steelKeysEnabled, _steelActionsEnabled;
     private int _steelFocus, _steelChoiceFrame = -1;
     private HeroActions? _steelActions;
@@ -21,7 +21,8 @@ internal sealed partial class QuickSaveInterface {
         _afterResume = null;
         _holdStart = -1;
         _notice.text = "";
-        var choices = (online, _save.SteelCanDecide, _save.SteelCanAcceptDeath, _save.SteelCanLeave, _save.QuickBusy);
+        var choices = (online, _save.SteelCanDecide, _save.SteelCanAcceptDeath, _save.SteelCanLeave, _save.QuickBusy,
+            _save.SteelCanReconnect);
         var changed = choices != _steelChoices;
         _steelChoices = choices;
         if (!ShowsSteel) {
@@ -153,6 +154,9 @@ internal sealed partial class QuickSaveInterface {
             _hint.text = fatal + "\n" + (_save.QuickBusy
                 ? Pick("Restoring the team checkpoint…", "正在恢复全队快速档…")
                 : Pick("Waiting for the host.", "等待房主决定。"));
+        }
+        if (_save.SteelCanReconnect) {
+            Add(Pick("Reconnect to original room", "重连原房间"), _save.ReconnectSteelRoom);
         }
         if (_save.SteelCanLeave) {
             Add(Pick("Return to title without saving", "安全返回标题（不保存）"), () => {

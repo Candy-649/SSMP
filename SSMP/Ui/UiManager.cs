@@ -946,8 +946,9 @@ internal class UiManager : IUiManager {
     /// Used when player disconnects from the current server.
     /// </summary>
     /// <param name="save">Whether to save the game before returning to menu</param>
-    public void ReturnToMainMenuFromGame(bool save = true) =>
-        GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(save));
+    public void ReturnToMainMenuFromGame(bool save = true) {
+        if (_coopSave?.SteelPending != true) GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(save));
+    }
 
     /// <summary>
     /// Returns to the main menu once a scene that is still loading has loaded, because the game doesn't wait for it and
@@ -973,6 +974,7 @@ internal class UiManager : IUiManager {
             yield return null;
         }
 
+        if (_coopSave?.SteelPending == true) yield break;
         Logger.Info("Going back to the main menu with the world and the menus stopped, as from the game's pause menu");
         var timeScale = TimeManager.TimeScale;
         GM.SetTimeScale(0f);

@@ -1,3 +1,4 @@
+using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 
 namespace UnityEngine {
@@ -89,6 +90,7 @@ namespace SSMP.Game.Client.Save {
         internal bool Frozen { get; private set; }
         internal ulong Epoch => _netClient.Epoch;
         internal bool Connected => _netClient.IsConnected;
+        internal void BeginConnectionAttempt() => _netClient.ConnectionStatus = ClientConnectionStatus.Connecting;
         internal Func<bool> SteelProtectionEnabled { get; set; } = () => false;
         internal bool SteelRuntimeSlotActive { get; set; } = true;
         internal bool HasLocalSteelDeath { get; private set; }
@@ -163,7 +165,11 @@ namespace SSMP.Game.Client.Save {
         private void ReleaseQuickRuntime() { Frozen = false; _prepared = null; }
 
         private sealed class FakeNet {
-            internal bool IsConnected = true;
+            internal ClientConnectionStatus ConnectionStatus = ClientConnectionStatus.Connected;
+            internal bool IsConnected {
+                get => ConnectionStatus == ClientConnectionStatus.Connected;
+                set => ConnectionStatus = value ? ClientConnectionStatus.Connected : ClientConnectionStatus.NotConnected;
+            }
             internal ulong Epoch { get; private set; }
             internal readonly FakeUpdates UpdateManager = new();
             internal void BeginQuickEpoch(ulong epoch, IEnumerable<ushort> participants) => Epoch = epoch;
