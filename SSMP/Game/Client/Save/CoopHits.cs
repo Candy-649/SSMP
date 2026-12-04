@@ -1385,7 +1385,8 @@ internal partial class CoopHits {
     /// everyone's (see <see cref="IsEveryonesMoment"/>), and the replay, which would play it, does not come (review).
     /// </summary>
     private static void FreezeForUnplayedCriticalHit(CoopHitUpdate update) {
-        if (update.Took <= 0 || !TryReadHit(update.Hit, out var hit, out _) || !hit.CriticalHit) {
+        if (update.Scene != SceneManager.GetActiveScene().name ||
+            update.Took <= 0 || !TryReadHit(update.Hit, out var hit, out _) || !hit.CriticalHit) {
             return;
         }
 
