@@ -665,6 +665,10 @@ internal partial class CoopSave {
             return;
         }
 
+        if (!OwnCreatures.Has(machine.gameObject) && HoldsPartLook(self, toState)) {
+            return;
+        }
+
         // The end of a boss that takes the player's character, which each game plays on its own player from the state
         // where it begins (see OwnCreatures.BeginsEachGamePart): nothing of it is told or taken from then on, and a
         // player lying in their cocoon is stood up for it first (see EndFightOfFallenBoss)

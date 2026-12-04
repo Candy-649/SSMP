@@ -221,6 +221,7 @@ internal partial class CoopSave {
         _roomPicksTold.Clear();
         _summonWords.Clear();
         ForgetBeatMachines();
+        ForgetPartLooks();
     }
 
     private void ResetCreatureConnection() {
