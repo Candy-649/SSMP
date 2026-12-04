@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using MonoMod.RuntimeDetour;
@@ -45,6 +46,12 @@ internal partial class BossRoomCoop {
     /// of the list wake, clear of their bodies.
     /// </summary>
     private const float DebugBesideDistance = 6f;
+
+    /// <summary>
+    /// How far, in units, to either side of the point of a fight the player may be put instead, where the ground
+    /// under it is maggot water (see DryGroundNear).
+    /// </summary>
+    private const int DebugDryReach = 15;
 
     /// <summary>
     /// The layers on which the game finds the ground under a point (HeroController.TryFindGroundPoint), the walls that
@@ -433,7 +440,7 @@ internal partial class BossRoomCoop {
 
         SwitchDebugFightOn(thing);
         if (fight.Place == DebugPlace.Point) {
-            PlaceOnGround(HeroController.instance, fight.StandOver);
+            PlaceOnGround(HeroController.instance, fight.StandOver, StartRangeOf(thing));
         } else if (fight.Place == DebugPlace.Beside && thing.GetComponentInChildren<HealthManager>() is { } creature) {
             PlaceBeside(HeroController.instance, creature);
         }
@@ -902,7 +909,8 @@ internal partial class BossRoomCoop {
     /// the guard of the ants leads on to their queen).
     /// </summary>
     private static void PlaceBeside(HeroController hero, HealthManager creature) {
-        Vector2 middle = creature.TryGetComponent<Collider2D>(out var body)
+        // A body that is off, like that of the guard of Ant_02 as it lies in the ground, has no bounds where it is
+        Vector2 middle = creature.TryGetComponent<Collider2D>(out var body) && body.enabled
             ? body.bounds.center
             : creature.transform.position;
         var side = hero.transform.position.x < middle.x ? -1f : 1f;
@@ -913,10 +921,25 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Puts the hero on the ground under a point of the room.
+    /// Puts the hero on the ground under a point of the room. Where that ground is under the range that starts the
+    /// fight, it is looked for again from the top of the range: the point of a fight, the middle of the range, can
+    /// lie in its floor, under which the game finds the ground, out of the fight and of the camera's reach (USER
+    /// 12-03 "44场也是错的", "56没有怪": 8 and 11 under the floors of the encounters of Greymoor_04 and
+    /// Cog_10_Destroyed).
     /// </summary>
-    private static void PlaceOnGround(HeroController hero, Vector2 over) {
-        var ground = hero.FindGroundPoint(over, true);
+    private static void PlaceOnGround(HeroController hero, Vector2 over, Rect? range = null) {
+        var ground = DryGroundNear(hero, over);
+        if (range is { } start && ground.y < start.yMin) {
+            var fromTop = DryGroundNear(hero, new Vector2(over.x, start.yMax - 0.5f));
+            if (fromTop.y >= start.yMin) {
+                Logger.Info(
+                    $"Debug: the ground under ({over.x:0.0}, {over.y:0.0}) is {start.yMin - ground.y:0.0} under the " +
+                    "range that starts the fight, and is looked for from the top of the range"
+                );
+                ground = fromTop;
+            }
+        }
+
         var position = hero.transform.position;
         position.x = ground.x;
         position.y = ground.y;
@@ -927,5 +950,65 @@ internal partial class BossRoomCoop {
         body.linearVelocity = Vector2.zero;
         GameCameras.instance.cameraController.PositionToHeroInstant(true);
         Logger.Info($"Debug: put the local player at ({position.x:0.0}, {position.y:0.0}), at the fight");
+    }
+
+    /// <summary>
+    /// Where the range that starts a fight lies in the room, by the box on the object of the fight, switched on or
+    /// not, if it has one.
+    /// </summary>
+    private static Rect? StartRangeOf(GameObject thing) {
+        if (!thing.TryGetComponent<BoxCollider2D>(out var box)) {
+            return null;
+        }
+
+        Vector2 one = box.transform.TransformPoint(box.offset - box.size / 2f);
+        Vector2 other = box.transform.TransformPoint(box.offset + box.size / 2f);
+        return Rect.MinMaxRect(
+            Mathf.Min(one.x, other.x), Mathf.Min(one.y, other.y), Mathf.Max(one.x, other.x), Mathf.Max(one.y, other.y)
+        );
+    }
+
+    /// <summary>
+    /// The ground under a point of the room, or where it is maggot water, the nearest ground beside it that is not,
+    /// a step at a time to either side up to <see cref="DebugDryReach"/>; the ground under the point itself where
+    /// there is none. The point of the encounter of Shadow_18 had no ground under it but the water of the room,
+    /// which every player fell into as they came and took its maggots (USER 12-03 "41能不能不要给我放蛆水里").
+    /// </summary>
+    private static Vector2 DryGroundNear(HeroController hero, Vector2 over) {
+        var water = UnityEngine.Object.FindObjectsByType<MaggotRegion>(FindObjectsSortMode.None)
+            .Select(region => region.GetComponent<Collider2D>())
+            .Where(area => area != null)
+            .ToList();
+        var under = hero.FindGroundPoint(over, true);
+        if (!IntoMaggots(water, over, under)) {
+            return under;
+        }
+
+        for (var step = 1; step <= DebugDryReach; step++) {
+            foreach (var side in (float[]) [-1f, 1f]) {
+                var beside = over + new Vector2(side * step, 0f);
+                var ground = hero.FindGroundPoint(beside, true);
+                if (!IntoMaggots(water, beside, ground)) {
+                    Logger.Info(
+                        $"Debug: the ground under ({over.x:0.0}, {over.y:0.0}) is maggot water, and the player is " +
+                        $"put {step} to the {(side < 0f ? "left" : "right")} of it"
+                    );
+                    return ground;
+                }
+            }
+        }
+
+        return under;
+    }
+
+    /// <summary>
+    /// Whether a player put on the ground under a point stands in maggot water: on the ground found there, or,
+    /// where the game found none, as they fall from the point onto what is under it.
+    /// </summary>
+    private static bool IntoMaggots(List<Collider2D> water, Vector2 point, Vector2 ground) {
+        return ground != point
+            ? water.Any(area => area.OverlapPoint(ground))
+            : water.Any(area => area.bounds.min.x <= point.x && point.x <= area.bounds.max.x &&
+                                area.bounds.min.y <= point.y);
     }
 }
