@@ -43,10 +43,6 @@ internal static class EncounterCatchUpCheck {
         progress.AddCreature("survivor");
         progress.AddMachine("current machine", startedWave);
 
-        Check(progress.DeathAlreadyCounted(waveAtDeath, startedWave, enemies: 1),
-            "The delayed death must leave the one counted survivor alive after a newer wave starts");
-        Check(!progress.DeathAlreadyCounted(waveAtDeath, startedWave, enemies: 2),
-            "An outstanding death still reduces the count to one even if the survivor was registered twice");
         Check(progress.IsStaleWaveEnd("spikes", startedWave),
             "A previous wave's machine must not skip the survivor or win the final wave");
         Check(!progress.IsStaleWaveEnd("current machine", startedWave) &&
@@ -54,8 +50,6 @@ internal static class EncounterCatchUpCheck {
             "Only a machine known to belong to an earlier wave is stale");
 
         living.Remove("survivor");
-        Check(!progress.DeathAlreadyCounted(startedWave, startedWave, enemies: 1),
-            "The current wave's last big enemy must decrement its counter");
         Check(!progress.IsStaleWaveEnd("spikes", startedWave),
             "The old spikes may deliver the last blow and end the cleared wave");
     }

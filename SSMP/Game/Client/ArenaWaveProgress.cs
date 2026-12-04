@@ -13,9 +13,6 @@ internal sealed class ArenaWaveProgress<TCreature, TMachine>(Func<TCreature, boo
 
     public void AddMachine(TMachine machine, int wave) => _machineWaves[machine] = wave;
 
-    public bool DeathAlreadyCounted(int waveAtDeath, int startedWave, int enemies) =>
-        waveAtDeath < startedWave && _creatures.Count(isAlive) >= enemies;
-
     public bool IsStaleWaveEnd(TMachine machine, int currentWave) =>
         _machineWaves.TryGetValue(machine, out var wave) && wave < currentWave && _creatures.Any(isAlive);
 }

@@ -350,11 +350,6 @@ internal partial class ArenaCoop {
         }
 
         AddHook(typeof(BattleScene), "WaveEnd", new Action<Action<BattleScene>, BattleScene>(OnWaveEnd));
-        AddHook(
-            typeof(BattleScene),
-            "DoDecrementBigEnemy",
-            new Func<Func<BattleScene, IEnumerator>, BattleScene, IEnumerator>(OnDoDecrementBigEnemy)
-        );
         AddHook(typeof(BattleScene), "Update", new Action<Action<BattleScene>, BattleScene>(OnUpdate));
         AddHook(typeof(BattleWave), "WaveStarted", new WaveStartedHook(OnWaveStarted));
         RegisterBossArenaHooks();
@@ -713,13 +708,13 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Starts a wave of an arena. A player who follows the scene host only starts the waves that the scene host sent,
-    /// and no wave starts twice. The scene host tells the other players about each wave.
+    /// Starts a wave of an arena. The scene host can repeat a wave when the game reconciles a delayed big-enemy death.
+    /// Followers use the host's wave and enemy count and process each wave once.
     /// </summary>
     private IEnumerator OnStartWave(Func<BattleScene, int, IEnumerator> orig, BattleScene self, int waveNumber) {
         var state = GetState(self);
         var isRemote = IsRemoteTarget(self);
-        if ((!isRemote && FollowsHostIn(self)) || waveNumber <= state.Wave) {
+        if (isRemote ? !ArenaCatchUpOrder.StartsNewWave(state.Wave, waveNumber) : FollowsHostIn(self)) {
             return NoRoutine();
         }
 
@@ -805,23 +800,6 @@ internal partial class ArenaCoop {
         }
 
         OnProgress(orig, self);
-    }
-
-    private IEnumerator OnDoDecrementBigEnemy(Func<BattleScene, IEnumerator> orig, BattleScene self) {
-        var state = GetState(self);
-        var waveAtDeath = self.currentWave;
-        var routine = orig(self);
-        while (routine.MoveNext()) {
-            yield return routine.Current;
-
-            if (state.Progress.DeathAlreadyCounted(waveAtDeath, state.Wave, GetCurrentEnemies(self))) {
-                Logger.Info(
-                    $"Arena '{state.Path}' started wave {state.Wave} within a second of the death of a big enemy of " +
-                    "the one before, which is not counted again"
-                );
-                yield break;
-            }
-        }
     }
 
     /// <summary>
