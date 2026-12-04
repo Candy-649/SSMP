@@ -21,6 +21,7 @@ internal static class Program {
     private static readonly (string Option, Action Run)[] RegressionChecks = [
         ("--steel-soul-decision", SteelSoulDecisionCheck.Run),
         ("--quick-save-store", QuickSaveStoreCheck.Run),
+        ("--bug-report", BugReportCheck.Run),
         ("--needle-navigation", NeedleNavigationCheck.Run),
         ("--room-picks", RoomHazardCastCheck.Run),
         ("--quick-save-session", QuickSaveSessionCheck.Run),

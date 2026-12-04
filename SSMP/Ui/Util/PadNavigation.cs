@@ -167,7 +167,7 @@ internal static class PadNavigation {
     /// The hook that keeps the keys of a keyboard from pressing the mod's controls, made once.
     /// </summary>
     private static Hook? _keyPressHook;
-    internal static Transform? KeyboardMenu { private get; set; }
+    internal static Transform? KeyboardMenu { get; set; }
 
     /// <summary>
     /// Keeps the keys of a keyboard from pressing the mod's controls (USER 10-22 "我一打字就已停止等待，断开连接"). The

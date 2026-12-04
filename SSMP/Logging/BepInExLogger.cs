@@ -32,7 +32,10 @@ public class BepInExLogger : BaseLogger {
         if (!ShouldLogMessage(message)) {
             return;
         }
-        _logSource.LogInfo($"{Stamp()} [{GetOriginClassName()}] {message}");
+        var stamp = Stamp();
+        var origin = GetOriginClassName();
+        _logSource.LogInfo($"{stamp} [{origin}] {message}");
+        BugReportLog.RecordInfo(stamp, origin, message);
     }
 
     /// <inheritdoc />
@@ -56,7 +59,10 @@ public class BepInExLogger : BaseLogger {
         if (!ShouldLogMessage(message)) {
             return;
         }
-        _logSource.LogWarning($"{Stamp()} [{GetOriginClassName()}] {message}");
+        var stamp = Stamp();
+        var origin = GetOriginClassName();
+        _logSource.LogWarning($"{stamp} [{origin}] {message}");
+        BugReportLog.Record(false, stamp, origin, message);
     }
 
     /// <inheritdoc />
@@ -64,6 +70,9 @@ public class BepInExLogger : BaseLogger {
         if (!ShouldLogMessage(message)) {
             return;
         }
-        _logSource.LogError($"{Stamp()} [{GetOriginClassName()}] {message}");
+        var stamp = Stamp();
+        var origin = GetOriginClassName();
+        _logSource.LogError($"{stamp} [{origin}] {message}");
+        BugReportLog.Record(true, stamp, origin, message);
     }
 }

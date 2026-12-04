@@ -2,6 +2,8 @@
 
     <ItemGroup>
         <Compile Include="../SSMP/Game/Client/Save/QuickSaveStore.cs" Link="QuickSaveStore.cs"/>
+        <Compile Include="../SSMP/Logging/BugReport.cs" Link="BugReport.cs"/>
+        <Compile Include="../SSMP/Logging/BugReportLog.cs" Link="BugReportLog.cs"/>
         <Compile Include="../SSMP/Ui/NeedleLayout.cs" Link="NeedleLayout.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/SteelDeathGate.cs" Link="SteelDeathGate.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CoopSave.SteelDecision.cs" Link="CoopSave.SteelDecision.cs"/>
