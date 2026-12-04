@@ -42,8 +42,10 @@ internal partial class CoopSave {
 
     internal bool SteelPending => _steel != null;
     internal Action? RetryOriginalRoom { private get; set; }
-    internal bool SteelConnecting => _netClient.ConnectionStatus == ClientConnectionStatus.Connecting;
-    internal bool SteelCanReconnect => SteelPending && RetryOriginalRoom != null &&
+    internal Func<bool>? IsJoiningOriginalLobby { private get; set; }
+    internal bool SteelConnecting => _netClient.ConnectionStatus == ClientConnectionStatus.Connecting ||
+                                     IsJoiningOriginalLobby?.Invoke() == true;
+    internal bool SteelCanReconnect => SteelPending && !SteelConnecting && RetryOriginalRoom != null &&
                                        _netClient.ConnectionStatus == ClientConnectionStatus.NotConnected;
 
     internal void ReconnectSteelRoom() {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Net.Sockets;
 using GlobalEnums;
 using MonoMod.RuntimeDetour;
 using SSMP.Api.Client;
@@ -145,7 +146,7 @@ internal class UiManager : IUiManager {
     /// Event raised when the user requests to connect to a server from the UI.
     /// Parameters: address, port, username, transport type, is auto-connect (localhost), fallback address.
     /// </summary>
-    public event Action<string, int, string, TransportType, bool, string?>? RequestClientConnectEvent;
+    public event Action<string, int, string, TransportType, bool, string?, Socket?>? RequestClientConnectEvent;
 
     /// <summary>
     /// Event raised when the user requests to disconnect from the current server.
@@ -839,7 +840,7 @@ internal class UiManager : IUiManager {
             return;
         }
 
-        RequestClientConnectEvent?.Invoke(LocalhostAddress, port, username, transportType, true, null);
+        RequestClientConnectEvent?.Invoke(LocalhostAddress, port, username, transportType, true, null, null);
     }
 
     /// <summary>
@@ -903,10 +904,11 @@ internal class UiManager : IUiManager {
         int port,
         string username,
         TransportType transportType,
-        string? fallbackAddress
+        string? fallbackAddress,
+        Socket? socket
     ) {
         _lastConnectionAttempt = (transportType, false);
-        RequestClientConnectEvent?.Invoke(address, port, username, transportType, false, fallbackAddress);
+        RequestClientConnectEvent?.Invoke(address, port, username, transportType, false, fallbackAddress, socket);
     }
 
     #endregion

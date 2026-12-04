@@ -741,6 +741,8 @@ internal class ConnectInterface {
     /// If non-null, indicates the Lobby ID we should retry connecting to once if a hole punch times out.
     /// </summary>
     private string? _pendingHolePunchRetryLobbyId;
+    internal string? MatchmakingLobbyId { get; private set; }
+    internal bool IsRejoiningMatchmaking { get; private set; }
 
     /// <summary>
     /// Whether a matchmaking lobby join is already in progress.
@@ -761,7 +763,7 @@ internal class ConnectInterface {
     /// Fired when the user attempts to connect to a server.
     /// Parameters: address, port, username, transportType, fallbackAddress
     /// </summary>
-    public event Action<string, int, string, TransportType, string?>? ConnectButtonPressed;
+    public event Action<string, int, string, TransportType, string?, Socket?>? ConnectButtonPressed;
 
     /// <summary>
     /// Raised to start hosting without opening the save selection, so the host waits for their teammate first. Every
@@ -1907,81 +1909,50 @@ internal class ConnectInterface {
         MonoBehaviourUtil.Instance.StartCoroutine(JoinLobbyCoroutine(lobbyId, username));
     }
 
+    internal void RejoinMatchmaking(string lobbyId, string username, bool preferLan, Action<string, int, Socket> connect) {
+        if (IsRejoiningMatchmaking) return;
+        MonoBehaviourUtil.Instance.StartCoroutine(Run());
+
+        IEnumerator Run() {
+            IsRejoiningMatchmaking = true;
+            var join = JoinLobbyCoroutine(lobbyId, username, preferLan, connect);
+            try {
+                while (join.MoveNext()) yield return join.Current;
+            } finally {
+                (join as IDisposable)?.Dispose();
+                IsRejoiningMatchmaking = false;
+            }
+        }
+    }
+
     /// <summary>
     /// Coroutine to join a lobby, handling both Matchmaking and Steam types.
     /// </summary>
-    private IEnumerator JoinLobbyCoroutine(string lobbyId, string username) {
+    private IEnumerator JoinLobbyCoroutine(string lobbyId, string username, bool? preferLan = null,
+        Action<string, int, Socket>? reconnect = null) {
         ShowFeedback(Color.yellow, Lang.Pick("Joining lobby...", "正在加入房间……"), stays: true);
 
         // Create hole-punch socket for non-Steam lobbies
         var holePunchSocket = CreateHolePunchSocket(_modSettings.MmsSettings.LocalBindIp);
-        var clientPort = GetSocketPort(holePunchSocket);
+        var transferred = false;
+        try {
+            var clientPort = GetSocketPort(holePunchSocket);
 
-        // Join lobby and get connection info
-        var task = MmsClient.JoinLobbyAsync(lobbyId, clientPort);
-        yield return new WaitUntil(() => task.IsCompleted);
+            // Join lobby and get connection info
+            var task = MmsClient.JoinLobbyAsync(lobbyId, clientPort);
+            yield return new WaitUntil(() => task.IsCompleted);
 
-        if (!task.IsCompletedSuccessfully) {
-            CleanupHolePunchSocket(holePunchSocket);
-            ResetConnectionButtons();
-            Logger.Error(
-                $"ConnectInterface: JoinLobbyAsync failed: {task.Exception?.GetBaseException().Message ?? "cancelled"}"
-            );
-            ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
-            yield break;
-        }
-
-        var lobbyInfo = task.Result;
-        if (lobbyInfo == null) {
-            CleanupHolePunchSocket(holePunchSocket);
-            ResetConnectionButtons();
-
-            if (MmsClient.LastMatchmakingError == MatchmakingError.UpdateRequired) {
-                ActivateMatchmakingVersionBlock();
-                yield break;
-            }
-
-            ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
-            yield break;
-        }
-
-        var connectionData = lobbyInfo.ConnectionData;
-        var lobbyType = lobbyInfo.LobbyType;
-        var lanConnectionData = lobbyInfo.LanConnectionData;
-        var joinId = lobbyInfo.JoinId;
-
-        // Handle connection based on lobby type
-        if (lobbyType == PublicLobbyType.Steam) {
-            CleanupHolePunchSocket(holePunchSocket);
-            ConnectToSteamLobby(connectionData);
-        } else {
-            if (string.IsNullOrEmpty(joinId)) {
-                CleanupHolePunchSocket(holePunchSocket);
-                ResetConnectionButtons();
-                ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
-                yield break;
-            }
-
-            var joinTask = MmsClient.CoordinateMatchmakingJoinAsync(
-                joinId,
-                (data, endpoint) => { holePunchSocket.SendTo(data, endpoint); }
-            );
-
-            yield return new WaitUntil(() => joinTask.IsCompleted);
-
-            if (!joinTask.IsCompletedSuccessfully) {
-                CleanupHolePunchSocket(holePunchSocket);
+            if (!task.IsCompletedSuccessfully) {
                 ResetConnectionButtons();
                 Logger.Error(
-                    $"ConnectInterface: CoordinateMatchmakingJoinAsync failed: {joinTask.Exception?.GetBaseException().Message ?? "cancelled"}"
+                    $"ConnectInterface: JoinLobbyAsync failed: {task.Exception?.GetBaseException().Message ?? "cancelled"}"
                 );
                 ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
                 yield break;
             }
 
-            var joinStart = joinTask.Result;
-            if (joinStart == null) {
-                CleanupHolePunchSocket(holePunchSocket);
+            var lobbyInfo = task.Result;
+            if (lobbyInfo == null) {
                 ResetConnectionButtons();
 
                 if (MmsClient.LastMatchmakingError == MatchmakingError.UpdateRequired) {
@@ -1989,22 +1960,70 @@ internal class ConnectInterface {
                     yield break;
                 }
 
-                if (MmsClient.LastJoinFailureReason == "client_path_mismatch") {
-                    ShowFeedback(Color.red, ErrorSplitTunnelDetected);
-                    yield break;
-                }
-
                 ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
                 yield break;
             }
 
-            ConnectToMatchmakingLobby(
-                $"{joinStart.HostIp}:{joinStart.HostPort}",
-                lanConnectionData,
-                _modSettings.MmsSettings.PreferLanFastPath,
-                username,
-                holePunchSocket
-            );
+            var connectionData = lobbyInfo.ConnectionData;
+            var lobbyType = lobbyInfo.LobbyType;
+            var lanConnectionData = lobbyInfo.LanConnectionData;
+            var joinId = lobbyInfo.JoinId;
+
+            // Handle connection based on lobby type
+            if (lobbyType == PublicLobbyType.Steam) {
+                if (reconnect == null) ConnectToSteamLobby(connectionData);
+            } else {
+                if (string.IsNullOrEmpty(joinId)) {
+                    ResetConnectionButtons();
+                    ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
+                    yield break;
+                }
+
+                var joinTask = MmsClient.CoordinateMatchmakingJoinAsync(
+                    joinId,
+                    (data, endpoint) => { holePunchSocket.SendTo(data, endpoint); }
+                );
+
+                yield return new WaitUntil(() => joinTask.IsCompleted);
+
+                if (!joinTask.IsCompletedSuccessfully) {
+                    ResetConnectionButtons();
+                    Logger.Error(
+                        $"ConnectInterface: CoordinateMatchmakingJoinAsync failed: {joinTask.Exception?.GetBaseException().Message ?? "cancelled"}"
+                    );
+                    ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
+                    yield break;
+                }
+
+                var joinStart = joinTask.Result;
+                if (joinStart == null) {
+                    ResetConnectionButtons();
+
+                    if (MmsClient.LastMatchmakingError == MatchmakingError.UpdateRequired) {
+                        ActivateMatchmakingVersionBlock();
+                        yield break;
+                    }
+
+                    if (MmsClient.LastJoinFailureReason == "client_path_mismatch") {
+                        ShowFeedback(Color.red, ErrorSplitTunnelDetected);
+                        yield break;
+                    }
+
+                    ShowFeedback(Color.red, Lang.Pick("Lobby not found, offline, or join failed", "找不到房间，可能已关闭，或者加入失败"));
+                    yield break;
+                }
+
+                if (reconnect == null) MatchmakingLobbyId = lobbyId;
+                transferred = ConnectToMatchmakingLobby(
+                    $"{joinStart.HostIp}:{joinStart.HostPort}",
+                    lanConnectionData,
+                    preferLan ?? _modSettings.MmsSettings.PreferLanFastPath,
+                    username,
+                    holePunchSocket, reconnect
+                );
+            }
+        } finally {
+            if (!transferred) holePunchSocket.Dispose();
         }
     }
 
@@ -2387,7 +2406,7 @@ internal class ConnectInterface {
         ShowFeedback(Color.yellow, Lang.Pick("Establishing the UDP connection…", "正在建立 UDP 连接……"), stays: true);
 
         Logger.Debug($"Connecting to {address}:{port} as {username}");
-        ConnectButtonPressed?.Invoke(address, port, username, TransportType.Udp, null);
+        ConnectButtonPressed?.Invoke(address, port, username, TransportType.Udp, null, null);
     }
 
     /// <summary>
@@ -2483,7 +2502,7 @@ internal class ConnectInterface {
 
         // Connect using Steam ID as address, over the relay network
         _waitingForHost = true;
-        ConnectButtonPressed?.Invoke(hostId.ToString(), 0, username, TransportType.SteamRelay, null);
+        ConnectButtonPressed?.Invoke(hostId.ToString(), 0, username, TransportType.SteamRelay, null, null);
     }
 
     /// <summary>
@@ -2542,6 +2561,7 @@ internal class ConnectInterface {
     /// Resets UI state and displays success message.
     /// </summary>
     public void OnSuccessfulConnect(string? directJoinStatus = null) {
+        _pendingHolePunchRetryLobbyId = null;
         if (SteamManager.IsHostingLobby && _pendingHostedSteamLobbyId != null) {
             var steamLobbyId = _pendingHostedSteamLobbyId;
             var isPublic = _pendingHostedSteamLobbyIsPublic;
@@ -2602,7 +2622,7 @@ internal class ConnectInterface {
 
             // Trigger the fallback connection using the current username input
             var username = _usernameInput.GetInput();
-            ConnectButtonPressed?.Invoke(address, port, username, TransportType.HolePunch, null);
+            ConnectButtonPressed?.Invoke(address, port, username, TransportType.HolePunch, null, null);
             return;
         }
 
@@ -2910,33 +2930,38 @@ internal class ConnectInterface {
     /// <summary>
     /// Handles connection to a matchmaking lobby with LAN/public fallback.
     /// </summary>
-    private void ConnectToMatchmakingLobby(
+    private bool ConnectToMatchmakingLobby(
         string connectionData,
         string? lanConnectionData,
         bool preferLanFastPath,
         string username,
-        Socket? holePunchSocket
+        Socket holePunchSocket,
+        Action<string, int, Socket>? reconnect
     ) {
         var connectionInfo = DetermineConnectionInfo(connectionData, lanConnectionData, preferLanFastPath);
 
         if (connectionInfo == null) {
             ShowFeedback(Color.red, Lang.Pick("Invalid connection data", "连接数据无效"));
-            CleanupHolePunchSocket(holePunchSocket);
-            return;
+            return false;
         }
 
         ShowFeedback(Color.green, connectionInfo.Value.FeedbackMessage, stays: true);
 
-        // Pass the pre-bound socket to the transport layer before connecting
-        HolePunchEncryptedTransport.HolePunchSocket = holePunchSocket;
+        if (reconnect != null) {
+            reconnect(connectionInfo.Value.PrimaryIp, connectionInfo.Value.PrimaryPort, holePunchSocket);
+            return true;
+        }
 
-        ConnectButtonPressed?.Invoke(
+        if (ConnectButtonPressed == null) return false;
+        ConnectButtonPressed.Invoke(
             connectionInfo.Value.PrimaryIp,
             connectionInfo.Value.PrimaryPort,
             username,
             TransportType.HolePunch,
-            connectionInfo.Value.FallbackAddress
+            connectionInfo.Value.FallbackAddress,
+            holePunchSocket
         );
+        return true;
     }
 
     /// <summary>
@@ -2991,7 +3016,6 @@ internal class ConnectInterface {
         }
 
         socket.Dispose();
-        HolePunchEncryptedTransport.HolePunchSocket = null;
     }
 
     #endregion

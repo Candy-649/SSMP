@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net.Sockets;
 using GlobalEnums;
 using Steamworks;
 using SSMP.Animation;
@@ -461,6 +462,7 @@ internal class ClientManager : IClientManager {
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
             IsHosting = () => _isHostingServer,
             SteelProtectionEnabled = () => _isHostingServer ? _modSettings.ServerSettings?.AskBeforeSteelSoulDeath == true : _serverSettings.AskBeforeSteelSoulDeath,
+            IsJoiningOriginalLobby = () => _uiManager.ConnectInterface.IsRejoiningMatchmaking,
             DisconnectQuickSession = Disconnect,
             IsLeavingOnDebugTrip = () => _bossRoomCoop.IsLeavingOnDebugTrip,
             StartsBossFight = _bossRoomCoop.StartsFight
@@ -532,14 +534,14 @@ internal class ClientManager : IClientManager {
 
         // Register handlers for events from UI
         _uiManager.RequestClientConnectEvent +=
-            (address, port, username, transportType, autoConnect, fallbackAddress) => {
-                if (_coopSave.SteelPending || _netClient.ConnectionStatus == ClientConnectionStatus.Connecting) return;
-                _pendingRoomRetry = () => {
-                    _autoConnect = autoConnect;
-                    Connect(address, port, username, transportType);
-                };
+            (address, port, username, transportType, autoConnect, fallbackAddress, socket) => {
+                if (_coopSave.SteelPending || _netClient.ConnectionStatus == ClientConnectionStatus.Connecting) {
+                    socket?.Dispose();
+                    return;
+                }
+                _pendingRoomRetry = CreateRoomRetry(address, port, username, transportType, autoConnect, fallbackAddress != null);
                 _autoConnect = autoConnect;
-                Connect(address, port, username, transportType, fallbackAddress);
+                Connect(address, port, username, transportType, fallbackAddress, socket);
             };
         _uiManager.RequestClientDisconnectEvent += Disconnect;
         _uiManager.RequestServerStartHostEvent += (_, _, _, _, _) => { _isHostingServer = true; };
@@ -787,6 +789,30 @@ internal class ClientManager : IClientManager {
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.SceneHostTransfer);
     }
 
+    private Action CreateRoomRetry(string address, int port, string username, TransportType transport, bool host, bool usedLan) {
+        if (host || transport != TransportType.HolePunch || _uiManager.ConnectInterface.MatchmakingLobbyId is not { } lobbyId) {
+            return () => {
+                _autoConnect = host;
+                Connect(address, port, username, transport);
+            };
+        }
+
+        var preferLan = usedLan;
+        return () => {
+            var revision = _coopSave.SteelRevision;
+            _uiManager.ConnectInterface.RejoinMatchmaking(lobbyId, username, preferLan, (ip, freshPort, socket) => {
+                if (!_coopSave.SteelPending || _coopSave.SteelRevision != revision ||
+                    _netClient.ConnectionStatus != ClientConnectionStatus.NotConnected) {
+                    socket.Dispose();
+                    return;
+                }
+                preferLan = usedLan && !preferLan;
+                _autoConnect = false;
+                Connect(ip, freshPort, username, TransportType.HolePunch, coordinatedSocket: socket);
+            });
+        };
+    }
+
     /// <summary>
     /// Connect the client to the server with the given address, port, username and TransportType.
     /// </summary>
@@ -795,12 +821,14 @@ internal class ClientManager : IClientManager {
     /// <param name="username">The username of the client.</param>
     /// <param name="transportType">The transport type to use.</param>
     /// <param name="fallbackAddress">Optional fallback address for hole punching.</param>
+    /// <param name="coordinatedSocket">The bound UDP socket used for this matchmaking join.</param>
     private void Connect(
         string address,
         int port,
         string username,
         TransportType transportType,
-        string? fallbackAddress = null
+        string? fallbackAddress = null,
+        Socket? coordinatedSocket = null
     ) {
         // Kept only for the transport it belongs to. A fallback address is a hole punch address, but it was stored
         // for every connection and handed to the failure handler whichever transport had just failed - which then
@@ -846,7 +874,7 @@ internal class ClientManager : IClientManager {
         // Create the appropriate transport
         IEncryptedTransport transport = transportType switch {
             TransportType.Udp => new UdpEncryptedTransport(),
-            TransportType.HolePunch => new HolePunchEncryptedTransport(),
+            TransportType.HolePunch => new HolePunchEncryptedTransport(coordinatedSocket),
             TransportType.SteamRelay => new SteamRelayTransport(),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(transportType), transportType, "Unsupported transport type"
@@ -854,7 +882,7 @@ internal class ClientManager : IClientManager {
         };
 
         // Connect the network client
-        _netClient.Connect(
+        var started = _netClient.Connect(
             address,
             port,
             username,
@@ -863,6 +891,7 @@ internal class ClientManager : IClientManager {
             transport,
             reportDirectJoin: transportType == TransportType.Udp && !_autoConnect
         );
+        if (!started) coordinatedSocket?.Dispose();
     }
 
     /// <inheritdoc />
