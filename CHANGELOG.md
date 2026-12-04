@@ -4,12 +4,18 @@
 
 ## [Unreleased]
 
+## [0.5.31] - 2026-12-04
+
 ### 兼容性
 
-- 联机握手版本升至 0.5.29。同一房间的玩家需要使用同一版本。 [#38](https://github.com/JadeWithinInk/SSMP/pull/38)、[#40](https://github.com/JadeWithinInk/SSMP/pull/40)
+- 联机协议已更新。房主和客机需要使用同一版本 0.5.31。 [#38](https://github.com/JadeWithinInk/SSMP/pull/38)、[#40](https://github.com/JadeWithinInk/SSMP/pull/40)、[#43](https://github.com/JadeWithinInk/SSMP/pull/43)
 
 ### 新增
 
+- Steam 房间自动探测公网 UDP 直连。房主和客机照常使用 Steam 邀请，无需填写 IP。探测失败或直连中断时继续使用 Steam 中继。 [#45](https://github.com/JadeWithinInk/SSMP/pull/45)
+- 新增全队快速存读档。房主按 F5 保存，长按 F9 读档。也可从暂停菜单恢复上一份快速档，客机可向房主请求读档。 [#43](https://github.com/JadeWithinInk/SSMP/pull/43)
+- 房主可在房间设置开启钢魂致死时询问回档。开启后，全队暂停等待房主决定是否恢复快速档。 [#43](https://github.com/JadeWithinInk/SSMP/pull/43)
+- 新增游戏内问题反馈入口，可选择附带诊断信息。 [#44](https://github.com/JadeWithinInk/SSMP/pull/44)
 - 联机地图自动显示自己的位置，玩家头像的描边使用各自的斗篷颜色。 [#27](https://github.com/JadeWithinInk/SSMP/pull/27)
 - 新增红丝绣针队友指引，指向队友或通往队友房间的出口。共享位置的队友有多人时，可以选择追踪对象。 [#28](https://github.com/JadeWithinInk/SSMP/pull/28)
 - 大厅和暂停菜单新增房间设置入口。房主可调整房间规则，所有玩家都能在暂停菜单调整个人设置。 [#31](https://github.com/JadeWithinInk/SSMP/pull/31)
@@ -47,6 +53,7 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.28...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.31...main
+[0.5.31]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.31
 [0.5.28]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.28
 [0.5.27]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.27
