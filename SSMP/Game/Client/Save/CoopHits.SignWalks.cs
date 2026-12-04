@@ -528,18 +528,23 @@ internal partial class CoopHits {
     /// </summary>
     /// <returns>The transition, or null if the event leads nowhere from there.</returns>
     private static FsmTransition? TakenOn(Fsm fsm, FsmState state, FsmEvent? fsmEvent) {
-        if (fsmEvent == null) {
-            return null;
-        }
+        return fsmEvent == null ? null : TakenOn(fsm, state, fsmEvent.Name);
+    }
 
+    /// <summary>
+    /// The transition that the event of a name takes a state machine by from a state, the way the game looks for it:
+    /// the global ones first.
+    /// </summary>
+    /// <returns>The transition, or null if the event leads nowhere from there.</returns>
+    private static FsmTransition? TakenOn(Fsm fsm, FsmState state, string eventName) {
         foreach (var transition in fsm.GlobalTransitions) {
-            if (transition.FsmEvent == fsmEvent) {
+            if (transition.EventName == eventName) {
                 return transition;
             }
         }
 
         foreach (var transition in state.Transitions) {
-            if (transition.FsmEvent == fsmEvent) {
+            if (transition.EventName == eventName) {
                 return transition;
             }
         }

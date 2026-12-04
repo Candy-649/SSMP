@@ -250,12 +250,17 @@ internal partial class CoopHits {
     /// <summary>
     /// Hook for a thing that hurt the local player being told of it, which for a thrown thing is sent to the others
     /// after, for their twin of it to be told the same (see <see cref="ReplayHurt"/>): a caltrop that hurt the player
-    /// flies off in every game. The thing goes after the player it hurt from then on.
+    /// flies off in every game. The thing goes after the player it hurt from then on. A part of the room is told of it
+    /// in every game in a way of its own (see <see cref="TellPartHurt"/>).
     /// </summary>
     private void OnSendHeroDamagedEvent(Action<DamageHero> orig, DamageHero self) {
-        if (ThrownThings.Count == 0 || _isReplaying || !HasMembers ||
-            !ThrownThings.TryGetMark(self.gameObject, out var mark)) {
+        if (_isReplaying || !HasMembers) {
             orig(self);
+            return;
+        }
+
+        if (ThrownThings.Count == 0 || !ThrownThings.TryGetMark(self.gameObject, out var mark)) {
+            TellPartHurt(orig, self);
             return;
         }
 
@@ -293,9 +298,15 @@ internal partial class CoopHits {
     /// the same event to its state machine, the same that a script of it hears. A rock whose blast hurt them, its time
     /// up, bursts where it flies on here: the lava rock of a flyer of the docks burst in the air above Luminary in her
     /// game, and flew on to the ground here (the user's log of 11-29, 20:20:03.601). What it does on it to the player
-    /// it hurt does not happen here (see <see cref="OnThrownTransition"/>).
+    /// it hurt does not happen here (see <see cref="OnThrownTransition"/>). A part of the room takes a hurt in a way of
+    /// its own (see <see cref="ReplayPartHurt"/>).
     /// </summary>
     private void ReplayHurt(CoopHitUpdate update) {
+        if (!ThrownThings.IsPath(update.Path)) {
+            ReplayPartHurt(update);
+            return;
+        }
+
         var target = FindPlace(update);
         if (target == null) {
             NotReplayed(update, "hurt", "the thing is not here");

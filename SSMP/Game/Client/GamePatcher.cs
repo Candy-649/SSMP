@@ -234,6 +234,7 @@ internal partial class GamePatcher {
 
         RegisterPooledEffectHooks();
         RegisterNpcZoneHooks();
+        RegisterCreatureRangeHooks();
         RegisterPlainCreatureHooks();
         RegisterBoxPassageHooks();
         RegisterFigureReadHooks();
@@ -403,6 +404,7 @@ internal partial class GamePatcher {
         DisposeFollowMoveHooks();
         DisposeAggressionHooks();
         DisposeNpcZoneHooks();
+        DisposeCreatureRangeHooks();
         DisposePlainCreatureHooks();
         DisposeBoxPassageHooks();
         DisposeFigureReadHooks();
