@@ -38,8 +38,7 @@ param(
     [string] $OutDir,
 
     # The release's description, with {version} and {changes} filled in (default github-release-notes.md beside this
-    # script). A line that starts with {no-changes} is kept, without that mark, only when no install note is marked
-    # with the version; otherwise it is left out.
+    # script). A line that starts with {no-changes} is kept only for a legacy version without an archived entry.
     [string] $NotesFile,
 
     # The repository that takes the release, as owner/name.
@@ -52,6 +51,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'release-changelog.ps1')
 
 # Set here rather than in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults under -File
 if (-not $StageDir) { $StageDir = Join-Path $PSScriptRoot '..\dist-npm' }
@@ -437,40 +437,26 @@ function New-ReleaseZip($stage) {
 
 # --- The notes ----------------------------------------------------------------------------------------------------
 
-# The titles of the changes marked with this version, e.g. "* [title](0.4.99)" in full-width brackets, from the list
-# of changes beside this script, which stays out of the packages (USER 11-10 "只留安装吧")
-function Get-ChangelogLines([string] $version) {
-    $text = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'CHANGES.txt'), [System.Text.Encoding]::UTF8)
-    $header = '^\* \u3010(?<title>.+?)\u3011\uFF08(?<note>[^\uFF09]*)\uFF09\s*$'
-    $marked = '(^|[^0-9.])' + [regex]::Escape($version) + '($|[^0-9])'
-    $lines = @()
-    foreach ($line in ($text -split "\r?\n")) {
-        $match = [regex]::Match($line, $header)
-        if (-not $match.Success) { continue }
-        $note = $match.Groups['note'].Value
-        if ($note -notmatch $marked) { continue }
-        if ($note -eq $version) { $lines += $match.Groups['title'].Value }
-        else { $lines += $match.Groups['title'].Value + [char]0xFF08 + $note + [char]0xFF09 }
-    }
-    return , $lines
-}
-
 # A title as plain text in Markdown, which GitHub renders the notes in: a * or _ in it would set text in italics
 function ConvertTo-MarkdownText([string] $text) {
     return [regex]::Replace($text, '[\\`*_\[\]<>|~#]', { param($m) '\' + $m.Value })
 }
 
-# The release's description from the template. The fallback for a version without marked notes lives in the template,
+# The release's description from the template. The fallback for a legacy version without notes lives in the template,
 # on a line that starts with {no-changes}, so the Chinese text stays out of this file.
 function Get-Notes([string] $version, $changelog) {
     if (-not (Test-Path $NotesFile)) { throw "There is no release notes template at $NotesFile." }
     $path = (Resolve-Path $NotesFile).Path
     $text = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8).Replace("`r`n", "`n")
     $text = $text.Replace('{version}', $version)
-    $lines = @($changelog | ForEach-Object { "- $(ConvertTo-MarkdownText $_)" })
-    if ($lines.Count) {
+    $changes = if ($changelog -and $changelog.Markdown) {
+        $changelog.Markdown -replace '(?m)^### ', '#### '
+    } elseif ($changelog) {
+        ($changelog.Lines | ForEach-Object { "- $(ConvertTo-MarkdownText $_)" }) -join "`n"
+    }
+    if ($changes) {
         $text = [regex]::Replace($text, '(?m)^\{no-changes\}.*(\n|$)', '')
-        $text = $text.Replace('{changes}', ($lines -join "`n"))
+        $text = $text.Replace('{changes}', $changes)
     } else {
         $text = [regex]::Replace($text, '(?m)^\{changes\}(\n|$)', '')
         $text = $text.Replace('{changes}', '')
@@ -540,6 +526,11 @@ try {
     $stage = Get-Stage
     Write-Ok "$PackageName $($stage.Version), SSMP.dll $($stage.Product)"
 
+    $releaseChangelog = Read-ReleaseChangelog
+    Assert-PublishedChangelog $releaseChangelog $stage.Version
+    $changelog = $releaseChangelog.Releases[$stage.Version]
+    $notes = Get-Notes $stage.Version $changelog
+
     Write-Step 'Zipping'
     $zip = New-ReleaseZip $stage
     $sizeMb = [Math]::Round($zip.Bytes.Length / 1MB, 2)
@@ -547,8 +538,6 @@ try {
     Write-Ok "SHA256: $($zip.Hash)"
     Write-Note $zip.Path
 
-    $changelog = Get-ChangelogLines $stage.Version
-    $notes = Get-Notes $stage.Version $changelog
     $tag = "v$($stage.Version)"
     $title = "Silksong Coop Mod $($stage.Version)"
 
@@ -558,7 +547,7 @@ try {
         Write-Note "Tag:        $tag, at $($stage.Sha)"
         Write-Note "Name:       $title"
         Write-Note "Zip:        $($zip.Path)"
-        Write-Note "Changes:    $($changelog.Count) line(s)"
+        Write-Note "Changes:    $(if ($changelog) { $changelog.Lines.Count } else { 0 }) entries"
         Write-Note "Notes:"
         foreach ($line in ($notes -split "`n")) { Write-Host "      | $line" }
         Write-Host ""

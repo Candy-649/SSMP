@@ -18,10 +18,8 @@
 #   4. reads which versions the page's changelog already has;
 #   5. uploads the zip, waits for Nexus Mods to check it, and adds it to the file as its newest version in the main
 #      category, archiving the previous version and setting the mod's version to match;
-#   6. fills the page's changelog: every version that CHANGES.txt marks, from the oldest version on the file up to
-#      this one, that the changelog does not have yet, each under its own version, oldest first, with the titles of
-#      the CHANGES.txt lines marked with that version. Every version goes to npm, but only some go to Nexus Mods,
-#      and the page's changelog should still name the versions in between.
+#   6. fills missing changelogs from the oldest file version through this one, oldest first. It uses the dated
+#      sections of CHANGELOG.md and the archive for earlier versions, including versions between Nexus uploads.
 #
 # The v3 API can only add to a changelog (adding a version twice lists its lines twice) and cannot read one, so step
 # 4 reads it from the v1 API with the same key. Its answer is believed only when every key is a version number and
@@ -30,7 +28,7 @@
 #
 # With -ChangelogsOnly it uploads nothing and does only steps 2, 4 and 6, filling the changelog up to the newest
 # version already on the file (never past it: the page should not describe a version it does not offer). That reads
-# only the version of the newest zip, and CHANGES.txt.
+# only the version of the newest zip and the release changelog.
 #
 # It only adds versions to a file that exists; the page's first file goes up on the website. Uploading is public, so
 # it is run by the page's owner, after npm publish, never by a build.
@@ -55,7 +53,7 @@ param(
     [switch] $NoChangelog,
 
     # Upload nothing; only add to the changelog the versions it lacks, up to the newest version already on the file.
-    # Reads only the version of the newest zip, and CHANGES.txt.
+    # Reads only the version of the newest zip and the release changelog.
     [switch] $ChangelogsOnly,
 
     # Ask again which mod and file take the upload, instead of using the remembered answer.
@@ -66,6 +64,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'release-changelog.ps1')
 
 # Set here rather than in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults under -File
 if (-not $ZipDir) { $ZipDir = Join-Path $PSScriptRoot '..\dist-nexus' }
@@ -87,10 +86,6 @@ $VersionPattern = '^[a-zA-Z0-9.-]{1,50}$'
 
 # The zip is read into memory whole. It is about 4 MB, so anything near this size is the wrong file.
 $MaxZipBytes = 100MB
-
-# The list of changes that the changelog is made from, one line each, "* [title](version)" in full-width brackets. It
-# stays out of the packages: the install notes say only how to install and play (USER 11-10 "只留安装吧").
-$ChangesFile = Join-Path $PSScriptRoot 'CHANGES.txt'
 
 # How long Nexus Mods may take to check an upload before the script gives up waiting
 $CheckTimeout = [TimeSpan]::FromMinutes(15)
@@ -278,23 +273,6 @@ function Get-Release {
     return @{ Version = $version; Name = $found.Name; Path = $zip; Bytes = $bytes; Product = $product }
 }
 
-# The titles of the changes marked with this version, e.g. "* [title](0.4.99)" in full-width brackets
-function Get-ChangelogLines([string] $version) {
-    $text = [System.IO.File]::ReadAllText($ChangesFile, [System.Text.Encoding]::UTF8)
-    $header = '^\* \u3010(?<title>.+?)\u3011\uFF08(?<note>[^\uFF09]*)\uFF09\s*$'
-    $marked = '(^|[^0-9.])' + [regex]::Escape($version) + '($|[^0-9])'
-    $lines = @()
-    foreach ($line in ($text -split "\r?\n")) {
-        $match = [regex]::Match($line, $header)
-        if (-not $match.Success) { continue }
-        $note = $match.Groups['note'].Value
-        if ($note -notmatch $marked) { continue }
-        if ($note -eq $version) { $lines += $match.Groups['title'].Value }
-        else { $lines += $match.Groups['title'].Value + [char]0xFF08 + $note + [char]0xFF09 }
-    }
-    return , $lines
-}
-
 # --- The page and the file ----------------------------------------------------------------------------------------
 
 function Read-Choice {
@@ -458,25 +436,6 @@ function Wait-Checked([string] $uploadId, [string] $key) {
 
 # --- The changelog ------------------------------------------------------------------------------------------------
 
-# Every version some change marks, as text. A note can name more than one ("0.4.83, 0.4.84 ...").
-function Get-MarkedVersions {
-    $text = [System.IO.File]::ReadAllText($ChangesFile, [System.Text.Encoding]::UTF8)
-    $header = '^\* \u3010(?<title>.+?)\u3011\uFF08(?<note>[^\uFF09]*)\uFF09\s*$'
-    $found = @{}
-    foreach ($line in ($text -split "\r?\n")) {
-        $match = [regex]::Match($line, $header)
-        if (-not $match.Success) { continue }
-        # Bounded as Get-ChangelogLines bounds a version, so the two agree on what a note marks
-        foreach ($number in [regex]::Matches($match.Groups['note'].Value, '(?<![0-9.])[0-9]+(\.[0-9]+){1,3}')) {
-            $parsed = $null
-            if ([version]::TryParse($number.Value, [ref]$parsed) -and $number.Value -match $VersionPattern) {
-                $found[$number.Value] = $true
-            }
-        }
-    }
-    return , @($found.Keys)
-}
-
 # The versions of a file as [version], oldest first, leaving out a version text that is not a plain number
 function Get-VersionNumbers($versions) {
     $numbers = @()
@@ -520,12 +479,12 @@ function Get-PageChangelogVersions($mod, [string] $key, $fileNumbers) {
     return , $names
 }
 
-# What to add to the changelog: each version CHANGES.txt marks from $from up to $upTo ([version]s, both included)
+# What to add to the changelog: each recorded release from $from up to $upTo ([version]s, both included)
 # that the page's changelog lacks, oldest first, with its lines. When the changelog cannot be read and $mustRead is
 # not set, only the versions after $after (the file's newest before this upload) are taken, since those cannot be
 # on the page yet; with $mustRead set it answers $null instead. A version text that is not a plain number is taken
 # on its own. $fileNumbers are the file's versions, which the answer must name one of to be believed.
-function Get-ChangelogPlan($mod, [string] $key, $from, [string] $upTo, $after, [bool] $mustRead, $fileNumbers) {
+function Get-ChangelogPlan($mod, [string] $key, $from, [string] $upTo, $after, [bool] $mustRead, $fileNumbers, $changelog) {
     Write-Step "Reading the page's changelog"
     $have = $null
     try {
@@ -557,8 +516,7 @@ function Get-ChangelogPlan($mod, [string] $key, $from, [string] $upTo, $after, [
     $last = $null
     if ([version]::TryParse($upTo, [ref]$last)) {
         if ($null -eq $from) { $from = $last }
-        $marked = Get-MarkedVersions
-        $candidates = @($marked | Where-Object { ([version]$_) -ge $from -and ([version]$_) -le $last } |
+        $candidates = @($changelog.Releases.Keys | Where-Object { ([version]$_) -ge $from -and ([version]$_) -le $last } |
             Sort-Object { [version]$_ })
         if ($null -eq $have -and $after) { $candidates = @($candidates | Where-Object { ([version]$_) -gt $after }) }
     } else {
@@ -570,17 +528,17 @@ function Get-ChangelogPlan($mod, [string] $key, $from, [string] $upTo, $after, [
         if ($onPage.ContainsKey($version)) { continue }
         $parsed = $null
         if ([version]::TryParse($version, [ref]$parsed) -and $onPage.ContainsKey($parsed.ToString())) { continue }
-        $lines = Get-ChangelogLines $version
-        if ($lines.Count) { $entries += @{ Version = $version; Lines = $lines } }
+        $entry = $changelog.Releases[$version]
+        if ($entry) { $entries += @{ Version = $version; Lines = $entry.Lines } }
     }
 
     if (-not ($entries | Where-Object { $_.Version -eq $upTo }) -and -not $onPage.ContainsKey($upTo)) {
-        Write-Note "No install note is marked $upTo, so it gets no changelog."
+        Write-Note "No changelog entry is recorded for $upTo."
     }
     if ($entries.Count) {
         Write-Note "Missing from it: $(($entries | ForEach-Object { $_.Version }) -join ', ')"
     } elseif ($null -ne $have) {
-        Write-Note "It has every version the install notes mark from $from up to $upTo."
+        Write-Note "It has every recorded changelog from $from up to $upTo."
     }
     return @{ Entries = $entries }
 }
@@ -620,8 +578,7 @@ try {
     if ($ChangelogsOnly) {
         Write-Step 'Reading the changes'
         $release = Get-Release
-        if (-not (Test-Path -LiteralPath $ChangesFile)) { throw "There is no $ChangesFile." }
-        Write-Ok "CHANGES.txt, up to $($release.Version)"
+        Write-Ok "Version in the newest ZIP: $($release.Version)"
     } else {
         Write-Step 'Checking the zip'
         $release = Get-Release
@@ -633,6 +590,11 @@ try {
             $descriptionPath = (Resolve-Path $DescriptionFile).Path
             $description = [System.IO.File]::ReadAllText($descriptionPath, [System.Text.Encoding]::UTF8).Trim()
         }
+    }
+
+    if (-not $NoChangelog) {
+        $changelog = Read-ReleaseChangelog
+        if (-not $ChangelogsOnly) { Assert-PublishedChangelog $changelog $release.Version }
     }
 
     Write-Step 'Finding the page'
@@ -655,7 +617,7 @@ try {
             throw "None of the file's versions is a plain version number, so there is nothing to fill up to."
         }
         Write-Note "Versions on the file: $oldestNumber to $newestNumber"
-        $plan = Get-ChangelogPlan $target.Mod $key $oldestNumber ($newestNumber.ToString()) $null $true $numbers
+        $plan = Get-ChangelogPlan $target.Mod $key $oldestNumber ($newestNumber.ToString()) $null $true $numbers $changelog
         if ($null -eq $plan) {
             throw ("Without the page's changelog it is not known which versions it lacks, so nothing was added to" +
                    " it.")
@@ -678,7 +640,7 @@ try {
         if (-not $NoChangelog) {
             # Finishes an earlier run whose changelog failed. Without the page's changelog nothing here is known to
             # be missing, so nothing is added.
-            $plan = Get-ChangelogPlan $target.Mod $key $oldestNumber $release.Version $null $true $numbers
+            $plan = Get-ChangelogPlan $target.Mod $key $oldestNumber $release.Version $null $true $numbers $changelog
             if ($null -eq $plan) {
                 Write-Note "Without it, nothing was added to the changelog."
             } elseif ($DryRun) {
@@ -723,7 +685,7 @@ try {
         if ([version]::TryParse($release.Version, [ref]$ours) -and ($null -eq $from -or $ours -lt $from)) {
             $from = $ours
         }
-        $plan = Get-ChangelogPlan $target.Mod $key $from $release.Version $newestNumber $false $numbers
+        $plan = Get-ChangelogPlan $target.Mod $key $from $release.Version $newestNumber $false $numbers $changelog
     }
 
     if ($DryRun) {

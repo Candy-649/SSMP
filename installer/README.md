@@ -65,9 +65,16 @@ explanation instead, and is Chinese on purpose.
 
 ## Publishing a version
 
-Set `<Version>` in `SSMP/SSMP.csproj` to `X.Y.Z.0` for a new version. After the change is merged, tag that commit
-with `vX.Y.Z` and push the new tag to the fork. Assuming `origin` points to `liangyuR/SSMP` and `origin/main`
-is the intended release commit, run the following.
+Record player-facing changes under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md). For a new release, move those
+entries into a dated `## [X.Y.Z] - YYYY-MM-DD` section and set `<Version>` in `SSMP/SSMP.csproj` to `X.Y.Z.0`.
+Use third-level headings for categories and `- ` for each entry. GitHub keeps the headings and links, and Nexus
+uses the entry text. Releases from before 0.5.27 use the [historical archive](CHANGES.txt).
+
+Run `pwsh -NoProfile -File installer/test-release-changelog.ps1` from the repository root to check notes and
+backfill behavior locally.
+
+After the change is merged, tag that commit with `vX.Y.Z` and push the new tag to the fork. Assuming `origin` points
+to the fork and `origin/main` is the intended release commit, run the following.
 
 ```
 git tag vX.Y.Z origin/main
@@ -94,7 +101,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File installer/upload-nexus.ps1
 
 | File | What it is |
 | --- | --- |
-| `upload-nexus.ps1` | Takes the zip of the newest version in `dist-nexus/` and checks that the `SSMP.dll` in it says that version, finds the page's file, uploads, adds the version (main category, previous one archived, mod version updated) and a changelog made of the titles of the entries of the zip's `INSTALL.txt` marked with that version. Stops without uploading when the file already has the version or a newer one. `-DryRun` shows what it would do. |
+| `upload-nexus.ps1` | Checks the newest zip in `dist-nexus/`, adds it as the main file version, and fills missing changelog entries through that version. Stops without uploading when the file already has the version or a newer one. `-DryRun` shows the plan. |
 | `nexus-file-description.txt` | The description each new version gets under it on the Files tab. |
 
 It needs the page owner's personal API key from https://www.nexusmods.com/settings/api-keys. The script asks for it
@@ -113,7 +120,7 @@ pwsh -NoProfile -File installer/upload-github.ps1 -Repo liangyuR/SSMP -DryRun
 | File | What it is |
 | --- | --- |
 | `upload-github.ps1` | Verifies the installer, updater, loader, dependencies and staged `SSMP.dll` inside the ZIP. The script attaches the ZIP to a draft and then publishes it. Rerunning the workflow can finish a draft from an interrupted release. |
-| `github-release-notes.md` | The release's description, with `{version}` and `{changes}` (the titles of the `INSTALL.txt` entries marked with that version) filled in. |
+| `github-release-notes.md` | The release description template. The script fills in `{version}` and `{changes}` from the matching changelog section. |
 
 It borrows the login git already has for github.com from git's credential helper (Git Credential Manager), the way
 git asks for it before a push, or takes `GITHUB_TOKEN` when that is set. The token is never printed, and is kept only
