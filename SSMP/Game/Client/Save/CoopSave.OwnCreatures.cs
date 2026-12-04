@@ -645,6 +645,10 @@ internal partial class CoopSave {
             return;
         }
 
+        if (!OwnCreatures.Has(machine.gameObject) && HoldsPartLook(self, toState)) {
+            return;
+        }
+
         // The end of a boss that takes the player's character, which each game plays on its own player from the state
         // where it begins (see OwnCreatures.BeginsEachGamePart): nothing of it is told or taken from then on, and a
         // player lying in their cocoon is stood up for it first (see EndFightOfFallenBoss)
@@ -669,10 +673,6 @@ internal partial class CoopSave {
                 OwnCreatures.Owning(machine.gameObject) is { } owner && !GoesAfterLocalPlayer(owner) &&
                 !CatchesWhoeverTouches(owner, told)) {
                 RefuseCatch(self, owner, toState);
-                return;
-            }
-
-            if (HoldsPartLook(self, toState)) {
                 return;
             }
 
@@ -1995,11 +1995,6 @@ internal partial class CoopSave {
     /// <param name="player">The player whose game is the scene host's.</param>
     /// <param name="update">The update.</param>
     private void OnOwnCreature(ClientPlayerData player, CoopSaveUpdate update) {
-        if (update.PartCount == OwnPartLookPart) {
-            OnPartLook(player, update);
-            return;
-        }
-
         var place = update.ObjectPath;
 
         // Where a creature is in a move after a player in the scene host's game, a few times a second, which nothing

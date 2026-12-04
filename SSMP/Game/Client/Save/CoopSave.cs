@@ -1419,6 +1419,11 @@ internal partial class CoopSave {
                 OnDeliveryLooks(player, update);
                 break;
             case CoopSaveUpdateKind.OwnCreature:
+                if (update.PartCount == OwnPartLookPart) {
+                    OnPartLook(player, update);
+                    break;
+                }
+
                 update.CameAt = Time.unscaledTime;
                 if (AcceptCreatureStep(player, update)) {
                     OnOwnCreature(player, update);
