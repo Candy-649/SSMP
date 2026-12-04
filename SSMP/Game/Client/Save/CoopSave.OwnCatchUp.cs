@@ -91,11 +91,14 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The action of a state of a creature that ends it by itself into a given state, as its timer runs out or the
-    /// clip that it plays or watches ends, which has not yet; or null, also where a clip of the state sets something
+    /// clip that it plays or watches ends, which has not yet: a timer before a clip, as the stands that recover from an
+    /// attack play a clip and wait both into the same state (review of 959647e: 14 'Attack Recover' and 14 others in
+    /// the game's files), and so are stands still. Null where none does, and where a clip of the state sets something
     /// off at a frame of it.
     /// </summary>
     private static FsmStateAction? OwnWayOut(FsmState state, string toState) {
-        FsmStateAction? found = null;
+        FsmStateAction? byTimer = null;
+        FsmStateAction? byClip = null;
         foreach (var action in state.Actions) {
             if (!action.Enabled) {
                 continue;
@@ -105,27 +108,49 @@ internal partial class CoopSave {
                 return null;
             }
 
-            var way = action switch {
-                Wait wait => TimerEvent(wait.finishEvent),
-                WaitRandom wait => TimerEvent(wait.finishEvent),
-                RandomWait wait => TimerEvent(wait.finishEvent),
-                _ => ClipDoneEvent(action)
-            };
-            if (found == null && way != null && !action.Finished &&
-                Array.Exists(state.Transitions, each => each.EventName == way.Name && each.ToState == toState)) {
-                found = action;
+            if (action.Finished) {
+                continue;
+            }
+
+            if (TimerEvent(state, action) is { } ends) {
+                if (LeadsTo(state, ends, toState)) {
+                    byTimer ??= action;
+                }
+            } else if (ClipDoneEvent(action) is { } done && LeadsTo(state, done, toState)) {
+                byClip ??= action;
             }
         }
 
-        return found;
+        return byTimer ?? byClip;
     }
 
     /// <summary>
-    /// The event that a timer sends as it runs out: its own, or with none the end of its state, as the last action of
-    /// it to finish.
+    /// The event by which a timer ends its state as it runs out, or null for an action that is no timer, or for one
+    /// that would not end it: its own event, or with none the end of its state, which comes only once every other
+    /// action of the state is through as well.
     /// </summary>
-    private static FsmEvent TimerEvent(FsmEvent? finishEvent) {
-        return finishEvent is { Name.Length: > 0 } ? finishEvent : FsmEvent.Finished;
+    private static FsmEvent? TimerEvent(FsmState state, FsmStateAction action) {
+        var own = action switch {
+            Wait wait => wait.finishEvent,
+            WaitRandom wait => wait.finishEvent,
+            RandomWait wait => wait.finishEvent,
+            _ => null
+        };
+        if (own is { Name.Length: > 0 }) {
+            return own;
+        }
+
+        return action is Wait or WaitRandom or RandomWait &&
+               Array.TrueForAll(state.Actions, each => each == action || !each.Enabled || each.Finished)
+            ? FsmEvent.Finished
+            : null;
+    }
+
+    /// <summary>
+    /// Whether an event takes a state straight into a given state.
+    /// </summary>
+    private static bool LeadsTo(FsmState state, FsmEvent way, string toState) {
+        return Array.Exists(state.Transitions, each => each.EventName == way.Name && each.ToState == toState);
     }
 
     /// <summary>
@@ -212,11 +237,14 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether the name of a state names a stand (see <see cref="StandWords"/>) or a wind-up (see
-    /// <see cref="WindUpWord"/>), which goes first: "Idle Antic" winds up.
+    /// <see cref="WindUpWord"/>), which goes first: "Idle Antic" winds up. A word may start in the middle of another
+    /// with a capital, as in "Scrabble HopAntic" (review of 959647e: 88 states of 15 names in the game's files).
     /// </summary>
     private static (bool Stand, bool WindUp) NamedAs(FsmState state) {
         if (!StateNames.TryGetValue(state.Name, out var named)) {
-            var words = Regex.Split(state.Name.ToLowerInvariant(), "[^a-z]+");
+            var words = Array.ConvertAll(
+                Regex.Split(state.Name, "[^A-Za-z]+|(?<=[a-z])(?=[A-Z])"), word => word.ToLowerInvariant()
+            );
             var windUp = Array.Exists(words, word => word.StartsWith(WindUpWord, StringComparison.Ordinal));
             named = (!windUp && Array.Exists(words, StandWords.Contains), windUp);
             StateNames[state.Name] = named;
