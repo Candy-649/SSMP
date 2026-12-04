@@ -501,9 +501,20 @@ internal partial class CoopSave {
     /// game's player (see <see cref="KeepOut"/>; review: put into the slash of that boss, they were cut by it).
     /// </summary>
     private void EnterOwnState(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
+        GoOnFromCheck(fsm);
+        if (_ownLeaps.TryGetValue(fsm, out var leap)) {
+            leap.Played.Add(toState.Name);
+        }
+
+        _cameInFrame[fsm] = Time.frameCount;
         ForgetFreeOwed(fsm, toState);
         LetGoOfOwnFollow(fsm);
         NoteLeaving(fsm, toState);
+        if (!_statesBehind.TryGetValue(fsm, out var behind)) {
+            _statesBehind[fsm] = behind = [];
+        }
+
+        behind.Add(toState.Name);
         if (_keptOutTold.TryGetValue(fsm, out var told) &&
             (!told.States.Contains(toState) || GoesAfterLocalPlayer(fsm.GameObject))) {
             foreach (var action in told.Muted) {
@@ -810,9 +821,11 @@ internal partial class CoopSave {
             return true;
         }
 
+        // Nothing of its own starts on the way through steps in a frame (see CatchesUpInAFrame)
         if (leap == null) {
-            return StartsOwnExtract(machine, toState) || StartsOwnRoomCatch(machine, toState) ||
-                   StartsOwnStrikeBack(machine, toState) || StartsOwnLeap(machine, toState) ||
+            return !CatchesUpInAFrame(fsm, toState) &&
+                   (StartsOwnExtract(machine, toState) || StartsOwnRoomCatch(machine, toState) ||
+                    StartsOwnStrikeBack(machine, toState) || StartsOwnLeap(machine, toState)) ||
                    ToldInOwnLeap(fsm, creature);
         }
 
@@ -891,6 +904,10 @@ internal partial class CoopSave {
     /// now, in a game that follows the scene host's (see <see cref="PlaysOwnLeap"/>).
     /// </summary>
     private bool InOwnLeap(GameObject creature) {
+        if (creature == null) {
+            return false;
+        }
+
         foreach (var pair in _ownLeaps) {
             if (!pair.Value.Through && pair.Key.GameObject == creature) {
                 return true;
@@ -1022,6 +1039,7 @@ internal partial class CoopSave {
 
         leap.Latest = update;
         leap.Host = player;
+        leap.Steps.Add(update);
         Logger.Info(
             $"[Own creatures] '{leap.Place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
             $"game, which waits until its {leap.What} is through here"
@@ -1032,17 +1050,39 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a creature that every game runs by itself go on from the latest step of the scene host's that came while it
     /// played a leap at this game's player by itself, a frame after it is through here, outside of the step of its
-    /// state machine (see <see cref="PlaysOwnLeap"/>). That step is taken as any step (USER 11-16 "扑完之后跟最新的动作"): one
+    /// state machine (see <see cref="PlaysOwnLeap"/>; USER 11-16 "扑完之后跟最新的动作"): through the steps that came meanwhile,
+    /// in that frame (see <see cref="GoThroughInAFrame"/>), from the first after the last one into a state that it went
+    /// through in the leap here, or from the latest alone, where every one goes into such a state. Those are of the
+    /// leap there, which it played here: every step of a grab that this game leads comes back to it from the scene
+    /// host's game (the user's log of 12-01, from 22:16:04.805), and once it took more steps here since the first of
+    /// them than it keeps of its own to find them by (see OwnStepsKept), the states of the grab, which take hold of
+    /// this game's player, would play on them again in that frame (review of e1c2f4c). Each is taken as any step: one
     /// that this game took already, at the same rolls, like the scene host's own landing, leaves it where it is, and it
     /// is put where the scene host's is at its next move, if it is far from there (see OnOwnCreature). The rest of the
-    /// steps of the scene host's come after that one.
+    /// steps of the scene host's come after those. A talk goes on from the latest alone, into which the rest of the
+    /// talk there would take this game's player.
     /// </summary>
     private void UpdateOwnLeaps() {
         if (_ownLeaps.Count == 0) {
             return;
         }
 
-        foreach (var pair in _ownLeaps.ToList()) {
+        var generation = _creatureReplayGeneration;
+        using var leaps = CreatureReplaySnapshot.Copy(_ownLeaps);
+        foreach (var pair in leaps.Items) {
+            if (generation != _creatureReplayGeneration) {
+                return;
+            }
+
+            if (!CreatureReplaySnapshot.IsCurrent(_ownLeaps, pair)) {
+                continue;
+            }
+
+            if (pair.Key.FsmComponent == null) {
+                _ownLeaps.Remove(pair.Key);
+                continue;
+            }
+
             // A talk that is through waits for the scene host's step out of it, if none came while it went on (see
             // CoopSave.OwnTalks), and the rest of a move after a hurt waits so always (see KeepsForOwnLeap)
             var leap = pair.Value;
@@ -1051,20 +1091,77 @@ internal partial class CoopSave {
             }
 
             _ownLeaps.Remove(pair.Key);
+            var past = leap.Steps.FindLastIndex(each => leap.Played.Contains(each.StateName)) + 1;
             if (leap is not { Latest: { } latest, Host: { } host }) {
                 Logger.Info(
                     $"[Own creatures] '{leap.Place}' is through its {leap.What} here, and no step of the scene " +
                     "host's came meanwhile"
                 );
-            } else {
+            } else if (leap.Talk) {
                 Logger.Info(
                     $"[Own creatures] '{leap.Place}' is through its {leap.What} here, and goes on from the latest " +
                     $"step of {host.Username}'s game, to '{latest.StateName}'"
                 );
                 OnOwnCreature(host, latest);
+            } else if (past == leap.Steps.Count) {
+                Logger.Info(
+                    $"[Own creatures] '{leap.Place}' is through its {leap.What} here, and every step of " +
+                    $"{host.Username}'s game that came meanwhile goes into a state that it went through here, up to " +
+                    $"the latest, '{latest.StateName}', from which it goes on"
+                );
+                OnOwnCreature(host, latest);
+            } else {
+                var left = leap.Steps.GetRange(past, leap.Steps.Count - past);
+                Logger.Info(
+                    $"[Own creatures] '{leap.Place}' is through its {leap.What} here, and goes in this frame through " +
+                    $"the {left.Count} of the {leap.Steps.Count} step(s) of {host.Username}'s game that came " +
+                    "meanwhile after the last into a state that it went through here, to the latest: " +
+                    string.Join(", ", left.Select(each => $"'{each.StateName}'"))
+                );
+                GoThroughInAFrame(host, left);
             }
 
-            TakePartStepsAfter(pair.Key.GameObject);
+            if (generation == _creatureReplayGeneration && pair.Key.GameObject != null) {
+                TakePartStepsAfter(pair.Key.GameObject);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes steps of the scene host's that came while a creature played a move here by itself one after another in
+    /// this frame, as the steps that this game sets a creature onto a second behind them are taken (see
+    /// UpdateKeptSteps): every state on the way doing what it does, with no sound and no shake, and the last of each
+    /// state machine as the game has it (see EnterQuietOnTheWay; USER 12-02 "你原本的做法会把后续步骤丢掉，这样不好，就换成一帧
+    /// 内把剩余函数做完"), and nothing of its own starting on the way, like a leap, but from the last (see
+    /// CatchesUpInAFrame). Set straight onto the latest, the lace of the tower went from where her own leap ended into
+    /// the scene host's next dive, past the states that turn her round, stop her rings and aim her dive (the user's log
+    /// of 12-01, 20:35:35.234).
+    /// </summary>
+    private void GoThroughInAFrame(ClientPlayerData host, List<CoopSaveUpdate> steps) {
+        var lastOf = new Dictionary<(string, string, bool), CoopSaveUpdate>();
+        foreach (var step in steps) {
+            lastOf[(step.ObjectPath, step.FsmName, step.PartCount == OwnPickPart)] = step;
+        }
+
+        var generation = _creatureReplayGeneration;
+        _lastSteps.UnionWith(lastOf.Values);
+        var wasTaking = _takingStepsAfterMove;
+        var wasSetting = _settingOntoLatest;
+        _takingStepsAfterMove = true;
+        _settingOntoLatest = true;
+        try {
+            foreach (var step in steps) {
+                if (generation != _creatureReplayGeneration) {
+                    break;
+                }
+
+                OnOwnCreature(host, step);
+            }
+        } finally {
+            _takingStepsAfterMove = wasTaking;
+            _settingOntoLatest = wasSetting;
+            _lastSteps.Clear();
+            _atLastStep.Clear();
         }
     }
 
@@ -1464,6 +1561,18 @@ internal partial class CoopSave {
         /// it is through.
         /// </summary>
         public CoopSaveUpdate? Latest;
+
+        /// <summary>
+        /// The steps of the scene host's creature that came meanwhile, as they came, which the creature here goes
+        /// through in a frame to the latest once it is through (see UpdateOwnLeaps).
+        /// </summary>
+        public readonly List<CoopSaveUpdate> Steps = [];
+
+        /// <summary>
+        /// The states that the creature here went through in it, by their names: the steps of the scene host's into
+        /// these that came meanwhile are of the leap there, which it played here (see UpdateOwnLeaps).
+        /// </summary>
+        public readonly HashSet<string> Played = [];
 
         /// <summary>
         /// The game that the step came from.

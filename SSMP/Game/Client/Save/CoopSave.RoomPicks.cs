@@ -105,18 +105,54 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The members who came into the room before the round of the save with them was through, which they are told
+    /// nothing of the creatures here before (see SendOwnCreaturesTo), and are told once it is (see
+    /// <see cref="TellComersBeforeCheck"/>).
+    /// </summary>
+    private readonly HashSet<ushort> _comersBeforeCheck = [];
+
+    /// <summary>
     /// Tells a member who came into the room what is told of the creatures here that every game runs by itself, if
     /// this game is the scene host's: which of the groups of the room are out, and then where the creatures are and
     /// what they do (see CoopSave.OwnCreatures). A member who comes in before this game knows whether it runs the room
-    /// is told so once it knows that it does (see <see cref="TellEarlyComers"/>).
+    /// is told so once it knows that it does (see <see cref="TellEarlyComers"/>), and one who comes in before the round
+    /// of the save with them is through, once it is (see <see cref="TellComersBeforeCheck"/>).
     /// </summary>
     private void SendOwnRoomTo(ClientPlayerData player) {
+        if (!_checkedMembers.Contains(player.Id)) {
+            _comersBeforeCheck.Add(player.Id);
+        }
+
         if (OwnCreatures.SceneRole?.Invoke() == null) {
             return;
         }
 
         SendRoomPicksTo(player);
         SendOwnCreaturesTo(player);
+    }
+
+    /// <summary>
+    /// Tells the members of a round of the save that just finished who came into the room while it ran what a member who
+    /// comes in is told of the creatures here (see <see cref="SendOwnRoomTo"/>). A player who joins comes into the room
+    /// of the scene host's player as their game loads the save, a moment before the round with them is through: their
+    /// game had every creature here where the room starts it, and ran it from there by itself. The flyer of the bone
+    /// town that patrols up high set off on its round from the start there, ahead of the scene host's, whose steps the
+    /// user's game then took for the ones it had taken by itself already: it waited 6.0 s for one it had not, and was
+    /// put 19.0 to where the scene host's was (the user's log of 12-01, 20:10:32.898 to 38.949; both joins of that
+    /// evening came in 0.6 s and 0.7 s before the round was through, and were told nothing).
+    /// </summary>
+    private void TellComersBeforeCheck(List<ClientPlayerData> members) {
+        foreach (var member in members) {
+            if (!_comersBeforeCheck.Remove(member.Id) || !member.IsInLocalScene) {
+                continue;
+            }
+
+            Logger.Info(
+                $"[Own creatures] {member.Username} came in before the round of the save with them was through, and " +
+                "is told now what a member who comes in is told"
+            );
+            SendOwnRoomTo(member);
+        }
     }
 
     /// <summary>

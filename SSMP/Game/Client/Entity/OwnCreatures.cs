@@ -247,8 +247,8 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// For a creature that died as another game told, where that game had the player that it went after, beside where
-    /// it died (see <see cref="SeeTargetAtDeath"/>).
+    /// For a creature that dies, where its death looks at the player, as the word of the death tells (see
+    /// <see cref="SeeTargetAtDeath"/>).
     /// </summary>
     private static readonly Dictionary<GameObject, Vector3> DeathLooks = new();
 
@@ -258,27 +258,34 @@ internal static class OwnCreatures {
     private static GameObject? _deathThere;
 
     /// <summary>
-    /// Has the first look at the player of the death of a creature that died as another game told, its own or a
-    /// part's, look where that game had the player beside it (see GamePatcher.EnemyTargeting), as a step that another
-    /// game took looks as it starts (see <see cref="TargetThere"/>), but whenever that look comes: the knight's body
-    /// waits a frame, then turns to the player that the knight went after and falls away from them. Each game has the
-    /// players a little elsewhere, and where one stood by the creature, it fell the other way in the other game (USER
-    /// 11-20 "可是我们两边boss向相反的方向弹出去了", "应该和击退那次是差不多的问题").
+    /// Has the first look at the player of the death of a creature, its own or a part's, look at the place that the
+    /// word of its death tells, in the game that tells it as in every other (see CoopSave's DeathLookHere), as a step
+    /// that another game took looks as it starts (see <see cref="TargetThere"/>), but whenever that look comes: the
+    /// knight's body waits a frame, then turns to the player that the knight went after and falls away from them. Each
+    /// game has the players a little elsewhere, and where one stood by the creature, it fell the other way in the other
+    /// game (USER 11-20 "可是我们两边boss向相反的方向弹出去了", "应该和击退那次是差不多的问题").
     /// </summary>
     /// <param name="creature">The creature.</param>
-    /// <param name="place">Where that game had the player.</param>
+    /// <param name="place">Where the word of its death says that it looks.</param>
     public static void SeeTargetAtDeath(GameObject creature, Vector3 place) {
         DeathLooks[creature] = place;
     }
 
     /// <summary>
+    /// Has a creature that did not die after all, like a boss at the end of a phase, look at the player where they are
+    /// (see <see cref="SeeTargetAtDeath"/>).
+    /// </summary>
+    public static void ForgetDeathLook(GameObject creature) {
+        DeathLooks.Remove(creature);
+    }
+
+    /// <summary>
     /// The stand-in where the death of the creature that an object is, or is a part of, looks at the player first, if
-    /// it died as another game told and has not looked yet (see <see cref="SeeTargetAtDeath"/>).
+    /// it died and has not looked yet (see <see cref="SeeTargetAtDeath"/>).
     /// </summary>
     /// <param name="looker">The object that looks.</param>
     public static GameObject? DeathLookOf(GameObject looker) {
-        if (DeathLooks.Count == 0 || Owning(looker) is not { } creature ||
-            !DeathLooks.TryGetValue(creature, out var place)) {
+        if (DeathLooks.Count == 0 || DyingOf(looker) is not { } dying) {
             return null;
         }
 
@@ -287,18 +294,39 @@ internal static class OwnCreatures {
             UnityEngine.Object.DontDestroyOnLoad(_deathThere);
         }
 
-        _deathThere.transform.position = place;
+        _deathThere.transform.position = DeathLooks[dying];
         return _deathThere;
     }
 
     /// <summary>
+    /// What died whose death an object looks in, if a look of that death waits (see <see cref="SeeTargetAtDeath"/>):
+    /// the object itself or what it is under, up to its creature, like a part with health of its own, whose death is
+    /// told by the part, or else the creature that it is of. The part's death looked at the player it went after in
+    /// every game, as the look waited for the creature (review of b6b27b5).
+    /// </summary>
+    /// <param name="looker">The object that looks.</param>
+    private static GameObject? DyingOf(GameObject looker) {
+        for (var current = looker.transform; current != null; current = current.parent) {
+            if (DeathLooks.ContainsKey(current.gameObject)) {
+                return current.gameObject;
+            }
+
+            if (Creatures.ContainsKey(current.gameObject)) {
+                break;
+            }
+        }
+
+        return Owning(looker) is { } creature && DeathLooks.ContainsKey(creature) ? creature : null;
+    }
+
+    /// <summary>
     /// Has the death of the creature that an object is, or is a part of, look at the player where they are, once it has
-    /// looked where the game that told of it had them (see <see cref="SeeTargetAtDeath"/>).
+    /// looked where the word of it says (see <see cref="SeeTargetAtDeath"/>).
     /// </summary>
     /// <param name="looker">The object that looked.</param>
     public static void LookedAtDeath(GameObject looker) {
-        if (Owning(looker) is { } creature) {
-            DeathLooks.Remove(creature);
+        if (DyingOf(looker) is { } dying) {
+            DeathLooks.Remove(dying);
         }
     }
 
@@ -321,6 +349,12 @@ internal static class OwnCreatures {
     /// set by the CoopSave.
     /// </summary>
     public static Func<GameObject, int>? VisitOf { get; set; }
+
+    /// <summary>
+    /// The step of the dance that a creature dances, where it dances to a machine of the room that every game runs to a
+    /// beat of its own (see CoopSave.BeatMachines), or null.
+    /// </summary>
+    public static Func<GameObject, string?>? BeatOf { get; set; }
 
     /// <summary>
     /// The parts of the room that make creatures of a kind that every game runs by itself, as found as the room loaded
@@ -1260,10 +1294,13 @@ internal static class OwnCreatures {
     /// Notes that a creature that every game runs by itself that died has health again, as its state machines play a
     /// death that it comes back from, like the bell creature that sinks into the ground and comes up again, whose next
     /// death here is told once more (see <see cref="MarkDead"/>; a word of another game's goes by its number, see
-    /// <see cref="TakeDeath"/>).
+    /// <see cref="TakeDeath"/>). A look of its death that never came goes with it: a flyer that a boss calls out, whose
+    /// death looks at no player, would have turned for its next swoop to where the one who killed it had stood (see
+    /// <see cref="SeeTargetAtDeath"/>).
     /// </summary>
     public static void MarkAlive(GameObject creature) {
         Dead.Remove(creature);
+        DeathLooks.Remove(creature);
     }
 
     /// <summary>
@@ -1342,10 +1379,11 @@ internal static class OwnCreatures {
     /// The name that a creature, or a part of one with state machines of its own, rolls under, the same in every game
     /// (see SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
     /// place alone, it rolled the same at every visit of the room, from the first roll on (USER 11-30 "为什么会从同一个数
-    /// 开始掷").
+    /// 开始掷"). One that dances to a beat rolls under the step of the dance too (see <see cref="BeatOf"/>).
     /// </summary>
     public static string RollName(GameObject creature) {
-        return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature);
+        return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature) +
+               BeatOf?.Invoke(creature);
     }
 
     /// <summary>
