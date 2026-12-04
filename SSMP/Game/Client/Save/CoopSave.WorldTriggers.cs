@@ -235,6 +235,63 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Sends a member who walked into the room the plates here that the local player holds down, which were only sent
+    /// as they were stepped on: in the member's game, a plate that the local player stood on before they came in was
+    /// up, and the door that it opens shut (USER 12-04 "123去修"). A plate going down under the local player, and one
+    /// that went down for a while, not for a member (see <see cref="OnWorldTrigger"/>), stand on themselves there as
+    /// for a step, and get off again as the local player's getting off is sent to the members; one that stays down
+    /// for good is the save's, and a lift's is the lift's (see OnLiftPlateActivate). A trap plate of the prison that
+    /// the local player stands on is told as one that was down already: it stays down there for as long as the local
+    /// player stands on it, once it goes down there, but is not pressed, which would set its trap off in their game
+    /// alone, long after it went off here.
+    /// </summary>
+    /// <param name="player">The member who walked in.</param>
+    private void SendPlatesTo(ClientPlayerData player) {
+        var lifts = FindRoomLifts();
+        foreach (var plate in UnityEngine.Object.FindObjectsByType<PressurePlateBase>(FindObjectsSortMode.None)) {
+            var goingDown = plate.col.enabled && plate.player != null && plate.player != plate.gameObject;
+            var down = !plate.col.enabled && plate.player != plate.gameObject && plate is TempPressurePlate temp &&
+                       !lifts.Exists(lift => lift.HasPlate(temp));
+            if (!goingDown && !down) {
+                continue;
+            }
+
+            var path = ScenePath.Get(plate.transform);
+            Send(new CoopSaveUpdate {
+                TargetId = player.Id,
+                Kind = CoopSaveUpdateKind.WorldTrigger,
+                Scene = plate.gameObject.scene.name,
+                ObjectPath = path,
+                StateName = ""
+            });
+            Logger.Info(
+                $"Sent the plate '{path}', which is {(goingDown ? "going down" : "down")} here, to {player.Username}, " +
+                "who came in"
+            );
+        }
+
+        foreach (var plate in UnityEngine.Object.FindObjectsByType<TrapPressurePlate>(FindObjectsSortMode.None)) {
+            if (!IsLocalHeroIn(plate.tracker)) {
+                continue;
+            }
+
+            // Their game hears the local player get off it too
+            _trapPlatesStoodOnHere.Add(plate);
+            var path = ScenePath.Get(plate.transform);
+            Send(new CoopSaveUpdate {
+                TargetId = player.Id,
+                Kind = CoopSaveUpdateKind.WorldTrigger,
+                Scene = plate.gameObject.scene.name,
+                ObjectPath = path,
+                StateName = TrapPlateStoodName
+            });
+            Logger.Info(
+                $"Sent the trap plate '{path}', which the local player stands on, to {player.Username}, who came in"
+            );
+        }
+    }
+
+    /// <summary>
     /// Collects the states of <see cref="WorldTriggerKinds"/> that say a trap has gone off.
     /// </summary>
     private static HashSet<string> BuildWorldTriggerGoneOffStateNames() {
@@ -551,13 +608,14 @@ internal partial class CoopSave {
             Logger.Warn($"Could not send what went off here to {player.Username}, who came in: {e.Message}");
         }
 
-        // And the rings that the local player holds here (see CoopSave.PullRings)
+        // And the rings and the plates that the local player holds here (see CoopSave.PullRings, SendPlatesTo)
         try {
             if (_checkedMembers.Contains(player.Id) && GetCurrentMarker() is { } marker && IsMember(player, marker)) {
                 SendRingHoldsTo(player);
+                SendPlatesTo(player);
             }
         } catch (Exception e) {
-            Logger.Warn($"Could not send the rings held here to {player.Username}, who came in: {e.Message}");
+            Logger.Warn($"Could not send the rings and plates held here to {player.Username}, who came in: {e.Message}");
         }
 
         // Their game loaded these from its own save, as a creature of a room that others are in is not
