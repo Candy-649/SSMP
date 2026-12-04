@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Internals;
@@ -12,13 +10,29 @@ namespace SSMP.Animation.Effects.SilkSkills;
 
 /// <summary>
 /// Effect class for the Thread Storm Silk Skill.
+///
+/// The storm is out while the character plays the storm, as the player's own storm is: it comes out with that clip and
+/// goes as the character starts any other, the clip of its end or what cut it short. It went by a time of its own
+/// before, 0.65 s after the last word that the player kept it going, and outlived the storm in the player's own game:
+/// still drawing creatures to its edge there, it held a creature that the player's own game saw go on (USER 12-04
+/// "而且如果我真的在灵丝风暴，我这边的蕾丝也应该停住啊"). It keeps drawing creatures to its edge while it is out (USER 10-06).
 /// </summary>
 internal class ThreadStorm : BaseSilkSkill {
     /// <summary>
-    /// A reference for players currently extending their thread storms.
-    /// Used to prevent the effect from disappearing early.
+    /// The path of the storm under the character of a player.
     /// </summary>
-    private static readonly Dictionary<int, int> PlayerExtensions = [];
+    private const string StormPath = "Special Attacks/Sphere Ball";
+
+    /// <summary>
+    /// The clip that the character plays for as long as its storm is out.
+    /// </summary>
+    private const string StormClip = "AirSphere Attack";
+
+    /// <summary>
+    /// The clip that the character starts as its storm ends by itself, rather than being cut short, at which the game
+    /// plays the sound of its end.
+    /// </summary>
+    private const string StormEndClip = "AirSphere End";
 
     /// <inheritdoc/>
     /// <remarks>
@@ -28,40 +42,70 @@ internal class ThreadStorm : BaseSilkSkill {
     public override bool HoldsWhileClipPlays => true;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Only while the character plays the storm: a word of it that came after the storm was over in the player's game,
+    /// as the character went on to another clip, brings nothing out.
+    /// </remarks>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        var volt = IsVolt(effectInfo);
-        var isShaman = crestType == CrestType.Shaman;
-
-        // Update number of extensions
-        var playerId = playerObject.GetInstanceID();
-        var extensions = PlayerExtensions.GetValueOrDefault(playerId, 0);
-        PlayerExtensions[playerId] = extensions + 1;
-
-        // Play extension if applicable
-        if (extensions > 0) {
-            MonoBehaviourUtil.Instance.StartCoroutine(PlayStormExtension(playerObject));
+        var animator = playerObject.GetComponent<tk2dSpriteAnimator>();
+        if (animator == null || animator.CurrentClip?.name != StormClip) {
             return;
         }
 
-        // Otherwise play the setup animation
-        MonoBehaviourUtil.Instance.StartCoroutine(PlayStormSetup(playerObject, volt, isShaman));
+        // Out already: the player kept it going
+        var storm = playerObject.transform.Find(StormPath);
+        if (storm != null && storm.gameObject.activeSelf) {
+            PlayStormExtension(playerObject, storm.gameObject, false);
+            return;
+        }
+
+        PlayStormSetup(playerObject, IsVolt(effectInfo), crestType == CrestType.Shaman);
     }
 
     /// <summary>
-    /// Plays the main loop of the Thread Storm attack.
+    /// Takes the storm of the character of another player away as the player starts another clip than the storm,
+    /// whether or not their figure shows it, as their own storm goes then. The sound of its end plays only as it ends
+    /// by itself, as in the game, which plays none as the storm is cut short.
     /// </summary>
-    /// <param name="playerObject">The player object that used the attack.</param>
-    /// <param name="initial">Whether the extension is part of the original animation.</param>
-    private static IEnumerator PlayStormExtension(GameObject playerObject, bool initial = false) {
-        if (!TryGetThreadStorm(playerObject, out var threadStorm)) {
-            yield break;
+    /// <param name="playerObject">The character.</param>
+    /// <param name="id">The ID of the player, for the log.</param>
+    /// <param name="clipName">The name of the clip that the player started.</param>
+    public static void OnCharacterClip(GameObject playerObject, ushort id, string clipName) {
+        if (clipName == StormClip || !Stop(playerObject)) {
+            return;
         }
 
+        if (clipName == StormEndClip) {
+            var endAudio = GetSkillFsm().GetFirstAction<PlayAudioEvent>("A Sphere End");
+            AudioUtil.PlayAudio(endAudio, playerObject);
+        }
+
+        Logger.Info($"[Parts] Player {id} starts '{clipName}': '{StormPath}' goes");
+    }
+
+    public static bool Stop(GameObject playerObject) {
+        var storm = playerObject.transform.Find(StormPath);
+        if (storm == null || !storm.gameObject.activeSelf) {
+            return false;
+        }
+
+        ForceStop(storm.gameObject);
+        return true;
+    }
+
+    /// <summary>
+    /// Starts the loop of the Thread Storm attack from its beginning, as it comes out and each time the player keeps it
+    /// going.
+    /// </summary>
+    /// <param name="playerObject">The player object that used the attack.</param>
+    /// <param name="threadStorm">The thread storm effect object.</param>
+    /// <param name="initial">Whether the extension is part of the original animation.</param>
+    private static void PlayStormExtension(GameObject playerObject, GameObject threadStorm, bool initial) {
         // Restart animation
         var animator = threadStorm.GetComponentInChildren<tk2dSpriteAnimator>();
         if (animator == null) {
             ForceStop(threadStorm);
-            yield break;
+            return;
         }
 
         animator.PlayFromFrame("AirSphere", 0);
@@ -79,10 +123,6 @@ internal class ThreadStorm : BaseSilkSkill {
         if (extendAudio.oneShotClip.Value is AudioClip clip) {
             AudioUtil.PlayAudio(clip, playerObject);
         }
-
-        yield return new WaitForSeconds(0.65f);
-
-        AttemptStop(playerObject, threadStorm);
     }
 
     /// <summary>
@@ -91,9 +131,9 @@ internal class ThreadStorm : BaseSilkSkill {
     /// <param name="playerObject">The player object that used the attack.</param>
     /// <param name="isVolt">Whether the volt filament effect should be enabled.</param>
     /// <param name="isShaman">Whether the shaman crest effect should be displayed.</param>
-    private IEnumerator PlayStormSetup(GameObject playerObject, bool isVolt, bool isShaman) {
+    private void PlayStormSetup(GameObject playerObject, bool isVolt, bool isShaman) {
         if (!TryGetThreadStorm(playerObject, out var threadStorm)) {
-            yield break;
+            return;
         }
 
         threadStorm.SetActive(true);
@@ -129,7 +169,7 @@ internal class ThreadStorm : BaseSilkSkill {
         }
 
         // Play the main effect
-        MonoBehaviourUtil.Instance.StartCoroutine(PlayStormExtension(playerObject, true));
+        PlayStormExtension(playerObject, threadStorm, true);
     }
 
     /// <summary>
@@ -138,31 +178,6 @@ internal class ThreadStorm : BaseSilkSkill {
     /// <param name="ball">The "ball" child on the thread storm object.</param>
     private static void AnimateScaleReset(GameObject ball) {
         ball.transform.ScaleTo(MonoBehaviourUtil.Instance, new Vector3(1.7f, 1.7f, 1), 0.1f);
-    }
-
-    /// <summary>
-    /// Stops the effect if no more extensions have been received.
-    /// </summary>
-    /// <param name="playerObject">The player object that used the attack.</param>
-    /// <param name="threadStorm">The thread storm effect object.</param>
-    private static void AttemptStop(GameObject playerObject, GameObject threadStorm) {
-        // Decrement extension count
-        var playerId = playerObject.GetInstanceID();
-        var extensions = PlayerExtensions.GetValueOrDefault(playerId, 1);
-        PlayerExtensions[playerId] = Mathf.Max(0, extensions - 1);
-
-        // There are more extensions, don't deactivate yet
-        if (extensions > 1) {
-            return;
-        }
-
-        // Stop the effect
-        ForceStop(threadStorm);
-
-        // Play ending audio
-        var fsm = GetSkillFsm();
-        var endAudio = fsm.GetFirstAction<PlayAudioEvent>("A Sphere End");
-        AudioUtil.PlayAudio(endAudio, playerObject);
     }
 
     /// <summary>
@@ -214,9 +229,9 @@ internal class ThreadStorm : BaseSilkSkill {
                 var preParticles = runeEffect.runeSpawnEffect;
                 if (preParticles != null) {
                     var postParticles = EffectUtils.SpawnGlobalPoolObject(
-                        preParticles, 
-                        shamanRune.transform, 
-                        0, 
+                        preParticles,
+                        shamanRune.transform,
+                        0,
                         true
                     );
                     if (postParticles) {
