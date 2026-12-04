@@ -1980,6 +1980,10 @@ internal partial class CoopSave {
     /// <param name="player">The player whose game is the scene host's.</param>
     /// <param name="update">The update.</param>
     private void OnOwnCreature(ClientPlayerData player, CoopSaveUpdate update) {
+        if (update.PartCount == RetiredOwnLetGoPart) {
+            return;
+        }
+
         var place = update.ObjectPath;
 
         // Where a creature is in a move after a player in the scene host's game, a few times a second, which nothing

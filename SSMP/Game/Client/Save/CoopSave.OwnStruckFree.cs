@@ -45,6 +45,7 @@ internal partial class CoopSave {
     /// lets them go in <see cref="CoopSaveUpdate.Names"/>.
     /// </summary>
     private const ushort OwnStruckFreePart = 19;
+    private const ushort RetiredOwnLetGoPart = 20;
 
     /// <summary>
     /// The state machines of creatures that every game runs by itself that hold this game's player here and are to let
