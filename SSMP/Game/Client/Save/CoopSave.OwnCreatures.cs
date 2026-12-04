@@ -35,14 +35,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// that took the blows of both players in another order (see EnemyHealthCoop).
 ///
 /// What a creature does and what it loses is the same in every game, but not to the unit where it does it, as two games
-/// are never at the same moment. It is put where the scene host's was only as it makes a move, and only where it is far
-/// from there or out of sight (see <see cref="StaysNear"/>): what it looks at the players for goes as there (see
-/// <see cref="SeeTargetAsTold"/>). What happens to it plays where it is as the word comes, turned as there: a blow, a
-/// block that it strikes back from, a hurt of a player that ends its run, its death (USER 12-01 "很多不一定要精准到一定要挪
-/// 到当时房主的角度之类的程度，比如说受击，比如说怪扔出去的东西砸到人之类的", "就像沙克拉冲刺撞到人为止，我当时说其他人那边都只需要在收到的
-/// 时候让沙克拉表演停，不需要挪到真的撞到人的位置", "怪物血量什么的可靠传递，其他的，着重于演出的，就并不需要卡的这么死，网络是很脆弱的，延迟的
-/// 波动也是很大的，一直闪来闪去观感很差的"). Put there at each such step, as before, it jumped by more than a unit 630
-/// times in the logs of 11-29, by the rules of 12-01.
+/// are never at the same moment. It is put where the scene host's was as it makes a move, however near it is (see
+/// <see cref="StaysWhereItIs"/>), so that what is wrong of where it is never grows (USER 12-04 "不要超过3格才拉呢，每次看人
+/// 的动作都校准，差的不多也校准"): what it looks at the players for goes as there (see <see cref="SeeTargetAsTold"/>). Put
+/// there only where it was more than 3 away (12-01), it drifted a little at each move and was set back by 3 and more
+/// at once. What happens to it plays where it is as the word comes, turned as there: a blow, a block that it strikes
+/// back from, a hurt of a player that ends its run, its death (USER 12-01 "很多不一定要精准到一定要挪到当时房主的角度之类的
+/// 程度，比如说受击，比如说怪扔出去的东西砸到人之类的", "就像沙克拉冲刺撞到人为止，我当时说其他人那边都只需要在收到的时候让沙克拉表演停，不需要挪
+/// 到真的撞到人的位置", "怪物血量什么的可靠传递，其他的，着重于演出的，就并不需要卡的这么死，网络是很脆弱的，延迟的波动也是很大的，一直闪来闪去观感
+/// 很差的").
 ///
 /// A step that goes by where the players are - whether one stands in a range, where the one it goes after is, how far -
 /// is the scene host's to take, and so is a step that another state machine told it, which decided by them too, but
@@ -80,9 +81,10 @@ internal partial class CoopSave {
     private const float OwnCreatureDrift = 0.5f;
 
     /// <summary>
-    /// How far a creature that every game runs by itself may be from where the scene host's was as it made a move, and
-    /// make the move from where it is (see <see cref="StaysNear"/>): about as far as a needle reaches, within which a
-    /// player who strikes it in one game stands by it in every other.
+    /// How far a creature that every game runs by itself may be in the scene host's game from where it was in a game
+    /// that something outside told of something, and be told the same where it is (see <see cref="StaysNear"/>): about
+    /// as far as a needle reaches, within which a player who strikes it in one game stands by it in every other. Not
+    /// as it makes a move, where it is put however near (see <see cref="StaysWhereItIs"/>).
     /// </summary>
     private const float OwnCreatureNear = 3f;
 
@@ -3037,8 +3039,8 @@ internal partial class CoopSave {
             _blowsAsThere[fsm] = BlowOf(player, update);
         }
 
-        // Put where the scene host's was as it makes a move, if it is far from there; a state machine that makes no
-        // move of it leaves it where it is, and so does a step that a blow set off there (see StaysWhereItIs). What a
+        // Put where the scene host's was as it makes a move, however near; a state machine that makes no move of it
+        // leaves it where it is, and so does a step that a blow set off there (see StaysWhereItIs). What a
         // blow set off there plays here as the creature's own, but for the moment that the game stands still, which is
         // the feel of the blow of the player who struck (see CoopHits.TakesAnothersBlow), and which this game plays
         // when that player is its own: the knight a moment behind here, still on its way to the guard that parried a
@@ -4889,16 +4891,17 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature that every game runs by itself takes a step of the scene host's that it goes on from as that
     /// one did (see <see cref="MovesAt"/>) where it is here: a step that a blow of the scene host's player set off
-    /// there or that strikes back at a blow, but of one out of sight here (see <see cref="IsUnseen"/>), one that is
-    /// near where that one was (see <see cref="StaysNear"/>), but in a catch (see <see cref="IsOfACatch"/>), and one
-    /// whose move puts it at a place of its own (see <see cref="KeepsItsPlace"/>). The knight that a slash of the
+    /// there or that strikes back at a blow, but of one out of sight here (see <see cref="IsUnseen"/>), and one whose
+    /// move puts it at a place of its own (see <see cref="KeepsItsPlace"/>). Any other is put where that one was,
+    /// however near: one within 3 of it kept its place before, drifted a little at each move and was set back by 3
+    /// and more at once (USER 12-04 "不要超过3格才拉呢，每次看人的动作都校准，差的不多也校准"). The knight that a slash of the
     /// user's stunned in its run-up had run on past the user in Luminary's game, faced the other way there and was
     /// thrown off the other way into its stun (Luminary's log of 11-19, 20:39:14.575; USER "第一次瘫痪，我是向右飞针的，但是我朋友那边boss是向
     /// 左弹开虚弱的"): it faces as there now, and looks at the player beside it as there.
     /// </summary>
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
-               StaysNear(fsm.GameObject, update) && !IsOfACatch(fsm, update) || KeepsItsPlace(fsm, update);
+               KeepsItsPlace(fsm, update);
     }
 
     /// <summary>
@@ -4911,10 +4914,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature that every game runs by itself is near enough to where that of another game was, as that game
-    /// tells of it, to go on from where it is here (see <see cref="OwnCreatureNear"/>; USER 12-01 "着重于演出的，就并不需要卡的这么死").
-    /// Not one out of sight here (see <see cref="IsUnseen"/>), nor one that a member who has just come in is told of.
-    /// What is wrong of where it is does not grow: one that is far is put there as it makes its next move.
+    /// Whether a creature that every game runs by itself is near enough to where that of another game was, as something
+    /// outside told it of something there, to be told the same where it is here (see <see cref="OwnCreatureNear"/>;
+    /// USER 12-01 "着重于演出的，就并不需要卡的这么死"). Not one out of sight here (see <see cref="IsUnseen"/>), nor one that a
+    /// member who has just come in is told of. What is wrong of where it is does not grow: it is put where the scene
+    /// host's was as it makes its next move (see <see cref="StaysWhereItIs"/>).
     /// </summary>
     private static bool StaysNear(GameObject creature, CoopSaveUpdate update) {
         return update.PartCount != OwnToldPart &&
@@ -5892,7 +5896,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a creature that every game runs by itself is still on its way here, in the state that its state machine
-    /// is in, to where the scene host's was as it took a step out of that state: far from there, it goes there at
+    /// is in, to where the scene host's was as it took a step out of that state: away from there, it goes there at
     /// speed, and has not been in the state for as long as that one was. It plays that through before it takes the
     /// step, which cut its way short and put it there: of the 208 times that a creature was put more than 3 away in the
     /// logs of 11-29, 72 were out of a state that it had not been in for as long, as with a boss's jump of 0.4 s, to

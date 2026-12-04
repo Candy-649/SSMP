@@ -1127,7 +1127,7 @@ internal partial class CoopSave {
     /// them than it keeps of its own to find them by (see OwnStepsKept), the states of the grab, which take hold of
     /// this game's player, would play on them again in that frame (review of e1c2f4c). Each is taken as any step: one
     /// that this game took already, at the same rolls, like the scene host's own landing, leaves it where it is, and it
-    /// is put where the scene host's is at its next move, if it is far from there (see OnOwnCreature). The rest of the
+    /// is put where the scene host's is at its next move (see OnOwnCreature). The rest of the
     /// steps of the scene host's come after those. A talk goes on from the latest alone, into which the rest of the
     /// talk there would take this game's player.
     /// </summary>
