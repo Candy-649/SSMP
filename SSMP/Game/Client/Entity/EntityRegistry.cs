@@ -164,14 +164,6 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
-    /// The event that frees the player whom a creature of the given type holds as another player strikes it free of
-    /// them (see <see cref="StruckFreeBy"/>), the first that its entry gives, or null if no strike frees them.
-    /// </summary>
-    public static string? FreeingOf(EntityType type) {
-        return StruckFree.TryGetValue(type, out var events) ? events.Values.First() : null;
-    }
-
-    /// <summary>
     /// Filters out entries whose <see cref="EntityRegistryEntry.TypeName"/> has no mapping in
     /// <see cref="EntityType"/>.
     /// </summary>
@@ -495,7 +487,7 @@ internal class EntityRegistryEntry {
     /// give to other things: the ghost of the maze that charges at the player and drains their silk is told GRAB by the
     /// part of its charge that grabbed them, the name of a move of the large fly of the prison. Its grab goes as the
     /// grabs of the game's own names do (CoopSave.OwnCatches): the game of the player grabbed leads it, and the
-    /// creature grabs only the player it goes after.
+    /// creature grabs whoever it touches.
     /// </summary>
     [JsonProperty("grab_events")]
     public List<string>? GrabEvents { get; set; }

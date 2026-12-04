@@ -946,11 +946,11 @@ internal partial class GamePatcher {
     /// GetFsmActionTarget), whatever would turn it, like the wound of another player (see <see cref="AnswerWound"/>),
     /// and a step of the scene host's that goes after another is let be (see <see cref="TakeSceneHostsTarget"/>). A
     /// wound that takes it out of the move is answered at the striker, as the move is through before what the state it
-    /// goes to does, like the knight's stun (review). It catches only whom it goes after, and the knight's counter
-    /// at a blow of the user caught them nowhere: the scene host's knight answered a blow of the friend at her
-    /// halfway through, its next steps took the user's knight after her too, and its blows touched the user many
-    /// times and caught nobody (USER 11-18 "反击好像也没有每次都抓到我"; the logs of both, 20:41:23 and 20:41:46
-    /// in the user's game).
+    /// goes to does, like the knight's stun (review). The knight's counter at a blow of the user went after the friend
+    /// halfway through: the scene host's knight answered a blow of the friend at her, its next steps took the user's
+    /// knight after her too, and its blows, which then caught only whom it went after, touched the user many times
+    /// and caught nobody (USER 11-18 "反击好像也没有每次都抓到我"; the logs of both, 20:41:23 and 20:41:46 in the user's
+    /// game).
     /// </summary>
     private static readonly List<MoveAtPlayer> MovesAtPlayers = [];
 
