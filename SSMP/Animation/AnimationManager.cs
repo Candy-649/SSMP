@@ -1005,6 +1005,10 @@ internal class AnimationManager {
         CrestType crestType,
         byte[]? effectInfo
     ) {
+        if (effect is ThreadStorm && CoopSave.IsBodyLyingDown(id)) {
+            return;
+        }
+
         if (effect is DamageAnimationEffect damageAnimationEffect) {
             var localPlayerTeam = _playerManager.LocalPlayerTeam;
             var otherPlayerTeam = _playerManager.GetPlayerTeam(id);

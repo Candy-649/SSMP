@@ -13,6 +13,7 @@ using SSMP.Util;
 using GlobalSettings;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
+using ThreadStorm = SSMP.Animation.Effects.SilkSkills.ThreadStorm;
 
 namespace SSMP.Game.Client.Save;
 
@@ -3444,6 +3445,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="body">Their body.</param>
     private static void LetGoOfLyingBody(GameObject body) {
+        ThreadStorm.Stop(body);
         PlayerTargetRegistry.UnregisterRemotePlayer(body);
         GamePatcher.ForgetPlayerAsTarget(body);
     }

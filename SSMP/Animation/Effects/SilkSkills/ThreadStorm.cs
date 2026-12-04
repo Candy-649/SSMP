@@ -71,22 +71,26 @@ internal class ThreadStorm : BaseSilkSkill {
     /// <param name="id">The ID of the player, for the log.</param>
     /// <param name="clipName">The name of the clip that the player started.</param>
     public static void OnCharacterClip(GameObject playerObject, ushort id, string clipName) {
-        if (clipName == StormClip) {
+        if (clipName == StormClip || !Stop(playerObject)) {
             return;
         }
 
-        var storm = playerObject.transform.Find(StormPath);
-        if (storm == null || !storm.gameObject.activeSelf) {
-            return;
-        }
-
-        ForceStop(storm.gameObject);
         if (clipName == StormEndClip) {
             var endAudio = GetSkillFsm().GetFirstAction<PlayAudioEvent>("A Sphere End");
             AudioUtil.PlayAudio(endAudio, playerObject);
         }
 
         Logger.Info($"[Parts] Player {id} starts '{clipName}': '{StormPath}' goes");
+    }
+
+    public static bool Stop(GameObject playerObject) {
+        var storm = playerObject.transform.Find(StormPath);
+        if (storm == null || !storm.gameObject.activeSelf) {
+            return false;
+        }
+
+        ForceStop(storm.gameObject);
+        return true;
     }
 
     /// <summary>
