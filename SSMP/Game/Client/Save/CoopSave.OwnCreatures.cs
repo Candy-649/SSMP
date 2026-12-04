@@ -658,20 +658,10 @@ internal partial class CoopSave {
             return;
         }
 
-        // A part of such a creature catches the local player only while the creature goes after them (see
-        // CoopSave.OwnCatches), but for one that catches whoever touches it, like the drill of a driller that sweeps
-        // the room aiming at nobody (see CatchesWhoeverTouches), as it tells the creature of the catch, or as it goes
-        // into a grab of the player that it plays itself, before it tells the creature (see GrabFeltBy). One that
-        // looks at a player takes its steps as the creature does, and the rest of them go as the game has them, with
-        // their own dice (see OwnCreatures)
+        // A part of such a creature catches the local player whenever it touches them, as in a game of one (see
+        // CoopSave.OwnCatches). One that looks at a player takes its steps as the creature does, and the rest of them
+        // go as the game has them, with their own dice (see OwnCreatures)
         if (!OwnCreatures.Has(machine.gameObject)) {
-            if ((CatchToldIn(toState) ?? GrabFeltBy(self, toState)) is { } told &&
-                OwnCreatures.Owning(machine.gameObject) is { } owner && !GoesAfterLocalPlayer(owner) &&
-                !CatchesWhoeverTouches(owner, told)) {
-                RefuseCatch(self, owner, toState, "whom the creature does not go after");
-                return;
-            }
-
             if (!TakesOwnSteps(machine)) {
                 EnterQuietOnTheWay(orig, self, toState);
                 return;
@@ -707,22 +697,14 @@ internal partial class CoopSave {
         // on past it (see CoopSave.OwnExtracts), by a switch that the extraction lets through (review of 62fef77)
         LetHeroMovesBackIn(self, toState);
 
-        // A catch of this game's player that something of the creature's own tells it of, as a part that felt them or
-        // a state machine that each game runs by itself does, while it goes after another player: it catches whom it
-        // goes after, as a part of it that tells it so does (see RefuseCatch), but for a catch of whoever touches what
-        // it watches (see CatchesWhoeverTouches)
+        // A combo that the creature starts as it feels this game's player, who cannot be hurt just now: the game goes
+        // into it and out of it again (see RefuseCatch). Any other catch of this game's player takes them, whomever
+        // the creature goes after (see CoopSave.OwnCatches)
         if (CatchesLocalPlayer(self, toState, creature) &&
-            OwnCreatures.Owning(Fsm.EventData?.SentByFsm?.GameObject ?? creature) is { } catching) {
-            var caughtBy = self.LastTransition!.EventName;
-            if (!GoesAfterLocalPlayer(catching) && !CatchesWhoeverTouches(catching, caughtBy)) {
-                RefuseCatch(self, catching, toState, "whom the creature does not go after");
-                return;
-            }
-
-            if (IsFeltCombo(self.ActiveState, caughtBy, toState) && !HeroController.instance.CanTakeDamage()) {
-                RefuseCatch(self, catching, toState, "who cannot be hurt now");
-                return;
-            }
+            IsFeltCombo(self.ActiveState, self.LastTransition!.EventName, toState) &&
+            !HeroController.instance.CanTakeDamage()) {
+            RefuseCatch(self, creature, toState);
+            return;
         }
 
         // The way into a step of the scene host's, which plays as it came: nothing holds it back, and the step itself
@@ -2228,10 +2210,9 @@ internal partial class CoopSave {
         // that the scene host's game is through with the blow, which goes at once, went past the steps there from
         // before the blow, which waited behind the move, and these were then taken over what the blow set off here,
         // and its answer played that again from its start (review of 1397e10). Nor the word that another player struck
-        // it free of the local player, or that the scene host's game took no grab of them, which is of the move that
-        // it plays here (see CoopSave.OwnStruckFree)
+        // it free of the local player, which is of the move that it plays here (see CoopSave.OwnStruckFree)
         if (!_takingStepsAfterMove &&
-            update.PartCount is not (OwnEmptiedPart or OwnStrikeDonePart or OwnStruckFreePart or OwnLetGoPart) &&
+            update.PartCount is not (OwnEmptiedPart or OwnStrikeDonePart or OwnStruckFreePart) &&
             PlaysMoveThrough(creature) is { } waiting &&
             (PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName) is not { } its || !AwaitsLocalBlow(its.Fsm))) {
             var afterMove = _stepsAfterMove[waiting];
@@ -2274,9 +2255,9 @@ internal partial class CoopSave {
             return;
         }
 
-        // The player of that game struck it free of the player it holds, or the scene host's game took no grab of
-        // the player it grabbed: their game lets them go (see CoopSave.OwnStruckFree)
-        if (update.PartCount is OwnStruckFreePart or OwnLetGoPart) {
+        // The player of that game struck it free of the player it holds: their game lets them go (see
+        // CoopSave.OwnStruckFree)
+        if (update.PartCount == OwnStruckFreePart) {
             TakeStruckFree(player, creature, update);
             return;
         }
