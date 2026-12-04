@@ -6,6 +6,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client;
+using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
 using SSMP.Hooks;
 using SSMP.Internals;
@@ -263,7 +264,7 @@ internal class HeroRoomFigure : AnimationEffect {
 
         if (!self.active.Value) {
             if (target == hero && !IsTheHerosOwn(fsm, hero)) {
-                HeroHidden.HiddenByTheRoom();
+                HeroHidden.HiddenByTheRoom(OwnCreatures.Owning(fsm.GameObject) != null);
             }
 
             return;
@@ -371,7 +372,7 @@ internal class HeroRoomFigure : AnimationEffect {
 
             var watcher = _watcher;
             if (watcher != null && watcher.TryGetComponent<MeshRenderer>(out var body) && !body.enabled) {
-                HeroHidden.HiddenByTheRoom();
+                HeroHidden.HiddenByTheRoom(false);
                 if (figure != null && figure.activeInHierarchy) {
                     watcher.Show(figure);
                 }
@@ -648,6 +649,11 @@ internal class HeroRoomFigure : AnimationEffect {
     }
 
     /// <summary>
+    /// Whether the room shows the local hero by a figure of its own, as the other players were last told.
+    /// </summary>
+    internal static bool ShowsLocalHero => _watcher != null && _watcher.IsShown;
+
+    /// <summary>
     /// Whether the room shows another player by a figure of its own, as far as that player said, so that their
     /// character hides.
     /// </summary>
@@ -836,6 +842,11 @@ internal class HeroRoomFigureWatcher : MonoBehaviour {
     /// </summary>
     [NonSerialized]
     private bool _shown;
+
+    /// <summary>
+    /// Whether the other players were last told that the room shows the hero.
+    /// </summary>
+    public bool IsShown => _shown;
 
     /// <summary>
     /// When the other players are told again what the figure plays, in unscaled time.

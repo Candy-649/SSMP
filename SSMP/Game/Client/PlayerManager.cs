@@ -33,7 +33,7 @@ internal class PlayerManager : IPlayerManager {
     /// <summary>
     /// The name of the game object for the player object prefab.
     /// </summary>
-    private const string PlayerObjectPrefabName = "Player Prefab";
+    internal const string PlayerObjectPrefabName = "Player Prefab";
 
     /// <summary>
     /// The depth that the character of another player is drawn at. The camera orders sprites by depth alone and draws
@@ -1601,6 +1601,7 @@ internal class PlayerManager : IPlayerManager {
         nameObject.transform.localScale = new Vector3(0.25f, 0.25f, nameObject.transform.localScale.z);
 
         nameObject.AddComponent<KeepWorldScalePositive>();
+        nameObject.AddComponent<NameWhileHidden>();
 
         // Add a TextMeshPro component to it, so we can render text
         var textMeshObject = nameObject.AddComponent<TextMeshPro>();

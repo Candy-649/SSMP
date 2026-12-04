@@ -777,6 +777,27 @@ internal class AnimationManager {
     private string? _lastAnimationClip;
 
     /// <summary>
+    /// The name of the pose in which the hero lies on the ground.
+    /// </summary>
+    private const string LyingClipName = "Prostrate";
+
+    /// <summary>
+    /// The name of the state machine of a door that wakes the hero as they come in by it.
+    /// </summary>
+    private const string WakeUpFsmName = "Wake Up";
+
+    /// <summary>
+    /// Whether the other players were told that the local player lies on the ground where they came in, which the game
+    /// has not laid them down on yet (see <see cref="ClipOfArrival"/>).
+    /// </summary>
+    private bool _liesAsArriving;
+
+    /// <summary>
+    /// What says whether the local player is still arriving in the room (see BossRoomCoop.IsLocalPlayerArriving).
+    /// </summary>
+    public Func<bool>? IsArriving { get; set; }
+
+    /// <summary>
     /// How often the local player says again what their character plays (see <see cref="SendClipState"/>), in
     /// seconds: as often as their position.
     /// </summary>
@@ -1153,6 +1174,50 @@ internal class AnimationManager {
     }
 
     /// <summary>
+    /// The clip that the other players are told that the local player's character plays as they come into a room: the
+    /// one that it plays, or the pose on the ground where the game lays them down as they come in, as they wake there
+    /// out of a dream. The game does so as it fades the screen in on them, a second and more after they came in, and
+    /// another player, whose screen was lit all along, saw them stand there until then and lie down only to get up
+    /// (USER 12-01 "又出现了那个从梦境出来本来应该趴着，结果我看我朋友是站着。然后我朋友点了起身她才躺回地面慢慢站起来的bug"). What their
+    /// character plays behind the black screen until then stays with them.
+    /// </summary>
+    /// <param name="gate">The gate by which they come in.</param>
+    public AnimationClip ClipOfArrival(string? gate) {
+        _liesAsArriving = !string.IsNullOrEmpty(gate) && WakesOnTheGround(gate!);
+        if (!_liesAsArriving) {
+            return GetCurrentAnimationClip();
+        }
+
+        Logger.Info(
+            $"[Clips] The character comes in by '{gate}', where the game lays it on the ground, which the other " +
+            "players are told now"
+        );
+        SendClipChange(AnimationClip.Prostrate, null);
+        _lastAnimationClip = LyingClipName;
+        return AnimationClip.Prostrate;
+    }
+
+    /// <summary>
+    /// Whether the game lays the hero on the ground as they come in by a gate: the gate has a state machine that wakes
+    /// them, with a state that plays the pose.
+    /// </summary>
+    /// <param name="gate">The gate.</param>
+    private static bool WakesOnTheGround(string gate) {
+        return PlayMakerFSM.FsmList.Exists(
+            machine => machine.gameObject.name == gate && machine.FsmName == WakeUpFsmName &&
+                       Array.Exists(machine.Fsm.States, state => Array.Exists(state.Actions, PlaysLying))
+        );
+
+        static bool PlaysLying(HutongGames.PlayMaker.FsmStateAction action) {
+            return action switch {
+                HutongGames.PlayMaker.Actions.Tk2dPlayAnimationWithEvents play => play.clipName,
+                HutongGames.PlayMaker.Actions.Tk2dPlayAnimation play => play.clipName,
+                _ => null
+            } is { Value: LyingClipName };
+        }
+    }
+
+    /// <summary>
     /// Says again in the packet that is being put together what the local player's character plays now: the clip of
     /// the last clip change they sent, how many they sent, and how far into that clip the character is. A clip change
     /// is said once, in a packet that is not sent again if it is lost on the way; said with every update, what the
@@ -1388,6 +1453,16 @@ internal class AnimationManager {
         // If we need to stop sending until a scene change occurs, we skip
         if (_stopSendingAnimationUntilSceneChange) {
             return;
+        }
+
+        // On the way in to where the game lays them on the ground, which the other players were told of as they came in
+        // (see ClipOfArrival)
+        if (_liesAsArriving) {
+            if (clip.name != LyingClipName && IsArriving?.Invoke() == true) {
+                return;
+            }
+
+            _liesAsArriving = false;
         }
 
         // If this is a clip that should be handled by the animation controller hook, we return

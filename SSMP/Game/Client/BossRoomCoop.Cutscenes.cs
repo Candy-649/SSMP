@@ -40,6 +40,11 @@ internal partial class BossRoomCoop {
     private int _arrivedInScene;
 
     /// <summary>
+    /// Whether the local player is still arriving in the room that they came into.
+    /// </summary>
+    public bool IsLocalPlayerArriving => _arrivedInScene != SceneManager.GetActiveScene().handle;
+
+    /// <summary>
     /// Tells the other players as the local player goes into a film of the game or comes out of one, or comes into a
     /// room and is free to act there, and forgets the films of the players who left the local scene.
     /// </summary>
