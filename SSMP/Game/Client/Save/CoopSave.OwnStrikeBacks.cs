@@ -47,6 +47,19 @@ internal partial class CoopSave {
     ];
 
     /// <summary>
+    /// Whether the state that a state machine is in is one that the game takes it to by one of the events of a block:
+    /// the answer of its creature to a blow that it blocked, like the counter of the lace or the parry of the knight,
+    /// whose moment of standing still every game plays (see CoopHits.IsEveryonesMoment).
+    /// </summary>
+    internal static bool AnswersABlock(Fsm fsm) {
+        var state = fsm.ActiveStateName;
+        return fsm.GlobalTransitions.Any(way => way.ToState == state && BlockEvents.Contains(way.EventName)) ||
+               fsm.States.Any(each =>
+                   each.Transitions.Any(way => way.ToState == state && BlockEvents.Contains(way.EventName))
+               );
+    }
+
+    /// <summary>
     /// Whether a state machine of a creature goes to a state as a strike back at a blow of this game's player that the
     /// creature blocked, which is being made now: by one of the events of a block, into a move that catches or on its
     /// way into one by itself (see IsLeapState). A block that leads to no such move, like the flash of a guard, is a
@@ -165,9 +178,9 @@ internal partial class CoopSave {
             GamePatcher.GoAfterStriker(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
         }
 
-        // It plays here as the creature's own, but for the moment that the game stands still, which is the feel of the
-        // blow of the player struck back at (see CoopHits.TakesAnothersBlow), and turns to that player where their game
-        // had them (see SeeTargetAsTold), as every other game then does from here
+        // It plays here as the creature's own, with the moment that every game stands still for its parry but no other
+        // of the blow of the player struck back at (see CoopHits.TakesAnothersBlow), and turns to that player where
+        // their game had them (see SeeTargetAsTold), as every other game then does from here
         CoopHits.TakesAnothersBlow = true;
         SeeTargetAsTold(fsm, update);
         try {

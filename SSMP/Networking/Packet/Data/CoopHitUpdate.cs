@@ -262,5 +262,13 @@ internal enum CoopHitKind : byte {
     /// breakable parts of its object in <see cref="CoopHitUpdate.Index"/>, which broke in the sender's game, by a hit
     /// or by anything else; the other game breaks its own too if it still stands (see CoopHits.BreakAsTold).
     /// </summary>
-    ObjectBreak
+    ObjectBreak,
+
+    /// <summary>
+    /// A moment that the sender's game stood still for, by a clash of its player's needle with a creature's attack or a
+    /// parry of its player, as <see cref="CoopHitUpdate.Responder"/> says ("clash" or "parry"), of the kind in
+    /// <see cref="CoopHitUpdate.Index"/> (GlobalEnums.FreezeMomentTypes); the other game stands still for it too (see
+    /// CoopHits.FreezeAsTold).
+    /// </summary>
+    Freeze
 }
