@@ -672,6 +672,10 @@ internal partial class CoopSave {
                 return;
             }
 
+            if (HoldsPartLook(self, toState)) {
+                return;
+            }
+
             if (!TakesOwnSteps(machine)) {
                 EnterQuietOnTheWay(orig, self, toState);
                 return;
@@ -1991,6 +1995,11 @@ internal partial class CoopSave {
     /// <param name="player">The player whose game is the scene host's.</param>
     /// <param name="update">The update.</param>
     private void OnOwnCreature(ClientPlayerData player, CoopSaveUpdate update) {
+        if (update.PartCount == OwnPartLookPart) {
+            OnPartLook(player, update);
+            return;
+        }
+
         var place = update.ObjectPath;
 
         // Where a creature is in a move after a player in the scene host's game, a few times a second, which nothing

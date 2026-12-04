@@ -588,6 +588,12 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        try {
+            UpdateHeldPartLooks();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // Also once the partner is gone, so that a creature through a leap at the local player goes on from the latest
         // step of the scene host's
         try {
@@ -1109,6 +1115,7 @@ internal partial class CoopSave {
     /// Called when the local player disconnects from the server.
     /// </summary>
     public void OnLocalDisconnect() {
+        ForgetPartLooks(finishLocally: true);
         ResetCreatureConnection();
         ResetLoanConnections();
         // Leaving the server while the save holds the player has to give them back, or they stay frozen with nothing

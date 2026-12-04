@@ -573,6 +573,7 @@ internal partial class GamePatcher {
         TargetOwnerCache.Clear();
         SetOffByEnemy.Clear();
         SetOffForPlayer.Clear();
+        PartLookStates.Clear();
         ClearNeedolinTargets();
         ClearMoveStartTargets();
         ClearSenders();

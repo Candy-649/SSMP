@@ -284,6 +284,7 @@ internal partial class CoopSave {
     /// 3ca6e9e).
     /// </summary>
     public void OnBecomeSceneHost() {
+        ForgetPartLooks(finishLocally: true);
         ResetCreatureReplay();
         TellEarlyComers();
     }
