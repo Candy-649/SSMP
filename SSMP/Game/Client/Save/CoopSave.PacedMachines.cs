@@ -1095,15 +1095,8 @@ internal partial class CoopSave {
         }
 
         foreach (var action in state.Actions) {
-            switch (action) {
-                case Wait { Enabled: true, Finished: false } wait:
-                    wait.timer = wait.time.Value;
-                    wait.startTime = FsmTime.RealtimeSinceStartup - wait.time.Value;
-                    break;
-                case WaitRandom { Enabled: true, Finished: false } waitRandom:
-                    waitRandom.timer = waitRandom.time;
-                    waitRandom.startTime = FsmTime.RealtimeSinceStartup - waitRandom.time;
-                    break;
+            if (action is { Enabled: true, Finished: false }) {
+                EndWait(action);
             }
         }
     }

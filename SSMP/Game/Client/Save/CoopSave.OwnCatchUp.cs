@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using HutongGames.PlayMaker;
+using HutongGames.PlayMaker.Actions;
+using SSMP.Game.Client.Entity;
+using SSMP.Networking.Packet.Data;
+using UnityEngine;
+using Logger = SSMP.Logging.Logger;
+
+namespace SSMP.Game.Client.Save;
+
+// SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
+using Fsm = HutongGames.PlayMaker.Fsm;
+
+/// <summary>
+/// A creature that every game runs by itself, behind the scene host's, catches up where it only stands or winds up for
+/// a move (USER 12-04 "做吧", to "停顿按原方案，对面下一步一到就接上；蓄力最多截一半；会在某一帧触发事件的那些先不截"). A game
+/// that stood still for a moment, or took a step of the scene host's late, was that much behind from then on: every
+/// later step of the scene host's that it gets to by itself came before it got there (see KeepOwnStep), each move
+/// started late, and it was put where the scene host's was as the next began. In the logs of 12-03 the boss of the
+/// tower was 0.2 to 1 s behind for up to 6 s, mostly after hurts of the user, and crawlers of the coral 0.75 to 1 s
+/// behind for two minutes, as nothing set them right; of the stretches of a second or more behind, the stands in them
+/// would have caught up 13 of 120 alone, and with half of each wind-up 37. Where the state that it is in now ends by itself
+/// into such a step, it ends sooner, the way the game ends it: in a stand, one named so (see <see cref="StandWords"/>)
+/// whose timer ends it and where the creature stands, at once; in a wind-up, named so (see <see cref="WindUpWord"/>),
+/// once half of it played. One whose clip sets something off at a frame plays as it is. Nothing else of what the
+/// creature does is cut: it goes on by itself, and gets to the step as to any other.
+/// </summary>
+internal partial class CoopSave {
+    /// <summary>
+    /// The words, in the names that the game gives the states of its creatures, of a state in which a creature stands
+    /// between its moves and waits. Of the states so named that their own timer ended, in the logs of 12-03, the
+    /// creature stood in 1889 and moved in 331, flyers hovering and the slides that end a stomp (see
+    /// <see cref="StandsStill"/>).
+    /// </summary>
+    private static readonly HashSet<string> StandWords = [
+        "idle", "pause", "wait", "recover", "lurking", "under", "underground"
+    ];
+
+    /// <summary>
+    /// The start of the word, in the names that the game gives the states of its creatures, of a state in which a
+    /// creature winds up for a move: "Antic", "Anticipate".
+    /// </summary>
+    private const string WindUpWord = "antic";
+
+    /// <summary>
+    /// How much of a wind-up a creature behind the scene host's plays at least before it ends it (USER 12-04
+    /// "蓄力最多截一半"): the player in a game behind still sees the move coming.
+    /// </summary>
+    private const float WindUpPlayed = 0.5f;
+
+    /// <summary>
+    /// Whether the name of each state that a creature behind the scene host's was in names a stand or a wind-up (see
+    /// <see cref="NamedAs"/>), by the name.
+    /// </summary>
+    private static readonly Dictionary<string, (bool Stand, bool WindUp)> StateNames = new();
+
+    /// <summary>
+    /// Has a state machine of a creature that every game runs by itself, which kept a step of the scene host's that it
+    /// gets to by itself (see <see cref="KeepOwnStep"/>), end the state that it is in now sooner where that state ends
+    /// by itself into the step: a stand at once, while the creature stands, a wind-up once half of it played here.
+    /// What the state waits for runs out: a timer at once, as for a machine of the room behind the scene host's (see
+    /// <see cref="EndWait"/>), and the clip that it waits for to end tells its state that it did. Not one that plays
+    /// a move of its own here (see <see cref="PlaysOwnMove"/>).
+    /// </summary>
+    private void CatchUpBehind(Fsm fsm, CoopSaveUpdate step) {
+        if (fsm.ActiveState is not { } state || PlaysOwnMove(fsm) || OwnWayOut(state, step.StateName) is not { } way) {
+            return;
+        }
+
+        var (stand, windUp) = NamedAs(state);
+        if (!windUp && (!stand || ClipDoneEvent(way) != null || !StandsStill(fsm)) ||
+            Progress(way) is not var (played, length) || played >= length ||
+            windUp && played < length * WindUpPlayed) {
+            return;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{step.ObjectPath}' is behind the scene host's, and its '{fsm.Name}' ends " +
+            (windUp
+                ? $"the wind-up '{state.Name}' at {played / length:P0} of it"
+                : $"the stand '{state.Name}'") +
+            $", {length - played:F2}s before its time, for the step of the scene host's out of it to " +
+            $"'{step.StateName}', which came {Time.unscaledTime - step.CameAt:F2}s ago"
+        );
+        if (!EndWait(way) && ClipDoneEvent(way) is { } done) {
+            fsm.Event(done);
+        }
+    }
+
+    /// <summary>
+    /// The action of a state of a creature that ends it by itself into a given state, as its timer runs out or the
+    /// clip that it plays or watches ends, which has not yet: a timer before a clip, as the stands that recover from an
+    /// attack play a clip and wait both into the same state (review of 959647e: 14 'Attack Recover' and 14 others in
+    /// the game's files), and so are stands still. Null where none does, and where a clip of the state sets something
+    /// off at a frame of it.
+    /// </summary>
+    private static FsmStateAction? OwnWayOut(FsmState state, string toState) {
+        FsmStateAction? byTimer = null;
+        FsmStateAction? byClip = null;
+        foreach (var action in state.Actions) {
+            if (!action.Enabled) {
+                continue;
+            }
+
+            if (ClipFrameEvent(action) != null) {
+                return null;
+            }
+
+            if (action.Finished) {
+                continue;
+            }
+
+            if (TimerEvent(state, action) is { } ends) {
+                if (LeadsTo(state, ends, toState)) {
+                    byTimer ??= action;
+                }
+            } else if (ClipDoneEvent(action) is { } done && LeadsTo(state, done, toState)) {
+                byClip ??= action;
+            }
+        }
+
+        return byTimer ?? byClip;
+    }
+
+    /// <summary>
+    /// The event by which a timer ends its state as it runs out, or null for an action that is no timer, or for one
+    /// that would not end it: its own event, or with none the end of its state, which comes only once every other
+    /// action of the state is through as well.
+    /// </summary>
+    private static FsmEvent? TimerEvent(FsmState state, FsmStateAction action) {
+        var own = action switch {
+            Wait wait => wait.finishEvent,
+            WaitRandom wait => wait.finishEvent,
+            RandomWait wait => wait.finishEvent,
+            _ => null
+        };
+        if (own is { Name.Length: > 0 }) {
+            return own;
+        }
+
+        return action is Wait or WaitRandom or RandomWait &&
+               Array.TrueForAll(state.Actions, each => each == action || !each.Enabled || each.Finished)
+            ? FsmEvent.Finished
+            : null;
+    }
+
+    /// <summary>
+    /// Whether an event takes a state straight into a given state.
+    /// </summary>
+    private static bool LeadsTo(FsmState state, FsmEvent way, string toState) {
+        return Array.Exists(state.Transitions, each => each.EventName == way.Name && each.ToState == toState);
+    }
+
+    /// <summary>
+    /// The event that an action that plays or watches a clip sends as the clip ends, or null for one that sends none
+    /// or another action.
+    /// </summary>
+    private static FsmEvent? ClipDoneEvent(FsmStateAction action) {
+        var done = action switch {
+            Tk2dPlayAnimationWithEvents play => play.animationCompleteEvent,
+            Tk2dPlayAnimationWithEventsV2 play => play.animationCompleteEvent,
+            Tk2dWatchAnimationEvents watch => watch.animationCompleteEvent,
+            Tk2dWatchAnimationEventsV2 watch => watch.animationCompleteEvent,
+            _ => null
+        };
+        return done is { Name.Length: > 0 } ? done : null;
+    }
+
+    /// <summary>
+    /// The event that an action that plays or watches a clip sends at a frame of it, or null for one that sends none or
+    /// another action.
+    /// </summary>
+    private static FsmEvent? ClipFrameEvent(FsmStateAction action) {
+        var atFrame = action switch {
+            Tk2dPlayAnimationWithEvents play => play.animationTriggerEvent,
+            Tk2dPlayAnimationWithEventsV2 play => play.animationTriggerEvent,
+            Tk2dWatchAnimationEvents watch => watch.animationTriggerEvent,
+            Tk2dWatchAnimationEventsV2 watch => watch.animationTriggerEvent,
+            _ => null
+        };
+        return atFrame is { Name.Length: > 0 } ? atFrame : null;
+    }
+
+    /// <summary>
+    /// How far an action that ends its state is through what it waits for, and how long that is, in seconds: a timer,
+    /// or a clip that plays once; or null for a clip that does not end by itself.
+    /// </summary>
+    private static (float Played, float Length)? Progress(FsmStateAction way) {
+        return way switch {
+            Wait wait => (wait.timer, wait.time.Value),
+            WaitRandom wait => (wait.timer, wait.time),
+            RandomWait wait => (wait.timer, wait.time),
+            Tk2dPlayAnimationWithEvents play => ClipProgress(play._sprite),
+            Tk2dPlayAnimationWithEventsV2 play => ClipProgress(play._sprite),
+            Tk2dWatchAnimationEvents watch => ClipProgress(watch._sprite),
+            Tk2dWatchAnimationEventsV2 watch => ClipProgress(watch._sprite),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// How far a sprite is through the clip that it plays once, and how long that is at its speed, in seconds; or null
+    /// for one that plays none, or one that goes round.
+    /// </summary>
+    private static (float Played, float Length)? ClipProgress(tk2dSpriteAnimator? animator) {
+        return animator != null &&
+               animator.CurrentClip is { wrapMode: tk2dSpriteAnimationClip.WrapMode.Once, frames.Length: > 0 } clip &&
+               animator.ClipFps > 0f
+            ? (animator.ClipTimeSeconds, clip.frames.Length / animator.ClipFps)
+            : null;
+    }
+
+    /// <summary>
+    /// Ends what a timer waits for at once, as though its time ran out, so that it finishes as the game has it as its
+    /// state next goes on. Whether the action is a timer.
+    /// </summary>
+    private static bool EndWait(FsmStateAction action) {
+        switch (action) {
+            case Wait wait:
+                wait.timer = wait.time.Value;
+                wait.startTime = FsmTime.RealtimeSinceStartup - wait.time.Value;
+                return true;
+            case WaitRandom wait:
+                wait.timer = wait.time;
+                wait.startTime = FsmTime.RealtimeSinceStartup - wait.time;
+                return true;
+            case RandomWait wait:
+                wait.timer = wait.time;
+                wait.startTime = FsmTime.RealtimeSinceStartup - wait.time;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the name of a state names a stand (see <see cref="StandWords"/>) or a wind-up (see
+    /// <see cref="WindUpWord"/>), which goes first: "Idle Antic" winds up. A word may start in the middle of another
+    /// with a capital, as in "Scrabble HopAntic" (review of 959647e: 88 states of 15 names in the game's files).
+    /// </summary>
+    private static (bool Stand, bool WindUp) NamedAs(FsmState state) {
+        if (!StateNames.TryGetValue(state.Name, out var named)) {
+            var words = Array.ConvertAll(
+                Regex.Split(state.Name, "[^A-Za-z]+|(?<=[a-z])(?=[A-Z])"), word => word.ToLowerInvariant()
+            );
+            var windUp = Array.Exists(words, word => word.StartsWith(WindUpWord, StringComparison.Ordinal));
+            named = (!windUp && Array.Exists(words, StandWords.Contains), windUp);
+            StateNames[state.Name] = named;
+        }
+
+        return named;
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself, of whose state machine a stand may end sooner, stands: slower
+    /// than it runs (see <see cref="RunsPastSpeed"/>), or with no body. One still sliding out of a stomp plays the
+    /// slide out: ended in it, the creature would stop short of where the scene host's got to, and be put there as its
+    /// next move starts.
+    /// </summary>
+    private static bool StandsStill(Fsm fsm) {
+        var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
+        return !creature.TryGetComponent<Rigidbody2D>(out var body) || body.linearVelocity.magnitude < RunsPastSpeed;
+    }
+}
