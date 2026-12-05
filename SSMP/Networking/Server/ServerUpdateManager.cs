@@ -251,6 +251,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
 
             if ((fields & PlayerUpdateType.Position) != 0) {
                 playerUpdate.Position = update.Position;
+                playerUpdate.Velocity = update.Velocity;
             }
             if ((fields & PlayerUpdateType.Scale) != 0) {
                 playerUpdate.Scale = update.Scale;
@@ -268,6 +269,7 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                         }
                     );
                 }
+                RequestPromptSend();
             }
             if ((fields & PlayerUpdateType.ClipState) != 0) {
                 update.CopyClipStateTo(playerUpdate);

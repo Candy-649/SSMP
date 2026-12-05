@@ -63,9 +63,23 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     public bool SessionConnected => SteamRelayMessaging.SessionConnected(SteamId);
 
     /// <inheritdoc />
-    public bool RenewSession() =>
-        DirectLink?.FailIfActive("game traffic stalled or lost packets") == true ||
-        SteamRelayMessaging.RenewSession(SteamId, "a player");
+    public bool RenewSession() {
+        if (DirectLink?.FailIfActive("game traffic stalled or lost packets") != true) {
+            return SteamRelayMessaging.RenewSession(SteamId, "a player");
+        }
+
+        // The guest drives the attempts, so it is told that this path is not worth another one
+        Guid request;
+        lock (_directGate) {
+            _directRefused = true;
+            request = _directRequest;
+        }
+        var refusal = SteamDirectProtocol.WriteRefusal(request);
+        SteamRelayMessaging.Send(
+            SteamId, refusal, 0, refusal.Length, SteamDirectProtocol.ServerChannel, reliable: true
+        );
+        return true;
+    }
 
     /// <inheritdoc />
     public event Action<byte[], int>? DataReceivedEvent;
@@ -74,13 +88,20 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     private SteamDirectLink? _directLink;
     private Action? _onFallback;
     private Guid _directRequest;
+    private bool _directRefused;
     private bool _closed;
 
     internal SteamDirectLink? DirectLink => Volatile.Read(ref _directLink);
 
     internal bool CanOfferDirect {
         get {
-            lock (_directGate) return !_closed && _onFallback != null;
+            lock (_directGate) return !_closed && !_directRefused && _onFallback != null;
+        }
+    }
+
+    internal bool DirectRefused {
+        get {
+            lock (_directGate) return _directRefused && !_closed;
         }
     }
 
@@ -97,11 +118,11 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
 
     internal SteamDirectLink? GetDirectOffer(Guid request) {
         lock (_directGate) {
-            if (_closed || _onFallback == null || (_directRequest != Guid.Empty && _directRequest != request)) {
-                return null;
-            }
-            _directRequest = request;
-            if (_directLink == null) {
+            if (_closed || _directRefused || _onFallback == null) return null;
+            if (_directRequest != request) {
+                // A new request is the guest's next attempt, which the link of the last one does not serve
+                _directLink?.Fail("the guest started a new attempt");
+                _directRequest = request;
                 Volatile.Write(
                     ref _directLink, new SteamDirectLink(Guid.NewGuid(), RaiseDataReceived, _onFallback)
                 );
@@ -145,7 +166,8 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
             return;
         }
 
-        if (DirectLink?.TrySend(buffer, offset, length) == true) return;
+        // The direct path does not send again what it loses, so reliable data also goes the way that does
+        if (DirectLink?.TrySend(buffer, offset, length) == true && !reliable) return;
 
         SteamRelayMessaging.Send(
             SteamId, buffer, offset, length, SteamRelayMessaging.ServerToClientChannel, reliable

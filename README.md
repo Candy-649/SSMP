@@ -44,9 +44,9 @@
 
 #### Steam 房间自动尝试 UDP 直连
 
-房主照常创建 Steam 房间，客机接受 Steam 邀请，双方都无需填写 IP。模组从监听游戏的 UDP socket 向 Cloudflare STUN 发送地址探测，自动给客机提供公网 IPv4 和端口。默认监听 `26960/UDP`。已有同端口转发的房主可继续使用，其他网络能否直连以双向探测为准。
+房主照常创建 Steam 房间，客机接受 Steam 邀请，双方都无需填写 IP。模组从监听游戏的 UDP socket 向 Cloudflare STUN 发送地址探测，房主和客机自动交换公网 IPv4 地址，双方都有公网 IPv6 时也一并交换，然后互相打洞。默认监听 `26960/UDP`。已有同端口转发的房主可继续使用，其他网络能否直连以双向探测为准。
 
-直连验证通过后，能放进单个数据报的游戏更新会走 UDP，较大的消息继续走 Steam。探测失败、选档时直连尚未就绪，或玩到一半直连断开，游戏更新会走 Steam 中继。可在 `BepInEx/LogOutput.log` 搜索 `Steam UDP: direct link active` 或 `using Steam relay` 确认实际选路。房主可以在 `BepInEx/config/ssmp.cfg` 的 `[Steam Direct]` 中设 `OfferDirect = false` 关闭探测和 UDP 监听，客机可以设 `AcceptDirect = false` 关闭尝试。
+直连验证通过后，能放进单个数据报的游戏更新会走 UDP，较大的消息继续走 Steam；命中、敌人招式等不能丢的数据会同时再走一份 Steam，直连丢包时不用等重发。探测失败、直连比 Steam 中继明显更慢，或玩到一半直连断开，游戏更新会走 Steam 中继，模组在 30 秒后重试直连，间隔逐次加倍，连续失败 6 次后本局不再尝试。可在 `BepInEx/LogOutput.log` 搜索 `Steam UDP: direct link active` 或 `using Steam relay` 确认实际选路。房主可以在 `BepInEx/config/ssmp.cfg` 的 `[Steam Direct]` 中设 `OfferDirect = false` 关闭探测和 UDP 监听，客机可以设 `AcceptDirect = false` 关闭尝试。
 
 ## 更新与排错
 

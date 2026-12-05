@@ -9,67 +9,35 @@ namespace SSMP.Networking;
 /// </summary>
 internal sealed class RttTracker {
     /// <summary>
-    /// Initial connection timeout in milliseconds before first ACK is received.
+    /// How many of the last sequence numbers are tracked: two seconds of them at the most packets a second that the
+    /// send loop sends when asked to send early.
     /// </summary>
-    private const int InitialConnectionTimeout = 5000;
-
-    /// <summary>
-    /// Minimum RTT threshold in milliseconds.
-    /// </summary>
-    private const int MinRttThreshold = 200;
-
-    /// <summary>
-    /// Maximum RTT threshold in milliseconds.
-    /// </summary>
-    private const int MaxRttThreshold = 1000;
-
-    /// <summary>
-    /// EMA smoothing factor (0.1 = 10% of new sample, 90% of existing average).
-    /// </summary>
-    private const float RttSmoothingFactor = 0.1f;
-
-    /// <summary>
-    /// Loss detection multiplier (2x RTT).
-    /// </summary>
-    private const int LossDetectionMultiplier = 2;
+    private const int MaxTrackedPackets = 512;
 
     /// <summary>
     /// Dictionary tracking packets by sequence number with their send timestamp (from Stopwatch.GetTimestamp()).
     /// </summary>
     private readonly ConcurrentDictionary<ushort, long> _trackedPackets = new();
 
-    /// <summary>
-    /// Indicates whether the first acknowledgment has been received.
-    /// </summary>
-    private bool _firstAckReceived;
+    private RttEstimate _estimate;
+    private ushort _lastTracked;
+    private bool _tracking;
 
     /// <summary>
     /// Gets the current smoothed round-trip time in milliseconds.
     /// Uses exponential moving average for stable measurements.
     /// </summary>
-    public float AverageRtt { get; private set; }
+    public float AverageRtt => _estimate.Smoothed;
 
     /// <summary>
-    /// Gets the adaptive timeout threshold for packet loss detection.
-    /// Returns 2× average RTT, clamped between 200-1000ms after first ACK,
-    /// or 5000ms during initial connection phase.
+    /// After how many milliseconds without an acknowledgement a packet counts as lost
+    /// (see <see cref="RetransmitTiming.Timeout"/>).
     /// </summary>
-    public int MaximumExpectedRtt {
-        get {
-            if (!_firstAckReceived)
-                return InitialConnectionTimeout;
+    /// <param name="sendIntervalMs">The interval between two packets of the send loop.</param>
+    public int RetransmitTimeout(int sendIntervalMs) => RetransmitTiming.Timeout(_estimate, sendIntervalMs);
 
-            // Adaptive timeout: 2×RTT, clamped to reasonable bounds
-            var adaptiveTimeout = (int) System.Math.Ceiling(AverageRtt * LossDetectionMultiplier);
-            return System.Math.Clamp(adaptiveTimeout, MinRttThreshold, MaxRttThreshold);
-        }
-    }
-
-    /// <summary>
-    /// Maximum number of packets to track before starting cleanup.
-    /// Cleanup removes the oldest expected sequence on each send.
-    /// </summary>
-    private const int MaxTrackedPackets = 128;
+    /// <inheritdoc cref="RetransmitTiming.OvertakenAge" />
+    public int OvertakenAge => RetransmitTiming.OvertakenAge(_estimate);
 
     /// <summary>
     /// Begins tracking round-trip time for a packet with the given sequence number.
@@ -78,58 +46,38 @@ internal sealed class RttTracker {
     public void OnSendPacket(ushort sequence) {
         _trackedPackets[sequence] = Stopwatch.GetTimestamp();
 
-        // Remove an arbitrary tracked sequence if the dictionary is getting too large.
-        // This runs once per send and removes at most one entry, preventing unbounded growth
-        // while keeping the amount of cleanup work per send bounded.
-        if (_trackedPackets.Count > MaxTrackedPackets) {
-            foreach (var key in _trackedPackets.Keys) {
-                _trackedPackets.TryRemove(key, out _);
-                break;
-            }
+        // Sequence numbers in between went to packets that are not tracked, which let go of nothing
+        var advanced = _tracking ? unchecked((ushort) (sequence - _lastTracked)) : 1;
+        for (var i = 0; i < advanced; i++) {
+            _trackedPackets.TryRemove(unchecked((ushort) (sequence - MaxTrackedPackets - i)), out _);
         }
+
+        _lastTracked = sequence;
+        _tracking = true;
     }
 
     /// <summary>
-    /// Records acknowledgment receipt and updates RTT statistics.
+    /// Records acknowledgment receipt and updates RTT statistics. A packet that was given up on as lost is still
+    /// timed when its acknowledgement comes late: left out, a round trip that grew past the timeout was never
+    /// measured, and everything was sent again for good.
     /// </summary>
     /// <param name="sequence">The acknowledged packet sequence number.</param>
     public void OnAckReceived(ushort sequence) {
-        if (!_trackedPackets.TryRemove(sequence, out long timestamp))
+        if (!_trackedPackets.TryRemove(sequence, out var timestamp)) {
             return;
+        }
 
-        _firstAckReceived = true;
-        
-        long elapsedTicks = Stopwatch.GetTimestamp() - timestamp;
-        long elapsedMs = elapsedTicks * 1000 / Stopwatch.Frequency;
-        
-        UpdateAverageRtt(elapsedMs);
+        var elapsedTicks = Stopwatch.GetTimestamp() - timestamp;
+        _estimate.Add(elapsedTicks * 1000f / Stopwatch.Frequency);
     }
 
-    /// <summary>
-    /// Removes a packet from tracking (e.g., when marked as lost).
-    /// </summary>
-    /// <param name="sequence">The packet sequence number to stop tracking.</param>
-    public void StopTracking(ushort sequence) {
-        _trackedPackets.TryRemove(sequence, out _);
-    }
-
-    /// <summary>
-    /// Updates the smoothed RTT using exponential moving average.
-    /// Formula: SRTT = (1 - α) × SRTT + α × RTT, where α = 0.1
-    /// </summary>
-    private void UpdateAverageRtt(long measuredRtt) {
-        AverageRtt = AverageRtt == 0
-            ? measuredRtt
-            : AverageRtt + (measuredRtt - AverageRtt) * RttSmoothingFactor;
-    }
-    
     /// <summary>
     /// Resets the RTT tracker to its initial state.
     /// Clears all tracked packets and resets RTT statistics.
     /// </summary>
     public void Reset() {
         _trackedPackets.Clear();
-        _firstAckReceived = false;
-        AverageRtt = 0;
+        _estimate = default;
+        _tracking = false;
     }
 }

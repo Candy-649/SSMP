@@ -209,7 +209,12 @@ internal class PlayerManager : IPlayerManager {
         _skinManager.RegisterHooks();
 
         CustomHooks.HeroControllerStartAction += HeroControllerOnStart;
-        MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
+        if (_afterPackets != null) {
+            Object.Destroy(_afterPackets);
+        }
+
+        _afterPackets = MonoBehaviourUtil.Instance.gameObject.AddComponent<AfterPackets>();
+        _afterPackets.Run(OnUpdate);
 
         var updateTint = typeof(CharacterTint).GetMethod(
             "UpdateTint",
@@ -232,10 +237,39 @@ internal class PlayerManager : IPlayerManager {
         _skinManager.DeregisterHooks();
 
         CustomHooks.HeroControllerStartAction -= HeroControllerOnStart;
-        MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdate;
+        if (_afterPackets != null) {
+            Object.Destroy(_afterPackets);
+            _afterPackets = null;
+        }
 
         _updateTintHook?.Dispose();
         _updateTintHook = null;
+    }
+
+    /// <summary>
+    /// What moves the characters of the other players on in every frame, or null while nothing does.
+    /// </summary>
+    private AfterPackets? _afterPackets;
+
+    /// <summary>
+    /// Runs in every frame after the positions that came in are handled (ThreadUtil), so that a position moves its
+    /// character in the frame it came in. Neither ThreadUtil nor MonoBehaviourUtil says when in the frame it runs, and
+    /// MonoBehaviourUtil, which this used to run from, is made first: where it also ran first, a character took up
+    /// each position a frame late.
+    /// </summary>
+    [DefaultExecutionOrder(100)]
+    private sealed class AfterPackets : MonoBehaviour {
+        private TimedEvent.Handler? _step;
+
+        public void Run(Action step) => _step = new TimedEvent.Handler(step, TimedEvent.Describe(step));
+
+        private void Update() {
+            try {
+                _step?.Action();
+            } catch (Exception e) {
+                _step!.SayItFailed(e);
+            }
+        }
     }
 
     /// <summary>
@@ -411,21 +445,24 @@ internal class PlayerManager : IPlayerManager {
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="position">The new position of the player.</param>
+    /// <param name="velocity">How fast the player goes there, in units a second.</param>
     /// <param name="sequence">The sequence number of the packet it arrived in.</param>
-    public void UpdatePosition(ushort id, Math_Vector2 position, ushort sequence) {
+    public void UpdatePosition(ushort id, Math_Vector2 position, Math_Vector2 velocity, ushort sequence) {
         if (!_playerData.TryGetValue(id, out var playerData) || !playerData.IsInLocalScene) {
             return;
         }
 
         // An older position arriving after a newer one is thrown away, or the player is put back over ground they
         // have already covered
-        if (!playerData.PositionSequence.Accepts(sequence, out var packetsCovered)) {
+        if (!playerData.PositionSequence.Accepts(sequence, out _)) {
             return;
         }
 
         if (_activePlayers.TryGetValue(id, out var player) &&
             ReferenceEquals(player.Container, playerData.PlayerContainer) && player.Interpolation != null) {
-            player.Interpolation.SetNewPosition(new Vector3(position.X, position.Y), packetsCovered);
+            player.Interpolation.SetNewPosition(
+                new Vector3(position.X, position.Y), new Vector3(velocity.X, velocity.Y)
+            );
         }
     }
 

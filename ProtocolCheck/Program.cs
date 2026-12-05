@@ -33,7 +33,12 @@ internal static class Program {
         ("--steam-receive-poll", SteamReceivePollCheck.Run),
         ("--steam-direct-health", SteamDirectHealthCheck.Run),
         ("--steam-direct-protocol", SteamDirectProtocolCheck.Run),
+        ("--steam-direct-candidates", SteamDirectCandidatesCheck.Run),
+        ("--steam-direct-retry", SteamDirectRetryCheck.Run),
         ("--udp-ack-window", ReceivedSequenceWindowCheck.Run),
+        ("--sequence-history", SequenceHistoryCheck.Run),
+        ("--retransmit-timing", RetransmitTimingCheck.Run),
+        ("--send-pacer", SendPacerCheck.Run),
         ("--creature-blow-order", CreatureBlowOrderCheck.Run),
         ("--creature-lifecycle", CreatureLifecycleCheck.Run),
         ("--creature-recovery", CreatureRecoveryCheck.Run),
@@ -44,6 +49,7 @@ internal static class Program {
         ("--first-hit-source", FirstHitSourceCheck.Run),
         ("--wound-targeting", WoundTargetingCheck.Run),
         ("--teammate-effects", TeammateEffectsCheck.Run),
+        ("--position-sync", PositionSyncCheck.Run),
     ];
 
     private static int Main(string[] args) {

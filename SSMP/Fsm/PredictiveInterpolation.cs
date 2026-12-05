@@ -6,9 +6,9 @@ namespace SSMP.Fsm;
 
 /// <summary>
 /// Moves the character of another player smoothly between the positions their game sends: on from the last one at the
-/// speed they show it going, until either the packets that keep coming show that it stopped or the connection has been
-/// quiet for too long, with how far the next position puts it from there smoothed away rather than jumped, over a time
-/// that follows the round trip.
+/// speed that came with it, until a position without a speed says that it stopped or none has come for too long, with
+/// how far the next position puts it from there smoothed away rather than jumped, over a time that follows the round
+/// trip.
 /// </summary>
 internal class PredictiveInterpolation : MonoBehaviour {
     #region Settings
@@ -29,34 +29,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// </summary>
     [SerializeField] private float maxProjectedSpeed = 50.0f;
 
-    [Header("Network Timing")]
-    [Tooltip("The fixed tick rate of your server (e.g. 0.05 for 20 ticks/sec).")]
-    [SerializeField]
-    private float serverDeltaTime = 1.0f / 20.0f;
-
-    [SerializeField] private float minServerDeltaTime = 1.0f / 128.0f; // ~7ms
-
-    /// <summary>
-    /// The longest <see cref="serverDeltaTime"/> may be measured to be, in seconds.
-    ///
-    /// It is what the tick was set to before anything measured it, so the measurement can only ever shorten it. That
-    /// matters: too long a tick reads every speed as slower than it is, which lags, and too short a tick reads them
-    /// as faster, which overshoots and then has to be pulled back. Lagging is the side to err on, so the guess stands
-    /// as the ceiling.
-    /// </summary>
-    private const float MaxServerDeltaTime = 1.0f / 20.0f;
-
-    /// <summary>
-    /// How much of each gap between two positions goes into <see cref="serverDeltaTime"/>.
-    ///
-    /// Small, because one gap says almost nothing - a position is only sent when something moves, and the way it
-    /// travels drops what it cannot deliver - while a hundred of them say it exactly.
-    /// </summary>
-    private const float ServerDeltaTimeLearnRate = 0.05f;
-
-    [Header("Smoothing Weights")] [SerializeField, Range(0f, 1f)]
-    private float velocityBlendFactor = 0.7f;
-
     [Header("RTT Adaptation")] [SerializeField]
     private bool enableRttAdaptation = true;
 
@@ -71,9 +43,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// seconds.
     ///
     /// Positions come about sixty times a second, and a connection that drops some goes quiet for a tenth of a second
-    /// or a quarter. A character used to stop after two or three that didn't come (30 to 60 ms), slide back toward its
-    /// last position and jump on when the next one came. Most things go on the way they were going for that long, and
-    /// so the character does.
+    /// or a quarter. Most things go on the way they were going for that long, and so the character does.
     /// </summary>
     private const float CoastFullSpeedTime = 0.25f;
 
@@ -88,25 +58,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// smoothed away when the next position comes, and much more than this would be a slide that anyone sees.
     /// </summary>
     private const float CoastMaxDistance = BigMoveDistance;
-
-    /// <summary>
-    /// How many packets in a row, at the least, have to come without a position of a moving character for it to count
-    /// as stopped. A position is sent only while the character moves, so packets that keep coming without one mean it
-    /// stopped, while a quiet connection brings no packets at all. One or two often come without it while it still
-    /// moves, since the ticks of its sender and of the server don't line up.
-    /// </summary>
-    private const int MinStopPackets = 3;
-
-    /// <summary>
-    /// The most packets an ordinary step between two positions of a moving character is taken to span, for how many in
-    /// a row are usual for it (<see cref="_typicalCover"/>). More is a quiet stretch, not a step.
-    /// </summary>
-    private const int MaxTypicalCover = 4;
-
-    /// <summary>
-    /// How much of each step goes into <see cref="_typicalCover"/>.
-    /// </summary>
-    private const float CoverLearnRate = 0.1f;
 
     /// <summary>
     /// After how long going on from a position a character looks out for walls, in seconds. As far as this it goes on
@@ -138,8 +89,10 @@ internal class PredictiveInterpolation : MonoBehaviour {
     private static readonly float[] RttThresholds = [20f, 50f, 100f, 180f];
 
     // Visual correction time per tier: LAN, Excellent, Good, Fair, Poor
-    // Higher values = smoother but more latent visual corrections
-    private static readonly float[] CorrectionTimes = [0.05f, 0.06f, 0.10f, 0.14f, 0.20f];
+    // Higher values = smoother but more latent visual corrections. No longer than a tenth of a second: the speed
+    // comes with the position now, so what is left to correct is a frame's worth where the speed changes and what
+    // uneven arrival adds, and a longer time only draws the character behind where it is.
+    private static readonly float[] CorrectionTimes = [0.05f, 0.06f, 0.08f, 0.10f, 0.10f];
 
     #endregion
 
@@ -151,18 +104,16 @@ internal class PredictiveInterpolation : MonoBehaviour {
     // Where the object is reckoned to be now: its last position, and as far on from there as it went by itself
     private Vector3 _logicalPosition;
 
-    // How fast and which way its positions show it going, which it goes on at
+    // How fast and which way its last position came with, which it goes on at
     private Vector3 _velocity;
 
     /// <summary>
-    /// How fast and which way the object is seen to move, worked out from the positions it was sent, and slowing with
-    /// it as it slows to a stop by itself.
+    /// How fast and which way the object is seen to move, as its last position said, and slowing with it as it slows
+    /// to a stop by itself.
     /// </summary>
     public Vector3 Velocity => _velocity * SpeedAfter(_reckoned);
 
     private float _timeSinceLastPacket;
-
-    private float _lastUpdateTime;
 
     /// <summary>
     /// How long the object has gone on from its last position, in seconds.
@@ -175,16 +126,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     private float _reckonedDistance;
 
     /// <summary>
-    /// What <see cref="LinkWatch.Heard"/> was when the last position came.
+    /// When the positions of the object came, for whether it stopped without that being said.
     /// </summary>
-    private int _heardAtPosition;
-
-    /// <summary>
-    /// How many packets a step between two positions of the object usually spans, while it moves: one at sixty
-    /// positions a second, two or three from a sender that draws thirty or twenty frames a second, which sends a
-    /// position only every second or third packet. So many in a row without a position are no stop.
-    /// </summary>
-    private float _typicalCover = 1f;
+    private PositionFlow _flow;
 
     /// <summary>
     /// Whether the object went on by itself through a quiet stretch since its last position, for the log.
@@ -235,11 +179,10 @@ internal class PredictiveInterpolation : MonoBehaviour {
         EnsureTransformCached();
         _lastServerPosition = _cachedTransform.position;
         _logicalPosition = _cachedTransform.position;
-        _lastUpdateTime = Time.time;
         _velocity = Vector3.zero;
         _visualOffset = Vector3.zero;
         _visualOffsetVelocity = Vector3.zero;
-        _typicalCover = 1f;
+        _flow = default;
         TookPosition();
 
         // Initialize the adaptive value from the "Good" tier so the first few frames
@@ -264,18 +207,15 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _timeSinceLastPacket += dt;
         TellWhatQuietStretchesDid();
 
-        // 1. Going on from the last position, until the packets say that it stopped
+        // 1. Going on from the last position. Its game says that it stopped with a position that has no speed, so
+        // this only ends by itself when none of those came although the connection carried other things all the while
         if (_velocity.x != 0f || _velocity.y != 0f || _velocity.z != 0f) {
-            // The packets that came since its last position, or since the connection came back from going quiet if
-            // that was later: a run of them without a position means it stopped, while a quiet connection brings none
-            var returned = LinkWatch.HeardAtReturn;
-            var heardSince = LinkWatch.Heard - Mathf.Max(_heardAtPosition, returned);
-            if (heardSince >= StopPackets) {
-                // Where its last position has it, unless the connection went quiet since: it went on by itself
-                // meanwhile, maybe as the sender's object did before it stopped, which is in positions still to come
-                Stop(returned <= _heardAtPosition);
+            var flowing = LinkWatch.Flowing;
+            if (_flow.Stopped(LinkWatch.Now, LinkWatch.ReturnedAt, flowing)) {
+                // Where it got to: what it did meanwhile is in positions still to come
+                _velocity = Vector3.zero;
             } else {
-                GoOn(dt, heardSince);
+                GoOn(dt, flowing);
             }
         }
 
@@ -312,18 +252,13 @@ internal class PredictiveInterpolation : MonoBehaviour {
     }
 
     /// <summary>
-    /// How many packets in a row without a position of the object mean that it stopped.
-    /// </summary>
-    private int StopPackets => Mathf.Max(MinStopPackets, Mathf.RoundToInt(2f * _typicalCover) + 1);
-
-    /// <summary>
     /// Takes the object on from where it is reckoned to be by one frame, the way its positions showed it going: at
     /// full speed at first, then slowing to a stop (<see cref="CoastFullSpeedTime"/>, <see cref="CoastStopTime"/>),
     /// no further than <see cref="CoastMaxDistance"/> from its last position, and not on into a wall.
     /// </summary>
     /// <param name="dt">The length of the frame.</param>
-    /// <param name="heardSince">The packets that came since its last position, for the log.</param>
-    private void GoOn(float dt, int heardSince) {
+    /// <param name="flowing">Whether the connection carries what the other games send, for the log.</param>
+    private void GoOn(float dt, bool flowing) {
         var from = _reckoned;
         var to = from + dt;
         _reckoned = to;
@@ -363,8 +298,8 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _logicalPosition += step;
         _reckonedDistance += length;
 
-        // For the log: on further than positions every 17 ms would have let it go, while hardly any packet came
-        if (!_coasted && to > CoastCountsAfter && heardSince <= 1) {
+        // For the log: on further than positions every 17 ms would have let it go, while the connection was quiet
+        if (!_coasted && to > CoastCountsAfter && !flowing) {
             _coasted = true;
             _quietCoasts++;
         }
@@ -394,23 +329,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
                 _quietStoppedByWall++;
                 break;
         }
-    }
-
-    /// <summary>
-    /// Stops the object, which the packets that keep coming without a position of it say it did.
-    /// </summary>
-    /// <param name="goBack">
-    /// Whether it stopped where its last position has it, which it then slides back to from as far as it went on. Not
-    /// so when the connection went quiet since that position: whatever it did meanwhile in its player's game is in
-    /// positions that are still to come, and it stays where it got to until they do.
-    /// </param>
-    private void Stop(bool goBack) {
-        if (goBack) {
-            _visualOffset += _logicalPosition - _lastServerPosition;
-            _logicalPosition = _lastServerPosition;
-        }
-
-        _velocity = Vector3.zero;
     }
 
     /// <summary>
@@ -448,7 +366,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Starts the reckoning of how far the object goes on afresh, from a position that was just taken.
     /// </summary>
     private void TookPosition() {
-        _heardAtPosition = LinkWatch.Heard;
+        _flow.Took(LinkWatch.Now, _velocity.x != 0f || _velocity.y != 0f || _velocity.z != 0f);
         _reckoned = 0f;
         _reckonedDistance = 0f;
         _timeSinceLastPacket = 0f;
@@ -459,12 +377,12 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Takes the next position that came.
     /// </summary>
     /// <param name="newPos">The position.</param>
-    /// <param name="snapshotsSinceLast">
-    /// How many of the sender's ticks this position covers. One for an ordinary update; more when updates in between
-    /// were deliberately put aside, so that the speed worked out from the distance is not worked out against the
-    /// length of a single tick and come out several times too fast.
+    /// <param name="velocity">
+    /// How fast the object was going there in its own game, in units a second, or zero where it stands. It goes on at
+    /// this as it is: a speed worked out here from two positions and the time between their arrivals came out too slow
+    /// or too fast with every packet that was held up, lost or sent ahead of its time.
     /// </param>
-    public void SetNewPosition(Vector3 newPos, int snapshotsSinceLast) {
+    public void SetNewPosition(Vector3 newPos, Vector3 velocity) {
         EnsureTransformCached();
 
         _hasNewServerData = true;
@@ -476,61 +394,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
             return;
         }
 
-        // 2. Time Safety
-        var now = Time.time;
-        float actualDeltaTime;
-
-        // How often positions really arrive, measured rather than set. What it was set to was a guess at twenty a
-        // second, and they come about sixty times a second - so every speed read off two of them came out near a
-        // third of what it really was, and everything followed its own position from a little behind.
-        //
-        // Only gaps between two positions that came one after the other are measured, and only those that could be
-        // one tick at all. A gap longer than the ceiling is something that had nothing to say in between, since
-        // nothing sends a position while it stands still; a gap shorter than the floor is two that arrived together
-        // after one of them was held up. Neither is a tick, and neither is counted.
-        if (snapshotsSinceLast == 1 && _lastUpdateTime > 0f) {
-            var gap = now - _lastUpdateTime;
-            if (gap >= minServerDeltaTime && gap <= MaxServerDeltaTime) {
-                serverDeltaTime += (gap - serverDeltaTime) * ServerDeltaTimeLearnRate;
-            }
-        }
-
-        // A gap counted in packets is only a gap in time while one packet is one tick, which is the ordinary case but
-        // not every case: a large message that has to be cut into pieces sends several packets where there would
-        // usually be one, and the numbering counts them all. Left alone, a burst of those would be read as a long
-        // silence and everything moving through it would be read as crawling. The clock cannot be argued with, so it
-        // is the ceiling: however many packets went by, no more time passed than has passed.
-        if (snapshotsSinceLast > 1 && _lastUpdateTime > 0f && serverDeltaTime > 0f) {
-            var ticksOnTheClock = Mathf.CeilToInt((now - _lastUpdateTime) / serverDeltaTime);
-            if (ticksOnTheClock >= 1 && snapshotsSinceLast > ticksOnTheClock) {
-                snapshotsSinceLast = ticksOnTheClock;
-            }
-        }
-
-        if (snapshotsSinceLast > 0) {
-            actualDeltaTime = snapshotsSinceLast * serverDeltaTime;
-        } else {
-            // Fallback: calculate local time difference
-            actualDeltaTime = now - _lastUpdateTime;
-        }
-
-        // Detect bunched packets (arriving too fast)
-        var isPacketBunched = actualDeltaTime < minServerDeltaTime;
-
-        // Clamp for safety in calculations
-        if (actualDeltaTime < 0.0001f) actualDeltaTime = serverDeltaTime;
-
-        _lastUpdateTime = now;
-
-        // How many packets a step of it usually spans while it moves, for how many in a row without a position of it
-        // mean that it stopped
-        var movementSq = (newPos - _lastServerPosition).sqrMagnitude;
-        var playerStopped = movementSq < minPredictionSpeedSq;
-        if (!playerStopped && snapshotsSinceLast is >= 1 and <= MaxTypicalCover) {
-            _typicalCover += (snapshotsSinceLast - _typicalCover) * CoverLearnRate;
-        }
-
-        // 3. Snap / Teleport Check
+        // 2. Snap / Teleport Check
         // Compare against logical position to detect large prediction errors
         var snaps = (newPos - _logicalPosition).sqrMagnitude > snapThresholdSq;
         NoteWhereItCameTo(newPos, snaps);
@@ -539,7 +403,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
             return;
         }
 
-        // 4. Visual Offset Calculation (Continuity Logic)
+        // 3. Visual Offset Calculation (Continuity Logic)
         // Maintain visual continuity: VisualPos = LogicalPos + Offset.
         // NewOffset = OldVisualPos - NewLogicalPos (which will be newPos)
         // This ensures the object doesn't visually jump when logical position updates.
@@ -548,26 +412,19 @@ internal class PredictiveInterpolation : MonoBehaviour {
         // FIX: Dampen velocity slightly on new packet to reduce oscillation from SmoothDamp
         _visualOffsetVelocity *= 0.9f;
 
-        // 5. Velocity Estimation
-        // First, check if player has stopped (must be done even for bunched packets)
-        if (playerStopped) {
-            // Player has stopped - zero velocity immediately to prevent gliding
-            _velocity = Vector3.zero;
-        } else if (!isPacketBunched) {
-            // Only update velocity from non-bunched packets (to avoid noise)
-            var instantVel = (newPos - _lastServerPosition) / actualDeltaTime;
-
+        // 4. Velocity. One without a speed is the object standing there: it stops at once, and what it went on past
+        // the position is smoothed away with the rest
+        var speedSq = velocity.sqrMagnitude;
+        if (speedSq < minPredictionSpeedSq) {
+            velocity = Vector3.zero;
+        } else if (speedSq > maxProjectedSpeed * maxProjectedSpeed) {
             // Clamp velocity to prevent physics explosions on lag spikes
-            if (instantVel.sqrMagnitude > maxProjectedSpeed * maxProjectedSpeed) {
-                instantVel = instantVel.normalized * maxProjectedSpeed;
-            }
-
-            // Blend toward new velocity for smooth prediction
-            _velocity = Vector3.Lerp(_velocity, instantVel, velocityBlendFactor);
+            velocity *= maxProjectedSpeed / Mathf.Sqrt(speedSq);
         }
-        // If bunched and still moving, keep previous velocity estimate
 
-        // 6. Commit State
+        _velocity = velocity;
+
+        // 5. Commit State
         _lastServerPosition = newPos;
         // Snap logical position to authoritative state
         _logicalPosition = newPos;
@@ -636,7 +493,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _visualOffsetVelocity = Vector3.zero;
 
         TookPosition();
-        _lastUpdateTime = Time.time;
 
         _cachedTransform.position = position;
         _putStraight = true;

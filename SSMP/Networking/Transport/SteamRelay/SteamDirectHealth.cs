@@ -6,6 +6,7 @@ internal sealed class SteamDirectHealth {
     public const int InitialTimeout = 8000;
     private const int ActiveTimeout = 3000;
     private const int RequiredReplies = 2;
+    private const int RelayMargin = 30;
 
     private readonly Probe[] _probes = new Probe[ProbeLifetime / ProbeInterval];
     private long _nextProbeAt;
@@ -16,6 +17,10 @@ internal sealed class SteamDirectHealth {
     public bool Active { get; private set; }
     public bool Expired { get; private set; }
     public int? Ping { get; private set; }
+    public int? BestPing { get; private set; }
+
+    public static bool SlowerThanRelay(int directPing, int? relayPing) =>
+        relayPing is { } relay and >= 0 && directPing - relay > System.Math.Max(RelayMargin, relay / 4);
 
     public uint? Tick(long now) {
         CheckTimeout(now);
@@ -38,6 +43,7 @@ internal sealed class SteamDirectHealth {
         probe = default;
         _lastReplyAt = now;
         Ping = (int) roundTrip;
+        if (BestPing is not { } best || roundTrip < best) BestPing = (int) roundTrip;
         if (!Active && ++_initialReplies >= RequiredReplies) {
             Active = true;
         }
@@ -47,6 +53,7 @@ internal sealed class SteamDirectHealth {
         Active = false;
         Expired = true;
         Ping = null;
+        BestPing = null;
     }
 
     public void CheckTimeout(long now) {

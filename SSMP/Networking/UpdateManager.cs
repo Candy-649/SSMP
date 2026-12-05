@@ -434,6 +434,15 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private int _arrivedAgain;
 
     /// <summary>
+    /// When it was last said that packets with reliable data arrived again, which it is at most every
+    /// <see cref="ArrivedAgainToldEvery"/> milliseconds: where they go over two routes at once, each arrives twice.
+    /// </summary>
+    private DateTime _arrivedAgainToldAt = DateTime.MinValue;
+
+    /// <inheritdoc cref="_arrivedAgainToldAt" />
+    private const int ArrivedAgainToldEvery = 60000;
+
+    /// <summary>
     /// Whether the packets with reliable data are numbered: on a transport that keeps them reliable itself, where this
     /// mod does no acknowledging and sending again of its own, which are Steam's relay and Steam's older peer-to-peer
     /// transport (see <see cref="ReliableNumbering"/>).
@@ -534,9 +543,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     public event Action<double>? LinkFreed;
 
     /// <summary>
-    /// How many of the last packets sent <see cref="_sentAt"/> holds, a power of two: 17 s of them at the usual rate.
+    /// How many of the last packets sent <see cref="_sentAt"/> holds, a power of two: 68 s of them at the usual rate,
+    /// and 16 s at the most packets a second that sending early comes to (<see cref="SendPacer.MinGap"/>).
     /// </summary>
-    private const int SentAtKept = 1024;
+    private const int SentAtKept = 4096;
 
     /// <summary>
     /// When each of the last <see cref="SentAtKept"/> packets went, by its sequence number: the time in milliseconds of
@@ -611,6 +621,18 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private bool _lossCounting;
 
     /// <summary>
+    /// The numbers of the packets that arrived, so that one that arrives twice is counted once. Guarded by
+    /// <see cref="Lock"/>.
+    /// </summary>
+    private readonly SequenceHistory _arrivedSequences = new();
+
+    /// <summary>
+    /// The numbers of the packets whose reliable data was taken in, whether they arrived themselves or a later packet
+    /// sent their data again, on a transport that this mod keeps reliable itself. Guarded by <see cref="Lock"/>.
+    /// </summary>
+    private readonly SequenceHistory _deliveredSequences = new();
+
+    /// <summary>
     /// From when, in UTC ticks, the share of what did not arrive is judged for opening the link anew (see
     /// <see cref="RenewLossyLink"/>): once a full count of the last few seconds was made after updates started, and
     /// after things arrived again after a gap (<see cref="LossGapSeconds"/>), whose numbers went in as lost with the
@@ -636,6 +658,23 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Whether this update manager is actually updating and sending packets.
     /// </summary>
     private bool _isUpdating;
+
+    /// <summary>
+    /// Wakes the send loop before its next beat (see <see cref="RequestPromptSend"/>).
+    /// </summary>
+    private readonly ManualResetEventSlim _wake = new(false);
+
+    /// <summary>
+    /// What the send loop was asked to send early for since the current packet was started: any of
+    /// <see cref="PromptSend"/>, <see cref="PromptIfReliable"/> and <see cref="PromptIfResent"/>.
+    /// </summary>
+    private int _promptRequest;
+
+    private const int PromptSend = 1;
+    private const int PromptIfReliable = 2;
+    private const int PromptIfResent = 4;
+
+    private readonly Action _reliableDataSet;
 
     /// <summary>
     /// The transport sender instance to use to send packets.
@@ -792,7 +831,89 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Construct the update manager with a UDP socket.
     /// </summary>
     protected UpdateManager() {
-        CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
+        _reliableDataSet = () => RequestPrompt(PromptIfReliable);
+        CurrentUpdatePacket = NextPacket();
+    }
+
+    /// <summary>
+    /// Makes the packet that is sent next. What the send loop was asked to send early for went with the last one.
+    /// Under <see cref="Lock"/>, as those who set data and ask are.
+    /// </summary>
+    private TOutgoing NextPacket() {
+        Volatile.Write(ref _promptRequest, 0);
+        return new TOutgoing { QuickEpoch = QuickEpoch.Value, ReliableDataSet = _reliableDataSet };
+    }
+
+    /// <summary>
+    /// Asks the send loop to send the current packet now rather than on its next beat, for what was just set in it
+    /// and should not wait: it goes no sooner than <see cref="SendPacer.MinGap"/> after the last packet, on the send
+    /// loop's thread as every packet does. Reliable data set in the packet asks by itself. Does not block, and is
+    /// called with <see cref="Lock"/> held, by whoever set the data.
+    /// </summary>
+    protected internal void RequestPromptSend() => RequestPrompt(PromptSend);
+
+    /// <summary>
+    /// Asks the send loop to send the current packet early if it sends data of a lost packet again.
+    /// </summary>
+    internal void RequestPromptResend() => RequestPrompt(PromptIfResent);
+
+    private void RequestPrompt(int kind) {
+        int asked;
+        do {
+            asked = Volatile.Read(ref _promptRequest);
+            if ((asked & kind) != 0) {
+                return;
+            }
+        } while (Interlocked.CompareExchange(ref _promptRequest, asked | kind, asked) != asked);
+
+        _wake.Set();
+    }
+
+    /// <summary>
+    /// Takes what the send loop was asked to send early for, and says whether it does. Not while this side waits for
+    /// a new link or nothing arrives: every pass of the send loop asks Steam how the link stands then, which waits for
+    /// Steam's lock, and nothing is gained by sending more often over a link that carries nothing.
+    /// </summary>
+    private bool TakePromptRequest() {
+        var asked = Interlocked.Exchange(ref _promptRequest, 0);
+        if (asked == 0 || _heldUntil != 0 || QuietSeconds * 1000 >= LinkWatchFrom) {
+            return false;
+        }
+
+        if ((asked & PromptSend) != 0) {
+            return true;
+        }
+
+        lock (Lock) {
+            return (asked & PromptIfReliable) != 0 && CurrentUpdatePacket.HoldsReliableData ||
+                   (asked & PromptIfResent) != 0 && CurrentUpdatePacket.ContainsResentData;
+        }
+    }
+
+    /// <summary>
+    /// Waits on the send loop's thread until the next packet is due: the next beat, or sooner when asked to send early.
+    /// </summary>
+    /// <returns>False if the loop was stopped meanwhile.</returns>
+    private bool WaitForSend(Stopwatch stopwatch, ref SendPacer pacer, CancellationToken token) {
+        var prompt = false;
+        while (true) {
+            prompt = prompt || TakePromptRequest();
+
+            var now = stopwatch.ElapsedMilliseconds;
+            var due = pacer.DueAt(now, prompt, CurrentSendRate);
+            if (due <= now) {
+                return true;
+            }
+
+            try {
+                // Reset before the request is looked at again, so that one made in between is not missed
+                if (_wake.Wait((int) (due - now), token)) {
+                    _wake.Reset();
+                }
+            } catch (OperationCanceledException) {
+                return false;
+            }
+        }
     }
 
     /// <summary>
@@ -809,6 +930,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // A new connection over the same manager starts its loss over (review of 45dad32)
         _lossOverSince = 0;
         _lossRenewalsInARow = 0;
+
+        Volatile.Write(ref _promptRequest, 0);
+        _wake.Reset();
 
         _cancellationTokenSource = new CancellationTokenSource();
         // Above the game's own threads, as the threads that receive are: a send to Steam's relay holds Steam's lock
@@ -917,15 +1041,13 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             }
         }
 
+        _reliabilityManager?.ResendOvertaken(packet.Ack, packet.AckField);
+
         _congestionManager?.OnReceivePacket();
         lock (Lock) {
             _receivedSequences.Record(packet.Sequence);
             packet.ReceivedOrder = _receivedSequences.OrderOf(packet.Sequence);
-            packet.DropDuplicateResendData(
-                _receivedSequences.Latest,
-                _receivedSequences.AckField,
-                _receivedSequences.HasLatest
-            );
+            packet.DropDeliveredData(_deliveredSequences);
         }
     }
 
@@ -936,6 +1058,11 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Automatically fragments packets that exceed MTU size.
     /// </summary>
     private void CreateAndSendPacket() {
+        // Before the packet is made, so that what a lost packet carried goes again with this one
+        if (RequiresReliability) {
+            _reliabilityManager?.ResendTimedOut();
+        }
+
         var rawPacket = new Packet.Packet();
         TOutgoing packetToSend;
 
@@ -973,7 +1100,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     CurrentUpdatePacket.CreatePacket(rawPacket);
                 } catch (Exception again) {
                     Logger.Error($"Failed to create packet again, so all that was in it is dropped:\n{again}");
-                    CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
+                    CurrentUpdatePacket = NextPacket();
                     Monitor.PulseAll(Lock);
                     return;
                 }
@@ -982,7 +1109,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             // Reset the packet by creating a new instance,
             // but keep the original instance for reliability data re-sending
             packetToSend = CurrentUpdatePacket;
-            CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
+            CurrentUpdatePacket = NextPacket();
             NoteSent(packetToSend.Sequence);
             _localSequence++;
 
@@ -1338,13 +1465,17 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             inOrder.Add(packet);
             TakeHeldInOrder(inOrder);
 
-            // Said once the run of them is over, which the next new one shows
             if (_arrivedAgain > 0) {
-                Logger.Info(
-                    $"{_arrivedAgain} packet(s) with reliable data that were taken in already arrived again, sent " +
-                    "again by the other side, and were let go"
-                );
-                _arrivedAgain = 0;
+                var toldAt = DateTime.UtcNow;
+                if ((toldAt - _arrivedAgainToldAt).TotalMilliseconds >= ArrivedAgainToldEvery) {
+                    Logger.Info(
+                        $"{_arrivedAgain} packet(s) with reliable data that were taken in already arrived again " +
+                        "since this was last said, over a second route or sent again by the other side, and were " +
+                        "let go"
+                    );
+                    _arrivedAgainToldAt = toldAt;
+                    _arrivedAgain = 0;
+                }
             }
 
             return;
@@ -1587,7 +1718,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// <summary>
     /// Counts a packet that arrived for <see cref="LossShare"/>: the numbers that the other side sent since the newest
     /// that arrived before, and this one. One older than that, which came after newer ones, was counted as sent with
-    /// them, and now as arrived.
+    /// them, and now as arrived. One that arrives a second time, as where packets go over two routes at once, is not
+    /// counted again: counted, it hid as much loss as there were second copies.
     /// </summary>
     /// <param name="sequence">The number of the packet.</param>
     /// <param name="now">When it arrived.</param>
@@ -1602,6 +1734,11 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     _lossJudgedFrom,
                     now.AddSeconds(LossStretches * LossStretchSeconds).Ticks
                 );
+            }
+
+            // One that arrived before, or that is older than what is kept of them, was counted then
+            if (_arrivedSequences.Mark(sequence) != SequenceMark.New) {
+                return;
             }
 
             if (!_lossCounting) {
@@ -1661,7 +1798,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             Array.Clear(_lossSent, 0, LossStretches);
             Array.Clear(_lossArrived, 0, LossStretches);
             _lossCounting = false;
-            CurrentUpdatePacket = new TOutgoing { QuickEpoch = QuickEpoch.Value };
+            _arrivedSequences.Clear();
+            _deliveredSequences.Clear();
+            CurrentUpdatePacket = NextPacket();
 
             // A new connection numbers its packets from 0 again, which the last one's must not be taken for
             Array.Clear(_sentAt, 0, SentAtKept);
@@ -1693,6 +1832,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _behindSince = DateTime.MinValue;
             _heldForMissing.Clear();
             _arrivedAgain = 0;
+            _arrivedAgainToldAt = DateTime.MinValue;
         }
     }
 
@@ -1722,14 +1862,14 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
-    /// Precision loop running on a dedicated thread to send updates at regular intervals.
+    /// Precision loop running on a dedicated thread to send updates at regular intervals, and earlier when asked to
+    /// (<see cref="RequestPromptSend"/>).
     /// Uses ManualResetEventSlim for efficient waiting with cancellation support.
     /// </summary>
     private void SendLoop() {
         var stopwatch = Stopwatch.StartNew();
-        var nextSendTime = stopwatch.ElapsedMilliseconds;
-        var nextPingTime = nextSendTime;
-        using var waitHandle = new ManualResetEventSlim(false);
+        var pacer = new SendPacer(stopwatch.ElapsedMilliseconds);
+        var nextPingTime = stopwatch.ElapsedMilliseconds;
         var cts = _cancellationTokenSource;
         if (cts == null) {
             return;
@@ -1737,27 +1877,13 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         var token = cts.Token;
 
-        // Safety constant: how many ms can we fall behind before giving up?
-        const long maxLagMS = 500;
-
         while (!token.IsCancellationRequested) {
             try {
+                if (!WaitForSend(stopwatch, ref pacer, token)) {
+                    break;
+                }
+
                 var currentTime = stopwatch.ElapsedMilliseconds;
-
-                // Drift correction: if we fell too far behind (e.g. system freeze), reset to now
-                if (currentTime > nextSendTime + maxLagMS) {
-                    nextSendTime = currentTime;
-                }
-
-                var waitTime = nextSendTime - currentTime;
-                if (waitTime > 0) {
-                    try {
-                        waitHandle.Wait((int) waitTime, token);
-                    } catch (OperationCanceledException) {
-                        break;
-                    }
-                }
-
                 if (currentTime >= nextPingTime) {
                     nextPingTime = currentTime + TransportPingEvery;
                     AskTransportPing();
@@ -1826,13 +1952,13 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     CreateAndSendPacket();
                 }
 
-                // Calculate next target time
-                // Add CurrentSendRate to preserve cadence and avoid drift
-                nextSendTime += CurrentSendRate;
+                // On the beat, the next one keeps its place, which preserves cadence and avoids drift; after a packet
+                // sent early, the beat counts from that one
+                pacer.Sent(currentTime, CurrentSendRate);
             } catch (Exception e) {
                 Logger.Error($"Critical error in SendLoop: {e}");
                 // If an error occurs, we still advance the target time to maintain cadence.
-                nextSendTime += CurrentSendRate;
+                pacer.Sent(stopwatch.ElapsedMilliseconds, CurrentSendRate);
             }
         }
     }
@@ -2209,6 +2335,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             Packet.Packet.ValidateSize(packetData);
             var addonPacketData = GetOrCreateAddonPacketData(addonId, packetIdSize);
             addonPacketData.PacketData[packetId] = packetData;
+            if (packetData.IsReliable) {
+                RequestPromptSend();
+            }
         }
     }
 
@@ -2261,6 +2390,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                 }
 
                 throw;
+            }
+
+            if (packetData.IsReliable) {
+                RequestPromptSend();
             }
         }
     }

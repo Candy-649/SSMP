@@ -106,11 +106,13 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// Update the player position in the current packet.
     /// </summary>
     /// <param name="position">Vector2 representing the new position.</param>
-    public void UpdatePlayerPosition(Vector2 position) {
+    /// <param name="velocity">How fast the player goes there, in units a second.</param>
+    public void UpdatePlayerPosition(Vector2 position, Vector2 velocity) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePlayerUpdate();
             playerUpdate.AddUpdate(PlayerUpdateType.Position);
             playerUpdate.Position = position;
+            playerUpdate.Velocity = velocity;
         }
     }
 
@@ -173,6 +175,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
                     EffectInfo = effectInfo
                 }
             );
+            RequestPromptSend();
         }
     }
 
@@ -207,6 +210,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
                 }
             );
             playerUpdate.SetClipState(clipChanges, (ushort) clip, clipTime, stateEffectInfo);
+            RequestPromptSend();
         }
     }
 

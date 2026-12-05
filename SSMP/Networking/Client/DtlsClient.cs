@@ -13,7 +13,10 @@ namespace SSMP.Networking.Client;
 /// <summary>
 /// DTLS implementation for a client-side peer for networking.
 /// </summary>
-internal class DtlsClient(bool advertiseUdpFraming = false, byte[]? expectedServerFingerprint = null) {
+internal class DtlsClient(
+    bool advertiseUdpFraming = false, byte[]? expectedServerFingerprint = null,
+    Func<byte[], int, bool>? tryConsumeDatagram = null
+) {
     /// <summary>
     /// The maximum packet size for sending and receiving DTLS packets.
     /// </summary>
@@ -128,7 +131,11 @@ internal class DtlsClient(bool advertiseUdpFraming = false, byte[]? expectedServ
         var handshakeDeadline = expectedServerFingerprint == null ? 20000 : DtlsHandshakeTimeoutMillis + 1000;
         if (!_handshakeThread.Join(handshakeDeadline)) {
             // Handshake timed out - close socket to force handshake thread to abort
-            Logger.Error($"DTLS handshake timed out after {handshakeDeadline}ms");
+            if (expectedServerFingerprint == null) {
+                Logger.Error($"DTLS handshake timed out after {handshakeDeadline}ms");
+            } else {
+                Logger.Debug($"Steam UDP direct: DTLS handshake timed out after {handshakeDeadline}ms");
+            }
             socket.Close();
             
             // Give handshake thread a brief moment to exit after socket closure
@@ -139,7 +146,11 @@ internal class DtlsClient(bool advertiseUdpFraming = false, byte[]? expectedServ
 
         // Handshake completed - check if it succeeded or threw an exception
         if (handshakeException != null) {
-            Logger.Error($"DTLS handshake failed with exception: {handshakeException}");
+            if (expectedServerFingerprint == null) {
+                Logger.Error($"DTLS handshake failed with exception: {handshakeException}");
+            } else {
+                Logger.Debug($"Steam UDP direct: DTLS handshake failed: {handshakeException.Message}");
+            }
             CleanupAndThrow(handshakeException is IOException ? handshakeException : new IOException("DTLS handshake failed", handshakeException));
         }
 
@@ -206,12 +217,19 @@ internal class DtlsClient(bool advertiseUdpFraming = false, byte[]? expectedServ
     /// </summary>
     private void SocketReceiveLoop(Socket socket, ClientDatagramTransport transport, CancellationToken cancellationToken) {
         var rentedBuffer = ArrayPool<byte>.Shared.Rent(MaxPacketSize);
+        var anyAddress = socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
         while (!cancellationToken.IsCancellationRequested) {
-            EndPoint endPoint = new IPEndPoint(IPAddress.Any, 0);
+            EndPoint endPoint = new IPEndPoint(anyAddress, 0);
             int numReceived;
 
             try {
                 numReceived = socket.ReceiveFrom(rentedBuffer, SocketFlags.None, ref endPoint);
+            } catch (SocketException e) when (
+                tryConsumeDatagram != null &&
+                e.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionRefused
+            ) {
+                // A hole that the peer has not opened yet answers with ICMP, which must not end the attempt
+                continue;
             } catch (SocketException e) when (
                 e.SocketErrorCode is SocketError.Interrupted or SocketError.ConnectionReset
             ) {
@@ -224,6 +242,8 @@ internal class DtlsClient(bool advertiseUdpFraming = false, byte[]? expectedServ
             } catch (ObjectDisposedException) {
                 break;
             }
+
+            if (tryConsumeDatagram?.Invoke(rentedBuffer, numReceived) == true) continue;
 
             // TODO: If SocketReceiveLoop shows up as an allocation hotspot in profiling, consider reusable buffers
             // TODO: (for example ArrayPool<byte> or an owned-memory pattern). For now we copy into a dedicated array

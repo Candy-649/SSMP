@@ -43,7 +43,11 @@
         <Compile Include="../SSMP/Networking/Transport/SteamRelay/SteamRelayReceivePoll.cs" Link="SteamRelayReceivePoll.cs"/>
         <Compile Include="../SSMP/Networking/Transport/SteamRelay/SteamDirectHealth.cs" Link="SteamDirectHealth.cs"/>
         <Compile Include="../SSMP/Networking/Transport/SteamRelay/SteamDirectProtocol.cs" Link="SteamDirectProtocol.cs"/>
+        <Compile Include="../SSMP/Networking/Transport/SteamRelay/SteamDirectRetry.cs" Link="SteamDirectRetry.cs"/>
         <Compile Include="../SSMP/Networking/ReceivedSequenceWindow.cs" Link="ReceivedSequenceWindow.cs"/>
+        <Compile Include="../SSMP/Networking/SequenceHistory.cs" Link="SequenceHistory.cs"/>
+        <Compile Include="../SSMP/Networking/RetransmitTiming.cs" Link="RetransmitTiming.cs"/>
+        <Compile Include="../SSMP/Networking/SendPacer.cs" Link="SendPacer.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureRecoveryProtection.cs" Link="CreatureRecoveryProtection.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/RescueCocoonPlacement.cs" Link="RescueCocoonPlacement.cs"/>
     </ItemGroup>
@@ -57,6 +61,13 @@
         <Compile Include="../SSMP/Game/Client/Save/CoopHits.AttackSource.cs" Link="CoopHits.AttackSource.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/BossPhaseHealth.cs" Link="BossPhaseHealth.cs"/>
         <Compile Include="../SSMP/Networking/Packet/Data/BattleSceneStatus.cs" Link="BattleSceneStatus.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="../SSMP/Game/Client/PositionSampler.cs" Link="PositionSampler.cs"/>
+        <Compile Include="../SSMP/Fsm/PositionFlow.cs" Link="PositionFlow.cs"/>
+        <Compile Include="../SSMP/Networking/LinkCadence.cs" Link="LinkCadence.cs"/>
+        <Compile Include="../SSMP/Networking/Packet/Data/PackedVelocity.cs" Link="PackedVelocity.cs"/>
     </ItemGroup>
 
 </Project>

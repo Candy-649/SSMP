@@ -60,10 +60,17 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
         _isConnected && !_isLoopback && SteamRelayMessaging.SessionConnected(_remoteSteamId);
 
     /// <inheritdoc />
-    public bool RenewSession() =>
-        _isConnected && !_isLoopback &&
-        (_direct?.Link?.FailIfActive("game traffic stalled or lost packets") == true ||
-         SteamRelayMessaging.RenewSession(_remoteSteamId, "the host"));
+    public bool RenewSession() {
+        if (!_isConnected || _isLoopback) return false;
+        if (_direct?.Link?.FailIfActive("game traffic stalled or lost packets") == true) {
+            _direct.RejectDirect();
+            return true;
+        }
+
+        if (!SteamRelayMessaging.RenewSession(_remoteSteamId, "the host")) return false;
+        _direct?.RelayRenewed();
+        return true;
+    }
 
     /// <inheritdoc />
     public int MaxPacketSize => SteamRelayMessaging.MaxPacketSize;
@@ -118,7 +125,6 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     private Action<ulong, byte[], int>? _onDirectControl;
 
     public void AllowDirect(Action onFallback) => _direct?.Begin(onFallback);
-    public void FinishDirectSelection() => _direct?.FinishSelection();
     public bool UseRelayForFinalUpdate() => _direct?.Stop() == true;
 
     /// <inheritdoc />
@@ -204,7 +210,8 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
             return;
         }
 
-        if (_direct?.Link?.TrySend(buffer, offset, length) == true) return;
+        // The direct path does not send again what it loses, so reliable data also goes the way that does
+        if (_direct?.Link?.TrySend(buffer, offset, length) == true && !reliable) return;
 
         SteamRelayMessaging.Send(
             _remoteSteamId, buffer, offset, length, SteamRelayMessaging.ClientToServerChannel, reliable
@@ -258,7 +265,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     }
 
     private void OnDirectControl(ulong sender, byte[] data, int size) {
-        if (_isConnected && sender == _remoteSteamId) _direct?.ReceiveOffer(data, size);
+        if (_isConnected && sender == _remoteSteamId) _direct?.ReceiveControl(data, size);
     }
 
     private void ReceiveDirectGame(byte[] data, int length) {

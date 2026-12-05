@@ -22,21 +22,24 @@ internal sealed class StunEndpointDiscovery {
     private readonly Func<Task<IPAddress[]>> _resolve;
     private readonly int _dnsTimeout;
     private readonly int _initialRetry;
+    private readonly AddressFamily _family;
     private Task<IPAddress[]>? _dnsTask;
     private PendingRequest? _pending;
     private int _running;
 
-    public StunEndpointDiscovery(Action<byte[], IPEndPoint> send) : this(
-        send, () => Dns.GetHostAddressesAsync(ServerHost), dnsTimeout: 1250, initialRetry: 500
-    ) { }
+    public StunEndpointDiscovery(
+        Action<byte[], IPEndPoint> send, AddressFamily family = AddressFamily.InterNetwork
+    ) : this(send, () => Dns.GetHostAddressesAsync(ServerHost), dnsTimeout: 1250, initialRetry: 500, family) { }
 
     internal StunEndpointDiscovery(
-        Action<byte[], IPEndPoint> send, Func<Task<IPAddress[]>> resolve, int dnsTimeout, int initialRetry
+        Action<byte[], IPEndPoint> send, Func<Task<IPAddress[]>> resolve, int dnsTimeout, int initialRetry,
+        AddressFamily family = AddressFamily.InterNetwork
     ) {
         _send = send;
         _resolve = resolve;
         _dnsTimeout = dnsTimeout;
         _initialRetry = initialRetry;
+        _family = family;
     }
 
     public async Task<IPEndPoint?> DiscoverAsync(CancellationToken cancellationToken) {
@@ -67,7 +70,7 @@ internal sealed class StunEndpointDiscovery {
 
         _dnsTask = null;
         var addresses = await dns.ConfigureAwait(false);
-        return Array.Find(addresses, address => address.AddressFamily == AddressFamily.InterNetwork);
+        return Array.Find(addresses, address => address.AddressFamily == _family);
     }
 
     private async Task<IPAddress[]> ResolveAddressesAsync() {
@@ -108,7 +111,7 @@ internal sealed class StunEndpointDiscovery {
         if (pending != null && pending.Server.Equals(source) &&
             data.AsSpan(TransactionOffset, HeaderSize - TransactionOffset)
                 .SequenceEqual(pending.Data.AsSpan(TransactionOffset)) &&
-            ReadMappedEndpoint(data.AsSpan(0, length)) is { } endpoint) {
+            ReadMappedEndpoint(data.AsSpan(0, length)) is { } endpoint && endpoint.AddressFamily == _family) {
             pending.Result.TrySetResult(endpoint);
         }
         return true;
@@ -129,13 +132,17 @@ internal sealed class StunEndpointDiscovery {
             if (paddedLength > attributes.Length) return null;
 
             if (kind == XorMappedAddress && endpoint == null) {
-                if (length != 8 || attributes[1] != 1) return null;
+                if (length is not (8 or 20) || attributes[1] != (length == 8 ? 1 : 2)) return null;
                 var port = BinaryPrimitives.ReadUInt16BigEndian(attributes.Slice(2)) ^ (int) (MagicCookie >> 16);
-                var address = BinaryPrimitives.ReadUInt32BigEndian(attributes.Slice(4)) ^ MagicCookie;
-                if (port == 0 || address is 0 or uint.MaxValue) return null;
-                var addressBytes = new byte[4];
-                BinaryPrimitives.WriteUInt32BigEndian(addressBytes, address);
-                endpoint = new IPEndPoint(new IPAddress(addressBytes), port);
+                if (port == 0) return null;
+                var addressBytes = attributes.Slice(4, length - 4).ToArray();
+                for (var index = 0; index < addressBytes.Length; index++) {
+                    addressBytes[index] ^= message[4 + index];
+                }
+                var mapped = new IPAddress(addressBytes);
+                if (mapped.Equals(IPAddress.Any) || mapped.Equals(IPAddress.Broadcast) ||
+                    mapped.Equals(IPAddress.IPv6Any)) return null;
+                endpoint = new IPEndPoint(mapped, port);
             }
             attributes = attributes.Slice(paddedLength);
         }
