@@ -306,7 +306,7 @@ internal class ConnectInterface {
     /// <summary>
     /// Text for the Host button in Direct IP tab.
     /// </summary>
-    private static string HostButtonText => Lang.Pick("Host", "创建");
+    private static string HostButtonText => Lang.Pick("Create room", "创建房间");
 
     #endregion
 
@@ -563,6 +563,7 @@ internal class ConnectInterface {
         }
 
         if (ShowsWaitingRoom) return true;
+        if (_activeTab == Tab.Settings && _settingsPanel.TryGoBack()) return true;
         if (_activeTab == Tab.Home) return false;
         SwitchTab(_waitingRoomActive ? _lastConnectTab : Tab.Home);
         return true;
@@ -1343,25 +1344,20 @@ internal class ConnectInterface {
         );
         y -= (UniformHeight + 20f);
 
-        // Direct IP button values, placed for good once the frame is built
-        var buttonWidth = (ContentWidth - ButtonRowGap) / 2f;
-        var buttonOffset = (buttonWidth + ButtonRowGap) / 2f;
-
-        // Connect button (left)
         var connectButton = new ButtonComponent(
             group,
-            new Vector2(InitialX - buttonOffset, y),
-            new Vector2(buttonWidth, UniformHeight),
+            new Vector2(InitialX, y),
+            new Vector2(ContentWidth, UniformHeight),
             DirectConnectButtonText,
             26
         );
         connectButton.SetOnPress(OnDirectConnectButtonPressed);
+        y -= UniformHeight + SteamButtonSpacing;
 
-        // Host button (right)
         var hostButton = new ButtonComponent(
             group,
-            new Vector2(InitialX + buttonOffset, y),
-            new Vector2(buttonWidth, UniformHeight),
+            new Vector2(InitialX, y),
+            new Vector2(ContentWidth, UniformHeight),
             HostButtonText,
             26
         );

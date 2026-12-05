@@ -9,6 +9,7 @@ using SSMP.Game.Settings;
 using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -65,6 +66,9 @@ internal class SettingsPanel : IRootedComponent {
     public GameObject Root => GameObject;
 
     private readonly RectTransform _pages;
+    private readonly GameObject _categoryMenu;
+    private readonly NativeMenuAction[] _categories;
+    private readonly Text _pageTitle;
     private Page _lobbyPage;
     private bool _personalMounted;
     private int _endEditFrame = -1;
@@ -76,22 +80,27 @@ internal class SettingsPanel : IRootedComponent {
     private readonly Game.Settings.ModSettings _modSettings;
 
 
-    private readonly NativeMenuAction _boldAction;
+    private readonly NativeMenuOption _boldAction;
 
 
-    private readonly NativeMenuAction _colourAction;
+    private readonly NativeMenuOption _colourAction;
 
-    /// <summary>The swatch of each colour that may be picked, by the name of that colour.</summary>
-    private readonly Dictionary<string, Image> _swatches = [];
+    private readonly RectTransform _nameArea;
+    private readonly GameObject _namePalette;
+    private readonly NativeMenuAction _nameColourAction;
+    private readonly Image _nameColourMark;
+    private readonly Dictionary<string, (NativeMenuAction Action, Image Mark)> _swatches =
+        new(StringComparer.OrdinalIgnoreCase);
+    private bool _namePaletteOpen;
 
 
-    private readonly NativeMenuAction _outlineAction;
+    private readonly NativeMenuOption _outlineAction;
 
 
-    private readonly NativeMenuAction _fightOutlineAction;
+    private readonly NativeMenuOption _fightOutlineAction;
 
 
-    private readonly NativeMenuAction _outlineCloakAction;
+    private readonly NativeMenuOption _outlineCloakAction;
 
     /// <summary>The note under the outline buttons, which says what they outline and in what colour.</summary>
     private readonly Text _outlineNoteText;
@@ -102,20 +111,19 @@ internal class SettingsPanel : IRootedComponent {
     /// <see cref="LayOutOwnPage"/>).
     /// </summary>
     private readonly RectTransform _ownContent;
-    private readonly RectTransform _nameArea;
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
     private readonly RectTransform _teammateArea;
     private readonly SpeedrunTimerSettings _speedrunTimer;
-    private readonly NativeMenuAction _pingAction;
+    private readonly NativeMenuOption _pingAction;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
 
 
-    private readonly NativeMenuAction _healthBarsAction;
+    private readonly NativeMenuOption _healthBarsAction;
 
-    private readonly List<NativeMenuAction> _teammateEffectActions = [];
+    private readonly NativeMenuOption _teammateEffectAction;
 
     /// <summary>The note under those buttons.</summary>
     private readonly Text _teammateNoteText;
@@ -186,7 +194,7 @@ internal class SettingsPanel : IRootedComponent {
     /// The row of a skin that changes nothing of Hornet herself: the button that switches it, with its background and
     /// its label, and the skin's name beside it.
     /// </summary>
-    private sealed record OtherSkinRow(RectTransform Row, NativeMenuAction Action, Text Name);
+    private sealed record OtherSkinRow(RectTransform Row, NativeMenuOption Action, Text Name);
 
     /// <summary>Whether this player wears a skin, which keeps its own colours, as the skin's part last drew it.</summary>
     private bool _wearingSkin;
@@ -262,8 +270,6 @@ internal class SettingsPanel : IRootedComponent {
         ("Pink", "粉", new Color32(0xFF, 0x55, 0xAA, 0xFF))
     ];
 
-    private readonly NativeMenuAction _roomTabAction;
-
     /// <summary>The boxes of this player's own choices, shown together.</summary>
     private readonly List<GameObject> _ownSections = [];
 
@@ -294,10 +300,8 @@ internal class SettingsPanel : IRootedComponent {
     private const int HueTexels = 128;
     private const int LightTexels = 64;
 
-    /// <summary>
-    /// How much room the choices about this player's own name take: a row of switches over a row of colours.
-    /// </summary>
-    private const float NameSectionHeight = 68f;
+    private const float NameSectionHeight = 94f;
+    private const float NamePaletteHeight = 50f;
 
     /// <summary>
     /// How much room the choices about outlines take: two switches over a line or two saying what they do, and with
@@ -361,14 +365,25 @@ internal class SettingsPanel : IRootedComponent {
         _pages = new GameObject("SettingsPages", typeof(RectTransform)).GetComponent<RectTransform>();
         StretchUnder(_pages, rect, 0f);
 
-        // Where a line said that all of this stays on this computer, buttons now choose between what does, the skin
-        // that this player wears, and what the host of the server sets for everyone
+        var categories = new GameObject("Settings Categories", typeof(RectTransform)).GetComponent<RectTransform>();
+        StretchUnder(categories, _pages, 0f);
+        _categoryMenu = categories.gameObject;
+        _categories = [
+            CreateCategory(categories, Page.Own, 0f),
+            CreateCategory(categories, Page.Skin, 67f),
+            CreateCategory(categories, Page.Room, 134f)
+        ];
+        _pageTitle = NativeMenuAction.CreateLabel(_pages, "Settings page title", "", 24);
+        _pageTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+        _pageTitle.rectTransform.anchorMax = Vector2.one;
+        PlaceInRow(_pageTitle.gameObject, 0f, NoteHeight);
+
         _ownTabAction = CreateAction(
             _pages,
             "OwnTab",
-            Lang.Pick("MINE ONLY", "只改我这边"),
+            PageTitle(Page.Own),
             new Vector2(0.03f, 1f),
-            new Vector2(0.33f, 1f),
+            new Vector2(0.48f, 1f),
             () => ShowPage(Page.Own)
         );
         PlaceInRow(_ownTabAction.Root, 1f, NoteHeight - 2f);
@@ -376,22 +391,12 @@ internal class SettingsPanel : IRootedComponent {
         _skinTabAction = CreateAction(
             _pages,
             "SkinTab",
-            Lang.Pick("SKIN", "我的皮肤"),
-            new Vector2(0.35f, 1f),
-            new Vector2(0.53f, 1f),
+            PageTitle(Page.Skin),
+            new Vector2(0.52f, 1f),
+            new Vector2(0.97f, 1f),
             () => ShowPage(Page.Skin)
         );
         PlaceInRow(_skinTabAction.Root, 1f, NoteHeight - 2f);
-
-        _roomTabAction = CreateAction(
-            _pages,
-            "RoomTab",
-            Lang.Pick("ROOM (HOST)", "整个房间（房主定）"),
-            new Vector2(0.55f, 1f),
-            new Vector2(0.97f, 1f),
-            () => ShowPage(Page.Room)
-        );
-        PlaceInRow(_roomTabAction.Root, 1f, NoteHeight - 2f);
 
         // This player's own choices, on a part that scrolls down where it is taller than the page, as the outlines take
         // a row more where the colour of the cloak can be followed (USER 10-24: "放不下就滚动向下呐")
@@ -400,155 +405,44 @@ internal class SettingsPanel : IRootedComponent {
         _ownContent = CreateScrollingPage(ownArea);
 
         _speedrunTimer = new SpeedrunTimerSettings(_ownContent, _modSettings, Refresh);
-        var nameArea = CreateSection("NameSettings", 0f, NameSectionHeight, _ownContent);
-        _nameArea = (RectTransform) nameArea;
+        _nameArea = (RectTransform) CreateSection("NameSettings", 0f, NameSectionHeight, _ownContent);
+        _boldAction = CreateToggleRow(_nameArea, "BoldName", Lang.Pick("Bold nickname", "昵称加粗"), 0f,
+            on => _modSettings.BoldOwnName = on);
+        _colourAction = CreateToggleRow(_nameArea, "ColourName", Lang.Pick("Colour nickname", "昵称换色"), 31f,
+            on => _modSettings.ColourOwnName = on);
 
-        WaitingRoomPanel.CreateLabel(
-            nameArea,
-            "NameSettingsLabel",
-            Lang.Pick("MY NAME", "我的名字"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.30f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -1f),
-            14,
-            Color.white,
-            TextAnchor.MiddleLeft
-        );
+        WaitingRoomPanel.CreateLabel(_nameArea, "NameColourLabel", Lang.Pick("Preset colour", "预设颜色"),
+            new Vector2(.03f, 1f), new Vector2(.58f, 1f), new Vector2(0f, RowHeight), new Vector2(0f, -62f),
+            15, Color.white, TextAnchor.MiddleLeft);
+        _nameColourMark = CreateColourMark(_nameArea, new Vector2(.63f, 1f), new Vector2(0f, -76f));
+        _nameColourAction = CreateAction(_nameArea, "Name colour", "",
+            new Vector2(.67f, 1f), new Vector2(.97f, 1f), ToggleNamePalette);
+        PlaceInRow(_nameColourAction.Root, 62f, RowHeight);
 
-        WaitingRoomPanel.CreateLabel(
-            nameArea,
-            "NameColourLabel",
-            Lang.Pick("COLOUR", "颜色"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.30f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -34f),
-            14,
-            Muted,
-            TextAnchor.MiddleLeft
-        );
-
-        _boldAction = CreateAction(
-            nameArea,
-            "BoldButton",
-            "",
-            new Vector2(0.32f, 0.54f),
-            new Vector2(0.63f, 0.96f),
-            () => {
-                _modSettings.BoldOwnName = !_modSettings.BoldOwnName;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
-
-        _colourAction = CreateAction(
-            nameArea,
-            "ColourButton",
-            "",
-            new Vector2(0.66f, 0.54f),
-            new Vector2(0.97f, 0.96f),
-            () => {
-                _modSettings.ColourOwnName = !_modSettings.ColourOwnName;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
-
+        _namePalette = CreateSection("Name colour palette", NameSectionHeight, NamePaletteHeight, _nameArea).gameObject;
         var colourNames = Game.Client.PlayerManager.OwnNameColourNames;
         for (var i = 0; i < colourNames.Length; i++) {
-            // Copied out, because the button keeps the action rather than running it, and one shared counter would
-            // have every swatch pick whatever the last one was
             var colourName = colourNames[i];
-            var slot = 0.65f / colourNames.Length;
-            var left = 0.32f + slot * i;
-
-            WaitingRoomPanel.CreateButton(
-                nameArea,
-                $"Swatch{colourName}",
-                "",
-                new Vector2(left + 0.008f, 0.06f),
-                new Vector2(left + slot - 0.008f, 0.46f),
-                Color.white,
-                () => {
-                    _modSettings.OwnNameColour = colourName;
-                    // Picking a colour is asking for one, so it turns the colour on as well rather than being
-                    // silently stored against a switch that is off
-                    _modSettings.ColourOwnName = true;
-                    _modSettings.Save();
-                    Refresh();
-                },
-                out var swatch,
-                out _
-            );
-
-            _swatches[colourName] = swatch;
+            var slot = .90f / colourNames.Length;
+            var left = .05f + slot * i;
+            var button = CreateAction(_namePalette.transform, $"Swatch{colourName}", NameColourLabel(colourName),
+                new Vector2(left, 1f), new Vector2(left + slot, 1f), () => ChooseNameColour(colourName));
+            PlaceInRow(button.Root, 15f, RowHeight);
+            var mark = CreateColourMark((RectTransform) _namePalette.transform,
+                new Vector2(left + slot / 2f, 1f), new Vector2(0f, -10f));
+            _swatches[colourName] = (button, mark);
         }
 
         var mapArea = CreateSection("MapSettings", 0f, MapSectionHeight, _ownContent);
         _mapArea = (RectTransform) mapArea;
 
-        WaitingRoomPanel.CreateLabel(
-            mapArea,
-            "MapSettingsLabel",
-            Lang.Pick("OUTLINE", "描边"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.30f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -1f),
-            14,
-            Color.white,
-            TextAnchor.MiddleLeft
-        );
+        _outlineAction = CreateToggleRow(mapArea, "MapOutline", Lang.Pick("Outline my map icon", "本人地图头像描边"), 0f,
+            on => _modSettings.OutlineOwnMapIcon = on);
+        _fightOutlineAction = CreateToggleRow(mapArea, "FightOutline", Lang.Pick("Combat outline", "战斗描边"),
+            OutlineRowStep, on => _modSettings.OutlineOwnHeroInFights = on);
+        _outlineCloakAction = CreateToggleRow(mapArea, "OutlineCloak", Lang.Pick("Use cloak colour", "跟斗篷同色"),
+            2f * OutlineRowStep, on => _modSettings.ColourFromCloak = on);
 
-        // Same height as the switches above it: the top 28 of the section, between 1 and 29 down. Side by side like the
-        // switches of the name, since the page may be no taller
-        _outlineAction = CreateAction(
-            mapArea,
-            "OutlineButton",
-            "",
-            new Vector2(0.32f, 1f),
-            new Vector2(0.63f, 1f),
-            () => {
-                _modSettings.OutlineOwnMapIcon = !_modSettings.OutlineOwnMapIcon;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
-        PlaceInRow(_outlineAction.Root, 1f, 28f);
-
-        _fightOutlineAction = CreateAction(
-            mapArea,
-            "FightOutlineButton",
-            "",
-            new Vector2(0.66f, 1f),
-            new Vector2(0.97f, 1f),
-            () => {
-                _modSettings.OutlineOwnHeroInFights = !_modSettings.OutlineOwnHeroInFights;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
-        PlaceInRow(_fightOutlineAction.Root, 1f, 28f);
-
-        // A row under them, where Player Color is installed: the outlines may take the colour that it gives the
-        // cloak (USER 10-25: "加一个按钮在高光这里，如果玩家装了player color这个mod，就显示这个按钮"), and the
-        // name with them ("还有名字颜色没有跟随皮肤")
-        _outlineCloakAction = CreateAction(
-            mapArea,
-            "OutlineCloakButton",
-            "",
-            new Vector2(0.32f, 1f),
-            new Vector2(0.97f, 1f),
-            () => {
-                _modSettings.ColourFromCloak = !_modSettings.ColourFromCloak;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
-        PlaceInRow(_outlineCloakAction.Root, OutlineRowStep + 1f, 28f);
-
-        // Placed as the page is laid out, under the one row of buttons or the two
         _outlineNoteText = WaitingRoomPanel.CreateLabel(
             mapArea,
             "OutlineNote",
@@ -565,33 +459,8 @@ internal class SettingsPanel : IRootedComponent {
         var enemyArea = CreateSection("EnemySettings", 0f, EnemySectionHeight, _ownContent);
         _enemyArea = (RectTransform) enemyArea;
 
-        WaitingRoomPanel.CreateLabel(
-            enemyArea,
-            "EnemySettingsLabel",
-            Lang.Pick("ENEMIES", "怪物"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.30f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -1f),
-            14,
-            Color.white,
-            TextAnchor.MiddleLeft
-        );
-
-        // Laid out like the map's switch above it
-        _healthBarsAction = CreateAction(
-            enemyArea,
-            "HealthBarsButton",
-            "",
-            new Vector2(0.32f, 1f),
-            new Vector2(0.97f, 1f),
-            () => {
-                _modSettings.ShowEnemyHealthBars = !_modSettings.ShowEnemyHealthBars;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
-        PlaceInRow(_healthBarsAction.Root, 1f, 28f);
+        _healthBarsAction = CreateToggleRow(enemyArea, "HealthBars", Lang.Pick("Enemy health bars", "怪物血条"), 0f,
+            on => _modSettings.ShowEnemyHealthBars = on);
 
         WaitingRoomPanel.CreateLabel(
             enemyArea,
@@ -612,44 +481,12 @@ internal class SettingsPanel : IRootedComponent {
         var teammateArea = CreateSection("TeammateSettings", 0f, TeammateNoteTop, _ownContent);
         _teammateArea = (RectTransform) teammateArea;
 
-        WaitingRoomPanel.CreateLabel(
-            teammateArea,
-            "TeammateSettingsLabel",
-            Lang.Pick("ALLY FX", "队友特效"),
-            new Vector2(0.03f, 1f),
-            new Vector2(0.32f, 1f),
-            new Vector2(0f, 28f),
-            new Vector2(0f, -1f),
-            14,
-            Color.white,
-            TextAnchor.MiddleLeft
-        );
-
-        string[] teammateLabels = [
-            Lang.Pick("NORMAL", "正常"), Lang.Pick("FAINT", "淡化"), Lang.Pick("FAINTER", "很淡")
-        ];
-        var choiceWidth = 0.65f / teammateLabels.Length;
-        for (var i = 0; i < teammateLabels.Length; i++) {
-            var name = TeammateEffects.Choices[i].Name;
-            var left = 0.32f + choiceWidth * i;
-            var choice = CreateAction(
-                teammateArea,
-                $"TeammateEffects{name}",
-                teammateLabels[i],
-                new Vector2(i > 0 ? left + 0.01f : left, 1f),
-                new Vector2(i < teammateLabels.Length - 1 ? left + choiceWidth - 0.01f : left + choiceWidth, 1f),
-                () => {
-                    if (_modSettings.TeammateEffects == name) {
-                        return;
-                    }
-                    _modSettings.TeammateEffects = name;
-                    _modSettings.Save();
-                    Refresh();
-                }
-            );
-            PlaceInRow(choice.Root, 1f, 28f);
-            _teammateEffectActions.Add(choice);
-        }
+        _teammateEffectAction = CreateOptionRow(teammateArea, "TeammateEffects", Lang.Pick("Teammate effects", "队友特效"),
+            0f, [Lang.Pick("Normal", "正常"), Lang.Pick("Faint", "淡化"), Lang.Pick("Fainter", "很淡")], index => {
+                _modSettings.TeammateEffects = TeammateEffects.Choices[index].Name;
+                _modSettings.Save();
+                Refresh();
+            });
 
         _teammateNoteText = WaitingRoomPanel.CreateLabel(
             teammateArea,
@@ -664,18 +501,9 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.UpperLeft
         );
 
-        _pingAction = CreateAction(
-            _ownContent,
-            "DisplayPing",
-            "",
-            new Vector2(0.03f, 1f),
-            new Vector2(0.97f, 1f),
-            () => {
-                _modSettings.DisplayPing = !_modSettings.DisplayPing;
-                _modSettings.Save();
-                Refresh();
-            }
-        );
+        var pingArea = CreateSection("NetworkSettings", 0f, RowHeight, _ownContent);
+        _pingAction = CreateToggleRow(pingArea, "DisplayPing",
+            Lang.Pick("Show latency and packet loss", "显示延迟和丢包率"), 0f, on => _modSettings.DisplayPing = on);
 
         var roomArea = CreatePageArea("RoomSettings");
         _roomSection = roomArea.gameObject;
@@ -1040,6 +868,72 @@ internal class SettingsPanel : IRootedComponent {
         return area;
     }
 
+    private NativeMenuAction CreateCategory(RectTransform root, Page page, float top) {
+        var action = NativeMenuAction.Create(root, page.ToString(), PageTitle(page), () => ShowPage(page), 30);
+        var rect = (RectTransform) action.Root.transform;
+        rect.anchorMin = new Vector2(.06f, 1f);
+        rect.anchorMax = new Vector2(.94f, 1f);
+        PlaceInRow(action.Root, top, 52f);
+        return action;
+    }
+
+    private static string PageTitle(Page page) => page switch {
+        Page.Own => Lang.Pick("Personal settings", "个人设置"),
+        Page.Skin => Lang.Pick("My skins", "我的皮肤"),
+        Page.Room => Lang.Pick("Room rules", "房间规则"),
+        _ => ""
+    };
+
+    private static Image CreateColourMark(RectTransform parent, Vector2 anchor, Vector2 position) {
+        var mark = new GameObject("Colour mark", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        var rect = mark.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = anchor;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = new Vector2(13f, 13f);
+        mark.raycastTarget = false;
+        return mark;
+    }
+
+    private static string NameColourLabel(string name) => name.ToLowerInvariant() switch {
+        "green" => Lang.Pick("Green", "绿色"),
+        "cyan" => Lang.Pick("Cyan", "青色"),
+        "orange" => Lang.Pick("Orange", "橙色"),
+        "red" => Lang.Pick("Red", "红色"),
+        _ => Lang.Pick("Yellow", "黄色")
+    };
+
+    private string SelectedNamePreset() {
+        var selected = _modSettings.OwnNameColour;
+        return !string.IsNullOrEmpty(selected) && _swatches.ContainsKey(selected)
+            ? selected
+            : Game.Client.PlayerManager.OwnNameColourNames[0];
+    }
+
+    private void ToggleNamePalette() {
+        if (_namePaletteOpen) {
+            CloseNamePalette();
+            return;
+        }
+
+        _namePaletteOpen = true;
+        Refresh();
+        _swatches[SelectedNamePreset()].Action.Selectable.Select();
+    }
+
+    private void ChooseNameColour(string name) {
+        _modSettings.OwnNameColour = name;
+        _modSettings.ColourOwnName = true;
+        _modSettings.Save();
+        CloseNamePalette();
+    }
+
+    private void CloseNamePalette() {
+        _nameColourAction.Selectable.Select();
+        _namePaletteOpen = false;
+        Refresh();
+    }
+
     private static void StretchUnder(RectTransform child, RectTransform parent, float top) {
         child.SetParent(parent, false);
         child.anchorMin = Vector2.zero;
@@ -1078,8 +972,10 @@ internal class SettingsPanel : IRootedComponent {
     /// <param name="cloakShown">Whether the switch of the cloak's colour shows.</param>
     private void LayOutOwnPage(bool cloakShown) {
         _outlineCloakAction.Root.SetActive(cloakShown);
+        var nameHeight = NameSectionHeight + (_namePaletteOpen ? NamePaletteHeight : 0f);
+        _nameArea.sizeDelta = new Vector2(_nameArea.sizeDelta.x, nameHeight);
 
-        var noteTop = cloakShown ? 2f * OutlineRowStep : OutlineRowStep;
+        var noteTop = (cloakShown ? 3f : 2f) * OutlineRowStep;
         var noteHeight = NoteHeightOf(_outlineNoteText);
         var note = _outlineNoteText.rectTransform;
         note.anchoredPosition = new Vector2(note.anchoredPosition.x, -noteTop);
@@ -1089,7 +985,7 @@ internal class SettingsPanel : IRootedComponent {
         _mapArea.sizeDelta = new Vector2(_mapArea.sizeDelta.x, mapHeight);
 
         var nameTop = _speedrunTimer.Height + SectionGap;
-        var mapTop = nameTop + NameSectionHeight + SectionGap;
+        var mapTop = nameTop + nameHeight + SectionGap;
         _nameArea.anchoredPosition = new Vector2(_nameArea.anchoredPosition.x, -nameTop);
         _mapArea.anchoredPosition = new Vector2(_mapArea.anchoredPosition.x, -mapTop);
 
@@ -1103,8 +999,37 @@ internal class SettingsPanel : IRootedComponent {
         _teammateArea.anchoredPosition = new Vector2(_teammateArea.anchoredPosition.x, -teammateTop);
         _teammateArea.sizeDelta = new Vector2(_teammateArea.sizeDelta.x, TeammateNoteTop + teammateNoteHeight);
         var pingTop = teammateTop + TeammateNoteTop + teammateNoteHeight + SectionGap;
-        PlaceInRow(_pingAction.Root, pingTop, RowHeight);
+        var pingArea = (RectTransform) _pingAction.Root.transform.parent;
+        pingArea.anchoredPosition = new Vector2(0f, -pingTop);
         _ownContent.sizeDelta = new Vector2(0f, pingTop + RowHeight);
+    }
+
+    private NativeMenuOption CreateToggleRow(Transform parent, string name, string label, float top, Action<bool> change) =>
+        CreateOptionRow(parent, name, label, top, ToggleValues(), index => {
+            change(index != 0);
+            _modSettings.Save();
+            Refresh();
+        });
+
+    private static string[] ToggleValues() => [Lang.Pick("Off", "关"), Lang.Pick("On", "开")];
+
+    internal static NativeMenuOption CreateOptionRow(
+        Transform parent, string name, string label, float top, string[] values, Action<int> change
+    ) {
+        WaitingRoomPanel.CreateLabel(parent, name + "Label", label, new Vector2(.03f, 1f), new Vector2(.67f, 1f),
+            new Vector2(0f, RowHeight), new Vector2(0f, -top), 15, Color.white, TextAnchor.MiddleLeft);
+        return CreateOptionValue(parent, name, top, values, change);
+    }
+
+    private static NativeMenuOption CreateOptionValue(
+        Transform parent, string name, float top, string[] values, Action<int> change
+    ) {
+        var option = NativeMenuOption.Create(parent, name, values, 0, change, 15);
+        var rect = (RectTransform) option.Root.transform;
+        rect.anchorMin = new Vector2(.67f, 1f);
+        rect.anchorMax = new Vector2(.97f, 1f);
+        PlaceInRow(option.Root, top, RowHeight);
+        return option;
     }
 
     internal static NativeMenuAction CreateAction(
@@ -1122,7 +1047,7 @@ internal class SettingsPanel : IRootedComponent {
     /// Puts a button made across the given part of the width at the given depth below the top of what it is in, at the
     /// given height.
     /// </summary>
-    private static void PlaceInRow(GameObject button, float top, float height) {
+    internal static void PlaceInRow(GameObject button, float top, float height) {
         var rect = button.GetComponent<RectTransform>();
         rect.offsetMin = new Vector2(0f, -(top + height));
         rect.offsetMax = new Vector2(0f, -top);
@@ -1456,9 +1381,8 @@ internal class SettingsPanel : IRootedComponent {
         if (_personalMounted) return;
         _lobbyPage = _page;
         _personalMounted = true;
+        _linkedFor = null;
         StretchUnder(_pages, host, 0f);
-        SetPersonalTabs(true);
-        ShowPreviewWithPage();
         ShowPage(Page.Own);
     }
 
@@ -1467,22 +1391,25 @@ internal class SettingsPanel : IRootedComponent {
         if (_cloakCodeField.isFocused) _cloakCodeField.DeactivateInputField();
         StretchUnder(_pages, GameObject.GetComponent<RectTransform>(), 0f);
         _personalMounted = false;
+        _linkedFor = null;
+        _namePaletteOpen = false;
         _endEditFrame = -1;
-        SetPersonalTabs(false);
         _page = _lobbyPage;
         if (GameObject.activeInHierarchy) Refresh();
         ShowPreviewWithPage();
     }
 
-    private void SetPersonalTabs(bool personal) {
-        _roomTabAction.Root.SetActive(!personal);
-        var ownTab = (RectTransform) _ownTabAction.Root.transform;
-        var skinTab = (RectTransform) _skinTabAction.Root.transform;
-        ownTab.anchorMax = new Vector2(personal ? 0.48f : 0.33f, 1f);
-        skinTab.anchorMin = new Vector2(personal ? 0.52f : 0.35f, 1f);
-        skinTab.anchorMax = new Vector2(personal ? 0.97f : 0.53f, 1f);
-        PlaceInRow(_ownTabAction.Root, 1f, NoteHeight - 2f);
-        PlaceInRow(_skinTabAction.Root, 1f, NoteHeight - 2f);
+    internal bool TryGoBack() {
+        if (_personalMounted || _page == Page.Categories) return false;
+        if (_namePaletteOpen) {
+            CloseNamePalette();
+            return true;
+        }
+
+        var page = _page;
+        ShowPage(Page.Categories);
+        _categories[(int) page - 1].Selectable.Select();
+        return true;
     }
 
     /// <summary>
@@ -1490,8 +1417,27 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     /// <param name="page">The part.</param>
     private void ShowPage(Page page) {
+        var eventSystem = EventSystem.current;
+        var selection = eventSystem?.currentSelectedGameObject;
+        if (selection != null && selection.transform.IsChildOf(_pages)) {
+            eventSystem?.SetSelectedGameObject(null);
+        }
+        _namePaletteOpen = false;
         _page = page;
         Refresh();
+        ShowPreviewWithPage();
+
+        if (_personalMounted || page == Page.Categories) return;
+        var active = page switch {
+            Page.Own => _ownContent.gameObject,
+            Page.Skin => _skinSection,
+            _ => _roomSection
+        };
+        foreach (var control in active.GetComponentsInChildren<Selectable>()) {
+            if (!control.IsInteractable() || control.navigation.mode == Navigation.Mode.None) continue;
+            control.Select();
+            break;
+        }
     }
 
     /// <summary>
@@ -1561,22 +1507,14 @@ internal class SettingsPanel : IRootedComponent {
     /// <param name="index">Where the row is among them, which says the skin that it switches.</param>
     private OtherSkinRow CreateOtherRow(int index) {
         var row = CreateRow(_skinContent, $"OtherSkin{index}", RowHeight);
-        var action = CreateAction(
-            row,
-            "Switch",
-            "",
-            new Vector2(0.03f, 1f),
-            new Vector2(0.17f, 1f),
-            () => SwitchOther(index)
-        );
-        PlaceInRow(action.Root, 0f, RowHeight);
+        var action = CreateOptionValue(row, "Switch", 0f, ToggleValues(), selected => SwitchOther(index, selected != 0));
 
         var name = WaitingRoomPanel.CreateLabel(
             row,
             "Name",
             "",
-            new Vector2(0.20f, 1f),
-            new Vector2(0.97f, 1f),
+            new Vector2(0.03f, 1f),
+            new Vector2(0.67f, 1f),
             new Vector2(0f, RowHeight),
             Vector2.zero,
             15,
@@ -1586,13 +1524,9 @@ internal class SettingsPanel : IRootedComponent {
         return new OtherSkinRow(row, action, name);
     }
 
-    /// <summary>
-    /// Switches the skin of a row of those that change nothing of Hornet herself on or off.
-    /// </summary>
-    /// <param name="index">Where the row is among them.</param>
-    private void SwitchOther(int index) {
+    private void SwitchOther(int index, bool active) {
         var pack = _otherShown[index];
-        OwnSkin.Switch(pack, !pack.IsActive);
+        OwnSkin.Switch(pack, active);
         Refresh();
     }
 
@@ -1764,10 +1698,11 @@ internal class SettingsPanel : IRootedComponent {
 
         // Over the colours, the last of the other skins, else the row of the slashes, or the tab of the page where
         // there are no skins of Hornet's, as the buttons of the skin then choose nothing
-        Selectable overLeft = others > 0 ? _otherRows[others - 1].Action.Selectable
-            : _slashRow.activeSelf ? _slashBackAction.Selectable : _skinTabAction.Selectable;
-        Selectable overRight = others > 0 ? _otherRows[others - 1].Action.Selectable
-            : _slashRow.activeSelf ? _slashOnAction.Selectable : _skinTabAction.Selectable;
+        var skinTab = _personalMounted ? _skinTabAction.Selectable : null;
+        Selectable? overLeft = others > 0 ? _otherRows[others - 1].Action.Selectable
+            : _slashRow.activeSelf ? _slashBackAction.Selectable : skinTab;
+        Selectable? overRight = others > 0 ? _otherRows[others - 1].Action.Selectable
+            : _slashRow.activeSelf ? _slashOnAction.Selectable : skinTab;
 
         var row = new List<Selectable>(_cloakSwatches.Count + 1) { _cloakOwnAction.Selectable };
         foreach (var swatch in _cloakSwatches) {
@@ -1815,7 +1750,7 @@ internal class SettingsPanel : IRootedComponent {
         var slashes = _slashRow.activeSelf;
         var underLeft = others > 0 ? _otherRows[0].Action.Selectable : cloakLeft;
         var underRight = others > 0 ? _otherRows[0].Action.Selectable : cloakRight;
-        var skinTab = _skinTabAction.Selectable;
+        var skinTab = _personalMounted ? _skinTabAction.Selectable : null;
         var skinBack = _skinBackAction.Selectable;
         var skinOn = _skinOnAction.Selectable;
         var slashBack = _slashBackAction.Selectable;
@@ -1836,7 +1771,7 @@ internal class SettingsPanel : IRootedComponent {
             );
         }
 
-        static Navigation Link(Selectable up, Selectable down, Selectable? left, Selectable? right) => new() {
+        static Navigation Link(Selectable? up, Selectable down, Selectable? left, Selectable? right) => new() {
             mode = Navigation.Mode.Explicit,
             selectOnUp = up,
             selectOnDown = down,
@@ -1963,7 +1898,7 @@ internal class SettingsPanel : IRootedComponent {
                 on++;
             }
 
-            row.Action.SetText(active ? Lang.Pick("ON", "开") : Lang.Pick("OFF", "关"));
+            row.Action.SetIndex(active ? 1 : 0);
             row.Name.text = _otherShown[i].Name;
         }
 
@@ -2140,9 +2075,13 @@ internal class SettingsPanel : IRootedComponent {
     /// Draws the choices as they currently stand.
     /// </summary>
     private void Refresh() {
+        _categoryMenu.SetActive(!_personalMounted && _page == Page.Categories);
+        _ownTabAction.Root.SetActive(_personalMounted);
+        _skinTabAction.Root.SetActive(_personalMounted);
         _ownTabAction.SetColor(_page == Page.Own ? Color.white : Muted);
         _skinTabAction.SetColor(_page == Page.Skin ? Color.white : Muted);
-        _roomTabAction.SetColor(_page == Page.Room ? Color.white : Muted);
+        _pageTitle.gameObject.SetActive(!_personalMounted && _page != Page.Categories);
+        _pageTitle.text = PageTitle(_page);
         foreach (var section in _ownSections) {
             section.SetActive(_page == Page.Own);
         }
@@ -2152,35 +2091,16 @@ internal class SettingsPanel : IRootedComponent {
         if (_page == Page.Room) _roomView.Refresh();
         RefreshSkin();
 
-        var bold = _modSettings.BoldOwnName;
-        _boldAction.SetText(bold
-            ? Lang.Pick("BOLD: ON", "加粗：开")
-            : Lang.Pick("BOLD: OFF", "加粗：关"));
-
+        _boldAction.SetIndex(_modSettings.BoldOwnName ? 1 : 0);
         var coloured = _modSettings.ColourOwnName;
-        _colourAction.SetText(coloured
-            ? Lang.Pick("COLOUR: ON", "换色：开")
-            : Lang.Pick("COLOUR: OFF", "换色：关"));
-
-        var outlined = _modSettings.OutlineOwnMapIcon;
-        _outlineAction.SetText(outlined
-            ? Lang.Pick("MY ICON: ON", "本人头像：开")
-            : Lang.Pick("MY ICON: OFF", "本人头像：关"));
-
+        _colourAction.SetIndex(coloured ? 1 : 0);
+        _outlineAction.SetIndex(_modSettings.OutlineOwnMapIcon ? 1 : 0);
         var fightOutlined = _modSettings.OutlineOwnHeroInFights;
-        _fightOutlineAction.SetText(fightOutlined
-            ? Lang.Pick("FIGHTS: ON", "战斗中：开")
-            : Lang.Pick("FIGHTS: OFF", "战斗中：关"));
+        _fightOutlineAction.SetIndex(fightOutlined ? 1 : 0);
 
-        // The outlines and the name in the colour chosen for the cloak, where Player Color is installed and has made its
-        // settings, which they keep the colour picked for the name for while the cloak keeps its own; whose mod that is
-        // goes on the note, as it isn't this one
         var cloakShown = PlayerColorMod.HasColourSettings;
         var inCloak = cloakShown && _modSettings.ColourFromCloak;
-        _outlineCloakAction.SetText(inCloak
-            ? Lang.Pick("CLOAK'S COLOUR: ON", "跟斗篷同色：开")
-            : Lang.Pick("CLOAK'S COLOUR: OFF", "跟斗篷同色：关"));
-        var followsCloak = inCloak && PlayerColorMod.ChosenColour() != null;
+        _outlineCloakAction.SetIndex(inCloak ? 1 : 0);
         _outlineNoteText.text = Lang.Pick(
             "Map icons use each player's cloak colour. ",
             "地图头像按各自的斗篷颜色描边。"
@@ -2200,31 +2120,19 @@ internal class SettingsPanel : IRootedComponent {
         _speedrunTimer.Refresh();
         LayOutOwnPage(cloakShown);
 
-        var healthBars = _modSettings.ShowEnemyHealthBars;
-        _healthBarsAction.SetText(healthBars
-            ? Lang.Pick("HEALTH BARS: ON", "血条：开")
-            : Lang.Pick("HEALTH BARS: OFF", "血条：关"));
+        _healthBarsAction.SetIndex(_modSettings.ShowEnemyHealthBars ? 1 : 0);
+        _pingAction.SetIndex(_modSettings.DisplayPing ? 1 : 0);
+        _teammateEffectAction.SetIndex(selectedEffect);
 
-        var displayPing = _modSettings.DisplayPing;
-        _pingAction.SetText(displayPing
-            ? Lang.Pick("PING AND PACKET LOSS: ON", "显示延迟和丢包率：开")
-            : Lang.Pick("PING AND PACKET LOSS: OFF", "显示延迟和丢包率：关"));
-
-        for (var i = 0; i < _teammateEffectActions.Count; i++) {
-            _teammateEffectActions[i].SetColor(i == selectedEffect ? Color.white : Muted);
-        }
-
-        foreach (var pair in _swatches) {
-            if (!Game.Client.PlayerManager.OwnNameColours.TryGetValue(pair.Key, out var colour)) {
-                continue;
-            }
-
-            // The one in use is shown at its full strength and the rest are faded. A tick or an outline would need
-            // a colour of its own, and a colour laid over a row of colours is the one thing that cannot be read. In
-            // use means by the name or by an outline, which take it together, unless they take the cloak's.
-            var picked = !followsCloak && (coloured || fightOutlined) &&
-                         string.Equals(pair.Key, _modSettings.OwnNameColour, StringComparison.OrdinalIgnoreCase);
-            pair.Value.color = picked ? colour : new Color(colour.r, colour.g, colour.b, 0.3f);
+        var preset = SelectedNamePreset();
+        _nameColourAction.SetText(NameColourLabel(preset));
+        _nameColourMark.color = Game.Client.PlayerManager.OwnNameColour(_modSettings);
+        _namePalette.SetActive(_namePaletteOpen);
+        foreach (var (name, swatch) in _swatches) {
+            var active = string.Equals(name, preset, StringComparison.OrdinalIgnoreCase);
+            var colour = Game.Client.PlayerManager.OwnNameColours[name];
+            swatch.Mark.color = active ? colour : new Color(colour.r, colour.g, colour.b, .65f);
+            swatch.Action.SetColor(active ? Color.white : Muted);
         }
 
         if (!_personalMounted) _preview.Refresh();
@@ -2232,6 +2140,10 @@ internal class SettingsPanel : IRootedComponent {
 
     /// <summary>Shows the panel, with the choices of the room as they stand now.</summary>
     public void Show() {
+        if (!_activeSelf && !_personalMounted) {
+            _page = Page.Categories;
+            _namePaletteOpen = false;
+        }
         _activeSelf = true;
         GameObject.SetActive(_componentGroup.IsActive());
         Refresh();
@@ -2272,7 +2184,7 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     private void ShowPreviewWithPage() {
         if (_preview != null) {
-            _preview.gameObject.SetActive(!_personalMounted && GameObject.activeSelf);
+            _preview.gameObject.SetActive(!_personalMounted && _page != Page.Categories && GameObject.activeSelf);
         }
     }
 
@@ -2295,6 +2207,8 @@ internal class SettingsPanel : IRootedComponent {
     /// The parts of the page.
     /// </summary>
     private enum Page {
+        Categories,
+
         /// <summary>The choices that change only how this player's own game draws things.</summary>
         Own,
 

@@ -46,6 +46,10 @@ internal sealed class NativeMenuAction {
             label.font = Resources.FontManager.UIFontRegular;
             label.color = Color.white;
         }
+        foreach (Transform child in label.transform) {
+            child.gameObject.SetActive(false);
+            Object.Destroy(child.gameObject);
+        }
         DetachTemplateTypography(label.gameObject);
         Stretch(label.rectTransform);
         ConfigureLabel(label, text, fontSize);
@@ -172,17 +176,21 @@ internal sealed class NativeMenuAction {
 internal sealed class NativeMenuActionFocus : MonoBehaviour, IPointerEnterHandler {
     private MenuButton _button = null!;
     private Text _label = null!;
-    private string? _lastText;
-    private int _lastFontSize;
-    private float _lastWidth;
-    private Vector3 _leftScale;
-    private Vector3 _rightScale;
+    private RectTransform? _left;
+    private RectTransform? _right;
+    private Graphic[] _leftGraphics = [];
+    private Graphic[] _rightGraphics = [];
+    private readonly Vector3[] _corners = new Vector3[4];
+    private bool _selected;
+    private float _animateUntil;
 
     internal void Initialize(MenuButton button, Text label) {
         _button = button;
         _label = label;
-        _leftScale = button.leftCursor != null ? button.leftCursor.transform.localScale : Vector3.one;
-        _rightScale = button.rightCursor != null ? button.rightCursor.transform.localScale : Vector3.one;
+        _left = MountCursor(button.leftCursor);
+        _right = MountCursor(button.rightCursor);
+        if (_left != null) _leftGraphics = _left.GetComponentsInChildren<Graphic>(true);
+        if (_right != null) _rightGraphics = _right.GetComponentsInChildren<Graphic>(true);
     }
 
     private void OnEnable() {
@@ -192,6 +200,7 @@ internal sealed class NativeMenuActionFocus : MonoBehaviour, IPointerEnterHandle
             nav.mode = Navigation.Mode.Automatic;
             _button.navigation = nav;
         }
+        _animateUntil = Time.unscaledTime + .5f;
     }
 
     public void OnPointerEnter(PointerEventData eventData) {
@@ -202,21 +211,51 @@ internal sealed class NativeMenuActionFocus : MonoBehaviour, IPointerEnterHandle
     }
 
     private void LateUpdate() {
-        var width = ((RectTransform) _button.transform).rect.width;
-        if (_lastText == _label.text && _lastFontSize == _label.fontSize && Mathf.Approximately(_lastWidth, width)) return;
-        _lastText = _label.text;
-        _lastFontSize = _label.fontSize;
-        _lastWidth = width;
-        var scale = Mathf.Clamp(Mathf.Min(width / 118f, _label.fontSize / 32f), .26f, 1f);
-        var inset = Mathf.Max(0f, Mathf.Min(width / 2f - 11f * scale, _label.preferredWidth / 2f + 29f * scale));
-        PositionCursor(_button.leftCursor, -inset, _leftScale * scale);
-        PositionCursor(_button.rightCursor, inset, _rightScale * scale);
+        var selection = EventSystem.current;
+        var selected = selection != null && selection.currentSelectedGameObject == gameObject;
+        if (_selected != selected) _animateUntil = Time.unscaledTime + .5f;
+        _selected = selected;
+        if (!selected && Time.unscaledTime > _animateUntil) return;
+
+        var buttonRect = ((RectTransform) transform).rect;
+        var scale = Mathf.Clamp(Mathf.Min(buttonRect.width / 300f, _label.fontSize / 32f), .16f, 1f);
+        var labelRect = _label.rectTransform;
+        var labelCenter = transform.InverseTransformPoint(labelRect.TransformPoint(labelRect.rect.center))
+                          - (Vector3) buttonRect.center;
+        var labelHalfWidth = _label.preferredWidth * Mathf.Abs(labelRect.localScale.x) / 2f;
+        var edge = labelHalfWidth + 4f + 4f * scale;
+        PositionCursor(_left, _leftGraphics, labelCenter, -1f, edge, scale);
+        PositionCursor(_right, _rightGraphics, labelCenter, 1f, edge, scale);
     }
 
-    private void PositionCursor(Animator? cursor, float x, Vector3 scale) {
-        if (cursor == null || cursor.transform is not RectTransform rect || !rect.IsChildOf(_button.transform)) return;
-        var world = _button.transform.TransformPoint(new Vector3(x, 0, 0));
-        rect.position = world;
-        rect.localScale = scale;
+    private RectTransform? MountCursor(Animator? cursor) {
+        if (cursor == null || cursor.transform is not RectTransform rect) return null;
+        var size = rect.rect.size;
+        var slot = new GameObject("Focus position", typeof(RectTransform)).GetComponent<RectTransform>();
+        slot.SetParent(transform, false);
+        slot.anchorMin = slot.anchorMax = new Vector2(.5f, .5f);
+        rect.SetParent(slot, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = Vector2.zero;
+        return slot;
+    }
+
+    private void PositionCursor(
+        RectTransform? slot, Graphic[] graphics, Vector3 labelCenter, float side, float edge, float scale
+    ) {
+        if (slot == null) return;
+        slot.localScale = Vector3.one * scale;
+        var inwardEdge = float.NegativeInfinity;
+        foreach (var graphic in graphics) {
+            if (!graphic.isActiveAndEnabled || graphic.color.a <= 0f) continue;
+            graphic.rectTransform.GetWorldCorners(_corners);
+            foreach (var corner in _corners) {
+                inwardEdge = Mathf.Max(inwardEdge, -side * slot.InverseTransformPoint(corner).x);
+            }
+        }
+        if (float.IsNegativeInfinity(inwardEdge)) inwardEdge = 25f;
+        var distance = edge + inwardEdge * scale;
+        slot.anchoredPosition = new Vector2(labelCenter.x + side * distance, labelCenter.y);
     }
 }
