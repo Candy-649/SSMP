@@ -17,7 +17,7 @@
 先看你拿到的是哪种包：
   - 从 N 网（Nexus）下载的 zip：里面直接就是 BepInEx 文件夹、winhttp.dll 这些，
     没有 INSTALL.bat。按下面的 A 装。
-  - 从 liangyuR/SSMP 的 GitHub Releases 下载的安装包，或者里面有 INSTALL.bat 的包：按下面的 B 装。
+  - 从 JadeWithinInk/SSMP 的 GitHub Releases 下载的安装包，或者里面有 INSTALL.bat 的包：按下面的 B 装。
 
 A. 解压到游戏目录（N 网的包）
 
@@ -76,7 +76,7 @@ B. 双击安装（带 INSTALL.bat 的包）
 C. 升级本 fork 的联机插件
 
 1. 退出游戏，双击本 fork 安装包里的 UPDATE.bat。它会联网检查
-   https://github.com/liangyuR/SSMP/releases 发布的最新正式版，有新版时更新插件。
+   https://github.com/JadeWithinInk/SSMP/releases 发布的最新正式版，有新版时更新插件。
 2. 从旧包首次补装斗篷改色时，请从 Releases 下载带 PlayerColor 文件夹的新版 ZIP，
    完整解压并运行新包里的 INSTALL.bat。旧版 UPDATE.bat 只更新联机插件。
 3. 一起玩的人都更新到同一版本后，再启动游戏联机。

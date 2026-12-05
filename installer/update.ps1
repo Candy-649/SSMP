@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $GameExe = 'Hollow Knight Silksong.exe'
 $GameDirName = 'Hollow Knight Silksong'
-$Repo = 'liangyuR/SSMP'
+$Repo = 'JadeWithinInk/SSMP'
 
 function Write-Step($text) { Write-Host ""; Write-Host "==> $text" -ForegroundColor Cyan }
 function Write-Ok($text) { Write-Host "    $text" -ForegroundColor Green }
