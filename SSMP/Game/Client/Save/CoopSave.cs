@@ -320,6 +320,7 @@ internal partial class CoopSave {
         ThrownThings.RoundOf = fsm => _roundThrows.TryGetValue(fsm, out var round) ? round : null;
         RegisterHostSyncHooks();
         MonoBehaviourUtil.Instance.OnUpdateEvent += UpdateQuickSession;
+        MonoBehaviourUtil.Instance.OnUpdateEvent += UpdateCreatureEntryLooks;
 
         EventHooks.HeroControllerUpdate += OnHeroControllerUpdate;
         EventHooks.UIManagerReturnToMainMenu += OnReturnToMainMenu;

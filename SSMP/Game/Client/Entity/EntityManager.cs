@@ -63,6 +63,7 @@ internal class EntityManager {
     /// did not, goes to them now.
     /// </summary>
     public event System.Action<bool>? SettledAsHostWithOthersIn;
+    public event System.Action<Scene>? RoomCreaturesLoaded;
 
     public EntityManager(NetClient netClient) {
         _netClient = netClient;
@@ -162,6 +163,7 @@ internal class EntityManager {
         if (!_netClient.IsConnected) return;
 
         FindActiveSceneCreatures(newScene);
+        RoomCreaturesLoaded?.Invoke(newScene);
     }
 
     private void FindActiveSceneCreatures(Scene scene) {

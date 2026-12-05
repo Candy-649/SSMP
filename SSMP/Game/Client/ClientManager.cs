@@ -472,6 +472,7 @@ internal class ClientManager : IClientManager {
                 _coopSave.TellEarlyComers();
             }
         };
+        _entityManager.RoomCreaturesLoaded += _coopSave.HideUnplacedCreatures;
         _arenaCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
         _arenaCoop.BossArenaWonEvent += _coopSave.OnBossArenaWon;
         _arenaCoop.ArenaWonEvent += _coopSave.OnArenaWon;
@@ -1786,6 +1787,7 @@ internal class ClientManager : IClientManager {
     }
 
     private void ApplySceneRole(bool host, long order, bool transfer = false) {
+        if (host) _coopSave.RevealRoomCreatureLooks();
         if (_entityManager.ApplySceneRole(host, order, transfer)) {
             _arenaCoop.OnBecomeSceneHost();
             _coopSave.OnBecomeSceneHost();

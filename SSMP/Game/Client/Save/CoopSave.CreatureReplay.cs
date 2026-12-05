@@ -207,6 +207,7 @@ internal partial class CoopSave {
     }
 
     private void ResetCreatureScene() {
+        RevealRoomCreatureLooks();
         ResetCreatureReplay();
         _ownSteps.Clear();
         _ownWays.Clear();
