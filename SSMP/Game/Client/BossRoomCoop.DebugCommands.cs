@@ -318,6 +318,22 @@ internal partial class BossRoomCoop {
     /// <param name="number">The number of the fight in its list, from 1, or null for the next.</param>
     public void RunDebugTrip(int command, int? number) {
         var index = number is { } given ? given - 1 : _debugNext[command] % DebugFightCount(command);
+
+        // Not while this game is still on its way to the last one, which would not carry it out: told to the others
+        // alone, it took them on as the local player stayed where they were (USER 12-05 "这个/2 18，我传到了一个奇怪的地方
+        // 后一直没法通过/2传到其他点…但是我朋友似乎都随着我的指令传了")
+        if (_debugTravelling || _debugPlacing) {
+            Logger.Info(
+                $"Debug: the local player typed /{command} for fight {index + 1} while still on the way to the last " +
+                "one, which no game carries out"
+            );
+            UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                "Debug: you are still on your way to the last fight. Type the command again once you are there.",
+                "调试：你这边还在去上一场的路上，到了以后再输一次命令。"
+            ));
+            return;
+        }
+
         Logger.Info(
             $"Debug: the local player typed /{command} for fight {index + 1}, which every player's game carries out"
         );
@@ -434,6 +450,13 @@ internal partial class BossRoomCoop {
         // carried out, said once they were there that they had gone to another room first (review of ae5ae80)
         if (_debugTravelling || _debugPlacing) {
             Logger.Info("Debug: the local player is already on the way to a fight");
+            if (by != null) {
+                UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                    $"Debug: {by} sent everyone to fight {index + 1}, but you are still on your way to the last one.",
+                    $"调试：{by} 把大家送去第 {index + 1} 场，你这边还在去上一场的路上，没有跟过去。"
+                ));
+            }
+
             return;
         }
 
@@ -499,6 +522,22 @@ internal partial class BossRoomCoop {
 
         if (Time.unscaledTime > _debugPlaceUntil) {
             Logger.Info("Debug: the local player never came into the room of the fight");
+            SceneManager.sceneLoaded -= ClearDebugFight;
+            _debugPlacing = false;
+            return;
+        }
+
+        // Gone on from the room of the fight before they were put at it, as the hatch over the encounter of Under_18
+        // sent them back up at once: they are not put at it any more, rather than kept on the way for the rest of the
+        // wait, in which their next trips went without them (USER 12-05 "这个/2 18，我传到了一个奇怪的地方后一直没法通过/2
+        // 传到其他点")
+        var scene = SceneManager.GetActiveScene();
+        if (scene.handle != _debugTravelScene && !IsScene(scene.name, fight.Scene)) {
+            Logger.Info($"Debug: the local player went on to '{scene.name}' before they were put at the fight");
+            UiManager.InternalChatBox.AddMessage(Lang.Pick(
+                "Debug: you left the room of the fight before you were put at it. Type the command again.",
+                "调试：还没放到战斗位置你就离开了那个房间，可以再输一次命令。"
+            ));
             SceneManager.sceneLoaded -= ClearDebugFight;
             _debugPlacing = false;
             return;
