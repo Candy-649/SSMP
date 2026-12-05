@@ -69,8 +69,13 @@ internal static partial class SharedDice {
                 continue;
             }
 
+            // A machine of the room that dances to a beat is no creature, and has no place of one (see
+            // CoopSave.BeatMachines): asked for one, the log threw, and the step was lost (12-01, the dancers)
+            var place = Entity.OwnCreatures.RollsUnderPlace(fsm.GameObject)
+                ? Entity.OwnCreatures.PlaceOf(fsm.GameObject)
+                : ScenePath.Get(fsm.GameObject.transform);
             Logger.Info(
-                $"[Own creatures] '{Entity.OwnCreatures.PlaceOf(fsm.GameObject)}' picks at '{pick.State.Name}' of " +
+                $"[Own creatures] '{place}' picks at '{pick.State.Name}' of " +
                 $"'{fsm.Name}' from the past picks there in the game whose step it is put to, " +
                 $"{PastOf(setUp, inARow, missed)}, rather than its own, " +
                 PastOf(pick.setupArrays, pick.trackingInts, pick.trackingIntsMissed)
