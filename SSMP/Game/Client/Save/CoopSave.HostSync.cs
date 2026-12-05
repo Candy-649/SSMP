@@ -1109,18 +1109,19 @@ internal partial class CoopSave {
 
         if (permadeath) {
             parts.Add(Lang.Pick(
-                $"{hostName} plays the mode in which a death ends the save, so this new save is in that mode too.",
-                $"{hostName} 玩的是死一次存档就没了的模式，这个新存档也会是这个模式。"
+                $"{hostName} plays Steel Soul. Your new save will also be Steel Soul. While playing together, " +
+                "a surviving teammate can break your cocoon. The whole team must fall for permanent death.",
+                $"{hostName} 玩的是钢魂模式，你的新存档也会是钢魂。联机时，活着的队友可以打破你的茧救你，" +
+                "全队阵亡才会结算永久死亡。"
             ));
         }
 
         if (followsSteelSoul) {
             parts.Add(Lang.Pick(
-                $"{hostName} plays a Steel Soul save, which a death ends. Yours stays a normal save: when you die, " +
-                $"you come back as usual. When {hostName} dies, their save is over and you can't go on in this " +
-                "world together; your own save stays.",
-                $"{hostName} 玩的是钢魂存档（死一次存档就没了）。你的存档还是普通存档，死了照常能回来。" +
-                $"但 {hostName} 死了的话，房主的存档就没了，你们不能再在这个世界一起玩；你自己的存档还在。"
+                $"{hostName} plays a Steel Soul save. A surviving teammate can break a cocoon to revive that player. " +
+                "If the whole team falls, permanent death applies to the host's save. Your normal save is kept.",
+                $"{hostName} 玩的是钢魂存档。活着的队友可以打破茧来救人。" +
+                "全队阵亡时，房主的钢魂存档将结算永久死亡，你的普通存档仍可继续玩。"
             ));
         }
 

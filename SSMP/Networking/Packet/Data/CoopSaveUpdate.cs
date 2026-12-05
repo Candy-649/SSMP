@@ -996,5 +996,6 @@ internal enum CoopSaveUpdateKind : byte {
     /// </summary>
     LarvaRound,
     RosaryLoan,
-    QuickSession
+    QuickSession,
+    MenuPause
 }

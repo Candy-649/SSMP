@@ -20,6 +20,7 @@ namespace ProtocolCheck;
 internal static class Program {
     private static readonly (string Option, Action Run)[] RegressionChecks = [
         ("--steel-soul-decision", SteelSoulDecisionCheck.Run),
+        ("--steel-rescue-team", SteelRescueTeamCheck.Run),
         ("--quick-save-store", QuickSaveStoreCheck.Run),
         ("--bug-report", BugReportCheck.Run),
         ("--needle-navigation", NeedleNavigationCheck.Run),
@@ -50,6 +51,7 @@ internal static class Program {
         ("--wound-targeting", WoundTargetingCheck.Run),
         ("--teammate-effects", TeammateEffectsCheck.Run),
         ("--position-sync", PositionSyncCheck.Run),
+        ("--room-menu-pause", RoomMenuPauseCheck.Run),
     ];
 
     private static int Main(string[] args) {

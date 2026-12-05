@@ -48,7 +48,7 @@ internal sealed class RoomSettingsView {
         _content = SettingsPanel.CreateScrollingPage(body);
         var rules = AddPage("Room rules", "房间规则");
         AddSwitch(rules, nameof(IServerSettings.AskBeforeSteelSoulDeath),
-            "Ask before a Steel Soul death", "钢魂致死时询问回档");
+            "Ask before permanent Steel Soul death", "钢魂结算前询问回档");
         _checkpoint = Label(rules.Root, "SteelCheckpoint", "", .03f, .97f, rules.Height);
         _checkpoint.fontSize = 13;
         rules.RefreshRows.Add((_, _) => RefreshCheckpoint());

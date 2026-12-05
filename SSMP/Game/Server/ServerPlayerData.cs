@@ -72,6 +72,8 @@ internal class ServerPlayerData : IServerPlayer {
     /// </summary>
     public bool Down { get; set; }
 
+    internal ulong RescueKey { get; set; }
+
     /// <summary>
     /// How many times this player came into a scene since they connected, which their game counts the same way: what
     /// it says of a room it was in goes by it (see ServerManager.OnCoopSaveUpdate).

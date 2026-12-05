@@ -1383,10 +1383,10 @@ internal partial class CoopSave {
                 OnRescueEnd(player, update);
                 break;
             case CoopSaveUpdateKind.RescueLost:
-                OnRescueLost(player);
+                OnRescueLost(player, update);
                 break;
             case CoopSaveUpdateKind.RescueStoodUp:
-                OnRescueStoodUp(player);
+                OnRescueStoodUp(player, update);
                 break;
             case CoopSaveUpdateKind.MachineRound:
                 OnMachineRound(player, update);
