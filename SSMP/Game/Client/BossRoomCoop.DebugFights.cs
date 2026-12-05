@@ -27,7 +27,11 @@ namespace SSMP.Game.Client;
 /// lay in its floor, which put the players under it (USER "44场也是错的"). The boss of Bone_15 goes by three more
 /// switches of the save, as its state machine picks its way in: one that had come in by its invasion once took that
 /// way again, to its place far to the right of the room, fell out of it and died at once at full health in the scene
-/// host's game (USER 12-03 "第5场boss有bug，找不到在哪了").
+/// host's game (USER 12-03 "第5场boss有bug，找不到在哪了"). After the trips of 12-05: the encounter of Under_18 is come
+/// into by its right door, as its upper one lies over the hatch that its fight shuts, which sent the players back up
+/// at once (USER 12-05 "第18场打不了"); and that of Shadow_18 from its door, as its range lies over maggot water all
+/// through, of which the players were kept out (USER 12-03 "41能不能不要给我放蛆水里") onto the roof of the room (USER
+/// 12-05 "41遭遇战给我放到遭遇战房间上面去了").
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -45,7 +49,8 @@ internal partial class BossRoomCoop {
         Beside,
 
         /// <summary>
-        /// Where the door lets them in, which starts the fight.
+        /// Where the door lets them in: the fight starts there, or, where its range has nothing to stand on but maggot
+        /// water (Shadow_18), as they go on into it.
         /// </summary>
         Door
     }
@@ -345,7 +350,7 @@ internal partial class BossRoomCoop {
             ["completedLibraryAcolyteBattle"], DebugPlace.Point, new Vector2(77.2f, 39.5f),
             new("GameObject/Battle Scene Control", "Control", "Check", "Second Battle")
         ),
-        new("Under_18", "top2", "Under_18", "Battle Scene", [], DebugPlace.Point, new Vector2(118.0f, 42.5f)),
+        new("Under_18", "right1", "Under_18", "Battle Scene", [], DebugPlace.Point, new Vector2(118.0f, 42.5f)),
         new(
             "Shellgrave", "bot1", "Shellgrave", "Event Control/Plinney Rescue Scene/Battle Scene", ["savedPlinney"],
             DebugPlace.Point, new Vector2(60.8f, 13.8f), new("Event Control", "Control", "Plinney?", "Plinney")
@@ -409,7 +414,7 @@ internal partial class BossRoomCoop {
         new("Ant_08", "top1", "Ant_08", "Battle Scene", [], DebugPlace.Point, new Vector2(45.0f, 27.0f)),
         new("Room_Forge", "top1", "Room_Forge", "Battle Scene", [], DebugPlace.Point, new Vector2(74.2f, 15.2f)),
         new(
-            "Shadow_18", "door1", "Shadow_18", "Battle Scene", ["DefeatedSwampShaman"], DebugPlace.Point,
+            "Shadow_18", "door1", "Shadow_18", "Battle Scene", ["DefeatedSwampShaman"], DebugPlace.Door,
             new Vector2(61.0f, 17.6f)
         ),
         new(
