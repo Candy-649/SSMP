@@ -979,6 +979,7 @@ internal partial class BossRoomCoop {
             (() => ClosePendingGates(_stepFrom, _stepTo), nameof(ClosePendingGates)),
             (SwitchOffUsedChallengeSpots, nameof(SwitchOffUsedChallengeSpots)),
             (DeliverToldChallenges, nameof(DeliverToldChallenges)),
+            (MakeChallengeHereToo, nameof(MakeChallengeHereToo)),
             (ShowHeartRecords, nameof(ShowHeartRecords)),
             (ShowHeartEndTexts, nameof(ShowHeartEndTexts)),
             (TellCutscene, nameof(TellCutscene)),

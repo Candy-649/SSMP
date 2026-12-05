@@ -30,8 +30,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// rise. That played out in the game of the player who challenged alone. A challenge there now waits until every player
 /// is in the room and past the passage, and the game that makes it tells the others what its spot told the intro, so
 /// that the intro plays in every game. It takes every player in the room as it takes the one who challenged, wherever
-/// they stand: control is taken from them as the challenge is made, the intro turns them to the boss and has them stand
-/// as for the fight, and the boss gives control back to all as the fight begins, as in a game of one (USER 12-04 "那就乙
+/// they stand: control is taken from them as the challenge is made, the spot makes the challenge of each of them too,
+/// cry, turn and pose, as if they had challenged themselves (USER 12-05 "能不能就像游戏一样发点了挑战"), the intro turns
+/// them to the boss and has them stand as for the fight, and the boss gives control back to all as the fight begins,
+/// as in a game of one (USER 12-04 "那就乙
 /// 吧", asked whether everyone should be held through the intro like the one who challenged, "那如果有人离得很远，只是也在这个
 /// 房间怎么办" answered: the room is a screen wide or so, and nobody stands in the passage). Before, the others were left
 /// free through the intro, what it did to the figure was kept off them, and only the one who challenged stood still for
@@ -91,6 +93,12 @@ internal partial class BossRoomCoop {
     private const char ChallengeTellSeparator = '\n';
 
     /// <summary>
+    /// How long, in seconds, another player's challenge waits to be made here too for the local player to stand on the
+    /// ground, as one in the air lands (see <see cref="MakeChallengeHereToo"/>).
+    /// </summary>
+    private const float ChallengeHereTime = 3f;
+
+    /// <summary>
     /// The paths of the challenge spots of the current scene that a player used, in this game or in another one.
     /// </summary>
     private readonly HashSet<string> _usedChallengeSpots = [];
@@ -128,6 +136,23 @@ internal partial class BossRoomCoop {
     /// control from the local player too (see <see cref="TakeLocalPlayerForChallenge"/>).
     /// </summary>
     private readonly HashSet<Fsm> _challengeIntros = [];
+
+    /// <summary>
+    /// The FSMs of this game's challenge spots that make another player's challenge here too, as the local player's
+    /// (see <see cref="MakeChallengeHereToo"/>), which tell their receivers nothing.
+    /// </summary>
+    private readonly HashSet<Fsm> _challengesMadeHere = [];
+
+    /// <summary>
+    /// The path of this game's challenge spot at which another player challenged, where the challenge is still to be
+    /// made here too once the local player stands on the ground (see <see cref="MakeChallengeHereToo"/>), or null.
+    /// </summary>
+    private string? _challengeToMakeHere;
+
+    /// <summary>
+    /// Until when the challenge is still made here once the local player stands on the ground, in unscaled time.
+    /// </summary>
+    private float _challengeToMakeHereUntil;
 
     /// <summary>
     /// When what other players' challenges told is tried again, in unscaled time.
@@ -200,6 +225,12 @@ internal partial class BossRoomCoop {
         var sceneName = SceneManager.GetActiveScene().name;
         for (var i = _challengeSpotsToSwitchOff.Count - 1; i >= 0; i--) {
             var path = _challengeSpotsToSwitchOff[i];
+
+            // It makes the challenge here too once the local player stands (see MakeChallengeHereToo)
+            if (path == _challengeToMakeHere) {
+                continue;
+            }
+
             if (ScenePath.Find(path, sceneName) is not { } spot ||
                 PlayMakerFSM.FindFsmOnGameObject(spot, ChallengeFsmName)?.Fsm is not { } fsm) {
                 continue;
@@ -244,6 +275,7 @@ internal partial class BossRoomCoop {
     /// <returns>Whether the challenge is held back.</returns>
     private bool TryHoldChallenge(Fsm fsm, FsmState state, string eventName) {
         if (fsm.Name != ChallengeFsmName || eventName is not (InteractEventName or SpecialChallengeEventName) ||
+            _challengesMadeHere.Contains(fsm) ||
             !CanTakeEvent(fsm, state, eventName) || GetBossRoom(fsm) is not { } room || !TellsEveryGame(fsm, room)) {
             return false;
         }
@@ -354,6 +386,7 @@ internal partial class BossRoomCoop {
         Logger.Info(
             $"Another player's challenge at '{update.FromState}' told '{update.Path}': {string.Join(", ", events)}"
         );
+        told.SpotPath = update.FromState;
         told.Events.Clear();
         told.Events.AddRange(events);
         told.GiveUpTime = Time.unscaledTime + ToldChallengeTime;
@@ -421,6 +454,11 @@ internal partial class BossRoomCoop {
         if (told.Intros.Add(fsm)) {
             if (told.Intros.Count == 1) {
                 told.TookLocalPlayer = TakeLocalPlayerForChallenge(fsm);
+                if (told.TookLocalPlayer && told.SpotPath.Length > 0) {
+                    _challengeToMakeHere = told.SpotPath;
+                    _challengeToMakeHereUntil = Time.unscaledTime + ChallengeHereTime;
+                    MakeChallengeHereToo();
+                }
             }
 
             if (told.TookLocalPlayer) {
@@ -454,8 +492,9 @@ internal partial class BossRoomCoop {
     /// turns them to the boss and has them stand as for the fight too (see <see cref="HoldForChallengeIntro"/>), and the
     /// boss gives control back to them as the fight begins. Taken as the intro runs, so that a heal goes on first, as
     /// through any intro (see BindCoop): the heal has control itself while it lasts. Only the control: their figure goes
-    /// on as the game has it, so that one in the air lands and stands, until the intro turns it. One who lies in their
-    /// cocoon is left as they are. Whether it took them.
+    /// on as the game has it, so that one in the air lands and stands, until the spot here makes the challenge of the
+    /// local player too (see <see cref="MakeChallengeHereToo"/>). One who lies in their cocoon is left as they are.
+    /// Whether it took them.
     /// </summary>
     private static bool TakeLocalPlayerForChallenge(Fsm fsm) {
         var hero = HeroController.instance;
@@ -478,6 +517,63 @@ internal partial class BossRoomCoop {
             FsmExecutionStack.PopFsm();
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Has this game's spot at which another player challenged make the challenge here too, as the local player's, once
+    /// the intro took them (see <see cref="TakeLocalPlayerForChallenge"/>) and they stand on the ground: the spot takes
+    /// them, lets out their cry, turns them to the boss and has them strike the challenge's pose, as it did to the
+    /// player who challenged, so that every player stands as if they had challenged themselves. What the spot tells its
+    /// receiver is kept from it (see <see cref="KeepsChallengeTell"/>), as the receiver here was told what theirs told.
+    /// Taken without it, the local player stood as they were until the intro turned them to the boss at its roar (USER
+    /// 12-05 "丝母你给我开场定住了但是没摆姿势啊，一直到丝母战吼才摆，能不能就像游戏一样发点了挑战"). One in the air lands
+    /// first, as a challenge is made on the ground; a spot that is off here already, or that the local player challenges
+    /// in, is left as it is.
+    /// </summary>
+    private void MakeChallengeHereToo() {
+        if (_challengeToMakeHere is not { } path) {
+            return;
+        }
+
+        if (Time.unscaledTime >= _challengeToMakeHereUntil) {
+            Logger.Info($"The local player did not stand on the ground in time to challenge at '{path}' too");
+            _challengeToMakeHere = null;
+            return;
+        }
+
+        if (HeroController.instance is not { } hero || !hero.cState.onGround) {
+            return;
+        }
+
+        _challengeToMakeHere = null;
+        if (ScenePath.Find(path, SceneManager.GetActiveScene().name) is not { activeInHierarchy: true } spot ||
+            PlayMakerFSM.FindFsmOnGameObject(spot, ChallengeFsmName)?.Fsm is not { Started: true } fsm ||
+            fsm.ActiveState is not { } state || !WaitsForThePlayer(state)) {
+            Logger.Info($"Challenge spot '{path}' is off or busy here, and makes no challenge of the local player");
+            return;
+        }
+
+        Logger.Info($"Challenging at '{path}' here too, as the local player, as another player challenged there");
+        _challengesMadeHere.Add(fsm);
+        fsm.Event(SpecialChallengeEventName);
+    }
+
+    /// <summary>
+    /// Whether an event that an FSM sends to another object is what this game's challenge spot tells its receiver as it
+    /// makes another player's challenge here too (see <see cref="MakeChallengeHereToo"/>): the receiver here was told
+    /// that from their game, and does not hear it again.
+    /// </summary>
+    private bool KeepsChallengeTell(Fsm fsm, FsmEventTarget? eventTarget, FsmEvent? fsmEvent) {
+        if (_challengesMadeHere.Count == 0 || !_challengesMadeHere.Contains(fsm) || fsmEvent?.Name is not { } eventName ||
+            eventTarget is not { target: not FsmEventTarget.EventTarget.Self } ||
+            GetTarget(fsm, eventTarget) is not { } target || GetReceiver(fsm) != target) {
+            return false;
+        }
+
+        Logger.Info(
+            $"'{GetPath(fsm)}' does not tell its receiver '{eventName}' again, as another player's challenge told it"
+        );
         return true;
     }
 
@@ -718,6 +814,8 @@ internal partial class BossRoomCoop {
         _toldChallenges.Clear();
         _roomsChallengedElsewhere.Clear();
         _challengeIntros.Clear();
+        _challengesMadeHere.Clear();
+        _challengeToMakeHere = null;
         _nextToldChallengeTry = 0f;
         _challengeGates.Clear();
     }
@@ -792,5 +890,11 @@ internal partial class BossRoomCoop {
         /// <see cref="TakeLocalPlayerForChallenge"/>).
         /// </summary>
         public bool TookLocalPlayer;
+
+        /// <summary>
+        /// The path of the spot at which the other player challenged, which makes the challenge here too (see
+        /// <see cref="MakeChallengeHereToo"/>).
+        /// </summary>
+        public string SpotPath = "";
     }
 }

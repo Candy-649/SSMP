@@ -145,6 +145,12 @@ internal partial class BossRoomCoop {
         FsmEventTarget eventTarget,
         FsmEvent fsmEvent
     ) {
+        // What this game's challenge spot tells its receiver as it makes another player's challenge here too is not
+        // heard again (see ChallengeSpots)
+        if (KeepsChallengeTell(self, eventTarget, fsmEvent)) {
+            return;
+        }
+
         orig(self, eventTarget, fsmEvent);
 
         if (fsmEvent?.Name is not { } eventName || eventTarget == null ||
