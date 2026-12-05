@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SSMP.Api.Server;
 using SSMP.Game.Client;
 using SSMP.Game.Settings;
+using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.UI;
@@ -37,7 +38,6 @@ internal sealed class RoomSettingsView {
         _allowOfflineChanges = allowOfflineChanges;
         _box = box;
         _title = Label(box, "Category", "", .15f, .85f, 0f, TextAnchor.MiddleCenter);
-        _title.color = WaitingRoomPanel.Accent;
         Button(box, "PreviousCategory", "‹", .03f, .14f, 0f, () => MovePage(-1));
         Button(box, "NextCategory", "›", .86f, .97f, 0f, () => MovePage(1));
         _status = Label(box, "Authority", "", .03f, .97f, 28f, TextAnchor.MiddleCenter);
@@ -147,15 +147,14 @@ internal sealed class RoomSettingsView {
         WaitingRoomPanel.CreateLabel(parent, name, value, new Vector2(left, 1f), new Vector2(right, 1f),
             new Vector2(0f, RowHeight - 2f), new Vector2(0f, -top), 14, Color.white, alignment);
 
-    private static Button Button(Transform parent, string name, string value, float left, float right, float top, Action click) {
-        var obj = WaitingRoomPanel.CreateButton(parent, name, value, new Vector2(left, 1f), new Vector2(right, 1f),
-            WaitingRoomPanel.ReadyOff, click, out var image, out _);
-        var rect = (RectTransform) obj.transform;
+    private static NativeMenuAction Button(
+        Transform parent, string name, string value, float left, float right, float top, Action click
+    ) {
+        var action = SettingsPanel.CreateAction(parent, name, value, new Vector2(left, 1f), new Vector2(right, 1f), click);
+        var rect = (RectTransform) action.Root.transform;
         rect.offsetMin = new Vector2(0f, -top - RowHeight + 3f);
         rect.offsetMax = new Vector2(0f, -top);
-        var button = obj.GetComponent<Button>();
-        button.targetGraphic = image;
-        return button;
+        return action;
     }
 
     private void Change(Action<ServerSettings> update) {
@@ -176,13 +175,10 @@ internal sealed class RoomSettingsView {
         var (read, write) = Bind<bool>(key);
         var title = Label(page.Root, key + "Label", "", .03f, .73f, page.Height);
         var toggle = Button(page.Root, key, "", .75f, .97f, page.Height, () => Change(s => write(s, !read(s))));
-        var value = toggle.GetComponentInChildren<Text>(true);
         page.RefreshRows.Add((s, editable) => {
             title.text = Pick(english, chinese);
-            var on = read(s);
-            toggle.image.color = on ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-            value.text = on ? Pick("On", "开启") : Pick("Off", "关闭");
-            toggle.interactable = editable;
+            toggle.SetText(read(s) ? Pick("On", "开启") : Pick("Off", "关闭"));
+            toggle.SetInteractable(editable);
         });
         page.Height += RowHeight;
     }
@@ -200,8 +196,10 @@ internal sealed class RoomSettingsView {
             title.text = Pick(english, chinese);
             var n = read(s);
             text.text = n.ToString();
-            downTen.interactable = down.interactable = editable && n > 0;
-            upTen.interactable = up.interactable = editable && n < byte.MaxValue;
+            downTen.SetInteractable(editable && n > 0);
+            down.SetInteractable(editable && n > 0);
+            upTen.SetInteractable(editable && n < byte.MaxValue);
+            up.SetInteractable(editable && n < byte.MaxValue);
         });
         page.Height += RowHeight;
     }
@@ -213,11 +211,10 @@ internal sealed class RoomSettingsView {
             var left = .03f + i * .24f;
             var button = Button(page.Root, mode.ToString(), "", left, left + .22f, 0f,
                 () => Change(s => s.EnemyHealthMode = (byte) mode));
-            var label = button.GetComponentInChildren<Text>(true);
             page.RefreshRows.Add((s, editable) => {
-                label.text = EnemyHealthCoop.ModeName(mode);
-                button.interactable = editable;
-                button.image.color = s.EnemyHealthMode == (byte) mode ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+                button.SetText(EnemyHealthCoop.ModeName(mode));
+                button.SetInteractable(editable);
+                button.SetColor(s.EnemyHealthMode == (byte) mode ? Color.white : new Color(.75f, .75f, .75f));
             });
         }
         var factor = Stretch(page.Root, "FactorRow");
@@ -239,8 +236,8 @@ internal sealed class RoomSettingsView {
                 value.text = (n / 10f).ToString("0.0");
                 var two = EnemyHealthCoop.HealthMultiplier(s, 1);
                 twoPlayers.text = Pick($"Two players ×{two:0.##}", $"两个人 ×{two:0.##}");
-                less.interactable = editable && n > min;
-                more.interactable = editable && n < max;
+                less.SetInteractable(editable && n > min);
+                more.SetInteractable(editable && n < max);
             }
             note.rectTransform.anchoredPosition = new Vector2(0f, -(hasFactor ? 2 : 1) * RowHeight);
             note.text = EnemyHealthCoop.Describe(s);

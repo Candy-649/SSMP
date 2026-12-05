@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using SSMP.Ui.Component;
+using UnityEngine;
 
 namespace SSMP.Ui;
 
@@ -117,19 +118,24 @@ internal class ComponentGroup {
     /// Reparents all components in this group (and children groups) to a new GameObject.
     /// </summary>
     /// <param name="newParent">The new parent GameObject.</param>
-    public void ReparentComponents(UnityEngine.GameObject newParent) {
+    /// <param name="origin">The parent's top center in reference canvas units.</param>
+    public void ReparentComponents(RectTransform newParent, Vector2 origin) {
         foreach (var component in _components) {
-            if (component is SSMP.Ui.Component.Component baseComponent && baseComponent.GameObject != null) {
-                baseComponent.GameObject.transform.SetParent(newParent.transform, true);
-            } else if (component is SSMP.Ui.Component.IRootedComponent rooted && rooted.Root != null) {
-                // The panels that stand in for a tab's content move too, or they keep the place they had before the
-                // canvas was scaled to the screen while the rest of the menu moves with the background
-                rooted.Root.transform.SetParent(newParent.transform, true);
-            }
+            var root = component switch {
+                Component.Component control => control.GameObject,
+                IRootedComponent panel => panel.Root,
+                _ => null
+            };
+            if (root == null || root.transform is not RectTransform rect) continue;
+
+            var position = component.GetPosition();
+            rect.SetParent(newParent, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+            rect.anchoredPosition = position - origin;
         }
 
         foreach (var child in _children) {
-            child.ReparentComponents(newParent);
+            child.ReparentComponents(newParent, origin);
         }
     }
 }

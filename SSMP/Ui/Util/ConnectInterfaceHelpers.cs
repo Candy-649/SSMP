@@ -17,167 +17,35 @@ internal static class ConnectInterfaceHelpers {
     /// </summary>
     private const float FeedbackTextHideTime = 10f;
 
-    private const float PanelWidth = 570f;
-    public const float PanelFooterHeight = 38f;
-    private const float PanelHeight = 640f;
+    private const float PanelWidth = 620f;
+    public const float PanelFooterHeight = 42f;
+    private const float PanelHeight = 686f;
 
-    internal static GameObject CreateTitleOrnament(float x, float y) {
-        var rect = new GameObject("Multiplayer title ornament", typeof(RectTransform)).GetComponent<RectTransform>();
+    internal static RectTransform CreateMenuRoot(float x, float y) {
+        var rect = new GameObject("Multiplayer menu", typeof(RectTransform)).GetComponent<RectTransform>();
         rect.SetParent(UiManager.UiGameObject!.transform, false);
         rect.anchorMin = rect.anchorMax = new Vector2(x / 1920f, y / 1080f);
-        rect.anchoredPosition = Vector2.zero;
-        CenteredMenuStyle.AddOrnament(rect, Vector2.zero, CenteredMenuStyle.Trim, 410f);
-        rect.gameObject.SetActive(false);
-        return rect.gameObject;
-    }
-
-    internal static GameObject CreateMenuBackdrop() {
-        var rect = new GameObject("Multiplayer dimmer", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-        rect.SetParent(UiManager.UiGameObject!.transform, false);
-        rect.SetAsFirstSibling();
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-        var image = rect.GetComponent<Image>();
-        image.color = new Color(.032f, .024f, .025f, .81f);
-        image.raycastTarget = false;
-        rect.gameObject.SetActive(false);
-        return rect.gameObject;
-    }
-
-    public static GameObject CreateBackgroundPanel(float x, float y) {
-        var panel = new GameObject("Multiplayer content", typeof(RectTransform));
-        var rect = (RectTransform) panel.transform;
-        rect.SetParent(UiManager.UiGameObject!.transform, false);
-        rect.SetSiblingIndex(1);
-        rect.anchorMin = rect.anchorMax = new Vector2(x / 1920f, y / 1080f);
+        rect.pivot = new Vector2(.5f, 1f);
         rect.anchoredPosition = Vector2.zero;
         rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
-        rect.pivot = new Vector2(.5f, 1f);
-        var divider = CenteredMenuStyle.AddImage(rect, "Footer divider", Vector2.zero, new Vector2(PanelWidth, 1f),
-            new Color(.76f, .67f, .54f, .29f));
-        divider.rectTransform.anchorMin = divider.rectTransform.anchorMax = new Vector2(.5f, 0f);
-        divider.rectTransform.anchoredPosition = new Vector2(0f, PanelFooterHeight);
-        panel.SetActive(false);
-        return panel;
+        rect.gameObject.SetActive(false);
+        return rect;
     }
 
-    /// <summary>
-    /// Creates a tab button component using TabButtonComponent.
-    /// </summary>
-    /// <param name="group">The component group.</param>
-    /// <param name="x">The x position.</param>
-    /// <param name="y">The y position.</param>
-    /// <param name="width">The width of the button.</param>
-    /// <param name="text">The button text.</param>
-    /// <param name="onPress">The press callback.</param>
-    /// <returns>The created button component.</returns>
-    public static TabButtonComponent CreateTabButton(
-        ComponentGroup group,
-        float x,
-        float y,
-        float width,
-        string text,
-        Action onPress
-    ) {
-        var button = new TabButtonComponent(group, new Vector2(x, y), new Vector2(width, 50f),
-            text, 22);
-        button.SetOnPress(onPress);
-        return button;
-    }
+    internal static Animator? AddNativeFleur(RectTransform parent, float y) {
+        var ui = UIManager.instance;
+        if (ui == null || ui.optionsMenuScreen == null ||
+            ui.optionsMenuScreen.topFleur is not { } template || template == null ||
+            template.transform is not RectTransform) return null;
 
-    /// <summary>
-    /// Positions the tab buttons side by side across the background panel, in the order given, each as wide as the
-    /// others. A tab that is not there, such as Steam's without Steam, is left out and the rest close up.
-    /// </summary>
-    /// <param name="backgroundPanel">The background panel GameObject.</param>
-    /// <param name="tabs">The tab buttons from left to right, null for one that is not there.</param>
-    public static void PositionTabButtonsFixed(GameObject backgroundPanel, params TabButtonComponent?[] tabs) {
-        var bgWidth = backgroundPanel.GetComponent<RectTransform>().sizeDelta.x;
-
-        var shown = 0;
-        foreach (var tab in tabs) {
-            if (tab != null) {
-                shown++;
-            }
-        }
-
-        if (shown == 0) {
-            return;
-        }
-
-        var buttonWidth = bgWidth / shown;
-        var index = 0;
-        foreach (var tab in tabs) {
-            if (tab == null) {
-                continue;
-            }
-
-            // Centred on the panel: the middle of the row is at 0
-            AdjustButtonFixed(tab.GameObject, (index - (shown - 1) / 2f) * buttonWidth, buttonWidth);
-            index++;
-        }
-    }
-
-    /// <summary>
-    /// Puts two buttons of a row side by side in the middle of the background panel, with a gap between them, as wide
-    /// as they are. Like the tabs, they are placed once they are in the panel: where they are made is a part of the
-    /// canvas before it is scaled to the screen, and the pairs made that way overlapped on any screen but 1920x1080
-    /// (at 2520x1680, their middles stood about 50 from the panel's middle instead of 92.5).
-    /// </summary>
-    /// <param name="left">The button on the left.</param>
-    /// <param name="right">The button on the right.</param>
-    /// <param name="gap">The gap between them.</param>
-    public static void PlaceSideBySide(IButtonComponent left, IButtonComponent right, float gap) {
-        if (left is not Component.Component leftComponent || right is not Component.Component rightComponent ||
-            leftComponent.GameObject == null || rightComponent.GameObject == null) {
-            return;
-        }
-
-        var leftRect = leftComponent.GameObject.GetComponent<RectTransform>();
-        var rightRect = rightComponent.GameObject.GetComponent<RectTransform>();
-        if (leftRect == null || rightRect == null) {
-            return;
-        }
-
-        // Centred on the panel: the middle of the row is at 0
-        var half = (leftRect.sizeDelta.x + gap + rightRect.sizeDelta.x) / 2f;
-        SetX(leftRect, -half + leftRect.sizeDelta.x / 2f);
-        SetX(rightRect, half - rightRect.sizeDelta.x / 2f);
-    }
-
-    /// <summary>
-    /// Sets where a button stands from left to right in its parent, keeping its height.
-    /// </summary>
-    internal static void SetX(RectTransform rectTransform, float x) {
-        var position = rectTransform.localPosition;
-        position.x = x;
-        rectTransform.localPosition = position;
-    }
-
-    /// <summary>
-    /// Adjusts a button's position and width.
-    /// </summary>
-    /// <param name="buttonGameObject">The button GameObject.</param>
-    /// <param name="xPosition">The x position.</param>
-    /// <param name="width">The width.</param>
-    private static void AdjustButtonFixed(GameObject? buttonGameObject, float xPosition, float width) {
-        if (buttonGameObject == null) return;
-        var rectTransform = buttonGameObject.GetComponent<RectTransform>();
-        if (rectTransform == null) return;
-        rectTransform.sizeDelta = new Vector2(width, 50f);
-        var position = rectTransform.localPosition;
-        position.x = xPosition;
-        rectTransform.localPosition = position;
-    }
-
-    /// <summary>
-    /// Reparents a ComponentGroup to be a child of the background panel.
-    /// </summary>
-    /// <param name="group">The component group to reparent.</param>
-    /// <param name="backgroundPanel">The background panel to parent to.</param>
-    public static void ReparentComponentGroup(ComponentGroup group, GameObject backgroundPanel) {
-        group.ReparentComponents(backgroundPanel);
+        var ornament = UnityEngine.Object.Instantiate(template, parent, false);
+        var rect = (RectTransform) ornament.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, y);
+        foreach (var graphic in ornament.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+        ornament.updateMode = AnimatorUpdateMode.UnscaledTime;
+        ornament.gameObject.SetActive(true);
+        return ornament;
     }
 
     /// <summary>

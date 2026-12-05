@@ -58,12 +58,11 @@ internal class WaitingRoomPanel : IRootedComponent {
     public GameObject Root => GameObject;
 
     private readonly Text _statusText;
-    private readonly Text _readyText;
-    private readonly GameObject _inviteButton;
+    private readonly NativeMenuAction _readyButton;
+    private readonly NativeMenuAction _inviteButton;
     private readonly Text _entryText;
-    private readonly GameObject _copyButton;
-    private readonly GameObject _leaveButton;
-    private readonly Text _leaveText;
+    private readonly NativeMenuAction _copyButton;
+    private readonly NativeMenuAction _leaveButton;
     private readonly GameObject _pageControls;
     private readonly Text _pageLabel;
     private readonly PlayerCard[] _cards;
@@ -117,19 +116,13 @@ internal class WaitingRoomPanel : IRootedComponent {
         rect.sizeDelta = size;
         rect.pivot = new Vector2(0.5f, 1f);
 
-        CenteredMenuStyle.AddOrnament(rect, new Vector2(0f, size.y / 2f - 13f), Rose, size.x * .62f);
-        CreateLabel(
-            rect,
-            "Header",
-            Lang.Pick("Waiting Room", "等待房间"),
-            new Vector2(0f, 1f),
-            new Vector2(1f, 1f),
-            new Vector2(0f, 42f),
-            new Vector2(0f, -24f),
-            33,
-            Ivory,
-            TextAnchor.MiddleCenter
-        );
+        var heading = NativeMenuAction.CreateLabel(rect, "Header", Lang.Pick("Waiting Room", "等待房间"), 33);
+        var headerRect = heading.rectTransform;
+        headerRect.anchorMin = new Vector2(0f, 1f);
+        headerRect.anchorMax = new Vector2(1f, 1f);
+        headerRect.pivot = new Vector2(.5f, 1f);
+        headerRect.anchoredPosition = new Vector2(0f, -16f);
+        headerRect.sizeDelta = new Vector2(0f, 42f);
 
         _entryText = CreateLabel(
             rect,
@@ -168,22 +161,20 @@ internal class WaitingRoomPanel : IRootedComponent {
         );
         _pageLabel.raycastTarget = false;
         CreateRoomAction(pagerRect, "Previous", Lang.Pick("Previous", "上一组"), new Vector2(-112f, 15f),
-            new Vector2(110f, 28f), () => MovePage(-1), out _);
+            new Vector2(120f, 28f), () => MovePage(-1), 18);
         CreateRoomAction(pagerRect, "Next", Lang.Pick("Next", "下一组"), new Vector2(112f, 15f),
-            new Vector2(110f, 28f), () => MovePage(1), out _);
+            new Vector2(120f, 28f), () => MovePage(1), 18);
 
-        var auxiliarySize = new Vector2(156f, 28f);
-        var auxiliaryPosition = new Vector2(-86f, 38f);
+        var auxiliarySize = new Vector2(188f, 30f);
+        var auxiliaryPosition = new Vector2(-100f, 38f);
         _inviteButton = CreateRoomAction(rect, "InviteButton", Lang.Pick("Invite Friend", "邀请好友"),
-            auxiliaryPosition, auxiliarySize, () => _onInvite?.Invoke(), out _);
+            auxiliaryPosition, auxiliarySize, () => _onInvite?.Invoke(), 20);
         _copyButton = CreateRoomAction(rect, "CopyButton", Lang.Pick("Copy Lobby ID", "复制房间 ID"),
-            auxiliaryPosition, auxiliarySize, () => _onCopy?.Invoke(), out _);
-        _leaveButton = CreateRoomAction(rect, "LeaveButton", "", new Vector2(86f, 38f), auxiliarySize,
-            () => _onLeave?.Invoke(), out _leaveText);
-        var readyAction = CreateRoomAction(rect, "ReadyButton", "", new Vector2(0f, 68f), new Vector2(206f, 33f),
-            () => _onReady?.Invoke(), out _readyText);
-        readyAction.GetComponent<Image>().color = new Color(.54f, .30f, .38f, .15f);
-        _readyText.fontSize = 22;
+            auxiliaryPosition, auxiliarySize, () => _onCopy?.Invoke(), 20);
+        _leaveButton = CreateRoomAction(rect, "LeaveButton", "", new Vector2(100f, 38f), auxiliarySize,
+            () => _onLeave?.Invoke(), 20);
+        _readyButton = CreateRoomAction(rect, "ReadyButton", "", new Vector2(0f, 72f), new Vector2(228f, 36f),
+            () => _onReady?.Invoke(), 26);
 
         _statusText = CreateLabel(
             rect,
@@ -326,17 +317,17 @@ internal class WaitingRoomPanel : IRootedComponent {
         _page = Mathf.Min(_page, PageCount - 1);
         DrawMembers();
 
-        _inviteButton.SetActive(entry == WaitingRoomEntry.SteamLobby);
-        _copyButton.SetActive(entry == WaitingRoomEntry.LobbyId);
-        ((RectTransform) _leaveButton.transform).anchoredPosition = new Vector2(
-            entry is WaitingRoomEntry.SteamLobby or WaitingRoomEntry.LobbyId ? 86f : 0f, 38f
+        _inviteButton.Root.SetActive(entry == WaitingRoomEntry.SteamLobby);
+        _copyButton.Root.SetActive(entry == WaitingRoomEntry.LobbyId);
+        ((RectTransform) _leaveButton.Root.transform).anchoredPosition = new Vector2(
+            entry is WaitingRoomEntry.SteamLobby or WaitingRoomEntry.LobbyId ? 100f : 0f, 38f
         );
-        _leaveText.text = entry == WaitingRoomEntry.Joined
+        _leaveButton.SetText(entry == WaitingRoomEntry.Joined
             ? Lang.Pick("Leave Room", "离开房间")
-            : Lang.Pick("Stop Waiting", "停止等待");
-        _readyText.text = localReady
+            : Lang.Pick("Stop Waiting", "停止等待"));
+        _readyButton.SetText(localReady
             ? Lang.Pick("Cancel Ready", "取消准备")
-            : Lang.Pick("I'm Ready", "我准备好了");
+            : Lang.Pick("I'm Ready", "我准备好了"));
 
         var alone = members.Count < 2;
         var waitingOn = 0;
@@ -374,19 +365,14 @@ internal class WaitingRoomPanel : IRootedComponent {
                     : Lang.Pick("When everyone is ready, each player chooses a save.", "所有人准备后，各自选择存档。");
     }
 
-    private static GameObject CreateRoomAction(
-        RectTransform parent, string name, string text, Vector2 position, Vector2 size, Action onClick, out Text label
+    private static NativeMenuAction CreateRoomAction(
+        RectTransform parent, string name, string text, Vector2 position, Vector2 size, Action onClick, int fontSize
     ) {
-        var bottomCenter = new Vector2(.5f, 0f);
-        var action = CreateButton(parent, name, text, bottomCenter, bottomCenter, Color.clear, onClick, out _, out label);
-        var rect = (RectTransform) action.transform;
+        var action = NativeMenuAction.Create(parent, name, text, onClick, fontSize);
+        var rect = (RectTransform) action.Root.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0f);
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
-        label.color = Ivory;
-        label.raycastTarget = false;
-        var button = action.GetComponent<Button>();
-        button.transition = Selectable.Transition.None;
-        CenteredMenuStyle.AddFocus(button, label, Rose);
         return action;
     }
 

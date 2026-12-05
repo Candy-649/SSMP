@@ -14,7 +14,7 @@ internal class HiddenInputComponent : InputComponent {
     /// <summary>
     /// The text that appears when the input is hidden.
     /// </summary>
-    private const string HiddenText = "Hidden";
+    private static string HiddenText => Lang.Pick("Hidden", "已隐藏");
 
     /// <summary>
     /// String that stores the current input if it is not displayed.

@@ -1,5 +1,6 @@
 using System;
 using SSMP.Networking.Matchmaking.Protocol;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -78,75 +79,65 @@ internal class LobbyConfigPanel : IRootedComponent {
 
         var currentY = 0f;
 
-        // Header
-        var header = CreateText(
-            Lang.Pick("HOST LOBBY", "创建房间"),
+        CreateText(
+            rect,
+            "Header",
+            Lang.Pick("Create Room", "创建房间"),
             new Vector2(0f, currentY),
             size.x,
             HeaderHeight,
-            18,
-            new Color(1f, 0.85f, 0.6f, 1f)
+            26,
+            TextAnchor.MiddleCenter
         );
-        header.transform.SetParent(GameObject.transform, false);
         currentY -= HeaderHeight + RowSpacing;
 
-        // Visibility row (for all lobby types)
-        var visLabel = CreateText(
-            Lang.Pick("Visibility:", "可见性："),
+        CreateText(
+            rect,
+            "Visibility Label",
+            Lang.Pick("Visibility", "可见性"),
             new Vector2(-size.x / 4f - 10f, currentY),
             size.x / 2f - 20f,
             RowHeight,
-            14,
-            Color.white,
+            22,
             TextAnchor.MiddleLeft
         );
-        visLabel.transform.SetParent(GameObject.transform, false);
 
         var visSelector = new GameObject("VisibilitySelector");
         var vRect = visSelector.AddComponent<RectTransform>();
+        vRect.SetParent(rect, false);
         vRect.anchorMin = vRect.anchorMax = new Vector2(0.5f, 1f);
         vRect.pivot = new Vector2(0.5f, 0.5f);
         vRect.anchoredPosition = new Vector2(size.x / 4f - 10f, currentY - RowHeight / 2f);
         vRect.sizeDelta = new Vector2(size.x / 2f, RowHeight);
 
-        // < button
-        var prevVisBtn = CreateButton("<", new Vector2(-70f, 0f), new Vector2(30f, 30f), OnPrevVisibility);
-        prevVisBtn.transform.SetParent(visSelector.transform, false);
-
-        // Visibility text
-        var visTextGo = CreateText(
-            Lang.Pick("Public", "公开"), Vector2.zero, 100f, RowHeight, 14, new Color(0.5f, 1f, 0.5f, 1f)
-        );
-        visTextGo.transform.SetParent(visSelector.transform, false);
-        _visibilityText = visTextGo.GetComponent<Text>();
-
-        // > button
-        var nextVisBtn = CreateButton(">", new Vector2(70f, 0f), new Vector2(30f, 30f), OnNextVisibility);
-        nextVisBtn.transform.SetParent(visSelector.transform, false);
-
-        visSelector.transform.SetParent(GameObject.transform, false);
+        CreateAction(vRect, "Previous Visibility", "‹", new Vector2(-73f, -RowHeight / 2f),
+            new Vector2(74f, RowHeight), OnPrevVisibility);
+        _visibilityText = CreateText(vRect, "Visibility Value", Lang.Pick("Public", "公开"),
+            Vector2.zero, 100f, RowHeight, 21, TextAnchor.MiddleCenter);
+        CreateAction(vRect, "Next Visibility", "›", new Vector2(73f, -RowHeight / 2f),
+            new Vector2(74f, RowHeight), OnNextVisibility);
         currentY -= RowHeight + RowSpacing * 2;
 
         // Buttons row
         var buttonWidth = (size.x - Padding * 3) / 2f;
 
-        var cancelBtn = CreateButton(
-            Lang.Pick("CANCEL", "取消"),
+        CreateAction(
+            rect,
+            "Cancel",
+            Lang.Pick("Cancel", "取消"),
             new Vector2(-buttonWidth / 2f - Padding / 2f, currentY - ButtonHeight / 2f),
             new Vector2(buttonWidth, ButtonHeight),
-            () => _onCancel?.Invoke(),
-            new Color(0.4f, 0.4f, 0.4f, 1f)
+            () => _onCancel?.Invoke()
         );
-        cancelBtn.transform.SetParent(GameObject.transform, false);
 
-        var createBtn = CreateButton(
-            Lang.Pick("CREATE", "创建"),
+        CreateAction(
+            rect,
+            "Create",
+            Lang.Pick("Create", "创建"),
             new Vector2(buttonWidth / 2f + Padding / 2f, currentY - ButtonHeight / 2f),
             new Vector2(buttonWidth, ButtonHeight),
-            OnCreatePressed,
-            new Color(0.2f, 0.6f, 0.3f, 1f)
+            OnCreatePressed
         );
-        createBtn.transform.SetParent(GameObject.transform, false);
 
         // Component group setup - same pattern as LobbyBrowserPanel
         _componentGroup = parent;
@@ -275,76 +266,35 @@ internal class LobbyConfigPanel : IRootedComponent {
             LobbyVisibility.Private => Lang.Pick("Private", "私密"),
             _ => Lang.Pick("Public", "公开")
         };
-        _visibilityText.color = _visibility switch {
-            LobbyVisibility.Public => new Color(0.5f, 1f, 0.5f, 1f),
-            LobbyVisibility.FriendsOnly => new Color(0.5f, 0.7f, 1f, 1f),
-            LobbyVisibility.Private => new Color(1f, 0.7f, 0.5f, 1f),
-            _ => Color.white
-        };
     }
 
-    private static GameObject CreateText(
+    private static Text CreateText(
+        RectTransform parent,
+        string name,
         string text,
         Vector2 pos,
         float width,
         float height,
         int fontSize,
-        Color color,
-        TextAnchor alignment = TextAnchor.MiddleCenter
+        TextAnchor alignment
     ) {
-        var go = new GameObject("Text");
-        var rect = go.AddComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(pos.x, pos.y - height / 2f);
-        rect.sizeDelta = new Vector2(width, height);
-
-        var txt = go.AddComponent<WrappingText>();
-        txt.text = text;
-        txt.font = Resources.FontManager.UIFontRegular;
-        txt.fontSize = fontSize;
-        txt.alignment = alignment;
-        txt.color = color;
-
-        return go;
+        var label = NativeMenuAction.CreateLabel(parent, name, text, fontSize);
+        label.alignment = alignment;
+        Position(label.rectTransform, new Vector2(pos.x, pos.y - height / 2f), new Vector2(width, height));
+        return label;
     }
 
-    private static GameObject CreateButton(
-        string text,
-        Vector2 pos,
-        Vector2 size,
-        Action onClick,
-        Color? bgColor = null
-    ) {
-        var go = new GameObject("Button");
-        var rect = go.AddComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
+    private static void CreateAction(RectTransform parent, string name, string text, Vector2 pos, Vector2 size,
+        Action onClick) {
+        var action = NativeMenuAction.Create(parent, name, text, onClick, 23);
+        Position((RectTransform) action.Root.transform, pos, size);
+    }
+
+    private static void Position(RectTransform rect, Vector2 pos, Vector2 size) {
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+        rect.pivot = new Vector2(.5f, .5f);
         rect.anchoredPosition = pos;
         rect.sizeDelta = size;
-
-        var bg = go.AddComponent<Image>();
-        bg.color = bgColor ?? new Color(0.25f, 0.25f, 0.28f, 1f);
-
-        var textGo = new GameObject("Text");
-        var textRect = textGo.AddComponent<RectTransform>();
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = Vector2.zero;
-        textRect.offsetMax = Vector2.zero;
-        var txt = textGo.AddComponent<WrappingText>();
-        txt.text = text;
-        txt.font = Resources.FontManager.UIFontRegular;
-        txt.fontSize = 14;
-        txt.color = Color.white;
-        txt.alignment = TextAnchor.MiddleCenter;
-        textGo.transform.SetParent(go.transform, false);
-
-        var btn = go.AddComponent<Button>();
-        btn.targetGraphic = bg;
-        btn.onClick.AddListener(onClick.Invoke);
-
-        return go;
     }
 
     #endregion

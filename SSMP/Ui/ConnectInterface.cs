@@ -56,7 +56,9 @@ internal class ConnectInterface {
     /// <summary>
     /// Initial Y position for the UI panel.
     /// </summary>
-    private const float InitialY = 850f;
+    private const float InitialY = 846f;
+    private const float PanelTop = 798f;
+    private const float MenuStartY = 650f;
 
     // Header dimensions
 
@@ -90,9 +92,7 @@ internal class ConnectInterface {
 
     private const int VersionLabelFontSize = 18;
 
-    private const float TitleToIdentitySpacing = 92f;
-    private const float TitleToPanelSpacing = 48f;
-    private const float IdentityToTabsSpacing = 67f;
+    private const float TitleToIdentitySpacing = 108f;
 
     /// <summary>
     /// Standard height for text labels.
@@ -106,18 +106,6 @@ internal class ConnectInterface {
 
     private const float IdentityLabelWidth = 91f;
     private const float IdentityInputWidth = 248f;
-
-    // Tab configuration
-
-    /// <summary>
-    /// Width of each tab button.
-    /// </summary>
-    private const float TabButtonWidth = 150f;
-
-    /// <summary>
-    /// Vertical spacing reserved for the tab row.
-    /// </summary>
-    private const float TabSpacing = 61f;
 
     // Content-specific spacing
 
@@ -433,7 +421,6 @@ internal class ConnectInterface {
     /// Input field for the username.
     /// </summary>
     private readonly InputComponent _usernameInput;
-    private readonly TextComponent _identityLabel;
 
     /// <summary>
     /// Text component used to display status messages and errors.
@@ -445,43 +432,20 @@ internal class ConnectInterface {
     /// </summary>
     private readonly GameObject _backgroundPanel;
 
-    /// <summary>
-    /// Decorative glowing notch at the top of the interface.
-    /// </summary>
-    private readonly GameObject _titleOrnament;
-    private readonly GameObject _menuBackdrop;
-    private readonly TextComponent _menuHeader;
-    private readonly ComponentGroup _connectionChrome;
-    private readonly GameObject _backButton;
-    private Vector3 _settingsTabMenuPosition;
-    private bool _menuActive;
+    private readonly RectTransform _menuHeading;
+    private readonly Text _menuHeader;
+    private readonly Animator? _menuFleur;
+    private readonly ComponentGroup _identityGroup;
+    private readonly ComponentGroup _homeGroup;
+    private readonly NativeMenuAction _backButton;
+    private readonly NativeMenuAction _waitingSettings;
 
     /// <summary>
     /// Component group containing the background elements.
     /// </summary>
     private readonly ComponentGroup _backgroundGroup;
 
-    // Tab system
-    /// <summary>
-    /// Tab button for the Matchmaking section.
-    /// </summary>
-    private readonly TabButtonComponent _matchmakingTab;
-
-    /// <summary>
-    /// Tab button for the Steam section (nullable if Steam is not active).
-    /// </summary>
-    private readonly TabButtonComponent? _steamTab;
-
-    /// <summary>
-    /// Tab button for the Direct IP section.
-    /// </summary>
-    private readonly TabButtonComponent _directIpTab;
-
-    /// <summary>
-    /// Tab button for the settings page.
-    /// </summary>
-    private readonly TabButtonComponent _settingsTab;
-    private readonly Text _bugReportLabel;
+    private readonly NativeMenuAction _bugReportButton;
 
     // Tab content groups
     /// <summary>
@@ -598,13 +562,10 @@ internal class ConnectInterface {
             return true;
         }
 
-        // Left the whole menu, it would leave a waiting room that the settings page hides behind it
-        if (_activeTab == Tab.Settings) {
-            SwitchTab(_lastConnectTab);
-            return true;
-        }
-
-        return _waitingRoomPanel.IsVisible;
+        if (ShowsWaitingRoom) return true;
+        if (_activeTab == Tab.Home) return false;
+        SwitchTab(_waitingRoomActive ? _lastConnectTab : Tab.Home);
+        return true;
     }
 
     /// <summary>
@@ -728,7 +689,7 @@ internal class ConnectInterface {
     /// <summary>
     /// Tracks the currently selected tab so async UI refreshes preserve the active view.
     /// </summary>
-    private Tab _activeTab = Tab.Matchmaking;
+    private Tab _activeTab = Tab.Home;
 
     /// <summary>
     /// If non-null, indicates the Lobby ID we should retry connecting to once if a hole punch times out.
@@ -798,6 +759,7 @@ internal class ConnectInterface {
     /// Available tabs in the connection interface.
     /// </summary>
     private enum Tab {
+        Home,
         Matchmaking,
         Steam,
         DirectIp,
@@ -842,30 +804,31 @@ internal class ConnectInterface {
 
         SubscribeToSteamEvents();
 
-        var currentY = InitialY - TitleToIdentitySpacing;
-
         _backgroundGroup = new ComponentGroup(parent: connectGroup);
-
-        _connectionChrome = new ComponentGroup(parent: _backgroundGroup);
-        _menuBackdrop = ConnectInterfaceHelpers.CreateMenuBackdrop();
-        _menuHeader = CreateHeader(connectGroup);
+        _identityGroup = new ComponentGroup(parent: _backgroundGroup);
+        _homeGroup = new ComponentGroup(parent: _backgroundGroup);
+        var frame = ConnectInterfaceHelpers.CreateMenuRoot(InitialX, PanelTop);
+        _backgroundPanel = frame.gameObject;
+        _menuHeading = new GameObject("Multiplayer heading", typeof(RectTransform)).GetComponent<RectTransform>();
+        _menuHeading.SetParent(frame, false);
+        _menuHeading.anchorMin = _menuHeading.anchorMax = new Vector2(.5f, 1f);
+        _menuHeading.anchoredPosition = new Vector2(0f, InitialY - PanelTop);
+        _menuHeading.sizeDelta = new Vector2(HeaderWidth, HeaderHeight);
+        _menuHeader = NativeMenuAction.CreateLabel(_menuHeading, "Title", HeaderText, 48);
+        _menuFleur = ConnectInterfaceHelpers.AddNativeFleur(_menuHeading, 35f);
         CreateGameTooOldNote(connectGroup);
-        _titleOrnament = ConnectInterfaceHelpers.CreateTitleOrnament(InitialX, InitialY + 47f);
-        _backgroundPanel = ConnectInterfaceHelpers.CreateBackgroundPanel(InitialX, InitialY - TitleToPanelSpacing);
-        CreateVersionLabel(_backgroundPanel.transform);
-        CreateFooterButton("Report a bug", "", 0f, 78f, () => reportBug(_backgroundPanel), out _bugReportLabel);
+
+        CreateVersionLabel(frame);
+        _bugReportButton = CreateFooterButton("Report a bug", "", 0f, 76f, () => reportBug(_backgroundPanel));
         _backButton = CreateFooterButton("Back", Lang.Pick("Back", "返回"), .5f, 0f, () => {
             if (!TryGoBack()) back();
-        }, out _);
+        });
+        _waitingSettings = CreateFooterButton("Waiting room settings", SettingsTabText, .5f, 0f,
+            () => SwitchTab(Tab.Settings));
 
-        (_usernameInput, _identityLabel) = CreateUsernameSection(ref currentY);
-        var tabElements = CreateTabButtons(ref currentY);
-        _matchmakingTab = tabElements.matchmaking;
-        _steamTab = tabElements.steam;
-        _directIpTab = tabElements.directIp;
-        _settingsTab = tabElements.settings;
-
-        // Where the panels that stand in for a tab's content begin
+        _usernameInput = CreateUsernameSection();
+        CreateHomeButtons();
+        var currentY = MenuStartY;
         var panelY = currentY + PanelRaise;
 
         // Create tab-specific content
@@ -1046,10 +1009,9 @@ internal class ConnectInterface {
 
         _feedbackText = CreateFeedbackText(currentY);
 
-        FinalizeLayout();
-
+        _backgroundGroup.ReparentComponents(frame, new Vector2(InitialX, PanelTop));
+        SwitchTab(Tab.Home);
         BeginMatchmakingVersionCheck();
-        SwitchTab(Tab.Matchmaking);
     }
 
     /// <summary>
@@ -1088,16 +1050,6 @@ internal class ConnectInterface {
 
         _isNoInviteNoteShown = false;
         _feedbackText.SetActive(false);
-    }
-
-    /// <summary>
-    /// Creates the main header text at the top of the interface.
-    /// </summary>
-    private static TextComponent CreateHeader(ComponentGroup parent) {
-        var heading = new TextComponent(parent, new Vector2(InitialX, InitialY),
-            new Vector2(HeaderWidth, HeaderHeight), HeaderText, 56);
-        heading.SetColor(CenteredMenuStyle.Ivory);
-        return heading;
     }
 
     /// <summary>
@@ -1154,93 +1106,45 @@ internal class ConnectInterface {
         label.raycastTarget = false;
     }
 
-    private GameObject CreateFooterButton(string name, string text, float anchorX, float x, Action onClick, out Text label) {
-        var anchor = new Vector2(anchorX, 0f);
-        var root = WaitingRoomPanel.CreateButton(_backgroundPanel.transform, name, text, anchor, anchor,
-            Color.clear, onClick, out _, out label);
-        var rect = (RectTransform) root.transform;
-        rect.sizeDelta = new Vector2(138, 32);
+    private NativeMenuAction CreateFooterButton(string name, string text, float anchorX, float x, Action onClick) {
+        var action = NativeMenuAction.Create(_backgroundPanel.transform, name, text, onClick, 21);
+        var rect = (RectTransform) action.Root.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(anchorX, 0f);
+        rect.sizeDelta = new Vector2(150f, ConnectInterfaceHelpers.PanelFooterHeight);
         rect.anchoredPosition = new Vector2(x, ConnectInterfaceHelpers.PanelFooterHeight / 2f);
-        label.fontSize = 19;
-        label.color = CenteredMenuStyle.Muted;
-        label.raycastTarget = false;
-        var button = root.GetComponent<Button>();
-        button.transition = Selectable.Transition.None;
-        CenteredMenuStyle.AddFocus(button, label, CenteredMenuStyle.Trim);
-        return root;
+        return action;
     }
 
-    private (InputComponent Input, TextComponent Label) CreateUsernameSection(ref float currentY) {
-        var span = IdentityLabelWidth + IdentityGap + IdentityInputWidth;
-        var left = InitialX - span / 2f;
-        var label = new TextComponent(_connectionChrome,
-            new Vector2(left + IdentityLabelWidth / 2f, currentY), new Vector2(IdentityLabelWidth, LabelHeight),
-            IdentityLabelText, 22, alignment: TextAnchor.MiddleRight);
+    private InputComponent CreateUsernameSection() {
+        var y = InitialY - TitleToIdentitySpacing;
+        var label = new TextComponent(_identityGroup,
+            new Vector2(InitialX - (IdentityInputWidth + IdentityGap) / 2f, y),
+            new Vector2(IdentityLabelWidth, LabelHeight), IdentityLabelText, 22, alignment: TextAnchor.MiddleRight);
         label.SetColor(CenteredMenuStyle.Muted);
 
-        var username = new InputComponent(
-            _connectionChrome,
-            new Vector2(left + IdentityLabelWidth + IdentityGap + IdentityInputWidth / 2f, currentY),
+        return new InputComponent(
+            _identityGroup,
+            new Vector2(InitialX + (IdentityLabelWidth + IdentityGap) / 2f, y),
             new Vector2(IdentityInputWidth, 38f),
             _modSettings.Username,
             UsernamePlaceholder,
             characterLimit: 32,
             onValidateInput: (_, _, addedChar) => char.IsLetterOrDigit(addedChar) ? addedChar : '\0'
         );
-        currentY -= IdentityToTabsSpacing;
-        return (username, label);
     }
 
-    /// <summary>
-    /// Creates the tab navigation buttons (Matchmaking, Steam, Direct IP, Settings).
-    /// </summary>
-    private (TabButtonComponent matchmaking, TabButtonComponent? steam, TabButtonComponent directIp,
-        TabButtonComponent settings) CreateTabButtons(ref float currentY) {
-        var matchmaking = ConnectInterfaceHelpers.CreateTabButton(
-            _connectionChrome,
-            InitialX - TabButtonWidth,
-            currentY,
-            TabButtonWidth,
-            MatchmakingTabText,
-            () => SwitchTab(Tab.Matchmaking)
-        );
+    private void CreateHomeButtons() {
+        var y = MenuStartY;
+        if (SteamManager.IsInitialized) AddHomeButton(SteamTabText, Tab.Steam, ref y);
+        AddHomeButton(MatchmakingTabText, Tab.Matchmaking, ref y);
+        AddHomeButton(DirectIpTabText, Tab.DirectIp, ref y);
+        AddHomeButton(SettingsTabText, Tab.Settings, ref y);
+    }
 
-        TabButtonComponent? steam = null;
-        if (SteamManager.IsInitialized) {
-            steam = ConnectInterfaceHelpers.CreateTabButton(
-                _connectionChrome,
-                InitialX,
-                currentY,
-                TabButtonWidth,
-                SteamTabText,
-                () => SwitchTab(Tab.Steam)
-            );
-        }
-
-        // Position DirectIp tab next to Steam, or in center if Steam not available
-        var directIpX = SteamManager.IsInitialized ? InitialX + TabButtonWidth : InitialX;
-        var directIp = ConnectInterfaceHelpers.CreateTabButton(
-            _connectionChrome,
-            directIpX,
-            currentY,
-            TabButtonWidth,
-            DirectIpTabText,
-            () => SwitchTab(Tab.DirectIp)
-        );
-
-        // Placed for good with the others once the frame is built
-        var settings = ConnectInterfaceHelpers.CreateTabButton(
-            _backgroundGroup,
-            directIpX + TabButtonWidth,
-            currentY,
-            TabButtonWidth,
-            SettingsTabText,
-            () => SwitchTab(Tab.Settings)
-        );
-
-        currentY -= TabSpacing;
-
-        return (matchmaking, steam, directIp, settings);
+    private void AddHomeButton(string label, Tab tab, ref float y) {
+        var button = new ButtonComponent(_homeGroup, new Vector2(InitialX, y), new Vector2(ContentWidth, 52f), label, 32);
+        button.SetOnPress(() => SwitchTab(tab));
+        y -= 67f;
     }
 
     #endregion
@@ -1486,47 +1390,6 @@ internal class ConnectInterface {
         return feedback;
     }
 
-    /// <summary>
-    /// Finalizes the UI layout by reparenting components and positioning tabs correctly.
-    /// </summary>
-    private void FinalizeLayout() {
-        ConnectInterfaceHelpers.ReparentComponentGroup(_backgroundGroup, _backgroundPanel);
-        ConnectInterfaceHelpers.PositionTabButtonsFixed(
-            _backgroundPanel,
-            _matchmakingTab,
-            _steamTab,
-            _directIpTab,
-            _settingsTab
-        );
-        ConnectInterfaceHelpers.SetX((RectTransform) _identityLabel.GameObject.transform,
-            -(IdentityInputWidth + IdentityGap) / 2f);
-        ConnectInterfaceHelpers.SetX((RectTransform) _usernameInput.GameObject.transform,
-            (IdentityLabelWidth + IdentityGap) / 2f);
-        _settingsTabMenuPosition = _settingsTab.GameObject.transform.localPosition;
-        ConnectInterfaceHelpers.PlaceSideBySide(_lobbyConnectButton, _hostLobbyButton, ButtonRowGap);
-        ConnectInterfaceHelpers.PlaceSideBySide(_directConnectButton, _serverButton, ButtonRowGap);
-
-        LogFinalPositions();
-    }
-
-    /// <summary>
-    /// Logs the final Unity RectTransform positions after reparenting for debugging.
-    /// </summary>
-    private void LogFinalPositions() {
-        if (_portInput is Component.Component portComp &&
-            _directConnectButton is Component.Component connectComp &&
-            _serverButton is Component.Component hostComp) {
-            var portRect = portComp.GameObject.GetComponent<RectTransform>();
-            var connectRect = connectComp.GameObject.GetComponent<RectTransform>();
-            var hostRect = hostComp.GameObject.GetComponent<RectTransform>();
-
-            Logger.Info($"[ConnectInterface] Final Unity positions:");
-            Logger.Info($"  Port: pos={portRect.anchoredPosition}, size={portRect.sizeDelta}");
-            Logger.Info($"  Connect: pos={connectRect.anchoredPosition}, size={connectRect.sizeDelta}");
-            Logger.Info($"  Host: pos={hostRect.anchoredPosition}, size={hostRect.sizeDelta}");
-        }
-    }
-
     #endregion
 
     #region Tab Management
@@ -1537,21 +1400,13 @@ internal class ConnectInterface {
     /// <param name="tab">The tab to activate.</param>
     private void SwitchTab(Tab tab) {
         _activeTab = tab;
-        if (tab != Tab.Settings) {
-            _lastConnectTab = tab;
-        }
+        if (tab is Tab.Matchmaking or Tab.Steam or Tab.DirectIp) _lastConnectTab = tab;
 
         // Hide lobby browsers and config panels if visible
         _lobbyBrowserPanel.Hide();
         _steamLobbyBrowserPanel?.Hide();
         _lobbyConfigPanel.Hide();
         _steamLobbyConfigPanel?.Hide();
-        // Update tab button visual states
-        _matchmakingTab.SetTabActive(tab == Tab.Matchmaking);
-        _steamTab?.SetTabActive(tab == Tab.Steam);
-        _directIpTab.SetTabActive(tab == Tab.DirectIp);
-        _settingsTab.SetTabActive(tab == Tab.Settings);
-
         // Show only the active tab's content
         _matchmakingGroup.SetActive(
             tab == Tab.Matchmaking &&
@@ -1584,16 +1439,24 @@ internal class ConnectInterface {
 
     private void UpdateMenuChrome() {
         var waiting = ShowsWaitingRoom;
-        _connectionChrome.SetActive(!waiting);
-        _menuHeader.SetActive(!waiting);
-        _titleOrnament.SetActive(_menuActive && !waiting);
-        _backButton.SetActive(!waiting);
+        var headingWasHidden = !_menuHeading.gameObject.activeSelf;
+        _homeGroup.SetActive(_activeTab == Tab.Home && !waiting);
+        _identityGroup.SetActive(!waiting && _activeTab != Tab.Settings);
+        _menuHeading.gameObject.SetActive(!waiting);
+        _menuHeader.text = _activeTab switch {
+            Tab.Matchmaking => MatchmakingTabText,
+            Tab.Steam => Lang.Pick("Steam Multiplayer", "Steam 联机"),
+            Tab.DirectIp => DirectIpTabText,
+            Tab.Settings => Lang.Pick("Multiplayer Settings", "联机设置"),
+            _ => HeaderText
+        };
+        _backButton.Root.SetActive(!waiting);
+        _waitingSettings.Root.SetActive(waiting);
+        if (!waiting && headingWasHidden) ShowMenuFleur();
+    }
 
-        var settings = (RectTransform) _settingsTab.GameObject.transform;
-        var frame = (RectTransform) _backgroundPanel.transform;
-        settings.localPosition = waiting
-            ? new Vector3(0, frame.rect.yMin + ConnectInterfaceHelpers.PanelFooterHeight / 2f, _settingsTabMenuPosition.z)
-            : _settingsTabMenuPosition;
+    private void ShowMenuFleur() {
+        if (_menuFleur != null && _menuFleur.isActiveAndEnabled) _menuFleur.SetTrigger("show");
     }
 
     /// <summary>
@@ -1615,12 +1478,6 @@ internal class ConnectInterface {
     private void ShowRoomTab() {
         SwitchTab(_activeTab == Tab.Settings ? _lastConnectTab : _activeTab);
     }
-
-    /// <summary>
-    /// Whether a waiting room is up, also behind the settings page, which the pause key doesn't leave (see
-    /// UiManager.CheckKeyBinds).
-    /// </summary>
-    public bool IsInWaitingRoom => _waitingRoomActive;
 
     /// <summary>
     /// Shows the waiting room for the host of a Steam lobby that just opened their game.
@@ -1839,11 +1696,12 @@ internal class ConnectInterface {
     /// </summary>
     /// <param name="active">True to show the menu, false to hide it.</param>
     public void SetMenuActive(bool active) {
-        if (active) _bugReportLabel.text = BugReportMenu.ButtonText;
-        _menuActive = active;
-        _menuBackdrop.SetActive(active);
         _backgroundPanel.SetActive(active);
         UpdateMenuChrome();
+        if (active) {
+            _bugReportButton.SetText(BugReportMenu.ButtonText);
+            ShowMenuFleur();
+        }
 
         if (active && !_isMatchmakingVersionBlocked && !_isCheckingMatchmakingVersion) {
             BeginMatchmakingVersionCheck();
@@ -2750,7 +2608,7 @@ internal class ConnectInterface {
         _isMatchmakingVersionBlocked = true;
         _lobbyBrowserPanel.Hide();
         _lobbyConfigPanel.Hide();
-        SwitchTab(Tab.Matchmaking);
+        if (_activeTab == Tab.Matchmaking) SwitchTab(Tab.Matchmaking);
     }
 
     /// <summary>
@@ -2763,7 +2621,7 @@ internal class ConnectInterface {
 
         _isMatchmakingReady = false;
         _isCheckingMatchmakingVersion = true;
-        SwitchTab(_activeTab);
+        if (_activeTab == Tab.Matchmaking) SwitchTab(Tab.Matchmaking);
         MonoBehaviourUtil.Instance.StartCoroutine(CheckMatchmakingVersionCoroutine());
     }
 
@@ -2781,7 +2639,7 @@ internal class ConnectInterface {
 
         _isCheckingMatchmakingVersion = false;
         _isMatchmakingReady = task.Result == true;
-        SwitchTab(_activeTab);
+        if (_activeTab == Tab.Matchmaking) SwitchTab(Tab.Matchmaking);
     }
 
     /// <summary>

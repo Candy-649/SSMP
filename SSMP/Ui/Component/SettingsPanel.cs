@@ -6,6 +6,7 @@ using SSMP.Api.Server;
 using SSMP.Game.Client;
 using SSMP.Game.Client.Skin;
 using SSMP.Game.Settings;
+using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.UI;
@@ -74,43 +75,23 @@ internal class SettingsPanel : IRootedComponent {
     /// <summary>The settings of this machine, which this page changes.</summary>
     private readonly Game.Settings.ModSettings _modSettings;
 
-    /// <summary>The background of the heavier-name button, which says at a glance whether it is on.</summary>
-    private readonly Image _boldImage;
 
-    /// <summary>The label of the heavier-name button.</summary>
-    private readonly Text _boldText;
+    private readonly NativeMenuAction _boldAction;
 
-    /// <summary>The background of the coloured-name button.</summary>
-    private readonly Image _colourImage;
 
-    /// <summary>The label of the coloured-name button.</summary>
-    private readonly Text _colourText;
+    private readonly NativeMenuAction _colourAction;
 
     /// <summary>The swatch of each colour that may be picked, by the name of that colour.</summary>
     private readonly Dictionary<string, Image> _swatches = [];
 
-    /// <summary>The background of the map outline button.</summary>
-    private readonly Image _outlineImage;
 
-    /// <summary>The label of the map outline button.</summary>
-    private readonly Text _outlineText;
+    private readonly NativeMenuAction _outlineAction;
 
-    /// <summary>The background of the button of the outline in a fight.</summary>
-    private readonly Image _fightOutlineImage;
 
-    /// <summary>The label of the button of the outline in a fight.</summary>
-    private readonly Text _fightOutlineText;
+    private readonly NativeMenuAction _fightOutlineAction;
 
-    /// <summary>
-    /// The button that has the outlines take the colour of the cloak, shown only where Player Color is installed.
-    /// </summary>
-    private readonly GameObject _outlineCloakButton;
 
-    /// <summary>The background of the button that has the outlines take the colour of the cloak.</summary>
-    private readonly Image _outlineCloakImage;
-
-    /// <summary>The label of the button that has the outlines take the colour of the cloak.</summary>
-    private readonly Text _outlineCloakText;
+    private readonly NativeMenuAction _outlineCloakAction;
 
     /// <summary>The note under the outline buttons, which says what they outline and in what colour.</summary>
     private readonly Text _outlineNoteText;
@@ -125,24 +106,16 @@ internal class SettingsPanel : IRootedComponent {
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
     private readonly RectTransform _teammateArea;
-    private readonly Image _pingImage;
-    private readonly Text _pingText;
     private readonly SpeedrunTimerSettings _speedrunTimer;
+    private readonly NativeMenuAction _pingAction;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
 
-    /// <summary>The background of the health bar button.</summary>
-    private readonly Image _healthBarsImage;
 
-    /// <summary>The label of the health bar button.</summary>
-    private readonly Text _healthBarsText;
+    private readonly NativeMenuAction _healthBarsAction;
 
-    /// <summary>
-    /// The background of the button of each choice of how strongly the effects of the other players are drawn (see
-    /// <see cref="TeammateEffects.Choices"/>), in the same order.
-    /// </summary>
-    private readonly List<Image> _teammateEffectImages = [];
+    private readonly List<NativeMenuAction> _teammateEffectActions = [];
 
     /// <summary>The note under those buttons.</summary>
     private readonly Text _teammateNoteText;
@@ -150,11 +123,9 @@ internal class SettingsPanel : IRootedComponent {
     /// <summary>Which part of the page is shown.</summary>
     private Page _page;
 
-    /// <summary>The background of the button that shows this player's own choices.</summary>
-    private readonly Image _ownTabImage;
+    private readonly NativeMenuAction _ownTabAction;
 
-    /// <summary>The background of the button that shows the skin that this player wears.</summary>
-    private readonly Image _skinTabImage;
+    private readonly NativeMenuAction _skinTabAction;
 
     /// <summary>The box of the skin that this player wears.</summary>
     private readonly GameObject _skinSection;
@@ -169,8 +140,8 @@ internal class SettingsPanel : IRootedComponent {
     private readonly Text _skinNoteText;
 
     /// <summary>The buttons that put on the skin before and after the one worn.</summary>
-    private readonly Button _skinBackButton;
-    private readonly Button _skinOnButton;
+    private readonly NativeMenuAction _skinBackAction;
+    private readonly NativeMenuAction _skinOnAction;
 
     /// <summary>The row of what this player's slashes are drawn from, hidden where there is no skin to choose.</summary>
     private readonly GameObject _slashRow;
@@ -179,8 +150,8 @@ internal class SettingsPanel : IRootedComponent {
     private readonly Text _slashNameText;
 
     /// <summary>The buttons that draw the slashes from the choice before and after the one taken.</summary>
-    private readonly Button _slashBackButton;
-    private readonly Button _slashOnButton;
+    private readonly NativeMenuAction _slashBackAction;
+    private readonly NativeMenuAction _slashOnAction;
 
     /// <summary>What goes on the skin's part of the page, which scrolls, and its height set as it is laid out.</summary>
     private readonly RectTransform _skinContent;
@@ -215,10 +186,7 @@ internal class SettingsPanel : IRootedComponent {
     /// The row of a skin that changes nothing of Hornet herself: the button that switches it, with its background and
     /// its label, and the skin's name beside it.
     /// </summary>
-    private sealed record OtherSkinRow(RectTransform Row, Button Button, Image Image, Text State, Text Name);
-
-    /// <summary>The tab of the skin's page, which its first row goes up to with a gamepad.</summary>
-    private readonly Button _skinTabButton;
+    private sealed record OtherSkinRow(RectTransform Row, NativeMenuAction Action, Text Name);
 
     /// <summary>Whether this player wears a skin, which keeps its own colours, as the skin's part last drew it.</summary>
     private bool _wearingSkin;
@@ -229,9 +197,7 @@ internal class SettingsPanel : IRootedComponent {
     /// <summary>What the choice of a colour of the cloak comes to, or why there is none.</summary>
     private readonly Text _cloakNoteText;
 
-    /// <summary>The button that leaves the cloak in its own colour, and its background.</summary>
-    private readonly Button _cloakOwnButton;
-    private readonly Image _cloakOwnImage;
+    private readonly NativeMenuAction _cloakOwnAction;
 
     /// <summary>The swatch of each colour of <see cref="CloakColours"/>, in the same order.</summary>
     private readonly List<(Button Button, Image Image)> _cloakSwatches = [];
@@ -296,8 +262,7 @@ internal class SettingsPanel : IRootedComponent {
         ("Pink", "粉", new Color32(0xFF, 0x55, 0xAA, 0xFF))
     ];
 
-    /// <summary>The background of the button that shows the choices of the room.</summary>
-    private readonly Image _roomTabImage;
+    private readonly NativeMenuAction _roomTabAction;
 
     /// <summary>The boxes of this player's own choices, shown together.</summary>
     private readonly List<GameObject> _ownSections = [];
@@ -313,7 +278,6 @@ internal class SettingsPanel : IRootedComponent {
     /// <summary>Parent component group for visibility management.</summary>
     private readonly ComponentGroup _componentGroup;
 
-    private const float HeaderHeight = 32f;
     private const float NoteHeight = 26f;
     private const float SectionGap = 14f;
 
@@ -366,7 +330,7 @@ internal class SettingsPanel : IRootedComponent {
     /// Height of the panel. Less than that of the waiting room, so that it ends above the feedback text of the menu
     /// as well.
     /// </summary>
-    public const float Height = HeaderHeight + NoteHeight + SectionGap + RoomSectionHeight;
+    public const float Height = NoteHeight + SectionGap + RoomSectionHeight;
 
     private static readonly Color Muted = new(0.75f, 0.75f, 0.75f, 1f);
 
@@ -387,68 +351,47 @@ internal class SettingsPanel : IRootedComponent {
         _modSettings = modSettings;
         SlashSkin.Start(modSettings);
         _preview = SittingPreview.Create(menu, modSettings, username);
+        var previewRect = (RectTransform) _preview.transform;
+        previewRect.anchoredPosition += new Vector2(-125f, 0f);
         GameObject = new GameObject("SettingsPanel");
         var rect = GameObject.AddComponent<RectTransform>();
         rect.anchorMin = rect.anchorMax = new Vector2(position.x / 1920f, position.y / 1080f);
         rect.sizeDelta = size;
         rect.pivot = new Vector2(0.5f, 1f);
         _pages = new GameObject("SettingsPages", typeof(RectTransform)).GetComponent<RectTransform>();
-        StretchUnder(_pages, rect, HeaderHeight);
-
-        WaitingRoomPanel.CreateLabel(
-            GameObject.transform,
-            "Header",
-            Lang.Pick("CO-OP SETTINGS", "联机设置"),
-            new Vector2(0f, 1f),
-            new Vector2(1f, 1f),
-            new Vector2(0f, HeaderHeight),
-            Vector2.zero,
-            18,
-            WaitingRoomPanel.Accent,
-            TextAnchor.MiddleCenter
-        );
+        StretchUnder(_pages, rect, 0f);
 
         // Where a line said that all of this stays on this computer, buttons now choose between what does, the skin
         // that this player wears, and what the host of the server sets for everyone
-        var ownTab = WaitingRoomPanel.CreateButton(
+        _ownTabAction = CreateAction(
             _pages,
             "OwnTab",
             Lang.Pick("MINE ONLY", "只改我这边"),
             new Vector2(0.03f, 1f),
             new Vector2(0.33f, 1f),
-            WaitingRoomPanel.ReadyOn,
-            () => ShowPage(Page.Own),
-            out _ownTabImage,
-            out _
+            () => ShowPage(Page.Own)
         );
-        PlaceInRow(ownTab, 1f, NoteHeight - 2f);
+        PlaceInRow(_ownTabAction.Root, 1f, NoteHeight - 2f);
 
-        var skinTab = WaitingRoomPanel.CreateButton(
+        _skinTabAction = CreateAction(
             _pages,
             "SkinTab",
             Lang.Pick("SKIN", "我的皮肤"),
             new Vector2(0.35f, 1f),
             new Vector2(0.53f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => ShowPage(Page.Skin),
-            out _skinTabImage,
-            out _
+            () => ShowPage(Page.Skin)
         );
-        PlaceInRow(skinTab, 1f, NoteHeight - 2f);
-        _skinTabButton = skinTab.GetComponent<Button>();
+        PlaceInRow(_skinTabAction.Root, 1f, NoteHeight - 2f);
 
-        var roomTab = WaitingRoomPanel.CreateButton(
+        _roomTabAction = CreateAction(
             _pages,
             "RoomTab",
             Lang.Pick("ROOM (HOST)", "整个房间（房主定）"),
             new Vector2(0.55f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => ShowPage(Page.Room),
-            out _roomTabImage,
-            out _
+            () => ShowPage(Page.Room)
         );
-        PlaceInRow(roomTab, 1f, NoteHeight - 2f);
+        PlaceInRow(_roomTabAction.Root, 1f, NoteHeight - 2f);
 
         // This player's own choices, on a part that scrolls down where it is taller than the page, as the outlines take
         // a row more where the colour of the cloak can be followed (USER 10-24: "放不下就滚动向下呐")
@@ -469,7 +412,7 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, 28f),
             new Vector2(0f, -1f),
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
@@ -486,36 +429,30 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.MiddleLeft
         );
 
-        WaitingRoomPanel.CreateButton(
+        _boldAction = CreateAction(
             nameArea,
             "BoldButton",
             "",
             new Vector2(0.32f, 0.54f),
             new Vector2(0.63f, 0.96f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.BoldOwnName = !_modSettings.BoldOwnName;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _boldImage,
-            out _boldText
+            }
         );
 
-        WaitingRoomPanel.CreateButton(
+        _colourAction = CreateAction(
             nameArea,
             "ColourButton",
             "",
             new Vector2(0.66f, 0.54f),
             new Vector2(0.97f, 0.96f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.ColourOwnName = !_modSettings.ColourOwnName;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _colourImage,
-            out _colourText
+            }
         );
 
         var colourNames = Game.Client.PlayerManager.OwnNameColourNames;
@@ -560,65 +497,56 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, 28f),
             new Vector2(0f, -1f),
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
         // Same height as the switches above it: the top 28 of the section, between 1 and 29 down. Side by side like the
         // switches of the name, since the page may be no taller
-        var outlineButton = WaitingRoomPanel.CreateButton(
+        _outlineAction = CreateAction(
             mapArea,
             "OutlineButton",
             "",
             new Vector2(0.32f, 1f),
             new Vector2(0.63f, 1f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.OutlineOwnMapIcon = !_modSettings.OutlineOwnMapIcon;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _outlineImage,
-            out _outlineText
+            }
         );
-        PlaceInRow(outlineButton, 1f, 28f);
+        PlaceInRow(_outlineAction.Root, 1f, 28f);
 
-        var fightOutlineButton = WaitingRoomPanel.CreateButton(
+        _fightOutlineAction = CreateAction(
             mapArea,
             "FightOutlineButton",
             "",
             new Vector2(0.66f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.OutlineOwnHeroInFights = !_modSettings.OutlineOwnHeroInFights;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _fightOutlineImage,
-            out _fightOutlineText
+            }
         );
-        PlaceInRow(fightOutlineButton, 1f, 28f);
+        PlaceInRow(_fightOutlineAction.Root, 1f, 28f);
 
         // A row under them, where Player Color is installed: the outlines may take the colour that it gives the
         // cloak (USER 10-25: "加一个按钮在高光这里，如果玩家装了player color这个mod，就显示这个按钮"), and the
         // name with them ("还有名字颜色没有跟随皮肤")
-        _outlineCloakButton = WaitingRoomPanel.CreateButton(
+        _outlineCloakAction = CreateAction(
             mapArea,
             "OutlineCloakButton",
             "",
             new Vector2(0.32f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.ColourFromCloak = !_modSettings.ColourFromCloak;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _outlineCloakImage,
-            out _outlineCloakText
+            }
         );
-        PlaceInRow(_outlineCloakButton, OutlineRowStep + 1f, 28f);
+        PlaceInRow(_outlineCloakAction.Root, OutlineRowStep + 1f, 28f);
 
         // Placed as the page is laid out, under the one row of buttons or the two
         _outlineNoteText = WaitingRoomPanel.CreateLabel(
@@ -646,29 +574,24 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, 28f),
             new Vector2(0f, -1f),
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
         // Laid out like the map's switch above it
-        var healthBarsButton = WaitingRoomPanel.CreateButton(
+        _healthBarsAction = CreateAction(
             enemyArea,
             "HealthBarsButton",
             "",
             new Vector2(0.32f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.ShowEnemyHealthBars = !_modSettings.ShowEnemyHealthBars;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _healthBarsImage,
-            out _healthBarsText
+            }
         );
-        var healthBarsRect = healthBarsButton.GetComponent<RectTransform>();
-        healthBarsRect.offsetMin = new Vector2(0f, -29f);
-        healthBarsRect.offsetMax = new Vector2(0f, -1f);
+        PlaceInRow(_healthBarsAction.Root, 1f, 28f);
 
         WaitingRoomPanel.CreateLabel(
             enemyArea,
@@ -698,7 +621,7 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, 28f),
             new Vector2(0f, -1f),
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
@@ -709,13 +632,12 @@ internal class SettingsPanel : IRootedComponent {
         for (var i = 0; i < teammateLabels.Length; i++) {
             var name = TeammateEffects.Choices[i].Name;
             var left = 0.32f + choiceWidth * i;
-            var choiceButton = WaitingRoomPanel.CreateButton(
+            var choice = CreateAction(
                 teammateArea,
                 $"TeammateEffects{name}",
                 teammateLabels[i],
                 new Vector2(i > 0 ? left + 0.01f : left, 1f),
                 new Vector2(i < teammateLabels.Length - 1 ? left + choiceWidth - 0.01f : left + choiceWidth, 1f),
-                WaitingRoomPanel.ReadyOff,
                 () => {
                     if (_modSettings.TeammateEffects == name) {
                         return;
@@ -723,12 +645,10 @@ internal class SettingsPanel : IRootedComponent {
                     _modSettings.TeammateEffects = name;
                     _modSettings.Save();
                     Refresh();
-                },
-                out var choiceImage,
-                out _
+                }
             );
-            PlaceInRow(choiceButton, 1f, 28f);
-            _teammateEffectImages.Add(choiceImage);
+            PlaceInRow(choice.Root, 1f, 28f);
+            _teammateEffectActions.Add(choice);
         }
 
         _teammateNoteText = WaitingRoomPanel.CreateLabel(
@@ -744,20 +664,17 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.UpperLeft
         );
 
-        WaitingRoomPanel.CreateButton(
+        _pingAction = CreateAction(
             _ownContent,
             "DisplayPing",
             "",
             new Vector2(0.03f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
             () => {
                 _modSettings.DisplayPing = !_modSettings.DisplayPing;
                 _modSettings.Save();
                 Refresh();
-            },
-            out _pingImage,
-            out _pingText
+            }
         );
 
         var roomArea = CreatePageArea("RoomSettings");
@@ -781,7 +698,7 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, RowHeight),
             new Vector2(0f, -1f),
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
@@ -799,19 +716,15 @@ internal class SettingsPanel : IRootedComponent {
         );
 
         _skinChoiceRow = CreateRow(_skinContent, "SkinChoice", RowHeight);
-        var skinBack = WaitingRoomPanel.CreateButton(
+        _skinBackAction = CreateAction(
             _skinChoiceRow,
             "SkinBack",
             "<",
             new Vector2(0.03f, 1f),
             new Vector2(0.13f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => StepSkin(-1),
-            out _,
-            out _
+            () => StepSkin(-1)
         );
-        PlaceInRow(skinBack, 0f, RowHeight);
-        _skinBackButton = skinBack.GetComponent<Button>();
+        PlaceInRow(_skinBackAction.Root, 0f, RowHeight);
 
         _skinNameText = WaitingRoomPanel.CreateLabel(
             _skinChoiceRow,
@@ -826,19 +739,15 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.MiddleCenter
         );
 
-        var skinOn = WaitingRoomPanel.CreateButton(
+        _skinOnAction = CreateAction(
             _skinChoiceRow,
             "SkinOn",
             ">",
             new Vector2(0.87f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => StepSkin(1),
-            out _,
-            out _
+            () => StepSkin(1)
         );
-        PlaceInRow(skinOn, 0f, RowHeight);
-        _skinOnButton = skinOn.GetComponent<Button>();
+        PlaceInRow(_skinOnAction.Root, 0f, RowHeight);
 
         // What the slashes are drawn from, laid out as the skin over it, with its name on the row: the skin worn, the
         // game's own art, or another skin of Hornet's, whose slashes she wears with the rest of the skin worn
@@ -854,23 +763,19 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, RowHeight),
             Vector2.zero,
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
-        var slashBack = WaitingRoomPanel.CreateButton(
+        _slashBackAction = CreateAction(
             slashRow,
             "SlashBack",
             "<",
             new Vector2(0.20f, 1f),
             new Vector2(0.30f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => StepSlashes(-1),
-            out _,
-            out _
+            () => StepSlashes(-1)
         );
-        PlaceInRow(slashBack, 0f, RowHeight);
-        _slashBackButton = slashBack.GetComponent<Button>();
+        PlaceInRow(_slashBackAction.Root, 0f, RowHeight);
 
         _slashNameText = WaitingRoomPanel.CreateLabel(
             slashRow,
@@ -885,19 +790,15 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.MiddleCenter
         );
 
-        var slashOn = WaitingRoomPanel.CreateButton(
+        _slashOnAction = CreateAction(
             slashRow,
             "SlashOn",
             ">",
             new Vector2(0.87f, 1f),
             new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => StepSlashes(1),
-            out _,
-            out _
+            () => StepSlashes(1)
         );
-        PlaceInRow(slashOn, 0f, RowHeight);
-        _slashOnButton = slashOn.GetComponent<Button>();
+        PlaceInRow(_slashOnAction.Root, 0f, RowHeight);
 
         _skinNoteText = WaitingRoomPanel.CreateLabel(
             _skinContent,
@@ -925,7 +826,7 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, RowHeight),
             new Vector2(0f, -1f),
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
@@ -968,7 +869,7 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0f, RowHeight),
             Vector2.zero,
             14,
-            WaitingRoomPanel.Accent,
+            Color.white,
             TextAnchor.MiddleLeft
         );
 
@@ -986,19 +887,15 @@ internal class SettingsPanel : IRootedComponent {
         );
 
         _cloakPresetRow = CreateRow(_skinContent, "CloakPresets", RowHeight);
-        var cloakOwn = WaitingRoomPanel.CreateButton(
+        _cloakOwnAction = CreateAction(
             _cloakPresetRow,
             "CloakOwn",
             Lang.Pick("Own", "原色"),
             new Vector2(0.03f, 1f),
             new Vector2(0.17f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => ChooseCloak(null),
-            out _cloakOwnImage,
-            out _
+            () => ChooseCloak(null)
         );
-        PlaceInRow(cloakOwn, 0f, RowHeight);
-        _cloakOwnButton = cloakOwn.GetComponent<Button>();
+        PlaceInRow(_cloakOwnAction.Root, 0f, RowHeight);
 
         for (var i = 0; i < CloakColours.Length; i++) {
             // Copied out, because the button keeps the action rather than running it
@@ -1180,7 +1077,7 @@ internal class SettingsPanel : IRootedComponent {
     /// </summary>
     /// <param name="cloakShown">Whether the switch of the cloak's colour shows.</param>
     private void LayOutOwnPage(bool cloakShown) {
-        _outlineCloakButton.SetActive(cloakShown);
+        _outlineCloakAction.Root.SetActive(cloakShown);
 
         var noteTop = cloakShown ? 2f * OutlineRowStep : OutlineRowStep;
         var noteHeight = NoteHeightOf(_outlineNoteText);
@@ -1206,8 +1103,19 @@ internal class SettingsPanel : IRootedComponent {
         _teammateArea.anchoredPosition = new Vector2(_teammateArea.anchoredPosition.x, -teammateTop);
         _teammateArea.sizeDelta = new Vector2(_teammateArea.sizeDelta.x, TeammateNoteTop + teammateNoteHeight);
         var pingTop = teammateTop + TeammateNoteTop + teammateNoteHeight + SectionGap;
-        PlaceInRow(_pingImage.gameObject, pingTop, RowHeight);
+        PlaceInRow(_pingAction.Root, pingTop, RowHeight);
         _ownContent.sizeDelta = new Vector2(0f, pingTop + RowHeight);
+    }
+
+    internal static NativeMenuAction CreateAction(
+        Transform parent, string name, string text, Vector2 anchorMin, Vector2 anchorMax, Action click
+    ) {
+        var action = NativeMenuAction.Create(parent, name, text, click, 15);
+        var rect = (RectTransform) action.Root.transform;
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        return action;
     }
 
     /// <summary>
@@ -1285,7 +1193,7 @@ internal class SettingsPanel : IRootedComponent {
         handleRect.offsetMax = Vector2.zero;
         handle.transform.SetParent(slidingArea.transform, false);
         var handleImage = handle.AddComponent<Image>();
-        var accent = WaitingRoomPanel.Accent;
+        var accent = Color.white;
         handleImage.color = new Color(accent.r, accent.g, accent.b, 0.5f);
 
         var scrollbar = bar.AddComponent<Scrollbar>();
@@ -1557,7 +1465,7 @@ internal class SettingsPanel : IRootedComponent {
     internal void HidePersonalSettings() {
         if (!_personalMounted) return;
         if (_cloakCodeField.isFocused) _cloakCodeField.DeactivateInputField();
-        StretchUnder(_pages, GameObject.GetComponent<RectTransform>(), HeaderHeight);
+        StretchUnder(_pages, GameObject.GetComponent<RectTransform>(), 0f);
         _personalMounted = false;
         _endEditFrame = -1;
         SetPersonalTabs(false);
@@ -1567,12 +1475,14 @@ internal class SettingsPanel : IRootedComponent {
     }
 
     private void SetPersonalTabs(bool personal) {
-        _roomTabImage.gameObject.SetActive(!personal);
-        _ownTabImage.rectTransform.anchorMax = new Vector2(personal ? 0.48f : 0.33f, 1f);
-        _skinTabImage.rectTransform.anchorMin = new Vector2(personal ? 0.52f : 0.35f, 1f);
-        _skinTabImage.rectTransform.anchorMax = new Vector2(personal ? 0.97f : 0.53f, 1f);
-        PlaceInRow(_ownTabImage.gameObject, 1f, NoteHeight - 2f);
-        PlaceInRow(_skinTabImage.gameObject, 1f, NoteHeight - 2f);
+        _roomTabAction.Root.SetActive(!personal);
+        var ownTab = (RectTransform) _ownTabAction.Root.transform;
+        var skinTab = (RectTransform) _skinTabAction.Root.transform;
+        ownTab.anchorMax = new Vector2(personal ? 0.48f : 0.33f, 1f);
+        skinTab.anchorMin = new Vector2(personal ? 0.52f : 0.35f, 1f);
+        skinTab.anchorMax = new Vector2(personal ? 0.97f : 0.53f, 1f);
+        PlaceInRow(_ownTabAction.Root, 1f, NoteHeight - 2f);
+        PlaceInRow(_skinTabAction.Root, 1f, NoteHeight - 2f);
     }
 
     /// <summary>
@@ -1651,18 +1561,15 @@ internal class SettingsPanel : IRootedComponent {
     /// <param name="index">Where the row is among them, which says the skin that it switches.</param>
     private OtherSkinRow CreateOtherRow(int index) {
         var row = CreateRow(_skinContent, $"OtherSkin{index}", RowHeight);
-        var button = WaitingRoomPanel.CreateButton(
+        var action = CreateAction(
             row,
             "Switch",
             "",
             new Vector2(0.03f, 1f),
             new Vector2(0.17f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => SwitchOther(index),
-            out var image,
-            out var state
+            () => SwitchOther(index)
         );
-        PlaceInRow(button, 0f, RowHeight);
+        PlaceInRow(action.Root, 0f, RowHeight);
 
         var name = WaitingRoomPanel.CreateLabel(
             row,
@@ -1676,7 +1583,7 @@ internal class SettingsPanel : IRootedComponent {
             Color.white,
             TextAnchor.MiddleLeft
         );
-        return new OtherSkinRow(row, button.GetComponent<Button>(), image, state, name);
+        return new OtherSkinRow(row, action, name);
     }
 
     /// <summary>
@@ -1857,12 +1764,12 @@ internal class SettingsPanel : IRootedComponent {
 
         // Over the colours, the last of the other skins, else the row of the slashes, or the tab of the page where
         // there are no skins of Hornet's, as the buttons of the skin then choose nothing
-        Selectable overLeft = others > 0 ? _otherRows[others - 1].Button
-            : _slashRow.activeSelf ? _slashBackButton : _skinTabButton;
-        Selectable overRight = others > 0 ? _otherRows[others - 1].Button
-            : _slashRow.activeSelf ? _slashOnButton : _skinTabButton;
+        Selectable overLeft = others > 0 ? _otherRows[others - 1].Action.Selectable
+            : _slashRow.activeSelf ? _slashBackAction.Selectable : _skinTabAction.Selectable;
+        Selectable overRight = others > 0 ? _otherRows[others - 1].Action.Selectable
+            : _slashRow.activeSelf ? _slashOnAction.Selectable : _skinTabAction.Selectable;
 
-        var row = new List<Selectable>(_cloakSwatches.Count + 1) { _cloakOwnButton };
+        var row = new List<Selectable>(_cloakSwatches.Count + 1) { _cloakOwnAction.Selectable };
         foreach (var swatch in _cloakSwatches) {
             row.Add(swatch.Button);
         }
@@ -1906,19 +1813,24 @@ internal class SettingsPanel : IRootedComponent {
     private void LinkSkinRows(Selectable cloakLeft, Selectable cloakRight) {
         var others = _otherShown.Count;
         var slashes = _slashRow.activeSelf;
-        Selectable underLeft = others > 0 ? _otherRows[0].Button : cloakLeft;
-        Selectable underRight = others > 0 ? _otherRows[0].Button : cloakRight;
+        var underLeft = others > 0 ? _otherRows[0].Action.Selectable : cloakLeft;
+        var underRight = others > 0 ? _otherRows[0].Action.Selectable : cloakRight;
+        var skinTab = _skinTabAction.Selectable;
+        var skinBack = _skinBackAction.Selectable;
+        var skinOn = _skinOnAction.Selectable;
+        var slashBack = _slashBackAction.Selectable;
+        var slashOn = _slashOnAction.Selectable;
 
-        _skinBackButton.navigation = Link(_skinTabButton, slashes ? _slashBackButton : underLeft, null, _skinOnButton);
-        _skinOnButton.navigation = Link(_skinTabButton, slashes ? _slashOnButton : underRight, _skinBackButton, null);
-        _slashBackButton.navigation = Link(_skinBackButton, underLeft, null, _slashOnButton);
-        _slashOnButton.navigation = Link(_skinOnButton, underRight, _slashBackButton, null);
+        skinBack.navigation = Link(skinTab, slashes ? slashBack : underLeft, null, skinOn);
+        skinOn.navigation = Link(skinTab, slashes ? slashOn : underRight, skinBack, null);
+        slashBack.navigation = Link(skinBack, underLeft, null, slashOn);
+        slashOn.navigation = Link(skinOn, underRight, slashBack, null);
 
-        Selectable over = slashes ? _slashBackButton : _skinTabButton;
+        var over = slashes ? slashBack : skinTab;
         for (var i = 0; i < others; i++) {
-            _otherRows[i].Button.navigation = Link(
-                i > 0 ? _otherRows[i - 1].Button : over,
-                i < others - 1 ? _otherRows[i + 1].Button : cloakLeft,
+            _otherRows[i].Action.Selectable.navigation = Link(
+                i > 0 ? _otherRows[i - 1].Action.Selectable : over,
+                i < others - 1 ? _otherRows[i + 1].Action.Selectable : cloakLeft,
                 null,
                 null
             );
@@ -1963,7 +1875,8 @@ internal class SettingsPanel : IRootedComponent {
         var choices = canChoose ? OwnSkin.Choices() : new List<SkinPack>();
         var current = OwnSkin.Current(choices);
         _skinNameText.text = current != null ? current.Name : Lang.Pick("Game's own look", "原样");
-        _skinBackButton.interactable = _skinOnButton.interactable = canChoose && choices.Count > 0;
+        _skinBackAction.SetInteractable(canChoose && choices.Count > 0);
+        _skinOnAction.SetInteractable(canChoose && choices.Count > 0);
 
         _skinStatusText.text = !canChoose
             ? ""
@@ -2050,8 +1963,7 @@ internal class SettingsPanel : IRootedComponent {
                 on++;
             }
 
-            row.Image.color = active ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-            row.State.text = active ? Lang.Pick("ON", "开") : Lang.Pick("OFF", "关");
+            row.Action.SetText(active ? Lang.Pick("ON", "开") : Lang.Pick("OFF", "关"));
             row.Name.text = _otherShown[i].Name;
         }
 
@@ -2123,8 +2035,8 @@ internal class SettingsPanel : IRootedComponent {
         var chosen = canChoose ? PlayerColorMod.ChosenColour() : null;
         var wearingSkin = _wearingSkin;
 
-        _cloakOwnButton.interactable = canChoose;
-        _cloakOwnImage.color = canChoose && chosen == null ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        _cloakOwnAction.SetInteractable(canChoose);
+        _cloakOwnAction.SetColor(chosen == null ? Color.white : Muted);
 
         // As the colours of the name: the one chosen at its full strength and the rest faded. Player Color keeps the
         // colour in its file in bytes, as these are
@@ -2228,9 +2140,9 @@ internal class SettingsPanel : IRootedComponent {
     /// Draws the choices as they currently stand.
     /// </summary>
     private void Refresh() {
-        _ownTabImage.color = _page == Page.Own ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _skinTabImage.color = _page == Page.Skin ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _roomTabImage.color = _page == Page.Room ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        _ownTabAction.SetColor(_page == Page.Own ? Color.white : Muted);
+        _skinTabAction.SetColor(_page == Page.Skin ? Color.white : Muted);
+        _roomTabAction.SetColor(_page == Page.Room ? Color.white : Muted);
         foreach (var section in _ownSections) {
             section.SetActive(_page == Page.Own);
         }
@@ -2241,38 +2153,33 @@ internal class SettingsPanel : IRootedComponent {
         RefreshSkin();
 
         var bold = _modSettings.BoldOwnName;
-        _boldImage.color = bold ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _boldText.text = bold
+        _boldAction.SetText(bold
             ? Lang.Pick("BOLD: ON", "加粗：开")
-            : Lang.Pick("BOLD: OFF", "加粗：关");
+            : Lang.Pick("BOLD: OFF", "加粗：关"));
 
         var coloured = _modSettings.ColourOwnName;
-        _colourImage.color = coloured ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _colourText.text = coloured
+        _colourAction.SetText(coloured
             ? Lang.Pick("COLOUR: ON", "换色：开")
-            : Lang.Pick("COLOUR: OFF", "换色：关");
+            : Lang.Pick("COLOUR: OFF", "换色：关"));
 
         var outlined = _modSettings.OutlineOwnMapIcon;
-        _outlineImage.color = outlined ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _outlineText.text = outlined
+        _outlineAction.SetText(outlined
             ? Lang.Pick("MY ICON: ON", "本人头像：开")
-            : Lang.Pick("MY ICON: OFF", "本人头像：关");
+            : Lang.Pick("MY ICON: OFF", "本人头像：关"));
 
         var fightOutlined = _modSettings.OutlineOwnHeroInFights;
-        _fightOutlineImage.color = fightOutlined ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _fightOutlineText.text = fightOutlined
+        _fightOutlineAction.SetText(fightOutlined
             ? Lang.Pick("FIGHTS: ON", "战斗中：开")
-            : Lang.Pick("FIGHTS: OFF", "战斗中：关");
+            : Lang.Pick("FIGHTS: OFF", "战斗中：关"));
 
         // The outlines and the name in the colour chosen for the cloak, where Player Color is installed and has made its
         // settings, which they keep the colour picked for the name for while the cloak keeps its own; whose mod that is
         // goes on the note, as it isn't this one
         var cloakShown = PlayerColorMod.HasColourSettings;
         var inCloak = cloakShown && _modSettings.ColourFromCloak;
-        _outlineCloakImage.color = inCloak ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _outlineCloakText.text = inCloak
+        _outlineCloakAction.SetText(inCloak
             ? Lang.Pick("CLOAK'S COLOUR: ON", "跟斗篷同色：开")
-            : Lang.Pick("CLOAK'S COLOUR: OFF", "跟斗篷同色：关");
+            : Lang.Pick("CLOAK'S COLOUR: OFF", "跟斗篷同色：关"));
         var followsCloak = inCloak && PlayerColorMod.ChosenColour() != null;
         _outlineNoteText.text = Lang.Pick(
             "Map icons use each player's cloak colour. ",
@@ -2294,21 +2201,17 @@ internal class SettingsPanel : IRootedComponent {
         LayOutOwnPage(cloakShown);
 
         var healthBars = _modSettings.ShowEnemyHealthBars;
-        _healthBarsImage.color = healthBars ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _healthBarsText.text = healthBars
+        _healthBarsAction.SetText(healthBars
             ? Lang.Pick("HEALTH BARS: ON", "血条：开")
-            : Lang.Pick("HEALTH BARS: OFF", "血条：关");
+            : Lang.Pick("HEALTH BARS: OFF", "血条：关"));
 
         var displayPing = _modSettings.DisplayPing;
-        _pingImage.color = displayPing ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _pingText.text = displayPing
+        _pingAction.SetText(displayPing
             ? Lang.Pick("PING AND PACKET LOSS: ON", "显示延迟和丢包率：开")
-            : Lang.Pick("PING AND PACKET LOSS: OFF", "显示延迟和丢包率：关");
+            : Lang.Pick("PING AND PACKET LOSS: OFF", "显示延迟和丢包率：关"));
 
-        for (var i = 0; i < _teammateEffectImages.Count; i++) {
-            _teammateEffectImages[i].color = i == selectedEffect
-                ? WaitingRoomPanel.ReadyOn
-                : WaitingRoomPanel.ReadyOff;
+        for (var i = 0; i < _teammateEffectActions.Count; i++) {
+            _teammateEffectActions[i].SetColor(i == selectedEffect ? Color.white : Muted);
         }
 
         foreach (var pair in _swatches) {
