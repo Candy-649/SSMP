@@ -4,6 +4,7 @@ using System.Globalization;
 using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client.Save;
@@ -26,7 +27,8 @@ namespace SSMP.Game.Client.Save;
 /// - the dice: everything that a named thing rolls - where it scatters what it bursts into, how long it lies, how high
 ///   it bounces - comes from its name, rather than from each game's own dice (see SharedDice and CoopHits), so every
 ///   game rolls the same;
-/// - the player it goes after: the one the creature that threw it went after, and from then on whoever touched it last;
+/// - the player it goes after: the one the creature that threw it went after, and from then on whoever touched it last,
+///   but for the player of a game whom a part of it holds in a catch there (see <see cref="TurnTo"/>);
 /// - what the players do to it: a player who strikes it, touches it or is hurt by it plays that in their own game at
 ///   once and sends it under its name, and the other game does the same to its own where that one is (CoopHits). The
 ///   partner's swing as it is shown here does not touch it.
@@ -194,6 +196,14 @@ internal static class ThrownThings {
     /// <summary>
     /// Has a thrown thing go after a player from now on, in what it does now as well: the player who struck it,
     /// touched it or was hurt by it, or whom the scene host's game picked for it (CoopHits.Chasers).
+    ///
+    /// Not away from this game's player while a part of it holds them in a catch (see <see cref="HoldsLocalPlayer"/>),
+    /// whoever touches or strikes it in another game meanwhile: what it does to the player it caught works on them, as
+    /// in the game's own, whomever it went after before (USER 12-05 "螺抓住我，它都不是怪身上的东西了凭啥跟着怪的目标走",
+    /// "而且螺本身并没有追谁这一说吧"). The big drilling shell, turned to the partner's figure by a touch and a strike of
+    /// theirs that came as it drilled this game's player, went and drilled that figure in both games, gone from the
+    /// player it hurt at once (USER 12-05 "那个螺钻到我，按照之前的感觉来说螺似乎没有那么快消失"; the user's log,
+    /// 20:47:41.323, and Luminary's, 20:47:41.819).
     /// </summary>
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="player">The player, or null for no one.</param>
@@ -203,9 +213,32 @@ internal static class ThrownThings {
             return;
         }
 
+        if (HoldsLocalPlayer(mark, out var hero) && player != hero) {
+            Logger.Info(
+                $"[Thrown] Kept '{mark.name}' on the local player, whom it holds in a catch, rather than turned to " +
+                $"{(player == null ? "no one" : $"'{player.name}'")}"
+            );
+            return;
+        }
+
         mark.Target = player;
         GamePatcher.AimThrownAt(mark.Owners, player);
         GamePatcher.PointThrownNow(mark.gameObject);
+    }
+
+    /// <summary>
+    /// Whether a part of a thrown thing holds this game's player in a catch (see CoopSave.CatcherOf).
+    /// </summary>
+    /// <param name="mark">The mark of the thing.</param>
+    /// <param name="hero">The object of this game's player, or null if there is none.</param>
+    private static bool HoldsLocalPlayer(ThrownMark mark, out GameObject? hero) {
+        hero = null;
+        if (HeroController.SilentInstance is not { } controller || controller == null) {
+            return false;
+        }
+
+        hero = controller.gameObject;
+        return CoopSave.CatcherOf(controller) is { } catcher && catcher.transform.IsChildOf(mark.transform);
     }
 
     /// <summary>
