@@ -560,7 +560,7 @@ internal class HeroChildEffects : AnimationEffect {
         var holder = new GameObject("Hero Child Effect Holder");
         holder.SetActive(false);
 
-        var copy = Object.Instantiate(original.gameObject, holder.transform, false);
+        var copy = Object.Instantiate(HeroCopies.CleanOriginal(original.gameObject), holder.transform, false);
         copy.name = original.name;
         copy.SetActive(false);
 

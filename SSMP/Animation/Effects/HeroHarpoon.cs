@@ -652,7 +652,9 @@ internal class HeroHarpoon : AnimationEffect {
         var copyHolder = new GameObject("Harpoon Needle Holder");
         copyHolder.SetActive(false);
         try {
-            var copyObject = Object.Instantiate(_needle.gameObject, copyHolder.transform, false);
+            var copyObject = Object.Instantiate(
+                HeroCopies.CleanOriginal(_needle.gameObject), copyHolder.transform, false
+            );
             copyObject.name = NeedleName;
             copyObject.SetActive(false);
 
