@@ -540,28 +540,10 @@ internal sealed class LoanInterface {
         var font = Resources.FontManager.UIFontRegular;
         foreach (var label in _panel.GetComponentsInChildren<Text>(true)) label.font = font;
         _entryLabel.font = _notice.font = font;
-        if (_selection.childCount == 0) {
-            var template = UIManager.instance?.pauseMenuScreen?.defaultHighlight as MenuSelectable;
-            if (template == null || template.leftCursor == null || template.rightCursor == null) {
-                template = UIManager.instance?.GenericMessageCanvas?.transform.Find("Panel/Buttons/OkButton")?.GetComponent<MenuButton>();
-            }
-            if (template?.leftCursor?.transform is not RectTransform || template.rightCursor?.transform is not RectTransform) return;
-            CopyCursor(template.leftCursor, 0);
-            CopyCursor(template.rightCursor, 1);
-        }
+        DialoguePanel.AddMenuCursors(_selection);
         foreach (var cursor in _selection.GetComponentsInChildren<Animator>()) {
             cursor.SetTrigger("show");
         }
-    }
-
-    private void CopyCursor(Animator source, float anchorX) {
-        var cursor = UnityEngine.Object.Instantiate(source, _selection, false);
-        var rect = (RectTransform) cursor.transform;
-        rect.anchorMin = rect.anchorMax = new Vector2(anchorX, .5f);
-        rect.anchoredPosition = Vector2.zero;
-        foreach (var graphic in cursor.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
-        cursor.gameObject.SetActive(true);
-        cursor.updateMode = AnimatorUpdateMode.UnscaledTime;
     }
 
     private void ShowFocus() {
