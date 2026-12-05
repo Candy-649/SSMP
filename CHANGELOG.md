@@ -4,23 +4,29 @@
 
 ## [Unreleased]
 
+## [0.5.33] - 2026-12-05
+
 ### 兼容性
 
-- 玩家位置的联机数据格式有变化，房主和客机需要使用同一版本。
+- 玩家位置的联机数据格式已更新，房主和客机需要一起升级到 0.5.33。 [#54](https://github.com/JadeWithinInk/SSMP/pull/54)
 
 ### 联机延时
 
-- 命中、敌人招式、动画等数据写入后会立即发出，不再等下一个 17 毫秒的发送节拍；房主转发给其他客机时同样立即发出。
+- 命中、敌人招式和玩家动画可提前发送，无需等到下一次固定发送节拍。房主转发玩家动画时也可提前发送。
 - 玩家位置恢复为每帧采样，此前在 60 帧下实际隔帧发送。
-- 队友位置随包携带速度，起步、转向和停步跟得更紧，停下时不再先滑过头再拉回。位置修正时间上限从 0.2 秒降到 0.1 秒。
-- 房间 ID 和 IP 直连下，丢失的关键数据最快约 50 毫秒后重发，此前至少等 200 毫秒。
+- 位置包带上玩家速度和停步信息，改善队友起步、转向和停步时的显示。位置修正时间上限从 0.2 秒降到 0.1 秒。
+- 房间 ID 和 IP 直连下，默认发送档的重传超时下限从 200 毫秒降到 50 毫秒。已确定丢失的数据可以更早重传。
 
 ### Steam 房间 UDP 直连
 
-- 直连时命中、敌人招式等不能丢的数据会同时走 Steam，修复直连丢包后这类数据可能停顿约 2 秒的问题。
-- 房主和客机互相打洞，并在双方都有公网 IPv6 时尝试 IPv6，更多网络环境可以直连。
+- 直连时，命中和敌人招式等可靠数据也会通过 Steam 中继发送一份。接收端会去重，避免直连丢包时长时间等重传。
+- 房主和客机互相打洞，双方都有公网 IPv6 时也会尝试通过 IPv6 直连。
 - 直连失败或中途断开后会自动重试，不再整局停留在 Steam 中继；选存档时直连尚未就绪也会继续尝试。
 - 直连比 Steam 中继明显更慢时继续使用中继。
+
+### 更新器
+
+- 修复 GitHub 仓库改名后，更新器能查到新版本却找不到安装包的问题。若旧包的 `UPDATE.bat` 报错，可下载本版 ZIP，解压后运行 `INSTALL.bat`。 [#53](https://github.com/JadeWithinInk/SSMP/pull/53)
 
 ## [0.5.32] - 2026-12-05
 
@@ -90,7 +96,8 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.32...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.33...main
+[0.5.33]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.33
 [0.5.32]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.32
 [0.5.31]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.31
 [0.5.28]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.28
