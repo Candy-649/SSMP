@@ -15,6 +15,7 @@ using SSMP.Networking.Transport.HolePunch;
 using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
+using UnityEngine.UI;
 using Logger = SSMP.Logging.Logger;
 
 // ReSharper disable ObjectCreationAsStatement
@@ -35,7 +36,7 @@ internal class ConnectInterface {
     /// <summary>
     /// Default width for content elements like input fields and buttons.
     /// </summary>
-    private const float ContentWidth = 360f;
+    private const float ContentWidth = 420f;
 
     /// <summary>
     /// Standard height for input fields and buttons.
@@ -55,19 +56,21 @@ internal class ConnectInterface {
     /// <summary>
     /// Initial Y position for the UI panel.
     /// </summary>
-    private const float InitialY = 850f;
+    private const float InitialY = 846f;
+    private const float PanelTop = 798f;
+    private const float MenuStartY = 650f;
 
     // Header dimensions
 
     /// <summary>
     /// Width of the "MULTIPLAYER" header text.
     /// </summary>
-    private const float HeaderWidth = 400f;
+    private const float HeaderWidth = 520f;
 
     /// <summary>
     /// Height of the "MULTIPLAYER" header text.
     /// </summary>
-    private const float HeaderHeight = 40f;
+    private const float HeaderHeight = 72f;
 
     /// <summary>
     /// How far above the middle of the header the middle of the note that the game is older than the mod needs is,
@@ -89,22 +92,7 @@ internal class ConnectInterface {
 
     private const int VersionLabelFontSize = 18;
 
-    /// <summary>
-    /// Spacing between the header and the glowing notch.
-    /// </summary>
-    private const float HeaderToNotchSpacing = 45f;
-
-    /// <summary>
-    /// Spacing between the glowing notch and the main panel.
-    /// </summary>
-    private const float NotchToPanelSpacing = 35f;
-
-    // Panel and element spacing
-
-    /// <summary>
-    /// Padding at the top of the background panel.
-    /// </summary>
-    private const float PanelPaddingTop = 35f;
+    private const float TitleToIdentitySpacing = 108f;
 
     /// <summary>
     /// Standard height for text labels.
@@ -114,24 +102,10 @@ internal class ConnectInterface {
     /// <summary>
     /// Spacing between a label and its associated input field.
     /// </summary>
-    private const float LabelToInputSpacing = 38f;
+    private const float IdentityGap = 20f;
 
-    /// <summary>
-    /// Spacing between consecutive input fields.
-    /// </summary>
-    private const float InputSpacing = 30f;
-
-    // Tab configuration
-
-    /// <summary>
-    /// Width of each tab button.
-    /// </summary>
-    private const float TabButtonWidth = 150f;
-
-    /// <summary>
-    /// Vertical spacing reserved for the tab row.
-    /// </summary>
-    private const float TabSpacing = 60f;
+    private const float IdentityLabelWidth = 91f;
+    private const float IdentityInputWidth = 248f;
 
     // Content-specific spacing
 
@@ -211,12 +185,12 @@ internal class ConnectInterface {
     /// <summary>
     /// Main title text for the multiplayer interface.
     /// </summary>
-    private static string HeaderText => Lang.Pick("M U L T I P L A Y E R", "多 人 游 戏");
+    private static string HeaderText => Lang.Pick("Multiplayer", "开始联机");
 
     /// <summary>
     /// Label text for the player identification section.
     /// </summary>
-    private static string IdentityLabelText => Lang.Pick("Identity", "身份");
+    private static string IdentityLabelText => Lang.Pick("Name", "昵称");
 
     /// <summary>
     /// Placeholder text for the username input field.
@@ -250,7 +224,7 @@ internal class ConnectInterface {
     /// <summary>
     /// Header text for the Matchmaking tab.
     /// </summary>
-    private static string JoinSessionText => Lang.Pick("JOIN SESSION", "加入房间");
+    private static string JoinSessionText => Lang.Pick("Join a room", "加入房间");
 
     /// <summary>
     /// Description/instructions for the Matchmaking tab.
@@ -273,34 +247,34 @@ internal class ConnectInterface {
     /// <summary>
     /// Text for the Connect button in the Matchmaking tab.
     /// </summary>
-    private static string LobbyConnectButtonText => Lang.Pick("CONNECT", "连接");
+    private static string LobbyConnectButtonText => Lang.Pick("Connect", "连接");
 
     /// <summary>
     /// Text for the Host Lobby button in the Matchmaking tab.
     /// </summary>
-    private static string HostLobbyButtonText => Lang.Pick("HOST LOBBY", "创建房间");
+    private static string HostLobbyButtonText => Lang.Pick("Create room", "创建房间");
 
     // Steam tab
 
     /// <summary>
     /// Status text when connected to Steam.
     /// </summary>
-    private static string SteamConnectedText => Lang.Pick("Connected to Steam Workshop", "已连接到 Steam");
+    private static string SteamConnectedText => Lang.Pick("Connected to Steam", "已连接到 Steam");
 
     /// <summary>
     /// Text for the Create Lobby button.
     /// </summary>
-    private static string CreateLobbyButtonText => Lang.Pick("+ CREATE LOBBY", "+ 创建房间");
+    private static string CreateLobbyButtonText => Lang.Pick("Create room", "创建房间");
 
     /// <summary>
     /// Text for the Browse Lobbies button.
     /// </summary>
-    private static string BrowseLobbyButtonText => Lang.Pick("☰ BROWSE PUBLIC LOBBIES", "☰ 浏览公开房间");
+    private static string BrowseLobbyButtonText => Lang.Pick("Browse public rooms", "浏览公开房间");
 
     /// <summary>
     /// Text for the Join Friend button.
     /// </summary>
-    private static string JoinFriendButtonText => Lang.Pick("→ JOIN FRIEND (INVITE)", "→ 加入好友（邀请）");
+    private static string JoinFriendButtonText => Lang.Pick("Join a Steam friend", "通过 Steam 邀请加入");
 
     // Direct IP tab
 
@@ -327,12 +301,12 @@ internal class ConnectInterface {
     /// <summary>
     /// Text for the Connect button in Direct IP tab. Public for access by helpers if needed.
     /// </summary>
-    public static string DirectConnectButtonText => Lang.Pick("CONNECT", "连接");
+    public static string DirectConnectButtonText => Lang.Pick("Connect", "连接");
 
     /// <summary>
     /// Text for the Host button in Direct IP tab.
     /// </summary>
-    private static string HostButtonText => Lang.Pick("HOST", "创建");
+    private static string HostButtonText => Lang.Pick("Create room", "创建房间");
 
     #endregion
 
@@ -446,7 +420,7 @@ internal class ConnectInterface {
     /// <summary>
     /// Input field for the username.
     /// </summary>
-    private readonly IInputComponent _usernameInput;
+    private readonly InputComponent _usernameInput;
 
     /// <summary>
     /// Text component used to display status messages and errors.
@@ -458,37 +432,20 @@ internal class ConnectInterface {
     /// </summary>
     private readonly GameObject _backgroundPanel;
 
-    /// <summary>
-    /// Decorative glowing notch at the top of the interface.
-    /// </summary>
-    private readonly GameObject _glowingNotch;
+    private readonly RectTransform _menuHeading;
+    private readonly Text _menuHeader;
+    private readonly Animator? _menuFleur;
+    private readonly ComponentGroup _identityGroup;
+    private readonly ComponentGroup _homeGroup;
+    private readonly NativeMenuAction _backButton;
+    private readonly NativeMenuAction _waitingSettings;
 
     /// <summary>
     /// Component group containing the background elements.
     /// </summary>
     private readonly ComponentGroup _backgroundGroup;
 
-    // Tab system
-    /// <summary>
-    /// Tab button for the Matchmaking section.
-    /// </summary>
-    private readonly TabButtonComponent _matchmakingTab;
-
-    /// <summary>
-    /// Tab button for the Steam section (nullable if Steam is not active).
-    /// </summary>
-    private readonly TabButtonComponent? _steamTab;
-
-    /// <summary>
-    /// Tab button for the Direct IP section.
-    /// </summary>
-    private readonly TabButtonComponent _directIpTab;
-
-    /// <summary>
-    /// Tab button for the settings page.
-    /// </summary>
-    private readonly TabButtonComponent _settingsTab;
-    private readonly UnityEngine.UI.Text _bugReportLabel;
+    private readonly NativeMenuAction _bugReportButton;
 
     // Tab content groups
     /// <summary>
@@ -605,13 +562,11 @@ internal class ConnectInterface {
             return true;
         }
 
-        // Left the whole menu, it would leave a waiting room that the settings page hides behind it
-        if (_activeTab == Tab.Settings) {
-            SwitchTab(_lastConnectTab);
-            return true;
-        }
-
-        return _waitingRoomPanel.IsVisible;
+        if (ShowsWaitingRoom) return true;
+        if (_activeTab == Tab.Settings && _settingsPanel.TryGoBack()) return true;
+        if (_activeTab == Tab.Home) return false;
+        SwitchTab(_waitingRoomActive ? _lastConnectTab : Tab.Home);
+        return true;
     }
 
     /// <summary>
@@ -735,7 +690,7 @@ internal class ConnectInterface {
     /// <summary>
     /// Tracks the currently selected tab so async UI refreshes preserve the active view.
     /// </summary>
-    private Tab _activeTab = Tab.Matchmaking;
+    private Tab _activeTab = Tab.Home;
 
     /// <summary>
     /// If non-null, indicates the Lobby ID we should retry connecting to once if a hole punch times out.
@@ -805,6 +760,7 @@ internal class ConnectInterface {
     /// Available tabs in the connection interface.
     /// </summary>
     private enum Tab {
+        Home,
         Matchmaking,
         Steam,
         DirectIp,
@@ -840,37 +796,41 @@ internal class ConnectInterface {
     /// <param name="modSettings">Persistent mod settings for storing connection preferences.</param>
     /// <param name="connectGroup">Parent component group for the interface.</param>
     /// <param name="reportBug">Opens the bug report dialog from the connection menu.</param>
-    public ConnectInterface(ModSettings modSettings, ComponentGroup connectGroup, Action<GameObject> reportBug) {
+    /// <param name="back">Returns to the game's main menu.</param>
+    public ConnectInterface(
+        ModSettings modSettings, ComponentGroup connectGroup, Action<GameObject> reportBug, Action back
+    ) {
         _modSettings = modSettings;
         MmsClient = new MmsClient(modSettings.MmsSettings.MmsUrl, modSettings.MmsSettings.UdpDiscoveryPort);
 
         SubscribeToSteamEvents();
 
-        var currentY = InitialY;
-
         _backgroundGroup = new ComponentGroup(parent: connectGroup);
-
-        // Build UI from top to bottom
-        CreateHeader(connectGroup, ref currentY);
+        _identityGroup = new ComponentGroup(parent: _backgroundGroup);
+        _homeGroup = new ComponentGroup(parent: _backgroundGroup);
+        var frame = ConnectInterfaceHelpers.CreateMenuRoot(InitialX, PanelTop);
+        _backgroundPanel = frame.gameObject;
+        _menuHeading = new GameObject("Multiplayer heading", typeof(RectTransform)).GetComponent<RectTransform>();
+        _menuHeading.SetParent(frame, false);
+        _menuHeading.anchorMin = _menuHeading.anchorMax = new Vector2(.5f, 1f);
+        _menuHeading.anchoredPosition = new Vector2(0f, InitialY - PanelTop);
+        _menuHeading.sizeDelta = new Vector2(HeaderWidth, HeaderHeight);
+        _menuHeader = NativeMenuAction.CreateLabel(_menuHeading, "Title", HeaderText, 48);
+        _menuFleur = ConnectInterfaceHelpers.AddNativeFleur(_menuHeading, 35f);
         CreateGameTooOldNote(connectGroup);
-        _glowingNotch = CreateNotch(ref currentY);
-        _backgroundPanel = CreateBackgroundPanel(ref currentY);
-        CreateVersionLabel(_backgroundPanel.transform);
-        var report = WaitingRoomPanel.CreateButton(_backgroundPanel.transform, "Report a bug", "", Vector2.zero,
-            Vector2.zero, WaitingRoomPanel.ReadyOff, () => reportBug(_backgroundPanel), out _, out _bugReportLabel);
-        var reportRect = (RectTransform) report.transform;
-        reportRect.sizeDelta = new Vector2(120, 24);
-        reportRect.anchoredPosition = new Vector2(78, ConnectInterfaceHelpers.PanelFooterHeight / 2f);
 
-        _usernameInput = CreateUsernameSection(ref currentY);
-        var tabElements = CreateTabButtons(ref currentY);
-        _matchmakingTab = tabElements.matchmaking;
-        _steamTab = tabElements.steam;
-        _directIpTab = tabElements.directIp;
-        _settingsTab = tabElements.settings;
+        CreateVersionLabel(frame);
+        _bugReportButton = CreateFooterButton("Report a bug", "", 0f, 76f, () => reportBug(_backgroundPanel));
+        _backButton = CreateFooterButton("Back", Lang.Pick("Back", "返回"), .5f, 0f, () => {
+            if (!TryGoBack()) back();
+        });
+        _waitingSettings = CreateFooterButton("Waiting room settings", SettingsTabText, .5f, 0f,
+            () => SwitchTab(Tab.Settings));
 
-        // Where the panels that stand in for a tab's content begin
-        var panelY = currentY + PanelRaise / UiManager.ScreenHeightRatio;
+        _usernameInput = CreateUsernameSection();
+        CreateHomeButtons();
+        var currentY = MenuStartY;
+        var panelY = currentY + PanelRaise;
 
         // Create tab-specific content
         var matchmakingComponents = CreateMatchmakingTab(currentY);
@@ -901,8 +861,8 @@ internal class ConnectInterface {
 
         _waitingRoomPanel = new WaitingRoomPanel(
             _backgroundGroup,
-            new Vector2(InitialX, panelY),
-            new Vector2(ContentWidth, WaitingRoomPanel.Height)
+            new Vector2(InitialX, 748f),
+            new Vector2(540f, WaitingRoomPanel.Height)
         );
         _waitingRoomPanel.SetOnInvite(() => {
                 if (!SteamManager.IsInitialized || _waitingRoomLobbyId == default) {
@@ -1046,14 +1006,13 @@ internal class ConnectInterface {
         _directConnectButton = directIpComponents.connectButton;
         _serverButton = directIpComponents.hostButton;
 
-        currentY -= FeedbackTextOffset / UiManager.ScreenHeightRatio;
+        currentY -= FeedbackTextOffset;
 
         _feedbackText = CreateFeedbackText(currentY);
 
-        FinalizeLayout();
-
+        _backgroundGroup.ReparentComponents(frame, new Vector2(InitialX, PanelTop));
+        SwitchTab(Tab.Home);
         BeginMatchmakingVersionCheck();
-        SwitchTab(Tab.Matchmaking);
     }
 
     /// <summary>
@@ -1095,22 +1054,6 @@ internal class ConnectInterface {
     }
 
     /// <summary>
-    /// Creates the main header text at the top of the interface.
-    /// </summary>
-    private void CreateHeader(ComponentGroup parent, ref float currentY) {
-        new TextComponent(
-            parent,
-            new Vector2(InitialX, currentY),
-            new Vector2(HeaderWidth, HeaderHeight),
-            HeaderText,
-            fontSize: 32,
-            alignment: TextAnchor.MiddleCenter
-        );
-
-        currentY -= HeaderToNotchSpacing / UiManager.ScreenHeightRatio;
-    }
-
-    /// <summary>
     /// A note above the header that stays while the game is older than the mod needs, which can lack what the mod
     /// uses; nothing when it isn't.
     /// </summary>
@@ -1121,7 +1064,7 @@ internal class ConnectInterface {
 
         var note = new TextComponent(
             parent,
-            new Vector2(InitialX, InitialY + GameTooOldNoteRaise / UiManager.ScreenHeightRatio),
+            new Vector2(InitialX, InitialY + GameTooOldNoteRaise),
             new Vector2(GameTooOldNoteWidth, GameTooOldNoteHeight),
             Lang.Pick(
                 $"Your game ({GameVersion.Running}) is older than this mod needs ({GameVersion.BuiltFor}). " +
@@ -1164,106 +1107,45 @@ internal class ConnectInterface {
         label.raycastTarget = false;
     }
 
-    /// <summary>
-    /// Creates the glowing decorative notch below the header.
-    /// </summary>
-    private GameObject CreateNotch(ref float currentY) {
-        var notch = ConnectInterfaceHelpers.CreateGlowingNotch(InitialX, currentY);
-        return notch;
+    private NativeMenuAction CreateFooterButton(string name, string text, float anchorX, float x, Action onClick) {
+        var action = NativeMenuAction.Create(_backgroundPanel.transform, name, text, onClick, 21);
+        var rect = (RectTransform) action.Root.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(anchorX, 0f);
+        rect.sizeDelta = new Vector2(150f, ConnectInterfaceHelpers.PanelFooterHeight);
+        rect.anchoredPosition = new Vector2(x, ConnectInterfaceHelpers.PanelFooterHeight / 2f);
+        return action;
     }
 
-    /// <summary>
-    /// Creates the main background panel with resolution-aware height scaling.
-    /// </summary>
-    private GameObject CreateBackgroundPanel(ref float currentY) {
-        return ConnectInterfaceHelpers.CreateBackgroundPanel(
-            InitialX,
-            currentY - NotchToPanelSpacing / UiManager.ScreenHeightRatio
-        );
-    }
+    private InputComponent CreateUsernameSection() {
+        var y = InitialY - TitleToIdentitySpacing;
+        var label = new TextComponent(_identityGroup,
+            new Vector2(InitialX - (IdentityInputWidth + IdentityGap) / 2f, y),
+            new Vector2(IdentityLabelWidth, LabelHeight), IdentityLabelText, 22, alignment: TextAnchor.MiddleRight);
+        label.SetColor(CenteredMenuStyle.Muted);
 
-    /// <summary>
-    /// Creates the username input section at the top of the panel.
-    /// </summary>
-    private IInputComponent CreateUsernameSection(ref float currentY) {
-        currentY -= (NotchToPanelSpacing + PanelPaddingTop) / UiManager.ScreenHeightRatio;
-
-        new TextComponent(
-            _backgroundGroup,
-            new Vector2(InitialX + TextIndentWidth, currentY),
-            new Vector2(ContentWidth, LabelHeight),
-            IdentityLabelText,
-            UiManager.NormalFontSize,
-            alignment: TextAnchor.MiddleLeft
-        );
-
-        currentY -= LabelToInputSpacing / UiManager.ScreenHeightRatio;
-
-        var usernameInput = new InputComponent(
-            _backgroundGroup,
-            new Vector2(InitialX, currentY),
-            new Vector2(ContentWidth, UniformHeight),
+        return new InputComponent(
+            _identityGroup,
+            new Vector2(InitialX + (IdentityLabelWidth + IdentityGap) / 2f, y),
+            new Vector2(IdentityInputWidth, 38f),
             _modSettings.Username,
             UsernamePlaceholder,
             characterLimit: 32,
             onValidateInput: (_, _, addedChar) => char.IsLetterOrDigit(addedChar) ? addedChar : '\0'
         );
-
-        currentY -= (UniformHeight + InputSpacing) / UiManager.ScreenHeightRatio;
-
-        return usernameInput;
     }
 
-    /// <summary>
-    /// Creates the tab navigation buttons (Matchmaking, Steam, Direct IP, Settings).
-    /// </summary>
-    private (TabButtonComponent matchmaking, TabButtonComponent? steam, TabButtonComponent directIp,
-        TabButtonComponent settings) CreateTabButtons(ref float currentY) {
-        var matchmaking = ConnectInterfaceHelpers.CreateTabButton(
-            _backgroundGroup,
-            InitialX - TabButtonWidth,
-            currentY,
-            TabButtonWidth,
-            MatchmakingTabText,
-            () => SwitchTab(Tab.Matchmaking)
-        );
+    private void CreateHomeButtons() {
+        var y = MenuStartY;
+        if (SteamManager.IsInitialized) AddHomeButton(SteamTabText, Tab.Steam, ref y);
+        AddHomeButton(MatchmakingTabText, Tab.Matchmaking, ref y);
+        AddHomeButton(DirectIpTabText, Tab.DirectIp, ref y);
+        AddHomeButton(SettingsTabText, Tab.Settings, ref y);
+    }
 
-        TabButtonComponent? steam = null;
-        if (SteamManager.IsInitialized) {
-            steam = ConnectInterfaceHelpers.CreateTabButton(
-                _backgroundGroup,
-                InitialX,
-                currentY,
-                TabButtonWidth,
-                SteamTabText,
-                () => SwitchTab(Tab.Steam)
-            );
-        }
-
-        // Position DirectIp tab next to Steam, or in center if Steam not available
-        var directIpX = SteamManager.IsInitialized ? InitialX + TabButtonWidth : InitialX;
-        var directIp = ConnectInterfaceHelpers.CreateTabButton(
-            _backgroundGroup,
-            directIpX,
-            currentY,
-            TabButtonWidth,
-            DirectIpTabText,
-            () => SwitchTab(Tab.DirectIp)
-        );
-
-        // Placed for good with the others once the frame is built
-        var settings = ConnectInterfaceHelpers.CreateTabButton(
-            _backgroundGroup,
-            directIpX + TabButtonWidth,
-            currentY,
-            TabButtonWidth,
-            SettingsTabText,
-            () => SwitchTab(Tab.Settings)
-        );
-
-        currentY -= TabSpacing / UiManager.ScreenHeightRatio;
-
-        return (matchmaking, steam, directIp, settings);
+    private void AddHomeButton(string label, Tab tab, ref float y) {
+        var button = new ButtonComponent(_homeGroup, new Vector2(InitialX, y), new Vector2(ContentWidth, 52f), label, 32);
+        button.SetOnPress(() => SwitchTab(tab));
+        y -= 67f;
     }
 
     #endregion
@@ -1288,7 +1170,7 @@ internal class ConnectInterface {
             fontSize: 18,
             alignment: TextAnchor.MiddleCenter
         );
-        y -= JoinHeaderSpacing / UiManager.ScreenHeightRatio;
+        y -= JoinHeaderSpacing;
 
         // Description
         new TextComponent(
@@ -1299,7 +1181,7 @@ internal class ConnectInterface {
             UiManager.SubTextFontSize,
             alignment: TextAnchor.MiddleCenter
         );
-        y -= JoinDescSpacing / UiManager.ScreenHeightRatio;
+        y -= JoinDescSpacing;
 
         // Lobby ID label
         new TextComponent(
@@ -1310,7 +1192,7 @@ internal class ConnectInterface {
             UiManager.NormalFontSize,
             alignment: TextAnchor.MiddleLeft
         );
-        y -= LobbyIdLabelSpacing / UiManager.ScreenHeightRatio;
+        y -= LobbyIdLabelSpacing;
 
         // Lobby ID input
         var lobbyIdInput = new InputComponent(
@@ -1321,7 +1203,7 @@ internal class ConnectInterface {
             LobbyIdPlaceholder,
             characterLimit: 12
         );
-        y -= (UniformHeight + 20f) / UiManager.ScreenHeightRatio;
+        y -= (UniformHeight + 20f);
 
         // Two buttons side-by-side (same layout as Direct IP tab), placed for good once the frame is built
         var buttonWidth = (ContentWidth - ButtonRowGap) / 2f;
@@ -1333,9 +1215,7 @@ internal class ConnectInterface {
             new Vector2(InitialX - buttonOffset, y),
             new Vector2(buttonWidth, UniformHeight),
             LobbyConnectButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         connectButton.SetOnPress(OnLobbyConnectButtonPressed);
 
@@ -1345,23 +1225,19 @@ internal class ConnectInterface {
             new Vector2(InitialX + buttonOffset, y),
             new Vector2(buttonWidth, UniformHeight),
             HostLobbyButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         hostButton.SetOnPress(OnHostLobbyButtonPressed);
 
-        y -= (UniformHeight + 15f) / UiManager.ScreenHeightRatio;
+        y -= (UniformHeight + 15f);
 
         // Browse Lobbies button (full width)
         var browseButton = new ButtonComponent(
             group,
             new Vector2(InitialX, y),
             new Vector2(ContentWidth, UniformHeight),
-            Lang.Pick("☰ BROWSE PUBLIC LOBBIES", "☰ 浏览公开房间"),
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            Lang.Pick("Browse public rooms", "浏览公开房间"),
+            26
         );
         browseButton.SetOnPress(OnBrowseMatchmakingLobbiesPressed);
 
@@ -1380,29 +1256,16 @@ internal class ConnectInterface {
         var group = new ComponentGroup(activeSelf: false, parent: _backgroundGroup);
         var y = startY;
 
-        // Status text
-        new TextComponent(
-            group,
-            new Vector2(InitialX, y),
-            new Vector2(ContentWidth, LabelHeight),
-            SteamConnectedText,
-            UiManager.SubTextFontSize,
-            alignment: TextAnchor.MiddleCenter
-        );
-        y -= SteamTextSpacing / UiManager.ScreenHeightRatio;
-
         // Create lobby button
         var createButton = new ButtonComponent(
             group,
             new Vector2(InitialX, y),
             new Vector2(ContentWidth, UniformHeight),
             CreateLobbyButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         createButton.SetOnPress(OnCreateLobbyButtonPressed);
-        y -= (UniformHeight + SteamButtonSpacing) / UiManager.ScreenHeightRatio;
+        y -= (UniformHeight + SteamButtonSpacing);
 
         // Browse lobbies button
         var browseButton = new ButtonComponent(
@@ -1410,12 +1273,10 @@ internal class ConnectInterface {
             new Vector2(InitialX, y),
             new Vector2(ContentWidth, UniformHeight),
             BrowseLobbyButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         browseButton.SetOnPress(OnBrowseLobbyButtonPressed);
-        y -= (UniformHeight + SteamButtonSpacing) / UiManager.ScreenHeightRatio;
+        y -= (UniformHeight + SteamButtonSpacing);
 
         // Join friend button
         var joinButton = new ButtonComponent(
@@ -1423,12 +1284,13 @@ internal class ConnectInterface {
             new Vector2(InitialX, y),
             new Vector2(ContentWidth, UniformHeight),
             JoinFriendButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         joinButton.SetOnPress(OnJoinFriendButtonPressed);
 
+        var steamStatus = new TextComponent(group, new Vector2(InitialX, y - SteamTextSpacing),
+            new Vector2(ContentWidth, LabelHeight), SteamConnectedText, 20);
+        steamStatus.SetColor(CenteredMenuStyle.Muted);
         return (group, createButton, browseButton, joinButton);
     }
 
@@ -1450,7 +1312,7 @@ internal class ConnectInterface {
             UiManager.NormalFontSize,
             alignment: TextAnchor.MiddleLeft
         );
-        y -= ServerAddressLabelSpacing / UiManager.ScreenHeightRatio;
+        y -= ServerAddressLabelSpacing;
 
         var addressInput = new IpInputComponent(
             group,
@@ -1459,7 +1321,7 @@ internal class ConnectInterface {
             _modSettings.ConnectAddress,
             ServerAddressPlaceholder
         );
-        y -= (UniformHeight + ServerAddressInputSpacing) / UiManager.ScreenHeightRatio;
+        y -= (UniformHeight + ServerAddressInputSpacing);
 
         // Port section
         new TextComponent(
@@ -1470,7 +1332,7 @@ internal class ConnectInterface {
             UiManager.NormalFontSize,
             alignment: TextAnchor.MiddleLeft
         );
-        y -= PortLabelSpacing / UiManager.ScreenHeightRatio;
+        y -= PortLabelSpacing;
 
         var joinPort = _modSettings.ConnectPort;
         var portInput = new PortInputComponent(
@@ -1480,33 +1342,24 @@ internal class ConnectInterface {
             joinPort == -1 ? "" : joinPort.ToString(),
             PortPlaceholder
         );
-        y -= (UniformHeight + 20f) / UiManager.ScreenHeightRatio;
+        y -= (UniformHeight + 20f);
 
-        // Direct IP button values, placed for good once the frame is built
-        var buttonWidth = (ContentWidth - ButtonRowGap) / 2f;
-        var buttonOffset = (buttonWidth + ButtonRowGap) / 2f;
-
-        // Connect button (left)
         var connectButton = new ButtonComponent(
             group,
-            new Vector2(InitialX - buttonOffset, y),
-            new Vector2(buttonWidth, UniformHeight),
+            new Vector2(InitialX, y),
+            new Vector2(ContentWidth, UniformHeight),
             DirectConnectButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         connectButton.SetOnPress(OnDirectConnectButtonPressed);
+        y -= UniformHeight + SteamButtonSpacing;
 
-        // Host button (right)
         var hostButton = new ButtonComponent(
             group,
-            new Vector2(InitialX + buttonOffset, y),
-            new Vector2(buttonWidth, UniformHeight),
+            new Vector2(InitialX, y),
+            new Vector2(ContentWidth, UniformHeight),
             HostButtonText,
-            Resources.TextureManager.ButtonBg,
-            Resources.FontManager.UIFontRegular,
-            UiManager.NormalFontSize
+            26
         );
         hostButton.SetOnPress(OnStartButtonPressed);
 
@@ -1533,42 +1386,6 @@ internal class ConnectInterface {
         return feedback;
     }
 
-    /// <summary>
-    /// Finalizes the UI layout by reparenting components and positioning tabs correctly.
-    /// </summary>
-    private void FinalizeLayout() {
-        ConnectInterfaceHelpers.ReparentComponentGroup(_backgroundGroup, _backgroundPanel);
-        ConnectInterfaceHelpers.PositionTabButtonsFixed(
-            _backgroundPanel,
-            _matchmakingTab,
-            _steamTab,
-            _directIpTab,
-            _settingsTab
-        );
-        ConnectInterfaceHelpers.PlaceSideBySide(_lobbyConnectButton, _hostLobbyButton, ButtonRowGap);
-        ConnectInterfaceHelpers.PlaceSideBySide(_directConnectButton, _serverButton, ButtonRowGap);
-
-        LogFinalPositions();
-    }
-
-    /// <summary>
-    /// Logs the final Unity RectTransform positions after reparenting for debugging.
-    /// </summary>
-    private void LogFinalPositions() {
-        if (_portInput is Component.Component portComp &&
-            _directConnectButton is Component.Component connectComp &&
-            _serverButton is Component.Component hostComp) {
-            var portRect = portComp.GameObject.GetComponent<RectTransform>();
-            var connectRect = connectComp.GameObject.GetComponent<RectTransform>();
-            var hostRect = hostComp.GameObject.GetComponent<RectTransform>();
-
-            Logger.Info($"[ConnectInterface] Final Unity positions:");
-            Logger.Info($"  Port: pos={portRect.anchoredPosition}, size={portRect.sizeDelta}");
-            Logger.Info($"  Connect: pos={connectRect.anchoredPosition}, size={connectRect.sizeDelta}");
-            Logger.Info($"  Host: pos={hostRect.anchoredPosition}, size={hostRect.sizeDelta}");
-        }
-    }
-
     #endregion
 
     #region Tab Management
@@ -1579,21 +1396,13 @@ internal class ConnectInterface {
     /// <param name="tab">The tab to activate.</param>
     private void SwitchTab(Tab tab) {
         _activeTab = tab;
-        if (tab != Tab.Settings) {
-            _lastConnectTab = tab;
-        }
+        if (tab is Tab.Matchmaking or Tab.Steam or Tab.DirectIp) _lastConnectTab = tab;
 
         // Hide lobby browsers and config panels if visible
         _lobbyBrowserPanel.Hide();
         _steamLobbyBrowserPanel?.Hide();
         _lobbyConfigPanel.Hide();
         _steamLobbyConfigPanel?.Hide();
-        // Update tab button visual states
-        _matchmakingTab.SetTabActive(tab == Tab.Matchmaking);
-        _steamTab?.SetTabActive(tab == Tab.Steam);
-        _directIpTab.SetTabActive(tab == Tab.DirectIp);
-        _settingsTab.SetTabActive(tab == Tab.Settings);
-
         // Show only the active tab's content
         _matchmakingGroup.SetActive(
             tab == Tab.Matchmaking &&
@@ -1613,12 +1422,37 @@ internal class ConnectInterface {
         // A player who is still waiting gets their waiting room on every tab but the settings page, rather than the
         // buttons that would connect, or open a second lobby, while they are already in one
         _waitingRoomPanel.Hide();
-        if (_waitingRoomActive && tab != Tab.Settings) {
+        if (ShowsWaitingRoom) {
             GroupOf(tab)?.SetActive(false);
             _waitingRoomPanel.Show();
         }
 
+        UpdateMenuChrome();
         RefreshMatchmakingStatusFeedback();
+    }
+
+    private bool ShowsWaitingRoom => _waitingRoomActive && _activeTab != Tab.Settings;
+
+    private void UpdateMenuChrome() {
+        var waiting = ShowsWaitingRoom;
+        var headingWasHidden = !_menuHeading.gameObject.activeSelf;
+        _homeGroup.SetActive(_activeTab == Tab.Home && !waiting);
+        _identityGroup.SetActive(!waiting && _activeTab != Tab.Settings);
+        _menuHeading.gameObject.SetActive(!waiting);
+        _menuHeader.text = _activeTab switch {
+            Tab.Matchmaking => MatchmakingTabText,
+            Tab.Steam => Lang.Pick("Steam Multiplayer", "Steam 联机"),
+            Tab.DirectIp => DirectIpTabText,
+            Tab.Settings => Lang.Pick("Multiplayer Settings", "联机设置"),
+            _ => HeaderText
+        };
+        _backButton.Root.SetActive(!waiting);
+        _waitingSettings.Root.SetActive(waiting);
+        if (!waiting && headingWasHidden) ShowMenuFleur();
+    }
+
+    private void ShowMenuFleur() {
+        if (_menuFleur != null && _menuFleur.isActiveAndEnabled) _menuFleur.SetTrigger("show");
     }
 
     /// <summary>
@@ -1640,12 +1474,6 @@ internal class ConnectInterface {
     private void ShowRoomTab() {
         SwitchTab(_activeTab == Tab.Settings ? _lastConnectTab : _activeTab);
     }
-
-    /// <summary>
-    /// Whether a waiting room is up, also behind the settings page, which the pause key doesn't leave (see
-    /// UiManager.CheckKeyBinds).
-    /// </summary>
-    public bool IsInWaitingRoom => _waitingRoomActive;
 
     /// <summary>
     /// Shows the waiting room for the host of a Steam lobby that just opened their game.
@@ -1864,9 +1692,12 @@ internal class ConnectInterface {
     /// </summary>
     /// <param name="active">True to show the menu, false to hide it.</param>
     public void SetMenuActive(bool active) {
-        if (active) _bugReportLabel.text = BugReportMenu.ButtonText;
         _backgroundPanel.SetActive(active);
-        _glowingNotch.SetActive(active);
+        UpdateMenuChrome();
+        if (active) {
+            _bugReportButton.SetText(BugReportMenu.ButtonText);
+            ShowMenuFleur();
+        }
 
         if (active && !_isMatchmakingVersionBlocked && !_isCheckingMatchmakingVersion) {
             BeginMatchmakingVersionCheck();
@@ -2773,7 +2604,7 @@ internal class ConnectInterface {
         _isMatchmakingVersionBlocked = true;
         _lobbyBrowserPanel.Hide();
         _lobbyConfigPanel.Hide();
-        SwitchTab(Tab.Matchmaking);
+        if (_activeTab == Tab.Matchmaking) SwitchTab(Tab.Matchmaking);
     }
 
     /// <summary>
@@ -2786,7 +2617,7 @@ internal class ConnectInterface {
 
         _isMatchmakingReady = false;
         _isCheckingMatchmakingVersion = true;
-        SwitchTab(_activeTab);
+        if (_activeTab == Tab.Matchmaking) SwitchTab(Tab.Matchmaking);
         MonoBehaviourUtil.Instance.StartCoroutine(CheckMatchmakingVersionCoroutine());
     }
 
@@ -2804,7 +2635,7 @@ internal class ConnectInterface {
 
         _isCheckingMatchmakingVersion = false;
         _isMatchmakingReady = task.Result == true;
-        SwitchTab(_activeTab);
+        if (_activeTab == Tab.Matchmaking) SwitchTab(Tab.Matchmaking);
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SSMP.Networking.Matchmaking.Protocol;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -66,21 +67,13 @@ internal class LobbyBrowserPanel : IRootedComponent {
         rect.sizeDelta = size;
         rect.pivot = new Vector2(0.5f, 1f); // Top-center pivot to align with content area
 
-        // Header: "PUBLIC LOBBIES"
-        var header = new GameObject("Header");
-        var headerRect = header.AddComponent<RectTransform>();
+        var heading = NativeMenuAction.CreateLabel(rect, "Header", Lang.Pick("Public Rooms", "公开房间"), 26);
+        var headerRect = heading.rectTransform;
         headerRect.anchorMin = new Vector2(0f, 1f);
         headerRect.anchorMax = new Vector2(1f, 1f);
         headerRect.pivot = new Vector2(0.5f, 1f);
         headerRect.anchoredPosition = Vector2.zero;
         headerRect.sizeDelta = new Vector2(0f, HeaderHeight);
-        var headerText = header.AddComponent<WrappingText>();
-        headerText.text = Lang.Pick("PUBLIC LOBBIES", "公开房间");
-        headerText.font = Resources.FontManager.UIFontRegular;
-        headerText.fontSize = 18;
-        headerText.alignment = TextAnchor.MiddleCenter;
-        headerText.color = new Color(1f, 0.85f, 0.6f, 1f); // Gold/orange accent
-        header.transform.SetParent(GameObject.transform, false);
 
         // Scroll view for lobby list (between header and buttons)
         var scrollView = new GameObject("ScrollView");
@@ -99,6 +92,9 @@ internal class LobbyBrowserPanel : IRootedComponent {
         viewportRect.anchorMax = Vector2.one;
         viewportRect.offsetMin = Vector2.zero;
         viewportRect.offsetMax = Vector2.zero;
+        var scrollHitArea = viewport.AddComponent<Image>();
+        scrollHitArea.color = Color.clear;
+        scrollHitArea.canvasRenderer.cullTransparentMesh = false;
         viewport.AddComponent<RectMask2D>();
         viewport.transform.SetParent(scrollView.transform, false);
 
@@ -147,15 +143,10 @@ internal class LobbyBrowserPanel : IRootedComponent {
         buttonAreaRect.sizeDelta = new Vector2(0f, ButtonAreaHeight);
         buttonArea.transform.SetParent(GameObject.transform, false);
 
-        // Back button (left)
-        CreateButton(buttonArea.transform, "BackButton", Lang.Pick("← BACK", "← 返回"),
-            new Vector2(0.02f, 0.12f), new Vector2(0.48f, 0.88f),
-            new Color(0.15f, 0.15f, 0.18f, 1f), () => _onBack?.Invoke());
-
-        // Refresh button (right)
-        CreateButton(buttonArea.transform, "RefreshButton", Lang.Pick("↻ REFRESH", "↻ 刷新"),
-            new Vector2(0.52f, 0.12f), new Vector2(0.98f, 0.88f),
-            new Color(0.15f, 0.4f, 0.25f, 1f), () => _onRefresh?.Invoke());
+        CreateAction(buttonAreaRect, "BackButton", Lang.Pick("Back", "返回"),
+            new Vector2(.02f, .12f), new Vector2(.48f, .88f), () => _onBack?.Invoke(), 23);
+        CreateAction(buttonAreaRect, "RefreshButton", Lang.Pick("Refresh", "刷新"),
+            new Vector2(.52f, .12f), new Vector2(.98f, .88f), () => _onRefresh?.Invoke(), 23);
 
         _componentGroup = parent;
         _activeSelf = false;
@@ -165,37 +156,15 @@ internal class LobbyBrowserPanel : IRootedComponent {
         GameObject.SetActive(false);
     }
 
-    private void CreateButton(Transform parent, string name, string text, 
-        Vector2 anchorMin, Vector2 anchorMax, Color bgColor, Action onClick) {
-        var btnObj = new GameObject(name);
-        var btnRect = btnObj.AddComponent<RectTransform>();
+    private static void CreateAction(RectTransform parent, string name, string text,
+        Vector2 anchorMin, Vector2 anchorMax, Action onClick, int fontSize) {
+        var action = NativeMenuAction.Create(parent, name, text, onClick, fontSize);
+        var btnRect = (RectTransform) action.Root.transform;
         btnRect.anchorMin = anchorMin;
         btnRect.anchorMax = anchorMax;
         btnRect.offsetMin = Vector2.zero;
         btnRect.offsetMax = Vector2.zero;
 
-        var btnImage = btnObj.AddComponent<Image>();
-        btnImage.color = bgColor;
-
-        var btnText = new GameObject("Text");
-        var btnTextRect = btnText.AddComponent<RectTransform>();
-        btnTextRect.anchorMin = Vector2.zero;
-        btnTextRect.anchorMax = Vector2.one;
-        btnTextRect.offsetMin = Vector2.zero;
-        btnTextRect.offsetMax = Vector2.zero;
-        var textComp = btnText.AddComponent<WrappingText>();
-        textComp.text = text;
-        textComp.font = Resources.FontManager.UIFontRegular;
-        textComp.fontSize = 16;
-        textComp.alignment = TextAnchor.MiddleCenter;
-        textComp.color = Color.white;
-        btnText.transform.SetParent(btnObj.transform, false);
-
-        var button = btnObj.AddComponent<Button>();
-        button.onClick.AddListener(() => onClick());
-
-        btnObj.transform.SetParent(parent, false);
-        Object.DontDestroyOnLoad(btnObj);
     }
 
     /// <summary>
@@ -260,7 +229,8 @@ internal class LobbyBrowserPanel : IRootedComponent {
 
         // Row background
         var bg = entry.AddComponent<Image>();
-        bg.color = new Color(0.12f, 0.12f, 0.15f, 1f);
+        bg.color = new Color(.09f, .10f, .13f, .55f);
+        bg.raycastTarget = false;
 
         // Lobby name (left, 50%)
         var nameObj = new GameObject("Name");
@@ -270,11 +240,13 @@ internal class LobbyBrowserPanel : IRootedComponent {
         nameRect.offsetMin = new Vector2(15f, 0f);
         nameRect.offsetMax = Vector2.zero;
         var nameText = nameObj.AddComponent<WrappingText>();
+        nameText.supportRichText = false;
         nameText.text = BreakStringAtUppercase(lobby.Name, 2);
         nameText.font = Resources.FontManager.UIFontRegular;
         nameText.fontSize = 16;
         nameText.alignment = TextAnchor.MiddleLeft;
         nameText.color = Color.white;
+        nameText.raycastTarget = false;
         nameObj.transform.SetParent(entry.transform, false);
 
         // Lobby type indicator (center)
@@ -286,42 +258,17 @@ internal class LobbyBrowserPanel : IRootedComponent {
         typeRect.offsetMax = Vector2.zero;
         var typeText = typeObj.AddComponent<WrappingText>();
         typeText.text = lobby.LobbyType == PublicLobbyType.Matchmaking
-            ? Lang.Pick("MATCH\nMAKING", "自动\n匹配")
-            : "STEAM";
+            ? Lang.Pick("Matchmaking", "自动匹配")
+            : "Steam";
         typeText.font = Resources.FontManager.UIFontRegular;
         typeText.fontSize = 14;
         typeText.alignment = TextAnchor.MiddleCenter;
-        typeText.color = lobby.LobbyType == PublicLobbyType.Steam ? new Color(0.4f, 0.7f, 1f, 1f) : new Color(1f, 0.85f, 0.6f, 1f);
+        typeText.color = CenteredMenuStyle.Muted;
+        typeText.raycastTarget = false;
         typeObj.transform.SetParent(entry.transform, false);
 
-        // Join button (right)
-        var btnObj = new GameObject("JoinButton");
-        var btnRect = btnObj.AddComponent<RectTransform>();
-        btnRect.anchorMin = new Vector2(0.72f, 0.15f);
-        btnRect.anchorMax = new Vector2(0.98f, 0.85f);
-        btnRect.offsetMin = Vector2.zero;
-        btnRect.offsetMax = Vector2.zero;
-        var btnImage = btnObj.AddComponent<Image>();
-        btnImage.color = new Color(0.2f, 0.5f, 0.3f, 1f);
-
-        var btnText = new GameObject("Text");
-        var btnTextRect = btnText.AddComponent<RectTransform>();
-        btnTextRect.anchorMin = Vector2.zero;
-        btnTextRect.anchorMax = Vector2.one;
-        btnTextRect.offsetMin = Vector2.zero;
-        btnTextRect.offsetMax = Vector2.zero;
-        var btnTextComp = btnText.AddComponent<WrappingText>();
-        btnTextComp.text = Lang.Pick("JOIN", "加入");
-        btnTextComp.font = Resources.FontManager.UIFontRegular;
-        btnTextComp.fontSize = 14;
-        btnTextComp.alignment = TextAnchor.MiddleCenter;
-        btnTextComp.color = Color.white;
-        btnText.transform.SetParent(btnObj.transform, false);
-        btnObj.transform.SetParent(entry.transform, false);
-
-        var button = btnObj.AddComponent<Button>();
-        var capturedLobby = lobby;
-        button.onClick.AddListener(() => _onLobbySelected?.Invoke(capturedLobby));
+        CreateAction(rect, "JoinButton", Lang.Pick("Join", "加入"),
+            new Vector2(.72f, .15f), new Vector2(.98f, .85f), () => _onLobbySelected?.Invoke(lobby), 19);
 
         entry.transform.SetParent(_content.transform, false);
         Object.DontDestroyOnLoad(entry);

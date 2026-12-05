@@ -331,6 +331,7 @@ internal class PadFocusFrame : MonoBehaviour {
         // by a press of the gamepad's buttons or of the keys that move, and cleared as the mouse moves
         var show = PadNavigation.IsMenuShown && selected != null && selected.activeInHierarchy &&
                    selected.transform.IsChildOf(_root) && selected.transform is RectTransform &&
+                   !selected.TryGetComponent<MenuSelectable>(out _) &&
                    !IsTypedInto(selected) && InputHandler._controllerPressed;
         for (var index = 0; index < _sides.Length; index++) {
             if (_sides[index].gameObject.activeSelf != show) {

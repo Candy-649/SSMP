@@ -1,4 +1,5 @@
 using SSMP.Ui.Resources;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -13,7 +14,7 @@ internal class HiddenInputComponent : InputComponent {
     /// <summary>
     /// The text that appears when the input is hidden.
     /// </summary>
-    private const string HiddenText = "Hidden";
+    private static string HiddenText => Lang.Pick("Hidden", "已隐藏");
 
     /// <summary>
     /// String that stores the current input if it is not displayed.
@@ -38,7 +39,7 @@ internal class HiddenInputComponent : InputComponent {
         new Vector2(DefaultWidth, DefaultHeight),
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         fontSize,
         characterValidation
@@ -59,7 +60,7 @@ internal class HiddenInputComponent : InputComponent {
         size,
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         fontSize,
         characterValidation

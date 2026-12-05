@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using SSMP.Ui.Resources;
+using SSMP.Ui.Util;
 using UnityEngine;
 
 namespace SSMP.Ui.Component;
@@ -39,7 +39,7 @@ internal class PortInputComponent : InputComponent {
         size,
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         UiManager.NormalFontSize,
         characterLimit: 5

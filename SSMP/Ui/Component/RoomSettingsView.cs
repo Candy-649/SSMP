@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SSMP.Api.Server;
 using SSMP.Game.Client;
 using SSMP.Game.Settings;
+using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,7 +17,8 @@ internal sealed class RoomSettingsView {
     private readonly bool _allowOfflineChanges;
     private readonly Transform _box;
     private readonly RectTransform _content;
-    private readonly Text _title, _status, _checkpoint;
+    private readonly NativeMenuOption _category;
+    private readonly Text _status, _checkpoint;
     private float _nextCheckpointRefresh;
     private readonly List<Page> _pages = [];
     private int _current;
@@ -36,10 +38,6 @@ internal sealed class RoomSettingsView {
         _settings = settings;
         _allowOfflineChanges = allowOfflineChanges;
         _box = box;
-        _title = Label(box, "Category", "", .15f, .85f, 0f, TextAnchor.MiddleCenter);
-        _title.color = WaitingRoomPanel.Accent;
-        Button(box, "PreviousCategory", "‹", .03f, .14f, 0f, () => MovePage(-1));
-        Button(box, "NextCategory", "›", .86f, .97f, 0f, () => MovePage(1));
         _status = Label(box, "Authority", "", .03f, .97f, 28f, TextAnchor.MiddleCenter);
         _status.fontSize = 13;
 
@@ -84,6 +82,7 @@ internal sealed class RoomSettingsView {
         AddDamage(pins, nameof(IServerSettings.ThreefoldPinDamage), "Threefold Pin", "三重镖");
         AddDamage(pins, nameof(IServerSettings.LongpinDamage), "Longpin", "长针");
         AddDamage(pins, nameof(IServerSettings.TacksDamage), "Tacks", "钉刺");
+        _category = Option(box, "Category", CategoryNames(), .04f, .96f, 0f, SelectPage);
         Refresh();
     }
 
@@ -104,7 +103,8 @@ internal sealed class RoomSettingsView {
         var page = _pages[_current];
         _status.text = _room?.IsHosting() == true ? Pick("Changes apply to everyone", "房主更改对全员生效")
             : editable ? Pick("Used when you host", "下次开房时生效") : Pick("Set by the host · View only", "房主设置 · 只读");
-        _title.text = $"{page.Name}   {_current + 1}/{_pages.Count}";
+        _category.SetValues(CategoryNames());
+        _category.SetIndex(_current);
         for (var i = 0; i < _pages.Count; i++) _pages[i].Root.gameObject.SetActive(i == _current);
         foreach (var refresh in page.RefreshRows) refresh(shown, editable);
         _content.sizeDelta = new Vector2(0f, page.Height);
@@ -121,8 +121,14 @@ internal sealed class RoomSettingsView {
             Pick($"Latest checkpoint: {location}", $"最近可恢复：{location}");
     }
 
-    private void MovePage(int offset) {
-        _current = (_current + _pages.Count + offset) % _pages.Count;
+    private string[] CategoryNames() {
+        var names = new string[_pages.Count];
+        for (var i = 0; i < names.Length; i++) names[i] = $"{_pages[i].Name}   {i + 1}/{names.Length}";
+        return names;
+    }
+
+    private void SelectPage(int index) {
+        _current = index;
         _content.anchoredPosition = Vector2.zero;
         Refresh();
     }
@@ -147,15 +153,26 @@ internal sealed class RoomSettingsView {
         WaitingRoomPanel.CreateLabel(parent, name, value, new Vector2(left, 1f), new Vector2(right, 1f),
             new Vector2(0f, RowHeight - 2f), new Vector2(0f, -top), 14, Color.white, alignment);
 
-    private static Button Button(Transform parent, string name, string value, float left, float right, float top, Action click) {
-        var obj = WaitingRoomPanel.CreateButton(parent, name, value, new Vector2(left, 1f), new Vector2(right, 1f),
-            WaitingRoomPanel.ReadyOff, click, out var image, out _);
-        var rect = (RectTransform) obj.transform;
+    private static NativeMenuAction Button(
+        Transform parent, string name, string value, float left, float right, float top, Action click
+    ) {
+        var action = SettingsPanel.CreateAction(parent, name, value, new Vector2(left, 1f), new Vector2(right, 1f), click);
+        var rect = (RectTransform) action.Root.transform;
         rect.offsetMin = new Vector2(0f, -top - RowHeight + 3f);
         rect.offsetMax = new Vector2(0f, -top);
-        var button = obj.GetComponent<Button>();
-        button.targetGraphic = image;
-        return button;
+        return action;
+    }
+
+    private static NativeMenuOption Option(
+        Transform parent, string name, string[] values, float left, float right, float top, Action<int> change
+    ) {
+        var option = NativeMenuOption.Create(parent, name, values, 0, change);
+        var rect = (RectTransform) option.Root.transform;
+        rect.anchorMin = new Vector2(left, 1f);
+        rect.anchorMax = new Vector2(right, 1f);
+        rect.offsetMin = new Vector2(0f, -top - RowHeight + 3f);
+        rect.offsetMax = new Vector2(0f, -top);
+        return option;
     }
 
     private void Change(Action<ServerSettings> update) {
@@ -174,18 +191,19 @@ internal sealed class RoomSettingsView {
 
     private void AddSwitch(Page page, string key, string english, string chinese) {
         var (read, write) = Bind<bool>(key);
-        var title = Label(page.Root, key + "Label", "", .03f, .73f, page.Height);
-        var toggle = Button(page.Root, key, "", .75f, .97f, page.Height, () => Change(s => write(s, !read(s))));
-        var value = toggle.GetComponentInChildren<Text>(true);
+        var title = Label(page.Root, key + "Label", "", .03f, .66f, page.Height);
+        var toggle = Option(page.Root, key, SwitchValues(), .68f, .97f, page.Height,
+            index => Change(s => write(s, index == 1)));
         page.RefreshRows.Add((s, editable) => {
             title.text = Pick(english, chinese);
-            var on = read(s);
-            toggle.image.color = on ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-            value.text = on ? Pick("On", "开启") : Pick("Off", "关闭");
-            toggle.interactable = editable;
+            toggle.SetValues(SwitchValues());
+            toggle.SetIndex(read(s) ? 1 : 0);
+            toggle.SetInteractable(editable);
         });
         page.Height += RowHeight;
     }
+
+    private static string[] SwitchValues() => [Pick("Off", "关闭"), Pick("On", "开启")];
 
     private void AddDamage(Page page, string key, string english, string chinese) {
         var (read, write) = Bind<byte>(key);
@@ -200,26 +218,19 @@ internal sealed class RoomSettingsView {
             title.text = Pick(english, chinese);
             var n = read(s);
             text.text = n.ToString();
-            downTen.interactable = down.interactable = editable && n > 0;
-            upTen.interactable = up.interactable = editable && n < byte.MaxValue;
+            downTen.SetInteractable(editable && n > 0);
+            down.SetInteractable(editable && n > 0);
+            upTen.SetInteractable(editable && n < byte.MaxValue);
+            up.SetInteractable(editable && n < byte.MaxValue);
         });
         page.Height += RowHeight;
     }
 
     private void AddEnemyHealth(Page page) {
         EnemyHealthMode[] modes = [EnemyHealthMode.Default, EnemyHealthMode.Exponential, EnemyHealthMode.Linear, EnemyHealthMode.Fixed];
-        for (var i = 0; i < modes.Length; i++) {
-            var mode = modes[i];
-            var left = .03f + i * .24f;
-            var button = Button(page.Root, mode.ToString(), "", left, left + .22f, 0f,
-                () => Change(s => s.EnemyHealthMode = (byte) mode));
-            var label = button.GetComponentInChildren<Text>(true);
-            page.RefreshRows.Add((s, editable) => {
-                label.text = EnemyHealthCoop.ModeName(mode);
-                button.interactable = editable;
-                button.image.color = s.EnemyHealthMode == (byte) mode ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-            });
-        }
+        var modeLabel = Label(page.Root, "ModeLabel", "", .03f, .52f, 0f);
+        var modeOption = Option(page.Root, "Mode", Array.ConvertAll(modes, EnemyHealthCoop.ModeName),
+            .55f, .97f, 0f, index => Change(s => s.EnemyHealthMode = (byte) modes[index]));
         var factor = Stretch(page.Root, "FactorRow");
         var factorLabel = Label(factor, "Label", "", .03f, .25f, RowHeight);
         var less = Button(factor, "Less", "−", .26f, .36f, RowHeight, () => Change(s => StepFactor(s, -1)));
@@ -230,6 +241,10 @@ internal sealed class RoomSettingsView {
         note.rectTransform.sizeDelta = new Vector2(0f, 3 * RowHeight);
         page.RefreshRows.Add((s, editable) => {
             var mode = (EnemyHealthMode) s.EnemyHealthMode;
+            modeLabel.text = Pick("Scaling mode", "血量算法");
+            modeOption.SetValues(Array.ConvertAll(modes, EnemyHealthCoop.ModeName));
+            modeOption.SetIndex(Array.IndexOf(modes, mode));
+            modeOption.SetInteractable(editable);
             var hasFactor = mode is EnemyHealthMode.Exponential or EnemyHealthMode.Linear or EnemyHealthMode.Fixed;
             factor.gameObject.SetActive(hasFactor);
             if (hasFactor) {
@@ -239,8 +254,8 @@ internal sealed class RoomSettingsView {
                 value.text = (n / 10f).ToString("0.0");
                 var two = EnemyHealthCoop.HealthMultiplier(s, 1);
                 twoPlayers.text = Pick($"Two players ×{two:0.##}", $"两个人 ×{two:0.##}");
-                less.interactable = editable && n > min;
-                more.interactable = editable && n < max;
+                less.SetInteractable(editable && n > min);
+                more.SetInteractable(editable && n < max);
             }
             note.rectTransform.anchoredPosition = new Vector2(0f, -(hasFactor ? 2 : 1) * RowHeight);
             note.text = EnemyHealthCoop.Describe(s);

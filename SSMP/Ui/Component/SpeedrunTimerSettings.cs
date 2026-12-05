@@ -1,5 +1,6 @@
 using System;
 using SSMP.Game.Settings;
+using SSMP.Ui.Util;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,8 +14,8 @@ internal sealed class SpeedrunTimerSettings {
 
     private readonly ModSettings _settings;
     private readonly Action _refresh;
-    private readonly Image _toggle, _fiveHours, _twentyFourHours, _custom;
-    private readonly Text _toggleLabel, _customLabel, _customDuration;
+    private readonly NativeMenuOption _toggle, _target;
+    private readonly Text _customDuration;
     private readonly GameObject _customRow;
 
     internal float Height => (_settings.SpeedrunTarget == SpeedrunTarget.Custom ? CustomRowTop : RowStep) + RowHeight;
@@ -22,16 +23,13 @@ internal sealed class SpeedrunTimerSettings {
     internal SpeedrunTimerSettings(RectTransform parent, ModSettings settings, Action refresh) {
         _settings = settings;
         _refresh = refresh;
-        _toggle = CreateButton(parent, "Speedrun timer", "", .03f, .97f, 0f, () => {
-            _settings.ShowSpeedrunTimer = !_settings.ShowSpeedrunTimer;
-            SaveAndRefresh();
-        }, out _toggleLabel);
-        _fiveHours = CreateButton(parent, "Five hours", "5H", .03f, .33f, RowStep,
-            () => Select(SpeedrunTarget.FiveHours), out _);
-        _twentyFourHours = CreateButton(parent, "Twenty-four hours", "24H", .35f, .65f, RowStep,
-            () => Select(SpeedrunTarget.TwentyFourHours), out _);
-        _custom = CreateButton(parent, "Custom goal", "", .67f, .97f, RowStep,
-            () => Select(SpeedrunTarget.Custom), out _customLabel);
+        _toggle = SettingsPanel.CreateOptionRow(parent, "Speedrun timer", Lang.Pick("Speedrun timer", "速通计时"),
+            0f, [Lang.Pick("Off", "关"), Lang.Pick("On", "开")], index => {
+                _settings.ShowSpeedrunTimer = index != 0;
+                SaveAndRefresh();
+            });
+        _target = SettingsPanel.CreateOptionRow(parent, "Speedrun target", Lang.Pick("Time goal", "计时目标"),
+            RowStep, ["5H", "24H", Lang.Pick("Custom", "自定义")], index => Select((SpeedrunTarget) index));
 
         _customRow = new GameObject("Custom duration", typeof(RectTransform));
         var row = (RectTransform) _customRow.transform;
@@ -41,32 +39,26 @@ internal sealed class SpeedrunTimerSettings {
         row.offsetMin = new Vector2(0f, -CustomRowTop - RowHeight);
         row.offsetMax = new Vector2(0f, -CustomRowTop);
 
-        CreateButton(row, "Subtract hour", "-1H", .03f, .19f, 0f, () => Adjust(-60), out _);
-        CreateButton(row, "Subtract minute", "-1M", .21f, .37f, 0f, () => Adjust(-1), out _);
+        CreateButton(row, "Subtract hour", "-1H", .03f, .19f, () => Adjust(-60));
+        CreateButton(row, "Subtract minute", "-1M", .21f, .37f, () => Adjust(-1));
         _customDuration = WaitingRoomPanel.CreateLabel(row, "Goal duration", "",
             new Vector2(.38f, 1f), new Vector2(.62f, 1f), new Vector2(0f, RowHeight),
             Vector2.zero, 15, Color.white, TextAnchor.MiddleCenter);
         _customDuration.raycastTarget = false;
-        CreateButton(row, "Add minute", "+1M", .63f, .79f, 0f, () => Adjust(1), out _);
-        CreateButton(row, "Add hour", "+1H", .81f, .97f, 0f, () => Adjust(60), out _);
+        CreateButton(row, "Add minute", "+1M", .63f, .79f, () => Adjust(1));
+        CreateButton(row, "Add hour", "+1H", .81f, .97f, () => Adjust(60));
     }
 
     internal void Refresh() {
         var selected = _settings.SpeedrunTarget;
         var custom = selected == SpeedrunTarget.Custom;
-        var twentyFourHours = selected == SpeedrunTarget.TwentyFourHours;
-        var font = Resources.FontManager.UIFontRegular;
-        _toggleLabel.font = _customLabel.font = _customDuration.font = font;
-        _toggleLabel.text = _settings.ShowSpeedrunTimer
-            ? Lang.Pick("SPEEDRUN TIMER: ON", "速通计时：开")
-            : Lang.Pick("SPEEDRUN TIMER: OFF", "速通计时：关");
-        _customLabel.text = Lang.Pick("CUSTOM", "自定义");
-        _toggle.color = ChoiceColour(_settings.ShowSpeedrunTimer);
-        _fiveHours.color = ChoiceColour(!custom && !twentyFourHours);
-        _twentyFourHours.color = ChoiceColour(twentyFourHours);
-        _custom.color = ChoiceColour(custom);
+        _toggle.SetIndex(_settings.ShowSpeedrunTimer ? 1 : 0);
+        _target.SetIndex(selected is SpeedrunTarget.TwentyFourHours or SpeedrunTarget.Custom ? (int) selected : 0);
         _customRow.SetActive(custom);
-        if (custom) _customDuration.text = SpeedrunTime.FormatTarget(_settings.SpeedrunTargetMinutes);
+        if (custom) {
+            _customDuration.font = Resources.FontManager.UIFontRegular;
+            _customDuration.text = SpeedrunTime.FormatTarget(_settings.SpeedrunTargetMinutes);
+        }
     }
 
     private void Select(SpeedrunTarget target) {
@@ -87,14 +79,8 @@ internal sealed class SpeedrunTimerSettings {
         _refresh();
     }
 
-    private static Color ChoiceColour(bool selected) => selected ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-
-    private static Image CreateButton(Transform parent, string name, string text, float start, float end, float top,
-        Action action, out Text label) {
-        WaitingRoomPanel.CreateButton(parent, name, text, new Vector2(start, 1f), new Vector2(end, 1f),
-            WaitingRoomPanel.ReadyOff, action, out var image, out label);
-        image.rectTransform.offsetMin = new Vector2(0f, -top - RowHeight);
-        image.rectTransform.offsetMax = new Vector2(0f, -top);
-        return image;
+    private static void CreateButton(Transform parent, string name, string text, float start, float end, Action click) {
+        var action = SettingsPanel.CreateAction(parent, name, text, new Vector2(start, 1f), new Vector2(end, 1f), click);
+        SettingsPanel.PlaceInRow(action.Root, 0f, RowHeight);
     }
 }
