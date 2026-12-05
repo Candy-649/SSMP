@@ -4,6 +4,8 @@ using System.Linq.Expressions;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
+using Mono.Cecil.Cil;
+using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using SSMP.Util;
 using UnityEngine;
@@ -116,6 +118,24 @@ internal partial class GamePatcher {
     private static CheckHeroPerformanceRegionBase? _askingCheck;
 
     /// <summary>
+    /// The needolin check whose look turned to the noise that it heard, as no song reached its target, the songs that
+    /// reach a creature which shows its black threads or can't sing yet not counted, as the check has it; null once
+    /// another check looks (see <see cref="ILNoteHeardNoise"/>, <see cref="NoteNoiseReaction"/>).
+    /// </summary>
+    private static CheckHeroPerformanceRegionBase? _heardNoiseOf;
+
+    /// <summary>
+    /// The state machines whose needolin check sent an event this frame as it heard a noise, which no song reached,
+    /// with the event (see <see cref="ReactsToANoise"/>).
+    /// </summary>
+    private static readonly HashSet<(HutongGames.PlayMaker.Fsm Fsm, string Event)> NoiseReactions = [];
+
+    /// <summary>
+    /// The frame of the events in <see cref="NoiseReactions"/>.
+    /// </summary>
+    private static int _noiseReactionsFrame = -1;
+
+    /// <summary>
     /// Whether a <see cref="HeroPerformanceSingReaction"/> runs now, while it asks how the songs being played affect it.
     /// </summary>
     private static bool _singReactionAsks;
@@ -161,6 +181,12 @@ internal partial class GamePatcher {
     /// Hook for knowing which needolin check asks how the songs being played affect its target.
     /// </summary>
     private Hook? _checkPerformanceRegionDoActionHook;
+
+    /// <summary>
+    /// IL hook for knowing which needolin check turns its look to the noise that it heard (see
+    /// <see cref="ILNoteHeardNoise"/>).
+    /// </summary>
+    private ILHook? _checkPerformanceRegionNoiseHook;
 
     /// <summary>
     /// Hook for remembering which performer set off a <see cref="CheckHeroPerformanceRegion"/> reaction.
@@ -244,6 +270,9 @@ internal partial class GamePatcher {
         _checkPerformanceRegionDoActionHook = TryCreateHook(
             typeof(CheckHeroPerformanceRegionBase), "DoAction", OnCheckHeroPerformanceRegionDoAction
         );
+        _checkPerformanceRegionNoiseHook = TryCreateILHook(
+            typeof(CheckHeroPerformanceRegionBase), "DoAction", ILNoteHeardNoise
+        );
         _checkPerformanceRegionSendEventsHook = TryCreateHook(
             typeof(CheckHeroPerformanceRegion), "SendEvents", OnCheckHeroPerformanceRegionSendEvents
         );
@@ -292,6 +321,9 @@ internal partial class GamePatcher {
 
         _checkPerformanceRegionDoActionHook?.Dispose();
         _checkPerformanceRegionDoActionHook = null;
+
+        _checkPerformanceRegionNoiseHook?.Dispose();
+        _checkPerformanceRegionNoiseHook = null;
 
         _checkPerformanceRegionSendEventsHook?.Dispose();
         _checkPerformanceRegionSendEventsHook = null;
@@ -569,7 +601,8 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Notes which needolin check asks how the songs being played affect its target, for
-    /// <see cref="OnGetAffectedState"/>.
+    /// <see cref="OnGetAffectedState"/>, and that it did not turn to a noise yet in this look (see
+    /// <see cref="_heardNoiseOf"/>).
     /// </summary>
     private static void OnCheckHeroPerformanceRegionDoAction(
         Action<CheckHeroPerformanceRegionBase, bool> orig,
@@ -578,6 +611,7 @@ internal partial class GamePatcher {
     ) {
         var asking = _askingCheck;
         _askingCheck = self;
+        _heardNoiseOf = null;
         try {
             orig(self, isDelayed);
         } finally {
@@ -629,6 +663,75 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// IL hook on the look of a needolin check (CheckHeroPerformanceRegionBase.DoAction): where it turns a look in which
+    /// no song reached its target - after the songs that reach a creature which shows its black threads, or one that
+    /// can't sing yet, were set to none - into a reaction to the noise it heard (affectedState None while
+    /// respondingToNoise, set to ActiveOuter), it notes the check (see <see cref="_heardNoiseOf"/>; review of the
+    /// split: the songs as they came, before the check set them to none, took a noise for a song).
+    /// </summary>
+    private static void ILNoteHeardNoise(ILContext il) {
+        try {
+            var c = new ILCursor(il);
+            if (!c.TryGotoNext(
+                    MoveType.After,
+                    i => i.MatchLdfld<CheckHeroPerformanceRegionBase>("respondingToNoise"),
+                    i => i.MatchBrfalse(out _),
+                    i => i.MatchLdarg(0),
+                    i => i.MatchLdcI4((int) HeroPerformanceRegion.AffectedState.ActiveOuter),
+                    i => i.MatchStfld<CheckHeroPerformanceRegionBase>("affectedState")
+                )) {
+                Logger.Warn(
+                    "CheckHeroPerformanceRegionBase#DoAction no longer turns to a noise where it was looked for, so " +
+                    "a creature that hears one waits for the scene host's step"
+                );
+                return;
+            }
+
+            // Reached only by the turn to the noise: what jumps past it goes to the instruction after
+            c.Emit(OpCodes.Ldarg_0);
+            c.EmitDelegate<Action<CheckHeroPerformanceRegionBase>>(check => _heardNoiseOf = check);
+        } catch (Exception e) {
+            Logger.Error($"Could not hook where a needolin check turns to a noise:\n{e}");
+        }
+    }
+
+    /// <summary>
+    /// Notes an event that a needolin check sends as it heard a noise: the reaction from afar of a check whose look of
+    /// this frame turned to the noise, as no song reached its target (see <see cref="_heardNoiseOf"/>).
+    /// A noise is made at the same place in every game, by the copies that show what the player who made it did or by
+    /// the word of their game (see CoopHits.Noises), and every game hears it by the screen of any player (see
+    /// OnNoiseCreated), so each game takes the way on that it sends by itself (see <see cref="ReactsToANoise"/>; USER
+    /// 12-05 "拆吧"). The way that a song sends is the scene host's still, as it goes by where the players who play
+    /// are and who began last.
+    /// </summary>
+    private static void NoteNoiseReaction(
+        CheckHeroPerformanceRegionBase check,
+        HeroPerformanceRegion.AffectedState state,
+        FsmEvent? activeOuter
+    ) {
+        if (state != HeroPerformanceRegion.AffectedState.ActiveOuter || _heardNoiseOf != check ||
+            !IsEventSet(activeOuter)) {
+            return;
+        }
+
+        if (_noiseReactionsFrame != Time.frameCount) {
+            NoiseReactions.Clear();
+            _noiseReactionsFrame = Time.frameCount;
+        }
+
+        NoiseReactions.Add((check.Fsm, activeOuter!.Name));
+    }
+
+    /// <summary>
+    /// Whether a state machine goes on by an event that its needolin check sent this frame as it heard a noise (see
+    /// <see cref="NoteNoiseReaction"/>), which is so for the one step that the event takes: a step that the same
+    /// event takes later in the frame, by anything else, is not the noise's (review of the split).
+    /// </summary>
+    internal static bool ReactsToANoise(HutongGames.PlayMaker.Fsm fsm, string eventName) {
+        return _noiseReactionsFrame == Time.frameCount && NoiseReactions.Remove((fsm, eventName));
+    }
+
+    /// <summary>
     /// Adds remote performers to <see cref="HeroPerformanceRegion.IsPlayingInRange"/>.
     /// </summary>
     private static bool OnIsPlayingInRange(Func<Vector2, float, bool> orig, Vector2 position, float range) {
@@ -636,7 +739,8 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Remembers the performer that set off a reaction event of a <see cref="CheckHeroPerformanceRegion"/>.
+    /// Remembers the performer that set off a reaction event of a <see cref="CheckHeroPerformanceRegion"/>, or the
+    /// noise (see <see cref="NoteNoiseReaction"/>).
     /// </summary>
     private static void OnCheckHeroPerformanceRegionSendEvents(
         Action<CheckHeroPerformanceRegion, HeroPerformanceRegion.AffectedState> orig,
@@ -645,6 +749,7 @@ internal partial class GamePatcher {
     ) {
         if (SendsReactionEvent(state, self.ActiveInner, self.ActiveOuter)) {
             RememberPendingSongTarget(self, self.Target, self.IgnoreNeedolinRange.Value, 0f);
+            NoteNoiseReaction(self, state, self.ActiveOuter);
         } else if (state != HeroPerformanceRegion.AffectedState.None) {
             RefreshPendingSongTarget(self.Fsm);
         }
@@ -653,7 +758,8 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Remembers the performer that set off a reaction event of a <see cref="CheckHeroPerformanceRegionV2"/>.
+    /// Remembers the performer that set off a reaction event of a <see cref="CheckHeroPerformanceRegionV2"/>, or the
+    /// noise (see <see cref="NoteNoiseReaction"/>).
     /// </summary>
     private static void OnCheckHeroPerformanceRegionV2SendEvents(
         Action<CheckHeroPerformanceRegionV2, HeroPerformanceRegion.AffectedState> orig,
@@ -662,6 +768,7 @@ internal partial class GamePatcher {
     ) {
         if (SendsReactionEvent(state, self.ActiveInner, self.ActiveOuter)) {
             RememberPendingSongTarget(self, self.Target, self.IgnoreNeedolinRange.Value, self.Radius.Value);
+            NoteNoiseReaction(self, state, self.ActiveOuter);
         } else if (state != HeroPerformanceRegion.AffectedState.None) {
             RefreshPendingSongTarget(self.Fsm);
         }

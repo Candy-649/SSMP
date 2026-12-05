@@ -270,5 +270,14 @@ internal enum CoopHitKind : byte {
     /// <see cref="CoopHitUpdate.Index"/> (GlobalEnums.FreezeMomentTypes); the other game stands still for it too (see
     /// CoopHits.FreezeAsTold).
     /// </summary>
-    Freeze
+    Freeze,
+
+    /// <summary>
+    /// A noise that a move of the sender's player made in their game, which creatures hear: a sprint into a wall, a
+    /// silk skill, a tool, a strike on a wall. <see cref="CoopHitUpdate.Responder"/> names what made it, and
+    /// <see cref="CoopHitUpdate.Hit"/> holds its shape, how loud it is, whether it is heard off the screen, where it
+    /// was from the sender's hero and how big it is; the other game makes it as far from the figure of that player
+    /// (see CoopHits.NoiseAsTold).
+    /// </summary>
+    Noise
 }

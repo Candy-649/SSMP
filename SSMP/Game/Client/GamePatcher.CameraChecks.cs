@@ -139,11 +139,14 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Has a creature that this game runs for every game hear a noise that is heard on screen only while it is on the
-    /// screen of any player in the room, as it counts as on screen (see <see cref="OnCheckOutOfCameraDoCheck"/>).
+    /// Has a creature that every game runs by itself hear a noise that is heard on screen only while it is on the
+    /// screen of any player in the room, as it counts as on screen in the scene host's game (see
+    /// <see cref="OnCheckOutOfCameraDoCheck"/>). That is so in every game, which each takes the way on that the noise
+    /// sends by itself (see <see cref="ReactsToANoise"/>), and so hears it as every other game does.
     /// The game lets a creature hear only on the screen of its own player. A noise of the partner is made in this game
-    /// too, by the game's own effects of the partner's moves played here: the spark of a strike on a creature that
-    /// can't be hurt is the same in both games. On 12-03 the partner struck a caged roach in Dust_11 under its cage,
+    /// too, by the game's own effects of the partner's moves played here, like the spark of a strike on a creature that
+    /// can't be hurt, or by the word of the partner's game where nothing here plays it (see CoopHits.Noises). On 12-03
+    /// the partner struck a caged roach in Dust_11 under its cage,
     /// the spark woke it in the partner's game, and in the scene host's game, whose player was 57 away, it slept on:
     /// the partner's game held it at its waking step for 11.4 s, waiting for the step of the scene host's game. Each
     /// noise a creature is within reach of is logged, with the screen it is on.
@@ -156,8 +159,8 @@ internal partial class GamePatcher {
         NoiseMaker.Intensities intensity,
         bool allowOffScreen
     ) {
-        if (self.Fsm?.FsmComponent is not { } fsm || !Entity.OwnCreatures.RunsHere(fsm.gameObject) || !self.IsActive ||
-            self.TargetTransform is not { } target || target == null) {
+        if (self.Fsm?.FsmComponent is not { } fsm || Entity.OwnCreatures.Owning(fsm.gameObject) == null ||
+            !self.IsActive || self.TargetTransform is not { } target || target == null) {
             orig(self, source, isInReach, intensity, allowOffScreen);
             return;
         }

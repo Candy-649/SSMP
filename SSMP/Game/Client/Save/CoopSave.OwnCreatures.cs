@@ -1124,6 +1124,18 @@ internal partial class CoopSave {
                        !(_heldOwnSteps.TryGetValue(self, out var heldIn) && heldIn == current!.Name) &&
                        GoesOnByItself(current!, way);
 
+        // A way on that a check of what the creature hears sends as it heard a noise, which no song reached, each game
+        // takes by itself: the noise is made at the same place in every game, by the copies that show the moves of the
+        // player who made it or by the word of their game (see CoopHits.Noises), and every game hears it by the screen
+        // of any player (see GamePatcher.ReactsToANoise). The way that a song sends stays the scene host's, as it goes
+        // by where the players who play are and who began last (USER 12-05 "拆吧"). On 12-03 the friend struck the
+        // caged roach of Dust_11, and her game held it at its waking step for 11.4 s, waiting for the scene host's,
+        // which never came. Where the scene host's creature left the state in which it hears before the word of the
+        // noise came there, its next step, which this one took no step for, sets this one onto it (review of the split)
+        var byNoise = waitedFor && !endsRun && !byItself && way != null &&
+                      !(_heldOwnSteps.TryGetValue(self, out var heldFor) && heldFor == current!.Name) &&
+                      GamePatcher.ReactsToANoise(self, way);
+
         // Out of a check of a blow that the creature repeats by itself, the scene host's step is the one where it came
         // here before the check and goes the other way: it is taken at once, as one that a held state machine kept (see
         // UpdateKeptSteps)
@@ -1219,7 +1231,7 @@ internal partial class CoopSave {
         if (follows && !dies && !dances && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
             (WaitsAfterOwnTalk(self) ||
-                (waitedFor && !endsRun && !byItself && !byBeat && !byWave || otherwise || places) &&
+                (waitedFor && !endsRun && !byItself && !byNoise && !byBeat && !byWave || otherwise || places) &&
                 !setOffByStrike && !setOffHere || picks)) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
@@ -1246,6 +1258,11 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}' by '{way}' here by itself, by what it does itself"
+            );
+        } else if (byNoise && follows) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
+                $"'{toState.Name}' of '{self.Name}' by '{way}' here by itself, as it heard a noise"
             );
         } else if (byBeat && follows) {
             Logger.Info(

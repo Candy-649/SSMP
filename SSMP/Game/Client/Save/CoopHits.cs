@@ -698,6 +698,7 @@ internal partial class CoopHits {
         RegisterLossHooks();
         RegisterOwnTagHooks();
         RegisterBreakHooks();
+        RegisterNoiseHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
@@ -724,6 +725,7 @@ internal partial class CoopHits {
         _releasingReplays.Clear();
         DeregisterThrownHooks();
         DeregisterBreakHooks();
+        DeregisterNoiseHooks();
         _isReplaying = false;
         _isMakingRemoteHit = false;
         ReplayedRanges.Clear();
@@ -807,6 +809,11 @@ internal partial class CoopHits {
 
         if (update.Kind == CoopHitKind.Freeze) {
             FreezeAsTold(update);
+            return;
+        }
+
+        if (update.Kind == CoopHitKind.Noise) {
+            NoiseAsTold(update);
             return;
         }
 
