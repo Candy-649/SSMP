@@ -87,6 +87,7 @@ internal partial class CoopHits {
     private void RegisterThrownHooks() {
         ThrownThings.CodeOf = CodeOfPlayer;
         ThrownThings.FigureOf = FigureOfThrowTarget;
+        ThrownThings.Forgetting = LetThrownCatchesGoOf;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ThrownThings.ForgetSwitchedOff;
 
         AddHook(
@@ -130,10 +131,12 @@ internal partial class CoopHits {
     /// <summary>
     /// Lets go of what <see cref="RegisterThrownHooks"/> set, apart from the hooks themselves.
     /// </summary>
-    private static void DeregisterThrownHooks() {
+    private void DeregisterThrownHooks() {
         ThrownThings.CodeOf = null;
         ThrownThings.FigureOf = null;
+        ThrownThings.Forgetting = null;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ThrownThings.ForgetSwitchedOff;
+        LetThrownCatchesGo();
     }
 
     /// <summary>
@@ -458,8 +461,9 @@ internal partial class CoopHits {
     /// state on a replay of the partner's when that state, or one it goes on to by itself, works on the player. Such a
     /// state is about the player it touched or hurt, the partner, who has no character here: a catcher grabbed, a glob
     /// stuck to, a blob made sick this game's player, wherever they stood, for something the partner did. The thing
-    /// stays as it is here, as it did before the partner's touches and hurts were sent at all. A thing that goes after
-    /// a player by itself has its chase picked and paced by the scene host's game (see <see cref="ChaserTransition"/>).
+    /// stays as it is here, as it did before the partner's touches and hurts were sent at all: a catch of theirs plays
+    /// here at the word of their game instead (see <see cref="WatchThrownCatches"/>). A thing that goes after a player
+    /// by itself has its chase picked and paced by the scene host's game (see <see cref="ChaserTransition"/>).
     /// </summary>
     private bool OnThrownTransition(
         Func<Fsm, FsmTransition, bool, bool> orig,
@@ -475,6 +479,10 @@ internal partial class CoopHits {
                 WorksOnThePlayerFrom(to) is { } acting) {
                 SayKeptOutOfState(fsm, to, acting);
                 return false;
+            }
+
+            if (ThrownThings.Count > 0 && transition != null) {
+                WatchThrownCatches(self, transition);
             }
 
             if (ThrownThings.Count > 0 && transition != null && IsChaserTransition(self, out var mark, out var kind)) {
@@ -705,6 +713,7 @@ internal partial class CoopHits {
                     CoopHitKind.ObjectDirection => "direction",
                     CoopHitKind.ObjectHurtPlayer => "hurt",
                     CoopHitKind.ObjectBreak => "break",
+                    CoopHitKind.ThrownCatch => "catch",
                     _ => "hit"
                 };
                 NotReplayed(update, what, $"the thing was not here for {EarlyThingTime:0.#} s");

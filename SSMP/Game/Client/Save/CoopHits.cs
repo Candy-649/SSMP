@@ -817,6 +817,11 @@ internal partial class CoopHits {
             return;
         }
 
+        if (update.Kind == CoopHitKind.ThrownCatch) {
+            ShowThrownCatch(update);
+            return;
+        }
+
         ReplayHit(update);
     }
 

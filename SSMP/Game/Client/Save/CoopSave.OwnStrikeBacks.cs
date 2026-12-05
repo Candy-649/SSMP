@@ -141,6 +141,17 @@ internal partial class CoopSave {
         }
 
         var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+
+        // Not while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; USER 12-06 "总之写成
+        // 通用规则，用蕾丝那套")
+        if (HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
+            Logger.Info(
+                $"[Own creatures] '{place}' struck back at a blow of {player.Username} in their game, from " +
+                $"'{update.StateName}' into '{into}', and holds a player in a catch here, which goes on"
+            );
+            return;
+        }
+
         var steps = KeptOwnSteps(fsm) ?? [];
         var figure = ThrownThings.FigureOf?.Invoke(update.Part, player.Id);
         if (steps.Any(step => step.State == into && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts))) {

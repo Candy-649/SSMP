@@ -31,7 +31,9 @@ namespace SSMP.Game.Client.Save;
 ///   but for the player of a game whom a part of it holds in a catch there (see <see cref="TurnTo"/>);
 /// - what the players do to it: a player who strikes it, touches it or is hurt by it plays that in their own game at
 ///   once and sends it under its name, and the other game does the same to its own where that one is (CoopHits). The
-///   partner's swing as it is shown here does not touch it.
+///   partner's swing as it is shown here does not touch it;
+/// - its catches: the game of the player that it caught plays the catch to its end and tells the others, which play it
+///   on the figure of that player (CoopHits.ThrownCatches).
 /// A thing thrown before a player came into the room has no twin in that player's game.
 ///
 /// That it happened is shared, not where: put where it was in the game of the player it burst on, the twin jumped there
@@ -94,6 +96,12 @@ internal static class ThrownThings {
     /// round.
     /// </summary>
     public static Func<HutongGames.PlayMaker.Fsm, RoundThrows?>? RoundOf { get; set; }
+
+    /// <summary>
+    /// Told of a thing as its name is taken off, as it goes back into the pool or is gone (see <see cref="Forget"/>;
+    /// set by CoopHits, which lets this game's player back into a catch of another player that it played).
+    /// </summary>
+    public static Action<ThrownMark>? Forgetting { get; set; }
 
     /// <summary>
     /// How many thrown things have a name now.
@@ -409,6 +417,7 @@ internal static class ThrownThings {
             return;
         }
 
+        Forgetting?.Invoke(mark);
         if (ByKey.TryGetValue(key, out var named) && named == mark) {
             ByKey.Remove(key);
         }
