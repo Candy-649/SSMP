@@ -528,8 +528,8 @@ internal partial class BossRoomCoop {
     /// receiver is kept from it (see <see cref="KeepsChallengeTell"/>), as the receiver here was told what theirs told.
     /// Taken without it, the local player stood as they were until the intro turned them to the boss at its roar (USER
     /// 12-05 "丝母你给我开场定住了但是没摆姿势啊，一直到丝母战吼才摆，能不能就像游戏一样发点了挑战"). One in the air lands
-    /// first, as a challenge is made on the ground; a spot that is off here already, or that the local player challenges
-    /// in, is left as it is.
+    /// first, as a challenge is made on the ground, and one who heals ends the heal first, which the spot's pose would
+    /// throw away; a spot that is off here already, or that the local player challenges in, is left as it is.
     /// </summary>
     private void MakeChallengeHereToo() {
         if (_challengeToMakeHere is not { } path) {
@@ -537,12 +537,14 @@ internal partial class BossRoomCoop {
         }
 
         if (Time.unscaledTime >= _challengeToMakeHereUntil) {
-            Logger.Info($"The local player did not stand on the ground in time to challenge at '{path}' too");
+            Logger.Info(
+                $"The local player did not stand on the ground, done healing, in time to challenge at '{path}' too"
+            );
             _challengeToMakeHere = null;
             return;
         }
 
-        if (HeroController.instance is not { } hero || !hero.cState.onGround) {
+        if (HeroController.instance is not { } hero || !hero.cState.onGround || BindCoop.IsHealing(hero)) {
             return;
         }
 

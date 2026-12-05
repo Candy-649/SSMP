@@ -415,7 +415,7 @@ internal class BindCoop {
     /// <summary>
     /// Whether the local player is healing: from the moment the heal starts until it is over, whatever it was spent on.
     /// </summary>
-    private static bool IsHealing(HeroController hero) {
+    internal static bool IsHealing(HeroController hero) {
         return hero.cState.isBinding ||
                hero.gameObject.LocateMyFSM(BindFsm)?.FsmVariables.FindFsmBool(IsBindingVariable) is { Value: true };
     }
