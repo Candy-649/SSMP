@@ -738,7 +738,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void CreateConnectionInterface(ComponentGroup parent) {
         _connectGroup = new ComponentGroup(false, parent);
-        _connectInterface = new ConnectInterface(_modSettings, _connectGroup, OpenBugReport);
+        _connectInterface = new ConnectInterface(_modSettings, _connectGroup, OpenBugReport, HandlePauseKey);
     }
 
     /// <summary>

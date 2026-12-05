@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -56,32 +57,19 @@ internal class WaitingRoomPanel : IRootedComponent {
     /// <inheritdoc />
     public GameObject Root => GameObject;
 
-    /// <summary>Container the player rows are built in.</summary>
-    private readonly RectTransform _content;
-
-    /// <summary>Line above the list saying what is being waited for.</summary>
     private readonly Text _statusText;
-
-    /// <summary>The rows currently shown, destroyed and rebuilt whenever anything about the room changes.</summary>
-    private readonly List<GameObject> _rows = [];
-
-    /// <summary>The background of the ready button, which says at a glance whether it is on.</summary>
-    private readonly Image _readyImage;
-
-    /// <summary>The label of the ready button, which says what pressing it does next.</summary>
     private readonly Text _readyText;
-
-    /// <summary>The button that opens Steam's invite dialog, which only the host of a Steam lobby has.</summary>
     private readonly GameObject _inviteButton;
-
-    /// <summary>
-    /// The line under the status line that says what teammates join with, the lobby ID or the port, for a host whose
-    /// room isn't a Steam lobby.
-    /// </summary>
     private readonly Text _entryText;
-
-    /// <summary>The button that copies the lobby ID, in the place of the invite button, for the host of a lobby ID.</summary>
     private readonly GameObject _copyButton;
+    private readonly GameObject _leaveButton;
+    private readonly Text _leaveText;
+    private readonly GameObject _pageControls;
+    private readonly Text _pageLabel;
+    private readonly PlayerCard[] _cards;
+    private IReadOnlyList<WaitingRoomMember> _members = [];
+    private WaitingRoomEntry _entry;
+    private int _page;
 
     private Action? _onInvite;
     private Action? _onCopy;
@@ -94,42 +82,29 @@ internal class WaitingRoomPanel : IRootedComponent {
     /// <summary>Parent component group for visibility management.</summary>
     private readonly ComponentGroup _componentGroup;
 
-    // Slimmer than they were (34 and 6), so that the players fit in a panel that ends above the feedback text of the
-    // menu
-    private const float RowHeight = 30f;
-    private const float RowSpacing = 5f;
-    private const float Padding = 15f;
-    private const float HeaderHeight = 32f;
-    private const float StatusHeight = 26f;
-    private const float EntryHeight = 26f;
-    private const float ButtonAreaHeight = 58f;
-
-    /// <summary>
-    /// How many players the list shows before it runs into the buttons under it. Six take the room the choices about
-    /// this player's own name had before they moved to the settings page, so the panel is as tall as before, to within
-    /// 2, and the feedback text under it stays where it was. Five, under the line of a lobby ID or a port.
-    /// </summary>
-    private const int ListRows = 6;
-
-    /// <summary>
-    /// Height of the panel: the header, the status line, room for <see cref="ListRows"/> players and the buttons.
-    /// Rows start 2 below the top of the list, which starts 4 below the status line.
-    /// </summary>
-    public const float Height = HeaderHeight + StatusHeight + 4f + 2f + ListRows * RowHeight +
-                                (ListRows - 1) * RowSpacing + ButtonAreaHeight;
+    public const float Height = 347f;
+    private const float CardHeight = 139f;
+    private const float CardTop = 88f;
+    private const int MembersPerPage = 2;
 
     /// <summary>The colour of headings, shared with the settings page.</summary>
     internal static readonly Color Accent = new(1f, 0.85f, 0.6f, 1f);
-
-    private static readonly Color RowBackground = new(0.12f, 0.12f, 0.15f, 1f);
 
     /// <summary>The colour of a button that is on, shared with the settings page.</summary>
     internal static readonly Color ReadyOn = new(0.2f, 0.5f, 0.3f, 1f);
 
     /// <summary>The colour of a button that is off, shared with the settings page.</summary>
     internal static readonly Color ReadyOff = new(0.35f, 0.3f, 0.15f, 1f);
-    private static readonly Color ReadyMark = new(0.45f, 0.85f, 0.55f, 1f);
-    private static readonly Color WaitingMark = new(0.6f, 0.6f, 0.6f, 1f);
+    private static readonly Color Ivory = CenteredMenuStyle.Ivory;
+    private static readonly Color Muted = new(.82f, .74f, .77f);
+    private static readonly Color Rose = new(.81f, .62f, .67f);
+    private static readonly Color Trim = new(.81f, .62f, .67f, .4f);
+    private static readonly Color CardFill = new(.43f, .25f, .31f, .27f);
+    private static readonly Color ReadyMark = new(.80f, .87f, .72f);
+
+    private readonly record struct PlayerCard(
+        GameObject Root, Text Name, Text Role, Text State, RectTransform Outline, Image Mark
+    );
 
     public WaitingRoomPanel(
         ComponentGroup parent,
@@ -142,111 +117,85 @@ internal class WaitingRoomPanel : IRootedComponent {
         rect.sizeDelta = size;
         rect.pivot = new Vector2(0.5f, 1f);
 
+        CenteredMenuStyle.AddOrnament(rect, new Vector2(0f, size.y / 2f - 13f), Rose, size.x * .62f);
         CreateLabel(
-            GameObject.transform,
+            rect,
             "Header",
-            Lang.Pick("WAITING ROOM", "等待房间"),
+            Lang.Pick("Waiting Room", "等待房间"),
             new Vector2(0f, 1f),
             new Vector2(1f, 1f),
-            new Vector2(0f, HeaderHeight),
-            Vector2.zero,
-            18,
-            Accent,
+            new Vector2(0f, 42f),
+            new Vector2(0f, -24f),
+            33,
+            Ivory,
             TextAnchor.MiddleCenter
         );
 
-        _statusText = CreateLabel(
-            GameObject.transform,
-            "Status",
-            "",
-            new Vector2(0f, 1f),
-            new Vector2(1f, 1f),
-            new Vector2(0f, StatusHeight),
-            new Vector2(0f, -HeaderHeight),
-            15,
-            new Color(0.75f, 0.75f, 0.75f, 1f),
-            TextAnchor.MiddleCenter
-        );
-
-        // Shown only for a lobby ID or a port, with the list moved down under it
         _entryText = CreateLabel(
-            GameObject.transform,
+            rect,
             "Entry",
             "",
             new Vector2(0f, 1f),
             new Vector2(1f, 1f),
-            new Vector2(0f, EntryHeight),
-            new Vector2(0f, -HeaderHeight - StatusHeight),
+            new Vector2(0f, 18f),
+            new Vector2(0f, -67f),
             16,
-            Accent,
+            Muted,
             TextAnchor.MiddleCenter
         );
 
-        var listObj = new GameObject("List");
-        _content = listObj.AddComponent<RectTransform>();
-        _content.anchorMin = new Vector2(0f, 0f);
-        _content.anchorMax = new Vector2(1f, 1f);
-        _content.offsetMin = new Vector2(Padding, ButtonAreaHeight);
-        _content.offsetMax = new Vector2(-Padding, -HeaderHeight - StatusHeight - 4f);
-        listObj.transform.SetParent(GameObject.transform, false);
+        _cards = [CreateCard(rect, size.x, true), CreateCard(rect, size.x, false)];
+        CenteredMenuStyle.AddDiamond(rect, "Join", new Vector2(0f, size.y / 2f - CardTop - CardHeight / 2f), 8f, Rose);
 
-        var buttonArea = new GameObject("ButtonArea");
-        var buttonAreaRect = buttonArea.AddComponent<RectTransform>();
-        buttonAreaRect.anchorMin = new Vector2(0f, 0f);
-        buttonAreaRect.anchorMax = new Vector2(1f, 0f);
-        buttonAreaRect.pivot = new Vector2(0.5f, 0f);
-        buttonAreaRect.anchoredPosition = Vector2.zero;
-        buttonAreaRect.sizeDelta = new Vector2(0f, ButtonAreaHeight);
-        buttonArea.transform.SetParent(GameObject.transform, false);
-
-        _inviteButton = CreateButton(
-            buttonArea.transform,
-            "InviteButton",
-            Lang.Pick("INVITE FRIEND", "邀请好友"),
-            new Vector2(0.02f, 0.12f),
-            new Vector2(0.35f, 0.88f),
-            new Color(0.2f, 0.35f, 0.55f, 1f),
-            () => _onInvite?.Invoke(),
-            out _,
-            out _
+        var pager = new GameObject("Member Pages", typeof(RectTransform));
+        var pagerRect = (RectTransform) pager.transform;
+        pagerRect.SetParent(rect, false);
+        pagerRect.anchorMin = pagerRect.anchorMax = new Vector2(.5f, 0f);
+        pagerRect.anchoredPosition = new Vector2(0f, 105f);
+        pagerRect.sizeDelta = new Vector2(size.x, 30f);
+        _pageControls = pager;
+        _pageLabel = CreateLabel(
+            pagerRect,
+            "Page Number",
+            "",
+            new Vector2(0f, 1f),
+            new Vector2(1f, 1f),
+            new Vector2(0f, 30f),
+            Vector2.zero,
+            15,
+            Muted,
+            TextAnchor.MiddleCenter
         );
+        _pageLabel.raycastTarget = false;
+        CreateRoomAction(pagerRect, "Previous", Lang.Pick("Previous", "上一组"), new Vector2(-112f, 15f),
+            new Vector2(110f, 28f), () => MovePage(-1), out _);
+        CreateRoomAction(pagerRect, "Next", Lang.Pick("Next", "下一组"), new Vector2(112f, 15f),
+            new Vector2(110f, 28f), () => MovePage(1), out _);
 
-        _copyButton = CreateButton(
-            buttonArea.transform,
-            "CopyButton",
-            Lang.Pick("COPY ID", "复制房间 ID"),
-            new Vector2(0.02f, 0.12f),
-            new Vector2(0.35f, 0.88f),
-            new Color(0.2f, 0.35f, 0.55f, 1f),
-            () => _onCopy?.Invoke(),
-            out _,
-            out _
-        );
+        var auxiliarySize = new Vector2(156f, 28f);
+        var auxiliaryPosition = new Vector2(-86f, 38f);
+        _inviteButton = CreateRoomAction(rect, "InviteButton", Lang.Pick("Invite Friend", "邀请好友"),
+            auxiliaryPosition, auxiliarySize, () => _onInvite?.Invoke(), out _);
+        _copyButton = CreateRoomAction(rect, "CopyButton", Lang.Pick("Copy Lobby ID", "复制房间 ID"),
+            auxiliaryPosition, auxiliarySize, () => _onCopy?.Invoke(), out _);
+        _leaveButton = CreateRoomAction(rect, "LeaveButton", "", new Vector2(86f, 38f), auxiliarySize,
+            () => _onLeave?.Invoke(), out _leaveText);
+        var readyAction = CreateRoomAction(rect, "ReadyButton", "", new Vector2(0f, 68f), new Vector2(206f, 33f),
+            () => _onReady?.Invoke(), out _readyText);
+        readyAction.GetComponent<Image>().color = new Color(.54f, .30f, .38f, .15f);
+        _readyText.fontSize = 22;
 
-        CreateButton(
-            buttonArea.transform,
-            "LeaveButton",
-            Lang.Pick("LEAVE", "离开"),
-            new Vector2(0.37f, 0.12f),
-            new Vector2(0.62f, 0.88f),
-            new Color(0.15f, 0.15f, 0.18f, 1f),
-            () => _onLeave?.Invoke(),
-            out _,
-            out _
-        );
-
-        // Always pressable, unlike the start button this replaces. Both players say they are ready and both save
-        // menus open together, so neither side is left pressing something that silently does nothing.
-        CreateButton(
-            buttonArea.transform,
-            "ReadyButton",
-            Lang.Pick("I'M READY", "我准备好了"),
-            new Vector2(0.64f, 0.12f),
-            new Vector2(0.98f, 0.88f),
-            ReadyOff,
-            () => _onReady?.Invoke(),
-            out _readyImage,
-            out _readyText
+        _statusText = CreateLabel(
+            rect,
+            "Status",
+            "",
+            Vector2.zero,
+            Vector2.right,
+            new Vector2(0f, 22f),
+            new Vector2(0f, 22f),
+            15,
+            Muted,
+            TextAnchor.MiddleCenter
         );
 
         _componentGroup = parent;
@@ -366,35 +315,28 @@ internal class WaitingRoomPanel : IRootedComponent {
         WaitingRoomEntry entry,
         string entryDetail
     ) {
-        foreach (var row in _rows) {
-            Object.Destroy(row);
-        }
-
-        _rows.Clear();
-
         _entryText.text = entry switch {
+            WaitingRoomEntry.SteamLobby => "Steam",
             WaitingRoomEntry.LobbyId => Lang.Pick($"Lobby ID: {entryDetail}", $"房间 ID：{entryDetail}"),
             WaitingRoomEntry.DirectIp => Lang.Pick($"Port: {entryDetail}", $"端口：{entryDetail}"),
             _ => ""
         };
-        var entryShown = _entryText.text.Length > 0;
-        _entryText.gameObject.SetActive(entryShown);
-        _content.offsetMax = new Vector2(
-            -Padding, -HeaderHeight - StatusHeight - 4f - (entryShown ? EntryHeight : 0f)
-        );
-
-        var y = -2f;
-        foreach (var member in members) {
-            _rows.Add(CreateRow(member, y));
-            y -= RowHeight + RowSpacing;
-        }
+        _members = members;
+        _entry = entry;
+        _page = Mathf.Min(_page, PageCount - 1);
+        DrawMembers();
 
         _inviteButton.SetActive(entry == WaitingRoomEntry.SteamLobby);
         _copyButton.SetActive(entry == WaitingRoomEntry.LobbyId);
-        _readyImage.color = localReady ? ReadyOn : ReadyOff;
+        ((RectTransform) _leaveButton.transform).anchoredPosition = new Vector2(
+            entry is WaitingRoomEntry.SteamLobby or WaitingRoomEntry.LobbyId ? 86f : 0f, 38f
+        );
+        _leaveText.text = entry == WaitingRoomEntry.Joined
+            ? Lang.Pick("Leave Room", "离开房间")
+            : Lang.Pick("Stop Waiting", "停止等待");
         _readyText.text = localReady
-            ? Lang.Pick("CANCEL READY", "取消准备")
-            : Lang.Pick("I'M READY", "我准备好了");
+            ? Lang.Pick("Cancel Ready", "取消准备")
+            : Lang.Pick("I'm Ready", "我准备好了");
 
         var alone = members.Count < 2;
         var waitingOn = 0;
@@ -429,53 +371,102 @@ internal class WaitingRoomPanel : IRootedComponent {
                     ? members.Count <= 2
                         ? Lang.Pick("Waiting for your teammate to be ready.", "正在等队友准备。")
                         : Lang.Pick("Waiting for your teammates to be ready.", "正在等队友们准备。")
-                    : Lang.Pick(
-                        "Say you are ready when you want to choose your saves.",
-                        "想开始挑存档的话，点一下「我准备好了」。"
-                    );
+                    : Lang.Pick("When everyone is ready, each player chooses a save.", "所有人准备后，各自选择存档。");
     }
 
-    private GameObject CreateRow(WaitingRoomMember member, float y) {
-        var row = new GameObject($"Player_{member.Name}");
-        var rect = row.AddComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(1f, 1f);
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = new Vector2(0f, y);
-        rect.sizeDelta = new Vector2(0f, RowHeight);
+    private static GameObject CreateRoomAction(
+        RectTransform parent, string name, string text, Vector2 position, Vector2 size, Action onClick, out Text label
+    ) {
+        var bottomCenter = new Vector2(.5f, 0f);
+        var action = CreateButton(parent, name, text, bottomCenter, bottomCenter, Color.clear, onClick, out _, out label);
+        var rect = (RectTransform) action.transform;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        label.color = Ivory;
+        label.raycastTarget = false;
+        var button = action.GetComponent<Button>();
+        button.transition = Selectable.Transition.None;
+        CenteredMenuStyle.AddFocus(button, label, Rose);
+        return action;
+    }
 
-        var background = row.AddComponent<Image>();
-        background.color = RowBackground;
+    private static PlayerCard CreateCard(RectTransform parent, float panelWidth, bool left) {
+        var width = panelWidth / MembersPerPage - 20f;
+        var face = CenteredMenuStyle.AddImage(parent, left ? "Left Player" : "Right Player", Vector2.zero,
+            new Vector2(width, CardHeight), CardFill);
+        var rect = face.rectTransform;
+        rect.pivot = new Vector2(.5f, 1f);
+        rect.anchorMin = rect.anchorMax = new Vector2(left ? .25f : .75f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -CardTop);
+        var ruleSize = new Vector2(width, 1f);
+        CenteredMenuStyle.AddImage(rect, "Top Rule", new Vector2(0f, CardHeight / 2f - .5f), ruleSize, Trim);
+        CenteredMenuStyle.AddImage(rect, "Bottom Rule", new Vector2(0f, -CardHeight / 2f + .5f), ruleSize, Trim);
 
-        CreateLabel(
-            row.transform,
-            "Name",
-            member.Name,
-            new Vector2(0f, 0f),
-            new Vector2(0.65f, 1f),
-            Vector2.zero,
-            Vector2.zero,
-            15,
-            Color.white,
-            TextAnchor.MiddleLeft
-        ).rectTransform.offsetMin = new Vector2(12f, 0f);
+        var crestPosition = new Vector2(0f, 42f);
+        CenteredMenuStyle.AddDiamond(rect, "Emblem", crestPosition, 26f, Trim);
+        var accentSize = left ? new Vector2(4f, 11f) : new Vector2(11f, 4f);
+        var crest = CenteredMenuStyle.AddImage(rect, "Emblem Detail", crestPosition, accentSize, Rose);
+        crest.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-        CreateLabel(
-            row.transform,
-            "State",
-            member.Ready ? Lang.Pick("READY", "已准备") : Lang.Pick("NOT READY", "未准备"),
-            new Vector2(0.65f, 0f),
-            new Vector2(1f, 1f),
-            Vector2.zero,
-            Vector2.zero,
-            14,
-            member.Ready ? ReadyMark : WaitingMark,
-            TextAnchor.MiddleRight
-        ).rectTransform.offsetMax = new Vector2(-12f, 0f);
+        var nameLabel = CreateCardLabel(rect, "Name", 50f, 26f, 21, Ivory);
+        nameLabel.supportRichText = false;
+        nameLabel.resizeTextForBestFit = true;
+        nameLabel.resizeTextMinSize = 12;
+        nameLabel.resizeTextMaxSize = 21;
+        var roleLabel = CreateCardLabel(rect, "Role", 80f, 20f, 15, Muted);
+        var stateLabel = CreateCardLabel(rect, "Readiness", 103f, 24f, 17, Muted);
+        var outline = CenteredMenuStyle.AddDiamond(stateLabel.rectTransform, "State Outline", Vector2.zero, 7f, Muted);
+        var mark = CenteredMenuStyle.AddImage(stateLabel.rectTransform, "Ready Mark", Vector2.zero, new Vector2(7f, 7f), ReadyMark);
+        mark.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-        row.transform.SetParent(_content.transform, false);
-        Object.DontDestroyOnLoad(row);
-        return row;
+        return new PlayerCard(face.gameObject, nameLabel, roleLabel, stateLabel, outline, mark);
+    }
+
+    private static Text CreateCardLabel(RectTransform parent, string name, float top, float height, int fontSize, Color color) {
+        var label = CreateLabel(parent, name, "", new Vector2(0, 1), new Vector2(1, 1), new Vector2(-20f, height),
+            new Vector2(0f, -top), fontSize, color, TextAnchor.MiddleCenter);
+        label.raycastTarget = false;
+        return label;
+    }
+
+    private int PageCount => Mathf.Max(1, (_members.Count + MembersPerPage - 1) / MembersPerPage);
+
+    private void MovePage(int direction) {
+        _page = (_page + direction + PageCount) % PageCount;
+        DrawMembers();
+    }
+
+    private void DrawMembers() {
+        var pages = PageCount;
+        _pageControls.SetActive(pages > 1);
+        _pageLabel.text = $"{_page + 1} / {pages}";
+        for (var i = 0; i < _cards.Length; i++) {
+            var card = _cards[i];
+            var index = _page * MembersPerPage + i;
+            var occupied = index < _members.Count;
+            card.Root.SetActive(occupied || _page == 0);
+            if (!occupied) {
+                card.Name.text = Lang.Pick("Waiting for a Teammate", "等待队友");
+                card.Role.text = "";
+                card.State.gameObject.SetActive(false);
+                continue;
+            }
+
+            var member = _members[index];
+            card.Name.text = member.Name;
+            card.Role.text = index == 0
+                ? _entry == WaitingRoomEntry.Joined ? Lang.Pick("Guest · You", "访客 · 你") : Lang.Pick("Host · You", "房主 · 你")
+                : Lang.Pick("Teammate", "队友");
+            card.State.gameObject.SetActive(true);
+            card.State.text = member.Ready ? Lang.Pick("Ready", "已准备") : Lang.Pick("Not Ready", "未准备");
+            card.State.color = member.Ready ? ReadyMark : Muted;
+            var markX = -card.State.preferredWidth / 2f - 14f;
+            var markPosition = new Vector2(markX, 0f);
+            card.Mark.rectTransform.anchoredPosition = markPosition;
+            card.Outline.anchoredPosition = markPosition;
+            card.Mark.gameObject.SetActive(member.Ready);
+            card.Outline.gameObject.SetActive(!member.Ready);
+        }
     }
 
     /// <summary>Shows the panel.</summary>

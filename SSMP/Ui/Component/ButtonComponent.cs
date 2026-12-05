@@ -1,276 +1,61 @@
-﻿using System;
-using SSMP.Ui.Resources;
+using System;
 using SSMP.Ui.Util;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Ui.Component;
 
-/// <inheritdoc cref="IButtonComponent" />
 internal class ButtonComponent : Component, IButtonComponent {
-    /// <summary>
-    /// The default width of a button.
-    /// </summary>
-    private const float DefaultWidth = 240f;
-
-    /// <summary>
-    /// The default height of a button.
-    /// </summary>
-    private const float DefaultHeight = 38f;
-
-    /// <summary>
-    /// The background sprites.
-    /// </summary>
-    private readonly MultiStateSprite _bgSprite;
-
-    /// <summary>
-    /// The Unity Text component.
-    /// </summary>
-    private readonly Text _text;
-
-    /// <summary>
-    /// The Unity Image component.
-    /// </summary>
-    private readonly Image _image;
-
-    /// <summary>
-    /// The action that is executed when the button is pressed.
-    /// </summary>
+    private readonly Button _button;
+    private readonly Text _label;
+    private Color _labelColor = CenteredMenuStyle.Ivory;
     private Action? _onPress;
 
-    /// <summary>
-    /// Whether the button is interactable (i.e. can be pressed).
-    /// </summary>
-    private bool _interactable;
+    public ButtonComponent(ComponentGroup group, Vector2 position, Vector2 size, string text, int fontSize)
+        : base(group, position, size) {
+        var hitArea = GameObject.AddComponent<Image>();
+        hitArea.color = Color.clear;
 
-    /// <summary>
-    /// What a gamepad moves to and presses (see <see cref="PadNavigation"/>).
-    /// </summary>
-    private readonly Selectable _selectable;
+        var label = new GameObject("Label", typeof(RectTransform));
+        var rect = (RectTransform) label.transform;
+        rect.SetParent(GameObject.transform, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(6, 0);
+        rect.offsetMax = new Vector2(-6, 0);
+        _label = label.AddComponent<WrappingText>();
+        _label.text = text;
+        _label.font = Resources.FontManager.UIFontRegular;
+        _label.fontSize = fontSize;
+        _label.alignment = TextAnchor.MiddleCenter;
+        _label.color = _labelColor;
+        _label.supportRichText = false;
+        _label.raycastTarget = false;
 
-    /// <summary>
-    /// Whether the user is hovering over the button.
-    /// </summary>
-    // ReSharper disable once PrivateFieldCanBeConvertedToLocalVariable
-    private bool _isHover;
-
-    /// <summary>
-    /// Whether the user has their mouse down on the button.
-    /// </summary>
-    // ReSharper disable once PrivateFieldCanBeConvertedToLocalVariable
-    private bool _isMouseDown;
-
-    /// <summary>
-    /// The gradient shine overlay for hover/active states.
-    /// </summary>
-    // ReSharper disable once PrivateFieldCanBeConvertedToLocalVariable
-    private readonly Image? _shineOverlay;
-
-    public ButtonComponent(
-        ComponentGroup componentGroup,
-        Vector2 position,
-        string text
-    ) : this(
-        componentGroup,
-        position,
-        new Vector2(DefaultWidth, DefaultHeight),
-        text,
-        TextureManager.ButtonBg,
-        Resources.FontManager.UIFontRegular,
-        UiManager.NormalFontSize) {
+        _button = GameObject.AddComponent<Button>();
+        _button.targetGraphic = hitArea;
+        _button.transition = Selectable.Transition.None;
+        _button.onClick.AddListener(() => _onPress?.Invoke());
+        CenteredMenuStyle.AddFocus(_button, _label, CenteredMenuStyle.Trim);
     }
 
-    public ButtonComponent(
-        ComponentGroup componentGroup,
-        Vector2 position,
-        Vector2 size,
-        string text,
-        MultiStateSprite bgSprite,
-        Font font,
-        int fontSize
-    ) : this(
-        componentGroup,
-        position,
-        size,
-        text,
-        bgSprite,
-        font,
-        Color.white,
-        fontSize
-    ) {
-    }
+    public void SetText(string text) => _label.text = text;
 
-    public ButtonComponent(
-        ComponentGroup componentGroup,
-        Vector2 position,
-        Vector2 size,
-        string text,
-        MultiStateSprite bgSprite,
-        Font font,
-        Color textColor,
-        int fontSize
-    ) : base(componentGroup, position, size) {
-        _bgSprite = bgSprite;
-        _interactable = true;
+    public void SetOnPress(Action action) => _onPress = action;
 
-        // Create background image with darker color
-        _image = GameObject.AddComponent<Image>();
-        _image.sprite = bgSprite.Neutral;
-        _image.type = Image.Type.Sliced;
-        _image.color = new Color(0.1f, 0.1f, 0.1f, 1f); // Very dark gray (#1a1a1a)
-        
-        // Add RectMask2D to contain all child elements within button bounds
-        GameObject.AddComponent<RectMask2D>();
-
-        // Create gradient shine overlay at the top - CONTAINED within button
-        var shineObject = new GameObject("ShineOverlay");
-        var shineRect = shineObject.AddComponent<RectTransform>();
-        
-        // Anchor to fill the entire button area
-        shineRect.anchorMin = new Vector2(0f, 1f); // Top left
-        shineRect.anchorMax = new Vector2(1f, 1f); // Top right
-        shineRect.pivot = new Vector2(0.5f, 1f);
-        shineRect.anchoredPosition = Vector2.zero;
-        shineRect.sizeDelta = new Vector2(0f, 3f); // 3px tall stripe at top, 0 width offset means it stretches with anchors
-        
-        _shineOverlay = shineObject.AddComponent<Image>();
-        
-        // Create horizontal gradient texture (bright center, fade to edges)
-        var gradientTexture = UiUtils.CreateHorizontalGradientTexture(256, 1);
-        var gradientSprite = Sprite.Create(
-            gradientTexture,
-            new Rect(0, 0, 256, 1),
-            new Vector2(0.5f, 0.5f)
-        );
-        _shineOverlay.sprite = gradientSprite;
-        _shineOverlay.color = new Color(1f, 0.7f, 0.3f, 0f); // Orange tint, initially invisible
-        
-        shineObject.transform.SetParent(GameObject.transform, false);
-        Object.DontDestroyOnLoad(shineObject);
-
-        // Create the text component in the button
-        var textObject = new GameObject();
-        textObject.AddComponent<RectTransform>().sizeDelta = size;
-        _text = textObject.AddComponent<WrappingText>();
-        _text.text = text;
-        _text.font = font;
-        _text.fontSize = fontSize;
-        _text.alignment = TextAnchor.MiddleCenter;
-        _text.color = textColor;
-
-        // Set the transform parent to the ButtonComponent gameObject
-        textObject.transform.SetParent(GameObject.transform, false);
-        Object.DontDestroyOnLoad(textObject);
-
-        var eventTrigger = GameObject.AddComponent<EventTrigger>();
-        _isMouseDown = false;
-        _isHover = false;
-
-        _selectable = PadNavigation.MakeSelectable(GameObject, eventTrigger, () => {
-            if (_interactable) {
-                _onPress?.Invoke();
-            }
-        });
-
-        AddEventTrigger(eventTrigger, EventTriggerType.PointerEnter, _ => {
-            _isHover = true;
-
-            if (_interactable) {
-                _image.sprite = bgSprite.Hover;
-                // Add warm glow to button background
-                _image.color = new Color(0.15f, 0.12f, 0.1f, 1f); // Slightly warmer/brighter
-                // Show shine effect
-                if (_shineOverlay != null) {
-                    var color = _shineOverlay.color;
-                    color.a = 0.5f; // 50% opacity
-                    _shineOverlay.color = color;
-                }
-            }
-        });
-        AddEventTrigger(eventTrigger, EventTriggerType.PointerExit, _ => {
-            _isHover = false;
-            if (_interactable && !_isMouseDown) {
-                _image.sprite = bgSprite.Neutral;
-                // Return to normal dark color
-                _image.color = new Color(0.1f, 0.1f, 0.1f, 1f);
-                // Hide shine effect
-                if (_shineOverlay != null) {
-                    var color = _shineOverlay.color;
-                    color.a = 0f;
-                    _shineOverlay.color = color;
-                }
-            }
-        });
-        AddEventTrigger(eventTrigger, EventTriggerType.PointerDown, _ => {
-            _isMouseDown = true;
-
-            if (_interactable) {
-                _image.sprite = bgSprite.Active;
-                // Even warmer/brighter on click
-                _image.color = new Color(0.2f, 0.15f, 0.12f, 1f);
-                // Brighter shine on click
-                if (_shineOverlay != null) {
-                    var color = _shineOverlay.color;
-                    color.a = 0.7f; // 70% opacity
-                    _shineOverlay.color = color;
-                }
-            }
-        });
-        AddEventTrigger(eventTrigger, EventTriggerType.PointerUp, _ => {
-            _isMouseDown = false;
-
-            if (_interactable) {
-                if (_isHover) {
-                    _image.sprite = bgSprite.Hover;
-                    _image.color = new Color(0.15f, 0.12f, 0.1f, 1f); // Back to hover glow
-                    _onPress?.Invoke();
-                    // Return to hover shine
-                    if (_shineOverlay != null) {
-                        var color = _shineOverlay.color;
-                        color.a = 0.5f;
-                        _shineOverlay.color = color;
-                    }
-                } else {
-                    _image.sprite = bgSprite.Neutral;
-                    _image.color = new Color(0.1f, 0.1f, 0.1f, 1f); // Back to normal
-                    // Hide shine
-                    if (_shineOverlay != null) {
-                        var color = _shineOverlay.color;
-                        color.a = 0f;
-                        _shineOverlay.color = color;
-                    }
-                }
-            }
-        });
-    }
-
-    /// <inheritdoc />
-    public void SetText(string text) {
-        _text.text = text;
-    }
-
-    /// <inheritdoc />
-    public void SetOnPress(Action action) {
-        _onPress = action;
-    }
-
-    /// <inheritdoc />
     public void SetInteractable(bool interactable) {
-        _interactable = interactable;
-        _selectable.interactable = interactable;
+        _button.interactable = interactable;
+        UpdateColor();
+    }
 
-        var color = _text.color;
+    protected void SetLabelColor(Color color) {
+        _labelColor = color;
+        UpdateColor();
+    }
 
-        if (interactable) {
-            _image.sprite = _bgSprite.Neutral;
-            color.a = 1f;
-        } else {
-            _image.sprite = _bgSprite.Disabled;
-            color.a = NotInteractableOpacity;
-        }
-
-        _text.color = color;
+    private void UpdateColor() {
+        var color = _labelColor;
+        if (!_button.interactable) color.a *= NotInteractableOpacity;
+        _label.color = color;
     }
 }

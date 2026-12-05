@@ -1,4 +1,5 @@
 using SSMP.Ui.Resources;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -38,7 +39,7 @@ internal class HiddenInputComponent : InputComponent {
         new Vector2(DefaultWidth, DefaultHeight),
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         fontSize,
         characterValidation
@@ -59,7 +60,7 @@ internal class HiddenInputComponent : InputComponent {
         size,
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         fontSize,
         characterValidation

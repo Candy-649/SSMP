@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using SSMP.Ui.Resources;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -68,7 +69,7 @@ internal class InputComponent : Component, IInputComponent {
         new Vector2(DefaultWidth, DefaultHeight),
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         UiManager.NormalFontSize,
         characterLimit,
@@ -92,7 +93,7 @@ internal class InputComponent : Component, IInputComponent {
         size,
         defaultValue,
         placeholderText,
-        TextureManager.InputFieldBg,
+        CenteredMenuStyle.InputSprites,
         Resources.FontManager.UIFontRegular,
         UiManager.NormalFontSize,
         characterLimit,
@@ -132,7 +133,7 @@ internal class InputComponent : Component, IInputComponent {
         placeholderTextComponent.alignment = TextAnchor.MiddleCenter;
         placeholderTextComponent.verticalOverflow = VerticalWrapMode.Overflow;
         // Make the color white with opacity so it is clearly different from inputted text
-        placeholderTextComponent.color = new Color(1f, 1f, 1f, 0.5f);
+        placeholderTextComponent.color = CenteredMenuStyle.Muted;
 
         // Set the transform parent to the InputComponent gameObject
         placeholder.transform.SetParent(GameObject.transform, false);
@@ -145,7 +146,7 @@ internal class InputComponent : Component, IInputComponent {
         Text.font = font;
         Text.fontSize = fontSize;
         Text.alignment = TextAnchor.MiddleCenter;
-        Text.color = Color.white;
+        Text.color = CenteredMenuStyle.Ivory;
 
         // Unity would otherwise draw nothing at all rather than draw a line taller than this box. That default is
         // survivable in a language whose letters are short and fatal in one whose letters are not: the simplified
