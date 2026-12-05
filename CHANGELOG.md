@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [0.5.34] - 2026-12-05
+
+### 钢魂联机
+
+- 受到致命伤时进入救援茧，存活的队友攻击 5 次可救起。确认全队阵亡才进入永久死亡结算。开启回档询问时，房主在此时决定是否恢复全队快速档。掉线不计作阵亡。 [#55](https://github.com/JadeWithinInk/SSMP/pull/55)
+- 回档界面采用深色底幕、原生装饰和选择光标。存档位置单独显示，碎档仍需二次确认，确认页默认选中「返回」。
+
+### 联机暂停
+
+- 房主或客机打开暂停菜单、背包或背包地图都会暂停房间。最后一个菜单关闭后恢复。玩家断线时清理该玩家的暂停状态。
+
+### 兼容性
+
+- 房主和客机需要一起升级到 0.5.34。
+
 ## [0.5.33] - 2026-12-05
 
 ### 兼容性
@@ -96,7 +111,8 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.33...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.34...main
+[0.5.34]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.34
 [0.5.33]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.33
 [0.5.32]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.32
 [0.5.31]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.31
