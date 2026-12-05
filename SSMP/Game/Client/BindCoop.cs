@@ -402,9 +402,14 @@ internal class BindCoop {
 
         // The take-over is a sub-FSM, run by an action of the state that the FSM running it waits in
         return source.GetComponentInParent<HealthManager>(true) == null ||
-               sender.Host?.ActiveState?.Actions.Any(action =>
-                   action is RunFSM run && run.fsmTemplateControl.fsmTemplate?.name.StartsWith(TakeOverPrefix) == true
-               ) == true;
+               sender.Host?.ActiveState?.Actions.Any(IsTakeOver) == true;
+    }
+
+    /// <summary>
+    /// Whether an action runs one of the game's take-overs of the player (see <see cref="TakeOverPrefix"/>).
+    /// </summary>
+    internal static bool IsTakeOver(FsmStateAction action) {
+        return action is RunFSM run && run.fsmTemplateControl.fsmTemplate?.name.StartsWith(TakeOverPrefix) == true;
     }
 
     /// <summary>

@@ -43,6 +43,12 @@ internal partial class BossRoomCoop {
     private const string BossSceneNamePrefix = "Boss Scene";
 
     /// <summary>
+    /// The name of the object under which the game keeps the boss of a room and its intro in a room without a boss
+    /// scene (see <see cref="IsInBossControl"/>).
+    /// </summary>
+    private const string BossControlName = "Boss Control";
+
+    /// <summary>
     /// How many transitions may lead from a trigger to the state that closes the gates.
     /// </summary>
     private const int MaxCloseSteps = 4;
@@ -1586,8 +1592,14 @@ internal partial class BossRoomCoop {
             return info;
         }
 
-        // Boss scenes without gates start their room with the first trigger that a player walks into
-        var preFightStates = isBossScene && !info.IsCreature ? GetPreFightStates(fsm, statesByName) : [];
+        // Boss scenes without gates start their room with the first trigger that a player walks into, and so does the
+        // intro of a boss that the game keeps under 'Boss Control' instead (see IsInBossControl)
+        var isBossControlled = !isBossScene && !info.IsCreature && !info.IsInBossScene &&
+                               IsInBossControl(gameObject.transform);
+        var preFightStates = (isBossScene || isBossControlled) && !info.IsCreature
+            ? GetPreFightStates(fsm, statesByName)
+            : [];
+        var takeOverStates = isBossControlled ? GetTakeOverStates(states) : [];
         foreach (var state in states) {
             foreach (var action in state.Actions ?? []) {
                 var kind = GetTriggerKind(action);
@@ -1595,7 +1607,8 @@ internal partial class BossRoomCoop {
                     continue;
                 }
 
-                if (kind == TriggerKind.Collider && preFightStates.Contains(state.Name) ||
+                if (kind == TriggerKind.Collider && preFightStates.Contains(state.Name) &&
+                    (isBossScene || LeadsToStates(state, eventName, globalTransitions, statesByName, takeOverStates)) ||
                     info.ClosesGates &&
                     LeadsToStates(state, eventName, globalTransitions, statesByName, closingStates)) {
                     info.StartTriggers.Add(new StartTrigger(state.Name, eventName, action, kind));
@@ -1617,6 +1630,34 @@ internal partial class BossRoomCoop {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether an object is kept under 'Boss Control', where the game keeps the boss of a room and the intro of its
+    /// fight in a room without a boss scene. The intro waits for every player like the start of a room: the trigger
+    /// that a player walks into for it, when it takes the player's control for the intro (see BindCoop.IsTakeOver),
+    /// starts once every player has been in it, and the intro plays in every game at once. Played as each player
+    /// walked in, the intro of the player who came in later still roared as the boss, set off by the end of the first
+    /// player's intro, came out in their game as in the scene host's, and there were two of it (USER 12-05 "失心蕾丝这个
+    /// 战吼后半截，身后多了一个蕾丝？", "开场等所有人都到齐再一起开始"). The other rooms of the game keep their bosses in
+    /// boss scenes, Ant_19 its boss scene under 'Boss Control', which is left as it was.
+    /// </summary>
+    private static bool IsInBossControl(Transform transform) {
+        for (var current = transform; current != null; current = current.parent) {
+            if (current.name == BossControlName) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the states of an FSM in which it takes the player's control for an intro (see BindCoop.IsTakeOver).
+    /// </summary>
+    private static HashSet<string> GetTakeOverStates(FsmState[] states) {
+        return states.Where(state => (state.Actions ?? []).Any(BindCoop.IsTakeOver)).Select(state => state.Name)
+            .ToHashSet();
     }
 
     /// <summary>
