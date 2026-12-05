@@ -72,6 +72,8 @@ internal class ModSettings : IModSettings {
         }
     } = true;
 
+    public bool ShowSpeedrunTimer { get; set; }
+
     /// <summary>
     /// Whether to draw this player's own name heavier than it is drawn otherwise.
     ///

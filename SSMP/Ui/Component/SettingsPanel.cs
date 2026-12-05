@@ -126,6 +126,8 @@ internal class SettingsPanel : IRootedComponent {
     private readonly RectTransform _teammateArea;
     private readonly Image _pingImage;
     private readonly Text _pingText;
+    private readonly Image _speedrunTimerImage;
+    private readonly Text _speedrunTimerText;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
@@ -314,6 +316,7 @@ internal class SettingsPanel : IRootedComponent {
     private const float HeaderHeight = 32f;
     private const float NoteHeight = 26f;
     private const float SectionGap = 14f;
+    private const float SpeedrunTimerSectionHeight = RowHeight + SectionGap;
 
     /// <summary>How tall a row of buttons or of a name and its status is on the skin's part of the page.</summary>
     private const float RowHeight = 28f;
@@ -454,7 +457,24 @@ internal class SettingsPanel : IRootedComponent {
         _ownSections.Add(ownArea.gameObject);
         _ownContent = CreateScrollingPage(ownArea);
 
-        var nameArea = CreateSection("NameSettings", 0f, NameSectionHeight, _ownContent);
+        var speedrunTimer = WaitingRoomPanel.CreateButton(
+            _ownContent,
+            "SpeedrunTimer",
+            "",
+            new Vector2(0.03f, 1f),
+            new Vector2(0.97f, 1f),
+            WaitingRoomPanel.ReadyOff,
+            () => {
+                _modSettings.ShowSpeedrunTimer = !_modSettings.ShowSpeedrunTimer;
+                _modSettings.Save();
+                Refresh();
+            },
+            out _speedrunTimerImage,
+            out _speedrunTimerText
+        );
+        PlaceInRow(speedrunTimer, 0f, RowHeight);
+
+        var nameArea = CreateSection("NameSettings", SpeedrunTimerSectionHeight, NameSectionHeight, _ownContent);
 
         WaitingRoomPanel.CreateLabel(
             nameArea,
@@ -544,7 +564,8 @@ internal class SettingsPanel : IRootedComponent {
             _swatches[colourName] = swatch;
         }
 
-        var mapArea = CreateSection("MapSettings", NameSectionHeight + SectionGap, MapSectionHeight, _ownContent);
+        var mapArea = CreateSection("MapSettings", SpeedrunTimerSectionHeight + NameSectionHeight + SectionGap,
+            MapSectionHeight, _ownContent);
         _mapArea = (RectTransform) mapArea;
 
         WaitingRoomPanel.CreateLabel(
@@ -632,7 +653,7 @@ internal class SettingsPanel : IRootedComponent {
 
         var enemyArea = CreateSection(
             "EnemySettings",
-            NameSectionHeight + SectionGap + MapSectionHeight + SectionGap,
+            SpeedrunTimerSectionHeight + NameSectionHeight + SectionGap + MapSectionHeight + SectionGap,
             EnemySectionHeight,
             _ownContent
         );
@@ -1192,7 +1213,7 @@ internal class SettingsPanel : IRootedComponent {
         var mapHeight = Mathf.Max(MapSectionHeight, noteTop + noteHeight);
         _mapArea.sizeDelta = new Vector2(_mapArea.sizeDelta.x, mapHeight);
 
-        var enemyTop = NameSectionHeight + SectionGap + mapHeight + SectionGap;
+        var enemyTop = SpeedrunTimerSectionHeight + NameSectionHeight + SectionGap + mapHeight + SectionGap;
         _enemyArea.anchoredPosition = new Vector2(_enemyArea.anchoredPosition.x, -enemyTop);
 
         var teammateTop = enemyTop + EnemySectionHeight + SectionGap;
@@ -2287,6 +2308,12 @@ internal class SettingsPanel : IRootedComponent {
             $"队友的道具爆炸、火花和灵丝技能特效以 {percent}% 不透明度显示。"
         );
         LayOutOwnPage(cloakShown);
+
+        var showSpeedrunTimer = _modSettings.ShowSpeedrunTimer;
+        _speedrunTimerImage.color = showSpeedrunTimer ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        _speedrunTimerText.text = showSpeedrunTimer
+            ? Lang.Pick("5H / 24H SPEEDRUN TIMER: ON", "5H / 24H 速通计时：开")
+            : Lang.Pick("5H / 24H SPEEDRUN TIMER: OFF", "5H / 24H 速通计时：关");
 
         var healthBars = _modSettings.ShowEnemyHealthBars;
         _healthBarsImage.color = healthBars ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
