@@ -246,7 +246,9 @@ internal static class ToldParts {
 
     /// <summary>
     /// Has the objects of the state machines that were told something roll under names made from a name and where each
-    /// is under what was told, but for those that go by the scene host's rounds.
+    /// is under what was told, but for those that go by the scene host's rounds. Each name is logged, so that the logs
+    /// of two games show whether a part picked under the same name in both (USER 12-05 "你这个日志怎么总是有东西记不下
+    /// 来": the pins that a boss had its machine cast came out otherwise in 5 of 27 casts on 12-03, with no name logged).
     /// </summary>
     /// <param name="told">What was told.</param>
     /// <param name="name">The name.</param>
@@ -259,7 +261,9 @@ internal static class ToldParts {
             }
 
             last = gameObject;
-            SharedDice.RollByName(gameObject, name + PartStart + PathUnder(machine.transform, told.Target));
+            var partName = name + PartStart + PathUnder(machine.transform, told.Target);
+            SharedDice.RollByName(gameObject, partName);
+            Logger.Info($"[Told parts] '{ScenePath.Get(machine.transform)}' rolls under '{partName}' from now on");
         }
     }
 

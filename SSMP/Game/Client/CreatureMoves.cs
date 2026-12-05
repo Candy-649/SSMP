@@ -151,10 +151,24 @@ internal static class CreatureMoves {
         Write(
             $"[Creatures] '{track.Name}' '{track.Machine}': '{track.State}' {now - track.Since:F2} s, " +
             $"({track.From.x:F1}, {track.From.y:F1}) to ({at.x:F1}, {at.y:F1}), " +
-            $"x {track.Min.x:F1}..{track.Max.x:F1}, y {track.Min.y:F1}..{track.Max.y:F1}; " +
+            $"x {track.Min.x:F1}..{track.Max.x:F1}, y {track.Min.y:F1}..{track.Max.y:F1}{SpeedOf(track)}; " +
             $"then '{stateName}'{cause()}{About(track)}"
         );
         Start(track, stateName, now);
+    }
+
+    /// <summary>
+    /// How fast the body of a state machine went as it came into its state and as it leaves it, for the log, if it has
+    /// a body that physics moves (USER 12-05 "你这个日志怎么总是有东西记不下来": how fast a drifting lily pad went as it
+    /// set off, which decided where it turned, was not logged).
+    /// </summary>
+    private static string SpeedOf(Track track) {
+        if (track.Rigidbody == null) {
+            return "";
+        }
+
+        var speed = track.Rigidbody.linearVelocity;
+        return $", speed ({track.FromSpeed.x:F1}, {track.FromSpeed.y:F1}) to ({speed.x:F1}, {speed.y:F1})";
     }
 
     /// <summary>
@@ -212,6 +226,7 @@ internal static class CreatureMoves {
         track.From = at;
         track.Min = at;
         track.Max = at;
+        track.FromSpeed = track.Rigidbody != null ? track.Rigidbody.linearVelocity : Vector2.zero;
     }
 
     /// <summary>
@@ -325,6 +340,11 @@ internal static class CreatureMoves {
         public readonly HealthManager? Health = health;
 
         /// <summary>
+        /// The body of the object that physics moves, or null if it has none.
+        /// </summary>
+        public readonly Rigidbody2D? Rigidbody = body.GetComponent<Rigidbody2D>();
+
+        /// <summary>
         /// The name of the state machine, for the log (see <see cref="MachineName"/>).
         /// </summary>
         public string Machine = "";
@@ -343,5 +363,10 @@ internal static class CreatureMoves {
         /// Where it was as it came into the state, and how far it went each way since.
         /// </summary>
         public Vector2 From, Min, Max;
+
+        /// <summary>
+        /// How fast its body went as it came into the state (see <see cref="Rigidbody"/>).
+        /// </summary>
+        public Vector2 FromSpeed;
     }
 }
