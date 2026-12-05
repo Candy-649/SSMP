@@ -85,6 +85,34 @@ internal static class ScenePath {
     }
 
     /// <summary>
+    /// Finds an object by the name that its path ends in, wherever it is in the loaded scenes now, including inactive
+    /// objects: one that went under another object since its path was taken, which the path no longer finds. The first
+    /// one so named is taken.
+    /// </summary>
+    /// <param name="path">The path that the object had in its scene.</param>
+    /// <param name="sceneName">The name of the scene to look in, or null to look in all loaded scenes.</param>
+    /// <returns>The object, or null if no loaded scene has one so named.</returns>
+    public static GameObject? FindByName(string path, string? sceneName = null) {
+        ParseSegment(path.Substring(path.LastIndexOf('/') + 1), out var name, out _);
+        for (var sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++) {
+            var scene = SceneManager.GetSceneAt(sceneIndex);
+            if (!scene.isLoaded || sceneName != null && scene.name != sceneName) {
+                continue;
+            }
+
+            foreach (var root in scene.GetRootGameObjects()) {
+                foreach (var each in root.GetComponentsInChildren<Transform>(true)) {
+                    if (each.name == name) {
+                        return each.gameObject;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Gets the name of an object, followed by the number of earlier siblings with the same name if there are any.
     /// </summary>
     internal static string GetIndexedName(Transform transform) {

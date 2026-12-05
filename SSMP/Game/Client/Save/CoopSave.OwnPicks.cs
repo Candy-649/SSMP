@@ -313,7 +313,11 @@ internal partial class CoopSave {
     /// <summary>
     /// Reads the children that the scene host's game picked as its state machine went into the state of a step (see
     /// <see cref="WriteChildPicks"/>), for the actions of this game's to pick them as it goes into the state. One that
-    /// is not here, it picks by itself.
+    /// its path does not find any more, it finds by its name wherever it is now: the spear that the boss of the
+    /// fourth fight picked had come back under its spears in the scene host's game, and here it had hit the boss a
+    /// moment before and was still elsewhere, so the boss here threw another one, and the spear that took Luminary's
+    /// last mask never flew in the user's game (both logs of 12-03, 22:19:26.435; USER 12-05 "按名字找吧"). One
+    /// that is not here at all, it picks by itself.
     /// </summary>
     private static void ReadChildPicks(BinaryReader reader, Fsm fsm, CoopSaveUpdate step) {
         var count = reader.ReadInt32();
@@ -328,13 +332,22 @@ internal partial class CoopSave {
 
             var name = reader.ReadString();
             var child = kind == ChildByPlace ? OwnCreatures.Find(null, name) : ScenePath.Find(name, step.Scene);
+            var byName = child == null && kind == ChildByPath;
+            if (byName) {
+                child = ScenePath.FindByName(name, step.Scene);
+            }
+
             if (child != null) {
                 picks[index] = child;
             }
 
             Logger.Info(
                 $"[Own creatures] '{step.ObjectPath}' picks '{name}' at '{step.StateName}' of '{fsm.Name}', the " +
-                "child that the scene host's game picked" + (child != null ? "" : ", which is not here")
+                "child that the scene host's game picked" + (
+                    child == null ? ", which is not here"
+                    : byName ? $", found by its name at '{ScenePath.Get(child.transform)}'"
+                    : ""
+                )
             );
         }
 
