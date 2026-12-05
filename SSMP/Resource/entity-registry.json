@@ -460,6 +460,7 @@
   {
     "base_object_name": "Coral Conch Driller Giant Mourn",
     "type": "Conchfly",
+    "each_game_alone": true,
     "parent_name": null,
     "internal_name": "Coral Conch Driller",
     "fsm_names": [
