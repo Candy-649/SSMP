@@ -121,13 +121,13 @@ internal class SettingsPanel : IRootedComponent {
     /// <see cref="LayOutOwnPage"/>).
     /// </summary>
     private readonly RectTransform _ownContent;
+    private readonly RectTransform _nameArea;
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
     private readonly RectTransform _teammateArea;
     private readonly Image _pingImage;
     private readonly Text _pingText;
-    private readonly Image _speedrunTimerImage;
-    private readonly Text _speedrunTimerText;
+    private readonly SpeedrunTimerSettings _speedrunTimer;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
@@ -316,7 +316,6 @@ internal class SettingsPanel : IRootedComponent {
     private const float HeaderHeight = 32f;
     private const float NoteHeight = 26f;
     private const float SectionGap = 14f;
-    private const float SpeedrunTimerSectionHeight = RowHeight + SectionGap;
 
     /// <summary>How tall a row of buttons or of a name and its status is on the skin's part of the page.</summary>
     private const float RowHeight = 28f;
@@ -457,24 +456,9 @@ internal class SettingsPanel : IRootedComponent {
         _ownSections.Add(ownArea.gameObject);
         _ownContent = CreateScrollingPage(ownArea);
 
-        var speedrunTimer = WaitingRoomPanel.CreateButton(
-            _ownContent,
-            "SpeedrunTimer",
-            "",
-            new Vector2(0.03f, 1f),
-            new Vector2(0.97f, 1f),
-            WaitingRoomPanel.ReadyOff,
-            () => {
-                _modSettings.ShowSpeedrunTimer = !_modSettings.ShowSpeedrunTimer;
-                _modSettings.Save();
-                Refresh();
-            },
-            out _speedrunTimerImage,
-            out _speedrunTimerText
-        );
-        PlaceInRow(speedrunTimer, 0f, RowHeight);
-
-        var nameArea = CreateSection("NameSettings", SpeedrunTimerSectionHeight, NameSectionHeight, _ownContent);
+        _speedrunTimer = new SpeedrunTimerSettings(_ownContent, _modSettings, Refresh);
+        var nameArea = CreateSection("NameSettings", 0f, NameSectionHeight, _ownContent);
+        _nameArea = (RectTransform) nameArea;
 
         WaitingRoomPanel.CreateLabel(
             nameArea,
@@ -564,8 +548,7 @@ internal class SettingsPanel : IRootedComponent {
             _swatches[colourName] = swatch;
         }
 
-        var mapArea = CreateSection("MapSettings", SpeedrunTimerSectionHeight + NameSectionHeight + SectionGap,
-            MapSectionHeight, _ownContent);
+        var mapArea = CreateSection("MapSettings", 0f, MapSectionHeight, _ownContent);
         _mapArea = (RectTransform) mapArea;
 
         WaitingRoomPanel.CreateLabel(
@@ -651,12 +634,7 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.UpperLeft
         );
 
-        var enemyArea = CreateSection(
-            "EnemySettings",
-            SpeedrunTimerSectionHeight + NameSectionHeight + SectionGap + MapSectionHeight + SectionGap,
-            EnemySectionHeight,
-            _ownContent
-        );
+        var enemyArea = CreateSection("EnemySettings", 0f, EnemySectionHeight, _ownContent);
         _enemyArea = (RectTransform) enemyArea;
 
         WaitingRoomPanel.CreateLabel(
@@ -1213,7 +1191,12 @@ internal class SettingsPanel : IRootedComponent {
         var mapHeight = Mathf.Max(MapSectionHeight, noteTop + noteHeight);
         _mapArea.sizeDelta = new Vector2(_mapArea.sizeDelta.x, mapHeight);
 
-        var enemyTop = SpeedrunTimerSectionHeight + NameSectionHeight + SectionGap + mapHeight + SectionGap;
+        var nameTop = _speedrunTimer.Height + SectionGap;
+        var mapTop = nameTop + NameSectionHeight + SectionGap;
+        _nameArea.anchoredPosition = new Vector2(_nameArea.anchoredPosition.x, -nameTop);
+        _mapArea.anchoredPosition = new Vector2(_mapArea.anchoredPosition.x, -mapTop);
+
+        var enemyTop = mapTop + mapHeight + SectionGap;
         _enemyArea.anchoredPosition = new Vector2(_enemyArea.anchoredPosition.x, -enemyTop);
 
         var teammateTop = enemyTop + EnemySectionHeight + SectionGap;
@@ -2307,13 +2290,8 @@ internal class SettingsPanel : IRootedComponent {
             $"Teammates' tool bursts and Silk Skill effects display at {percent}% opacity.",
             $"队友的道具爆炸、火花和灵丝技能特效以 {percent}% 不透明度显示。"
         );
+        _speedrunTimer.Refresh();
         LayOutOwnPage(cloakShown);
-
-        var showSpeedrunTimer = _modSettings.ShowSpeedrunTimer;
-        _speedrunTimerImage.color = showSpeedrunTimer ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _speedrunTimerText.text = showSpeedrunTimer
-            ? Lang.Pick("5H / 24H SPEEDRUN TIMER: ON", "5H / 24H 速通计时：开")
-            : Lang.Pick("5H / 24H SPEEDRUN TIMER: OFF", "5H / 24H 速通计时：关");
 
         var healthBars = _modSettings.ShowEnemyHealthBars;
         _healthBarsImage.color = healthBars ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
