@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SSMP.Logging;
+using SSMP.Networking.Packet.Data;
 
 namespace SSMP.Networking.Packet;
 
@@ -484,7 +485,17 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// <returns>true if the packet data exists and will be stored in the packetData variable; otherwise
     /// false.</returns>
     public bool TryGetSendingPacketData(TPacketId packetId, out IPacketData packetData) {
-        return NormalPacketData.TryGetValue(packetId, out packetData);
+        if (!NormalPacketData.TryGetValue(packetId, out packetData)) {
+            return false;
+        }
+
+        // Got to be added to, like one that was just set
+        if (ReliableDataSet != null && MayHoldReliableData(packetId) &&
+            packetData is RawPacketDataCollection { IsReliable: false }) {
+            ReliableDataSet();
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -506,7 +517,41 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// <param name="packetData">The packet data to set.</param>
     public void SetSendingPacketData(TPacketId packetId, IPacketData packetData) {
         NormalPacketData[packetId] = packetData;
+
+        // A collection is set empty and filled after, so whether it is reliable shows only once it is looked at again
+        if (ReliableDataSet != null && (packetData is RawPacketDataCollection { IsReliable: false }
+                ? MayHoldReliableData(packetId)
+                : packetData.IsReliable)) {
+            ReliableDataSet();
+        }
     }
+
+    /// <summary>
+    /// Called when data is set for sending that is reliable, or a collection is set or got that reliable data may yet
+    /// be added to, for the update manager that sends this packet to send it early if it holds reliable data then
+    /// (<see cref="HoldsReliableData"/>).
+    /// </summary>
+    internal Action? ReliableDataSet { get; set; }
+
+    /// <summary>
+    /// Whether the data set for sending, but for addon data, has reliable data among it.
+    /// </summary>
+    internal bool HoldsReliableData {
+        get {
+            foreach (var packetData in NormalPacketData.Values) {
+                if (packetData.IsReliable) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether a collection with the given packet ID can come to hold reliable data.
+    /// </summary>
+    protected virtual bool MayHoldReliableData(TPacketId packetId) => true;
 
     /// <summary>
     /// Sets the given addonPacketData with the given addon ID for sending.

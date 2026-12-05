@@ -115,6 +115,11 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public bool ContainsResentData =>
         _resendPacketData is { Count: > 0 } || _resendAddonPacketData is { Count: > 0 };
 
+    /// <summary>
+    /// How many packets in a row the data that this one sends again was lost with.
+    /// </summary>
+    internal int ResendGeneration { get; private set; }
+
     public ISceneAuthorityUpdate LatestSceneAuthority(TPacketId id, ISceneAuthorityUpdate update) {
         if (FindLatestAuthorityResend(id, out var sequence) is { } resent) {
             resent.OriginalOrder = ReceivedOrder + ReceivedSequenceWindow.SequenceOffset(sequence, Sequence);
@@ -304,6 +309,10 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     /// </summary>
     /// <param name="lostPacket">The update packet instance that was lost.</param>
     public void SetLostReliableData(UpdatePacket<TPacketId> lostPacket) {
+        ResendGeneration = System.Math.Max(
+            ResendGeneration,
+            lostPacket.ContainsResentData ? lostPacket.ResendGeneration + 1 : 1
+        );
         var current = lostPacket.QuickEpoch == QuickEpoch;
         var normal = lostPacket.NormalPacketData;
         KeepReliableData(lostPacket.Sequence, current ? normal : KeepConnectionData(normal));
@@ -468,26 +477,53 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     }
 
     /// <summary>
-    /// Drops resends whose original sequence is in the receive history.
+    /// Drops what was taken in before, by the sequence numbers taken in so far, which it adds to: resends of a packet
+    /// that arrived itself or that an earlier packet sent again, and the reliable data of this packet when it arrives
+    /// a second time or after a resend of it. Without the second, a resend that was itself sent again, or a packet
+    /// that came late, had its reliable data taken in twice.
     /// </summary>
-    public void DropDuplicateResendData(ushort ack, ulong ackField, bool ackWasReceived) {
+    public void DropDeliveredData(SequenceHistory delivered) {
+        if (delivered.Mark(Sequence) == SequenceMark.Seen) {
+            DropReliable(NormalPacketData);
+            foreach (var addon in AddonPacketData.Values) {
+                DropReliable(addon.PacketData);
+            }
+        }
+
         if (!ContainsResentData) {
             return;
         }
 
-        if (ackWasReceived) {
-            Drop(ack);
+        var resent = new HashSet<ushort>();
+        if (_resendPacketData != null) {
+            resent.UnionWith(_resendPacketData.Keys);
+        }
+        if (_resendAddonPacketData != null) {
+            resent.UnionWith(_resendAddonPacketData.Keys);
         }
 
-        for (var offset = 1; ackField != 0; offset++, ackField >>= 1) {
-            if ((ackField & 1) != 0) {
-                Drop(unchecked((ushort) (ack - offset)));
+        foreach (var sequence in resent) {
+            if (delivered.Mark(sequence) == SequenceMark.Seen) {
+                _resendPacketData?.Remove(sequence);
+                _resendAddonPacketData?.Remove(sequence);
+            }
+        }
+    }
+
+    private static void DropReliable<TKey>(Dictionary<TKey, IPacketData> data) where TKey : notnull {
+        List<TKey>? reliable = null;
+        foreach (var (key, value) in data) {
+            if (value.IsReliable) {
+                (reliable ??= []).Add(key);
             }
         }
 
-        void Drop(ushort sequence) {
-            _resendPacketData?.Remove(sequence);
-            _resendAddonPacketData?.Remove(sequence);
+        if (reliable == null) {
+            return;
+        }
+
+        foreach (var key in reliable) {
+            data.Remove(key);
         }
     }
 }

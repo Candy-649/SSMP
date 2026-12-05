@@ -248,6 +248,7 @@ internal class DtlsServer {
     private void SocketReceiveLoop(CancellationToken cancellationToken) {
         // Use pooled buffer to reduce GC pressure in hot path
         var buffer = ArrayPool<byte>.Shared.Rent(MaxPacketSize);
+        var anyAddress = _socket?.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
 
         while (!cancellationToken.IsCancellationRequested) {
             if (_socket == null) {
@@ -255,7 +256,7 @@ internal class DtlsServer {
                 break;
             }
 
-            EndPoint endPoint = new IPEndPoint(IPAddress.Any, 0);
+            EndPoint endPoint = new IPEndPoint(anyAddress, 0);
             int numReceived;
 
             try {

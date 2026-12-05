@@ -231,15 +231,9 @@ internal class ClientManager : IClientManager {
     private string? _username;
 
     /// <summary>
-    /// Keeps track of the last updated location of the local player object.
+    /// Decides in every frame whether the position of the local player object is sent, and at what speed.
     /// </summary>
-    private Vector3 _lastPosition;
-
-    /// <summary>
-    /// Stopwatch to keep track of the last time that the position of the local player object was updated.
-    /// Used to throttle position updates to 60 Hz maximum to avoid having to update the packet every frame.
-    /// </summary>
-    private readonly Stopwatch _lastPositionStopwatch;
+    private readonly PositionSampler _positionSampler = new(StillPositionEvery / 1000d);
 
     /// <summary>
     /// How often the position of the local player is sent while it stays the same, in milliseconds.
@@ -503,8 +497,6 @@ internal class ClientManager : IClientManager {
 
         var clientApi = new ClientApi(this, _commandManager, uiManager, netClient, eventAggregator);
         _addonManager = new ClientAddonManager(clientApi, _modSettings);
-
-        _lastPositionStopwatch = new Stopwatch();
     }
 
     #region Internal client-manager methods
@@ -1313,9 +1305,7 @@ internal class ClientManager : IClientManager {
     private void OpenSaveAfterReady() {
         var open = _openSaveAfterReady;
         _openSaveAfterReady = null;
-        if (open == null) return;
-        _netClient.FinishDirectSelection();
-        open.Invoke();
+        open?.Invoke();
     }
 
     /// <summary>
@@ -1715,7 +1705,9 @@ internal class ClientManager : IClientManager {
 
         // Update the values of the player objects in the packet
         if (playerUpdate.HasUpdate(PlayerUpdateType.Position)) {
-            _playerManager.UpdatePosition(playerUpdate.Id, playerUpdate.Position, playerUpdate.ReceivedSequence);
+            _playerManager.UpdatePosition(
+                playerUpdate.Id, playerUpdate.Position, playerUpdate.Velocity, playerUpdate.ReceivedSequence
+            );
         }
 
         if (playerUpdate.HasUpdate(PlayerUpdateType.Scale)) {
@@ -1984,38 +1976,35 @@ internal class ClientManager : IClientManager {
 
         var heroTransform = HeroController.instance.transform;
 
-        // For position updating, we use a stopwatch to check whether the latest update wasn't too soon ago.
-        // Because each update of the player position in a packet needs to acquire the packet lock, which without
-        // this rate-limit might happen every frame
-        if (!_lastPositionStopwatch.IsRunning) {
-            _lastPositionStopwatch.Start();
-        }
+        // The position is looked at in every frame: waiting for more than 16 whole milliseconds between two looks
+        // skipped every other frame at sixty frames a second. Several looks between two packets leave the latest.
+        //
+        // It is sent if it changed since the last frame, or was last sent a while ago: a position goes in an update
+        // that is not sent again if it goes missing, nor taken by a game that has not yet seen the player come into
+        // its room, so a player who then stayed where they were was shown where they had been for as long as they
+        // stayed. One who woke on a bench after a death was moved to their side of it as they came into the room,
+        // and sat in its middle for the other player (USER 10-23: "她坐在椅子中间", "还坐在我的座位上")
+        var newPosition = heroTransform.position;
 
-        // Update rate of 60 Hz
-        const int updateRate = 1000 / 60;
-        if (_lastPositionStopwatch.ElapsedMilliseconds > updateRate) {
-            var newPosition = heroTransform.position;
+        // A body that only the physics moves, as on a platform it is stuck to, stands between two of their steps
+        var body = self.Body;
+        var physicsStep = body != null && body.interpolation == RigidbodyInterpolation2D.None
+            ? Time.fixedDeltaTime
+            : 0f;
+        if (_positionSampler.Sample(
+                Time.unscaledTimeAsDouble, newPosition.x, newPosition.y, physicsStep, out var velocityX,
+                out var velocityY
+            )) {
+            _netClient.UpdateManager.UpdatePlayerPosition(
+                new Vector2(newPosition.x, newPosition.y), new Vector2(velocityX, velocityY)
+            );
 
-            // If the position changed since last check, or was last sent a while ago: a position goes in an update
-            // that is not sent again if it goes missing, nor taken by a game that has not yet seen the player come
-            // into its room, so a player who then stayed where they were was shown where they had been for as long
-            // as they stayed. One who woke on a bench after a death was moved to their side of it as they came into
-            // the room, and sat in its middle for the other player (USER 10-23: "她坐在椅子中间", "还坐在我的座位上")
-            if (newPosition != _lastPosition || _lastPositionStopwatch.ElapsedMilliseconds > StillPositionEvery) {
-                // Update the last position, since it changed
-                _lastPosition = newPosition;
-                // Restart the stopwatch
-                _lastPositionStopwatch.Restart();
-
-                _netClient.UpdateManager.UpdatePlayerPosition(new Vector2(newPosition.x, newPosition.y));
-
-                // Which way the player is facing rides along with every position they send. On its own it is only
-                // ever sent on the frame it changes, in a packet that is not resent if it goes missing, and the
-                // other side takes it as an absolute rather than a flip - so a single lost packet leaves the player
-                // facing the wrong way for as long as they keep running that way, which is what walking backwards
-                // is. Sent with the position it corrects itself on the very next update. It costs one byte.
-                _netClient.UpdateManager.UpdatePlayerScale(heroTransform.localScale.x > 0);
-            }
+            // Which way the player is facing rides along with every position they send. On its own it is only
+            // ever sent on the frame it changes, in a packet that is not resent if it goes missing, and the
+            // other side takes it as an absolute rather than a flip - so a single lost packet leaves the player
+            // facing the wrong way for as long as they keep running that way, which is what walking backwards
+            // is. Sent with the position it corrects itself on the very next update. It costs one byte.
+            _netClient.UpdateManager.UpdatePlayerScale(heroTransform.localScale.x > 0);
         }
 
         var newScale = heroTransform.localScale;

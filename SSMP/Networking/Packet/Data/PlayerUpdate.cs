@@ -19,6 +19,13 @@ internal class PlayerUpdate : GenericClientData {
     public Vector2 Position { get; set; } = Vector2.Zero;
 
     /// <summary>
+    /// How fast the player was going at that position, in units a second, as their own game saw the position change;
+    /// zero where they stand. It goes with every position (see <see cref="PackedVelocity"/>), so that a game that
+    /// shows the player need not guess it from how far apart two positions are and when they happened to arrive.
+    /// </summary>
+    public Vector2 Velocity { get; set; } = Vector2.Zero;
+
+    /// <summary>
     /// The sequence number of the packet this arrived in, filled in on reading rather than sent: it belongs to the
     /// packet that carried it, and is kept here so that whoever applies the position can tell a newer one from an
     /// older one on a transport that does not order what it carries.
@@ -117,6 +124,8 @@ internal class PlayerUpdate : GenericClientData {
         // Conditionally write the position, scale, map position and animation info
         if (HasUpdate(PlayerUpdateType.Position)) {
             packet.Write(Position);
+            packet.Write(PackedVelocity.Pack(Velocity.X));
+            packet.Write(PackedVelocity.Pack(Velocity.Y));
         }
 
         if (HasUpdate(PlayerUpdateType.Scale)) {
@@ -179,6 +188,9 @@ internal class PlayerUpdate : GenericClientData {
         // Based on the update types, we read the corresponding values
         if (HasUpdate(PlayerUpdateType.Position)) {
             Position = packet.ReadVector2();
+            var velocityX = PackedVelocity.Unpack(packet.ReadShort());
+            var velocityY = PackedVelocity.Unpack(packet.ReadShort());
+            Velocity = new Vector2(velocityX, velocityY);
         }
 
         if (HasUpdate(PlayerUpdateType.Scale)) {

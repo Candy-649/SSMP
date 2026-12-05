@@ -312,13 +312,16 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         var controls = SteamRelayMessaging.Drain(
             SteamDirectProtocol.ClientChannel, _messageBuffer, _directHost == null ? null : _onDirectControl ??= OnDirectControl
         );
-        if (_directHost != null) {
+        if (_directHost is { } directHost) {
             foreach (var entry in _clients) {
-                if (entry.Value.DirectLink?.Tick() == true) {
+                if (entry.Value.DirectLink is not { } link) continue;
+                if (link.Tick()) {
                     byte[] keepAlive = [SteamDirectProtocol.KeepAlive];
                     SteamRelayMessaging.Send(
                         entry.Key, keepAlive, 0, keepAlive.Length, SteamDirectProtocol.ServerChannel, reliable: true
                     );
+                } else {
+                    directHost.Punch(link.PunchDue());
                 }
             }
         }
@@ -329,8 +332,10 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
 
     private void OnDirectControl(ulong sender, byte[] data, int size) {
         if (!_isRunning || !_clients.TryGetValue(sender, out var client)) return;
-        if (SteamDirectProtocol.TryReadHello(data.AsSpan(0, size), out var request)) {
-            _directHost?.Offer(client, request);
+        if (SteamDirectProtocol.TryReadCandidates(data.AsSpan(0, size), out var request, out var candidates)) {
+            _directHost?.Offer(client, request, candidates);
+        } else if (SteamDirectProtocol.TryReadHello(data.AsSpan(0, size), out request)) {
+            _directHost?.Offer(client, request, []);
         } else if (SteamDirectProtocol.TryReadHello(data.AsSpan(0, size), out request, cancel: true)) {
             client.CancelDirect(request);
         }

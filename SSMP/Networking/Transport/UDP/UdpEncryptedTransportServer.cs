@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using SSMP.Networking.Server;
 using SSMP.Networking.Transport.Common;
 
@@ -45,6 +46,10 @@ internal class UdpEncryptedTransportServer : IEncryptedTransportServer {
     /// <inheritdoc />
     public void Start(int port) {
         _dtlsServer.Start(port);
+    }
+
+    public void Start(int port, Socket boundSocket) {
+        _dtlsServer.Start(port, boundSocket);
     }
 
     /// <inheritdoc />

@@ -1,13 +1,17 @@
 using System;
 using System.Diagnostics;
+using System.Net;
 using System.Threading;
 using SSMP.Logging;
 using SSMP.Networking.Transport.UDP;
 
 namespace SSMP.Networking.Transport.SteamRelay;
 
-internal sealed class SteamDirectLink(Guid token, Action<byte[], int> receiveGame, Action onFallback) {
+internal sealed class SteamDirectLink(
+    Guid token, Action<byte[], int> receiveGame, Action onFallback, Func<int, string?>? refuse = null
+) {
     private const int KeepAliveInterval = 5000;
+    private const int PunchInterval = 250;
 
     private readonly SteamDirectHealth _health = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -17,8 +21,11 @@ internal sealed class SteamDirectLink(Guid token, Action<byte[], int> receiveGam
     private bool _closed;
     private bool _wasActive;
     private bool _peerReady;
+    private bool _admitted = refuse == null;
     private long _keepAliveAt;
-    private bool Ready => _health.Active && _peerReady;
+    private IPEndPoint[] _punchTargets = [];
+    private long _punchAt;
+    private bool Ready => _health.Active && _peerReady && _admitted;
 
     public Guid Token { get; } = token;
 
@@ -37,6 +44,39 @@ internal sealed class SteamDirectLink(Guid token, Action<byte[], int> receiveGam
     public int? Ping {
         get {
             lock (_gate) return Ready ? _health.Ping : null;
+        }
+    }
+
+    public bool Attached {
+        get {
+            lock (_gate) return _send != null;
+        }
+    }
+
+    public bool WasActive {
+        get {
+            lock (_gate) return _wasActive;
+        }
+    }
+
+    public void PunchToward(IPEndPoint[] targets) {
+        lock (_gate) {
+            if (_closed || _send != null) return;
+            _punchTargets = targets;
+            _punchAt = 0;
+        }
+    }
+
+    /// <summary>
+    /// Where to send hole-punch datagrams now, while no encrypted session has been bound to this link.
+    /// </summary>
+    public IPEndPoint[]? PunchDue() {
+        lock (_gate) {
+            if (_closed || _send != null || _punchTargets.Length == 0) return null;
+            var now = _clock.ElapsedMilliseconds;
+            if (now < _punchAt) return null;
+            _punchAt = now + PunchInterval;
+            return _punchTargets;
         }
     }
 
@@ -77,6 +117,13 @@ internal sealed class SteamDirectLink(Guid token, Action<byte[], int> receiveGam
                 } else {
                     _health.ReceivePong(probe.Id, now);
                 }
+                if (_health.Active && !_admitted) {
+                    if (refuse!(_health.BestPing ?? 0) is { } reason) {
+                        Close(fallback: true, reason);
+                        return;
+                    }
+                    _admitted = true;
+                }
                 _peerReady |= (probe.Kind & 2) != 0;
                 if (Ready && !_wasActive) {
                     _wasActive = true;
@@ -96,7 +143,7 @@ internal sealed class SteamDirectLink(Guid token, Action<byte[], int> receiveGam
     }
 
     private void SendProbe(uint id, bool reply) {
-        var probe = SteamDirectProtocol.WriteProbe(Token, id, reply, _health.Active);
+        var probe = SteamDirectProtocol.WriteProbe(Token, id, reply, _health.Active && _admitted);
         TrySendLocked(probe, 0, probe.Length);
     }
 
@@ -126,14 +173,6 @@ internal sealed class SteamDirectLink(Guid token, Action<byte[], int> receiveGam
             if (!Ready) return false;
             Close(fallback: true, reason);
             return true;
-        }
-    }
-
-    public bool FreezeIfReady() {
-        lock (_gate) {
-            if (Ready) return true;
-            Close(fallback: false, "");
-            return false;
         }
     }
 

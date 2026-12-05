@@ -76,10 +76,6 @@ internal class NetClient : INetClient {
     /// <inheritdoc />
     public bool IsConnected => ConnectionStatus == ClientConnectionStatus.Connected;
 
-    public void FinishDirectSelection() {
-        if (Volatile.Read(ref _connection)?.Transport is SteamRelayTransport relay) relay.FinishDirectSelection();
-    }
-
     /// <summary>
     /// The encrypted transport instance for handling encrypted connections.
     /// </summary>
