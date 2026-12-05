@@ -50,12 +50,15 @@ internal class Bind : DamageAnimationEffect {
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        // Every bind in the air goes on to this clip after "BindCharge Ground" began it with its effect, and a bind
-        // under the curse plays it alone: the Bind FSM goes from "Do Bind" straight to "Cursed Bind Start" (USER 11-12
-        // "那个我朋友在畸芽状态下尝试敷丝的时候会有一个特效，那个特效也没同步", "只要敷丝的时候得到畸芽状态就可以了")
-        if (BindState == State.Cursed) {
+        // Every bind in the air goes on to this clip after "BindCharge Ground" began it with its effect, a bind under
+        // the curse plays it alone: the Bind FSM goes from "Do Bind" straight to "Cursed Bind Start" (USER 11-12
+        // "那个我朋友在畸芽状态下尝试敷丝的时候会有一个特效，那个特效也没同步", "只要敷丝的时候得到畸芽状态就可以了"), and the
+        // second bind of the multibinder in the air begins with it (see PlayAirBindAgain)
+        if (BindState == State.Air) {
             if (crestType == CrestType.Cursed && CreateObjects(playerObject, out var cursedEffects)) {
                 PlayCursedFail(playerObject, cursedEffects);
+            } else if (crestType is not (CrestType.Beast or CrestType.Witch or CrestType.Shaman)) {
+                PlayAirBindAgain(playerObject, new Flags(effectInfo));
             }
 
             return;
@@ -159,6 +162,31 @@ internal class Bind : DamageAnimationEffect {
         }
         bindSilkObj.SetActive(false);
         bindSilkObj.SetActive(true);
+    }
+
+    /// <summary>
+    /// Plays the silk of a bind in the air again where it does not show: the second bind of the multibinder begins
+    /// with "BindCharge Air" alone. The Bind FSM goes from the burst of the first bind ('Bind Loop?', 'Loop Bind
+    /// Start') through 'Check Grounded', whose sound it plays again, to 'Bind Air', which shows the silk again from its
+    /// first frame as it plays the clip. The silk of the first bind shows already, as "BindCharge Ground" began it,
+    /// and the curse plays its own (see <see cref="Play"/>). The binds of the other crests that the multibinder makes two
+    /// of play the plain silk; those of the Beast and Witch crests are one bind, and the Shaman crest's has its own way.
+    /// The second silk of a partner's multibinder in the air never showed (USER 12-05 "我朋友多重敷丝器敷丝似乎我看不到丝线
+    /// 特效").
+    /// </summary>
+    private void PlayAirBindAgain(GameObject playerObject, Flags flags) {
+        if (!CreateObjects(playerObject, out var bindEffects)) {
+            return;
+        }
+
+        var silk = bindEffects.FindGameObjectInChildren(BindSilkObjectName);
+        if (silk != null && silk.activeSelf && silk.GetComponent<MeshRenderer>() is { enabled: true }) {
+            return;
+        }
+
+        var oneShotSingleAction = GetOrFindBindFsm().GetFirstAction<AudioPlayerOneShotSingle>("Check Grounded");
+        AudioUtil.PlayAudio(oneShotSingleAction, playerObject);
+        PlayNormalStart(bindEffects, flags);
     }
 
     /// <summary>
@@ -490,9 +518,10 @@ internal class Bind : DamageAnimationEffect {
         ShamanDoneFalling,
 
         /// <summary>
-        /// "BindCharge Air", which is the curse when the player binds under it (see <see cref="Play"/>).
+        /// "BindCharge Air", which is the curse when the player binds under it, and the start of the second bind of the
+        /// multibinder in the air (see <see cref="Play"/>).
         /// </summary>
-        Cursed
+        Air
     }
 
     /// <summary>
