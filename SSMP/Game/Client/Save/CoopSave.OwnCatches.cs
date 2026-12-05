@@ -1064,8 +1064,8 @@ internal partial class CoopSave {
     /// in that frame (see <see cref="GoThroughInAFrame"/>), from the first after the last one into a state that it went
     /// through in the leap here, or from the latest alone, where every one goes into such a state. Those are of the
     /// leap there, which it played here: every step of a grab that this game leads comes back to it from the scene
-    /// host's game (the user's log of 12-01, from 22:16:04.805), and once it took more steps here since the first of
-    /// them than it keeps of its own to find them by (see OwnStepsKept), the states of the grab, which take hold of
+    /// host's game (the user's log of 12-01, from 22:16:04.805), and once the first of them was older here than the
+    /// steps that it keeps of its own to find them by (see OwnStepsKeptFor), the states of the grab, which take hold of
     /// this game's player, would play on them again in that frame (review of e1c2f4c). Each is taken as any step: one
     /// that this game took already, at the same rolls, like the scene host's own landing, leaves it where it is, and it
     /// is put where the scene host's is at its next move (see OnOwnCreature). The rest of the
@@ -1432,7 +1432,7 @@ internal partial class CoopSave {
     /// that state or in it (see <see cref="TakeOwnCatch"/>).
     /// </summary>
     private bool WasAt(Fsm fsm, CoopSaveUpdate catchWord) {
-        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+        if (KeptOwnSteps(fsm) is not { } steps) {
             return false;
         }
 
