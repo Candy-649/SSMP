@@ -4,6 +4,25 @@
 
 ## [Unreleased]
 
+## [0.5.32] - 2026-12-05
+
+### 兼容性
+
+- 房主和客机需要使用同一版本，请一起更新至 0.5.32。
+
+### 战斗同步
+
+- 队友已经打中泡泡等投射物时，如果你这边还没生成该物体，命中会等待最多 1 秒，并在物体生成后按顺序结算。 [#47](https://github.com/JadeWithinInk/SSMP/pull/47)
+- 修复机杼舞者补同步随机选招时可能丢掉一拍的问题。 [#48](https://github.com/JadeWithinInk/SSMP/pull/48)
+- 敌人动作落后时，可提前接过站桩等待或缩短部分前摇，减少下一招开始时的位置拉扯。前摇至少保留一半，按指定动画帧触发效果的招式照常播放。 [#49](https://github.com/JadeWithinInk/SSMP/pull/49)
+- 修复高帧率下部分球形敌人刚起跳就被判定落地、两端动作因此错开的问题。 [#50](https://github.com/JadeWithinInk/SSMP/pull/50)
+- 乌鸦横向追击时，两端使用决定出招的一方当时看到的玩家位置。 [#51](https://github.com/JadeWithinInk/SSMP/pull/51)
+
+### 房间与首领开场
+
+- 后进房间的玩家能看到队友已经压下的开门踏板和打开的门。监狱陷阱踏板会补同步踩住状态，避免在后来者那边重放陷阱。 [#46](https://github.com/JadeWithinInk/SSMP/pull/46)
+- 在支持同步的首领挑战开场中，同房玩家会一起进入迎战演出，并在开打时恢复操作。倒在茧里的玩家保留倒地状态。 [#52](https://github.com/JadeWithinInk/SSMP/pull/52)
+
 ## [0.5.31] - 2026-12-04
 
 ### 兼容性
@@ -53,7 +72,8 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.31...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.32...main
+[0.5.32]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.32
 [0.5.31]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.31
 [0.5.28]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.28
 [0.5.27]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.27
