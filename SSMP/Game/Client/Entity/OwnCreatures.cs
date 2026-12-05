@@ -759,13 +759,29 @@ internal static class OwnCreatures {
     /// or that it is, or is a part of, or null.
     /// </summary>
     private static GameObject? OwnerOf(GameObject thing) {
+        return CorpseOwnerOf(thing) is { } creature ? creature : Owning(thing);
+    }
+
+    /// <summary>
+    /// The creature that every game runs by itself whose corpse an object is, or is under (see <see cref="Corpses"/>),
+    /// or null.
+    /// </summary>
+    private static GameObject? CorpseOwnerOf(GameObject thing) {
         for (var current = thing.transform; Corpses.Count > 0 && current != null; current = current.parent) {
             if (Corpses.TryGetValue(current.gameObject, out var creature)) {
                 return creature;
             }
         }
 
-        return Owning(thing);
+        return null;
+    }
+
+    /// <summary>
+    /// Whether an object is a corpse that a creature that every game runs by itself let go of as it died, or is under
+    /// one (see <see cref="Corpses"/>), which every game runs as the game has it (see CoopSave.OnOwnCreatureStep).
+    /// </summary>
+    public static bool IsOfCorpse(GameObject thing) {
+        return CorpseOwnerOf(thing) is not null;
     }
 
     /// <summary>
@@ -940,7 +956,13 @@ internal static class OwnCreatures {
         Talks.PutHookInPlace();
         Creatures[creature] = (creature.scene.name, place);
         if (creature.TryGetComponent<EnemyDeathEffects>(out var deathEffects)) {
-            deathEffects.CorpseEmitted += corpse => Corpses[corpse] = creature;
+            deathEffects.CorpseEmitted += corpse => {
+                Corpses[corpse] = creature;
+                Logger.Info(
+                    $"[Own creatures] '{place}' lets go of its corpse '{corpse.name}', which every game runs as the " +
+                    "game has it from now on"
+                );
+            };
         }
         if (EntityRegistry.FightsCreatures(type)) {
             Fighters.Add(creature);

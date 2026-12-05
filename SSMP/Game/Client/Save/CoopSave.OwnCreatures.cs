@@ -808,6 +808,18 @@ internal partial class CoopSave {
             return;
         }
 
+        // A corpse that a creature let go of as it died, and what is under it, like the part that a player talks to it
+        // by, goes in every game as the game has it from then on: where it lands, which way it turns and on which side
+        // it is talked to are each game's own, and no game tells another of its steps or takes theirs (USER 12-05 "死哪都
+        // 行啊，让游戏自己看怎么死呗"). Which way it falls goes with the creature's death (see DeathLookHere). Told by the
+        // scene host's game, the step in which the corpse of the boss of the tower turns as it lands asked its gone boss
+        // what it switches, threw every frame, and left the corpse lying in the pose of its flight, never to be talked to
+        // (Luminary's log of 12-03, 22:23:35.543)
+        if (OwnCreatures.IsOfCorpse(machine.gameObject)) {
+            orig(self, toState);
+            return;
+        }
+
         // The way of a catch of another player's that this game plays is one from outside the state machine, which
         // it takes as it runs (see CoopSave.OwnCatches), and which stays marked as such through the switch
         if (_othersCatchWay is { } othersCatch && othersCatch.Fsm == self && self.LastTransition == othersCatch.Way &&
