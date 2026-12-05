@@ -21,9 +21,10 @@ internal sealed partial class QuickSaveInterface {
     private readonly CoopSave _save;
     private readonly ModSettings _settings;
     private readonly GameObject _shade;
+    private readonly Image _shadeImage, _panelImage;
     private readonly RectTransform _panel;
     private readonly Text _title, _notice, _hint;
-    private readonly (Button Button, Text Label)[] _rows = new (Button, Text)[6];
+    private readonly (Button Button, Image Background, Text Label, Text Detail)[] _rows = new (Button, Image, Text, Text)[6];
     private readonly Action?[] _commands = new Action?[6];
     private readonly CanvasGroup _menuInput;
     private Page _page;
@@ -58,10 +59,11 @@ internal sealed partial class QuickSaveInterface {
         shade.anchorMax = Vector2.one;
         shade.offsetMin = shade.offsetMax = Vector2.zero;
         _shade = shade.gameObject;
-        _shade.AddComponent<Image>().color = new Color(0, 0, 0, .72f);
+        _shadeImage = _shade.AddComponent<Image>();
         _panel = Rect("Dialogue", shade);
         _panel.sizeDelta = new Vector2(1040, 680);
-        _panel.gameObject.AddComponent<Image>().color = new Color(.08f, .08f, .08f, .96f);
+        _panelImage = _panel.gameObject.AddComponent<Image>();
+        _panelImage.color = new Color(.08f, .08f, .08f, .96f);
         _menuInput = _panel.gameObject.AddComponent<CanvasGroup>();
         _title = Label(_panel, "Title", 260, 42);
         _hint = Label(_panel, "Message", 181, 25);
@@ -71,14 +73,22 @@ internal sealed partial class QuickSaveInterface {
         for (var i = 0; i < _rows.Length; i++) {
             var index = i;
             var row = WaitingRoomPanel.CreateButton(_panel, "Choice " + i, "", Vector2.one * .5f,
-                Vector2.one * .5f, new Color(.12f, .12f, .12f, .75f), () => Choose(index), out _, out var label);
-            var rect = (RectTransform) row.transform;
-            rect.sizeDelta = new Vector2(854, 54);
-            rect.anchoredPosition = new Vector2(0, 105 - 68 * i);
-            label.fontSize = 26;
+                Vector2.one * .5f, Color.clear, () => Choose(index), out var background, out var label);
             label.supportRichText = false;
-            _rows[i] = (row.GetComponent<Button>(), label);
+            var detail = Label(row.transform, "Checkpoint", -16, 21);
+            detail.rectTransform.sizeDelta = new Vector2(806, 26);
+            detail.resizeTextForBestFit = true;
+            detail.resizeTextMinSize = 16;
+            detail.resizeTextMaxSize = 21;
+            var hover = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            hover.callback.AddListener(_ => {
+                if (ShowsSteel) SetSteelFocus(index, 0);
+            });
+            row.AddComponent<EventTrigger>().triggers.Add(hover);
+            _rows[i] = (row.GetComponent<Button>(), background, label, detail);
         }
+        _steelSelection = Rect("Steel Soul selection", _panel);
+        _steelSelection.gameObject.SetActive(false);
         PadFocusFrame.Create(_shade);
         _notice = Label(layer, "Checkpoint notice", 416, 30);
         _notice.gameObject.AddComponent<Outline>().effectColor = Color.black;
@@ -112,10 +122,11 @@ internal sealed partial class QuickSaveInterface {
         ChangePage(_save.QuickRequester.Length == 0 ? Page.Saves : Page.Request);
     }
 
-    private void ShowPanel() {
+    private void ShowPanel(bool steel = false) {
         _shade.SetActive(true);
         if (!_hasDialogueSkin) _hasDialogueSkin = DialoguePanel.TryStyle(_panel);
         foreach (var label in _panel.GetComponentsInChildren<Text>(true)) label.font = Resources.FontManager.UIFontRegular;
+        ApplyMenuStyle(steel);
         PadNavigation.KeyboardMenu = _panel;
     }
 
@@ -275,6 +286,7 @@ internal sealed partial class QuickSaveInterface {
         _rowsUsed = 0;
         _hint.text = "";
         if (ShowsSteel) {
+            foreach (var row in _rows) row.Detail.text = "";
             RenderSteel();
         } else if (_page == Page.Request) {
             _title.text = Pick("Teammate requests a load", "队友请求读档");
@@ -309,6 +321,7 @@ internal sealed partial class QuickSaveInterface {
             Add(Pick("Back", "返回"), () => _leave = true);
         }
         for (var i = _rowsUsed; i < _rows.Length; i++) _rows[i].Button.gameObject.SetActive(false);
+        if (ShowsSteel) LayoutSteelChoices();
     }
 
     private void AddLoad(bool previous) {

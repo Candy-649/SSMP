@@ -52,6 +52,30 @@ internal static class DialoguePanel {
         return true;
     }
 
+    internal static void AddMenuCursors(RectTransform selection) {
+        if (selection.childCount != 0) return;
+
+        var ui = UIManager.instance;
+        var template = ui?.pauseMenuScreen?.defaultHighlight as MenuSelectable;
+        if (template == null || template.leftCursor == null || template.rightCursor == null) {
+            template = ui?.GenericMessageCanvas?.transform.Find("Panel/Buttons/OkButton")?.GetComponent<MenuButton>();
+        }
+        if (template?.leftCursor?.transform is not RectTransform || template.rightCursor?.transform is not RectTransform) return;
+
+        CopyCursor(template.leftCursor, selection, 0);
+        CopyCursor(template.rightCursor, selection, 1);
+    }
+
+    private static void CopyCursor(Animator source, RectTransform selection, float anchorX) {
+        var cursor = Object.Instantiate(source, selection, false);
+        var rect = (RectTransform) cursor.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(anchorX, .5f);
+        rect.anchoredPosition = Vector2.zero;
+        foreach (var graphic in cursor.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+        cursor.gameObject.SetActive(true);
+        cursor.updateMode = AnimatorUpdateMode.UnscaledTime;
+    }
+
     /// <summary>
     /// Draws a fleur of the game's text box as large as it is there, where it sits on the top or the bottom of the
     /// backboard.

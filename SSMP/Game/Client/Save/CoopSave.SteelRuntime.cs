@@ -5,6 +5,7 @@ using System.Threading;
 using GlobalEnums;
 using MonoMod.RuntimeDetour;
 using SSMP.Hooks;
+using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 
 namespace SSMP.Game.Client.Save;
@@ -19,6 +20,8 @@ internal partial class CoopSave {
     private int _pendingSaveEncodings;
     private int _steelWriteFence;
     private bool _steelWritesDrained;
+    private CoopSaveUpdate? _steelTeamWipe;
+    private ulong _steelRescueKey;
     private readonly List<Hook> _steelSaveHooks = new();
 
     private bool HasLocalSteelDeath => _steelDeath != null;
@@ -26,6 +29,10 @@ internal partial class CoopSave {
     private bool SteelRuntimeSlotActive => global::GameManager.UnsafeInstance is { } gm &&
         gm.profileID > 0 && gm.profileID == _sessionSlot && GetCurrentMarker() != null &&
         HeroController.UnsafeInstance != null;
+
+    private bool CanApplyTeamSteelRescue() => _netClient.IsConnected && SteelRuntimeSlotActive &&
+        PlayerData.instance?.permadeathMode == PermadeathModes.On &&
+        GetCheckedMembers().Count > 0;
 
     private void RegisterSteelRuntime() {
         EventHooks.InterceptSteelDeath = InterceptSteelDeath;
@@ -107,9 +114,14 @@ internal partial class CoopSave {
             return Array.Empty<object>().GetEnumerator();
         }
         if (nonLethal || hero.cState.dead || !(CanInterceptSteelDeath || BlockSteelWrite(_sessionSlot)) ||
-            PlayerData.instance?.permadeathMode != PermadeathModes.On || global::GameManager.instance.IsMemoryScene()) {
+            _rescue != null || CanApplyTeamSteelRescue() || PlayerData.instance?.permadeathMode != PermadeathModes.On ||
+            global::GameManager.instance.IsMemoryScene()) {
             return null;
         }
+        return HoldSteelDeath(hero, death, frostDeath).Wait();
+    }
+
+    private SteelDeathGate HoldSteelDeath(HeroController hero, IEnumerator death, bool frostDeath) {
         var gate = _steelDeath = new SteelDeathGate(death);
         _steelHero = hero;
         _steelFrost = frostDeath;
@@ -119,17 +131,50 @@ internal partial class CoopSave {
         } catch (Exception ex) {
             SSMP.Logging.Logger.Error($"Could not announce the held Steel Soul death: {ex}");
         }
+        return gate;
+    }
+
+    private IEnumerator StartSteelTeamWipe(HeroController hero, IEnumerator death, bool frostDeath,
+        CoopSaveUpdate wipe, ulong rescueKey) {
+        _steelTeamWipe = wipe;
+        _steelRescueKey = rescueKey;
+        if (CanInterceptSteelDeath) return HoldSteelDeath(hero, death, frostDeath).Wait();
+
+        var gate = _steelDeath = new SteelDeathGate(death);
+        _steelHero = hero;
+        _steelFrost = frostDeath;
+        FinishSteelRuntime(true);
         return gate.Wait();
+    }
+
+    private void LeaveUnresolvedSteelRescue(IEnumerator? death, HeroController? hero) {
+        (death as IDisposable)?.Dispose();
+        if (hero == null || hero != HeroController.UnsafeInstance ||
+            global::GameManager.UnsafeInstance is not { } manager || manager.profileID != _sessionSlot) return;
+
+        ProtectSteelSlotWrites();
+        SSMP.Logging.Logger.Info("Leaving the Steel Soul rescue without saving because a team wipe was not confirmed.");
+        _uiManager.LeaveTheGame();
+        manager.ReturnToMainMenuNoSave();
+    }
+
+    private void ProtectSteelSlotWrites() {
+        if (_steelProtectedSlot != 0 || global::GameManager.UnsafeInstance is not { profileID: > 0 } gm ||
+            gm.profileID != _sessionSlot) return;
+        _steelProtectedSlot = _sessionSlot;
+        _steelWritesDrained = false;
+        MonoBehaviourUtil.Instance.StartCoroutine(DrainSteelWrites(++_steelWriteFence));
+    }
+
+    private void ReleaseSteelWriteProtection() {
+        _steelProtectedSlot = 0;
+        _steelWriteFence++;
     }
 
     private void HoldSteelRuntime() {
         if (_leavingSteel) return;
         _steelFinishToken++;
-        if (_steelProtectedSlot == 0 && SteelRuntimeSlotActive) {
-            _steelProtectedSlot = _sessionSlot;
-            _steelWritesDrained = false;
-            MonoBehaviourUtil.Instance.StartCoroutine(DrainSteelWrites(++_steelWriteFence));
-        }
+        if (SteelRuntimeSlotActive) ProtectSteelSlotWrites();
         if (UIManager.instance?.uiState == UIState.PAUSED) PauseManager.ImmediateUnpauseIfPaused();
         _steelHeld = true;
         UpdateRuntimeHold();
@@ -172,20 +217,33 @@ internal partial class CoopSave {
     private void ReleaseSteelDecision(bool acceptDeath) {
         var gate = _steelDeath;
         var hero = _steelHero;
+        var wipe = _steelTeamWipe;
+        var rescueKey = _steelRescueKey;
         var canFinish = acceptDeath && hero != null && HeroController.UnsafeInstance == hero &&
                         global::GameManager.UnsafeInstance?.profileID == _steelProtectedSlot;
         _steelHero = null;
-        _steelProtectedSlot = 0;
+        _steelTeamWipe = null;
+        _steelRescueKey = 0;
+        ReleaseSteelWriteProtection();
         _steelHeld = false;
         _leavingSteel = false;
         UpdateRuntimeHold();
         try {
             if (canFinish && gate?.Confirm() is { } death) {
-                EventHooks.AnnounceHeroDeath(false, _steelFrost);
-                TellNobodyIsComing();
+                if (wipe != null) {
+                    SendToMembers(wipe);
+                    RemoveRescueTargets(false);
+                    _waitingMembers.Clear();
+                } else {
+                    EventHooks.AnnounceHeroDeath(false, _steelFrost);
+                    TellNobodyIsComing(lethal: true);
+                }
                 MonoBehaviourUtil.Instance.StartCoroutine(death);
             } else {
                 gate?.Cancel();
+            }
+            if (rescueKey != 0 && _netClient.IsConnected) {
+                SendToMembers(new CoopSaveUpdate { Kind = CoopSaveUpdateKind.RescueEnd, Key = rescueKey });
             }
         } finally {
             _steelDeath = null;

@@ -733,7 +733,13 @@ internal class ClientManager : IClientManager {
         );
         _packetManager.RegisterClientUpdatePacketHandler<CoopSaveUpdate>(
             ClientUpdatePacketId.CoopSaveUpdate,
-            _coopSave.OnCoopSaveUpdate
+            update => {
+                if (update.Kind == CoopSaveUpdateKind.MenuPause) {
+                    _pauseManager.OnMenuUpdate(update);
+                } else {
+                    _coopSave.OnCoopSaveUpdate(update);
+                }
+            }
         );
         _packetManager.RegisterClientUpdatePacketHandler<CoopHitUpdate>(
             ClientUpdatePacketId.CoopHitUpdate,
@@ -1067,6 +1073,7 @@ internal class ClientManager : IClientManager {
                 SaveKey = playerInfo.SaveKey,
                 Room = playerInfo.Room
             };
+            _pauseManager.OnPlayerConnected(playerInfo.Id);
             _mapManager.SetPlayerCloakColour(playerInfo.Id, Skin.SkinLook.Parse(playerInfo.Skin).MapCloakColour);
         }
 
@@ -1274,6 +1281,7 @@ internal class ClientManager : IClientManager {
             SaveKey = playerConnect.SaveKey
         };
         _playerData[playerConnect.Id] = playerData;
+        _pauseManager.OnPlayerConnected(playerConnect.Id);
 
         UiManager.InternalChatBox.AddMessage(Lang.Pick(
             $"Player '{playerConnect.Username}' connected to the server",
@@ -1336,6 +1344,7 @@ internal class ClientManager : IClientManager {
 
         // Clear the player from the player data mapping
         _playerData.Remove(id);
+        _pauseManager.OnPlayerDisconnected(id);
         _settingsBeforeArrival.Remove(id);
         _playerLinkStallsTold.Remove(id);
         _playerManager.OnPlayerLeftSkins(id);

@@ -248,6 +248,10 @@ internal partial class CoopSave {
             Position = position;
         }
 
+        public SteelRescueTeam? SteelTeam { get; init; }
+        public bool Lethal { get; init; }
+        public CoopSaveUpdate? SteelWipe { get; set; }
+
         /// <summary>
         /// The room the player died in.
         /// </summary>
@@ -412,13 +416,16 @@ internal partial class CoopSave {
     /// Another member who is lying down waiting to be pulled back up, as far as this game has heard.
     /// </summary>
     private sealed class WaitingMember {
-        public WaitingMember(string scene, Vector2 position, ulong key, bool cursed, bool knockedOut) {
+        public WaitingMember(string scene, Vector2 position, ulong key, bool cursed, bool knockedOut, bool lethal) {
             Scene = scene;
             Position = position;
             Key = key;
             Cursed = cursed;
             KnockedOut = knockedOut;
+            Lethal = lethal;
         }
+
+        public bool Lethal { get; }
 
         /// <summary>
         /// Whether a spar knocked them out, which leaves them lying in the open rather than in a cocoon.
@@ -623,6 +630,7 @@ internal partial class CoopSave {
     /// was thrown away because it arrived while the player was elsewhere could never be shown at all.
     /// </summary>
     private readonly Dictionary<ushort, WaitingMember> _waitingMembers = new();
+    private readonly Dictionary<ushort, ulong> _rescueUpdateKeys = new();
 
     /// <summary>
     /// The members whom the local player's last hit on their cocoon pulled up, and when, until their game says that
@@ -1103,8 +1111,9 @@ internal partial class CoopSave {
         // in its victory pose while the partner was still fighting it. The cocoon a player lies in is this mod's own,
         // so the cocoon that the game leaves out of such a death is no reason to wait for nothing. Once everyone is
         // down, each game plays its own death, which brings its player back where the game says, with nothing lost.
-        if (!CanWaitForRescue()) {
-            TellNobodyIsComing();
+        var steelTeam = !nonLethal && CanApplyTeamSteelRescue();
+        if (!steelTeam && !CanWaitForRescue()) {
+            TellNobodyIsComing(!nonLethal);
 
             return death;
         }
@@ -1113,7 +1122,7 @@ internal partial class CoopSave {
         // room was already showing
         NoteWhatIsOnAroundThePlayer();
 
-        return LieDown(death, frostDeath, knockedOut);
+        return LieDown(death, frostDeath, knockedOut, !nonLethal, steelTeam);
     }
 
     /// <summary>
@@ -1151,7 +1160,7 @@ internal partial class CoopSave {
     /// spot they fell on.
     /// While another member is still on their feet nobody is told anything, since they can still pull everyone up.
     /// </summary>
-    private void TellNobodyIsComing() {
+    private void TellNobodyIsComing(bool lethal = false) {
         try {
             if (!IsEveryoneElseDown()) {
                 // Players who all die and are all left lying there is exactly what this exists to stop, so which of
@@ -1167,7 +1176,7 @@ internal partial class CoopSave {
 
             Logger.Info($"Telling {GetCheckedNames()} that nobody is coming, because this player has died as well");
 
-            SendToMembers(NobodyIsComing());
+            SendToMembers(NobodyIsComing(lethal));
 
             // Their cocoons go now rather than when they answer: this player is on their way to a bench either way.
             // So are they, so their bodies are not stood up where they lay.
@@ -1183,8 +1192,18 @@ internal partial class CoopSave {
     /// this player goes to their bench as well.
     /// </summary>
     /// <param name="player">The player the update came from.</param>
-    private void OnRescueLost(ClientPlayerData player) {
+    /// <param name="update">The death report, with the current rescue keys when it confirms a wipe.</param>
+    private void OnRescueLost(ClientPlayerData player, CoopSaveUpdate update) {
         if (_rescue is not { Outcome: RescueOutcome.Waiting } rescue || !_checkedMembers.Contains(player.Id)) {
+            return;
+        }
+
+        if (rescue.SteelTeam is { } team) {
+            if (update.Part == 1 && team.ConfirmsWipe(rescue.Key, GetCheckedMembers().ConvertAll(member => member.Id),
+                player.Id, update.Amounts, update.Names)) {
+                EndSteelRescue(rescue, player.Username, update);
+            }
+
             return;
         }
 
@@ -1200,19 +1219,43 @@ internal partial class CoopSave {
         // Said on as the death of this player plays out now as well, which is how the server knows that this game is
         // out of the room it died in too, as the game of the one who said it first is (ServerManager.MarkDiedForGood)
         Logger.Info($"Telling {GetCheckedNames()} that nobody is coming, because this player dies as well");
-        SendToMembers(NobodyIsComing());
+        SendToMembers(NobodyIsComing(rescue.Lethal));
     }
 
     /// <summary>
     /// The word that nobody is coming, of the room the local player dies in: by the room and the count of the rooms
     /// this game came into, which the server takes it of only (ServerManager.OnCoopSaveUpdate).
     /// </summary>
-    private static CoopSaveUpdate NobodyIsComing() {
+    private CoopSaveUpdate NobodyIsComing(bool lethal = false) {
+        var fallen = lethal ? _waitingMembers.Where(pair => pair.Value.Lethal).ToList() : [];
         return new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RescueLost,
             Scene = SceneUtil.GetCurrentSceneName(),
-            Sequence = ClientManager.RoomsEntered
+            Sequence = ClientManager.RoomsEntered,
+            Part = (ushort) (lethal ? 1 : 0),
+            Amounts = fallen.Select(pair => (int) pair.Key).ToList(),
+            Names = fallen.Select(pair => SteelRescueTeam.KeyText(pair.Value.Key)).ToList()
         };
+    }
+
+    private void EndSteelRescue(PendingRescue rescue, string name, CoopSaveUpdate? proof = null) {
+        var wipe = NobodyIsComing(lethal: true);
+        if (proof != null) {
+            wipe.Amounts = wipe.Amounts.Union(proof.Amounts).Append(proof.PlayerId).Distinct().ToList();
+            wipe.Names = wipe.Names.Union(proof.Names).ToList();
+        }
+        rescue.SteelWipe = wipe;
+        EndWaitEveryoneDown(rescue, name);
+    }
+
+    private bool TryEndSteelRescue(PendingRescue rescue, List<ClientPlayerData> members, string name) {
+        if (rescue.SteelTeam?.IsWiped(members.ConvertAll(member => member.Id),
+            _waitingMembers.Where(pair => pair.Value.Lethal).Select(pair => pair.Key)) != true) {
+            return false;
+        }
+
+        EndSteelRescue(rescue, name);
+        return true;
     }
 
     /// <summary>
@@ -1224,6 +1267,11 @@ internal partial class CoopSave {
         rescue.Outcome = RescueOutcome.Ended;
         rescue.EveryoneDown = true;
         Logger.Info($"{name} went down as well, so this wait is over and the game's own death plays out for everyone");
+
+        if (rescue.SteelTeam != null) {
+            Chat(Lang.Pick("The whole team has fallen.", "全队已阵亡，开始结算钢魂死亡。"));
+            return;
+        }
 
         // Knocked out in a spar, everyone down is the spar lost, which the game ends where it wakes a beaten player
         // rather than at a bench
@@ -1258,10 +1306,7 @@ internal partial class CoopSave {
             return false;
         }
 
-        // Steel Soul keeps the game's own rule, whoever else is still standing: its one death is the end
-        if (PlayerData.instance is { permadeathMode: not GlobalEnums.PermadeathModes.Off }) {
-            return false;
-        }
+        if (PlayerData.instance is { permadeathMode: not GlobalEnums.PermadeathModes.Off }) return false;
 
         // Every member dead means nobody is left to open a cocoon, so this one goes to the bench the way it always did
         return GetStandingMembers().Count > 0;
@@ -1309,9 +1354,16 @@ internal partial class CoopSave {
     /// <param name="death">The coroutine of the game that plays out the death, not started yet.</param>
     /// <param name="frostDeath">Whether the death was caused by frost.</param>
     /// <param name="knockedOut">Whether a spar knocked the player out (see PendingRescue.KnockedOut).</param>
-    private IEnumerator LieDown(IEnumerator death, bool frostDeath, bool knockedOut) {
+    /// <param name="lethal">Whether the death counts toward a team wipe.</param>
+    /// <param name="steelTeam">Whether to defer a Steel Soul death until the team wipes.</param>
+    private IEnumerator LieDown(IEnumerator death, bool frostDeath, bool knockedOut, bool lethal, bool steelTeam) {
         var hero = HeroController.instance;
-        if (hero == null || !StartRescueWait(hero, knockedOut) || _rescue is not { } lying) {
+        if (hero == null || !StartRescueWait(hero, knockedOut, lethal, steelTeam) || _rescue is not { } lying) {
+            if (steelTeam) {
+                LeaveUnresolvedSteelRescue(death, hero);
+                yield break;
+            }
+
             // Nothing is waiting, so the death plays out the way it always did
             while (death.MoveNext()) {
                 yield return death.Current;
@@ -1369,7 +1421,7 @@ internal partial class CoopSave {
             padButtonWasDown = padButtonDown;
 
             var leaveNow = _modSettings.Keybinds.CoopLeave.IsPressed;
-            if (leaveNow && !leaveHeld && Time.unscaledTime - waiting.StartTime >= LeaveKeyDeadTime) {
+            if (!steelTeam && leaveNow && !leaveHeld && Time.unscaledTime - waiting.StartTime >= LeaveKeyDeadTime) {
                 Logger.Info("Gave up waiting to be pulled back up, so the game's own death plays out");
                 waiting.Outcome = RescueOutcome.Ended;
 
@@ -1393,6 +1445,12 @@ internal partial class CoopSave {
             EndRescueWait();
 
             if (TryRevive(HeroController.instance, lying)) {
+                if (steelTeam && !SteelPending) ReleaseSteelWriteProtection();
+                yield break;
+            }
+
+            if (steelTeam) {
+                LeaveUnresolvedSteelRescue(death, hero);
                 yield break;
             }
 
@@ -1400,8 +1458,22 @@ internal partial class CoopSave {
             // to their bench after all: everyone down, everyone to their bench
             if (IsEveryoneElseDown()) {
                 lying.EveryoneDown = true;
-                TellNobodyIsComing();
+                TellNobodyIsComing(lying.Lethal);
             }
+        }
+
+        if (steelTeam && lying.SteelWipe == null) {
+            EndRescueWait();
+            LeaveUnresolvedSteelRescue(death, hero);
+            yield break;
+        }
+
+        if (lying.SteelWipe is { } wipe) {
+            if (lying.Effect != null) UnityEngine.Object.Destroy(lying.Effect);
+            hero.RemoveInvulnerabilitySource(RescueInvulnerability);
+            EndRescueWait(announce: false);
+            yield return StartSteelTeamWipe(hero, death, frostDeath, wipe, lying.Key);
+            yield break;
         }
 
         // Time only passes when every member is down. A member who is still connected and did not go down as well
@@ -1681,8 +1753,11 @@ internal partial class CoopSave {
     /// <returns>Whether a wait was started.</returns>
     /// <param name="hero">The hero controller.</param>
     /// <param name="knockedOut">Whether a spar knocked the player out (see PendingRescue.KnockedOut).</param>
-    private bool StartRescueWait(HeroController hero, bool knockedOut) {
-        if (GetCheckedMembers().Count == 0) {
+    /// <param name="lethal">Whether the death counts toward a team wipe.</param>
+    /// <param name="steelTeam">Whether the local player uses the Steel Soul team rescue rule.</param>
+    private bool StartRescueWait(HeroController hero, bool knockedOut, bool lethal, bool steelTeam) {
+        var members = GetCheckedMembers();
+        if (members.Count == 0) {
             return false;
         }
 
@@ -1700,6 +1775,8 @@ internal partial class CoopSave {
         // brings a player back.
         var chase = IsChaseWithMembers();
 
+        if (steelTeam) ProtectSteelSlotWrites();
+
         var gameManager = global::GameManager.instance;
         _rescue = new PendingRescue(scene, position) {
             // Taken now, before the death shown over the player has played any of itself out, so it is the music of
@@ -1707,7 +1784,9 @@ internal partial class CoopSave {
             Music = gameManager == null ? null : gameManager.AudioManager.CurrentMusicCue,
             Key = ++_lastRescueKey,
             Chase = chase,
-            KnockedOut = knockedOut && !chase
+            KnockedOut = knockedOut && !chase,
+            Lethal = lethal,
+            SteelTeam = steelTeam ? new SteelRescueTeam(members.ConvertAll(member => member.Id)) : null
         };
 
         // Whether the player went down under the curse, which their cocoon shows here and in the games of the members,
@@ -1716,7 +1795,8 @@ internal partial class CoopSave {
         SendToMembers(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RescueOffer,
             Scene = scene,
-            Values = [position.x, position.y, chase ? 1f : 0f, cursed ? 1f : 0f, _rescue.KnockedOut ? 1f : 0f],
+            Values = [position.x, position.y, chase ? 1f : 0f, cursed ? 1f : 0f, _rescue.KnockedOut ? 1f : 0f,
+                lethal ? 0f : 1f],
             Key = _rescue.Key
         });
         SayTheLocalPlayerIsDown(true);
@@ -1832,7 +1912,7 @@ internal partial class CoopSave {
     /// Stops waiting to be pulled back up, so the player is no longer down, and tells the members so that the cocoon
     /// stops being shown to them.
     /// </summary>
-    private void EndRescueWait() {
+    private void EndRescueWait(bool announce = true) {
         // Marked as over on the way out, not just dropped. What is watching the death play out so it can give the
         // screen back holds on to this and asks it whether the wait is still on before it touches anything, and one
         // way out of a wait - the room being loaded again underneath it - ends it from here without going anywhere
@@ -1841,14 +1921,16 @@ internal partial class CoopSave {
             waiting.Outcome = RescueOutcome.Ended;
         }
 
+        var key = _rescue?.Key ?? 0;
         _rescue = null;
         RemoveOwnCocoon();
         SayTheLocalPlayerIsDown(false);
         _uiManager.CoopPrompt.Hide();
 
-        if (GetCheckedMembers().Count > 0) {
+        if (announce && key != 0 && GetCheckedMembers().Count > 0) {
             SendToMembers(new CoopSaveUpdate {
-                Kind = CoopSaveUpdateKind.RescueEnd
+                Kind = CoopSaveUpdateKind.RescueEnd,
+                Key = key
             });
         }
     }
@@ -2113,6 +2195,14 @@ internal partial class CoopSave {
         var names = rescue.Hits > 0 && hitters.Count > 0 ? hitters : _rescuerNames;
         var one = names.Count <= 1;
         var name = names.Count == 0 ? Lang.Pick("your teammate", "队友") : JoinNames(names);
+
+        if (rescue.SteelTeam != null) {
+            _uiManager.CoopPrompt.Show(rescue.Chase
+                ? Lang.Pick($"Waiting to stand up beside {name}.", $"等待在 {name} 身边站起来。")
+                : Lang.Pick($"Waiting for {name} to break your cocoon ({rescue.Hits}/{RescueHits}).",
+                    $"等待 {name} 打破你的茧（{rescue.Hits}/{RescueHits}）。"));
+            return;
+        }
 
         if (rescue.Chase) {
             // Beside whichever of them stands this player up first
@@ -2508,7 +2598,8 @@ internal partial class CoopSave {
             // The member whose hit pulled this player up hears it only now that they stand
             if (GetCheckedMembers().Count > 0) {
                 SendToMembers(new CoopSaveUpdate {
-                    Kind = CoopSaveUpdateKind.RescueStoodUp
+                    Kind = CoopSaveUpdateKind.RescueStoodUp,
+                    Key = rescue.Key
                 });
             }
 
@@ -2717,19 +2808,30 @@ internal partial class CoopSave {
             // someone who is walking around again off the screens of the others.
             if (_rescue is { } held && Time.frameCount - held.HeldFrame > 2) {
                 EndRescueWait();
+                if (held.SteelTeam != null) LeaveUnresolvedSteelRescue(null, hero);
 
                 return;
             }
 
             if (_rescue is { Outcome: RescueOutcome.Waiting } rescue) {
                 var standing = GetStandingMembers();
+                if (rescue.SteelTeam != null) {
+                    var members = GetCheckedMembers();
+                    if (TryEndSteelRescue(rescue, members, Lang.Pick("The last teammate", "最后一名队友"))) return;
+                    if (members.Count == 0 || standing.Count == 0 && members.TrueForAll(member =>
+                        _waitingMembers.TryGetValue(member.Id, out var waiting) && waiting.Lethal)) {
+                        rescue.Outcome = RescueOutcome.Ended;
+                    }
+                    _rescuerNames = standing.ConvertAll(member => member.Username);
+                    return;
+                }
                 if (standing.Count == 0) {
                     // Nobody is left to open it: the members who could have are gone, or down as well. Members still
                     // lying in their cocoons make that everyone down, and they are told so.
                     rescue.Outcome = RescueOutcome.Ended;
                     if (IsEveryoneElseDown()) {
                         rescue.EveryoneDown = true;
-                        TellNobodyIsComing();
+                        TellNobodyIsComing(rescue.Lethal);
                     }
 
                     return;
@@ -2765,6 +2867,7 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update.</param>
     private void OnRescueOffer(ClientPlayerData player, CoopSaveUpdate update) {
+        if (update.Values.Count < 5 || update.Key <= _rescueUpdateKeys.GetValueOrDefault(player.Id)) return;
         // Said either way, because this news is not sent again, and without a line here a member who went down
         // unseen could not be told from one whose news never arrived
         if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !_checkedMembers.Contains(player.Id)) {
@@ -2777,6 +2880,7 @@ internal partial class CoopSave {
             return;
         }
 
+        _rescueUpdateKeys[player.Id] = update.Key;
         Logger.Info($"{player.Username} went down in '{update.Scene}' ({update.Key})");
 
         RemoveRescueTarget(player.Id);
@@ -2788,7 +2892,8 @@ internal partial class CoopSave {
         var cursed = update.Values[3] > 0f;
         var knockedOut = update.Values[4] > 0f;
         _waitingMembers[player.Id] = new WaitingMember(
-            chase ? "" : update.Scene, new Vector2(update.Values[0], update.Values[1]), update.Key, cursed, knockedOut
+            chase ? "" : update.Scene, new Vector2(update.Values[0], update.Values[1]), update.Key, cursed, knockedOut,
+            !knockedOut && (update.Values.Count < 6 || update.Values[5] == 0f)
         );
 
         // A death in the chase of a lava says that it has started there, which stands up the local player lying in
@@ -2803,6 +2908,10 @@ internal partial class CoopSave {
         // come. Everyone down is everyone to their bench in whichever order the news arrives, and this wait ends here.
         var everyoneDown = IsEveryoneElseDown();
         if (_rescue is { Outcome: RescueOutcome.Waiting } waiting && everyoneDown) {
+            if (waiting.SteelTeam != null) {
+                TryEndSteelRescue(waiting, GetCheckedMembers(), player.Username);
+                return;
+            }
             EndWaitEveryoneDown(waiting, player.Username);
         }
 
@@ -2817,7 +2926,7 @@ internal partial class CoopSave {
                         (PlayerTargetRegistry.IsPlayerDown(hero.gameObject) || hero.cState.dead);
         if (localDown) {
             if (everyoneDown) {
-                TellNobodyIsComing();
+                if (_rescue?.SteelTeam == null) TellNobodyIsComing(_rescue?.Lethal == true);
 
                 return;
             }
@@ -2950,6 +3059,11 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update.</param>
     private void OnRescueEnd(ClientPlayerData player, CoopSaveUpdate update) {
+        if (!_checkedMembers.Contains(player.Id)) return;
+        if (update.Key != 0) {
+            if (update.Key < _rescueUpdateKeys.GetValueOrDefault(player.Id)) return;
+            _rescueUpdateKeys[player.Id] = update.Key;
+        }
         _waitingMembers.Remove(player.Id);
         ForgetChaseDeath(player.Id);
         RemoveRescueTarget(player.Id);
@@ -3104,7 +3218,9 @@ internal partial class CoopSave {
     /// told now.
     /// </summary>
     /// <param name="player">The player the update came from.</param>
-    private void OnRescueStoodUp(ClientPlayerData player) {
+    /// <param name="update">The rescue generation the player stood up from.</param>
+    private void OnRescueStoodUp(ClientPlayerData player, CoopSaveUpdate update) {
+        if (update.Key != 0 && update.Key < _rescueUpdateKeys.GetValueOrDefault(player.Id)) return;
         if (!_membersBeingPulledUp.TryGetValue(player.Id, out var time)) {
             return;
         }
@@ -3520,6 +3636,7 @@ internal partial class CoopSave {
 
         _chaseStandUps.Clear();
         _waitingMembers.Clear();
+        _rescueUpdateKeys.Clear();
         _membersBeingPulledUp.Clear();
         _uiManager.CoopPrompt.Hide();
         BodiesKeptHidden.Clear();
@@ -3533,9 +3650,11 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="playerId">The member.</param>
     private void ForgetRescueOf(ushort playerId) {
+        _rescue?.SteelTeam?.MemberLeft(playerId);
         RemoveRescueTarget(playerId);
         ForgetChaseDeath(playerId);
         _waitingMembers.Remove(playerId);
+        _rescueUpdateKeys.Remove(playerId);
         _membersBeingPulledUp.Remove(playerId);
         BodiesKeptHidden.Remove(playerId);
     }

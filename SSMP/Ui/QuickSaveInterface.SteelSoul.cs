@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using InControl;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using static SSMP.Util.Lang;
@@ -7,6 +8,10 @@ using static SSMP.Util.Lang;
 namespace SSMP.Ui;
 
 internal sealed partial class QuickSaveInterface {
+    private static readonly Color SteelChoice = new(.85f, .83f, .79f);
+    private static readonly Color SteelDetail = new(.7f, .68f, .64f);
+    private static readonly Color SteelDanger = new(1f, .72f, .66f);
+    private readonly RectTransform _steelSelection;
     private ulong _steelRevision;
     private (bool Online, bool Ready, bool MayDecline, bool MayLeave, bool Loading, bool CanReconnect) _steelChoices;
     private bool _steelOnline, _steelCursor, _steelKeysEnabled, _steelActionsEnabled;
@@ -28,7 +33,7 @@ internal sealed partial class QuickSaveInterface {
         if (!ShowsSteel) {
             Close();
             TakeSteelInput();
-            ShowPanel();
+            ShowPanel(steel: true);
             OpenSteelPage(Page.Steel);
         } else if (_steelRevision != _save.SteelRevision || changed) {
             OpenSteelPage(Page.Steel);
@@ -98,26 +103,92 @@ internal sealed partial class QuickSaveInterface {
         }
         _steelNavigation.Clear();
         Cursor.visible = _steelCursor;
-        SetSteelButtonY(1, 37);
         EventSystem.current?.SetSelectedGameObject(null);
     }
 
     private void OpenSteelPage(Page page) {
         _steelFocus = -1;
         _steelRevision = _save.SteelRevision;
-        SetSteelButtonY(1, page == Page.ConfirmSteelDeath ? -215 : 37);
         ChangePage(page);
-        SetSteelFocus(0, 1);
     }
 
-    private void SetSteelButtonY(int index, float y) =>
-        ((RectTransform) _rows[index].Button.transform).anchoredPosition = new Vector2(0, y);
-
     private void SetSteelFocus(int index, int step) {
-        while (index >= 0 && index < _rowsUsed && !_rows[index].Button.IsInteractable()) index += step;
+        while (index >= 0 && index < _rowsUsed && !_rows[index].Button.IsInteractable()) {
+            if (step == 0) return;
+            index += step;
+        }
         if (index < 0 || index >= _rowsUsed) return;
         _steelFocus = index;
         EventSystem.current?.SetSelectedGameObject(_rows[index].Button.gameObject);
+        DrawSteelFocus();
+    }
+
+    private void ApplyMenuStyle(bool steel) {
+        _shadeImage.color = new Color(0, 0, 0, steel ? .89f : .72f);
+        _panelImage.enabled = !steel;
+        _title.rectTransform.anchoredPosition = new Vector2(0, steel ? 241 : 260);
+        _title.fontSize = steel ? 48 : 42;
+        _hint.rectTransform.anchoredPosition = new Vector2(0, steel ? 157 : 181);
+        _hint.rectTransform.sizeDelta = new Vector2(970, steel ? 94 : 80);
+        _hint.color = steel ? SteelChoice : Color.white;
+        _steelSelection.gameObject.SetActive(false);
+
+        for (var i = 0; i < _rows.Length; i++) {
+            var (button, background, label, detail) = _rows[i];
+            var rect = (RectTransform) button.transform;
+            rect.sizeDelta = new Vector2(854, steel ? 62 : 54);
+            rect.anchoredPosition = new Vector2(0, 105 - 68 * i);
+            background.color = steel ? Color.clear : new Color(.12f, .12f, .12f, .75f);
+            label.fontSize = steel ? 32 : 26;
+            label.resizeTextForBestFit = steel;
+            label.resizeTextMinSize = 22;
+            label.resizeTextMaxSize = 32;
+            label.fontStyle = FontStyle.Normal;
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            detail.color = SteelDetail;
+            detail.gameObject.SetActive(false);
+        }
+    }
+
+    private void LayoutSteelChoices() {
+        for (var i = 0; i < _rowsUsed; i++) {
+            var row = _rows[i];
+            var y = _page == Page.ConfirmSteelDeath ? (i == 0 ? 46 : -155) : 50 - 66 * i;
+            ((RectTransform) row.Button.transform).anchoredPosition = new Vector2(0, y);
+            var hasDetail = row.Detail.text.Length != 0;
+            row.Detail.gameObject.SetActive(hasDetail);
+            row.Label.rectTransform.offsetMin = new Vector2(20, hasDetail ? 24 : 0);
+            row.Label.rectTransform.offsetMax = new Vector2(-20, 0);
+        }
+        if (_steelFocus < 0 || _steelFocus >= _rowsUsed || !_rows[_steelFocus].Button.IsInteractable()) {
+            _steelFocus = -1;
+            SetSteelFocus(0, 1);
+        }
+        DrawSteelFocus();
+    }
+
+    private void DrawSteelFocus() {
+        if (_steelFocus >= 0) DialoguePanel.AddMenuCursors(_steelSelection);
+        var hasCursors = _steelSelection.childCount != 0;
+        var showCursors = _steelFocus >= 0 && hasCursors;
+        if (showCursors != _steelSelection.gameObject.activeSelf) {
+            _steelSelection.gameObject.SetActive(showCursors);
+            if (showCursors) {
+                foreach (var cursor in _steelSelection.GetComponentsInChildren<Animator>()) cursor.SetTrigger("show");
+            }
+        }
+
+        for (var i = 0; i < _rowsUsed; i++) {
+            var (button, _, label, detail) = _rows[i];
+            var selected = i == _steelFocus;
+            var danger = _page == Page.ConfirmSteelDeath && i == 1;
+            label.color = !button.IsInteractable() ? Color.gray : danger ? SteelDanger : selected ? Color.white : SteelChoice;
+            label.fontStyle = selected && !hasCursors ? FontStyle.Bold : FontStyle.Normal;
+            if (!selected) continue;
+            var y = ((RectTransform) button.transform).anchoredPosition.y + (detail.gameObject.activeSelf ? 12 : 0);
+            _steelSelection.anchoredPosition = new Vector2(0, y);
+            _steelSelection.sizeDelta = new Vector2(Mathf.Min(label.preferredWidth, label.rectTransform.rect.width) + 34, 48);
+        }
     }
 
     private void RenderSteel() {
@@ -163,17 +234,14 @@ internal sealed partial class QuickSaveInterface {
                 if (_save.SteelCanLeave) _save.LeaveSteelWithoutSaving();
             });
         }
-        if (_steelFocus < 0 || _steelFocus >= _rowsUsed || !_rows[_steelFocus].Button.IsInteractable()) {
-            _steelFocus = -1;
-            SetSteelFocus(0, 1);
-        }
     }
 
     private void AddSteelLoad(bool previous, string location, bool enabled) {
         var label = previous ? Pick("Return to previous checkpoint", "全队回到上一份快速档") :
             Pick("Return to checkpoint", "全队回档");
-        Add(label + " · " + location, () => {
+        Add(label, () => {
             if (_steelOnline && _save.SteelCanDecide && _save.SteelSlotLabel(previous) == location) _save.SteelLoad(previous);
         }, enabled);
+        _rows[_rowsUsed - 1].Detail.text = location;
     }
 }

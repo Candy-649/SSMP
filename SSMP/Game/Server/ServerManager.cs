@@ -1211,9 +1211,15 @@ internal abstract class ServerManager : IServerManager {
 
         switch (update.Kind) {
             case CoopSaveUpdateKind.RescueOffer:
+                if (update.Key != 0 && update.Key <= playerData.RescueKey) break;
+                playerData.RescueKey = update.Key;
                 playerData.Down = true;
                 break;
             case CoopSaveUpdateKind.RescueStoodUp or CoopSaveUpdateKind.RescueEnd:
+                if (update.Key != 0) {
+                    if (update.Key < playerData.RescueKey) break;
+                    playerData.RescueKey = update.Key;
+                }
                 playerData.Down = false;
                 break;
 
