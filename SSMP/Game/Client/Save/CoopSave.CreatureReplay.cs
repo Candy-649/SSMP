@@ -780,7 +780,12 @@ internal partial class CoopSave {
             var decision = CreatureStepOrder.DecideKeptStep(
                 holds, cutShort, toldNoMore, now - kept[0].Step.CameAt, MoveThroughWait
             );
-            if (decision == KeptCreatureStep.Wait || PlaysOwnMove(fsm)) {
+            if (decision == KeptCreatureStep.Wait) {
+                CatchUpBehind(fsm, kept[0].Step);
+                continue;
+            }
+
+            if (PlaysOwnMove(fsm)) {
                 continue;
             }
 
