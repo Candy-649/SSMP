@@ -19,7 +19,8 @@ namespace SSMP.Animation.Effects;
 /// and said again while it shows and for a moment after it went, as animation updates can be lost; a thread to a ring
 /// is told as it starts, and said again for a moment. The other players' games show a copy of the needle on that
 /// player's character at that place, play the same clips on it, start the same threads and raise the same spark,
-/// without its sound or the noise that creatures hear, which are for the player whose needle it is.
+/// without its sound, which is for the player whose needle it is. The noise of the spark that creatures hear is made,
+/// as in that player's game (see <see cref="HeroDust.MakeDust"/>).
 /// </summary>
 internal class HeroHarpoon : AnimationEffect {
     /// <summary>

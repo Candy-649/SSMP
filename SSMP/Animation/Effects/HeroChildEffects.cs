@@ -26,7 +26,7 @@ internal class HeroChildEffects : AnimationEffect {
     /// The watched parts, by their path under the hero, and the parts that go by the clips of the character (see
     /// <see cref="ByCharacterClips"/>). The place of a watched part in this list is what it is known by over the
     /// network. Left out are the parts that another effect already plays, the parts that
-    /// could hurt, touch or be noticed by anything in the room (damagers, colliders, state machines, noise makers),
+    /// could hurt, touch or be noticed by anything in the room (damagers, colliders, state machines),
     /// the parts that show or hide by what the local player has equipped, the parts of the local player's own view
     /// (the light around the hero and the dark of a room), and what the game shows when the hero is hit, which is for
     /// the player who was hit alone: the dark burst of a hit at low health, half a screen wide and drawn over

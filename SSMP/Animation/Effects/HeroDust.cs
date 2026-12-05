@@ -14,8 +14,9 @@ namespace SSMP.Animation.Effects;
 /// The dust that the game raises under the hero as they land, jump, run or dash back. It makes that dust anew where the
 /// hero stands, rather than switching on a part of the hero (see <see cref="HeroChildEffects"/>), so other players never
 /// saw it. Each time the local hero raises some, the other players are told which, and what the ground under the hero
-/// is, and their games raise the same dust under that player's character. That dust makes no sound, makes no noise
-/// that creatures hear, and doesn't shake the screen or the controller: those are for the player who landed. The dust of
+/// is, and their games raise the same dust under that player's character. That dust makes no sound and doesn't shake
+/// the screen or the controller: those are for the player who landed. It makes the noise that creatures hear, as the
+/// dust of the player who landed makes it in their game (see <see cref="MakeDust"/>). The dust of
 /// running is said again for as long as it runs, so that a lost word that it stopped leaves it running no longer than a
 /// moment.
 /// </summary>
@@ -570,9 +571,10 @@ internal class HeroDust : AnimationEffect {
     }
 
     /// <summary>
-    /// Makes dust from the game's own, switched off, at a place, without what on it makes sound, makes noise that
-    /// creatures hear, or shakes the camera or the controller. It is made rather than taken from the game's pool, so
-    /// that none of that goes missing from the local hero's own dust; its end, which would put it back in the pool,
+    /// Makes dust from the game's own, switched off, at a place, without what on it makes sound or shakes the camera
+    /// or the controller. The noise that creatures hear it makes, as the other player's own dust makes it in their game
+    /// (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). It is made rather than taken from the game's
+    /// pool, so that nothing goes missing from the local hero's own dust; its end, which would put it back in the pool,
     /// destroys it. The spark of another player's harpoon striking a wall is made this way too (see
     /// <see cref="HeroHarpoon"/>).
     /// </summary>
@@ -599,10 +601,6 @@ internal class HeroDust : AnimationEffect {
         // Switched off rather than removed, like on the copies of the hero's parts: switched off, they do nothing
         foreach (var sound in dust.GetComponentsInChildren<PlayRandomAudioEvent>(true)) {
             sound.enabled = false;
-        }
-
-        foreach (var noise in dust.GetComponentsInChildren<NoiseMaker>(true)) {
-            noise.enabled = false;
         }
 
         foreach (var vibration in dust.GetComponentsInChildren<VibrationPlayer>(true)) {

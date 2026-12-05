@@ -3,6 +3,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
 
@@ -17,7 +18,8 @@ namespace SSMP.Game.Client;
 /// from where their figure is (see <see cref="EstimateCameraPosition"/>); what is on none of them is left to the
 /// game's own check. So goes how far such a creature is from the camera (GetDistance): the lily pads of the clover
 /// woods drift, and feel a player land on them, only while the camera is near, and those of the scene host's game,
-/// whose steps every game takes, stood still as the partner landed on one far from the scene host.
+/// whose steps every game takes, stood still as the partner landed on one far from the scene host. So goes whether
+/// such a creature hears a noise that is heard on screen only (see <see cref="OnNoiseCreated"/>).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -28,6 +30,21 @@ internal partial class GamePatcher {
 
     /// <inheritdoc cref="CameraCheckHalfWidth"/>
     private const float CameraCheckHalfHeight = 9f;
+
+    /// <summary>
+    /// How far from the middle of the screen up, and across before the aspect of the screen, a creature still hears a
+    /// noise that is heard on screen only, with <see cref="NoiseCheckMargin"/> more each way, as the game measures it
+    /// (CheckHeroPerformanceRegionBase.OnNoiseCreated).
+    /// </summary>
+    private const float NoiseCheckHalfHeight = 8.3f;
+
+    /// <inheritdoc cref="NoiseCheckHalfHeight"/>
+    private const float NoiseCheckMargin = 6f;
+
+    /// <summary>
+    /// The hook on whether a creature hears a noise.
+    /// </summary>
+    private Hook? _noiseCreatedHook;
 
     /// <summary>
     /// The hook on the check of whether something is on screen.
@@ -49,6 +66,12 @@ internal partial class GamePatcher {
         _getDistanceHook = TryCreateHook(
             typeof(GetDistance), "DoGetDistance", OnGetDistance, InstanceNonPublicFlags | InstancePublicFlags
         );
+        _noiseCreatedHook = TryCreateHook(
+            typeof(CheckHeroPerformanceRegionBase),
+            "OnNoiseCreated",
+            OnNoiseCreated,
+            InstanceNonPublicFlags | InstancePublicFlags
+        );
     }
 
     /// <summary>
@@ -59,6 +82,8 @@ internal partial class GamePatcher {
         _checkOutOfCameraHook = null;
         _getDistanceHook?.Dispose();
         _getDistanceHook = null;
+        _noiseCreatedHook?.Dispose();
+        _noiseCreatedHook = null;
     }
 
     /// <summary>
@@ -114,8 +139,57 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Has a creature that this game runs for every game hear a noise that is heard on screen only while it is on the
+    /// screen of any player in the room, as it counts as on screen (see <see cref="OnCheckOutOfCameraDoCheck"/>).
+    /// The game lets a creature hear only on the screen of its own player. A noise of the partner is made in this game
+    /// too, by the game's own effects of the partner's moves played here: the spark of a strike on a creature that
+    /// can't be hurt is the same in both games. On 12-03 the partner struck a caged roach in Dust_11 under its cage,
+    /// the spark woke it in the partner's game, and in the scene host's game, whose player was 57 away, it slept on:
+    /// the partner's game held it at its waking step for 11.4 s, waiting for the step of the scene host's game. Each
+    /// noise a creature is within reach of is logged, with the screen it is on.
+    /// </summary>
+    private static void OnNoiseCreated(
+        Action<CheckHeroPerformanceRegionBase, Vector2, NoiseMaker.NoiseEventCheck, NoiseMaker.Intensities, bool> orig,
+        CheckHeroPerformanceRegionBase self,
+        Vector2 source,
+        NoiseMaker.NoiseEventCheck isInReach,
+        NoiseMaker.Intensities intensity,
+        bool allowOffScreen
+    ) {
+        if (self.Fsm?.FsmComponent is not { } fsm || !Entity.OwnCreatures.RunsHere(fsm.gameObject) || !self.IsActive ||
+            self.TargetTransform is not { } target || target == null) {
+            orig(self, source, isInReach, intensity, allowOffScreen);
+            return;
+        }
+
+        // Where the creature hears from, as the game takes it
+        var listener = self.TargetRadius > Mathf.Epsilon
+            ? HeroPerformanceRegion.GetPosInRadius(source, target.position, self.TargetRadius)
+            : (Vector2) target.position;
+        if (!isInReach(listener)) {
+            orig(self, source, isInReach, intensity, allowOffScreen);
+            return;
+        }
+
+        var halfWidth = NoiseCheckHalfHeight * ForceCameraAspect.CurrentViewportAspect + NoiseCheckMargin;
+        var halfHeight = NoiseCheckHalfHeight + NoiseCheckMargin;
+        var camera = (Vector2) GameCameras.instance.mainCamera.transform.position;
+        var onThisScreen = Mathf.Abs(listener.x - camera.x) <= halfWidth &&
+                           Mathf.Abs(listener.y - camera.y) <= halfHeight;
+        var onAPartnersScreen = IsOnAPartnersScreen(listener, halfWidth, halfHeight);
+        var screen = allowOffScreen ? "a noise heard off screen too" :
+            onThisScreen ? "on this player's screen" :
+            onAPartnersScreen ? "on another player's screen only" : "on no player's screen, so it does not hear it";
+        Logger.Info(
+            $"[Noises] '{fsm.gameObject.name}' '{self.Fsm.Name}' is within reach of a noise from " +
+            $"({source.x:F1}, {source.y:F1}): {screen}"
+        );
+        orig(self, source, isInReach, intensity, allowOffScreen || onAPartnersScreen);
+    }
+
+    /// <summary>
     /// Whether what a check of a creature that this game runs for every game asks about is on the screen of another
-    /// player in the room, standing and not between two rooms (PlayerTargetRegistry), with the margin of the check.
+    /// player in the room, with the margin of the check.
     /// </summary>
     private static bool IsOnAPartnersScreen(CheckOutOfCamera check) {
         if (check.Fsm?.FsmComponent is not { } fsm || !Entity.OwnCreatures.RunsHere(fsm.gameObject) ||
@@ -123,17 +197,26 @@ internal partial class GamePatcher {
             return false;
         }
 
-        var hero = HeroController.instance;
         var margin = check.margin?.Value ?? 0f;
-        var position = target.transform.position;
+        return IsOnAPartnersScreen(
+            target.transform.position, CameraCheckHalfWidth + margin, CameraCheckHalfHeight + margin
+        );
+    }
+
+    /// <summary>
+    /// Whether a place is on the screen of another player in the room, standing and not between two rooms
+    /// (PlayerTargetRegistry), worked out from where their figure is: no further from its middle than the given
+    /// distances across and up.
+    /// </summary>
+    private static bool IsOnAPartnersScreen(Vector2 position, float halfWidth, float halfHeight) {
+        var hero = HeroController.instance;
         foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
             if (player == null || hero != null && player == hero.gameObject) {
                 continue;
             }
 
             var screen = EstimateCameraPosition(player.transform.position, 0f);
-            if (Mathf.Abs(position.x - screen.x) <= CameraCheckHalfWidth + margin &&
-                Mathf.Abs(position.y - screen.y) <= CameraCheckHalfHeight + margin) {
+            if (Mathf.Abs(position.x - screen.x) <= halfWidth && Mathf.Abs(position.y - screen.y) <= halfHeight) {
                 return true;
             }
         }

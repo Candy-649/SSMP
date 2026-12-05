@@ -20,9 +20,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// Keeps each thrown tool with the player who threw it. The partner's tools are shown here as copies that only look
 /// the part: the thrower's game does the hits, and sends what the copy can't work out by itself. For that, a copy has
-/// to stay out of this game in every other way too - it must not freeze or shake this player's screen, make a noise
-/// that enemies hear, count against this player's own tools or spend them, read this player's equipment, write this
-/// player's data, or spawn anything that hits as this player's own. And in the game, only the player who threw a tool
+/// to stay out of this game in every other way too - it must not freeze or shake this player's screen, count against
+/// this player's own tools or spend them, read this player's equipment, write this player's data, or spawn anything
+/// that hits as this player's own. The noise that creatures hear it makes here, as the thrower's own makes it in their
+/// game (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). And in the game, only the player who threw a tool
 /// can set it off with an attack; here that holds both ways, for the partner's copies and the attacks of this player,
 /// and for this player's own tools and the copies of the partner's attacks.
 /// </summary>
@@ -44,15 +45,14 @@ internal static class ToolCopies {
 
     /// <summary>
     /// The prefixes of the names of the FSM actions that a copy must not run: they shake or flash the screen or the
-    /// controller of this player, freeze this game for a moment, or make a noise that the enemies of this game hear.
+    /// controller of this player, or freeze this game for a moment.
     /// </summary>
     private static readonly string[] QuietActionPrefixes = [
         "FreezeMoment",
         "DoCameraShake",
         "SendCameraShake",
         "ScreenFlash",
-        "PlayVibration",
-        "CreateNoise"
+        "PlayVibration"
     ];
 
     /// <summary>
@@ -1342,8 +1342,8 @@ internal static class ToolCopies {
     /// <summary>
     /// Makes a copy of a prefab that belongs to the partner: it is marked as theirs, counts against none of the local
     /// player's tools and can't hurt the local player. Taken out of it is what would reach into this game: what breaks
-    /// it by this player's view, spends this player's tools, makes a noise, deals its damage by any other way than a
-    /// hit, ends the local player's own dust clouds, or lets this player's attacks knock it about. Switched off rather
+    /// it by this player's view, spends this player's tools, deals its damage by any other way than a hit, ends the
+    /// local player's own dust clouds, or lets this player's attacks knock it about. Switched off rather
     /// than taken out is what shakes the screen, since the animation events that call it still find it.
     /// </summary>
     private static GameObject MakeCopyPrefab(GameObject prefab) {
@@ -1367,7 +1367,6 @@ internal static class ToolCopies {
         RemoveAll<FreezeMomentOnEnable>(copyPrefab);
         RemoveAll<ToolBreakRangeHandler>(copyPrefab);
         RemoveAll<ToolUsageCounter>(copyPrefab);
-        RemoveAll<NoiseMaker>(copyPrefab);
         RemoveAll<TagDamager>(copyPrefab);
         RemoveAll<DustpiloExplosion>(copyPrefab);
         RemoveAll<TinkEffect>(copyPrefab);
@@ -1398,8 +1397,8 @@ internal static class ToolCopies {
 
     /// <summary>
     /// Sets up a copy of something of the partner's once it is switched on: the thrower's equipment instead of this
-    /// player's, and nothing that freezes or shakes this player's screen, makes a noise, writes this player's data or
-    /// hurts them. One that pulls creatures pulls this game's, as the thrower's own pulls those of theirs.
+    /// player's, and nothing that freezes or shakes this player's screen, writes this player's data or hurts them.
+    /// One that pulls creatures pulls this game's, as the thrower's own pulls those of theirs.
     /// </summary>
     /// <param name="copy">The copy.</param>
     /// <param name="prefabName">The name of the prefab of the thing it copies.</param>
@@ -1594,7 +1593,7 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Whether an FSM action shakes or flashes something of this player, freezes this game or makes a noise.
+    /// Whether an FSM action shakes or flashes something of this player or freezes this game.
     /// </summary>
     private static bool IsQuieted(FsmStateAction action) {
         var name = action.GetType().Name;
