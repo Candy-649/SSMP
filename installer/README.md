@@ -6,7 +6,7 @@ Player instructions: [简体中文](../README.md) · [English](../README.en.md).
 | --- | --- |
 | `INSTALL.bat` | Starts `install.ps1`, preferring `pwsh` over `powershell`. Accepts `-GameDir` and returns the installer's exit code after the pause. |
 | `install.ps1` | Finds the game, backs up the saves, installs the BepInEx loader and copies the plugin in, then checks the result. |
-| `UPDATE.bat` / `update.ps1` | Updates an existing installation from the latest stable release of `liangyuR/SSMP`. |
+| `UPDATE.bat` / `update.ps1` | Updates an existing installation from the latest stable release of `JadeWithinInk/SSMP`. |
 | `INSTALL.txt` | Offline player guide in Chinese, included in the release ZIP. |
 
 ## Building a release archive
@@ -82,7 +82,7 @@ git push origin refs/tags/vX.Y.Z
 ```
 
 The [Release workflow](../.github/workflows/publish.yml) builds the tagged commit, stages the installer and
-publishes `silksong-coop-mod-X.Y.Z.zip` under [liangyuR/SSMP Releases](https://github.com/liangyuR/SSMP/releases). Players close the game and
+publishes `silksong-coop-mod-X.Y.Z.zip` under [JadeWithinInk/SSMP Releases](https://github.com/JadeWithinInk/SSMP/releases). Players close the game and
 run `UPDATE.bat` from the fork package to update the plugin. Players with an older offline package can
 install the new ZIP with `INSTALL.bat` once and use its updater for later releases.
 
@@ -114,7 +114,7 @@ To inspect the fork's ZIP locally, stage it with `pack-npm.ps1` and run a dry ru
 `dist-github/`.
 
 ```
-pwsh -NoProfile -File installer/upload-github.ps1 -Repo liangyuR/SSMP -DryRun
+pwsh -NoProfile -File installer/upload-github.ps1 -Repo JadeWithinInk/SSMP -DryRun
 ```
 
 | File | What it is |

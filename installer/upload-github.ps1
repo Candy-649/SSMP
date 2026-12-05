@@ -42,7 +42,7 @@ param(
     [string] $NotesFile,
 
     # The repository that takes the release, as owner/name.
-    [string] $Repo = 'liangyuR/SSMP',
+    [string] $Repo = 'JadeWithinInk/SSMP',
 
     [switch] $WithoutUpdater,
 

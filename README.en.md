@@ -4,7 +4,7 @@
 
 Play *Hollow Knight: Silksong* with friends in the host's world. Bosses, mechanisms and quest progress stay in sync. Each player keeps their own rosaries, consumables and loadout. This fork builds on [Extremelyd1's multiplayer mod](https://github.com/Extremelyd1/SSMP) and [Candy-649's shared-save version](https://github.com/Candy-649/SSMP).
 
-[Installer releases](https://github.com/liangyuR/SSMP/releases) · [Changelog in Chinese](CHANGELOG.md) · [Player guide in Chinese](installer/INSTALL.txt) · [Installer source](installer/install.ps1)
+[Installer releases](https://github.com/JadeWithinInk/SSMP/releases) · [Changelog in Chinese](CHANGELOG.md) · [Player guide in Chinese](installer/INSTALL.txt) · [Installer source](installer/install.ps1)
 
 ## Install on Windows
 
