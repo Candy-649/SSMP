@@ -42,6 +42,7 @@ internal static class Program {
         ("--send-pacer", SendPacerCheck.Run),
         ("--creature-blow-order", CreatureBlowOrderCheck.Run),
         ("--creature-lifecycle", CreatureLifecycleCheck.Run),
+        ("--creature-first-display", CreatureFirstDisplayCheck.Run),
         ("--creature-recovery", CreatureRecoveryCheck.Run),
         ("--rescue-cocoon", RescueCocoonCheck.Run),
         ("--creature-replay-snapshot", CreatureReplaySnapshotCheck.Run),

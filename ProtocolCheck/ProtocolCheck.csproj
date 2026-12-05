@@ -21,6 +21,7 @@
         <Compile Include="../SSMP/Game/Client/Save/CreatureStepHistory.cs" Link="CreatureStepHistory.cs"/>
         <Compile Include="../SSMP/Game/Client/Entity/ToldValues.ObjectTargets.cs" Link="ToldValues.ObjectTargets.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/CreatureReplaySnapshot.cs" Link="CreatureReplaySnapshot.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/CreatureEntryLooks.cs" Link="CreatureEntryLooks.cs"/>
         <Compile Include="../SSMP/Game/Client/Entity/SceneAuthority.cs" Link="SceneAuthority.cs"/>
         <Compile Include="../SSMP/Networking/Packet/SceneReentryOrder.cs" Link="SceneReentryOrder.cs"/>
     </ItemGroup>

@@ -2265,6 +2265,7 @@ internal partial class CoopSave {
             );
             _gone.Add(creature);
             creature.SetActive(false);
+            _creatureEntryLooks.Release(creature);
             return;
         }
 
@@ -2368,6 +2369,7 @@ internal partial class CoopSave {
                     update.Values.Count > 10 ? update.Values[10] : null, AttackTypes.Generic, NailElements.None, null,
                     true, lay ? 1f : update.Values[6], false, lay
                 );
+                _creatureEntryLooks.Release(creature);
             } finally {
                 _dyingAsTold = false;
                 _dyingOfBlow = null;
@@ -2737,6 +2739,8 @@ internal partial class CoopSave {
                 TurnTo(creature, fsm.ActiveState, update.Values[2]);
             }
 
+            if (update.PartCount == OwnToldPart && MakesMoves(fsm)) FinishInitialCreatureLook(creature, update);
+
             return;
         }
 
@@ -2860,6 +2864,8 @@ internal partial class CoopSave {
                 "game, which this member has just come into"
             );
         }
+
+        if (update.PartCount == OwnToldPart && moves) FinishInitialCreatureLook(creature, update);
 
         var how = way != null ? $"by '{way.Name}'" + (through ? $", on its way through '{fsm.ActiveStateName}'" : "")
             : _wayInStates.Count > 0 ? $"through '{string.Join("', '", _wayInStates)}'"
