@@ -22,6 +22,7 @@ internal sealed class PauseSettingsMenu {
     private int _openedFrame;
 
     internal bool IsOpen => _root.activeSelf;
+    internal bool IsPersonal => _personalBox.gameObject.activeSelf;
 
     internal PauseSettingsMenu(GameObject canvasRoot, ModSettings settings, RoomSettingsLink link, ConnectInterface connect,
         Action<GameObject> reportBug) {

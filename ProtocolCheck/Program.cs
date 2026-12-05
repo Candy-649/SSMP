@@ -28,6 +28,7 @@ internal static class Program {
         ("--quick-save-session", QuickSaveSessionCheck.Run),
         ("--rosary-loans", RosaryLoanCheck.Run),
         ("--needle-layout", NeedleLayoutCheck.Run),
+        ("--speedrun-time", SpeedrunTimeCheck.Run),
         ("--scene-reentry", SceneReentryCheck.Run),
         ("--udp-framing", UdpFramingCheck.Run),
         ("--stun-discovery", StunEndpointDiscoveryCheck.Run),

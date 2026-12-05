@@ -121,11 +121,13 @@ internal class SettingsPanel : IRootedComponent {
     /// <see cref="LayOutOwnPage"/>).
     /// </summary>
     private readonly RectTransform _ownContent;
+    private readonly RectTransform _nameArea;
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
     private readonly RectTransform _teammateArea;
     private readonly Image _pingImage;
     private readonly Text _pingText;
+    private readonly SpeedrunTimerSettings _speedrunTimer;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
@@ -454,7 +456,9 @@ internal class SettingsPanel : IRootedComponent {
         _ownSections.Add(ownArea.gameObject);
         _ownContent = CreateScrollingPage(ownArea);
 
+        _speedrunTimer = new SpeedrunTimerSettings(_ownContent, _modSettings, Refresh);
         var nameArea = CreateSection("NameSettings", 0f, NameSectionHeight, _ownContent);
+        _nameArea = (RectTransform) nameArea;
 
         WaitingRoomPanel.CreateLabel(
             nameArea,
@@ -544,7 +548,7 @@ internal class SettingsPanel : IRootedComponent {
             _swatches[colourName] = swatch;
         }
 
-        var mapArea = CreateSection("MapSettings", NameSectionHeight + SectionGap, MapSectionHeight, _ownContent);
+        var mapArea = CreateSection("MapSettings", 0f, MapSectionHeight, _ownContent);
         _mapArea = (RectTransform) mapArea;
 
         WaitingRoomPanel.CreateLabel(
@@ -630,12 +634,7 @@ internal class SettingsPanel : IRootedComponent {
             TextAnchor.UpperLeft
         );
 
-        var enemyArea = CreateSection(
-            "EnemySettings",
-            NameSectionHeight + SectionGap + MapSectionHeight + SectionGap,
-            EnemySectionHeight,
-            _ownContent
-        );
+        var enemyArea = CreateSection("EnemySettings", 0f, EnemySectionHeight, _ownContent);
         _enemyArea = (RectTransform) enemyArea;
 
         WaitingRoomPanel.CreateLabel(
@@ -1192,7 +1191,12 @@ internal class SettingsPanel : IRootedComponent {
         var mapHeight = Mathf.Max(MapSectionHeight, noteTop + noteHeight);
         _mapArea.sizeDelta = new Vector2(_mapArea.sizeDelta.x, mapHeight);
 
-        var enemyTop = NameSectionHeight + SectionGap + mapHeight + SectionGap;
+        var nameTop = _speedrunTimer.Height + SectionGap;
+        var mapTop = nameTop + NameSectionHeight + SectionGap;
+        _nameArea.anchoredPosition = new Vector2(_nameArea.anchoredPosition.x, -nameTop);
+        _mapArea.anchoredPosition = new Vector2(_mapArea.anchoredPosition.x, -mapTop);
+
+        var enemyTop = mapTop + mapHeight + SectionGap;
         _enemyArea.anchoredPosition = new Vector2(_enemyArea.anchoredPosition.x, -enemyTop);
 
         var teammateTop = enemyTop + EnemySectionHeight + SectionGap;
@@ -2286,6 +2290,7 @@ internal class SettingsPanel : IRootedComponent {
             $"Teammates' tool bursts and Silk Skill effects display at {percent}% opacity.",
             $"队友的道具爆炸、火花和灵丝技能特效以 {percent}% 不透明度显示。"
         );
+        _speedrunTimer.Refresh();
         LayOutOwnPage(cloakShown);
 
         var healthBars = _modSettings.ShowEnemyHealthBars;

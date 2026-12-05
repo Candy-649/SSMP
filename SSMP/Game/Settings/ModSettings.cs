@@ -72,6 +72,12 @@ internal class ModSettings : IModSettings {
         }
     } = true;
 
+    public bool ShowSpeedrunTimer { get; set; }
+    public SpeedrunTarget SpeedrunTarget { get; set; } = SpeedrunTarget.FiveHours;
+    public int SpeedrunCustomMinutes { get; set; } = SpeedrunGoal.FiveHours;
+
+    internal int SpeedrunTargetMinutes => SpeedrunGoal.ResolveMinutes(SpeedrunTarget, SpeedrunCustomMinutes);
+
     /// <summary>
     /// Whether to draw this player's own name heavier than it is drawn otherwise.
     ///

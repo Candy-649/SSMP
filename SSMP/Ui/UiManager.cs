@@ -335,6 +335,7 @@ internal class UiManager : IUiManager {
     private LoanInterface? _loanInterface;
     private MenuButton? _loanSettingsButton;
     private MenuButton? _roomSettingsButton, _personalSettingsButton;
+    private bool? _showOnlineOptions;
     private RoomSettingsLink? _roomSettingsLink;
     private PauseSettingsMenu? _pauseSettings;
     private QuickSaveInterface? _quickSave;
@@ -752,6 +753,9 @@ internal class UiManager : IUiManager {
 
         var pingGroup = new ComponentGroup(parent: _inGameGroup);
         _pingInterface = new PingInterface(pingGroup, _modSettings, _netClient);
+
+        var speedrunTimer = new SpeedrunTimerHud(UiGameObject!, _modSettings);
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += speedrunTimer.Tick;
 
         var coopPromptGroup = new ComponentGroup(parent: _inGameGroup);
         _coopPromptInterface = new CoopPromptInterface(coopPromptGroup);
@@ -1289,7 +1293,7 @@ internal class UiManager : IUiManager {
         return entry;
     }
 
-    private static void PositionSettingsEntry(MenuButton entry, float centre, MenuButton neighbour) {
+    private static void PositionSettingsEntry(MenuButton entry, float centre, MenuButton? neighbour) {
         var rect = (RectTransform) entry.transform;
         rect.sizeDelta = new Vector2(680, rect.sizeDelta.y);
         rect.anchoredPosition = new Vector2(centre, rect.anchoredPosition.y);
@@ -1298,15 +1302,16 @@ internal class UiManager : IUiManager {
         }
         var nav = entry.navigation;
         nav.mode = Navigation.Mode.Explicit;
-        if (centre < 0) nav.selectOnRight = neighbour;
-        else nav.selectOnLeft = neighbour;
+        nav.selectOnRight = centre < 0 ? neighbour : null;
+        nav.selectOnLeft = centre > 0 ? neighbour : null;
         entry.navigation = nav;
     }
 
     private void OpenSettings(bool personal) {
         var entry = personal ? _personalSettingsButton : _roomSettingsButton;
         if (_roomSettingsLink == null || entry == null || _loanInterface is { IsOpen: true } ||
-            !_netClient.IsConnected || UM.menuState != MainMenuState.OPTIONS_MENU || UM.uiState != UIState.PAUSED) return;
+            (!personal && !_netClient.IsConnected) || UM.menuState != MainMenuState.OPTIONS_MENU ||
+            UM.uiState != UIState.PAUSED) return;
         _pauseSettings ??= new PauseSettingsMenu(UiGameObject!, _modSettings, _roomSettingsLink, _connectInterface,
             OpenBugReport);
         _pauseSettings.Open(UM.optionsMenuScreen.gameObject, entry, personal);
@@ -1335,25 +1340,8 @@ internal class UiManager : IUiManager {
 
     private void UpdateOptionsEntries() {
         var manager = UM;
-        if (manager == null || !_netClient.IsConnected || manager.uiState != UIState.PAUSED) {
-            if (_loanSettingsButton != null && _loanSettingsButton.transform.parent.gameObject.activeSelf) {
-                var selected = EventSystem.current?.currentSelectedGameObject;
-                if (manager != null && manager.uiState == UIState.PAUSED &&
-                    (selected == _loanSettingsButton.gameObject || selected == _roomSettingsButton!.gameObject ||
-                     selected == _personalSettingsButton!.gameObject)) {
-                    _gameOptionsButton.Select();
-                }
-                _loanSettingsButton.transform.parent.gameObject.SetActive(false);
-                _roomSettingsButton!.transform.parent.gameObject.SetActive(false);
-                if (_gameOptionsButton.navigation.selectOnDown == _loanSettingsButton) {
-                    SetNavigation(_gameOptionsButton, selectOnDown: _audioOptionsButton);
-                }
-                if (_audioOptionsButton.navigation.selectOnUp == _roomSettingsButton) {
-                    SetNavigation(_audioOptionsButton, selectOnUp: _gameOptionsButton);
-                }
-            }
-            return;
-        }
+        if (manager == null || manager.uiState != UIState.PAUSED ||
+            manager.menuState != MainMenuState.OPTIONS_MENU) return;
 
         if (_loanSettingsButton == null) {
             var content = manager.optionsMenuScreen != null ? manager.optionsMenuScreen.transform.Find("Content") : null;
@@ -1370,23 +1358,34 @@ internal class UiManager : IUiManager {
             personalButton.name = PersonalSettingsButtonKey;
             _personalSettingsButton = ConfigureOptionsEntry(personalButton, PersonalSettingsButtonKey, () => OpenSettings(true));
             PositionSettingsEntry(_roomSettingsButton, -350, _personalSettingsButton);
-            PositionSettingsEntry(_personalSettingsButton, 350, _roomSettingsButton);
-            SetNavigation(_personalSettingsButton, selectOnUp: _loanSettingsButton, selectOnDown: audioOptions);
             SetNavigation(_loanSettingsButton, selectOnUp: gameOptions, selectOnDown: _roomSettingsButton);
             SetNavigation(_roomSettingsButton, selectOnUp: _loanSettingsButton, selectOnDown: audioOptions);
+            _showOnlineOptions = null;
         }
 
-        var rowObject = _loanSettingsButton.transform.parent.gameObject;
-        if (!rowObject.activeSelf) {
-            rowObject.SetActive(true);
-            _roomSettingsButton!.transform.parent.gameObject.SetActive(true);
+        var online = _netClient.IsConnected;
+        var personal = _personalSettingsButton!;
+        var room = _roomSettingsButton!;
+        if (_showOnlineOptions != online) {
+            _showOnlineOptions = online;
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            _loanSettingsButton.transform.parent.gameObject.SetActive(online);
+            room.gameObject.SetActive(online);
+            PositionSettingsEntry(personal, online ? 350 : 0, online ? room : null);
+            SetNavigation(personal, selectOnUp: online ? _loanSettingsButton : _gameOptionsButton,
+                selectOnDown: _audioOptionsButton);
+            if (!online && (selected == _loanSettingsButton.gameObject || selected == room.gameObject)) {
+                personal.Select();
+            }
         }
-        if (manager.menuState != MainMenuState.OPTIONS_MENU) return;
-        if (_gameOptionsButton.navigation.selectOnDown != _loanSettingsButton) {
-            SetNavigation(_gameOptionsButton, selectOnDown: _loanSettingsButton);
+
+        var first = online ? _loanSettingsButton : personal;
+        var last = online ? room : personal;
+        if (_gameOptionsButton.navigation.selectOnDown != first) {
+            SetNavigation(_gameOptionsButton, selectOnDown: first);
         }
-        if (_audioOptionsButton.navigation.selectOnUp != _roomSettingsButton) {
-            SetNavigation(_audioOptionsButton, selectOnUp: _roomSettingsButton);
+        if (_audioOptionsButton.navigation.selectOnUp != last) {
+            SetNavigation(_audioOptionsButton, selectOnUp: last);
         }
     }
 
@@ -1631,7 +1630,7 @@ internal class UiManager : IUiManager {
             _quickSave.Tick(_netClient.IsConnected, false, null);
             return;
         }
-        if (_pauseSettings is { IsOpen: true } && (!_netClient.IsConnected || UM == null ||
+        if (_pauseSettings is { IsOpen: true } && ((!_pauseSettings.IsPersonal && !_netClient.IsConnected) || UM == null ||
             UM.uiState != UIState.PAUSED || UM.menuState != MainMenuState.OPTIONS_MENU)) {
             _bugReportMenu?.Close();
             _pauseSettings.Close();
@@ -1648,7 +1647,7 @@ internal class UiManager : IUiManager {
         if (_pauseSettings is { IsOpen: true } && _loanInterface is not { IsOpen: true }) {
             _pauseSettings.Tick();
         }
-        if (_loanInterface != null) UpdateOptionsEntries();
+        UpdateOptionsEntries();
         if (!_connectGroup.IsActive()) {
             return;
         }
