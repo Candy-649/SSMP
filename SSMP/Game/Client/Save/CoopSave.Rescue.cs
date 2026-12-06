@@ -976,7 +976,12 @@ internal partial class CoopSave {
             }
         }
 
+        var playerData = PlayerData.instance;
+        var farm = new GrubFarm(playerData);
         orig(self);
+
+        // The grubs that time let grow here, which only the host's game grows (CoopSave.GrubFarm)
+        FollowTheHostsFarm(self.profileID, playerData, farm);
 
         // A character that time let go here, while another member has not had what lets it yet (CoopSave.Departures)
         HoldDepartures("time passed");
