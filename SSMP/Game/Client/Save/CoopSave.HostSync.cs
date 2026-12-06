@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -46,12 +45,6 @@ internal partial class CoopSave {
     private const int HostSavePartsPerSend = 8;
 
     private const float HostSaveSendInterval = 0.05f;
-
-    /// <summary>
-    /// How long, in seconds, a joining player waits for a host to answer that it has the save, before they hear that
-    /// nobody on the server hosts the game.
-    /// </summary>
-    private const float HostAnswerTime = 10f;
 
     /// <summary>
     /// How long, in seconds, a further press on the save that is being entered goes on with its aligned save rather
@@ -186,12 +179,6 @@ internal partial class CoopSave {
     private string? _warnedText;
 
     /// <summary>
-    /// The slot that the local player chose while nobody answered as the host, which choosing again loads as it is,
-    /// or -1.
-    /// </summary>
-    private int _noHostSlot = -1;
-
-    /// <summary>
     /// The aligned save that the game is loading, which <see cref="OnSetLoadedGameData"/> puts in place of the one it
     /// loads.
     /// </summary>
@@ -305,9 +292,9 @@ internal partial class CoopSave {
             return;
         }
 
-        // A part count of none: the answer of a host, which lets a player on a server that nobody hosts hear so
-        // rather than wait for good, and lets a host still in the menu be told apart from no host. It goes out even
-        // when what keeps the save can't be told, or the player would hear after ten seconds that nobody hosts.
+        // A part count of none: the answer of a host, which tells the joining player at once what keeps the host's
+        // save from coming, if anything: the host still in the menu, or their game changing rooms, loading or saving.
+        // It goes out even when what keeps the save can't be told, so that the player hears that the host answered.
         HostSaveWait wait;
         try {
             wait = GetHostSaveWait();
@@ -638,8 +625,7 @@ internal partial class CoopSave {
     /// <summary>
     /// The choice of a save to join the host's game with: what <see cref="OnSaveSlotSubmit"/> does when the local player
     /// joins. A press on the save that is being entered goes on with it, a press that only breaks the black threads of a
-    /// save in the last act breaks them, a save chosen again after nobody answered as the host loads as it is, and any
-    /// other choice asks for the host's save.
+    /// save in the last act breaks them, and any other choice asks for the host's save.
     /// </summary>
     /// <returns>Whether the game's own choice of the save goes on.</returns>
     private bool OnJoinSlotSubmit(UnityEngine.UI.SaveSlotButton button, BaseEventData eventData) {
@@ -656,12 +642,6 @@ internal partial class CoopSave {
         _pendingJoin = null;
         if (HasSave(button) && button.saveStats?.IsBlackThreadInfected == true && button.blackThreadImpactsLeft > 0) {
             return true;
-        }
-
-        if (slot == _noHostSlot) {
-            _noHostSlot = -1;
-            Logger.Info($"Loading save slot {slot} as it is, since nobody answered as the host");
-            return OnPlainSlotSubmit(button, eventData);
         }
 
         StartJoin(button, eventData);
@@ -703,24 +683,6 @@ internal partial class CoopSave {
             Lang.Pick("Stop waiting", "不等了"),
             OnJoinMessageClosed
         );
-
-        // On a server that nobody on it hosts, like one run on its own, there is no host's world to join
-        RunInMenuAfter(HostAnswerTime, () => {
-            if (_hostSaveRequestId != request || _hostAnswered || _joinButton == null) {
-                return;
-            }
-
-            ClearJoin();
-            CloseMessage();
-            _noHostSlot = slot;
-            Logger.Info($"Nobody answered as the host for save slot {slot} ({request})");
-            ShowLater(Lang.Pick(
-                "Nobody answered as the host: nobody on this server seems to host the game, like on a server that runs " +
-                "on its own. Choose this save again to load it as it is, without aligning it with anyone's save.",
-                "没有人作为房主回应：这个服务器上好像没有开房的人（比如连的是单独运行的服务器）。" +
-                "再选一次这个存档，就按原样进入，不和任何人的存档对齐。"
-            ));
-        });
     }
 
     /// <summary>
@@ -775,7 +737,6 @@ internal partial class CoopSave {
         _pendingJoin = null;
         _warnedSlot = -1;
         _warnedText = null;
-        _noHostSlot = -1;
     }
 
     /// <summary>
@@ -1183,28 +1144,6 @@ internal partial class CoopSave {
                 ShowMessage(text);
             }
         });
-    }
-
-    /// <summary>
-    /// Runs an action after some seconds of real time, in the menu or in the game.
-    /// </summary>
-    private static void RunInMenuAfter(float seconds, Action action) {
-        var gameManager = global::GameManager.instance;
-        if (gameManager == null) {
-            return;
-        }
-
-        gameManager.StartCoroutine(RunAfterSeconds(seconds, action));
-    }
-
-    private static IEnumerator RunAfterSeconds(float seconds, Action action) {
-        yield return new UnityEngine.WaitForSecondsRealtime(seconds);
-
-        try {
-            action();
-        } catch (Exception e) {
-            Logger.Error($"Could not finish an action of the co-op save in the menu:\n{e}");
-        }
     }
 
     /// <summary>
