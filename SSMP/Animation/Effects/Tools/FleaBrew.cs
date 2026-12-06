@@ -210,7 +210,10 @@ internal class FleaBrew : BaseAttackTool {
 
         trail.SetActive(false);
         trail.name = hurtsPlayers ? "Hornet Poison Trail Hurting" : "Hornet Poison Trail Harmless";
-        TeammateEffects.Faint(trail, false);
+
+        // Each piece of the trail is made of this one, which is kept for the player's next brews, and is drawn as faint
+        // as the choice is when it comes out
+        TeammateEffects.FaintEachTime(trail);
         trail.AddComponentIfNotPresent<RemoteAttackComponent>();
 
         // The poison on creatures is counted in the game of the player who drank the brew, whose own trail leaves

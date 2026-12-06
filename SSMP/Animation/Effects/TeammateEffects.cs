@@ -62,7 +62,8 @@ internal static class TeammateEffects {
     }
 
     /// <summary>
-    /// Draws something that another player's skill shows again and again fainter each time, as the choice is then.
+    /// Draws something that another player's skill shows again and again fainter each time, as the choice is then. So
+    /// is each copy that the game makes of it, as the pieces of a trail are made of the one their spawner is given.
     /// </summary>
     /// <param name="skill">What the skill shows.</param>
     /// <param name="leave">The name of a part of it that stays as it is, like the needle that it throws.</param>
@@ -92,19 +93,20 @@ internal class FaintLook : MonoBehaviour {
     private static MaterialPropertyBlock? _block;
 
     /// <summary>
-    /// Whether the thing's own picture stays as it is.
+    /// Whether the thing's own picture stays as it is. Like the two below, a copy that the game makes of the thing
+    /// takes it along (see <see cref="TeammateEffects.FaintEachTime"/>).
     /// </summary>
-    private bool _keepsBody;
+    [SerializeField] private bool _keepsBody;
 
     /// <summary>
     /// Whether it is drawn fainter each time it comes out, and not once.
     /// </summary>
-    private bool _eachTime;
+    [SerializeField] private bool _eachTime;
 
     /// <summary>
     /// The name of a part that stays as it is, or null for none.
     /// </summary>
-    private string? _leave;
+    [SerializeField] private string? _leave;
 
     /// <summary>
     /// The pictures that are drawn fainter now, each with what it is multiplied with otherwise, and whether anything
@@ -128,7 +130,12 @@ internal class FaintLook : MonoBehaviour {
     public void ShowEachTime(string? leave) {
         _eachTime = true;
         _leave = leave;
-        Draw();
+
+        // One that is off is drawn as it comes out; a thing the game makes copies of stays as it is itself, so that
+        // the copies, drawn as they come out, start from the game's own strength (review of 00c306c, 12-06)
+        if (isActiveAndEnabled) {
+            Draw();
+        }
     }
 
     private void OnEnable() {
