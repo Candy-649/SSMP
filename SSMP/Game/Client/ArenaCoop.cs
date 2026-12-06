@@ -495,6 +495,23 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
+    /// Asks the player who runs the room now to start every arena the local player waits behind the closed gates of.
+    /// A scene host that left before its game took the ask in answered nothing, and the player who took the room over
+    /// did not take the ask in either, as it did not run the room then; standing outside the gates, nothing else has
+    /// it start the battle (review of 6dbf9e0, 12-06: with three players, the one behind the gates waited for good).
+    /// </summary>
+    public void OnOtherBecameSceneHost() {
+        foreach (var state in _arenas.Values) {
+            if (!state.StartAsked) {
+                continue;
+            }
+
+            Logger.Info($"Another player runs the room now, asking them to start arena '{state.Path}'");
+            Send(state.Path, BattleSceneStatus.StartRequest);
+        }
+    }
+
+    /// <summary>
     /// Starts the battle of an arena for another player who walked into it, if the local player is the scene host.
     /// </summary>
     private void OnStartRequest(string path, BattleScene? battleScene) {

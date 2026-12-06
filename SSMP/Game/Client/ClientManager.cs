@@ -1645,6 +1645,7 @@ internal class ClientManager : IClientManager {
 
         if (hostTransfer.Demote) {
             _entityManager.InitializeSceneClient();
+            _arenaCoop.OnOtherBecameSceneHost();
         } else {
             _entityManager.BecomeSceneHost();
             _arenaCoop.OnBecomeSceneHost();
