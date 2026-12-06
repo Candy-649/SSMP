@@ -118,21 +118,29 @@ public interface IServerSettings {
 
     /// <summary>
     /// The number of masks of damage that a Straight Pin deals.
+    /// Unused: the copies of other players' pins and tacks only show, as every copy of their tools does; kept for the
+    /// addons and the saved settings that name it.
     /// </summary>
     byte StraightPinDamage { get; }
 
     /// <summary>
     /// The number of masks of damage that a Threefold Pin deals.
+    /// Unused: the copies of other players' pins and tacks only show, as every copy of their tools does; kept for the
+    /// addons and the saved settings that name it.
     /// </summary>
     byte ThreefoldPinDamage { get; }
 
     /// <summary>
     /// The number of masks of damage that a Longpin deals.
+    /// Unused: the copies of other players' pins and tacks only show, as every copy of their tools does; kept for the
+    /// addons and the saved settings that name it.
     /// </summary>
     byte LongpinDamage { get; }
     
     /// <summary>
     /// The number of masks of damage that Tacks deal.
+    /// Unused: the copies of other players' pins and tacks only show, as every copy of their tools does; kept for the
+    /// addons and the saved settings that name it.
     /// </summary>
     byte TacksDamage { get; }
 

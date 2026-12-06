@@ -763,10 +763,22 @@ internal enum AnimationClip {
     HazardDeath,
 
     // Tool clip names
+    /// <summary>
+    /// Unused: the straight pin is followed by ToolCopies; it keeps the numbers of the clips after it.
+    /// </summary>
     ToolStraightPin,
+    /// <summary>
+    /// Unused: the three pins are followed by ToolCopies; it keeps the numbers of the clips after it.
+    /// </summary>
     ToolThreefoldPin,
     ToolStingShard,
+    /// <summary>
+    /// Unused: the tacks are followed by ToolCopies; it keeps the numbers of the clips after it.
+    /// </summary>
     ToolTacks,
+    /// <summary>
+    /// Unused: the long pin is followed by ToolCopies; it keeps the numbers of the clips after it.
+    /// </summary>
     ToolLongpin,
     ToolCurveclaw,
     ToolCurvesickle,

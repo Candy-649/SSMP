@@ -474,12 +474,10 @@ internal static class ToolCopies {
         var prefab = tool != null && ToolCopyRules.ThrownTools.Contains(tool.name) ? tool.Usage.ThrowPrefab : null;
         _throwPrefab = prefab;
         _thrown = null;
-        ToolPlacements.Clear();
         try {
             orig(self, isAutoThrow);
         } finally {
             _throwPrefab = null;
-            ToolPlacements.Clear();
         }
 
         var thrown = _thrown;
@@ -1266,12 +1264,8 @@ internal static class ToolCopies {
                     }
                 }
 
-                if (IsHeroToolsFsm()) {
-                    if (ToolCopyRules.HeroToolSpawns.Contains(prefab!.name)) {
-                        Track(spawned, prefab.name);
-                    }
-
-                    ToolPlacements.Note(spawned);
+                if (IsHeroToolsFsm() && ToolCopyRules.HeroToolSpawns.Contains(prefab!.name)) {
+                    Track(spawned, prefab.name);
                 }
             }
         } catch (Exception e) {
