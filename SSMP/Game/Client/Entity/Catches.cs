@@ -154,14 +154,9 @@ internal static class Catches {
             return false;
         }
 
-        if (_heroBox is not { } known || known.Hero != hero) {
-            var box = hero.GetComponentInChildren<HeroBox>(true);
-            _heroBox = known = (hero, box != null ? box.GetComponent<Collider2D>() : null);
-        }
-
-        var body = hero.GetComponent<Collider2D>();
+        var (body, box) = CollidersOf(hero);
         foreach (var collider in part.GetComponents<Collider2D>()) {
-            if (collider.isActiveAndEnabled && (Touches(collider, body) || Touches(collider, known.Box))) {
+            if (collider.isActiveAndEnabled && (Touches(collider, body) || Touches(collider, box))) {
                 return true;
             }
         }
@@ -172,5 +167,71 @@ internal static class Catches {
             return other != null && other.isActiveAndEnabled &&
                    (collider.IsTouching(other) || collider.Distance(other).isOverlapped);
         }
+    }
+
+    public static bool WouldTouchTheLocalPlayer(
+        GameObject creature, Vector3 position, Quaternion rotation, Vector3 scale
+    ) {
+        var hero = HeroController.SilentInstance;
+        if (hero == null) {
+            return false;
+        }
+
+        var transform = creature.transform;
+        if ((position - transform.position).sqrMagnitude < 0.0001f && rotation == transform.rotation &&
+            scale == transform.localScale) {
+            return false;
+        }
+
+        var (body, box) = CollidersOf(hero);
+        var colliders = new List<Collider2D>();
+        foreach (var damager in creature.GetComponentsInChildren<DamageHero>()) {
+            if (!damager.isActiveAndEnabled || damager.damageDealt <= 0) {
+                continue;
+            }
+
+            foreach (var collider in damager.GetComponents<Collider2D>()) {
+                if (collider.isActiveAndEnabled) {
+                    colliders.Add(collider);
+                }
+            }
+        }
+
+        if (colliders.Count == 0) {
+            return false;
+        }
+
+        var oldLocalPosition = transform.localPosition;
+        var oldLocalRotation = transform.localRotation;
+        var oldScale = transform.localScale;
+        try {
+            transform.SetPositionAndRotation(position, rotation);
+            transform.localScale = scale;
+            Physics2D.SyncTransforms();
+            foreach (var collider in colliders) {
+                if (Overlaps(collider, body) || Overlaps(collider, box)) {
+                    return true;
+                }
+            }
+
+            return false;
+        } finally {
+            transform.SetLocalPositionAndRotation(oldLocalPosition, oldLocalRotation);
+            transform.localScale = oldScale;
+            Physics2D.SyncTransforms();
+        }
+
+        static bool Overlaps(Collider2D collider, Collider2D? other) {
+            return other != null && other.isActiveAndEnabled && collider.Distance(other).isOverlapped;
+        }
+    }
+
+    private static (Collider2D? Body, Collider2D? Box) CollidersOf(HeroController hero) {
+        if (_heroBox is not { } known || known.Hero != hero) {
+            var box = hero.GetComponentInChildren<HeroBox>(true);
+            _heroBox = known = (hero, box != null ? box.GetComponent<Collider2D>() : null);
+        }
+
+        return (hero.GetComponent<Collider2D>(), known.Box);
     }
 }

@@ -762,7 +762,7 @@ internal partial class CoopSave {
                 // The step itself, which a creature got up into, plays as the game has it (see WalkInto)
                 _gettingUpFrom = null;
                 if (_wayInStep != null) {
-                    PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep));
+                    PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep), checkLanding: true);
                     if (_wayInLoop != null || _wayInStep.PartCount == OwnToldPart) {
                         keptOn = PutSwitches(self, _wayInStep);
                     }
@@ -848,7 +848,7 @@ internal partial class CoopSave {
             _ownWays.Remove(self);
             ReachKeptStep(self, toState.Name);
             _ownSteps.Remove(self);
-            PutAtSceneHostsStep(self, through, StaysWhereItIs(self, through));
+            PutAtSceneHostsStep(self, through, StaysWhereItIs(self, through), checkLanding: true);
             StartsOwnLeap(machine, toState);
             FollowsSilkLookAsTold(machine, toState, through, _stepsHost);
             SeeTargetAsTold(self, through);
@@ -2790,15 +2790,13 @@ internal partial class CoopSave {
         }
 
         var moves = MovesAt(fsm, update);
-        var stays = StaysWhereItIs(fsm, update);
         var away = Vector2.Distance(transform.position, there);
-        if (moves && !stays) {
-            MoveOwnSteps(creature, there - transform.position);
-        }
 
         // Drawn to the character of the player who extracts from it, of an extraction that the step goes into
         FollowExtractAsTold(player, fsm, update);
-        PutAtSceneHostsStep(fsm, update, stays);
+        var stays = PutAtSceneHostsStep(
+            fsm, update, StaysWhereItIs(fsm, update), checkLanding: true, shiftHistory: true
+        );
         if (!inItAlready) {
             _ownSteps.Remove(fsm);
         }
@@ -2959,7 +2957,11 @@ internal partial class CoopSave {
     /// <param name="fsm">The state machine that takes the step.</param>
     /// <param name="update">The step.</param>
     /// <param name="stays">Whether the creature stays where it is.</param>
-    private void PutAtSceneHostsStep(Fsm fsm, CoopSaveUpdate update, bool stays) {
+    /// <param name="checkLanding">Whether to block a pose that would overlap the local player.</param>
+    /// <param name="shiftHistory">Whether to move recorded step positions with the creature.</param>
+    private bool PutAtSceneHostsStep(
+        Fsm fsm, CoopSaveUpdate update, bool stays, bool checkLanding = false, bool shiftHistory = false
+    ) {
         GoOnFromCheck(fsm);
         var creature = fsm.GameObject;
         using var reader = new BinaryReader(new MemoryStream(update.Bytes));
@@ -2979,14 +2981,29 @@ internal partial class CoopSave {
                     "scene host's, and turns where its ground ends by itself"
                 );
             } else {
-                if (!stays) {
-                    transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
-                    transform.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
-                }
-
+                var position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
+                var rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
                 var scale = transform.localScale;
                 scale.x = update.Values[2];
-                transform.localScale = scale;
+                var blocked = !stays && checkLanding && update.PartCount != OwnToldPart && !IsOfACatch(fsm, update) &&
+                              Catches.WouldTouchTheLocalPlayer(creature, position, rotation, scale);
+                if (blocked) {
+                    stays = true;
+                    Logger.Info(
+                        $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' stays in its current pose for " +
+                        $"'{update.StateName}' of '{fsm.Name}': the scene host's pose would touch the local player"
+                    );
+                } else {
+                    if (!stays) {
+                        if (shiftHistory) {
+                            MoveOwnSteps(creature, position - transform.position);
+                        }
+
+                        transform.SetPositionAndRotation(position, rotation);
+                    }
+
+                    transform.localScale = scale;
+                }
                 // Its fall too, which a state that the way here left out may have switched off: the knight's choice of
                 // a slash of wind in the air did, and the jump that it was then set into never came down (Luminary's
                 // log of 11-19, 20:39:34.777)
@@ -3005,6 +3022,7 @@ internal partial class CoopSave {
         SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
+        return stays;
     }
 
     /// <summary>
