@@ -283,6 +283,11 @@ internal partial class CoopSave {
 
             foreach (var lift in FindRoomLifts()) {
                 SendLiftState(lift, player.Id, false);
+
+                // A drive of the local player that goes on, which they hear the next change of otherwise (D49)
+                if (lift is Carriage carriage && (carriage.LocalDriving || !carriage.SentStopped)) {
+                    SendCarriageDrive(carriage, player.Id);
+                }
             }
         } catch (Exception e) {
             LogLiftError(e);

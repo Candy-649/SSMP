@@ -8,11 +8,12 @@ using Object = UnityEngine.Object;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// Carriages (<see cref="ManualLift"/>) in a checked two-player save (see CoopSave.Lifts), which move sideways while a
-/// player holds one of their buttons, or come to a call plate. The player who holds a button or steps on a plate first
-/// drives the carriage: their game sends where it is several times a second to the members in the room, and the other
-/// games play the same movement and ignore the buttons of their players until a short time after the driver let go.
-/// A driver who holds the carriage too long can be taken over by another player.
+/// Carriages (<see cref="ManualLift"/>) in a checked save (see CoopSave.Lifts), which move sideways while a player holds
+/// one of their buttons, or come to a call plate. The player who holds a button or steps on a plate first drives the
+/// carriage: their game tells the members in the room where it is and how it moves as that changes - a button pressed
+/// or let go, the carriage setting off after its wait, stopping at an end or standing still after they let go - and the
+/// other games move it from there the way the game moves it, and ignore the buttons of their players until a short time
+/// after the driver let go (D49). A driver who holds the carriage too long can be taken over by another player.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -29,31 +30,6 @@ internal partial class CoopSave {
     /// How long a member can drive a carriage, in seconds, before the local player can take it over.
     /// </summary>
     private const float CarriageMaxHold = 10f;
-
-    /// <summary>
-    /// How often the driver sends where the carriage is, in seconds.
-    /// </summary>
-    private const float CarriageSendInterval = 1f / 15f;
-
-    /// <summary>
-    /// How long the game follows the last position that the driving member sent, in seconds.
-    /// </summary>
-    private const float CarriageFollowTime = 1f;
-
-    /// <summary>
-    /// How far ahead the game guesses where the carriage of the driving member is from its speed, in seconds at most.
-    /// </summary>
-    private const float CarriagePredictTime = 0.2f;
-
-    /// <summary>
-    /// The difference of the part of the way above which the carriage jumps to where the driving member has it.
-    /// </summary>
-    private const float CarriageSnapPart = 0.1f;
-
-    /// <summary>
-    /// How fast the carriage catches up with where the driving member has it, per second.
-    /// </summary>
-    private const float CarriageCatchUp = 5f;
 
     /// <summary>
     /// The count of the updates of the drives of carriages that the local game sent, which tells newer ones from older
@@ -159,29 +135,24 @@ internal partial class CoopSave {
         public Dictionary<ushort, ulong> DriveKeys { get; } = new();
 
         /// <summary>
-        /// When the game last sent where the carriage is.
-        /// </summary>
-        public float SentAt { get; set; } = float.NegativeInfinity;
-
-        /// <summary>
-        /// Whether the game sent that the carriage stopped.
+        /// Whether the game sent that the carriage stood still after the local player let go of it.
         /// </summary>
         public bool SentStopped { get; set; } = true;
 
         /// <summary>
-        /// When the last position from the driving member came, or negative infinity before the first.
+        /// Whether the carriage moved as the game last sent the drive of the local player.
         /// </summary>
-        public float PartnerTime { get; set; } = float.NegativeInfinity;
+        public bool SentMoving { get; set; }
 
         /// <summary>
-        /// The part of the way, the speed and the direction of the carriage in the last update of the driving member.
+        /// Whether the drive of the member whose drive the carriage follows is over: they let go of it and it stood
+        /// still in their game, or they left.
         /// </summary>
-        public float PartnerPart { get; set; }
+        public bool PartnerSettled { get; set; } = true;
 
-        /// <inheritdoc cref="PartnerPart" />
-        public float PartnerVelocity { get; set; }
-
-        /// <inheritdoc cref="PartnerPart" />
+        /// <summary>
+        /// The direction that the member who drives the carriage drives it in, as their last word said.
+        /// </summary>
         public float PartnerDirection { get; set; }
 
         /// <summary>
@@ -351,7 +322,7 @@ internal partial class CoopSave {
                 carriage.LocalDriving = false;
             }
 
-            SendCarriageDrive(carriage, true);
+            SendCarriageDrive(carriage);
         } catch (Exception e) {
             LogLiftError(e);
         }
@@ -371,12 +342,11 @@ internal partial class CoopSave {
         var members = GetLiftMembers();
         if (carriage.DriverId is { } driver && !members.Exists(member => member.Id == driver) ||
             members.Count == 0) {
-            // Also when their drive had stopped coming without them letting go, which left the drive held for a
-            // member who is no longer there to let go of it
+            // Their drive is held for nobody who could let go of it any more
             carriage.DriverId = null;
             carriage.PartnerDriving = false;
-            if (carriage.PartnerTime > float.NegativeInfinity) {
-                carriage.PartnerTime = float.NegativeInfinity;
+            if (!carriage.PartnerSettled) {
+                carriage.PartnerSettled = true;
                 if (!carriage.IsPressed) {
                     carriage.Direction = 0f;
                 }
@@ -405,13 +375,12 @@ internal partial class CoopSave {
             }
 
             carriage.WasFollowing = following;
-            follow = !carriage.LocalDriving && Time.unscaledTime - carriage.PartnerTime < CarriageFollowTime;
+            follow = !carriage.LocalDriving && !carriage.PartnerSettled;
             if (follow) {
                 if (carriage.ArrivedDirection != 0f && carriage.PartnerDirection != carriage.ArrivedDirection) {
                     carriage.ArrivedDirection = 0f;
                 }
 
-                CarriageDelayField?.SetValue(self, 0f);
                 CarriageCalledField?.SetValue(self, 0);
                 if (carriage.ArrivedDirection != 0f || IsAtCarriageEnd(carriage, carriage.PartnerDirection)) {
                     // The carriage reached the end that the member drives to before the member did
@@ -419,16 +388,8 @@ internal partial class CoopSave {
                     carriage.Direction = 0f;
                     carriage.Velocity = 0f;
                 } else {
+                    // The game moves it the way it moves it for the member's buttons, from where their word put it
                     carriage.Direction = carriage.PartnerDirection;
-                    carriage.Velocity = Mathf.Lerp(
-                        carriage.Velocity, carriage.PartnerVelocity, Mathf.Min(1f, Time.deltaTime * CarriageCatchUp)
-                    );
-                }
-            } else if (carriage.PartnerTime > float.NegativeInfinity && !carriage.LocalDriving) {
-                // The drive of the member stopped coming without them letting go
-                carriage.PartnerTime = float.NegativeInfinity;
-                if (!carriage.IsPressed) {
-                    carriage.Direction = 0f;
                 }
             }
         } catch (Exception e) {
@@ -442,24 +403,14 @@ internal partial class CoopSave {
                 carriage.ArrivedDirection = carriage.PartnerDirection;
             }
 
-            if (follow && carriage.ArrivedDirection == 0f) {
-                var ahead = Mathf.Min(
-                    Time.unscaledTime - carriage.PartnerTime + (float) _netClient.UpdateManager.AverageRtt / 2000f,
-                    CarriagePredictTime
-                );
-                var target = Mathf.Clamp01(carriage.PartnerPart + carriage.SpeedFactor * carriage.PartnerVelocity * ahead);
-                var difference = target - carriage.Part;
-                carriage.Part = Mathf.Abs(difference) > CarriageSnapPart
-                    ? target
-                    : carriage.Part + difference * Mathf.Min(1f, Time.deltaTime * CarriageCatchUp);
-                carriage.UpdatePosition();
-            } else if (!follow) {
+            if (!follow) {
                 if (carriage.LocalDriving && !carriage.IsPressed) {
                     // A call plate drives the carriage without a button, and its end clears the call without telling
                     carriage.LocalDriving = false;
-                    SendCarriageDrive(carriage, true);
-                } else if (carriage.LocalDriving || !carriage.SentStopped) {
-                    SendCarriageDrive(carriage, false);
+                    SendCarriageDrive(carriage);
+                } else if ((carriage.LocalDriving || !carriage.SentStopped) && carriage.IsMoving != carriage.SentMoving) {
+                    // It set off after the wait of the buttons, stopped at an end, or stood still after they let go
+                    SendCarriageDrive(carriage);
                 }
             }
         } catch (Exception e) {
@@ -468,19 +419,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends where the carriage is while the local player drives it, until it stopped after they let go, to the
-    /// members in the room.
+    /// Sends the drive of the local player as it changes, to the members in the room or to one who walked in while it
+    /// goes on: where the carriage is, how fast it moves, the way it is driven, what is left of the wait of the buttons
+    /// before it sets off, and the time of this game to the server and back, for how long the word took (D49).
     /// </summary>
     /// <param name="carriage">The carriage.</param>
-    /// <param name="force">Whether to send at once, for a change of the buttons.</param>
-    private void SendCarriageDrive(Carriage carriage, bool force) {
-        if (!force && Time.unscaledTime - carriage.SentAt < CarriageSendInterval) {
-            return;
-        }
-
-        carriage.SentAt = Time.unscaledTime;
+    /// <param name="to">The member who walked in, or null for the members in the room.</param>
+    private void SendCarriageDrive(Carriage carriage, ushort? to = null) {
+        carriage.SentMoving = carriage.IsMoving;
         carriage.SentStopped = !carriage.LocalDriving && !carriage.IsMoving;
-        SendToRoomMembers(new CoopSaveUpdate {
+        var update = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.LiftDrive,
             Scene = carriage.Lift.gameObject.scene.name,
             ObjectPath = carriage.Path,
@@ -488,8 +436,46 @@ internal partial class CoopSave {
             PartCount = (ushort) (carriage.LocalDriving ? 1 : 0),
             Key = ++_carriageDriveCount,
             Amounts = [carriage.LocalClaim],
-            Values = [carriage.Part, carriage.Velocity, carriage.Direction]
-        });
+            Values = [
+                carriage.Part,
+                carriage.Velocity,
+                carriage.Direction,
+                CarriageDelayField?.GetValue(carriage.Lift) is float delay ? delay : 0f,
+                _netClient.UpdateManager.AverageRtt
+            ]
+        };
+
+        if (to is { } id) {
+            update.TargetId = id;
+            Send(update);
+        } else {
+            SendToRoomMembers(update);
+        }
+    }
+
+    /// <summary>
+    /// Puts a carriage where the word of the member who drives it has it by now, and sets it going the way they drive
+    /// it, from where the game moves it by itself until their next word: as far along the wait of the buttons before it
+    /// sets off, or as far on at its speed, as the word took to arrive. A word that says the carriage stands still after
+    /// they let go ends their drive here.
+    /// </summary>
+    private void TakeCarriageDrive(Carriage carriage, CoopSaveUpdate update) {
+        var velocity = update.Values[1];
+        var delay = update.Values[3];
+        var age = WordAge(update.Values[4]);
+        var part = update.Values[0];
+        if (age > delay) {
+            part = Mathf.Clamp01(part + carriage.SpeedFactor * velocity * (age - delay));
+        }
+
+        carriage.PartnerDirection = update.Values[2];
+        carriage.PartnerSettled = update.PartCount == 0 && Mathf.Abs(velocity) <= 0.001f;
+        carriage.ArrivedDirection = 0f;
+        CarriageDelayField?.SetValue(carriage.Lift, Mathf.Max(0f, delay - age));
+        carriage.Velocity = velocity;
+        carriage.Direction = carriage.PartnerDirection;
+        carriage.Part = part;
+        carriage.UpdatePosition();
     }
 
     /// <summary>
@@ -498,7 +484,7 @@ internal partial class CoopSave {
     /// players started at once.
     /// </summary>
     private void OnLiftDrive(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene) || update.Values.Count < 3) {
+        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene) || update.Values.Count < 5) {
             return;
         }
 
@@ -543,9 +529,9 @@ internal partial class CoopSave {
                     return;
                 }
 
-                // Another member drives it, or did a moment ago, and what this one does after letting go isn't followed
-                if (other != null &&
-                    (carriage.PartnerDriving || Time.unscaledTime - carriage.PartnerTime < CarriageFollowTime)) {
+                // Another member drives it, or their drive goes on, and what this one does after letting go isn't
+                // followed
+                if (other != null && (carriage.PartnerDriving || !carriage.PartnerSettled)) {
                     return;
                 }
 
@@ -556,10 +542,7 @@ internal partial class CoopSave {
             }
 
             carriage.DriverId = player.Id;
-            carriage.PartnerTime = Time.unscaledTime;
-            carriage.PartnerPart = update.Values[0];
-            carriage.PartnerVelocity = update.Values[1];
-            carriage.PartnerDirection = update.Values[2];
+            TakeCarriageDrive(carriage, update);
         } catch (Exception e) {
             LogLiftError(e);
         }
@@ -574,7 +557,7 @@ internal partial class CoopSave {
         if (carriage.DriverId == playerId || carriage.DriverId == null) {
             carriage.DriverId = null;
             carriage.PartnerDriving = false;
-            carriage.PartnerTime = float.NegativeInfinity;
+            carriage.PartnerSettled = true;
         }
 
         carriage.SeenClaim = carriage.LocalDriving ? carriage.LocalClaim :
