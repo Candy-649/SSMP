@@ -7,7 +7,7 @@ namespace SSMP.Networking.Packet.Data;
 /// of a save that the other players add to theirs, and mechanisms that a player used, which the games of the other
 /// players replay. It goes to one other player or to every other player.
 /// </summary>
-internal class CoopSaveUpdate : IPacketData {
+internal class CoopSaveUpdate : ICoopEvent {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -18,6 +18,8 @@ internal class CoopSaveUpdate : IPacketData {
     /// The ID of the player that the update comes from. The server fills it in for the player who receives it.
     /// </summary>
     public ushort PlayerId { get; set; }
+
+    public uint Order { get; set; }
 
     /// <summary>
     /// The ID of the player that the update goes to, or <see cref="CoopTargets.Everyone"/> for every other player.
@@ -219,7 +221,8 @@ internal class CoopSaveUpdate : IPacketData {
             StateName = StateName,
             Values = [..Values],
             Names = [..Names],
-            Bytes = [..Bytes]
+            Bytes = [.. Bytes],
+            Order = Order
         };
     }
 
@@ -266,6 +269,7 @@ internal class CoopSaveUpdate : IPacketData {
         WriteStrings(packet, Names);
         packet.Write((ushort) Bytes.Length);
         packet.Write(Bytes);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -315,6 +319,7 @@ internal class CoopSaveUpdate : IPacketData {
         Names = ReadStrings(packet);
         var byteCount = packet.ReadUShort();
         Bytes = byteCount == 0 ? [] : packet.ReadBytes(byteCount);
+        Order = packet.ReadUInt();
     }
 
     /// <summary>

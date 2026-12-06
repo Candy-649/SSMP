@@ -18,6 +18,19 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public long ReceivedOrder { get; set; }
     internal ulong QuickEpoch { get; set; }
 
+    internal bool HasCoopEvents {
+        get {
+            foreach (var data in NormalPacketData.Values) {
+                if (data is PacketDataCollection<CoopSaveUpdate> { DataInstances.Count: > 0 } or
+                    PacketDataCollection<CoopHitUpdate> { DataInstances.Count: > 0 }) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     protected abstract bool IsConnectionData(TPacketId id);
 
     internal bool CrossesQuickLoad(TPacketId id, IPacketData data) =>
@@ -71,8 +84,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public ulong AckField { get; set; }
 
     /// <summary>
-    /// What the numbering of the packets with reliable data says in this packet, on a transport that keeps them
-    /// reliable itself rather than this mod (see <see cref="ReliableNumbering"/>).
+    /// What the numbering of the packets with ordered reliable data says (see <see cref="ReliableNumbering"/>).
     /// </summary>
     public NumberingFlags Numbering { get; private set; }
 
@@ -483,7 +495,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     /// that came late, had its reliable data taken in twice.
     /// </summary>
     public void DropDeliveredData(SequenceHistory delivered) {
-        if (delivered.Mark(Sequence) == SequenceMark.Seen) {
+        if ((Numbering & NumberingFlags.Numbered) == 0 && delivered.Mark(Sequence) == SequenceMark.Seen) {
             DropReliable(NormalPacketData);
             foreach (var addon in AddonPacketData.Values) {
                 DropReliable(addon.PacketData);
@@ -535,8 +547,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
 [Flags]
 internal enum NumberingFlags : byte {
     /// <summary>
-    /// Nothing: a packet that did not go through the numbering, like a slice, or one on a transport that this mod keeps
-    /// reliable itself.
+    /// A packet that did not go through the numbering, such as a slice.
     /// </summary>
     None = 0,
 
@@ -562,8 +573,7 @@ internal enum NumberingFlags : byte {
 }
 
 /// <summary>
-/// The numbering of the packets that carry reliable data, on a transport that keeps what it carries reliable itself,
-/// like Steam's relay, where this mod does no acknowledging and sending again of its own.
+/// The numbering shared by reliable Steam updates and by legacy UDP updates that carry co-op events.
 ///
 /// Such a transport still loses what it had not delivered when its link is opened anew
 /// (UpdateManager.RenewStalledLink): on 10-17 the link went quiet for 21 s and was opened anew, and about 30 kB of

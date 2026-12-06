@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SSMP.Logging;
 using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
@@ -38,7 +39,7 @@ public delegate void GenericServerPacketHandler<in TPacketData>(ushort id, TPack
 /// <summary>
 /// Manages packets that are received by the given NetClient.
 /// </summary>
-internal class PacketManager {
+internal class PacketManager(IPacketHandlerRegistryDispatcher? clientDispatcher = null) {
     #region Standard Packet Registries
 
     /// <summary>
@@ -54,7 +55,7 @@ internal class PacketManager {
         (handler, clientId, data) => handler(clientId, data);
 
     private readonly PacketHandlerRegistry<ClientUpdatePacketId, ClientPacketHandler> _clientUpdateRegistry = new(
-        "client update", ClientPacketHandlerRegistryDispatcher.Instance
+        "client update", clientDispatcher ?? ClientPacketHandlerRegistryDispatcher.Instance
     );
 
     private readonly PacketHandlerRegistry<ClientConnectionPacketId, ClientPacketHandler> _clientConnectionRegistry =
@@ -125,6 +126,41 @@ internal class PacketManager {
         }
     }
 
+    private static void UnpackOrderedUpdates<TPacketId, TState>(
+        Dictionary<TPacketId, IPacketData> packetData,
+        TPacketId saveId,
+        TPacketId hitId,
+        bool groupByPlayerId,
+        TState state,
+        Action<TState, TPacketId, IPacketData> handler
+    ) where TPacketId : notnull {
+        if (!packetData.ContainsKey(saveId) || !packetData.ContainsKey(hitId)) {
+            UnpackPacketDataDict(packetData, state, handler);
+            return;
+        }
+
+        var items = new List<(TPacketId Id, IPacketData Data)>();
+        UnpackPacketDataDict(packetData, items, static (list, id, data) => list.Add((id, data)));
+
+        var places = items.Select((item, index) => (Index: index, Event: item.Data as ICoopEvent))
+            .Where(place => place.Event != null)
+            .GroupBy(place => groupByPlayerId ? place.Event!.PlayerId : 0);
+        foreach (var sender in places) {
+            var firstOrder = sender.First().Event!.Order;
+            var ordered = sender.OrderBy(place => unchecked((int) (place.Event!.Order - firstOrder)))
+                .Select(place => items[place.Index])
+                .ToArray();
+            var i = 0;
+            foreach (var place in sender) {
+                items[place.Index] = ordered[i++];
+            }
+        }
+
+        foreach (var (id, data) in items) {
+            handler(state, id, data);
+        }
+    }
+
     #endregion
 
     #region Client-related update packet handling
@@ -136,8 +172,11 @@ internal class PacketManager {
             SceneReentryOrder.OrderRooms(rooms.DataInstances, static room => ((ClientPlayerRoom) room).OriginalOffset);
         }
 
-        UnpackPacketDataDict(
+        UnpackOrderedUpdates(
             packetData,
+            ClientUpdatePacketId.CoopSaveUpdate,
+            ClientUpdatePacketId.CoopHitUpdate,
+            groupByPlayerId: true,
             (Registry: _clientUpdateRegistry, Packet: packet, Fence: fence, Reentries: FindSceneReentries(packetData)),
             static (state, id, data) => {
                 if (data is ClientPlayerEnterScene entry && state.Reentries?.ContainsValue(entry) == true) {
@@ -268,8 +307,11 @@ internal class PacketManager {
     #region Server-related update packet handling
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet, QuickEpochFence fence) {
-        UnpackPacketDataDict(
+        UnpackOrderedUpdates(
             packet.GetPacketData(),
+            ServerUpdatePacketId.CoopSaveUpdate,
+            ServerUpdatePacketId.CoopHitUpdate,
+            groupByPlayerId: false,
             (Registry: _serverUpdateRegistry, ClientId: id, Fence: fence, Packet: packet),
             static (state, packetId, data) => {
                 var guard = state.Packet.CrossesQuickLoad(packetId, data) ? null : state.Fence;

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
+        <ProjectReference Include="../SSMP/SSMP.csproj" Aliases="production" AdditionalProperties="LangVersion=preview"/>
         <Compile Include="../SSMP/Game/Client/Save/QuickSaveStore.cs" Link="QuickSaveStore.cs"/>
         <Compile Include="../SSMP/Logging/BugReport.cs" Link="BugReport.cs"/>
         <Compile Include="../SSMP/Logging/BugReportLog.cs" Link="BugReportLog.cs"/>

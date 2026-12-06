@@ -443,13 +443,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private const int ArrivedAgainToldEvery = 60000;
 
     /// <summary>
-    /// Whether the packets with reliable data are numbered: on a transport that keeps them reliable itself, where this
-    /// mod does no acknowledging and sending again of its own, which are Steam's relay and Steam's older peer-to-peer
-    /// transport (see <see cref="ReliableNumbering"/>).
-    /// </summary>
-    private bool NumbersReliable => !RequiresReliability;
-
-    /// <summary>
     /// Whether a packet whose headers were read but not the rest of it is still taken in by its number, which it is
     /// where the packets with reliable data are numbered: nothing of it is handled, but what came after it does not
     /// wait for it (see <see cref="TakeInOrder{TIncoming,TOtherPacketId}"/>).
@@ -458,7 +451,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// <typeparam name="TOtherPacketId">The packet ID type of the packet.</typeparam>
     /// <returns>Whether it is taken in by its number.</returns>
     public bool TakesInUnreadable<TOtherPacketId>(UpdatePacket<TOtherPacketId> packet) where TOtherPacketId : Enum =>
-        NumbersReliable && packet.OnlyHeadersRead;
+        packet.OnlyHeadersRead && (!RequiresReliability || (packet.Numbering & NumberingFlags.Numbered) != 0);
 
     /// <summary>
     /// The shortest stretch without anything arriving, in seconds, that is said to be over once something arrives
@@ -970,10 +963,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             }
         }
 
-        Logger.Debug("Stopping UDP updates, sending last packet");
-        // TODO: Split "flush final packet" from teardown so disconnect/shutdown does not depend on a synchronous
-        // TODO: transport write on the caller thread.
-        CreateAndSendPacket();
         _cancellationTokenSource?.Cancel();
 
         lock (Lock) {
@@ -984,6 +973,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         if (Thread.CurrentThread != _sendThread)
             _sendThread?.Join();
 
+        Logger.Debug("Stopping UDP updates, sending last packet");
+        // TODO: Split "flush final packet" from teardown so disconnect/shutdown does not depend on a synchronous
+        // TODO: transport write on the caller thread.
+        CreateAndSendPacket();
         _sendThread = null;
         _cancellationTokenSource?.Dispose();
         _cancellationTokenSource = null;
@@ -1047,14 +1040,16 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         lock (Lock) {
             _receivedSequences.Record(packet.Sequence);
             packet.ReceivedOrder = _receivedSequences.OrderOf(packet.Sequence);
-            packet.DropDeliveredData(_deliveredSequences);
+            if ((packet.Numbering & NumberingFlags.Numbered) == 0) {
+                packet.DropDeliveredData(_deliveredSequences);
+            }
         }
     }
 
     /// <summary>
     /// Creates an update packet with current data and sends it through the transport.
-    /// For UDP/HolePunch: handles sequence numbers, ACK fields, and congestion management.
-    /// For Steam: bypasses reliability features and sends packet directly.
+    /// Steam numbers all reliable update packets. UDP also numbers packets carrying co-op events and keeps its
+    /// sequence-based retransmission for the other packets.
     /// Automatically fragments packets that exceed MTU size.
     /// </summary>
     private void CreateAndSendPacket() {
@@ -1117,19 +1112,15 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             Monitor.PulseAll(Lock);
         }
 
+        var numbered = packetToSend.ContainsReliableData && (!RequiresReliability || packetToSend.HasCoopEvents);
         if (_requiresSequencing) {
             _rttTracker?.OnSendPacket(packetToSend.Sequence);
-            if (RequiresReliability) {
+            if (RequiresReliability && !numbered) {
                 _reliabilityManager!.OnSendPacket(packetToSend.Sequence, packetToSend);
             }
         }
 
-        if (NumbersReliable) {
-            SendNumbered(rawPacket.ToArray(), packetToSend.ReliableHeaderAt, packetToSend.ContainsReliableData);
-            return;
-        }
-
-        SendWithFragmentation(rawPacket, packetToSend.ContainsReliableData);
+        SendNumbered(rawPacket.ToArray(), packetToSend.ReliableHeaderAt, numbered);
     }
 
     /// <summary>
@@ -1247,18 +1238,21 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         NumberingFlags flags;
         ushort ack;
         lock (_reliableLock) {
-            if (_sendAgainNow == null && !_sendAgainAsked) {
+            if (_sendAgainNow == null && !_sendAgainAsked && (!RequiresReliability || _keptToSendAgain.Count == 0)) {
                 return;
             }
 
             var all = _sendAgainNow != null;
-            why = _sendAgainNow ?? "the other side asked for them";
+            why = _sendAgainNow ?? (_sendAgainAsked
+                ? "the other side asked for them"
+                : "their acknowledgement timed out");
             _sendAgainNow = null;
             _sendAgainAsked = false;
 
             var now = DateTime.UtcNow;
+            var udpTimeout = RequiresReliability ? _rttTracker?.RetransmitTimeout(CurrentSendRate) : null;
             foreach (var kept in _keptToSendAgain) {
-                if (all || kept.DueAgain(now)) {
+                if (all || kept.DueAgain(now, udpTimeout)) {
                     kept.SentAgain(now);
                     (again ??= []).Add(kept);
                 }
@@ -1359,7 +1353,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// packet sent earlier waits for it, and the other side is asked for what is missing, which it sends again; one
     /// that was taken in already goes nowhere. What the packet says the other side took in lets go of what this side
     /// kept for sending again, and when the other side asks for what it has not taken in again, that is sent again.
-    /// A packet on a transport that this mod keeps reliable itself carries none of this and goes at once.
     /// </summary>
     /// <param name="packet">The packet that arrived.</param>
     /// <typeparam name="TIncoming">The type of the incoming packet.</typeparam>
@@ -1369,8 +1362,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         where TIncoming : UpdatePacket<TOtherPacketId>
         where TOtherPacketId : Enum {
         var inOrder = new List<TIncoming>();
-        if (!NumbersReliable) {
-            inOrder.Add(packet);
+        if (packet.Numbering == NumberingFlags.None) {
+            if (!packet.OnlyHeadersRead) {
+                inOrder.Add(packet);
+            }
             return inOrder;
         }
 
@@ -1419,6 +1414,16 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         // Nothing of a packet that could not be read is handled; its number was taken in all the same
         inOrder.RemoveAll(taken => taken.OnlyHeadersRead);
+        if (_requiresSequencing) {
+            foreach (var taken in inOrder) {
+                if ((taken.Numbering & NumberingFlags.Numbered) != 0 && taken.ContainsResentData) {
+                    lock (Lock) {
+                        taken.DropDeliveredData(_deliveredSequences);
+                    }
+                }
+            }
+        }
+
         return inOrder;
     }
 
@@ -1577,10 +1582,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// <see cref="WatchBehind"/>).
     /// </summary>
     internal void ReplayUnacknowledgedOnNextAck() {
-        if (!NumbersReliable) {
-            return;
-        }
-
         lock (_reliableLock) {
             _sendAgainOnNextAck = true;
         }
@@ -1628,10 +1629,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         /// <see cref="SendAgainAfter"/>).
         /// </summary>
         /// <param name="now">The time now.</param>
+        /// <param name="udpTimeout">The adaptive timeout when this link uses UDP retransmission.</param>
         /// <returns>Whether it goes again.</returns>
-        public bool DueAgain(DateTime now) =>
-            (now - _sentAt).TotalMilliseconds >=
-            SendAgainAfter << System.Math.Min(_timesSentAgain, SendAgainDoublingsAtMost);
+        public bool DueAgain(DateTime now, int? udpTimeout) =>
+            (now - _sentAt).TotalMilliseconds >= (udpTimeout is { } timeout
+                ? RetransmitTiming.BackedOff(timeout, _timesSentAgain)
+                : SendAgainAfter << System.Math.Min(_timesSentAgain, SendAgainDoublingsAtMost));
 
         /// <summary>
         /// Notes that it goes again now.
