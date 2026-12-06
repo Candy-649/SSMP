@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using MonoMod.RuntimeDetour;
+using SSMP.Game.Client.Skin;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -100,7 +101,7 @@ internal static class SceneEventGuard {
         if (HandlersOf(_sceneLoaded) is { } handlers) {
             CallEach(
                 handlers, SceneEvent.Loaded, scene, default,
-                handler => ((UnityAction<Scene, LoadSceneMode>) handler)(scene, mode)
+                handler => KeptSkinArt.RunSceneHandler((UnityAction<Scene, LoadSceneMode>) handler, scene, mode)
             );
         } else {
             orig(scene, mode);

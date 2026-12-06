@@ -174,6 +174,7 @@ internal static class OwnSkin {
     /// active.txt, and what the game has loaded is dressed in it.
     /// </summary>
     public static void Choose(SkinPack? chosen) {
+        KeptSkinArt.Forget();
         foreach (var pack in Choices()) {
             SetActive(pack, chosen != null && string.Equals(pack.Dir, chosen.Dir, StringComparison.OrdinalIgnoreCase));
         }
@@ -211,6 +212,7 @@ internal static class OwnSkin {
     /// every other skin as it is, and dresses what the game has loaded at once.
     /// </summary>
     public static void Switch(SkinPack pack, bool on) {
+        KeptSkinArt.Forget();
         SetActive(pack, on);
         Logger.Info($"Switched the skin '{pack.Name}' {(on ? "on" : "off")} beside what Hornet wears");
         DressLoaded();
@@ -329,7 +331,8 @@ internal static class OwnSkin {
             return;
         }
 
-        var packs = CustomizerPacks.FindAll();
+        var currentPacks = KeptSkinArt.HasArt ? CustomizerPacks.FindCurrent() : null;
+        var packs = currentPacks ?? CustomizerPacks.FindAll();
         var sheetsOfSkins = new HashSet<string>(StringComparer.Ordinal);
         var active = new List<SkinPack>();
         foreach (var pack in packs) {
@@ -354,7 +357,7 @@ internal static class OwnSkin {
 
             for (var i = 0; i < sheet.materials.Length; i++) {
                 var own = GameTexture(sheet, i);
-                if (own != null) {
+                if (own != null && (currentPacks == null || !KeptSkinArt.IsCurrent(sheet, i, own, active))) {
                     atlases.Add(new LoadedAtlas(sheet, i, own));
                 }
             }
