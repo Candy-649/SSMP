@@ -45,6 +45,12 @@ internal class HarpoonRingLook : ILook {
     private static readonly string[] CarryingFsmNames = ["Rail Control", "ride"];
 
     /// <summary>
+    /// How long a ring that another player holds and that this game has none of is not looked for again, in seconds:
+    /// their hold is said with every update, and looking means going down the room's objects (review of 209bdde).
+    /// </summary>
+    private const float LookAgainAfter = 3f;
+
+    /// <summary>
     /// The parts of a ring that show a hold: what turns it to the side it was struck from, its sprite, the needle that
     /// shows in it until it is taken hold of, the burst as the needle strikes it, and the snow it sheds then.
     /// </summary>
@@ -235,6 +241,7 @@ internal class HarpoonRingLook : ILook {
     public void End(GameObject playerObject) {
         if (playerObject.TryGetComponent<HarpoonRingShown>(out var shown)) {
             shown.Ring = null;
+            shown.LookAgainAt = 0f;
         }
     }
 
@@ -262,14 +269,17 @@ internal class HarpoonRingLook : ILook {
             shown = playerObject.AddComponent<HarpoonRingShown>();
         }
 
-        if (shown.Ring == null || shown.Scene != scene || shown.Path != path) {
+        if (shown.Scene != scene || shown.Path != path ||
+            shown.Ring == null && Time.unscaledTime >= shown.LookAgainAt) {
             shown.Scene = scene;
             shown.Path = path;
             shown.Ring = ScenePath.Find(path, scene);
+            shown.Carries = shown.Ring != null && CarriesPlayer(shown.Ring);
+            shown.LookAgainAt = Time.unscaledTime + LookAgainAfter;
         }
 
         var root = shown.Ring;
-        if (root == null || CarriesPlayer(root)) {
+        if (root == null || shown.Carries) {
             return;
         }
 
@@ -278,8 +288,31 @@ internal class HarpoonRingLook : ILook {
             heard.Parts = RingParts.Of(root);
         }
 
+        // What comes once as the needle strikes, and the clips, are counted by each player's game by itself, so what
+        // was heard of them is kept for each player
+        var burst = burstId != shown.BurstId;
+        var snow = snowId != shown.SnowId;
+        var play = playId != shown.PlayId;
+        shown.BurstId = burstId;
+        shown.SnowId = snowId;
+        shown.PlayId = playId;
+
+        // Of two other players who hang on one ring, the ring shows the hold of the first, and the other's from where it
+        // is once that is over: it went back and forth between both, as their counts differ (review of 209bdde)
+        if (heard.Holder != playerObject) {
+            if (heard.Holder != null && heard.Holder.activeInHierarchy &&
+                heard.Holder.TryGetComponent<HarpoonRingShown>(out var first) && first.Ring == root) {
+                return;
+            }
+
+            heard.Holder = playerObject;
+            play = true;
+        }
+
+        // The local player holds it here, and another player's hold shows from where it is once that is over
         var ring = heard.Parts!;
         if (ring.Fsm != null && ring.Fsm.ActiveStateName != RestState) {
+            heard.Holder = null;
             return;
         }
 
@@ -295,26 +328,15 @@ internal class HarpoonRingLook : ILook {
 
         // What comes once as the needle strikes, while it shows there: a late word of it plays nothing, and a ring that
         // sheds no snow never shows any
-        if (burstId != heard.BurstId) {
-            heard.BurstId = burstId;
-            if ((flags & 4) != 0) {
-                Restart(ring.Burst);
-            }
+        if (burst && (flags & 4) != 0) {
+            Restart(ring.Burst);
         }
 
-        if (snowId != heard.SnowId) {
-            heard.SnowId = snowId;
-            if ((flags & 8) != 0) {
-                Restart(ring.Snow);
-            }
+        if (snow && (flags & 8) != 0) {
+            Restart(ring.Snow);
         }
 
-        if (playId == heard.PlayId) {
-            return;
-        }
-
-        heard.PlayId = playId;
-        if (ring.Animator == null || clipName.Length == 0) {
+        if (!play || ring.Animator == null || clipName.Length == 0) {
             return;
         }
 
@@ -425,6 +447,30 @@ internal class HarpoonRingShown : MonoBehaviour {
     /// </summary>
     [NonSerialized]
     public GameObject? Ring;
+
+    /// <summary>
+    /// Whether the ring carries the player who holds it, which shows nothing here (see HarpoonRingLook.CarriesPlayer).
+    /// </summary>
+    [NonSerialized]
+    public bool Carries;
+
+    /// <summary>
+    /// When a ring that was not there is looked for again, in unscaled time.
+    /// </summary>
+    [NonSerialized]
+    public float LookAgainAt;
+
+    /// <summary>
+    /// The last burst, snow and clip of the player's holds heard, or -1 for none.
+    /// </summary>
+    [NonSerialized]
+    public int BurstId = -1;
+
+    [NonSerialized]
+    public int SnowId = -1;
+
+    [NonSerialized]
+    public int PlayId = -1;
 }
 
 /// <summary>
@@ -438,14 +484,8 @@ internal class HarpoonRingHeard : MonoBehaviour {
     public HarpoonRingLook.RingParts? Parts;
 
     /// <summary>
-    /// The last burst, snow and clip shown, or -1 for none.
+    /// The character of the other player whose hold the ring shows, or null while it shows none, or the local player's.
     /// </summary>
     [NonSerialized]
-    public int BurstId = -1;
-
-    [NonSerialized]
-    public int SnowId = -1;
-
-    [NonSerialized]
-    public int PlayId = -1;
+    public GameObject? Holder;
 }
