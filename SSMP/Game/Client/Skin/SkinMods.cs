@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
+using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -592,6 +593,7 @@ internal static class PlayerColorMod {
     /// The hook that keeps Player Color from colouring anything while Hornet wears a skin, once in place.
     /// </summary>
     private static Hook? _keepOffHook;
+    private static ILHook? _maskPreloadHook;
 
     /// <summary>
     /// Whether the hook was put in place, or tried to be.
@@ -617,6 +619,7 @@ internal static class PlayerColorMod {
         // Customizer dresses the game with the skins that hold an active.txt as each room loads
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => OwnSkin.ReadWorn();
         OwnSkin.ReadWorn();
+        InstallMaskPreloadHook(plugin);
 
         var method = plugin.GetType()
             .GetNestedType("HeroSprite_Pather", BindingFlags.Public | BindingFlags.NonPublic)?
@@ -649,6 +652,38 @@ internal static class PlayerColorMod {
         }
 
         orig(sprite);
+    }
+
+    private static void InstallMaskPreloadHook(BaseUnityPlugin plugin) {
+        var method = plugin.GetType().GetMethod(
+            "InitMaskTexture", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, Type.EmptyTypes, null
+        );
+        if (method == null) {
+            Logger.Warn("Could not find Player Color mask initialization, leaving its preload behavior unchanged");
+            return;
+        }
+
+        try {
+            _maskPreloadHook = new ILHook(method, il => {
+                var cursor = new ILCursor(il);
+                if (!cursor.TryGotoNext(
+                        MoveType.After,
+                        instruction => instruction.MatchCall(out var setting) &&
+                                       setting.Name == "get_LoadAllTextureAtStart" &&
+                                       setting.DeclaringType.FullName == SettingsTypeName,
+                        instruction => instruction.MatchCallvirt(out var value) && value.Name == "get_Value"
+                    )) {
+                    throw new InvalidOperationException("The mask preload setting is not read in the expected location");
+                }
+
+                cursor.EmitDelegate<Func<bool, bool>>(static preload =>
+                    preload && !OwnSkin.Worn && Setting<bool>("UseOverrideMaterial") is { Value: true }
+                );
+            });
+        } catch (Exception e) {
+            Logger.Warn($"Could not defer Player Color mask preloading: {e.Message}");
+        }
     }
 
     /// <summary>
