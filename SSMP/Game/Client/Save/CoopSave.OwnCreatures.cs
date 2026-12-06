@@ -3299,12 +3299,15 @@ internal partial class CoopSave {
                     body.linearVelocity = new Vector2(update.Values[5], update.Values[6]);
                     body.gravityScale = update.Values[7];
                 }
+
+                ClimbOnFromPut(creature);
             }
         } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&
                    !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update)) {
             var scale = creature.transform.localScale;
             scale.x = update.Values[2];
             creature.transform.localScale = scale;
+            ClimbOnFromPut(creature);
         }
 
         SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
@@ -3358,6 +3361,31 @@ internal partial class CoopSave {
         return crawler.IsTurning || crawler.IsCrawling &&
             (Mathf.Sign(transform.localScale.x) != Mathf.Sign(update.Values[2]) ||
              Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.z, update.Values[3])) > 1f);
+    }
+
+    /// <summary>
+    /// Has a creature that climbs round its ground (Climber) set off anew from where a step put it, the way the game
+    /// stops and starts its climb (StopClimber, StartClimber): which way round it goes and where it heads it takes from
+    /// how the put turned it, as it starts (Climber.Setup), and a turn at a corner that it was in ends. Put as the scene
+    /// host's was while it kept its own way round, a tar slug went round its block the other way, and at the next
+    /// corner took the turn of an inner corner, whose clip says nothing at its end, which that turn waits for: it never
+    /// ended, and the slug slid on straight past the end of its block into the air, put back every 1.6 s (the user's
+    /// log of 12-05, 21:24:45 to 21:25:44; USER 12-06 "爬墙的焦油虫为什么会在拐角卡", then "都按你推荐的改").
+    /// </summary>
+    private static void ClimbOnFromPut(GameObject creature) {
+        if (!creature.TryGetComponent<Climber>(out var climber) || !climber.isActiveAndEnabled) {
+            return;
+        }
+
+        if (climber.IsTurning) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' leaves the turn that it was in at the put, and " +
+                "climbs on from where it was put"
+            );
+        }
+
+        climber.enabled = false;
+        climber.enabled = true;
     }
 
     /// <summary>
