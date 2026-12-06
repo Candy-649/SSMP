@@ -25,10 +25,14 @@ internal static class ModVersion {
     /// </summary>
     public static readonly string Short = ReadShort();
 
+    private const int WireRevision = 1;
+
+    public static readonly string HandshakeVersion = $"{Short}-{WireRevision}";
+
     /// <summary>
     /// The name that the version goes by among the addons of a joining game. Within the 20 characters that every
-    /// version of the mod allows the name of an addon, as Short is within its 10 for a version: an older host that
-    /// read more would fail to read the request at all, and the player would only see the connection time out.
+    /// version of the mod allows the name of an addon. The handshake version must fit its 10-character limit so
+    /// older hosts can read the request and return a version mismatch.
     /// </summary>
     private const string AddonName = "SSMP version";
 
@@ -36,7 +40,7 @@ internal static class ModVersion {
     /// The version as an addon, which the joining game sends among its addons, and which a host sends among its own
     /// where it turns a player away for their addons.
     /// </summary>
-    public static AddonData AsAddon() => new(AddonName, Short);
+    public static AddonData AsAddon() => new(AddonName, HandshakeVersion);
 
     /// <summary>
     /// Takes the version out of a list of addons that came from the other game, so that the list holds only its
@@ -71,8 +75,8 @@ internal static class ModVersion {
     public static string RejectionForJoining(string? joining) => joining == null
         ? $"模组版本不同：房主是 {Short}，你的版本更旧。两边都更新到最新版再连。\n" +
           $"Different mod versions: the host runs {Short}, yours is older. Both update to the newest one, then join."
-        : $"模组版本不同：房主是 {Short}，你是 {joining}。两边都更新到最新版再连。\n" +
-          $"Different mod versions: the host runs {Short}, you run {joining}. Both update to the newest one, then join.";
+        : $"模组版本不同：房主是 {HandshakeVersion}，你是 {joining}。两边都更新到最新版再连。\n" +
+          $"Different mod versions: the host runs {HandshakeVersion}, you run {joining}. Both update to the newest one, then join.";
 
     /// <summary>
     /// A message given in both languages, a line in Chinese and a line in English, as a host gives its reason for

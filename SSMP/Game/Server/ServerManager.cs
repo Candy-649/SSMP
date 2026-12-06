@@ -1493,10 +1493,10 @@ internal abstract class ServerManager : IServerManager {
         // of them for the check of the addons below. Before the old session of a player who comes back is replaced, as
         // a game of another version doesn't come in at all (see ModVersion)
         var joiningVersion = ModVersion.TakeFrom(clientInfo.AddonData);
-        if (joiningVersion != ModVersion.Short) {
+        if (joiningVersion != ModVersion.HandshakeVersion) {
             Logger.Info(
                 $"  Client runs mod version {joiningVersion ?? "(none said: older than 0.4.133)"}, this host runs " +
-                $"{ModVersion.Short}, rejected connection"
+                $"{ModVersion.HandshakeVersion}, rejected connection"
             );
 
             serverInfo.ConnectionResult = ServerConnectionResult.RejectedOther;

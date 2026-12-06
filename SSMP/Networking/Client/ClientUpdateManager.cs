@@ -336,6 +336,8 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// </summary>
     public int CoopSaveUpdatesSet { get; private set; }
 
+    private uint _coopOrder;
+
     /// <summary>
     /// Add an update of a two-player save for another player to the current packet.
     /// </summary>
@@ -346,6 +348,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
                 return;
             }
             var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ServerUpdatePacketId.CoopSaveUpdate);
+            update.Order = unchecked(++_coopOrder);
             coopSaveUpdateCollection.DataInstances.Add(update);
             CoopSaveUpdatesSet++;
         }
@@ -379,6 +382,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
                 return;
             }
             var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate);
+            update.Order = unchecked(++_coopOrder);
             coopHitUpdateCollection.DataInstances.Add(update);
         }
     }

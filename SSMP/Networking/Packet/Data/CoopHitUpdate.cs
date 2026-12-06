@@ -4,7 +4,7 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for a hit of a player in a two-player save, which the game of the other player replays on its own of the
 /// object that was hit. It goes to one other player.
 /// </summary>
-internal class CoopHitUpdate : IPacketData {
+internal class CoopHitUpdate : ICoopEvent {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -15,6 +15,8 @@ internal class CoopHitUpdate : IPacketData {
     /// The ID of the player that the hit comes from. The server fills it in for the player who receives it.
     /// </summary>
     public ushort PlayerId { get; set; }
+
+    public uint Order { get; set; }
 
     /// <summary>
     /// The ID of the player that the hit goes to.
@@ -136,7 +138,8 @@ internal class CoopHitUpdate : IPacketData {
             Sets = Sets,
             Tag = Tag,
             Strike = Strike,
-            Hit = Hit
+            Hit = Hit,
+            Order = Order
         };
     }
 
@@ -160,6 +163,7 @@ internal class CoopHitUpdate : IPacketData {
         packet.Write(Strike);
         packet.Write((ushort) Hit.Length);
         packet.Write(Hit);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -181,6 +185,7 @@ internal class CoopHitUpdate : IPacketData {
         Tag = packet.ReadString();
         Strike = packet.ReadUInt();
         Hit = packet.ReadBytes(packet.ReadUShort());
+        Order = packet.ReadUInt();
     }
 }
 
