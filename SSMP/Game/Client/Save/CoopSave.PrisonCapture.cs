@@ -402,8 +402,7 @@ internal partial class CoopSave {
             return;
         }
 
-        // Not out of dialogue either, shared dialogue among it, nor out of a cage of their own, which takes them there
-        // itself
+        // Not out of dialogue either, nor out of a cage of their own, which takes them there itself
         var gameManager = global::GameManager.instance;
         if (gameManager == null || PlayerData.instance.atBench || hero.cState.dead || hero.cState.hazardDeath ||
             hero.cState.hazardRespawning || !CanMoveHeroNow(gameManager, hero) || _ownCatch != null) {

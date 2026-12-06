@@ -455,8 +455,9 @@ internal class EntityRegistryEntry {
 
     /// <summary>
     /// Names of objects without health, named after the creature with more words, that are still taken for it, each
-    /// found to need it: a spawner whose pools grow with the creature's, a crowd whose members follow the scene host's,
-    /// a trap that waits for a row of its own (see EntityRegistry.TryGetEntry). Null for none.
+    /// found to need it: a crowd whose members follow the scene host's, the blasts that are twins by key, the roosting
+    /// gnat whose leaving sets off an ambush, the inert ball, the bat flock, and the giant driller's mourning, which has
+    /// an entry of its own (see EntityRegistry.TryGetEntry). Null for none.
     /// </summary>
     [JsonProperty("kept_names")]
     public List<string>? KeptNames { get; set; }
@@ -499,15 +500,12 @@ internal class EntityRegistryEntry {
 
     /// <summary>
     /// FSMs of the creature that each game runs by itself, with none of their steps told and none taken.
-    /// Some only ever do something to the player who runs into the creature, like the fleas of a game of the festival
-    /// that knock the player aside. The player of the other game is not the one who ran into the flea, and the one who
-    /// did is knocked aside at once rather than a round trip later.
-    /// Others only show the hits the creature takes, like the shaking and the sparks of a nest, which is what the
+    /// Some only show the hits the creature takes, like the shaking and the sparks of a nest, which is what the
     /// components of most creatures do: each game shows the hits of its own player as they land, and those of the
-    /// partner as their game sends them.
+    /// other players as their games send them.
     /// And some watch for the player to grab, like the grab box of a creature that pounces on the player whole and
-    /// carries them off: each game's notices its own player, and the game of the player it caught leads what the
-    /// creature does with them (CoopSave.OwnCatches).
+    /// carries them off (Detect Grab): each game's notices its own player, who is grabbed at once rather than a round
+    /// trip later, and the game of the player it caught leads what the creature does with them (CoopSave.OwnCatches).
     /// And some listen for a sign that only the player's own game gives - the harpoon thrown, a taunt, a bind - and
     /// tell the creature what to make of it from where that player is: to leap out of the harpoon's way, to turn on the
     /// one who taunted it, an ally to get up when the player binds beside it (see PlayerSigns).

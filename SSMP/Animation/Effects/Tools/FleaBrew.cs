@@ -155,9 +155,10 @@ internal class FleaBrew : BaseAttackTool {
     /// <summary>
     /// Has the poisoned Flea Brew particles of a remote player spawn a copy of the poison trail: marked as that
     /// player's attack, without the poison that the trail leaves on creatures, and hurting the local player only with
-    /// PvP on. Without PvP the particles spawned the trail of the game, which poisoned the creatures of this game while
-    /// the trail in the game of the player who drank the brew poisoned theirs, and the game that runs a creature took
-    /// the poison of both. The particles are made for this player alone, so the trail they spawn is theirs to change.
+    /// PvP on. The poison of the trail is the drinker's own: it reaches the creatures of the other games only through
+    /// the ticks that the drinker's game tells them of (D75), as every game runs its creatures as its own and none runs
+    /// a creature for the others, so the copy's trail carries none. The particles are made for this player alone, so
+    /// the trail they spawn is theirs to change.
     /// </summary>
     /// <param name="playerObject">The character of the player who drank the brew.</param>
     /// <param name="particles">The poisoned Flea Brew particle spawner.</param>

@@ -22,8 +22,8 @@ internal class ModServerManager : ServerManager {
     private readonly UiManager _uiManager;
     
     /// <summary>
-    /// The mod settings instance for retrieving the auth key of the local player to set player save data when
-    /// hosting a server.
+    /// The mod settings instance for retrieving the auth key of the local player, which tells the host's own game from
+    /// the remote players in the count given to the matchmaking server (see UpdateMatchmakingRemotePlayerCount).
     /// </summary>
     private readonly ModSettings _modSettings;
 

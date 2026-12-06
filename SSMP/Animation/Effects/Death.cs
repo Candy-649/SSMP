@@ -36,10 +36,8 @@ internal class Death : AnimationEffect {
         var byFrost = effectInfo is { Length: > 0 } && effectInfo[0] == 1;
         var nonLethal = effectInfo is { Length: > 1 } && effectInfo[1] == 1;
 
-        // Said out loud, because this is the only place a death of the other player leaves any mark at all on this
-        // game. Their own game can miss it entirely - a death that is not lethal, and a death the room itself deals,
-        // both go through without a word - so when one player says they watched the other die over and over, this
-        // is the line that can agree with them.
+        // Records the death clip of that player as their game sent it, by frost or not and whether it was lethal, so
+        // that when one player says they watched another die over and over, this is the line that can agree with them.
         Logger.Info(
             $"The death of the other player is being played out here, at {playerObject.transform.position}" +
             (byFrost ? ", by frost" : "") +

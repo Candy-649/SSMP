@@ -1204,8 +1204,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Ends bringing the local player to a delivery, giving the hero back and fading the screen in if it was dark.
-    /// Shared lines of a boss that the local player still reads keep control until they are read, and after a death, a
-    /// hazard or a scene change the game gives control back itself.
+    /// Words of an end that the local player missed (BossRoomCoop.HeartEnds) keep control until they are read, and
+    /// after a death, a hazard or a scene change the game gives control back itself.
     /// </summary>
     private void FinishSummon(HeroController? hero) {
         if (_summon is not { } summon) {
