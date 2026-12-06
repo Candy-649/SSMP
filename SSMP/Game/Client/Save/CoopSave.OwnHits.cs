@@ -124,7 +124,7 @@ internal partial class CoopSave {
     private void TellOwnHit(PlayMakerFSM machine, FsmState toState, ushort part) {
         var creature = machine.gameObject;
         var fsm = machine.Fsm;
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(
@@ -183,7 +183,7 @@ internal partial class CoopSave {
         }
 
         var from = fsm.GetState(update.StateName);
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var atRolls = SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(creature), update.Amounts);
         var way = fsm.ActiveState.Transitions.FirstOrDefault(each => each.EventName == by && each.ToState == into);
         if (fsm.ActiveState == from && way != null && atRolls) {

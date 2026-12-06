@@ -366,6 +366,13 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
+    /// Has an own creature, or a part of one with state machines of its own, roll under its name in the room from now
+    /// on (see <see cref="Entity.OwnCreatures.RollName"/>): its place as the room loaded it and the visit of the room,
+    /// the same in every game, given at its first roll (D109).
+    /// </summary>
+    public static void NameOwn(GameObject creature) => RollByName(creature, Entity.OwnCreatures.RollName(creature));
+
+    /// <summary>
     /// Whether an object of the room rolls under a name now.
     /// </summary>
     public static bool RollsByName(GameObject gameObject) {
@@ -746,7 +753,7 @@ internal static partial class SharedDice {
     /// <param name="number">Which number of the song is rolled.</param>
     /// <param name="roll">What rolls it, with the game's dice.</param>
     public static void RollForSong(GameObject creature, SongDice number, Action roll) {
-        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        NameOwn(creature);
         var named = NamedRollers[creature];
         if (number == SongDice.Wait && !named.SongGoesOn) {
             named.Song++;
@@ -792,7 +799,7 @@ internal static partial class SharedDice {
     /// <param name="creature">The creature.</param>
     /// <param name="roll">What rolls the number, with the game's dice.</param>
     public static T RollForWalk<T>(GameObject creature, Func<T> roll) {
-        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        NameOwn(creature);
         var named = NamedRollers[creature];
         var result = default(T)!;
         ThrownThings.Rolling(
@@ -815,7 +822,7 @@ internal static partial class SharedDice {
     /// word of the walk of the scene host's comes by no step, which names it first (review of 5471e9d).
     /// </summary>
     public static void SetWalks(GameObject creature, int walks) {
-        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        NameOwn(creature);
         NamedRollers[creature].Walks = walks;
     }
 
@@ -831,7 +838,7 @@ internal static partial class SharedDice {
     /// <param name="creature">The creature.</param>
     /// <param name="bounce">The bounce, which rolls with the game's dice.</param>
     public static void RollForBounce(GameObject creature, Action bounce) {
-        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        NameOwn(creature);
         var named = NamedRollers[creature];
         ThrownThings.Rolling(
             ThrownThings.Seed(named.Name, Identify("", nameof(ObjectBounce), "", 0), named.Bounces++), bounce
@@ -850,7 +857,7 @@ internal static partial class SharedDice {
     /// (see <see cref="RollForBounce"/>), as a member who has just come in, whose creature rolled nothing yet, does.
     /// </summary>
     public static void SetBounces(GameObject creature, int bounces) {
-        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        NameOwn(creature);
         NamedRollers[creature].Bounces = bounces;
     }
 
@@ -862,7 +869,7 @@ internal static partial class SharedDice {
     /// <param name="creature">The creature.</param>
     /// <param name="roll">What rolls the way, with the game's dice.</param>
     public static float RollForCorpse(GameObject creature, Func<float> roll) {
-        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        NameOwn(creature);
         var named = NamedRollers[creature];
         var way = 0f;
         ThrownThings.Rolling(
@@ -1067,7 +1074,7 @@ internal static partial class SharedDice {
         // OwnCreatures)
         if (Entity.OwnCreatures.Count > 0 && self.Fsm?.FsmComponent is { } ownFsm && ownFsm != null &&
             Entity.OwnCreatures.RollsUnderPlace(ownFsm.gameObject)) {
-            RollByName(ownFsm.gameObject, Entity.OwnCreatures.RollName(ownFsm.gameObject));
+            NameOwn(ownFsm.gameObject);
         } else if (RoomRollName != null && self.Fsm?.FsmComponent is { } roomFsm && roomFsm != null &&
                    !NamedRollers.ContainsKey(roomFsm.gameObject) && RoomRollName(self) is { } roomName) {
             // And a thing of the room that goes by no player under the visit of its room, from its first roll, unless

@@ -102,7 +102,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TellOwnStrikeBack(PlayMakerFSM machine, string into) {
         var creature = machine.gameObject;
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(

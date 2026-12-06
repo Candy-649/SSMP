@@ -529,7 +529,7 @@ internal static class OwnCreatures {
         }
 
         var maker = machine.gameObject;
-        SharedDice.RollByName(maker, RollName(maker));
+        SharedDice.NameOwn(maker);
         var key = SharedDice.NextOwnThrowKey(action)!;
         var made = new SummonMaker(
             PlaceOf(maker), machine.FsmName, action.State.Name, Array.IndexOf(action.State.Actions, action), ""

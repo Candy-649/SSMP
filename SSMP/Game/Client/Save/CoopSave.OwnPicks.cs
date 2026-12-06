@@ -110,7 +110,7 @@ internal partial class CoopSave {
             return false;
         }
 
-        SharedDice.RollByName(teller, OwnCreatures.RollName(teller));
+        SharedDice.NameOwn(teller);
         _pickTells = SharedDice.TellsOf(teller);
         return true;
     }
@@ -165,7 +165,7 @@ internal partial class CoopSave {
         }
 
         fsm.Variables.GetFsmGameObject(update.Names[1]).Value = told;
-        SharedDice.RollByName(teller, OwnCreatures.RollName(teller));
+        SharedDice.NameOwn(teller);
         SharedDice.SetTells(teller, update.Amounts[0]);
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' tells '{update.Names[0]}' from '{update.StateName}' of " +
