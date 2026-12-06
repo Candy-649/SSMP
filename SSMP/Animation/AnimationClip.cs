@@ -845,7 +845,7 @@ internal enum AnimationClip {
     // What the round of a game that each player plays on their own shows, for the players who watch it
     MinigameView,
 
-    // A thread that the harpoon draws to a ring, and what the ring that it struck shows of the hold (the needle is a look
+    // A thread that the harpoon draws to a ring (the needle, and what the ring that it struck shows of the hold, are looks
     // of the player, said with every update)
     HeroHarpoon,
 

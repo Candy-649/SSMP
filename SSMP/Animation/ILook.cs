@@ -59,4 +59,9 @@ internal enum LookKind : byte {
     /// The needle that the harpoon throws: where it is and how it shows (see Effects.HeroHarpoon).
     /// </summary>
     Needle,
+
+    /// <summary>
+    /// What the ring that the harpoon struck shows of the hold while the player holds it (see Effects.HarpoonRingLook).
+    /// </summary>
+    HookedRing,
 }

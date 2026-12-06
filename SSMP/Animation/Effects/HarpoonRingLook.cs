@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using SSMP.Game.Client;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Animation.Effects;
 
@@ -11,13 +12,20 @@ namespace SSMP.Animation.Effects;
 /// takes hold, turns, drops off or is thrown off. The ring's FSM does all that only in the game of the player whose
 /// needle struck it, so the other players saw the ring hang still while the player hung on it (USER 10-25: "那个飞针
 /// 的特效，我这边看队友的样子好像简陋一点"). The ring that the local player's harpoon struck last is watched, and what it
-/// shows is said on change, again while it is held and for a moment after, as animation updates can be lost. The other
+/// shows is a look of the player, said with every update of theirs while the ring is held (see <see cref="ILook"/>). The
+/// ring is held until its FSM rests again, after the clip of a drop or a throw-off and a cooldown, so the last of what it
+/// shows of the hold goes with the looks while it is held, and a ring whose look ends is left as it shows. The other
 /// games show the same on that ring as a look only: its FSM, its sounds, the shake of the screen and what it tells what
 /// it hangs from stay with the player who holds it (what a ring pulls down, the bend of a pole and the swing of a rope go
 /// by CoopSave.PullRings). A ring that a player holds in their own game shows only their own hold there. Rings that carry
 /// the player along a rail or up and down move in that player's game only, and show nothing of the hold elsewhere.
 /// </summary>
-internal static class HarpoonRingLook {
+internal class HarpoonRingLook : ILook {
+    /// <summary>
+    /// The single instance, which <see cref="AnimationManager"/> shows for every player.
+    /// </summary>
+    public static readonly HarpoonRingLook Instance = new();
+
     /// <summary>
     /// The variable of the harpoon FSM that holds the ring the needle struck.
     /// </summary>
@@ -48,13 +56,6 @@ internal static class HarpoonRingLook {
     private const string SnowName = "Hit Effect Snowy";
 
     /// <summary>
-    /// How often what the ring shows is said again while it is held, and for how long after it rests again, in seconds.
-    /// </summary>
-    private const float SaidEvery = 0.25f;
-
-    private const float RestSaidFor = 1f;
-
-    /// <summary>
     /// The ring that the local player's harpoon struck last, with its parts.
     /// </summary>
     private static RingParts? _local;
@@ -77,19 +78,15 @@ internal static class HarpoonRingLook {
     private static bool _snowWasOn;
 
     /// <summary>
-    /// What was said of the local ring last, whether anything was, when to say it again, and until when it is said
-    /// that it rests, in unscaled time.
+    /// What the local ring shows now, as last seen, and whether it is held.
     /// </summary>
-    private static Look _said;
-    private static bool _saidAny;
-    private static float _sayAt;
-    private static float _restSaidUntil;
+    private static Look _now;
+    private static bool _held;
 
     /// <summary>
     /// What a ring shows of a hold.
     /// </summary>
     private struct Look {
-        public bool Held;
         public bool Flipped;
         public bool NeedleOn;
         public bool BurstOn;
@@ -97,12 +94,6 @@ internal static class HarpoonRingLook {
         public byte BurstId;
         public byte SnowId;
         public byte PlayId;
-
-        public bool SameAs(Look other) {
-            return Held == other.Held && Flipped == other.Flipped && NeedleOn == other.NeedleOn &&
-                   BurstOn == other.BurstOn && SnowOn == other.SnowOn && BurstId == other.BurstId &&
-                   SnowId == other.SnowId && PlayId == other.PlayId;
-        }
     }
 
     /// <summary>
@@ -111,23 +102,20 @@ internal static class HarpoonRingLook {
     internal static void Forget() {
         _local = null;
         _struck = null;
-        _saidAny = false;
-        _restSaidUntil = 0f;
+        _held = false;
     }
 
     /// <summary>
-    /// Tells the other players what the ring that the local player's harpoon struck last shows, once a frame.
+    /// Watches what the ring that the local player's harpoon struck last shows, once a frame.
     /// </summary>
     /// <param name="harpoon">The local hero's harpoon FSM.</param>
-    /// <param name="send">Sends what the ring shows, without the kind of message, to the other players.</param>
-    internal static void WatchLocal(PlayMakerFSM harpoon, Action<byte[]> send) {
+    internal static void WatchLocal(PlayMakerFSM harpoon) {
         var struck = harpoon.FsmVariables.GetFsmGameObject(RingVariable)?.Value;
         if (struck != null && struck != _struck) {
             _struck = struck;
             _local = CarriesPlayer(struck) ? null : RingParts.Of(struck);
             _lastClip = null;
-            _saidAny = false;
-            _restSaidUntil = 0f;
+            _held = false;
 
             // The game takes hold of a ring in the same frame that the harpoon struck it, before this sees the ring:
             // what shows on a ring that is held already came with this hold
@@ -145,27 +133,19 @@ internal static class HarpoonRingLook {
             return;
         }
 
-        var look = ReadLocal(_local);
-        var now = Time.unscaledTime;
-        if (_saidAny && _said.Held && !look.Held) {
-            _restSaidUntil = now + RestSaidFor;
+        _now = ReadLocal(_local);
+        _held = _local.Fsm != null && _local.Fsm.ActiveStateName != RestState;
+    }
+
+    /// <inheritdoc/>
+    public byte[]? LocalLook() {
+        // A ring at rest is not said: one that rests as it is first seen was held before this watched it, and what the
+        // look of another player's hold shows on it here is not said back to them
+        if (!_held || _local == null || _local.Root == null) {
+            return null;
         }
 
-        // A ring at rest is said only for a moment after a hold: one that rests as it is first seen was held before
-        // this watched it, and what the look of another player's hold shows on it here is not said back to them
-        if (!look.Held && now >= _restSaidUntil) {
-            return;
-        }
-
-        var changed = !_saidAny || !look.SameAs(_said);
-        if (!changed && now < _sayAt) {
-            return;
-        }
-
-        _said = look;
-        _saidAny = true;
-        _sayAt = now + SaidEvery;
-        send(Write(_local, look));
+        return Write(_local, _now);
     }
 
     /// <summary>
@@ -202,7 +182,6 @@ internal static class HarpoonRingLook {
         _snowWasOn = snowOn;
 
         return new Look {
-            Held = ring.Fsm != null && ring.Fsm.ActiveStateName != RestState,
             Flipped = ring.Parent != null && ring.Parent.localScale.x < 0f,
             NeedleOn = ring.Needle != null && ring.Needle.activeSelf,
             BurstOn = burstOn,
@@ -222,8 +201,8 @@ internal static class HarpoonRingLook {
         using var writer = new BinaryWriter(stream);
         writer.Write(ring.Root.scene.name);
         writer.Write(ring.Path);
-        writer.Write((byte) ((look.Held ? 1 : 0) | (look.Flipped ? 2 : 0) | (look.NeedleOn ? 4 : 0) |
-                             (look.BurstOn ? 8 : 0) | (look.SnowOn ? 16 : 0)));
+        writer.Write((byte) ((look.Flipped ? 1 : 0) | (look.NeedleOn ? 2 : 0) | (look.BurstOn ? 4 : 0) |
+                             (look.SnowOn ? 8 : 0)));
         writer.Write(look.BurstId);
         writer.Write(look.SnowId);
         writer.Write(look.PlayId);
@@ -237,11 +216,38 @@ internal static class HarpoonRingLook {
         return stream.ToArray();
     }
 
+    /// <inheritdoc/>
+    public void Show(GameObject playerObject, byte[] info) {
+        try {
+            using var reader = new BinaryReader(new MemoryStream(info));
+            ShowOnRing(playerObject, reader);
+        } catch (IOException) {
+            // A look cut short
+        } catch (Exception e) {
+            if (!_showFailed) {
+                _showFailed = true;
+                Logger.Warn($"Could not show another player's hold of a ring: {e}");
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        if (playerObject.TryGetComponent<HarpoonRingShown>(out var shown)) {
+            shown.Ring = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether showing another player's hold of a ring threw, which is logged once.
+    /// </summary>
+    private static bool _showFailed;
+
     /// <summary>
     /// Shows on a ring in this game what it shows in the game of the player who holds it, unless the local player holds
-    /// it here.
+    /// it here. The ring is found once for each hold, and kept on the player's character while the look lasts.
     /// </summary>
-    internal static void Play(BinaryReader reader) {
+    private static void ShowOnRing(GameObject playerObject, BinaryReader reader) {
         var scene = reader.ReadString();
         var path = reader.ReadString();
         var flags = reader.ReadByte();
@@ -252,7 +258,17 @@ internal static class HarpoonRingLook {
         var clipTime = reader.ReadSingle();
         var fps = reader.ReadSingle();
 
-        var root = ScenePath.Find(path, scene);
+        if (!playerObject.TryGetComponent<HarpoonRingShown>(out var shown)) {
+            shown = playerObject.AddComponent<HarpoonRingShown>();
+        }
+
+        if (shown.Ring == null || shown.Scene != scene || shown.Path != path) {
+            shown.Scene = scene;
+            shown.Path = path;
+            shown.Ring = ScenePath.Find(path, scene);
+        }
+
+        var root = shown.Ring;
         if (root == null || CarriesPlayer(root)) {
             return;
         }
@@ -267,29 +283,28 @@ internal static class HarpoonRingLook {
             return;
         }
 
-        var held = (flags & 1) != 0;
         if (ring.Parent != null) {
             var scale = ring.Parent.localScale;
-            ring.Parent.localScale = new Vector3((flags & 2) != 0 ? -1f : 1f, scale.y, scale.z);
+            ring.Parent.localScale = new Vector3((flags & 1) != 0 ? -1f : 1f, scale.y, scale.z);
         }
 
-        var needleOn = (flags & 4) != 0;
+        var needleOn = (flags & 2) != 0;
         if (ring.Needle != null && ring.Needle.activeSelf != needleOn) {
             ring.Needle.SetActive(needleOn);
         }
 
-        // What comes once as the needle strikes, while it shows there and the ring is held: a late word of it plays
-        // nothing, and a ring that sheds no snow never shows any
+        // What comes once as the needle strikes, while it shows there: a late word of it plays nothing, and a ring that
+        // sheds no snow never shows any
         if (burstId != heard.BurstId) {
             heard.BurstId = burstId;
-            if (held && (flags & 8) != 0) {
+            if ((flags & 4) != 0) {
                 Restart(ring.Burst);
             }
         }
 
         if (snowId != heard.SnowId) {
             heard.SnowId = snowId;
-            if (held && (flags & 16) != 0) {
+            if ((flags & 8) != 0) {
                 Restart(ring.Snow);
             }
         }
@@ -389,6 +404,27 @@ internal static class HarpoonRingLook {
             return null;
         }
     }
+}
+
+/// <summary>
+/// The ring that another player's hold shows on, on their character, for <see cref="HarpoonRingLook"/>: found by its
+/// place once for each hold rather than with every update.
+/// </summary>
+internal class HarpoonRingShown : MonoBehaviour {
+    /// <summary>
+    /// The scene and the path of the ring, as the player said.
+    /// </summary>
+    [NonSerialized]
+    public string Scene = "";
+
+    [NonSerialized]
+    public string Path = "";
+
+    /// <summary>
+    /// The ring there, or null while there is none.
+    /// </summary>
+    [NonSerialized]
+    public GameObject? Ring;
 }
 
 /// <summary>
