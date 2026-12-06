@@ -325,6 +325,7 @@ internal class AnimationManager {
         { "SpinBall Antic", AnimationClip.SpinBallAntic },
         { "SpinBall Launch", AnimationClip.SpinBallLaunch },
         { "SpinBall", AnimationClip.SpinBall },
+        { "SpinBall Grind", AnimationClip.SpinBallGrind },
         { "NeedleArt Dash", AnimationClip.NeedleArtDash },
         
         { "Rage Bind", AnimationClip.RageBind },
