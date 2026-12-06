@@ -38,12 +38,6 @@ internal partial class ArenaCoop {
     private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     /// <summary>
-    /// How long, in seconds, a player behind closed gates waits for the scene host to start the battle before the gates
-    /// open again.
-    /// </summary>
-    private const float StartRequestTimeout = 5f;
-
-    /// <summary>
     /// Event that opens the gates of an arena.
     /// </summary>
     private const string OpenGatesEvent = "BG OPEN";
@@ -439,7 +433,7 @@ internal partial class ArenaCoop {
 
         state.HostUpdate = update;
         state.HostUpdatePending = true;
-        state.RequestTime = null;
+        state.StartAsked = false;
 
         if (IsFollower()) {
             ApplyHostUpdate(battleScene, state);
@@ -483,7 +477,7 @@ internal partial class ArenaCoop {
 
             state.HostUpdate = null;
             state.HostUpdatePending = false;
-            state.RequestTime = null;
+            state.StartAsked = false;
 
             if (battleScene == null || IsCompleted(battleScene)) {
                 continue;
@@ -602,9 +596,9 @@ internal partial class ArenaCoop {
 
         LockIn(self, state);
 
-        if (state.HostUpdate == null && state.RequestTime == null) {
+        if (state.HostUpdate == null && !state.StartAsked) {
             Logger.Info($"Asking the scene host to start arena '{state.Path}'");
-            state.RequestTime = Time.unscaledTime;
+            state.StartAsked = true;
             Send(state.Path, BattleSceneStatus.StartRequest);
         }
     }
@@ -909,7 +903,7 @@ internal partial class ArenaCoop {
         }
 
         if (FollowsHostIn(self)) {
-            if (state.HostUpdatePending || state.RequestTime != null) {
+            if (state.HostUpdatePending || state.StartAsked) {
                 ApplyHostUpdate(self, state);
             }
         } else if (state.Started && !state.Ended && GetCurrentEnemies(self) != state.SentEnemies &&
@@ -924,13 +918,6 @@ internal partial class ArenaCoop {
     private void ApplyHostUpdate(BattleScene battleScene, ArenaState state) {
         var update = state.HostUpdate;
         if (update == null) {
-            // Without an answer from the scene host, open the gates again instead of trapping the local player
-            if (state.RequestTime is { } requestTime && Time.unscaledTime - requestTime > StartRequestTimeout) {
-                Logger.Warn($"The scene host did not start arena '{state.Path}', opening the gates");
-                state.RequestTime = null;
-                Release(battleScene, state);
-            }
-
             return;
         }
 
@@ -1774,10 +1761,9 @@ internal partial class ArenaCoop {
         public bool HostUpdatePending;
 
         /// <summary>
-        /// The time at which the local player asked the scene host to start the battle, or null if they are not
-        /// waiting for it.
+        /// Whether the local player asked the scene host to start the battle and waits for its answer.
         /// </summary>
-        public float? RequestTime;
+        public bool StartAsked;
 
         /// <summary>
         /// The number of enemies the battle was last seen with, for telling a battle that stands still from one that
