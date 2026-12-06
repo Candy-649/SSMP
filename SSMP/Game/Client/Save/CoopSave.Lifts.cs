@@ -845,8 +845,7 @@ internal partial class CoopSave {
         }
 
         lift.ToldStop = stop;
-        var update = new CoopSaveUpdate {
-            TargetId = members[0].Id,
+        SendToEach(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.LiftMove,
             Scene = lift.Owner.gameObject.scene.name,
             ObjectPath = lift.Path,
@@ -854,11 +853,7 @@ internal partial class CoopSave {
             Part = (ushort) stop,
             Key = ++_liftRideCount,
             Values = [fromY]
-        };
-        Send(update);
-        for (var i = 1; i < members.Count; i++) {
-            SendCopy(update, members[i].Id);
-        }
+        }, members);
     }
 
     /// <summary>

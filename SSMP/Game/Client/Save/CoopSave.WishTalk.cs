@@ -1593,12 +1593,7 @@ internal partial class CoopSave {
     /// one of them gets it with the same stamp, so that it counts as the same change wherever it goes.
     /// </summary>
     private void SendWishTurnIn(CoopSaveUpdate update, List<ClientPlayerData> members) {
-        update.TargetId = members[0].Id;
-        Send(update);
-        for (var i = 1; i < members.Count; i++) {
-            SendCopy(update, members[i].Id);
-        }
-
+        SendToEach(update, members);
         for (var i = 0; i < update.WishNames.Count && i < update.WishValues.Count; i++) {
             _knownWishes[update.WishNames[i]] = update.WishValues[i];
         }

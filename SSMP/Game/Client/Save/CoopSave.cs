@@ -2514,17 +2514,24 @@ internal partial class CoopSave {
     /// </summary>
     private List<ClientPlayerData> SendToMembersElsewhere(CoopSaveUpdate update) {
         var elsewhere = GetCheckedMembers().Where(member => !member.IsInLocalScene).ToList();
-        for (var i = 0; i < elsewhere.Count; i++) {
-            if (i > 0) {
-                SendCopy(update, elsewhere[i].Id);
-                continue;
-            }
+        SendToEach(update, elsewhere);
+        return elsewhere;
+    }
 
-            update.TargetId = elsewhere[i].Id;
-            Send(update);
+    /// <summary>
+    /// Sends an update to each of a list of members, and to nobody else when the list is empty: the first gets it as
+    /// it is sent (<see cref="Send"/>), the others a copy of it with the same stamp (<see cref="SendCopy"/>).
+    /// </summary>
+    private void SendToEach(CoopSaveUpdate update, List<ClientPlayerData> members) {
+        if (members.Count == 0) {
+            return;
         }
 
-        return elsewhere;
+        update.TargetId = members[0].Id;
+        Send(update);
+        for (var i = 1; i < members.Count; i++) {
+            SendCopy(update, members[i].Id);
+        }
     }
 
     /// <summary>
