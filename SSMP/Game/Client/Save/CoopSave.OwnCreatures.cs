@@ -68,12 +68,6 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// How many of its last steps are kept of a state machine of a creature that every game runs by itself, to tell
-    /// whether it took a step of the scene host's creature before the word of it came.
-    /// </summary>
-    private const int OwnStepsKept = 8;
-
-    /// <summary>
     /// How far a creature that every game runs by itself may have stood from where the scene host's stood as both took
     /// the same step, before the log tells it: it is moved only as it makes a move (see OnOwnCreature).
     /// </summary>
@@ -853,6 +847,7 @@ internal partial class CoopSave {
             _heldOwnSteps.Remove(self);
             _ownWays.Remove(self);
             ReachKeptStep(self, toState.Name);
+            _ownSteps.Remove(self);
             PutAtSceneHostsStep(self, through, StaysWhereItIs(self, through), checkLanding: true);
             StartsOwnLeap(machine, toState);
             FollowsSilkLookAsTold(machine, toState, through, _stepsHost);
@@ -1161,7 +1156,8 @@ internal partial class CoopSave {
             : AimedAtHere(creature);
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), creature.transform.position, creature.transform.localScale.x,
-            target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self)
+            target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self),
+            Time.unscaledTime
         );
         if (!_ownSteps.TryGetValue(self, out var steps)) {
             steps = [];
@@ -1169,9 +1165,7 @@ internal partial class CoopSave {
         }
 
         steps.Add(step);
-        if (steps.Count > OwnStepsKept) {
-            steps.RemoveAt(0);
-        }
+        CreatureStepOrder.PruneLocalSteps(steps, step.At, static step => step.At);
 
         // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
         // answers this one and the steps before it, which a later step of the scene host's to the same state is not
@@ -2803,6 +2797,10 @@ internal partial class CoopSave {
         var stays = PutAtSceneHostsStep(
             fsm, update, StaysWhereItIs(fsm, update), checkLanding: true, shiftHistory: true
         );
+        if (!inItAlready) {
+            _ownSteps.Remove(fsm);
+        }
+
         OwnCreatures.SceneHostsStep = (fsm, update.StateName);
         _stepsHost = player.Id;
 

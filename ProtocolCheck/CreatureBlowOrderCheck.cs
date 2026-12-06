@@ -16,6 +16,8 @@ internal static class CreatureBlowOrderCheck {
         CheckInterleavedStrikers();
         CheckAppliedHistory();
         CheckExactStepBeforeFallback();
+        CheckLocalStepWindow();
+        CheckForcedStepStartsNewHistory();
         CheckKeptStepDecision();
         CheckWaitingSteps();
         CheckReplaysBeforeTheirTurn();
@@ -91,6 +93,45 @@ internal static class CreatureBlowOrderCheck {
         Expect(index == 0, "A local step set off by the blow should match despite different rolls");
         Expect(FindLocalStep(new[] { Stagger with { Rolls = 0 }, NextAttack }, Stagger) == -1,
             "A regular step at a different roll count must not match");
+    }
+
+    private static void CheckLocalStepWindow() {
+        var steps = new List<(Step Step, float At)> { (Stagger, 0f) };
+        for (var i = 1; i <= 12; i++) {
+            var at = i * 0.0025f;
+            steps.Add((NextAttack with { Rolls = i + 2 }, at));
+            CreatureStepOrder.PruneLocalSteps(steps, at, static entry => entry.At);
+        }
+
+        CreatureStepOrder.PruneLocalSteps(steps, 0.4f, static entry => entry.At);
+        var index = CreatureStepOrder.FindLocalStep(
+            steps, Stagger.State, static entry => entry.Step.State,
+            static entry => entry.Step.Rolls == Stagger.Rolls, static entry => entry.Step.OwnWay
+        );
+        Expect(index == 0 && steps.Count == 13, "A delayed step should still match after twelve quick transitions");
+
+        CreatureStepOrder.PruneLocalSteps(steps, 1f, static entry => entry.At);
+        Expect(steps.Count == 13, "A step exactly one second old should remain eligible");
+        CreatureStepOrder.PruneLocalSteps(steps, 1.01f, static entry => entry.At);
+        Expect(steps.Count is > 1 and < 13 && steps[0].At > 0f, "Expired entries should be removed");
+        CreatureStepOrder.PruneLocalSteps(steps, 3f, static entry => entry.At);
+        Expect(steps.Count == 1 && steps[0].Step.Rolls == 14, "An idle creature should retain its most recent step");
+    }
+
+    private static void CheckForcedStepStartsNewHistory() {
+        var waiting = new BossModel();
+        waiting.PlayLocalStep(Stagger);
+        waiting.TakeSceneStep(NextAttack, deferIfMissing: true);
+        waiting.TakeSceneStep(Stagger);
+        Expect(waiting.Actions.SequenceEqual(new[] { Stagger.State }),
+            "A deferred host step should leave local history available for the next update");
+
+        var forced = new BossModel();
+        forced.PlayLocalStep(Stagger);
+        forced.TakeSceneStep(NextAttack);
+        forced.TakeSceneStep(Stagger);
+        Expect(forced.Actions.SequenceEqual(new[] { Stagger.State, NextAttack.State, Stagger.State }),
+            "A forced host step should invalidate the old occurrence of a state before the host returns to it");
     }
 
     private static void CheckKeptStepDecision() {
@@ -216,10 +257,14 @@ internal static class CreatureBlowOrderCheck {
             Actions.Add(step.State);
         }
 
-        public void TakeSceneStep(Step step, CreatureBlow? blow = null) {
+        public void TakeSceneStep(Step step, CreatureBlow? blow = null, bool deferIfMissing = false) {
             var index = FindLocalStep(_localSteps, step);
             if (index >= 0) {
                 _localSteps.RemoveRange(0, index + 1);
+                return;
+            }
+
+            if (deferIfMissing) {
                 return;
             }
 
