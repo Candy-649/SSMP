@@ -28,8 +28,8 @@ namespace SSMP.Game.Client;
 /// player's game carries it out for its own player: it sets the switches of its save that the fight goes by, like met
 /// and won, back for it, has what the room saves of the fight held as never done and the room choose the fight as it
 /// loads, takes the player in through the door nearest to the fight and puts them where it starts. In a game that went
-/// on such a trip, the win of a boss whose win leads to an ending takes every player back to the start of its fight
-/// instead of on to the ending (see SkipsDebugEnd).
+/// on such a trip, the win of a boss whose win leads to an ending, or to a long end of its own, takes every player back
+/// to the start of its fight instead of on to it (see SkipsDebugEnd).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -59,11 +59,14 @@ internal partial class BossRoomCoop {
     /// ending as reached (SetEndingCompleted): the room of the boss, the objects of it whose state machines play the
     /// ending, one for each way the fight ends, and the event that the fight sends them as it is won. The ending of
     /// the silk boss plays at once; the one of the boss of Abyss_Cocoon once a player takes up what the fight leaves
-    /// and jumps, which another player cannot keep them from either.
+    /// and jumps, which another player cannot keep them from either. And the end of the boss of Belltown_Shrine, which
+    /// its own state machine plays as it has no health left: it takes the character, has the player bind three times,
+    /// and goes on into a room of memory (USER 12-06 "黑寡妇后面这个敷丝环节能不能去了", "不想进回忆了").
     /// </summary>
     private static readonly (string Scene, string[] Sequences, string StartEvent)[] DebugEnds = [
         ("Cradle_03", ["Death Sequence", "Death Sequence Cursed"], "DEATH START"),
-        ("Abyss_Cocoon", ["Superjump Sequence"], "LACE DEFEATED")
+        ("Abyss_Cocoon", ["Superjump Sequence"], "LACE DEFEATED"),
+        ("Belltown_Shrine", ["Spinner Boss"], "ZERO HP")
     ];
 
     /// <summary>
@@ -216,7 +219,7 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Whether this game went on a trip of /1 or /2 in this session, after which the win of a boss whose win leads to
-    /// an ending leads back to the start of its fight (see SkipsDebugEnd).
+    /// an ending or a long end of its own leads back to the start of its fight (see SkipsDebugEnd).
     /// </summary>
     private bool _wentOnDebugTrip;
 
@@ -969,10 +972,10 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Takes every player back to the start of the fight of a boss whose win leads to an ending (see DebugEnds) as it
-    /// is won, in a game that went on a trip of /1 or /2 in this run, instead of on to the ending, which a player
-    /// cannot keep the others from (USER 11-08 "…打完会进结局，调试能不能不进结局", "结局太长了"; 11-21; USER 11-29 "那你能不能把
-    /// 打败丝母不进结局加回去（，我没办法控制我朋友打不打赢（", "加吧" for the boss of Abyss_Cocoon). Each game wins the fight
+    /// Takes every player back to the start of the fight of a boss whose win leads to an ending or a long end of its
+    /// own (see DebugEnds) as it is won, in a game that went on a trip of /1 or /2 in this run, instead of on to it,
+    /// which a player cannot keep the others from (USER 11-08 "…打完会进结局，调试能不能不进结局", "结局太长了"; 11-21; USER
+    /// 11-29 "那你能不能把打败丝母不进结局加回去（，我没办法控制我朋友打不打赢（", "加吧" for the boss of Abyss_Cocoon). Each game wins the fight
     /// by itself: a game whose word of the win came first takes the others back, and their own wins on the way are
     /// let go of too.
     /// </summary>
@@ -990,11 +993,11 @@ internal partial class BossRoomCoop {
 
             Logger.Info(
                 $"Debug: '{GetPath(fsm)}' does not hear '{eventName}': the boss fight of '{end.Scene}' is won, so " +
-                "every player goes back to its start instead of on to the ending"
+                "every player goes back to its start instead of on to what follows the win"
             );
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                "Debug: won. The ending is skipped; back to the start of the fight.",
-                "调试：打赢了，跳过结局，回到这一场开战的地方。"
+                "Debug: won. What follows the win is skipped; back to the start of the fight.",
+                "调试：打赢了，跳过后面的结局演出，回到这一场开战的地方。"
             ));
             if (!_debugTravelling && !_debugPlacing) {
                 var index = Array.FindIndex(DebugBosses, each => IsScene(each.Scene, end.Scene));

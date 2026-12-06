@@ -31,7 +31,9 @@ namespace SSMP.Game.Client;
 /// into by its right door, as its upper one lies over the hatch that its fight shuts, which sent the players back up
 /// at once (USER 12-05 "第18场打不了"); and that of Shadow_18 from its door, as its range lies over maggot water all
 /// through, of which the players were kept out (USER 12-03 "41能不能不要给我放蛆水里") onto the roof of the room (USER
-/// 12-05 "41遭遇战给我放到遭遇战房间上面去了").
+/// 12-05 "41遭遇战给我放到遭遇战房间上面去了"). After the trips of 12-06, the encounter of Bone_Steel_Servant is left out too,
+/// and the last of the list takes its number: the door of its room opens only by a wish, and its fight only after a
+/// talk in it, and none of its creatures came out on its trip (USER 12-06 "15场遭遇战没有怪，这个要么删了吧，那个好像是钢魂特有的").
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -337,8 +339,8 @@ internal partial class BossRoomCoop {
             ["silkFarmBattle1_complete"], DebugPlace.Point, new Vector2(104.0f, 10.4f)
         ),
         new(
-            "Bone_Steel_Servant", "right1", "Bone_Steel_Servant", "Steel Servant Scene/Battle Scene", [],
-            DebugPlace.Point, new Vector2(28.3f, 10.5f)
+            "Cog_10_Destroyed", "bot1", "Cog_10_Destroyed", "Battle Scene", ["completedCog10_abyssBattle"],
+            DebugPlace.Point, new Vector2(12.3f, 77.4f)
         ),
         new(
             "Library_02", "right2", "Library_02", "GameObject/Battle Scene Control/Battle Scene",
@@ -467,9 +469,5 @@ internal partial class BossRoomCoop {
             "Room_CrowCourt", "left1", "Room_CrowCourt", "Battle Scene", [], DebugPlace.Point, new Vector2(23.8f, 52.0f)
         ),
         new("Bone_East_25", "door1", "Bone_East_25", "Battle Scene", [], DebugPlace.Point, new Vector2(137.6f, 9.8f)),
-        new(
-            "Cog_10_Destroyed", "bot1", "Cog_10_Destroyed", "Battle Scene", ["completedCog10_abyssBattle"],
-            DebugPlace.Point, new Vector2(12.3f, 77.4f)
-        ),
     ];
 }
