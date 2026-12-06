@@ -243,6 +243,12 @@ internal partial class CoopHits {
     private static bool _clashing;
 
     /// <summary>
+    /// Whether the moment that the game stands still for now goes half as long as the game has it (see
+    /// <see cref="OnFreezeMoment"/>).
+    /// </summary>
+    private static bool _halfMoment;
+
+    /// <summary>
     /// Whether a hit or touch of another member's player is being played here as it came (see
     /// CoopSave.OnOwnCreatureStep).
     /// </summary>
@@ -603,6 +609,17 @@ internal partial class CoopHits {
             ),
             new Action<Action<global::GameManager, FreezeMomentTypes, Action?>, global::GameManager, FreezeMomentTypes,
                 Action?>(OnFreezeMoment)
+        );
+        AddHook(
+            typeof(global::GameManager).GetMethod(
+                nameof(global::GameManager.FreezeMoment),
+                InstanceFlags,
+                null,
+                [typeof(float), typeof(float), typeof(float), typeof(float), typeof(Action)],
+                null
+            ),
+            new Func<Func<global::GameManager, float, float, float, float, Action?, IEnumerator>, global::GameManager,
+                float, float, float, float, Action?, IEnumerator>(OnFreezeMomentTimes)
         );
         AddILHook(
             typeof(HeroController).GetNestedTypes(BindingFlags.NonPublic)
@@ -1355,6 +1372,13 @@ internal partial class CoopHits {
     /// <see cref="IsEveryonesMoment"/>). A clash or a parry of this game's player, which no other game plays by itself,
     /// plays here whatever this game is taking from another, as a creature's step that hurts the hero at once, and is
     /// told to the others, which stand still for it as they hear it (see <see cref="TellFreeze"/>; review).
+    ///
+    /// A blow of the local player's bind with the Witch crest stands only this game still, and half as long while
+    /// others play the save, like a hurt (see <see cref="HurtMoment"/>): the whole moment, at every blow, left the
+    /// creatures of the binder's game behind those of the others, 0.28 s in the middle of a bind in the 12-05 log,
+    /// and a fly spat 0.5 s late there into the user, who had walked in front of it meanwhile. Binds come often, so
+    /// standing every game still for them was no way (USER 12-06 "暴击不常有…但是敷丝极端条件下可以很常见（", then
+    /// "都按你推荐的改").
     /// </summary>
     private void OnFreezeMoment(
         Action<global::GameManager, FreezeMomentTypes, Action?> orig,
@@ -1369,7 +1393,37 @@ internal partial class CoopHits {
             return;
         }
 
+        if (type == FreezeMomentTypes.WitchBindHit && HasMembers) {
+            _halfMoment = true;
+            try {
+                orig(self, type, onFinish);
+            } finally {
+                _halfMoment = false;
+            }
+
+            return;
+        }
+
         orig(self, type, onFinish);
+    }
+
+    /// <summary>
+    /// Hook for the routine that stands the game still for a moment
+    /// (<see cref="global::GameManager.FreezeMoment(float, float, float, float, Action)"/>), which the moments that go
+    /// half as long (see <see cref="OnFreezeMoment"/>) get with half of each of the times that the game gives them.
+    /// </summary>
+    private static IEnumerator OnFreezeMomentTimes(
+        Func<global::GameManager, float, float, float, float, Action?, IEnumerator> orig,
+        global::GameManager self,
+        float rampDownTime,
+        float waitTime,
+        float rampUpTime,
+        float targetSpeed,
+        Action? onFinish
+    ) {
+        return _halfMoment
+            ? orig(self, rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish)
+            : orig(self, rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
     }
 
     /// <summary>
@@ -1388,7 +1442,8 @@ internal partial class CoopHits {
     /// the knight's parry of the user's blow too, which looked as if she had struck it, and was kept from it (her log
     /// of 11-19, 20:39:42.224; USER "我朋友背对着boss的刀光但是弹刀到了"). They stand every game still now (USER 12-04
     /// "我倾向于拼刀和弹反还有暴击可以真的停", "做吧"). A hurt stands only the hurt player's game still, half as long
-    /// while others play the save (see <see cref="HurtMoment"/>).
+    /// while others play the save (see <see cref="HurtMoment"/>), and so does a blow of a bind with the Witch crest
+    /// (see <see cref="OnFreezeMoment"/>).
     /// </summary>
     private static bool IsEveryonesMoment(FreezeMomentTypes type) {
         if (type is FreezeMomentTypes.BossDeathStrike or FreezeMomentTypes.BossDeathSlow or
