@@ -175,7 +175,9 @@ internal class Tacks : BaseAttackTool {
 
         // Destroy them all
         foreach (var group in tackGroups) {
-            DestroyTackGroup(group);
+            if (group != null) {
+                DestroyTackGroup(group);
+            }
         }
     }
 
