@@ -196,7 +196,8 @@ internal class PlayerManager : IPlayerManager {
         _skinManager = new SkinManager(() => _serverSettings.AllowSkins);
         SlashSkin.Start(modSettings);
 
-        // Player Color colours nothing while Hornet wears a skin, connected or not
+        // Player Color colours nothing while Hornet wears a skin, connected or not, and reads no masks while it colours
+        // nothing
         Skin.PlayerColorMod.KeepOffUnderSkins();
 
         _playerData = playerData;
