@@ -469,16 +469,15 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Whether a zone meets the player of its game and not the partner's figure, by the layers that meet each other.
+    /// Every other player's character is on <see cref="PlayerManager.PlayerObjectLayer"/> (D136).
     /// </summary>
     private static bool MeetsTheLocalPlayerAlone(GameObject zone) {
         if (HeroController.SilentInstance is not { } hero) {
             return false;
         }
 
-        var figure = PlayerTargetRegistry.GetTrackedPlayers().Find(player => player != null && !IsLocalHero(player));
-        var figureLayer = figure != null ? figure.layer : PlayerManager.PlayerObjectLayer;
         return !Physics2D.GetIgnoreLayerCollision(zone.layer, hero.gameObject.layer) &&
-               Physics2D.GetIgnoreLayerCollision(zone.layer, figureLayer);
+               Physics2D.GetIgnoreLayerCollision(zone.layer, PlayerManager.PlayerObjectLayer);
     }
 
     /// <summary>
