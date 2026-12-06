@@ -298,12 +298,14 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     /// <summary>
     /// Update a player's animations in the current packet, with what their character plays from then on if they said
     /// it (see <see cref="PlayerUpdateType.ClipState"/>) in one go, so that the packet that carries a change also says
-    /// that it is the newest.
+    /// that it is the newest, and with the looks that show on their character if they said them (see
+    /// <see cref="PlayerUpdateType.Looks"/>).
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="animationInfos">Their animations, or null for none.</param>
-    /// <param name="clipState">The update of theirs that said what their character plays, or null if it did not.</param>
-    public void UpdatePlayerAnimations(ushort id, List<AnimationInfo>? animationInfos, PlayerUpdate? clipState) {
+    /// <param name="said">The update of theirs that said what their character plays or which looks show on it, or
+    /// null if it said neither.</param>
+    public void UpdatePlayerAnimations(ushort id, List<AnimationInfo>? animationInfos, PlayerUpdate? said) {
         lock (Lock) {
             var playerUpdate = FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate);
             if (animationInfos is { Count: > 0 }) {
@@ -319,7 +321,10 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                 }
             }
 
-            clipState?.CopyClipStateTo(playerUpdate);
+            if (said != null) {
+                said.CopyClipStateTo(playerUpdate);
+                said.CopyLooksTo(playerUpdate);
+            }
         }
     }
 

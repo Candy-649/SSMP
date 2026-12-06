@@ -652,9 +652,13 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        // What the player's character plays now goes with their animations (see PlayerUpdateType.ClipState)
-        var clipState = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.ClipState) ? playerUpdate : null;
-        if (animationInfos is not { Count: > 0 } && clipState == null) {
+        // What the player's character plays now and the looks that show on it go with their animations (see
+        // PlayerUpdateType.ClipState and PlayerUpdateType.Looks), to every player in the same scene
+        var said = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.ClipState) ||
+                   playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Looks)
+            ? playerUpdate
+            : null;
+        if (animationInfos is not { Count: > 0 } && said == null) {
             return;
         }
 
@@ -668,7 +672,7 @@ internal abstract class ServerManager : IServerManager {
                 continue;
             }
 
-            _netServer.GetUpdateManagerForClient(otherId)?.UpdatePlayerAnimations(id, animationInfos, clipState);
+            _netServer.GetUpdateManagerForClient(otherId)?.UpdatePlayerAnimations(id, animationInfos, said);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using SSMP.Animation;
 using SSMP.Game;
@@ -216,6 +217,18 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public void UpdatePlayerClipState(ushort clipChanges, AnimationClip clip, ushort clipTime, byte[]? effectInfo) {
         lock (Lock) {
             FindOrCreatePlayerUpdate().SetClipState(clipChanges, (ushort) clip, clipTime, effectInfo);
+        }
+    }
+
+    /// <summary>
+    /// Says in the current packet which looks show on the local player's character now (see
+    /// <see cref="PlayerUpdateType.Looks"/>).
+    /// </summary>
+    /// <param name="stamp">Which update of the local player says them, counted round.</param>
+    /// <param name="looks">The looks that show, or an empty list for none.</param>
+    public void UpdatePlayerLooks(ushort stamp, List<LookInfo> looks) {
+        lock (Lock) {
+            FindOrCreatePlayerUpdate().SetLooks(stamp, looks);
         }
     }
 

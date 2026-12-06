@@ -745,6 +745,12 @@ internal class AnimationManager {
         { AnimationClip.HeroHit, HeroHit.Instance }
     };
 
+    /// <summary>
+    /// The looks of the hero that other players see on that player's character while they show, by kind (see
+    /// <see cref="ILook"/>).
+    /// </summary>
+    private static readonly Dictionary<LookKind, ILook> LookEffects = new();
+
     #endregion
 
     /// <summary>
@@ -794,8 +800,8 @@ internal class AnimationManager {
     public Func<bool>? IsArriving { get; set; }
 
     /// <summary>
-    /// How often the local player says again what their character plays (see <see cref="SendClipState"/>), in
-    /// seconds: as often as their position.
+    /// How often the local player says again what their character plays (see <see cref="SendClipState"/>) and which
+    /// looks show on it (see <see cref="SendLooks"/>), in seconds: as often as their position.
     /// </summary>
     private const float ClipStateEvery = 1f / 60f;
 
@@ -807,8 +813,9 @@ internal class AnimationManager {
     private const float ClipRestartedAfter = 0.15f;
 
     /// <summary>
-    /// How far behind the newest word of another player a word that says how many clip changes they sent may be before
-    /// it is taken for a count started over rather than a late word: their game started anew. No word comes that late.
+    /// How far behind the newest word of another player a word that says how many clip changes they sent, or which of
+    /// their updates said their looks, may be before it is taken for a count started over rather than a late word:
+    /// their game started anew. No word comes that late.
     /// </summary>
     private const short ClipChangesStartedOver = -1000;
 
@@ -849,6 +856,27 @@ internal class AnimationManager {
     /// How many clip changes each other player had sent by the newest word heard of what their character plays, by ID.
     /// </summary>
     private readonly Dictionary<ushort, ushort> _clipChangesHeard = new();
+
+    /// <summary>
+    /// How many times the local player said which looks show on their character, counted round (see
+    /// <see cref="SendLooks"/>).
+    /// </summary>
+    private ushort _looksSaid;
+
+    /// <summary>
+    /// When the local player next says which looks show on their character, in unscaled time.
+    /// </summary>
+    private float _nextLooksAt;
+
+    /// <summary>
+    /// Which update of each other player said the newest looks heard of them, by ID (see <see cref="OnPlayerLooks"/>).
+    /// </summary>
+    private readonly Dictionary<ushort, ushort> _looksHeard = new();
+
+    /// <summary>
+    /// The kinds of looks that show on the character of each other player, one bit each, by ID.
+    /// </summary>
+    private readonly Dictionary<ushort, uint> _looksShown = new();
 
     /// <summary>
     /// How many clip changes of each other player never arrived and were put right since they were last written down,
@@ -1279,6 +1307,7 @@ internal class AnimationManager {
         _stateEffectInfo = null;
         _lastAnimationClip = null;
         _clipChangesHeard.Clear();
+        ForgetLooks();
     }
 
     /// <summary>
@@ -1355,6 +1384,101 @@ internal class AnimationManager {
     }
 
     /// <summary>
+    /// Says in the packet that is being put together which looks show on the local player's character now, each with
+    /// what it shows, and says none when none shows (see <see cref="ILook"/>): said with every update, a look that
+    /// stopped showing ends on the character in the other games with the next update that arrives.
+    /// </summary>
+    public void SendLooks() {
+        if (Time.unscaledTime < _nextLooksAt) {
+            return;
+        }
+
+        _nextLooksAt = Time.unscaledTime + ClipStateEvery;
+        var looks = new List<LookInfo>();
+        foreach (var (kind, effect) in LookEffects) {
+            if (effect.LocalLook() is { } info) {
+                looks.Add(new LookInfo { Kind = (byte) kind, Info = info });
+            }
+        }
+
+        _looksSaid = unchecked((ushort) (_looksSaid + 1));
+        _netClient.UpdateManager.UpdatePlayerLooks(_looksSaid, looks);
+    }
+
+    /// <summary>
+    /// Takes which looks another player said show on their character now, unless a newer word of them came already:
+    /// every look in it shows, or keeps showing, with what it shows, and every look that showed and is not in it ends at
+    /// once. The first word heard of a figure ends whatever it showed before it, like the moment that a player who just
+    /// came in is kept hidden until they say whether the game hides them (see <see cref="HeroHidden.HideNewcomer"/>).
+    /// </summary>
+    /// <param name="id">The ID of the player.</param>
+    /// <param name="stamp">Which update of theirs said them, counted round.</param>
+    /// <param name="looks">The looks that show.</param>
+    public void OnPlayerLooks(ushort id, ushort stamp, List<LookInfo> looks) {
+        if (_looksHeard.TryGetValue(id, out var heard)) {
+            var ahead = (short) (stamp - heard);
+            if (ahead == 0 || ahead < 0 && ahead >= ClipChangesStartedOver) {
+                return;
+            }
+        }
+
+        // Heard only by a figure that is there, as what its player plays (see OnPlayerClipState)
+        var playerObject = _playerManager.GetPlayerObject(id);
+        if (!playerObject) {
+            return;
+        }
+
+        _looksHeard[id] = stamp;
+        var first = !_looksShown.TryGetValue(id, out var wasShown);
+
+        uint shown = 0;
+        foreach (var look in looks) {
+            var kind = (LookKind) look.Kind;
+            if (!LookEffects.TryGetValue(kind, out var effect)) {
+                continue;
+            }
+
+            var bit = 1u << look.Kind;
+            if ((wasShown & bit) == 0) {
+                Logger.Info($"[Looks] Player {id} shows '{kind}' on their character");
+            }
+
+            shown |= bit;
+            effect.Show(playerObject!, look.Info);
+        }
+
+        foreach (var (kind, effect) in LookEffects) {
+            var bit = 1u << (int) kind;
+            if ((shown & bit) != 0 || !first && (wasShown & bit) == 0) {
+                continue;
+            }
+
+            if ((wasShown & bit) != 0) {
+                Logger.Info($"[Looks] Player {id} no longer shows '{kind}' on their character");
+            }
+
+            effect.End(playerObject!);
+        }
+
+        _looksShown[id] = shown;
+    }
+
+    /// <summary>
+    /// Forgets the looks heard of other players, or of one of them: their figure takes its looks from the next word of
+    /// them, not from a word heard before it was there.
+    /// </summary>
+    /// <param name="id">The ID of the player, or null for every player.</param>
+    private void ForgetLooks(ushort? id = null) {
+        if (id is { } one) {
+            _looksHeard.Remove(one);
+            _looksShown.Remove(one);
+        } else {
+            _looksHeard.Clear();
+            _looksShown.Clear();
+        }
+    }
+
+    /// <summary>
     /// Counts a clip change of another player that was put right or left out, for the log.
     /// </summary>
     private void NoteClipFix(ushort id, bool putRight) {
@@ -1412,6 +1536,7 @@ internal class AnimationManager {
 
         // The figures of other players are made anew, and take what their players play from the next word of it
         _clipChangesHeard.Clear();
+        ForgetLooks();
     }
 
     /// <summary>
@@ -1421,6 +1546,7 @@ internal class AnimationManager {
     /// <param name="id">The ID of the player.</param>
     public void OnPlayerEnterScene(ushort id) {
         _clipChangesHeard.Remove(id);
+        ForgetLooks(id);
     }
 
     /// <summary>
@@ -1430,6 +1556,7 @@ internal class AnimationManager {
     /// <param name="player">The player that left the scene.</param>
     public void OnPlayerLeaveScene(ClientPlayerData player) {
         _clipChangesHeard.Remove(player.Id);
+        ForgetLooks(player.Id);
     }
 
     /// <summary>

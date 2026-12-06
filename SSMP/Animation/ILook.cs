@@ -1,0 +1,38 @@
+using UnityEngine;
+
+namespace SSMP.Animation;
+
+/// <summary>
+/// A look of the hero that other players see on that player's character for as long as it shows, like the hero being
+/// hidden or the dust of running. The local player says every look that shows with every update of theirs, and says
+/// none that does not (see <see cref="AnimationManager.SendLooks"/>), the way they say what their character plays: a
+/// look that showed and is not in the newest update of theirs ends at once on their character, and one lost on the way
+/// is put right by the next update that arrives.
+/// </summary>
+internal interface ILook {
+    /// <summary>
+    /// The info of the local hero's look of this kind as it shows now, or null while it does not show.
+    /// </summary>
+    byte[]? LocalLook();
+
+    /// <summary>
+    /// Shows the look of this kind on the character of another player, or keeps it showing, with the info that the
+    /// newest update of theirs carries.
+    /// </summary>
+    /// <param name="playerObject">The character of the other player.</param>
+    /// <param name="info">The info of the look.</param>
+    void Show(GameObject playerObject, byte[] info);
+
+    /// <summary>
+    /// Ends at once the look of this kind on the character of another player, whose newest update does not carry it.
+    /// Nothing happens when it does not show.
+    /// </summary>
+    /// <param name="playerObject">The character of the other player.</param>
+    void End(GameObject playerObject);
+}
+
+/// <summary>
+/// The kinds of looks of the hero (see <see cref="ILook"/>), as they go over the network.
+/// </summary>
+internal enum LookKind : byte {
+}

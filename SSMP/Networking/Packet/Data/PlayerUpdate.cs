@@ -69,11 +69,22 @@ internal class PlayerUpdate : GenericClientData {
     public byte[]? StateEffectInfo { get; private set; }
 
     /// <summary>
+    /// Which update of the player this said their looks in, counted round (see <see cref="PlayerUpdateType.Looks"/>).
+    /// </summary>
+    public ushort LooksStamp { get; private set; }
+
+    /// <summary>
+    /// The looks that showed on the player's character when they sent this: none, when the list is empty.
+    /// </summary>
+    public List<LookInfo> Looks { get; private set; }
+
+    /// <summary>
     /// Construct the player update data.
     /// </summary>
     public PlayerUpdate() {
         UpdateTypes = new HashSet<PlayerUpdateType>();
         AnimationInfos = new List<AnimationInfo>();
+        Looks = new List<LookInfo>();
 
         IsReliable = false;
         DropReliableDataIfNewerExists = false;
@@ -105,6 +116,31 @@ internal class PlayerUpdate : GenericClientData {
     public void CopyClipStateTo(PlayerUpdate other) {
         if (UpdateTypes.Contains(PlayerUpdateType.ClipState)) {
             other.SetClipState(ClipChanges, StateClipId, StateClipTime, StateEffectInfo);
+        }
+    }
+
+    /// <summary>
+    /// Says which looks show on the player's character now (see <see cref="PlayerUpdateType.Looks"/>), unless this
+    /// update says newer ones already: one that carries what two updates of the player said keeps the newer.
+    /// </summary>
+    /// <param name="stamp">Which update of the player said them, counted round.</param>
+    /// <param name="looks">The looks that show, or an empty list for none.</param>
+    public void SetLooks(ushort stamp, List<LookInfo> looks) {
+        if (UpdateTypes.Contains(PlayerUpdateType.Looks) && (short) (stamp - LooksStamp) < 0) {
+            return;
+        }
+
+        UpdateTypes.Add(PlayerUpdateType.Looks);
+        LooksStamp = stamp;
+        Looks = looks;
+    }
+
+    /// <summary>
+    /// Says in another update which looks this one says show on the player's character, if it says it.
+    /// </summary>
+    public void CopyLooksTo(PlayerUpdate other) {
+        if (UpdateTypes.Contains(PlayerUpdateType.Looks)) {
+            other.SetLooks(LooksStamp, Looks);
         }
     }
 
@@ -183,6 +219,23 @@ internal class PlayerUpdate : GenericClientData {
             packet.Write(numEffects);
             for (var i = 0; i < numEffects; i++) {
                 packet.Write(StateEffectInfo![i]);
+            }
+        }
+
+        if (UpdateTypes.Contains(PlayerUpdateType.Looks)) {
+            packet.Write(LooksStamp);
+
+            var numLooks = (byte) System.Math.Min(Looks.Count, byte.MaxValue);
+            packet.Write(numLooks);
+            for (var i = 0; i < numLooks; i++) {
+                var look = Looks[i];
+                packet.Write(look.Kind);
+
+                var numBytes = (byte) System.Math.Min(look.Info.Length, byte.MaxValue);
+                packet.Write(numBytes);
+                for (var j = 0; j < numBytes; j++) {
+                    packet.Write(look.Info[j]);
+                }
             }
         }
     }
@@ -264,6 +317,21 @@ internal class PlayerUpdate : GenericClientData {
                 StateEffectInfo = effectInfo;
             }
         }
+
+        if (UpdateTypes.Contains(PlayerUpdateType.Looks)) {
+            LooksStamp = packet.ReadUShort();
+
+            var numLooks = packet.ReadByte();
+            for (var i = 0; i < numLooks; i++) {
+                var kind = packet.ReadByte();
+                var info = new byte[packet.ReadByte()];
+                for (var j = 0; j < info.Length; j++) {
+                    info[j] = packet.ReadByte();
+                }
+
+                Looks.Add(new LookInfo { Kind = kind, Info = info });
+            }
+        }
     }
 }
 
@@ -283,6 +351,29 @@ internal enum PlayerUpdateType {
     /// next change (USER 10-16 "直接把动作放在包里传输不可以嘛"). The next update that arrives puts it right.
     /// </summary>
     ClipState,
+
+    /// <summary>
+    /// The looks that show on the player's character now, like the hero being hidden or the dust of running, said with
+    /// every update, also when none shows (see Animation.ILook). Each look was said on its own once, as a sub-animation,
+    /// and made up for lost words with timers of its own: said again every so often, and ended in the other games after
+    /// a while without a word. Said with every update, a look that showed and is not in the newest one ends at once.
+    /// </summary>
+    Looks,
+}
+
+/// <summary>
+/// A look that shows on a player's character (see <see cref="PlayerUpdateType.Looks"/>).
+/// </summary>
+internal class LookInfo {
+    /// <summary>
+    /// The kind of look (see Animation.LookKind).
+    /// </summary>
+    public byte Kind { get; init; }
+
+    /// <summary>
+    /// What the look shows, as its kind writes it.
+    /// </summary>
+    public byte[] Info { get; init; } = [];
 }
 
 /// <summary>

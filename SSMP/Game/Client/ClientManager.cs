@@ -1618,6 +1618,10 @@ internal class ClientManager : IClientManager {
                 playerUpdate.StateEffectInfo
             );
         }
+
+        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Looks)) {
+            _animationManager.OnPlayerLooks(playerUpdate.Id, playerUpdate.LooksStamp, playerUpdate.Looks);
+        }
     }
 
     /// <summary>
@@ -1844,6 +1848,7 @@ internal class ClientManager : IClientManager {
 
         SendChangedCrest();
         _animationManager.SendClipState();
+        _animationManager.SendLooks();
 
         var heroTransform = HeroController.instance.transform;
 
