@@ -180,6 +180,7 @@ internal static class OwnSkin {
 
         Logger.Info($"Chose to wear {(chosen == null ? "the game's own look" : $"the skin '{chosen.Name}'")}");
         ReadWorn();
+        KeptSkinArt.Forget();
         DressLoaded();
         Changed?.Invoke();
     }
@@ -213,6 +214,7 @@ internal static class OwnSkin {
     public static void Switch(SkinPack pack, bool on) {
         SetActive(pack, on);
         Logger.Info($"Switched the skin '{pack.Name}' {(on ? "on" : "off")} beside what Hornet wears");
+        KeptSkinArt.Forget();
         DressLoaded();
         Changed?.Invoke();
     }
@@ -353,6 +355,12 @@ internal static class OwnSkin {
             }
 
             for (var i = 0; i < sheet.materials.Length; i++) {
+                // An atlas that wears the picture kept of it wears the skins that are on already, as a choice lets go
+                // of the pictures kept first: its art read here would be a second copy (see KeptSkinArt)
+                if (sheet.materials[i] != null && KeptSkinArt.IsKept(sheet.materials[i].mainTexture)) {
+                    continue;
+                }
+
                 var own = GameTexture(sheet, i);
                 if (own != null) {
                     atlases.Add(new LoadedAtlas(sheet, i, own));

@@ -200,6 +200,10 @@ internal class PlayerManager : IPlayerManager {
         // nothing
         Skin.PlayerColorMod.KeepOffUnderSkins();
 
+        // One copy of each picture that a skin dresses a sheet of the game with, which the sheet wears again whenever
+        // the game loads it anew
+        Skin.KeptSkinArt.Start();
+
         _playerData = playerData;
 
         _inactivePlayers = new Queue<GameObject>();
