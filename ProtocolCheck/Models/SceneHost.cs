@@ -5,15 +5,14 @@ namespace ProtocolCheck.Models;
 /// <summary>
 /// Who runs a room: the server makes the first player in a room its scene host, hands the room to whoever is left when
 /// the host leaves, and tells a player entering a room who is already there. Transcribed from <c>ServerManager</c>
-/// (<c>OnClientEnterScene</c>, <c>HandlePlayerLeaveScene</c>, <c>OnSceneResyncRequest</c>) and <c>ClientManager</c>
-/// (<c>OnSceneChange</c>, <c>OnEnterScene</c>, <c>OnPlayerAlreadyInScene</c>, <c>OnPlayerEnterScene</c>,
-/// <c>OnPlayerLeaveScene</c>, <c>OnSceneHostTransfer</c>, <c>OnUpdateSceneResync</c>), with the role flags of
-/// <c>EntityManager</c>.
+/// (<c>OnClientEnterScene</c>, <c>HandlePlayerLeaveScene</c>) and <c>ClientManager</c> (<c>OnSceneChange</c>,
+/// <c>OnEnterScene</c>, <c>OnPlayerAlreadyInScene</c>, <c>OnPlayerEnterScene</c>, <c>OnPlayerLeaveScene</c>,
+/// <c>OnSceneHostTransfer</c>), with the role flags of <c>EntityManager</c>.
 /// <para>
 /// A game changes scenes in two steps: the new scene becomes the active one (<c>activeSceneChanged</c>, which sends
 /// the leave of the old one), and later the hero is put in place (<c>AfterEnterSceneHeroTransformed</c>, which sends the
 /// enter). Each game talks to the server through a channel of its own, which the server handles in the order of the
-/// server packet IDs within a packet, keeping one enter, one leave and one resync request per packet.
+/// server packet IDs within a packet, keeping one enter and one leave per packet.
 /// </para>
 /// <para>
 /// The goal is a settled room: nothing on its way, both games placed in a scene and sure of their role, exactly one
@@ -26,12 +25,10 @@ namespace ProtocolCheck.Models;
 /// <param name="sceneStamped">Whether enter data carries its scene, as it does since e55e328. Without it, this finds
 /// the frozen partner of a scene the local game already left.</param>
 internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model<SceneHost.World> {
-    private const int ResyncLimit = 2;
-
     public override string Name => $"scene host ({walks} walks{(sceneStamped ? "" : ", enters without their scene")})";
 
     public override string Scope =>
-        $"two rooms, both players connected, no deaths; at most {ResyncLimit} resync requests per room (SSMP: 5)";
+        "two rooms, both players connected, no deaths";
 
     #region Messages
 
@@ -42,11 +39,6 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
 
     public sealed record LeaveScene(string SceneName) : Msg {
         public override int Packet => Packets.Server("PlayerLeaveScene");
-        public override object Slot => "";
-    }
-
-    public sealed record SceneResyncRequest : Msg {
-        public override int Packet => Packets.Server("SceneResyncRequest");
         public override object Slot => "";
     }
 
@@ -88,8 +80,6 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
 
         public string _lastScene = "";
         public bool _sceneHostDetermined;
-        public bool _sceneResyncDue;
-        public int _sceneResyncsAsked;
 
         /// <summary>
         /// EntityManager's flags.
@@ -170,10 +160,6 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
 
             if (g.Active != "" && !g.Placed) {
                 moves.Add($"{name} is put in place in {g.Active}", s => OnEnterScene(s, GameOf(s, name)));
-            }
-
-            if (g._sceneResyncDue && !g._sceneHostDetermined) {
-                moves.Add($"{name} asks what is in the room again", s => OnUpdateSceneResync(s, GameOf(s, name)));
             }
 
             if (w.Walks > 0) {
@@ -285,18 +271,6 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
         g.Placed = true;
         g._lastScene = g.Active;
         FromOf(w, g).Put(new EnterScene(g.Active));
-        g._sceneResyncDue = true;
-        g._sceneResyncsAsked = 0;
-    }
-
-    private static void OnUpdateSceneResync(World w, Game g) {
-        if (g._sceneResyncsAsked >= ResyncLimit) {
-            g._sceneResyncDue = false;
-            return;
-        }
-
-        g._sceneResyncsAsked++;
-        FromOf(w, g).Put(new SceneResyncRequest());
     }
 
     private void ClientHandle(World w, Game g, Msg message) {
@@ -351,7 +325,6 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
         }
 
         g._sceneHostDetermined = true;
-        g._sceneResyncDue = false;
     }
 
     private static void OnPlayerEnterScene(Game g) {
@@ -371,21 +344,15 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
         switch (message) {
             case EnterScene enter:
                 ServerOf(w, g).CurrentScene = enter.NewSceneName;
-                OnClientEnterScene(w, g, false);
+                OnClientEnterScene(w, g);
                 break;
             case LeaveScene leave:
                 HandlePlayerLeaveScene(w, g, leave.SceneName);
                 break;
-            case SceneResyncRequest:
-                if (ServerOf(w, g).CurrentScene != "") {
-                    OnClientEnterScene(w, g, true);
-                }
-
-                break;
         }
     }
 
-    private static void OnClientEnterScene(World w, Game g, bool resync) {
+    private static void OnClientEnterScene(World w, Game g) {
         var player = ServerOf(w, g);
         var other = Other(w, g);
         var otherPlayer = ServerOf(w, other);
@@ -393,16 +360,14 @@ internal sealed class SceneHost(int walks = 3, bool sceneStamped = true) : Model
         var alreadyPlayersInScene = false;
 
         if (otherPlayer.CurrentScene == player.CurrentScene) {
-            if (!resync) {
-                ToOf(w, other).Put(new PlayerEnterScene(g.Id, player.CurrentScene));
-            }
+            ToOf(w, other).Put(new PlayerEnterScene(g.Id, player.CurrentScene));
 
             alreadyPlayersInScene = true;
             players = players.Add(other.Id);
         }
 
         // The server has no rule for a player coming back to a room they ran, so whoever is already there keeps it
-        var makeEnteringPlayerHost = resync ? player.IsSceneHost : !alreadyPlayersInScene;
+        var makeEnteringPlayerHost = !alreadyPlayersInScene;
         if (makeEnteringPlayerHost) {
             player.IsSceneHost = true;
         }

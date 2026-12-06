@@ -323,10 +323,6 @@ internal abstract class ServerManager : IServerManager {
             ServerUpdatePacketId.SemiPersistentReset,
             OnSemiPersistentReset
         );
-        _packetManager.RegisterServerUpdatePacketHandler(
-            ServerUpdatePacketId.SceneResyncRequest,
-            OnSceneResyncRequest
-        );
         _packetManager.RegisterServerUpdatePacketHandler<BattleSceneUpdate>(
             ServerUpdatePacketId.BattleSceneUpdate,
             OnBattleSceneUpdate
@@ -369,7 +365,6 @@ internal abstract class ServerManager : IServerManager {
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerMapUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerDisconnect);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.SemiPersistentReset);
-        _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.SceneResyncRequest);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.BattleSceneUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.BossRoomUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.CoopSaveUpdate);
@@ -504,12 +499,7 @@ internal abstract class ServerManager : IServerManager {
     /// Method that handles a player entering a scene.
     /// </summary>
     /// <param name="playerData">The ServerPlayerData corresponding to the player.</param>
-    /// <param name="resync">
-    /// Whether this is the same arrival being answered again because the answer never reached the player, rather
-    /// than a fresh one. Nothing is decided over: the room keeps the host it has and the other player, who was told
-    /// the first time, is not told twice.
-    /// </param>
-    private void OnClientEnterScene(ServerPlayerData playerData, bool resync = false) {
+    private void OnClientEnterScene(ServerPlayerData playerData) {
         var enterSceneList = new List<ClientPlayerEnterScene>();
         var alreadyPlayersInScene = false;
 
@@ -522,17 +512,15 @@ internal abstract class ServerManager : IServerManager {
             // Send the packet to all clients on the new scene
             // to indicate that this client has entered their scene
             if (otherPlayerData.CurrentScene.Equals(playerData.CurrentScene)) {
-                if (!resync) {
-                    Logger.Debug($"Sending EnterScene data to {key}");
+                Logger.Debug($"Sending EnterScene data to {key}");
 
-                    _netServer.GetUpdateManagerForClient(key)?.AddPlayerEnterSceneData(
-                        playerData.Id,
-                        playerData.CurrentScene,
-                        playerData.Position ?? Vector2.Zero,
-                        playerData.Scale,
-                        playerData.AnimationId
-                    );
-                }
+                _netServer.GetUpdateManagerForClient(key)?.AddPlayerEnterSceneData(
+                    playerData.Id,
+                    playerData.CurrentScene,
+                    playerData.Position ?? Vector2.Zero,
+                    playerData.Scale,
+                    playerData.AnimationId
+                );
 
                 Logger.Debug($"Sending that {key} is already in scene to {playerData.Id}");
 
@@ -552,10 +540,7 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        // Answering again decides nothing again: the room keeps whoever has been running it, and this player
-        // keeps whatever they already were. Running the choice a second time would hand the room to the player
-        // whose first answer went missing, taking it off the one that has been playing it all along.
-        var makeEnteringPlayerHost = resync ? playerData.IsSceneHost : !alreadyPlayersInScene;
+        var makeEnteringPlayerHost = !alreadyPlayersInScene;
 
         if (makeEnteringPlayerHost) {
             Logger.Debug($"Making {playerData.Id} the scene host");
@@ -1096,30 +1081,6 @@ internal abstract class ServerManager : IServerManager {
                 _netServer.GetUpdateManagerForClient(other)?.AddChatMessage(line);
             }
         }
-    }
-
-    /// <summary>
-    /// Callback for when a player asks to be told again who and what is in the room they are in, because what was
-    /// sent when they entered it never reached them.
-    /// </summary>
-    /// <param name="id">The ID of the player asking.</param>
-    private void OnSceneResyncRequest(ushort id) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Asked to tell player with ID {id} about their room again, but they are not in mapping");
-
-            return;
-        }
-
-        if (string.IsNullOrEmpty(playerData.CurrentScene)) {
-            return;
-        }
-
-        Logger.Info(
-            $"Telling ({id}, {playerData.Username}) what is in '{playerData.CurrentScene}' again, because what was " +
-            "sent when they entered it never reached them"
-        );
-
-        OnClientEnterScene(playerData, true);
     }
 
     /// <summary>
