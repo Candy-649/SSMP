@@ -839,7 +839,7 @@ internal partial class CoopSave {
         // player it goes after for, like a mark that it puts where they are, looks where the scene host's game had
         // them, as there (see SeeTargetAsTold)
         if (_waysThrough.Count > 0 && _waysThrough.Remove(self, out var through) &&
-            toState.Name == through.StateName) {
+            toState.Name == through.StateName && !HoldsAPlayer(creature)) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}', the step of the scene host's that it went on its way into"
