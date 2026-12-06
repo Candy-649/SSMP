@@ -32,10 +32,12 @@ internal partial class CoopSave {
     /// The words, in the names that the game gives the states of its creatures, of a state in which a creature stands
     /// between its moves and waits. Of the states so named that their own timer ended, in the logs of 12-03, the
     /// creature stood in 1889 and moved in 331, flyers hovering and the slides that end a stomp (see
-    /// <see cref="StandsStill"/>).
+    /// <see cref="StandsStill"/>). A bat that hangs from the roof waits in 'Roost' for a while that it rolls, and then
+    /// wobbles: kept in it as it came into the room, it waited from when this game's room loaded, and wobbled a second
+    /// after the scene host's for good (12-05 log, USER 12-06 "蝙蝠为什么晚一秒", then "都按你推荐的改").
     /// </summary>
     private static readonly HashSet<string> StandWords = [
-        "idle", "pause", "wait", "recover", "lurking", "under", "underground"
+        "idle", "pause", "wait", "recover", "lurking", "under", "underground", "roost"
     ];
 
     /// <summary>
