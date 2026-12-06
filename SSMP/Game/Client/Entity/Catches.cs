@@ -154,14 +154,9 @@ internal static class Catches {
             return false;
         }
 
-        if (_heroBox is not { } known || known.Hero != hero) {
-            var box = hero.GetComponentInChildren<HeroBox>(true);
-            _heroBox = known = (hero, box != null ? box.GetComponent<Collider2D>() : null);
-        }
-
-        var body = hero.GetComponent<Collider2D>();
+        var (body, box) = CollidersOf(hero);
         foreach (var collider in part.GetComponents<Collider2D>()) {
-            if (collider.isActiveAndEnabled && (Touches(collider, body) || Touches(collider, known.Box))) {
+            if (collider.isActiveAndEnabled && (Touches(collider, body) || Touches(collider, box))) {
                 return true;
             }
         }
@@ -172,5 +167,58 @@ internal static class Catches {
             return other != null && other.isActiveAndEnabled &&
                    (collider.IsTouching(other) || collider.Distance(other).isOverlapped);
         }
+    }
+
+    public static bool WouldTouchTheLocalPlayer(GameObject creature, Vector2 by) {
+        var hero = HeroController.SilentInstance;
+        if (hero == null) {
+            return false;
+        }
+
+        var (body, box) = CollidersOf(hero);
+        foreach (var damager in creature.GetComponentsInChildren<DamageHero>()) {
+            if (!damager.isActiveAndEnabled || damager.damageDealt <= 0) {
+                continue;
+            }
+
+            foreach (var collider in damager.GetComponents<Collider2D>()) {
+                if (collider.isActiveAndEnabled &&
+                    (TouchesMoved(collider, body, by) || TouchesMoved(collider, box, by))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool TouchesMoved(Collider2D collider, Collider2D? other, Vector2 by) {
+            if (other == null || !other.isActiveAndEnabled) {
+                return false;
+            }
+
+            var body = collider.attachedRigidbody;
+            var otherBody = other.attachedRigidbody;
+            if (body == null || otherBody == null) {
+                var bounds = collider.bounds;
+                var otherBounds = other.bounds;
+                var separation = (Vector2) (bounds.center - otherBounds.center) + by;
+                var extents = bounds.extents + otherBounds.extents;
+                return Mathf.Abs(separation.x) < extents.x && Mathf.Abs(separation.y) < extents.y;
+            }
+
+            return Physics2D.Distance(
+                collider, (Vector2) body.transform.position + by, body.rotation,
+                other, otherBody.position, otherBody.rotation
+            ).isOverlapped;
+        }
+    }
+
+    private static (Collider2D? Body, Collider2D? Box) CollidersOf(HeroController hero) {
+        if (_heroBox is not { } known || known.Hero != hero) {
+            var box = hero.GetComponentInChildren<HeroBox>(true);
+            _heroBox = known = (hero, box != null ? box.GetComponent<Collider2D>() : null);
+        }
+
+        return (hero.GetComponent<Collider2D>(), known.Box);
     }
 }
