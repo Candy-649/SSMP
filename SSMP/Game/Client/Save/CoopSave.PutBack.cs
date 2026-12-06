@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
-using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
@@ -14,23 +13,21 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// Creatures that the game sets right as the player is put back at the last safe place after a hazard: flies to bounce
 /// on and spitters come back to life, spiked flyers go back to where they started with their health filled, and
-/// spitters that the player is put back above switch themselves off. Only the game that runs the room runs its
-/// creatures, so only its own player's put-backs reached them: a player of another game who fell found the creatures
-/// they had used up gone, and a fall of the player whose game runs the room sent the spiked flyers back and switched
-/// the spitters off under the others. What each player has to themselves (see PersonalPlaces), like the flies to
-/// bounce on of the lava race since 10-23, is left out: each game brings back its own for its own player, as the game
-/// does.
+/// spitters that the player is put back above switch themselves off. The game does so for its own player alone, so a
+/// player who fell found the creatures they had used up gone in the others' games, and a fall of one player sent the
+/// spiked flyers back and switched the spitters off under the others. What each player has to themselves (see
+/// PersonalPlaces), like the flies to bounce on of the lava race since 10-23, is left out: each game brings back its
+/// own for its own player, as the game does.
 ///
 /// The user decided (10-11) to go about them the way the grinders went (see CoopSave.PacedMachines):
 /// - A creature that is dead or out comes back, and one that lost health gets it back, whichever player of the room is
-///   put back: the game that runs the room hears of the others' and does what the game does for its own player.
+///   put back: every game hears of the others' and does what the game does for its own player.
 /// - A living creature is not sent back to where it started or switched off while another player is in the room, for
 ///   anyone's put-back, just as being caught no longer sends the grinders back.
-/// Both games see the same, as the creatures of the other games follow those of the game that runs the room. A
-/// creature that every game runs by itself (see OwnCreatures), like the spiked flyers of the challenge room, has every
-/// game do so for every player's put-back: each counts its health by itself (see CoopSave.OwnHealth), and one that
-/// only the scene host's game filled would show less in the others, and each brings back its own dead one as the word
-/// comes, which the scene host's step of it then finds taken.
+/// Every game runs these creatures as its own (see OwnCreatures, D109), so every game does so for every player's
+/// put-back: each counts its health by itself (see CoopSave.OwnHealth), and one that only one game filled would show
+/// less in the others, and each brings back its own dead one as the word comes, which the scene host's step of it then
+/// finds taken.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -52,9 +49,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The local player was put back at the last safe place, or stood up there after a rescue: the other games of the
-    /// room are told where. The one that runs the room brings back what the game brings back for its own player as it
-    /// puts them back (see <see cref="OnPutBack"/>), which a stand-up isn't, and each turns the passages of dropping
-    /// boxes near there to the player (see GamePatcher.BoxPassages).
+    /// room are told where. Each brings back what the game brings back for its own player as it puts them back (see
+    /// <see cref="OnPutBack"/>), which a stand-up isn't, and turns the passages of dropping boxes near there to the
+    /// player (see GamePatcher.BoxPassages).
     /// </summary>
     /// <param name="position">Where the player was put.</param>
     /// <param name="stoodUp">Whether they stood up there after a rescue, rather than being put back by the game.</param>
@@ -85,10 +82,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// A member in the room was put back at the last safe place in their game. The passages of dropping boxes near
-    /// there turn to them. If this game runs the room, its creatures that are dead or out come back, and those that
-    /// lost health get it back, as for its own player, and so do those that every game runs by itself in every game. A
-    /// living one that the game would send back to where it started or switch off stays as it is (see
-    /// <see cref="KeepsCreatureInPlace"/>), and gets its health back if the game gives it that on the way.
+    /// there turn to them. The creatures of the room that are dead or out come back, and those that lost health get it
+    /// back, as for the local player. A living one that the game would send back to where it started or switch off
+    /// stays as it is (see <see cref="KeepsCreatureInPlace"/>), and gets its health back if the game gives it that on
+    /// the way.
     /// </summary>
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update.</param>
@@ -107,9 +104,7 @@ internal partial class CoopSave {
         }
 
         // Found first and told after, as what they do as they come back can switch objects on and off, which changes
-        // the list of FSMs. The game that runs the room sets right its creatures, and every game its own that every
-        // game runs by itself
-        var runsRoom = IsSceneHost?.Invoke() == true;
+        // the list of FSMs. Every game sets right its own creatures
         var told = new List<(Fsm Fsm, string EventName)>();
         var healed = 0;
         foreach (var playMakerFsm in PlayMakerFSM.FsmList) {
@@ -117,8 +112,7 @@ internal partial class CoopSave {
                 FindPutBackKind(playMakerFsm.gameObject.name, playMakerFsm.FsmName) is not { } kind ||
                 playMakerFsm.Fsm is not { Started: true } fsm ||
                 !IsPartOfRoom(playMakerFsm.gameObject.scene.name, update.Scene) ||
-                PersonalPlaces.Contains(playMakerFsm.gameObject) ||
-                !runsRoom && !OwnCreatures.Has(playMakerFsm.gameObject)) {
+                PersonalPlaces.Contains(playMakerFsm.gameObject)) {
                 continue;
             }
 
@@ -143,8 +137,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an FSM switch would send a living creature back to where it started or switch it off as a player is put
-    /// back, while another player is in the room: it stays as it is, and in the game that runs the room gets its health
-    /// back if the game gives it that on the way (see <see cref="PutBackKinds"/>).
+    /// back, while another player is in the room: it stays as it is, and gets its health back if the game gives it that
+    /// on the way (see <see cref="PutBackKinds"/>).
     /// </summary>
     /// <param name="fsm">The FSM about to switch.</param>
     /// <param name="toState">The state it would switch to.</param>
@@ -164,10 +158,8 @@ internal partial class CoopSave {
             return false;
         }
 
-        // Health is settled in the game that runs the room alone, which tells the others, but for a creature that every
-        // game runs by itself, which each game heals, and the scene host's tells of (see CoopSave.OwnLosses)
-        var healed = kind.HealsHeld && (IsSceneHost?.Invoke() == true || OwnCreatures.Has(fsm.GameObject)) &&
-                     HealHeld(fsm.GameObject);
+        // Every game heals its own creature, which the scene host's tells of (see CoopSave.OwnLosses)
+        var healed = kind.HealsHeld && HealHeld(fsm.GameObject);
         Logger.Info(
             $"'{fsm.GameObject.name}' stays as it is as a player is put back, since another is in the room" +
             (healed ? ", and gets its health back" : "")
