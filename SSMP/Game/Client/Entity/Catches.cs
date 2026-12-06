@@ -169,47 +169,60 @@ internal static class Catches {
         }
     }
 
-    public static bool WouldTouchTheLocalPlayer(GameObject creature, Vector2 by) {
+    public static bool WouldTouchTheLocalPlayer(
+        GameObject creature, Vector3 position, Quaternion rotation, Vector3 scale
+    ) {
         var hero = HeroController.SilentInstance;
         if (hero == null) {
             return false;
         }
 
+        var transform = creature.transform;
+        if ((position - transform.position).sqrMagnitude < 0.0001f && rotation == transform.rotation &&
+            scale == transform.localScale) {
+            return false;
+        }
+
         var (body, box) = CollidersOf(hero);
+        var colliders = new List<Collider2D>();
         foreach (var damager in creature.GetComponentsInChildren<DamageHero>()) {
             if (!damager.isActiveAndEnabled || damager.damageDealt <= 0) {
                 continue;
             }
 
             foreach (var collider in damager.GetComponents<Collider2D>()) {
-                if (collider.isActiveAndEnabled &&
-                    (TouchesMoved(collider, body, by) || TouchesMoved(collider, box, by))) {
-                    return true;
+                if (collider.isActiveAndEnabled) {
+                    colliders.Add(collider);
                 }
             }
         }
 
-        return false;
+        if (colliders.Count == 0) {
+            return false;
+        }
 
-        static bool TouchesMoved(Collider2D collider, Collider2D? other, Vector2 by) {
-            if (other == null || !other.isActiveAndEnabled) {
-                return false;
+        var oldLocalPosition = transform.localPosition;
+        var oldLocalRotation = transform.localRotation;
+        var oldScale = transform.localScale;
+        try {
+            transform.SetPositionAndRotation(position, rotation);
+            transform.localScale = scale;
+            Physics2D.SyncTransforms();
+            foreach (var collider in colliders) {
+                if (Overlaps(collider, body) || Overlaps(collider, box)) {
+                    return true;
+                }
             }
 
-            var body = collider.attachedRigidbody;
-            var otherBody = other.attachedRigidbody;
-            if (body == null || otherBody == null) {
-                var bounds = collider.bounds;
-                var otherBounds = other.bounds;
-                var separation = (Vector2) (bounds.center - otherBounds.center) + by;
-                var extents = bounds.extents + otherBounds.extents;
-                return Mathf.Abs(separation.x) < extents.x && Mathf.Abs(separation.y) < extents.y;
-            }
+            return false;
+        } finally {
+            transform.SetLocalPositionAndRotation(oldLocalPosition, oldLocalRotation);
+            transform.localScale = oldScale;
+            Physics2D.SyncTransforms();
+        }
 
-            return Physics2D.Distance(
-                collider, (Vector2) body.transform.position + by, body.rotation,
-                other, otherBody.position, otherBody.rotation
-            ).isOverlapped;
+        static bool Overlaps(Collider2D collider, Collider2D? other) {
+            return other != null && other.isActiveAndEnabled && collider.Distance(other).isOverlapped;
         }
     }
 
