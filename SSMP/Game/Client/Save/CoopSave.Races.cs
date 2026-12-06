@@ -497,9 +497,7 @@ internal partial class CoopSave {
                     var room = members.FindAll(member => member.IsInLocalScene);
                     var waiting = room.FindAll(member => !IsAtRaceStartLine(member.Id));
                     if (room.Count == 0) {
-                        var goneNames = members.Count == 0
-                            ? GetMissingRaceMemberNames()
-                            : members.Select(member => member.Username).ToList();
+                        var goneNames = GetRaceMemberNamesNotHere(members);
                         var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
                         ReleaseRaceHold(fsm, Lang.Pick(
                             goneNames.Count <= 1
@@ -540,7 +538,7 @@ internal partial class CoopSave {
                     var left = racers.FindAll(member => !member.IsInLocalScene);
                     if (left.Count > 0 || racers.Count == 0) {
                         var goneNames = racers.Count == 0
-                            ? GetMissingRaceMemberNames()
+                            ? GetRaceMemberNamesNotHere(members)
                             : left.Select(member => member.Username).ToList();
                         var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
                         ReleaseRaceHold(fsm, Lang.Pick(
@@ -570,11 +568,18 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The names of the members of the save who aren't checked in with the local game, for a race line when none of
-    /// them is: every one of them, as with more players all of them left.
+    /// The names of the members of the save who aren't in this room, for a race line that says who is gone: those
+    /// checked in with the local game who are elsewhere, and those who aren't checked in. Every one of them, as with
+    /// more players all of them left (review of 2b20894, 12-06: a partner checked in but in another room was left out).
     /// </summary>
-    private List<string> GetMissingRaceMemberNames() {
-        return GetCurrentMarker() is { } marker ? GetMissingMemberNames(marker) : new List<string>();
+    /// <param name="members">The members checked in with the local game.</param>
+    private List<string> GetRaceMemberNamesNotHere(List<ClientPlayerData> members) {
+        var names = members.Where(member => !member.IsInLocalScene).Select(member => member.Username).ToList();
+        if (GetCurrentMarker() is { } marker) {
+            names.AddRange(GetMissingMemberNames(marker));
+        }
+
+        return names;
     }
 
     /// <summary>
