@@ -847,6 +847,7 @@ internal partial class CoopSave {
             _heldOwnSteps.Remove(self);
             _ownWays.Remove(self);
             ReachKeptStep(self, toState.Name);
+            _ownSteps.Remove(self);
             PutAtSceneHostsStep(self, through, StaysWhereItIs(self, through));
             StartsOwnLeap(machine, toState);
             FollowsSilkLookAsTold(machine, toState, through, _stepsHost);
@@ -2798,6 +2799,10 @@ internal partial class CoopSave {
         // Drawn to the character of the player who extracts from it, of an extraction that the step goes into
         FollowExtractAsTold(player, fsm, update);
         PutAtSceneHostsStep(fsm, update, stays);
+        if (!inItAlready) {
+            _ownSteps.Remove(fsm);
+        }
+
         OwnCreatures.SceneHostsStep = (fsm, update.StateName);
         _stepsHost = player.Id;
 
