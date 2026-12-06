@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.5.36] - 2026-12-06
+
+### 战斗同步
+
+- 怪物起手对齐位置前会检查目标姿态。如果对齐后会碰到本机玩家，怪物会从原处出招，避免校准位置造成额外受伤。 [#60](https://github.com/JadeWithinInk/SSMP/pull/60)
+- 联机时恢复受击者本机的一半受击停顿。女巫纹章敷丝命中也使用一半的本机停顿。 [#63](https://github.com/JadeWithinInk/SSMP/pull/63)
+- 怪物按时间保留近期动作，减少迟到的同步消息把怪物拉回旧动作。强制切换状态后会清除该状态机的旧历史。 [#61](https://github.com/JadeWithinInk/SSMP/pull/61)
+- 怪物抓住玩家期间，等待本体及附属部位上的抓取结束再应用远端动作，避免队友侧的状态更新打断抓取。 [#64](https://github.com/JadeWithinInk/SSMP/pull/64)
+- 按同一发送者产生消息的顺序处理命中和联机存档事件，避免死亡消息先于前几次命中结算。 [#68](https://github.com/JadeWithinInk/SSMP/pull/68)
+
+### 场景与机关
+
+- 修复队友用过钉刺后离房时，已销毁的钉刺可能中断离房清理并留下玩家残影的问题。 [#59](https://github.com/JadeWithinInk/SSMP/pull/59)
+- 竞技场已经关门、场景主机离房时，等待玩家会向接任者重发开战请求。超时仍会打开门。 [#62](https://github.com/JadeWithinInk/SSMP/pull/62)
+- 玩家离房、退出存档或掉线时，释放该玩家占用的踏板、拉环、轨道齿轮、舱门和付费长椅。其他玩家的占用继续生效。 [#66](https://github.com/JadeWithinInk/SSMP/pull/66)
+
+### 皮肤与内存
+
+- 使用皮肤或关闭斗篷换色时，Player Color 首次进场只登记蒙版路径。实际使用换色时按需载入。 [#65](https://github.com/JadeWithinInk/SSMP/pull/65)
+- 跨房间复用仍匹配当前皮肤文件的 Customizer 贴图，减少反复换房时的重复加载。 [#67](https://github.com/JadeWithinInk/SSMP/pull/67)
+
+### 兼容性
+
+- 联机消息格式已更新，房主和客机需要一起升级到 0.5.36。
+
 ## [0.5.35] - 2026-12-05
 
 ### 联机菜单
@@ -129,7 +154,9 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.34...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.36...main
+[0.5.36]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.36
+[0.5.35]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.35
 [0.5.34]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.34
 [0.5.33]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.33
 [0.5.32]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.32
