@@ -13,7 +13,8 @@ namespace SSMP.Animation.Effects;
 /// out from the hero over the whole screen don't, nor does what the game draws over the dark of the room, its sound, the
 /// shaking of the screen or the stop of the game, which are for the player who was hit (USER 9-23: "无论如何受击效果都不
 /// 应该同步吧啊喂！"). It is drawn as a part of the character, so the dark of the room hides it where it hides them.
-/// A hit is said at once and again for a moment, as animation updates can be lost.
+/// A hit is said once, in the update of the frame it happens in, like the flash of a slash goes with its clip change: if
+/// that update is lost, that one streak is lost, as a slash's flash is.
 /// </summary>
 internal class HeroHit : AnimationEffect {
     /// <summary>
@@ -38,13 +39,6 @@ internal class HeroHit : AnimationEffect {
     private const float Shrink = 1f / 3f;
 
     /// <summary>
-    /// For how long a hit is said again after it, and how often, in seconds.
-    /// </summary>
-    private const float SaidFor = 0.25f;
-
-    private const float SaidEvery = 0.1f;
-
-    /// <summary>
     /// How long a streak shown on another player's character stays at most, in seconds: as long as the game keeps its
     /// own, which ends itself sooner.
     /// </summary>
@@ -67,15 +61,6 @@ internal class HeroHit : AnimationEffect {
     private static int _health;
 
     /// <summary>
-    /// The last hit of the local hero: counted round, so that each is shown once, its kind, and until when and when
-    /// next it is said, in unscaled time.
-    /// </summary>
-    private static byte _hitId;
-    private static Kind _kind;
-    private static float _saidUntil;
-    private static float _sayAt;
-
-    /// <summary>
     /// Starts telling the other players of the local hero's hits, which may be a new hero or the same one again. This
     /// runs while the hero may still be being made, like <see cref="HeroChildEffects.Watch"/>.
     /// </summary>
@@ -91,7 +76,6 @@ internal class HeroHit : AnimationEffect {
         hero.OnTakenDamage -= OnTakenDamage;
         hero.OnTakenDamage += OnTakenDamage;
         _health = ReadHealth();
-        _saidUntil = 0f;
 
         if (!hero.TryGetComponent<HeroHitWatcher>(out _)) {
             hero.gameObject.AddComponent<HeroHitWatcher>();
@@ -116,34 +100,18 @@ internal class HeroHit : AnimationEffect {
             var taken = _health - health;
             _health = health;
 
-            _hitId++;
-            _kind = taken > 1 ? Kind.Double : Kind.Single;
-            var now = Time.unscaledTime;
-            _saidUntil = now + SaidFor;
-            _sayAt = now + SaidEvery;
-            _send?.Invoke([_hitId, (byte) _kind]);
+            var kind = taken > 1 ? Kind.Double : Kind.Single;
+            _send?.Invoke([(byte) kind]);
         } catch (Exception e) {
             Logger.Warn($"Could not tell other players that the hero was hit: {e.Message}");
         }
     }
 
     /// <summary>
-    /// Notes the health of the local hero and says the last hit again for a moment after it, once a frame.
+    /// Notes the health of the local hero once a frame, which the next hit is measured from.
     /// </summary>
     internal static void WatchLocal() {
         _health = ReadHealth();
-
-        var now = Time.unscaledTime;
-        if (now >= _saidUntil || now < _sayAt) {
-            return;
-        }
-
-        _sayAt = now + SaidEvery;
-        try {
-            _send?.Invoke([_hitId, (byte) _kind]);
-        } catch (Exception e) {
-            Logger.Warn($"Could not tell other players again that the hero was hit: {e.Message}");
-        }
     }
 
     /// <inheritdoc/>
@@ -153,23 +121,11 @@ internal class HeroHit : AnimationEffect {
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo is not { Length: >= 2 } || HeroController.SilentInstance is not { } hero) {
+        if (effectInfo is not { Length: >= 1 } || HeroController.SilentInstance is not { } hero) {
             return;
         }
 
-        if (!playerObject.TryGetComponent<HeroHitHeard>(out var heard)) {
-            heard = playerObject.AddComponent<HeroHitHeard>();
-        }
-
-        // Each hit once, and none older than one shown: a word of a hit said again can come after the next hit
-        var hitId = effectInfo[0];
-        if (heard.Heard && (sbyte) (hitId - heard.HitId) <= 0) {
-            return;
-        }
-
-        heard.Heard = true;
-        heard.HitId = hitId;
-        var prefab = (Kind) effectInfo[1] == Kind.Double
+        var prefab = (Kind) effectInfo[0] == Kind.Double
             ? hero.takeHitDoubleEffectPrefab
             : hero.takeHitSingleEffectPrefab;
         try {
@@ -227,17 +183,6 @@ internal class HeroHit : AnimationEffect {
         EffectUtils.SafelyRemoveAutoRecycle(streak);
         Object.Destroy(holder, Lasts);
     }
-
-    /// <summary>
-    /// Forgets the hits heard of another player, for a character that leaves the room: it may come back, or be used
-    /// for another player.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    public static void Reset(GameObject playerObject) {
-        if (playerObject.TryGetComponent<HeroHitHeard>(out var heard)) {
-            heard.Heard = false;
-        }
-    }
 }
 
 /// <summary>
@@ -247,18 +192,4 @@ internal class HeroHitWatcher : MonoBehaviour {
     private void LateUpdate() {
         HeroHit.WatchLocal();
     }
-}
-
-/// <summary>
-/// The last hit heard of another player, on their character.
-/// </summary>
-internal class HeroHitHeard : MonoBehaviour {
-    /// <summary>
-    /// Whether a hit was shown, and the last one that was.
-    /// </summary>
-    [NonSerialized]
-    public bool Heard;
-
-    [NonSerialized]
-    public byte HitId;
 }
