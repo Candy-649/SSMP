@@ -67,6 +67,8 @@ internal static class ToolCopyRules {
     /// <summary>
     /// The things whose size, facing and depth are rolled by their state machine as it starts, by the name of their
     /// prefab: the copy comes out at those of the thrower's, which come with it, and its state machine leaves them be.
+    /// Where a change of state turns the thing later, the copy takes the facing of the thrower's that comes with the
+    /// change (see <see cref="ToolSnapshot.ApplyTo"/>).
     /// </summary>
     private static readonly HashSet<string> StartLookFromThrower = [
         "Tool Tack"

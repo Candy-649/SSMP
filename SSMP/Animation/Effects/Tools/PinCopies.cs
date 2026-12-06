@@ -39,6 +39,10 @@ internal class PinState : IToolState {
 
     /// <inheritdoc/>
     public void PrepareCopy(GameObject copy, GameObject character, bool poisoned) {
+        // A copy never breaks by its own time: the thrower's pin gets a new time with each turn, which the copy doesn't
+        // make, and the break of the thrower's comes from their game. With the time it came out with, a copy broke in
+        // the air while the thrower's pin, struck back, flew on (review of e344a47)
+        copy.GetComponent<ToolPin>().breakTimer = 0f;
     }
 
     /// <inheritdoc/>
@@ -57,7 +61,9 @@ internal class PinState : IToolState {
         writer.Write(pin.tinked);
         writer.Write(pin.rebounded);
         writer.Write(pin.wasDeflected);
-        writer.Write(body.bodyType == RigidbodyType2D.Kinematic);
+        // A pin that broke stands still too, and is not stuck: one thrown into the wall from up close broke before the
+        // partner was told of it, and the copy stuck in the wall first (review of e344a47)
+        writer.Write(body.bodyType == RigidbodyType2D.Kinematic && !pin.isBroken);
         writer.Write(body.gravityScale);
         writer.Write((byte) body.constraints);
         writer.Write(pin.boxCollider.enabled);

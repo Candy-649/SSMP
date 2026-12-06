@@ -5,6 +5,9 @@ using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Animation.Effects.Tools;
 
+// SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
+using Fsm = HutongGames.PlayMaker.Fsm;
+
 /// <summary>
 /// Follows a thing of a tool of the local player for the partner's copy of it: the number the copy goes by, and what
 /// goes to the partner about it, always the thing itself first. The game keeps these things in pools, so the same
@@ -44,9 +47,11 @@ internal class TrackedTool : MonoBehaviour {
 
     /// <summary>
     /// The state changes that go at the end of the frame, by the index of the state machine and the state, with the
-    /// numbers that go with them, once the state they change to has done what it does as it starts.
+    /// state machine, whose numbers that go with them are read as they go, once the state they change to has done what it
+    /// does as it starts: a change that an action of the state machine asked for is made only after it was asked for,
+    /// and its numbers read then were those of the roll before (review of e344a47).
     /// </summary>
-    private readonly List<(byte Fsm, string State, float[] Floats)> _changes = [];
+    private readonly List<(byte Fsm, string State, Fsm Machine)> _changes = [];
 
     /// <summary>
     /// Whether the state of the thing, which its own code moves, goes to the partner as soon as it has settled.
@@ -125,12 +130,11 @@ internal class TrackedTool : MonoBehaviour {
     }
 
     /// <summary>
-    /// Sends a state change at the end of the frame, with the numbers of the state machine as they were when it
-    /// changed.
+    /// Sends a state change at the end of the frame, with the numbers of the state machine as they are then.
     /// </summary>
-    public void QueueStateChange(byte fsmIndex, string state, float[] floats) {
+    public void QueueStateChange(byte fsmIndex, string state, Fsm machine) {
         if (Live) {
-            _changes.Add((fsmIndex, state, floats));
+            _changes.Add((fsmIndex, state, machine));
         }
     }
 
@@ -188,8 +192,8 @@ internal class TrackedTool : MonoBehaviour {
         }
 
         var snapshot = ToolSnapshot.Of(gameObject);
-        foreach (var (fsmIndex, state, floats) in _changes) {
-            Post(ToolMessages.WriteState(Id, fsmIndex, state, snapshot, floats));
+        foreach (var (fsmIndex, state, machine) in _changes) {
+            Post(ToolMessages.WriteState(Id, fsmIndex, state, snapshot, ToolCopies.ReadCarriedFloats(machine, this)));
             if (ThrownTool.SaysPictures(PrefabName)) {
                 Logger.Info($"[Tools] This player's '{PrefabName}' ({Id}) goes to '{state}', as the partner is told");
             }

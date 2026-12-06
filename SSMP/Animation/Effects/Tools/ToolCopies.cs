@@ -706,7 +706,7 @@ internal static class ToolCopies {
 
         if (changed && eventName != null && LocalFsms.TryGetValue(self, out var local) &&
             local.Events.Has(from, eventName)) {
-            local.Tool.QueueStateChange(local.Index, transition!.ToState, ReadCarriedFloats(self, local.Tool));
+            local.Tool.QueueStateChange(local.Index, transition!.ToState, self);
         }
 
         return changed;
@@ -801,7 +801,7 @@ internal static class ToolCopies {
     /// <summary>
     /// Reads the numbers, whole or not, of a state machine of a followed thing that go with its changes of state.
     /// </summary>
-    private static float[] ReadCarriedFloats(Fsm fsm, TrackedTool tracked) {
+    internal static float[] ReadCarriedFloats(Fsm fsm, TrackedTool tracked) {
         var names = ToolCopyRules.GetCarriedFloats(tracked.PrefabName, fsm.Name);
         var floats = new float[names.Length];
         for (var i = 0; i < names.Length; i++) {
@@ -848,6 +848,13 @@ internal static class ToolCopies {
     /// Turns a pin away at a tink, or at an enemy that blocks it (see <see cref="TurnPin"/>).
     /// </summary>
     private static void OnPinTinked(Action<ToolPin> orig, ToolPin self) {
+        // A piercer - the long pin - goes on through a tink: the game's own turn does nothing to it, and nothing turned
+        // was sent and written down (review of e344a47)
+        if (self.piercer) {
+            orig(self);
+            return;
+        }
+
         TurnPin(() => orig(self), self, "is turned away");
     }
 
@@ -897,16 +904,31 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Sends the flight of the local player's pin that their attack struck back, once it is on its way.
+    /// Sends the flight of the local player's pin that their attack struck back, once it is on its way, and again as the
+    /// game turns it the way it flies a moment later (see <see cref="FlightAfterEachStep"/>).
     /// </summary>
     private static IEnumerator OnPinStruckBack(
         Func<ToolPin, GameObject, IEnumerator> orig,
         ToolPin self,
         GameObject attack
     ) {
-        var rebound = orig(self, attack);
-        SendPinFlight(self, "is struck back");
-        return rebound;
+        return FlightAfterEachStep(orig(self, attack), self);
+    }
+
+    /// <summary>
+    /// Runs the steps of a strike back of the local player's pin, and sends its flight after each: the first sets it
+    /// flying, and the game turns it the way it flies only after a hundredth of a second. Sent only after the first, the
+    /// copy flew on turned the way the pin tumbled before (review of e344a47).
+    /// </summary>
+    private static IEnumerator FlightAfterEachStep(IEnumerator steps, ToolPin pin) {
+        var how = "is struck back";
+        while (steps.MoveNext()) {
+            SendPinFlight(pin, how);
+            how = "flies on, struck back";
+            yield return steps.Current;
+        }
+
+        SendPinFlight(pin, how);
     }
 
     /// <summary>
@@ -914,7 +936,9 @@ internal static class ToolCopies {
     /// the partner's, whose deflectors, hazards and attacks are the thrower's game's.
     /// </summary>
     private static void OnPinTrigger(Action<ToolPin, Collider2D> orig, ToolPin self, Collider2D collision) {
-        if (IsThrowerCopy(self.gameObject)) {
+        // Nor the local player's pin by the copy of the partner's attack, which in the game could never strike it back
+        // (D08; review of e344a47)
+        if (IsThrowerCopy(self.gameObject) || IsForeignAttack(self.gameObject, collision)) {
             return;
         }
 
