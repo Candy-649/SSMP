@@ -2006,7 +2006,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            left.Add(PathOf(thing.transform));
+            left.Add(ScenePath.Get(thing.transform));
         }
 
         if (left.Count == 0) {
@@ -2022,19 +2022,6 @@ internal partial class CoopSave {
             $"({left.Count}): " +
             string.Join(", ", left.Count > MostLeftoversWorthNaming ? left.GetRange(0, MostLeftoversWorthNaming) : left)
         );
-    }
-
-    /// <summary>
-    /// Where something sits in the world, written out in full so that it can be found again.
-    /// </summary>
-    /// <param name="thing">The object to name.</param>
-    private static string PathOf(Transform thing) {
-        var path = thing.name;
-        for (var parent = thing.parent; parent != null; parent = parent.parent) {
-            path = parent.name + "/" + path;
-        }
-
-        return path;
     }
 
     /// <summary>

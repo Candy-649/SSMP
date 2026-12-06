@@ -105,7 +105,7 @@ internal partial class CoopSave {
         line.Append($" around the defences ({(frost ? "frost" : damageEvent)})");
         line.Append(
             CatcherOf(hero) is { } catcher
-                ? $" as '{PathOf(catcher.transform)}' caught them"
+                ? $" as '{ScenePath.Get(catcher.transform)}' caught them"
                 : ", with no hit to go with it"
         );
 
@@ -192,7 +192,7 @@ internal partial class CoopSave {
             var line = new StringBuilder();
             var heroPosition = hero.transform.position;
             var sourcePosition = source.transform.position;
-            line.Append($" by '{PathOf(source.transform)}'");
+            line.Append($" by '{ScenePath.Get(source.transform)}'");
             line.Append(source.activeInHierarchy ? "" : " (switched off)");
             line.Append($", {DescribeDrawn(source)} on it");
 

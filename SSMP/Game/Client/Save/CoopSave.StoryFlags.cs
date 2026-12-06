@@ -332,7 +332,7 @@ internal partial class CoopSave {
 
             if (tested.Count > 0) {
                 Logger.Info(
-                    $"[Story] '{PathOf(fsm.transform)}' ({fsm.FsmName}) is in '{fsm.ActiveStateName}' " +
+                    $"[Story] '{ScenePath.Get(fsm.transform)}' ({fsm.FsmName}) is in '{fsm.ActiveStateName}' " +
                     $"{StoryReadersLogDelay:0} s after '{scene.name}' came in, testing {string.Join(", ", tested)}"
                 );
             }

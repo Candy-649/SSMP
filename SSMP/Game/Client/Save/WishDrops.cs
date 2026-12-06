@@ -91,7 +91,7 @@ internal static class WishDrops {
 
         try {
             var pickups = self.GetComponentsInChildren<CollectableItemPickup>(true);
-            var where = $"'{PathOf(self.transform)}' at {Place(self.transform)} in {self.gameObject.scene.name}";
+            var where = $"'{ScenePath.Get(self.transform)}' at {Place(self.transform)} in {self.gameObject.scene.name}";
             if (pickups.Length > before) {
                 var dropped = pickups[pickups.Length - 1];
                 Dropped.Remove(dropped);
@@ -187,7 +187,7 @@ internal static class WishDrops {
                 var parent = self.transform.parent;
                 Logger.Info(
                     $"[Wish drops] The item that {where} dropped went away untaken at {Place(self.transform)}, under " +
-                    $"'{(parent != null ? PathOf(parent) : "nothing")}', switched off by:\n{Frames()}"
+                    $"'{(parent != null ? ScenePath.Get(parent) : "nothing")}', switched off by:\n{Frames()}"
                 );
             }
         } catch (Exception e) {
@@ -226,18 +226,6 @@ internal static class WishDrops {
     private static string Place(Transform thing) {
         var position = thing.position;
         return $"({position.x:0.00}, {position.y:0.00})";
-    }
-
-    /// <summary>
-    /// Where something sits in the world, written out in full.
-    /// </summary>
-    private static string PathOf(Transform thing) {
-        var path = thing.name;
-        for (var parent = thing.parent; parent != null; parent = parent.parent) {
-            path = parent.name + "/" + path;
-        }
-
-        return path;
     }
 
     /// <summary>

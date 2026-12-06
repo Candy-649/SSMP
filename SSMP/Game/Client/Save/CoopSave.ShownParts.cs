@@ -335,7 +335,7 @@ internal partial class CoopSave {
                     Scene = controller.scene.name,
                     ObjectPath = ScenePath.Get(controller.transform),
                     FsmName = self.Name,
-                    StateName = PathUnder(part, controller.transform),
+                    StateName = ScenePath.GetUnder(controller.transform, part),
                     Part = (ushort) PartChange.Told,
                     Sequence = ++_machineRoundCount,
                     Values = [
@@ -507,7 +507,7 @@ internal partial class CoopSave {
             Scene = controller.gameObject.scene.name,
             ObjectPath = ScenePath.Get(controller),
             FsmName = fsm.Name,
-            StateName = PathUnder(part, controller),
+            StateName = ScenePath.GetUnder(controller, part),
             Part = (ushort) change,
             Sequence = ++_machineRoundCount,
             Values = [Time.time, place.x, place.y]
@@ -842,19 +842,6 @@ internal partial class CoopSave {
                 part.gameObject.SetActive(false);
             }
         }
-    }
-
-    /// <summary>
-    /// The path of a part under its controller, by the names of the objects between them.
-    /// </summary>
-    private static string PathUnder(Transform part, Transform controller) {
-        var names = new List<string>();
-        for (var current = part; current != null && current != controller; current = current.parent) {
-            names.Add(current.name);
-        }
-
-        names.Reverse();
-        return string.Join("/", names);
     }
 
     /// <summary>

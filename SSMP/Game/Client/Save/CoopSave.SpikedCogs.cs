@@ -73,7 +73,7 @@ internal partial class CoopSave {
             // that something switched it back on
             if (collision != null && collision.GetComponentInParent<HeroController>() == hero &&
                 _cogTouchesOfLyingPlayer++ == 0) {
-                Logger.Info($"The cog '{PathOf(self.transform)}' touched the player lying down and did not catch them");
+                Logger.Info($"The cog '{ScenePath.Get(self.transform)}' touched the player lying down and did not catch them");
             }
 
             return;
@@ -115,7 +115,7 @@ internal partial class CoopSave {
         }
 
         foreach (var cog in _caughtCogs) {
-            Logger.Info($"The cog '{PathOf(cog.transform)}' held the player as they went down, and lets go of them");
+            Logger.Info($"The cog '{ScenePath.Get(cog.transform)}' held the player as they went down, and lets go of them");
             cog.OnHeroHazardRespawn();
         }
 
