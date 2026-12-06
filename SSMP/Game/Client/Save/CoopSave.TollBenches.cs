@@ -105,16 +105,10 @@ internal partial class CoopSave {
     private readonly List<TollBench> _tollBenches = [];
 
     /// <summary>
-    /// The toll benches that other members keep up in their games, by the scene and path of theirs, whether or not a
-    /// bench here goes with them: those of <see cref="_tollBenchHolders"/>.
+    /// The members who keep each toll bench up in their games, by the scene and path of theirs, whether or not a bench
+    /// here goes with it. A bench lets go once the last of them does.
     /// </summary>
-    private readonly HashSet<string> _partnerTollBenches = [];
-
-    /// <summary>
-    /// The members who keep each toll bench of <see cref="_partnerTollBenches"/> up, by the scene and path. A bench lets
-    /// go once the last of them does.
-    /// </summary>
-    private readonly Dictionary<string, HashSet<ushort>> _tollBenchHolders = new();
+    private readonly MemberHolds<string> _tollBenchHolders = new();
 
     /// <summary>
     /// The count of the last update about each toll bench that came from each member, by the member and the scene and
@@ -218,7 +212,7 @@ internal partial class CoopSave {
         }
 
         bench.Own = false;
-        if (!_partnerTollBenches.Contains(bench.Key)) {
+        if (!_tollBenchHolders.IsHeld(bench.Key)) {
             return false;
         }
 
@@ -236,7 +230,7 @@ internal partial class CoopSave {
     /// </summary>
     private void UpdateTollBenches() {
         try {
-            if (_partnerTollBenches.Count > 0 && !_tollBenchesSearched) {
+            if (_tollBenchHolders.Things.Count > 0 && !_tollBenchesSearched) {
                 _tollBenchesSearched = true;
                 FindTollBenches();
             }
@@ -263,7 +257,7 @@ internal partial class CoopSave {
                 }
 
                 var state = bench.Fsm.ActiveStateName;
-                if (_partnerTollBenches.Contains(bench.Key)) {
+                if (_tollBenchHolders.IsHeld(bench.Key)) {
                     if (state == TollBenchInertState) {
                         FlipTollBenchUpForPartner(bench);
                     }
@@ -429,24 +423,19 @@ internal partial class CoopSave {
 
         _partnerTollBenchSequences[(player.Id, key)] = update.Sequence;
         if (update.PartCount == 0) {
-            if (!_tollBenchHolders.TryGetValue(key, out var holders) || !holders.Remove(player.Id)) {
+            if (!_tollBenchHolders.Release(key, player.Id)) {
                 return;
             }
 
             Logger.Info($"{player.Username} no longer keeps the toll bench '{update.ObjectPath}' in {update.Scene} up");
-            if (holders.Count == 0) {
+            if (!_tollBenchHolders.IsHeld(key)) {
                 LetGoOfTollBench(key);
             }
 
             return;
         }
 
-        if (!_tollBenchHolders.TryGetValue(key, out var keepers)) {
-            keepers = _tollBenchHolders[key] = [];
-        }
-
-        if (keepers.Add(player.Id)) {
-            _partnerTollBenches.Add(key);
+        if (_tollBenchHolders.Hold(key, player.Id)) {
             Logger.Info($"{player.Username} keeps the toll bench '{update.ObjectPath}' in {update.Scene} up");
         }
     }
@@ -456,11 +445,6 @@ internal partial class CoopSave {
     /// out while they kept it up.
     /// </summary>
     private void LetGoOfTollBench(string key) {
-        _tollBenchHolders.Remove(key);
-        if (!_partnerTollBenches.Remove(key)) {
-            return;
-        }
-
         foreach (var bench in _tollBenches) {
             if (bench.Key == key) {
                 bench.RestartPending = true;
@@ -472,10 +456,8 @@ internal partial class CoopSave {
     /// Lets go of the toll benches that a member who left the save kept up, where no other member keeps them up.
     /// </summary>
     private void ForgetTollBenchesOf(ushort id) {
-        foreach (var pair in _tollBenchHolders.ToList()) {
-            if (pair.Value.Remove(id) && pair.Value.Count == 0) {
-                LetGoOfTollBench(pair.Key);
-            }
+        foreach (var key in _tollBenchHolders.Forget(id)) {
+            LetGoOfTollBench(key);
         }
 
         foreach (var key in _partnerTollBenchSequences.Keys.Where(key => key.Item1 == id).ToList()) {
@@ -498,12 +480,11 @@ internal partial class CoopSave {
     private void ResetTollBenches() {
         foreach (var bench in _tollBenches) {
             bench.Sent = false;
-            if (_partnerTollBenches.Contains(bench.Key)) {
+            if (_tollBenchHolders.IsHeld(bench.Key)) {
                 bench.RestartPending = true;
             }
         }
 
-        _partnerTollBenches.Clear();
         _tollBenchHolders.Clear();
         _partnerTollBenchSequences.Clear();
     }

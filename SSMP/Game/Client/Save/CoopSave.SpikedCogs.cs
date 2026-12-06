@@ -50,7 +50,7 @@ internal partial class CoopSave {
     /// <summary>
     /// The cogs on rails that hold members in their games, with the members they hold, which stand still here too.
     /// </summary>
-    private readonly Dictionary<CogMultiHitter, HashSet<ushort>> _cogsStoppedForMembers = new();
+    private readonly MemberHolds<CogMultiHitter> _cogsStoppedForMembers = new();
 
     /// <summary>
     /// Registers the hook on something touching a cog.
@@ -125,7 +125,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells the members that a cog that stopped as it caught the local player runs on, once it does here, and keeps
     /// the cogs that hold members in their games standing still here until the last of them is let go. A member who
-    /// left the room is let go here.
+    /// left the room or the save is let go as they leave (see <see cref="ForgetCogsOf"/>).
     /// </summary>
     private void UpdateStoppedCogs() {
         if (_cogsStoppedForLocal.Count > 0) {
@@ -146,15 +146,13 @@ internal partial class CoopSave {
             }
         }
 
-        if (_cogsStoppedForMembers.Count == 0) {
+        if (_cogsStoppedForMembers.Things.Count == 0) {
             return;
         }
 
         List<CogMultiHitter>? goneCogs = null;
-        foreach (var pair in _cogsStoppedForMembers) {
-            var cog = pair.Key;
-            pair.Value.RemoveWhere(id => !_playerData.TryGetValue(id, out var member) || !member.IsInLocalScene);
-            if (cog == null || cog.cogAnimator == null || pair.Value.Count == 0) {
+        foreach (var cog in _cogsStoppedForMembers.Things) {
+            if (cog == null || cog.cogAnimator == null) {
                 (goneCogs ??= []).Add(cog!);
                 continue;
             }
@@ -163,12 +161,23 @@ internal partial class CoopSave {
             cog.cogAnimator.FreezePosition = true;
         }
 
+        // A cog that went with its room has nothing to run on
         if (goneCogs == null) {
             return;
         }
 
         foreach (var cog in goneCogs) {
-            _cogsStoppedForMembers.Remove(cog);
+            _cogsStoppedForMembers.Drop(cog);
+        }
+    }
+
+    /// <summary>
+    /// Lets the cogs that stood still here for a member who left the room or the save run on, where they hold no other
+    /// member: their game sends no letting go for a cog of a room it left. Before, every frame let go of the members
+    /// who were not in the room (D48).
+    /// </summary>
+    private void ForgetCogsOf(ushort id) {
+        foreach (var cog in _cogsStoppedForMembers.Forget(id)) {
             RunOnUnlessHolding(cog);
         }
     }
@@ -219,11 +228,13 @@ internal partial class CoopSave {
         }
 
         if (update.Part != 0) {
-            if (!_cogsStoppedForMembers.TryGetValue(cog, out var members)) {
-                _cogsStoppedForMembers[cog] = members = [];
+            // Not for a member who left the room right as it caught them: a packet takes in the players' leaving of
+            // rooms before what their saves say, so the leaving that lets them go was heard already
+            if (!player.IsInLocalScene) {
+                return;
             }
 
-            if (members.Add(player.Id)) {
+            if (_cogsStoppedForMembers.Hold(cog, player.Id)) {
                 Logger.Info($"The cog '{update.ObjectPath}' stops here too, since it caught {player.Username}");
             }
 
@@ -231,13 +242,12 @@ internal partial class CoopSave {
             return;
         }
 
-        if (!_cogsStoppedForMembers.TryGetValue(cog, out var held) || !held.Remove(player.Id)) {
+        if (!_cogsStoppedForMembers.Release(cog, player.Id)) {
             return;
         }
 
         Logger.Info($"The cog '{update.ObjectPath}' runs on here too, since it let {player.Username} go");
-        if (held.Count == 0) {
-            _cogsStoppedForMembers.Remove(cog);
+        if (!_cogsStoppedForMembers.IsHeld(cog)) {
             RunOnUnlessHolding(cog);
         }
     }
