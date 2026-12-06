@@ -1089,6 +1089,7 @@ internal partial class CoopSave {
         // on a plate or hangs on a ring, but lets go of neither, which then stayed held for good
         ForgetPlatesOf(id);
         ForgetRingHoldsOf(id, name ?? "?");
+        ForgetCogsOf(id);
         if (_checkedMembers.Count == 0) {
             ResetCheck();
         } else {
