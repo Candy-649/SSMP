@@ -23,8 +23,6 @@ internal class ServerUpdatePacket : UpdatePacket<ServerUpdatePacketId> {
                 return new ServerPlayerLeaveScene();
             case ServerUpdatePacketId.ChatMessage:
                 return new ChatMessage();
-            case ServerUpdatePacketId.ServerSettings:
-                return new ServerSettingsUpdate();
             case ServerUpdatePacketId.PlayerSetting:
                 return new ServerPlayerSettingUpdate();
             case ServerUpdatePacketId.BattleSceneUpdate:

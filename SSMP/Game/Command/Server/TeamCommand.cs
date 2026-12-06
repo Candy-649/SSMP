@@ -32,11 +32,6 @@ internal class TeamCommand : IServerCommand, ICommandWithDescription {
 
     /// <inheritdoc />
     public void Execute(ICommandSender commandSender, string[] arguments) {
-        if (commandSender.Type == CommandSenderType.Console) {
-            commandSender.SendMessage("Console cannot change teams.");
-            return;
-        }
-
         var sender = (PlayerCommandSender) commandSender;
 
         if (arguments.Length != 2) {

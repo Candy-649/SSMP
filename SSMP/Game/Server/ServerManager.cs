@@ -351,10 +351,6 @@ internal abstract class ServerManager : IServerManager {
             ServerUpdatePacketId.ChatMessage,
             OnChatMessage
         );
-        _packetManager.RegisterServerUpdatePacketHandler<ServerSettingsUpdate>(
-            ServerUpdatePacketId.ServerSettings,
-            OnServerSettingsUpdate
-        );
         _packetManager.RegisterServerUpdatePacketHandler<ServerPlayerSettingUpdate>(
             ServerUpdatePacketId.PlayerSetting,
             OnPlayerSettingUpdate
@@ -380,7 +376,6 @@ internal abstract class ServerManager : IServerManager {
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.CoopHitUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.CoopCheckUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.ChatMessage);
-        _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.ServerSettings);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerSetting);
     }
 
@@ -1705,7 +1700,7 @@ internal abstract class ServerManager : IServerManager {
     /// <param name="commandSender">The command sender that sent the message.</param>
     /// <param name="message">The message that was sent.</param>
     /// <returns>true if the message was processed as a command, false otherwise.</returns>
-    public bool TryProcessCommand(ICommandSender commandSender, string message) {
+    private bool TryProcessCommand(ICommandSender commandSender, string message) {
         return CommandManager.ProcessCommand(commandSender, message);
     }
 
@@ -1755,32 +1750,6 @@ internal abstract class ServerManager : IServerManager {
                 _netServer.GetUpdateManagerForClient(idPlayerDataPair.Key)?.AddChatMessage(formattedMsg);
             }
         }
-    }
-
-    /// <summary>
-    /// Callback method for when a server settings update is received from a player.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="serverSettingsUpdate">The <see cref="ServerSettingsUpdate"/> packet data.</param>
-    private void OnServerSettingsUpdate(ushort id, ServerSettingsUpdate serverSettingsUpdate) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Debug($"Could not process server settings update from unknown player ID: {id}");
-            return;
-        }
-
-        Logger.Info($"Received server settings update from ({id}, {playerData.Username})");
-
-        if (!playerData.IsAuthorized) {
-            Logger.Info("  Player is not authorized");
-
-            SendMessage(id, "You are not authorized to change server settings");
-            _netServer.GetUpdateManagerForClient(id)?.UpdateServerSettings(InternalServerSettings);
-
-            return;
-        }
-
-        InternalServerSettings.SetAllProperties(serverSettingsUpdate.ServerSettings);
-        OnUpdateServerSettings();
     }
 
     /// <summary>

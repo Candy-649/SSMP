@@ -58,6 +58,7 @@ public enum ServerUpdatePacketId {
     
     /// <summary>
     /// Server settings are updated.
+    /// Unused: nothing sends it; it keeps the numbers of the IDs after it.
     /// </summary>
     ServerSettings = 13,
  
