@@ -242,6 +242,8 @@ internal partial class CoopHits {
     /// </summary>
     private static bool _clashing;
 
+    private bool _halveNextFreezeMoment;
+
     /// <summary>
     /// Whether a hit or touch of another member's player is being played here as it came (see
     /// CoopSave.OnOwnCreatureStep).
@@ -603,6 +605,17 @@ internal partial class CoopHits {
             ),
             new Action<Action<global::GameManager, FreezeMomentTypes, Action?>, global::GameManager, FreezeMomentTypes,
                 Action?>(OnFreezeMoment)
+        );
+        AddHook(
+            typeof(global::GameManager).GetMethod(
+                nameof(global::GameManager.FreezeMoment),
+                InstanceFlags,
+                null,
+                [typeof(float), typeof(float), typeof(float), typeof(float), typeof(Action)],
+                null
+            ),
+            new Func<Func<global::GameManager, float, float, float, float, Action?, IEnumerator>, global::GameManager,
+                float, float, float, float, Action?, IEnumerator>(OnFreezeMomentTimes)
         );
         AddILHook(
             typeof(HeroController).GetNestedTypes(BindingFlags.NonPublic)
@@ -1336,12 +1349,40 @@ internal partial class CoopHits {
     ) {
         if (_clashing || IsLocalParry()) {
             TellFreeze(type);
-        } else if ((_isReplaying || TakesAnothersBlow) && !IsEveryonesMoment(type)) {
-            onFinish?.Invoke();
+        } else if (_isReplaying || TakesAnothersBlow) {
+            if (!IsEveryonesMoment(type)) {
+                onFinish?.Invoke();
+                return;
+            }
+        } else if (type == FreezeMomentTypes.WitchBindHit && HasMembers) {
+            _halveNextFreezeMoment = true;
+            try {
+                orig(self, type, onFinish);
+            } finally {
+                _halveNextFreezeMoment = false;
+            }
+
             return;
         }
 
         orig(self, type, onFinish);
+    }
+
+    private IEnumerator OnFreezeMomentTimes(
+        Func<global::GameManager, float, float, float, float, Action?, IEnumerator> orig,
+        global::GameManager self,
+        float rampDownTime,
+        float waitTime,
+        float rampUpTime,
+        float targetSpeed,
+        Action? onFinish
+    ) {
+        if (_halveNextFreezeMoment) {
+            _halveNextFreezeMoment = false;
+            return orig(self, rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish);
+        }
+
+        return orig(self, rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
     }
 
     /// <summary>
@@ -1359,8 +1400,7 @@ internal partial class CoopHits {
     /// A clash and a parry stood only the game of the player who struck still before: Luminary's game stood still at
     /// the knight's parry of the user's blow too, which looked as if she had struck it, and was kept from it (her log
     /// of 11-19, 20:39:42.224; USER "我朋友背对着boss的刀光但是弹刀到了"). They stand every game still now (USER 12-04
-    /// "我倾向于拼刀和弹反还有暴击可以真的停", "做吧"). A hurt stands no game still while others play the save (see
-    /// <see cref="HurtMoment"/>).
+    /// "我倾向于拼刀和弹反还有暴击可以真的停", "做吧"). A hurt and a Witch bind hit stand only the local game still.
     /// </summary>
     private static bool IsEveryonesMoment(FreezeMomentTypes type) {
         if (type is FreezeMomentTypes.BossDeathStrike or FreezeMomentTypes.BossDeathSlow or
@@ -1485,11 +1525,7 @@ internal partial class CoopHits {
 
     /// <summary>
     /// The moment that a hurt of the local player stands the game still for, which the recoil waits out before the
-    /// player is thrown back: none while others play the save with them, so that the player is thrown back at once. It
-    /// stood only the game of the player who was hurt still, for about 0.2 s each time, and left its creatures that much
-    /// behind those of the others for good (USER 12-04 "尝试一下把挨打停顿关了呢"; the lace went on its guard 0.22 s
-    /// later in the user's game than in Luminary's at 22:22:56 of 12-03, 0.13 s of it by the user's hurt).
-    /// The recoil gives it nothing to call at its end.
+    /// player is thrown back. In a shared save, <see cref="OnFreezeMomentTimes"/> halves the game's own timing.
     /// </summary>
     private IEnumerator HurtMoment(
         global::GameManager gm,
@@ -1499,14 +1535,12 @@ internal partial class CoopHits {
         float targetSpeed,
         Action? onFinish
     ) {
-        return HasMembers ? NoMoment() : gm.FreezeMoment(rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
-    }
-
-    /// <summary>
-    /// A routine that ends at once: the moment of a hurt that stands nothing still (see <see cref="HurtMoment"/>).
-    /// </summary>
-    private static IEnumerator NoMoment() {
-        yield break;
+        _halveNextFreezeMoment = HasMembers;
+        try {
+            return gm.FreezeMoment(rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
+        } finally {
+            _halveNextFreezeMoment = false;
+        }
     }
 
     /// <summary>
