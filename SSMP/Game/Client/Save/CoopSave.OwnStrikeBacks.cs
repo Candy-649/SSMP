@@ -141,6 +141,10 @@ internal partial class CoopSave {
         }
 
         var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        if (HoldsAPlayer(creature)) {
+            return;
+        }
+
         var steps = KeptOwnSteps(fsm) ?? [];
         var figure = ThrownThings.FigureOf?.Invoke(update.Part, player.Id);
         if (steps.Any(step => step.State == into && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts))) {

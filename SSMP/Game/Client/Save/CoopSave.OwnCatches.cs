@@ -123,11 +123,9 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, OwnLeap> _ownLeaps = new();
 
     /// <summary>
-    /// The latest step of the scene host's of each part of a creature that every game runs by itself that came while
-    /// the creature played a move here by itself, which the part goes on from once the creature is through (see
-    /// <see cref="TakePartStepsAfter"/>).
+    /// The latest deferred step for each state machine while its creature plays a local move or holds a player.
     /// </summary>
-    private readonly Dictionary<Fsm, (ClientPlayerData Host, CoopSaveUpdate Step)> _partStepsInLeap = new();
+    private readonly Dictionary<Fsm, (ClientPlayerData Host, CoopSaveUpdate Step)> _stepsHeldInMove = new();
 
     /// <summary>
     /// The catches of other players that came to the scene host's game before its creature got to the state that the
@@ -923,6 +921,33 @@ internal partial class CoopSave {
         return false;
     }
 
+    private bool HoldsAPlayer(GameObject part) {
+        if (OwnCreatures.Owning(part) is not { } creature || creature == null || OwnCreatures.IsMarkedDead(creature)) {
+            return false;
+        }
+
+        if (IsSceneHost?.Invoke() == true) {
+            foreach (var machine in PlayMakerFSM.FsmList) {
+                if (machine != null && machine.isActiveAndEnabled && IsHolding(machine.Fsm)) {
+                    return true;
+                }
+            }
+        } else {
+            foreach (var (fsm, leap) in _ownLeaps) {
+                if (!leap.Through && fsm.FsmComponent != null && fsm.FsmComponent.isActiveAndEnabled && IsHolding(fsm)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        bool IsHolding(Fsm fsm) {
+            return OwnCreatures.Owning(fsm.GameObject) == creature &&
+                   fsm.ActiveState is { } state && CatchStateOf(fsm, state) != null;
+        }
+    }
+
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself plays a catch of another player in a state,
     /// with what it does to the player caught kept off this game's player (see <see cref="KeepOut"/>).
@@ -1015,7 +1040,7 @@ internal partial class CoopSave {
                 $"[Own creatures] '{leap.Place}' went to '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, out of the move after the hurt, and goes on from there here"
             );
-            TakePartStepsAfter(fsm.GameObject);
+            TakeStepsHeldInMove(fsm.GameObject);
             return false;
         }
 
@@ -1039,7 +1064,7 @@ internal partial class CoopSave {
                 $"[Own creatures] '{leap.Place}' caught another player into '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, and gives up its leap at the local player here, which caught nobody"
             );
-            TakePartStepsAfter(fsm.GameObject);
+            TakeStepsHeldInMove(fsm.GameObject);
             return false;
         }
 
@@ -1128,7 +1153,7 @@ internal partial class CoopSave {
             }
 
             if (generation == _creatureReplayGeneration && pair.Key.GameObject != null) {
-                TakePartStepsAfter(pair.Key.GameObject);
+                TakeStepsHeldInMove(pair.Key.GameObject);
             }
         }
     }
@@ -1172,22 +1197,35 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has the parts of a creature that every game runs by itself go on from the latest steps of the scene host's that
-    /// came while it played a move here by itself, once it is through every one of them: they went on as the creature
-    /// told them here meanwhile (review: one that the move told something, like the blades that the boss at the end of
-    /// the second act sends away as it slashes, waited after it for the scene host's next word, at its next move).
+    /// Applies the latest step of each waiting state machine after the creature finishes its local move or catch.
     /// </summary>
-    private void TakePartStepsAfter(GameObject leapt) {
-        if (_partStepsInLeap.Count == 0 || OwnCreatures.Owning(leapt) is not { } creature || InOwnLeap(creature)) {
+    private void TakeStepsHeldInMove(GameObject leapt) {
+        if (_stepsHeldInMove.Count == 0 || OwnCreatures.Owning(leapt) is not { } creature ||
+            InOwnLeap(creature) || HoldsAPlayer(creature)) {
             return;
         }
 
-        foreach (var pair in _partStepsInLeap.ToList()) {
+        var generation = _creatureReplayGeneration;
+        using var pending = CreatureReplaySnapshot.Copy(_stepsHeldInMove);
+        foreach (var pair in pending.Items) {
+            if (generation != _creatureReplayGeneration || InOwnLeap(creature) || HoldsAPlayer(creature)) {
+                return;
+            }
+
+            if (!CreatureReplaySnapshot.IsCurrent(_stepsHeldInMove, pair)) {
+                continue;
+            }
+
+            if (pair.Key.FsmComponent == null) {
+                _stepsHeldInMove.Remove(pair.Key);
+                continue;
+            }
+
             if (OwnCreatures.Owning(pair.Key.GameObject) != creature) {
                 continue;
             }
 
-            _partStepsInLeap.Remove(pair.Key);
+            _stepsHeldInMove.Remove(pair.Key);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(pair.Key.GameObject)}' goes on from the latest step of " +
                 $"{pair.Value.Host.Username}'s game, to '{pair.Value.Step.StateName}' of '{pair.Key.Name}', as its " +
@@ -1365,6 +1403,11 @@ internal partial class CoopSave {
         FsmTransition way
     ) {
         var creature = fsm.GameObject;
+        if (HoldsAPlayer(creature)) {
+            MeetOthersGrab(player, fsm, update);
+            return;
+        }
+
         var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' caught {player.Username} from '{update.StateName}' in their " +

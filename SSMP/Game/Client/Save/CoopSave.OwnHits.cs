@@ -170,6 +170,10 @@ internal partial class CoopSave {
 
         // The scene host's game plays no move after a hurt by itself, and one left from before it was the scene host's
         // keeps it from no word (review)
+        if (HoldsAPlayer(creature)) {
+            return;
+        }
+
         if (!sceneHost && _ownLeaps.TryGetValue(fsm, out var leap) && leap is { Hit: true, Through: false }) {
             Logger.Info($"[Own creatures] {told}, and plays the rest of a move after a hurt here already");
             return;

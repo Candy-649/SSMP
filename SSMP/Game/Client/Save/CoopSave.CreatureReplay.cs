@@ -193,6 +193,7 @@ internal partial class CoopSave {
         _creatureRecovery.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
+        _stepsHeldInMove.Clear();
         _stepsCame.BeginReplay();
         _stepsForBlows.Clear();
         _waysThrough.Clear();
@@ -216,7 +217,6 @@ internal partial class CoopSave {
         _comersBeforeCheck.Clear();
         _blowsAsThere.Clear();
         _diedOfBlows.Clear();
-        _partStepsInLeap.Clear();
         _tellsTaken.Clear();
         _ledMovesMet.Clear();
         _roomPicksTold.Clear();
@@ -865,14 +865,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself plays a move here by itself, a leap, a
-    /// strike back, a catch, a talk or the rest of a move after a hurt, or is a part of a creature that does: it goes
-    /// on from the latest of the steps of the scene host's that came meanwhile once it is through (see
-    /// KeepsForOwnLeap, TakePartStepsAfter).
+    /// strike back, a catch, a talk or the rest of a move after a hurt. Parts of such creatures and state machines
+    /// belonging to a creature holding a player also defer scene host steps (see TakeStepsHeldInMove).
     /// </summary>
     private bool PlaysOwnMove(Fsm fsm) {
         return _ownLeaps.ContainsKey(fsm) ||
-               OwnCreatures.IsPart(fsm.GameObject) && OwnCreatures.Owning(fsm.GameObject) is { } owner &&
-               InOwnLeap(owner);
+               OwnCreatures.Owning(fsm.GameObject) is { } owner &&
+               (OwnCreatures.IsPart(fsm.GameObject) && InOwnLeap(owner) || HoldsAPlayer(owner));
     }
 
     /// <summary>
