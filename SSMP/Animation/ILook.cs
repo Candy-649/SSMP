@@ -49,4 +49,9 @@ internal enum LookKind : byte {
     /// Which particles on the hero give off, like the dust of sliding down a wall (see Effects.HeroChildParticles).
     /// </summary>
     Particles,
+
+    /// <summary>
+    /// The dust of running that runs under the hero, of which more than one can run at once (see Effects.HeroDust).
+    /// </summary>
+    RunDust,
 }
