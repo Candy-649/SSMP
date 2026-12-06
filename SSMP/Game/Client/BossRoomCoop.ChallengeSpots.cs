@@ -93,12 +93,6 @@ internal partial class BossRoomCoop {
     private const char ChallengeTellSeparator = '\n';
 
     /// <summary>
-    /// How long, in seconds, another player's challenge waits to be made here too for the local player to stand on the
-    /// ground, as one in the air lands (see <see cref="MakeChallengeHereToo"/>).
-    /// </summary>
-    private const float ChallengeHereTime = 3f;
-
-    /// <summary>
     /// The paths of the challenge spots of the current scene that a player used, in this game or in another one.
     /// </summary>
     private readonly HashSet<string> _usedChallengeSpots = [];
@@ -145,14 +139,10 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// The path of this game's challenge spot at which another player challenged, where the challenge is still to be
-    /// made here too once the local player stands on the ground (see <see cref="MakeChallengeHereToo"/>), or null.
+    /// made here too once the local player stands on the ground, done healing (see <see cref="MakeChallengeHereToo"/>),
+    /// until the intro turns them to the boss itself or ends (see <see cref="HoldForChallengeIntro"/>), or null.
     /// </summary>
     private string? _challengeToMakeHere;
-
-    /// <summary>
-    /// Until when the challenge is still made here once the local player stands on the ground, in unscaled time.
-    /// </summary>
-    private float _challengeToMakeHereUntil;
 
     /// <summary>
     /// When what other players' challenges told is tried again, in unscaled time.
@@ -454,9 +444,8 @@ internal partial class BossRoomCoop {
         if (told.Intros.Add(fsm)) {
             if (told.Intros.Count == 1) {
                 told.TookLocalPlayer = TakeLocalPlayerForChallenge(fsm);
-                if (told.TookLocalPlayer && told.SpotPath.Length > 0) {
+                if (told.TookLocalPlayer) {
                     _challengeToMakeHere = told.SpotPath;
-                    _challengeToMakeHereUntil = Time.unscaledTime + ChallengeHereTime;
                     MakeChallengeHereToo();
                 }
             }
@@ -529,18 +518,12 @@ internal partial class BossRoomCoop {
     /// Taken without it, the local player stood as they were until the intro turned them to the boss at its roar (USER
     /// 12-05 "丝母你给我开场定住了但是没摆姿势啊，一直到丝母战吼才摆，能不能就像游戏一样发点了挑战"). One in the air lands
     /// first, as a challenge is made on the ground, and one who heals ends the heal first, which the spot's pose would
-    /// throw away; a spot that is off here already, or that the local player challenges in, is left as it is.
+    /// throw away, however long it takes until the intro turns them to the boss itself (see
+    /// <see cref="HoldForChallengeIntro"/>; USER 12-06 chose that over a limit of 3 s, which a longer heal ran into); a
+    /// spot that is off here already, or that the local player challenges in, is left as it is.
     /// </summary>
     private void MakeChallengeHereToo() {
         if (_challengeToMakeHere is not { } path) {
-            return;
-        }
-
-        if (Time.unscaledTime >= _challengeToMakeHereUntil) {
-            Logger.Info(
-                $"The local player did not stand on the ground, done healing, in time to challenge at '{path}' too"
-            );
-            _challengeToMakeHere = null;
             return;
         }
 
@@ -591,13 +574,27 @@ internal partial class BossRoomCoop {
     /// as they are.
     /// </summary>
     private void HoldForChallengeIntro(Fsm fsm, FsmState? toState) {
-        if (_challengeIntros.Count == 0 || toState == null || !_challengeIntros.Contains(fsm) ||
-            HeroController.instance is not { } hero || PlayerTargetRegistry.IsPlayerDown(hero.gameObject)) {
+        if (_challengeIntros.Count == 0 || toState == null || !_challengeIntros.Contains(fsm)) {
+            return;
+        }
+
+        // The challenge of the local player is made here too only until the intro turns them to the boss itself, or
+        // ends where it does not turn them, as the boss comes: a pose after that would turn them once more, in the fight
+        var isPose = Array.Exists(toState.Actions ?? [], action => action.Enabled && IsDoneToThePlayer(action));
+        if ((isPose || toState.Transitions.Length == 0) && _challengeToMakeHere is { } path) {
+            Logger.Info(
+                $"'{GetPath(fsm)}' goes to '{toState.Name}', " +
+                (isPose ? "which turns the local player to the boss" : "the end of the intro") +
+                $", before the local player stood on the ground done healing: no challenge at '{path}' here too"
+            );
+            _challengeToMakeHere = null;
+        }
+
+        if (HeroController.instance is not { } hero || PlayerTargetRegistry.IsPlayerDown(hero.gameObject)) {
             return;
         }
 
         var isFree = !hero.controlReqlinquished;
-        var isPose = Array.Exists(toState.Actions ?? [], action => action.Enabled && IsDoneToThePlayer(action));
         if (!isFree && !(isPose && hero.AnimCtrl.controlEnabled)) {
             return;
         }
