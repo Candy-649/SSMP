@@ -3,7 +3,6 @@
     "base_object_name": "Coral Conch Driller Giant Solo",
     "type": "GreatConchflies",
     "parent_name": null,
-    "internal_name": "Coral Conch Driller Giant",
     "fsm_names": [
       "Control"
     ]
@@ -12,7 +11,6 @@
     "base_object_name": "Garmond Black Threaded Fighter",
     "type": "LostGarmond",
     "parent_name": null,
-    "internal_name": "Garmond",
     "fsm_names": [
       "Control",
       "Stun Control"
@@ -22,7 +20,6 @@
     "base_object_name": "Farmer Wisp Immolater Variant",
     "type": "Wisp",
     "parent_name": null,
-    "internal_name": "Wisp",
     "fsm_names": [
       "Control",
       "Fall Tele"
@@ -32,7 +29,6 @@
     "base_object_name": "Song Threaded Husk Spin New",
     "type": "Dregwheel",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk Spin",
     "fsm_names": [
       "Control"
     ]
@@ -41,7 +37,6 @@
     "base_object_name": "White Palace Fly Red Memory",
     "type": "Wingmould",
     "parent_name": null,
-    "internal_name": "White Palace Fly",
     "fsm_names": [
       "Control"
     ]
@@ -50,7 +45,6 @@
     "base_object_name": "Coral Conch Shooter Heavy",
     "type": "Driznarga",
     "parent_name": null,
-    "internal_name": "Coral Conch Shooter Heavy",
     "fsm_names": [
       "Control",
       "flyer_go_up_response"
@@ -60,7 +54,6 @@
     "base_object_name": "Pilgrim Staff Understore",
     "type": "Undersweep",
     "parent_name": null,
-    "internal_name": "Pilgrim Staff Understore",
     "fsm_names": [
       "Attack",
       "Shift",
@@ -71,7 +64,6 @@
     "base_object_name": "Slab Prisoner Leaper New",
     "type": "Penitent",
     "parent_name": null,
-    "internal_name": "Slab Prisoner Leaper New",
     "fsm_names": [
       "Control"
     ]
@@ -80,7 +72,6 @@
     "base_object_name": "Song Automaton Fly Spike",
     "type": "CogworkSpine",
     "parent_name": null,
-    "internal_name": "Song Automaton Fly Spike",
     "fsm_names": [
       "Control"
     ]
@@ -89,7 +80,6 @@
     "base_object_name": "Pilgrim Bellthrower Fly",
     "type": "WingedPilgrimBellbearer",
     "parent_name": null,
-    "internal_name": "Pilgrim Bellthrower Fly",
     "fsm_names": [
       "Control"
     ]
@@ -98,7 +88,6 @@
     "base_object_name": "Understore Automaton EX",
     "type": "CogworkHauler",
     "parent_name": null,
-    "internal_name": "Understore Automaton EX",
     "fsm_names": [
       "Control",
       "Recoil Bounce"
@@ -108,7 +97,6 @@
     "base_object_name": "Ward Corpse Projectile",
     "type": "DregHusk",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control"
     ]
@@ -117,7 +105,6 @@
     "base_object_name": "Bone Goomba Bounce Fly",
     "type": "Skullwing",
     "parent_name": null,
-    "internal_name": "Bone Goomba Bounce Fly",
     "fsm_names": [
       "Control"
     ]
@@ -126,7 +113,6 @@
     "base_object_name": "Shellwood Goomba Flyer",
     "type": "ShellwoodGnat",
     "parent_name": null,
-    "internal_name": "Shellwood Goomba Flyer",
     "fsm_names": [
       "Control"
     ]
@@ -135,7 +121,6 @@
     "base_object_name": "Bone Hunter Fly Chief",
     "type": "LastClaw",
     "parent_name": null,
-    "internal_name": "Bone Hunter Chief",
     "fsm_names": [
       "Control",
       "Harpoon Evade (inactive for now)"
@@ -145,7 +130,6 @@
     "base_object_name": "Cloverstag White Boss",
     "type": "Palestag",
     "parent_name": null,
-    "internal_name": "Cloverstag White",
     "fsm_names": [
       "Control",
       "Cast Control",
@@ -162,7 +146,6 @@
     "base_object_name": "Crystal Drifter Giant",
     "type": "Mnemonord",
     "parent_name": null,
-    "internal_name": "Crystal Drifter Giant",
     "fsm_names": [
       "Control"
     ]
@@ -171,7 +154,6 @@
     "base_object_name": "Pilgrim 03 Understore",
     "type": "Underscrub",
     "parent_name": null,
-    "internal_name": "Pilgrim 03 Understore",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -181,7 +163,6 @@
     "base_object_name": "Roachkeeper Chef Tiny",
     "type": "Roachserver",
     "parent_name": null,
-    "internal_name": "Roachkeeper Chef Tiny",
     "fsm_names": [
       "Control",
       "lowpass_audio_by_area"
@@ -191,7 +172,6 @@
     "base_object_name": "Slab Prisoner Fly New",
     "type": "PunyPenitent",
     "parent_name": null,
-    "internal_name": "Slab Prisoner Fly New",
     "fsm_names": [
       "Control"
     ]
@@ -200,7 +180,6 @@
     "base_object_name": "Song Automaton Goomba",
     "type": "CogworkCrawler",
     "parent_name": null,
-    "internal_name": "Song Automaton Goomba",
     "fsm_names": [
       "Control",
       "Walk"
@@ -210,7 +189,6 @@
     "base_object_name": "Song Automaton Shield",
     "type": "CogworkDefender",
     "parent_name": null,
-    "internal_name": "Song Automaton Shield",
     "fsm_names": [
       "Control",
       "Automaton Walk",
@@ -222,7 +200,6 @@
     "base_object_name": "Swamp Mosquito Skinny",
     "type": "SpitSquit",
     "parent_name": null,
-    "internal_name": "Swamp Mosquito Skinny",
     "fsm_names": [
       "Control",
       "Shoot"
@@ -232,7 +209,6 @@
     "base_object_name": "Understore Mite Giant",
     "type": "GiantDrapemite",
     "parent_name": null,
-    "internal_name": "Understore Mite Giant",
     "fsm_names": [
       "Control"
     ]
@@ -241,7 +217,6 @@
     "base_object_name": "Weaver Servitor Large",
     "type": "ServitorBoran",
     "parent_name": null,
-    "internal_name": "Weaver Servitor Large",
     "fsm_names": [
       "Control",
       "FSM"
@@ -251,7 +226,6 @@
     "base_object_name": "Bone Circler Vicious",
     "type": "ViciousCaranid",
     "parent_name": null,
-    "internal_name": "Bone Circler Vicious",
     "fsm_names": [
       "Control"
     ]
@@ -260,7 +234,6 @@
     "base_object_name": "Bone Worm BlueTurret",
     "type": "Plasmidas",
     "parent_name": null,
-    "internal_name": "Bone Worm BlueTurret",
     "fsm_names": [
       "Control"
     ]
@@ -269,7 +242,6 @@
     "base_object_name": "Crowman Dagger Juror",
     "type": "SquatcrawJuror",
     "parent_name": null,
-    "internal_name": "Crowman Dagger Juror",
     "fsm_names": [
       "Control"
     ]
@@ -278,7 +250,6 @@
     "base_object_name": "MossBone Crawler Fat",
     "type": "MassiveMossgrub",
     "parent_name": null,
-    "internal_name": "MossBone Crawler Fat",
     "fsm_names": [
       "Behaviour"
     ]
@@ -287,7 +258,6 @@
     "base_object_name": "Pilgrim Fisher Enemy",
     "type": "Pondcatcher",
     "parent_name": null,
-    "internal_name": "Pilgrim Fisher",
     "fsm_names": [
       "Control",
       "Go Up"
@@ -297,7 +267,6 @@
     "base_object_name": "Pilgrim Moss Spitter",
     "type": "OvergrownPilgrim",
     "parent_name": null,
-    "internal_name": "Pilgrim Moss Spitter",
     "fsm_names": [
       "Control"
     ]
@@ -306,7 +275,6 @@
     "base_object_name": "Pilgrim StaffWielder",
     "type": "PilgrimGuide",
     "parent_name": null,
-    "internal_name": "Pilgrim StaffWielder",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -316,7 +284,6 @@
     "base_object_name": "Pilgrim Stomper Song",
     "type": "ChoirElder",
     "parent_name": null,
-    "internal_name": "Pilgrim Stomper Song",
     "fsm_names": [
       "Attack"
     ]
@@ -325,7 +292,6 @@
     "base_object_name": "Slab Fly Broodmother",
     "type": "Broodmother",
     "parent_name": null,
-    "internal_name": "Slab Fly Broodmother",
     "fsm_names": [
       "Control",
       "Stun Control"
@@ -335,7 +301,6 @@
     "base_object_name": "Slab Fly Small Fresh",
     "type": "Freshfly",
     "parent_name": null,
-    "internal_name": "Slab Fly Small Fresh",
     "fsm_names": [
       "Bouncer Control"
     ]
@@ -344,7 +309,6 @@
     "base_object_name": "Song Pilgrim Maestro",
     "type": "Maestro",
     "parent_name": null,
-    "internal_name": "Song Pilgrim Maestro",
     "fsm_names": [
       "Control",
       "Shift Pos",
@@ -355,7 +319,6 @@
     "base_object_name": "Song Scholar Acolyte",
     "type": "Vaultborn",
     "parent_name": null,
-    "internal_name": "Song Scholar Acolyte",
     "fsm_names": [
       "Control"
     ]
@@ -364,7 +327,6 @@
     "base_object_name": "Stick Insect Charger",
     "type": "Splinterhorn",
     "parent_name": null,
-    "internal_name": "Stick Insect Charger",
     "fsm_names": [
       "Attack",
       "Behaviour Base"
@@ -374,7 +336,6 @@
     "base_object_name": "Understore Automaton",
     "type": "CogworkUnderfly",
     "parent_name": null,
-    "internal_name": "Understore Automaton",
     "fsm_names": [
       "Control"
     ]
@@ -383,7 +344,6 @@
     "base_object_name": "Giant Centipede Butt",
     "type": "BellEater",
     "parent_name": null,
-    "internal_name": "Giant Centipede",
     "fsm_names": [
       "Control",
       "Death Control"
@@ -393,7 +353,6 @@
     "base_object_name": "Giant Centipede Coil",
     "type": "BellEater",
     "parent_name": null,
-    "internal_name": "Giant Centipede",
     "fsm_names": [
       "Control"
     ]
@@ -402,7 +361,6 @@
     "base_object_name": "Giant Centipede Head",
     "type": "BellEater",
     "parent_name": null,
-    "internal_name": "Giant Centipede",
     "fsm_names": [
       "Control",
       "Death Control"
@@ -412,7 +370,6 @@
     "base_object_name": "Abyss Crawler Large",
     "type": "ShadowCharger",
     "parent_name": null,
-    "internal_name": "Abyss Crawler Large",
     "fsm_names": [
       "Control"
     ]
@@ -421,7 +378,6 @@
     "base_object_name": "Bone Hunter Trapper",
     "type": "GurrTheOutcast",
     "parent_name": null,
-    "internal_name": "Bone Hunter Trapper",
     "fsm_names": [
       "Control",
       "Stun Control",
@@ -432,7 +388,6 @@
     "base_object_name": "Bone Worm BlueBlood",
     "type": "Plasmid",
     "parent_name": null,
-    "internal_name": "Bone Worm BlueBlood",
     "fsm_names": [
       "Control"
     ]
@@ -441,7 +396,6 @@
     "base_object_name": "Coral Big Jellyfish",
     "type": "Yumama",
     "parent_name": null,
-    "internal_name": "Coral Big Jellyfish",
     "fsm_names": [
       "Control",
       "Break Spikes"
@@ -451,7 +405,6 @@
     "base_object_name": "Coral Conch Driller Roar",
     "type": "Conchfly",
     "parent_name": null,
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "FSM"
@@ -462,7 +415,6 @@
     "type": "Conchfly",
     "each_game_alone": true,
     "parent_name": null,
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "FSM"
@@ -472,7 +424,6 @@
     "base_object_name": "Coral Conch Driller",
     "type": "Conchfly",
     "parent_name": null,
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "FSM"
@@ -485,7 +436,6 @@
     "base_object_name": "Coral Conch Shooter",
     "type": "Driznit",
     "parent_name": null,
-    "internal_name": "Coral Conch Shooter",
     "fsm_names": [
       "Control",
       "flyer_go_up_response"
@@ -495,7 +445,6 @@
     "base_object_name": "Coral Conch Stabber",
     "type": "Pokenabbin",
     "parent_name": null,
-    "internal_name": "Coral Conch Stabber",
     "fsm_names": [
       "Control"
     ]
@@ -504,7 +453,6 @@
     "base_object_name": "Coral Swimmer Small",
     "type": "Yuma",
     "parent_name": null,
-    "internal_name": "Coral Swimmer Small",
     "fsm_names": [
       "Control"
     ]
@@ -513,7 +461,6 @@
     "base_object_name": "Grasshopper Slasher",
     "type": "Verdanir",
     "parent_name": null,
-    "internal_name": "Grasshopper Slasher",
     "fsm_names": [
       "Control",
       "Enter Water",
@@ -524,7 +471,6 @@
     "base_object_name": "Pilgrim BellThrower",
     "type": "PilgrimBellbearer",
     "parent_name": null,
-    "internal_name": "Pilgrim Bell Thrower",
     "fsm_names": [
       "Control"
     ]
@@ -533,7 +479,6 @@
     "base_object_name": "Song Automaton Ball",
     "type": "CogworkClapper",
     "parent_name": null,
-    "internal_name": "Song Automaton Ball",
     "fsm_names": [
       "Control",
       "Place Key Item On Death",
@@ -547,7 +492,6 @@
     "base_object_name": "Song Pilgrim Target",
     "type": "Choristor",
     "parent_name": null,
-    "internal_name": "Song Pilgrim 03",
     "fsm_names": [
       "Attack"
     ]
@@ -556,7 +500,6 @@
     "base_object_name": "Coral Spike Swimmer",
     "type": "SteelspineKai",
     "parent_name": null,
-    "internal_name": "Spike Swimmer",
     "fsm_names": [
       "Control",
       "flyer_go_up_response"
@@ -566,7 +509,6 @@
     "base_object_name": "Song Automaton Tiny",
     "type": "SongAutomatonTiny",
     "parent_name": null,
-    "internal_name": "Song Automaton Tiny",
     "fsm_names": [
       "Control"
     ]
@@ -575,7 +517,6 @@
     "base_object_name": "Bone Hopper Simple",
     "type": "HardboneHopper",
     "parent_name": null,
-    "internal_name": "Bone Hopper",
     "fsm_names": [
       "Control",
       "Startle Control"
@@ -585,7 +526,6 @@
     "base_object_name": "Bone Hunter Buzzer",
     "type": "Skarrwing",
     "parent_name": null,
-    "internal_name": "Bone Hunter Buzzer",
     "fsm_names": [
       "Control"
     ]
@@ -594,7 +534,6 @@
     "base_object_name": "Coral Bubble Brute",
     "type": "CorrcrustKaraka",
     "parent_name": null,
-    "internal_name": "Coral Bubble Brute",
     "fsm_names": [
       "Control",
       "Break Spikes"
@@ -604,7 +543,6 @@
     "base_object_name": "Coral Goomba Large",
     "type": "Crustcrag",
     "parent_name": null,
-    "internal_name": "Coral Goomba Large",
     "fsm_names": [
       "Behaviour"
     ]
@@ -613,7 +551,6 @@
     "base_object_name": "Coral Spike Goomba",
     "type": "CoralFurm",
     "parent_name": null,
-    "internal_name": "Coral Spike Goomba",
     "fsm_names": [
       "Control"
     ]
@@ -622,7 +559,6 @@
     "base_object_name": "Coral Warrior Grey",
     "type": "WatcherAtTheEdge",
     "parent_name": null,
-    "internal_name": "Coral Warrior Grey",
     "fsm_names": [
       "Control",
       "Battle Music",
@@ -634,7 +570,6 @@
     "base_object_name": "Crowman Juror Tiny",
     "type": "CrawJuror",
     "parent_name": null,
-    "internal_name": "Crowman Juror Tiny",
     "fsm_names": [
       "Behaviour"
     ]
@@ -643,7 +578,6 @@
     "base_object_name": "Dustroach Pollywog",
     "type": "Slubberlug",
     "parent_name": null,
-    "internal_name": "Dustroach Pollywog",
     "fsm_names": [
       "Control",
       "Detect Grab",
@@ -657,7 +591,6 @@
     "base_object_name": "Coral Poke Swimmer",
     "type": "SpinebeakKai",
     "parent_name": null,
-    "internal_name": "Poke Swimmer",
     "fsm_names": [
       "Control",
       "flyer_go_up_response"
@@ -667,7 +600,6 @@
     "base_object_name": "Shell Fossil Mimic",
     "type": "Shardillard",
     "parent_name": null,
-    "internal_name": "Shell Fossil Mimic",
     "fsm_names": [
       "Control",
       "Drop Shards"
@@ -677,7 +609,6 @@
     "base_object_name": "Song Administrator",
     "type": "Minister",
     "parent_name": null,
-    "internal_name": "Song Administrator",
     "fsm_names": [
       "Control"
     ]
@@ -686,7 +617,6 @@
     "base_object_name": "Song Automaton Fly",
     "type": "Cogworker",
     "parent_name": null,
-    "internal_name": "Song Automaton Fly",
     "fsm_names": [
       "Control",
       "FSM",
@@ -701,7 +631,6 @@
     "base_object_name": "Song Threaded Husk",
     "type": "DregHusk",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control",
       "Wobble"
@@ -711,7 +640,6 @@
     "base_object_name": "Stick Insect Flyer",
     "type": "Splinterbark",
     "parent_name": null,
-    "internal_name": "Stick Insect Flyer",
     "fsm_names": [
       "Control",
       "Spin Recoil"
@@ -721,7 +649,6 @@
     "base_object_name": "Swamp Muckman Tall",
     "type": "StilkinTrapper",
     "parent_name": null,
-    "internal_name": "Swamp Muckman Tall",
     "fsm_names": [
       "Control",
       "Detect Moss Plat"
@@ -731,7 +658,6 @@
     "base_object_name": "Understore Thrower",
     "type": "Underloft",
     "parent_name": null,
-    "internal_name": "Understore Thrower",
     "fsm_names": [
       "Control"
     ]
@@ -740,7 +666,6 @@
     "base_object_name": "Dock Guard Thrower",
     "type": "ForebrothersSignisAndGron",
     "parent_name": null,
-    "internal_name": "Dock Guard Thrower",
     "fsm_names": [
       "Control",
       "Bomb Blacken",
@@ -751,7 +676,6 @@
     "base_object_name": "Dock Guard Slasher",
     "type": "ForebrothersSignisAndGron",
     "parent_name": null,
-    "internal_name": "Dock Guard Slasher",
     "fsm_names": [
       "Control",
       "Bomb Blacken",
@@ -762,7 +686,6 @@
     "base_object_name": "Blade Spider Hang",
     "type": "PharlidDiver",
     "parent_name": null,
-    "internal_name": "Blade Spider Hang",
     "fsm_names": [
       "Behaviour"
     ]
@@ -771,7 +694,6 @@
     "base_object_name": "Bone Goomba Large",
     "type": "SkullBrute",
     "parent_name": null,
-    "internal_name": "Bone Goomba Large",
     "fsm_names": [
       "Control"
     ]
@@ -780,7 +702,6 @@
     "base_object_name": "Bone Hopper Giant",
     "type": "HardboneElder",
     "parent_name": null,
-    "internal_name": "Bone Hopper Giant",
     "fsm_names": [
       "Control",
       "Startle Control"
@@ -790,7 +711,6 @@
     "base_object_name": "Bone Hunter Child",
     "type": "SkarrScout",
     "parent_name": null,
-    "internal_name": "Bone Hunter Child",
     "fsm_names": [
       "Control",
       "Alert and Run",
@@ -801,7 +721,6 @@
     "base_object_name": "Bone Hunter Throw",
     "type": "Skarrgard",
     "parent_name": null,
-    "internal_name": "Bone Hunter Throw",
     "fsm_names": [
       "Control",
       "FSM"
@@ -811,7 +730,6 @@
     "base_object_name": "Citadel Bat Large",
     "type": "Drapelord",
     "parent_name": null,
-    "internal_name": "Citadel Bat Large",
     "fsm_names": [
       "Control",
       "Flap",
@@ -823,7 +741,6 @@
     "base_object_name": "Coral Flyer Throw",
     "type": "Yago",
     "parent_name": null,
-    "internal_name": "Coral Flyer Throw",
     "fsm_names": [
       "Control",
       "flyer_go_up_response"
@@ -833,7 +750,6 @@
     "base_object_name": "Coral Swimmer Fat",
     "type": "Kai",
     "parent_name": null,
-    "internal_name": "Coral Swimmer Fat",
     "fsm_names": [
       "Control",
       "Notify Protector"
@@ -843,7 +759,6 @@
     "base_object_name": "Flower Queen Boss",
     "type": "Nyleth",
     "parent_name": null,
-    "internal_name": "Flower Queen",
     "fsm_names": [
       "Control",
       "Stun Control"
@@ -853,7 +768,6 @@
     "base_object_name": "Grasshopper Child",
     "type": "Kindanir",
     "parent_name": null,
-    "internal_name": "Grasshopper Child",
     "fsm_names": [
       "Control",
       "grasshopper_block_control"
@@ -863,7 +777,6 @@
     "base_object_name": "Hunter Queen Boss",
     "type": "SkarrsingerKarmelita",
     "parent_name": null,
-    "internal_name": "Hunter Queen",
     "fsm_names": [
       "Control",
       "Music Start",
@@ -874,7 +787,6 @@
     "base_object_name": "Roachfeeder Short",
     "type": "Roachcatcher",
     "parent_name": null,
-    "internal_name": "Roachfeeder Short",
     "fsm_names": [
       "Control",
       "Msg Reactor"
@@ -884,7 +796,6 @@
     "base_object_name": "Shield Dockworker",
     "type": "SmokerockSifter",
     "parent_name": null,
-    "internal_name": "Shield Dock Worker",
     "fsm_names": [
       "Behaviour"
     ]
@@ -893,7 +804,6 @@
     "base_object_name": "Song Automaton 01",
     "type": "CogworkChoirbug",
     "parent_name": null,
-    "internal_name": "Song Automaton 01",
     "fsm_names": [
       "Control",
       "Walk"
@@ -903,7 +813,6 @@
     "base_object_name": "Song Automaton 02",
     "type": "CogworkCleanser",
     "parent_name": null,
-    "internal_name": "Song Automaton 02",
     "fsm_names": [
       "Control",
       "Steam Dmg Effects",
@@ -914,7 +823,6 @@
     "base_object_name": "Song Heavy Sentry",
     "type": "ChoirClapper",
     "parent_name": null,
-    "internal_name": "Song Heavy Sentry",
     "fsm_names": [
       "Control",
       "Bomb Cast"
@@ -924,7 +832,6 @@
     "base_object_name": "Tormented Trobbio",
     "type": "TormentedTrobbio",
     "parent_name": null,
-    "internal_name": "Tormented Trobbio",
     "fsm_names": [
       "Control",
       "Stun Control",
@@ -936,7 +843,6 @@
     "base_object_name": "Lilypad Plat Trap",
     "type": "Nuphar",
     "parent_name": null,
-    "internal_name": "Lilypad Trap",
     "fsm_names": [
       "Control"
     ],
@@ -956,7 +862,6 @@
     "base_object_name": "Bone Flyer Giant",
     "type": "SavageBeastfly",
     "parent_name": null,
-    "internal_name": "Bone Flyer Giant",
     "fsm_names": [
       "Control",
       "Explosion Stun",
@@ -970,7 +875,6 @@
     "base_object_name": "Bone Hunter Tiny",
     "type": "Skarrlid",
     "parent_name": null,
-    "internal_name": "Bone Hunter Tiny",
     "fsm_names": [
       "Control"
     ]
@@ -979,7 +883,6 @@
     "base_object_name": "Farmer Centipede",
     "type": "ThreadRaker",
     "parent_name": null,
-    "internal_name": "Farmer Centipede",
     "fsm_names": [
       "Control"
     ]
@@ -988,7 +891,6 @@
     "base_object_name": "Hornet Dragonfly",
     "type": "Pendra",
     "parent_name": null,
-    "internal_name": "Hornet Dragonfly",
     "fsm_names": [
       "Control"
     ]
@@ -997,7 +899,6 @@
     "base_object_name": "MossBone Crawler Summon",
     "type": "Mossgrub",
     "parent_name": null,
-    "internal_name": "MossBone Crawler Summon",
     "fsm_names": [
       "Noise Reaction",
       "Summon Control"
@@ -1007,7 +908,6 @@
     "base_object_name": "MossBone Crawler",
     "type": "Mossgrub",
     "parent_name": null,
-    "internal_name": "MossBone Crawler",
     "fsm_names": [
       "Noise Reaction",
       "Summon Control"
@@ -1017,7 +917,6 @@
     "base_object_name": "Roachfeeder Tall",
     "type": "Roachfeeder",
     "parent_name": null,
-    "internal_name": "Roachfeeder Tall",
     "fsm_names": [
       "Control",
       "FSM"
@@ -1027,7 +926,6 @@
     "base_object_name": "Roachkeeper Chef",
     "type": "DisgracedChefLugoli",
     "parent_name": null,
-    "internal_name": "Roachkeeper Chef",
     "fsm_names": [
       "Control",
       "Stun Control"
@@ -1037,7 +935,6 @@
     "base_object_name": "Spike Lazy Flyer",
     "type": "Imoba",
     "parent_name": null,
-    "internal_name": "Spike Lazy Flyer",
     "fsm_names": [
       "Control",
       "Blocked Hit Recoil"
@@ -1047,7 +944,6 @@
     "base_object_name": "Surface Scuttler",
     "type": "Skrill",
     "parent_name": null,
-    "internal_name": "Surface Scuttler",
     "fsm_names": [
       "Behaviour"
     ]
@@ -1056,7 +952,6 @@
     "base_object_name": "Swamp Ductsucker",
     "type": "Ductsucker",
     "parent_name": null,
-    "internal_name": "Swamp Ductsucker",
     "fsm_names": [
       "Control",
       "Detect Water Entry"
@@ -1066,7 +961,6 @@
     "base_object_name": "Understore Heavy",
     "type": "Undercrank",
     "parent_name": null,
-    "internal_name": "Understore Heavy",
     "fsm_names": [
       "Behaviour"
     ]
@@ -1075,7 +969,6 @@
     "base_object_name": "Understore Poker",
     "type": "Underpoke",
     "parent_name": null,
-    "internal_name": "Understore Poker",
     "fsm_names": [
       "Control"
     ]
@@ -1084,7 +977,6 @@
     "base_object_name": "Understore Small",
     "type": "Underworker",
     "parent_name": null,
-    "internal_name": "Understore Small",
     "fsm_names": [
       "Behaviour"
     ]
@@ -1093,7 +985,6 @@
     "base_object_name": "Wisp Pyre Effigy",
     "type": "FatherOfTheFlame",
     "parent_name": null,
-    "internal_name": "Wisp Pyre Effigy",
     "fsm_names": [
       "Summon Control"
     ]
@@ -1102,7 +993,6 @@
     "base_object_name": "Shellwood Goomba",
     "type": "ShellwoodGnat",
     "parent_name": null,
-    "internal_name": "Shellwood Goomba",
     "fsm_names": [
       "Control"
     ]
@@ -1111,7 +1001,6 @@
     "base_object_name": "Arborium Keeper",
     "type": "Memoria",
     "parent_name": null,
-    "internal_name": "Arborium Keeper",
     "fsm_names": [
       "Control"
     ]
@@ -1120,7 +1009,6 @@
     "base_object_name": "Aspid Collector",
     "type": "Aknid",
     "parent_name": null,
-    "internal_name": "Aspid Collector",
     "fsm_names": [
       "Control",
       "Sync Berry Sprite"
@@ -1130,7 +1018,6 @@
     "base_object_name": "Bone Hunter Fly",
     "type": "SpearSkarr",
     "parent_name": null,
-    "internal_name": "Bone Hunter Fly",
     "fsm_names": [
       "Control",
       "FSM",
@@ -1141,7 +1028,6 @@
     "base_object_name": "Dragonfly Large",
     "type": "Pendragor",
     "parent_name": null,
-    "internal_name": "Dragonfly Large",
     "fsm_names": [
       "Control"
     ]
@@ -1150,7 +1036,6 @@
     "base_object_name": "Farmer Scissors",
     "type": "SilkSnipper",
     "parent_name": null,
-    "internal_name": "Farmer Scissors",
     "fsm_names": [
       "Control",
       "Cut Check",
@@ -1161,7 +1046,6 @@
     "base_object_name": "Grasshopper Fly",
     "type": "Escalion",
     "parent_name": null,
-    "internal_name": "Grasshopper Fly",
     "fsm_names": [
       "Control",
       "Enter Water",
@@ -1172,7 +1056,6 @@
     "base_object_name": "Mossbone Mother",
     "type": "MossMother",
     "parent_name": null,
-    "internal_name": "Mossbone Mother",
     "fsm_names": [
       "Control",
       "FSM",
@@ -1193,7 +1076,6 @@
     "base_object_name": "Pilgrim 01 Song",
     "type": "ChoirPouncer",
     "parent_name": null,
-    "internal_name": "Pilgrim 01 Song",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -1203,7 +1085,6 @@
     "base_object_name": "Pilgrim 02 Song",
     "type": "ChoirHornhead",
     "parent_name": null,
-    "internal_name": "Pilgrim 02 Song",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -1213,7 +1094,6 @@
     "base_object_name": "Pilgrim 03 Song",
     "type": "ChoirBellbearer",
     "parent_name": null,
-    "internal_name": "Pilgrim 03 Song",
     "fsm_names": [
       "Control",
       "FSM"
@@ -1223,7 +1103,6 @@
     "base_object_name": "Pilgrim 04 Song",
     "type": "ChoirFlyer",
     "parent_name": null,
-    "internal_name": "Pilgrim 04 Song",
     "fsm_names": [
       "Control"
     ]
@@ -1232,7 +1111,6 @@
     "base_object_name": "Song Handmaiden",
     "type": "Clawmaiden",
     "parent_name": null,
-    "internal_name": "Song Handmaiden",
     "fsm_names": [
       "Control",
       "Lock Control",
@@ -1243,7 +1121,6 @@
     "base_object_name": "Song Pilgrim 01",
     "type": "Envoy",
     "parent_name": null,
-    "internal_name": "Song Pilgrim 01",
     "fsm_names": [
       "Attack",
       "FSM",
@@ -1254,7 +1131,6 @@
     "base_object_name": "Song Pilgrim 02",
     "type": "Surgeon",
     "parent_name": null,
-    "internal_name": "Song Pilgrim 02",
     "fsm_names": [
       "Attack",
       "Pull Hero"
@@ -1264,7 +1140,6 @@
     "base_object_name": "Song Pilgrim 03",
     "type": "Choristor",
     "parent_name": null,
-    "internal_name": "Song Pilgrim 03",
     "fsm_names": [
       "Attack",
       "call_handmaiden"
@@ -1274,7 +1149,6 @@
     "base_object_name": "Song Reed Grand",
     "type": "GrandReed",
     "parent_name": null,
-    "internal_name": "Song Reed Grand",
     "fsm_names": [
       "Control",
       "call_handmaiden"
@@ -1284,7 +1158,6 @@
     "base_object_name": "Weaver Servitor",
     "type": "ServitorIgnim",
     "parent_name": null,
-    "internal_name": "Weaver Servitor",
     "fsm_names": [
       "Control"
     ]
@@ -1294,7 +1167,6 @@
     "type": "GarmondAndZaza",
     "fights_creatures": true,
     "parent_name": null,
-    "internal_name": "Garmond_Zaza",
     "fsm_names": [
       "Control",
       "Gnat Battle End",
@@ -1309,7 +1181,6 @@
     "base_object_name": "Mapper Spar NPC",
     "type": "MapperSparNPC",
     "parent_name": null,
-    "internal_name": "Mapper Spar NPC",
     "fsm_names": [
       "Attack Enemies",
       "Dialogue",
@@ -1321,7 +1192,6 @@
     "base_object_name": "Coral Goomba L",
     "type": "Crustcrawler",
     "parent_name": null,
-    "internal_name": "Coral Goombas",
     "fsm_names": [
       "Behaviour"
     ]
@@ -1330,7 +1200,6 @@
     "base_object_name": "Coral Goomba M",
     "type": "Crustcrawler",
     "parent_name": null,
-    "internal_name": "Coral Goombas",
     "fsm_names": [
       "Behaviour"
     ]
@@ -1339,7 +1208,6 @@
     "base_object_name": "Crowman Dagger",
     "type": "Squatcraw",
     "parent_name": null,
-    "internal_name": "Crowman Dagger",
     "fsm_names": [
       "Control"
     ]
@@ -1348,7 +1216,6 @@
     "base_object_name": "Farmer Catcher",
     "type": "DregCatcher",
     "parent_name": null,
-    "internal_name": "Farmer Catcher",
     "fsm_names": [
       "Control"
     ]
@@ -1357,7 +1224,6 @@
     "base_object_name": "Flower Drifter",
     "type": "Phacia",
     "parent_name": null,
-    "internal_name": "Flower Drifter",
     "fsm_names": [
       "Control"
     ]
@@ -1366,7 +1232,6 @@
     "base_object_name": "Lace Boss2 New",
     "type": "Lace",
     "parent_name": null,
-    "internal_name": "Lace",
     "fsm_names": [
       "Control",
       "Circle Slash Catch",
@@ -1378,7 +1243,6 @@
     "base_object_name": "Pinstress Boss",
     "type": "Pinstress",
     "parent_name": null,
-    "internal_name": "Pinstress Boss",
     "fsm_names": [
       "Control",
       "Battle Range Check",
@@ -1389,7 +1253,6 @@
     "base_object_name": "Rosary Pilgrim",
     "type": "CovetousPilgrim",
     "parent_name": null,
-    "internal_name": "Rosary Pilgrim",
     "fsm_names": [
       "Control",
       "Drop Rosaries"
@@ -1399,7 +1262,6 @@
     "base_object_name": "Shellwood Gnat",
     "type": "ShellwoodGnat",
     "parent_name": null,
-    "internal_name": "Shellwood Gnat",
     "fsm_names": [
       "Control"
     ]
@@ -1408,7 +1270,6 @@
     "base_object_name": "Shellwood Wasp",
     "type": "WoodWasp",
     "parent_name": null,
-    "internal_name": "Shellwood Wasp",
     "fsm_names": [
       "Control"
     ]
@@ -1428,7 +1289,6 @@
     "base_object_name": "Slab Fly Large",
     "type": "Wardenfly",
     "parent_name": null,
-    "internal_name": "Slab Fly Large",
     "fsm_names": [
       "Control",
       "Place Key Item On Death"
@@ -1438,7 +1298,6 @@
     "base_object_name": "Slab Fly Large Cage",
     "type": "Wardenfly",
     "parent_name": null,
-    "internal_name": "Slab Fly Large Cage",
     "fsm_names": [
       "Control",
       "Take Silk",
@@ -1455,7 +1314,6 @@
     "base_object_name": "Slab Fly Small",
     "type": "Scabfly",
     "parent_name": null,
-    "internal_name": "Slab Fly Small",
     "fsm_names": [
       "Bouncer Control"
     ]
@@ -1464,7 +1322,6 @@
     "base_object_name": "Splinter Queen",
     "type": "SisterSplinter",
     "parent_name": "Boss Scene",
-    "internal_name": "Splinter Queen",
     "fsm_names": [
       "Control",
       "Damage Effects",
@@ -1476,7 +1333,6 @@
     "base_object_name": "Splinter Queen Spike",
     "type": "SisterSplinter",
     "parent_name": "Spikes",
-    "internal_name": "Splinter Queen Spike",
     "fsm_names": [
       "Control",
       "Damage Effects"
@@ -1489,7 +1345,6 @@
     "base_object_name": "Swamp Barnacle",
     "type": "Barnak",
     "parent_name": null,
-    "internal_name": "Swamp Barnacle",
     "fsm_names": [
       "Control"
     ],
@@ -1505,7 +1360,6 @@
     "base_object_name": "Swamp Mosquito",
     "type": "SwampSquit",
     "parent_name": null,
-    "internal_name": "Swamp Mosquito",
     "fsm_names": [
       "Control",
       "Drown"
@@ -1515,7 +1369,6 @@
     "base_object_name": "Blue Assistant",
     "type": "PlasmifiedZango",
     "parent_name": null,
-    "internal_name": "Blue Assistant",
     "fsm_names": [
       "Control",
       "Phase Control"
@@ -1525,7 +1378,6 @@
     "base_object_name": "Centipede Trap",
     "type": "Garpid",
     "parent_name": null,
-    "internal_name": "Centipede Trap",
     "fsm_names": [
       "Control",
       "Damage Effects",
@@ -1540,7 +1392,6 @@
     "base_object_name": "Conductor Boss",
     "type": "TheUnravelled",
     "parent_name": null,
-    "internal_name": "Conductor Boss",
     "fsm_names": [
       "Control",
       "Custom Stun Control",
@@ -1554,7 +1405,6 @@
     "base_object_name": "Lost Lace Boss",
     "type": "LostLace",
     "parent_name": null,
-    "internal_name": "Lost Lace",
     "fsm_names": [
       "Control",
       "Circle Slash Catch",
@@ -1568,7 +1418,6 @@
     "base_object_name": "Zap Core Enemy",
     "type": "Voltvyrm",
     "parent_name": null,
-    "internal_name": "Zap Core Enemy",
     "fsm_names": [
       "Control"
     ]
@@ -1578,7 +1427,6 @@
     "type": "VoidTendrils",
     "each_game_alone": true,
     "parent_name": null,
-    "internal_name": "Void Tendrils",
     "fsm_names": [
       "Control"
     ]
@@ -1587,7 +1435,6 @@
     "base_object_name": "Abyss Crawler",
     "type": "ShadowCreeper",
     "parent_name": null,
-    "internal_name": "Abyss Crawler",
     "fsm_names": [
       "Fall"
     ]
@@ -1596,7 +1443,6 @@
     "base_object_name": "Bloom Puncher",
     "type": "Gahlia",
     "parent_name": null,
-    "internal_name": "Bloom Puncher",
     "fsm_names": [
       "Control"
     ]
@@ -1605,7 +1451,6 @@
     "base_object_name": "Bloom Shooter",
     "type": "Pollenica",
     "parent_name": null,
-    "internal_name": "Bloom Shooter",
     "fsm_names": [
       "Control"
     ]
@@ -1614,7 +1459,6 @@
     "base_object_name": "Coral Brawler",
     "type": "KarakGor",
     "parent_name": null,
-    "internal_name": "Coral Brawler",
     "fsm_names": [
       "Control",
       "Break Spikes"
@@ -1624,7 +1468,6 @@
     "base_object_name": "Coral Warrior",
     "type": "Karaka",
     "parent_name": null,
-    "internal_name": "Coral Warrior",
     "fsm_names": [
       "Control"
     ]
@@ -1633,7 +1476,6 @@
     "base_object_name": "Crowman Juror",
     "type": "TallcrawJuror",
     "parent_name": null,
-    "internal_name": "Crowman Juror",
     "fsm_names": [
       "Control"
     ]
@@ -1642,7 +1484,6 @@
     "base_object_name": "Fields Goomba",
     "type": "Fertid",
     "parent_name": null,
-    "internal_name": "Fields Goomba",
     "fsm_names": [
       "Behaviour",
       "lowpass"
@@ -1652,7 +1493,6 @@
     "base_object_name": "Pilgrim Hiker",
     "type": "PilgrimHiker",
     "parent_name": null,
-    "internal_name": "Pilgrim Hiker",
     "fsm_names": [
       "Control",
       "Edge Catch"
@@ -1662,7 +1502,6 @@
     "base_object_name": "Spine Floater",
     "type": "Hoker",
     "parent_name": null,
-    "internal_name": "Spine Floater",
     "fsm_names": [
       "Death Effect"
     ]
@@ -1671,7 +1510,6 @@
     "base_object_name": "Swamp Drifter",
     "type": "MothleafLagnia",
     "parent_name": null,
-    "internal_name": "Swamp Drifter",
     "fsm_names": [
       "Control"
     ]
@@ -1680,7 +1518,6 @@
     "base_object_name": "Tar Slug Huge",
     "type": "Lavalarga",
     "parent_name": null,
-    "internal_name": "Tar Slug Huge",
     "fsm_names": [
       "Control"
     ]
@@ -1689,7 +1526,6 @@
     "base_object_name": "Swamp Muckman",
     "type": "Stilkin",
     "parent_name": null,
-    "internal_name": "Swamp Muckman",
     "fsm_names": [
       "Control",
       "Detect Moss Plat"
@@ -1699,7 +1535,6 @@
     "base_object_name": "Blade Spider",
     "type": "Pharlid",
     "parent_name": null,
-    "internal_name": "Blade Spider",
     "fsm_names": [
       "Behaviour"
     ]
@@ -1708,7 +1543,6 @@
     "base_object_name": "Bone Circler",
     "type": "Caranid",
     "parent_name": null,
-    "internal_name": "Bone Circler",
     "fsm_names": [
       "Control"
     ]
@@ -1717,7 +1551,6 @@
     "base_object_name": "Bone Crawler",
     "type": "Kilik",
     "parent_name": null,
-    "internal_name": "Bone Crawler",
     "fsm_names": [
       "Control"
     ]
@@ -1726,7 +1559,6 @@
     "base_object_name": "Bone Spitter",
     "type": "Tarmite",
     "parent_name": null,
-    "internal_name": "Bone Spitter",
     "fsm_names": [
       "Control"
     ]
@@ -1735,7 +1567,6 @@
     "base_object_name": "Bone Thumper",
     "type": "Marrowmaw",
     "parent_name": null,
-    "internal_name": "Bone Thumper",
     "fsm_names": [
       "Control"
     ]
@@ -1744,7 +1575,6 @@
     "base_object_name": "Coral Hunter",
     "type": "Alita",
     "parent_name": null,
-    "internal_name": "Coral Hunter",
     "fsm_names": [
       "Control",
       "Harpoon Evade"
@@ -1757,7 +1587,6 @@
     "base_object_name": "Dock Charger",
     "type": "DeepDiver",
     "parent_name": null,
-    "internal_name": "Dock Charger",
     "fsm_names": [
       "Control",
       "Bomb Blacken"
@@ -1767,7 +1596,6 @@
     "base_object_name": "Fields Flyer",
     "type": "FlappingFertid",
     "parent_name": null,
-    "internal_name": "Fields Flyer",
     "fsm_names": [
       "Control"
     ]
@@ -1776,7 +1604,6 @@
     "base_object_name": "Grass Goomba",
     "type": "LeafRoller",
     "parent_name": null,
-    "internal_name": "Grass Goomba",
     "fsm_names": [
       "Control"
     ]
@@ -1785,7 +1612,6 @@
     "base_object_name": "MossBone Fly",
     "type": "Mossmir",
     "parent_name": null,
-    "internal_name": "MossBone Fly",
     "fsm_names": [
       "Control"
     ]
@@ -1794,7 +1620,6 @@
     "base_object_name": "Rosary Thief",
     "type": "Snitchfly",
     "parent_name": null,
-    "internal_name": "Rosary Thief",
     "fsm_names": [
       "Control",
       "Grab Cooldown Timer",
@@ -1808,7 +1633,6 @@
     "base_object_name": "Scrollkeeper",
     "type": "Scrollreader",
     "parent_name": null,
-    "internal_name": "Scrollkeeper",
     "fsm_names": [
       "Control"
     ]
@@ -1817,7 +1641,6 @@
     "base_object_name": "Slab Fly Mid",
     "type": "Guardfly",
     "parent_name": null,
-    "internal_name": "Slab Fly Mid",
     "fsm_names": [
       "Control",
       "Place Key Item On Death"
@@ -1827,7 +1650,6 @@
     "base_object_name": "Song Creeper",
     "type": "Mortician",
     "parent_name": null,
-    "internal_name": "Song Creeper",
     "fsm_names": [
       "Control"
     ]
@@ -1836,7 +1658,6 @@
     "base_object_name": "Stick Insect",
     "type": "Splinter",
     "parent_name": null,
-    "internal_name": "Stick Insect",
     "fsm_names": [
       "Attack",
       "Behaviour Base"
@@ -1846,7 +1667,6 @@
     "base_object_name": "Swamp Goomba",
     "type": "Miremite",
     "parent_name": null,
-    "internal_name": "Swamp Goomba",
     "fsm_names": [
       "Control",
       "Drown"
@@ -1856,7 +1676,6 @@
     "base_object_name": "Vampire Gnat",
     "type": "Moorwing",
     "parent_name": null,
-    "internal_name": "Vampire Gnat",
     "fsm_names": [
       "Control",
       "Charge Dust Effects",
@@ -1872,7 +1691,6 @@
     "base_object_name": "First Weaver",
     "type": "FirstSinner",
     "parent_name": null,
-    "internal_name": "First Weaver",
     "fsm_names": [
       "Control",
       "Fake Death",
@@ -1886,7 +1704,6 @@
     "base_object_name": "Spinner Boss",
     "type": "Widow",
     "parent_name": null,
-    "internal_name": "Spinner Boss",
     "fsm_names": [
       "Control",
       "Fake Death",
@@ -1900,7 +1717,6 @@
     "base_object_name": "Swamp Shaman",
     "type": "GroalTheGreat",
     "parent_name": null,
-    "internal_name": "Swamp Shaman",
     "fsm_names": [
       "Control",
       "Stun Control"
@@ -1914,7 +1730,6 @@
     "base_object_name": "Bell Goomba",
     "type": "Furm",
     "parent_name": null,
-    "internal_name": "Bell Goomba",
     "fsm_names": [
       "Control"
     ]
@@ -1923,7 +1738,6 @@
     "base_object_name": "Bloat Roach",
     "type": "Bloatroach",
     "parent_name": null,
-    "internal_name": "Bloat Roach",
     "fsm_names": [
       "Control"
     ]
@@ -1932,7 +1746,6 @@
     "base_object_name": "Bone Goomba",
     "type": "SkullScuttler",
     "parent_name": null,
-    "internal_name": "Bone Goomba",
     "fsm_names": [
       "Control"
     ]
@@ -1941,7 +1754,6 @@
     "base_object_name": "Bone Hunter",
     "type": "SkarrStalker",
     "parent_name": null,
-    "internal_name": "Bone Hunter",
     "fsm_names": [
       "Control",
       "Detect Offscreen",
@@ -1952,7 +1764,6 @@
     "base_object_name": "Bone Roller",
     "type": "Mawling",
     "parent_name": null,
-    "internal_name": "Bone Roller",
     "fsm_names": [
       "Control"
     ]
@@ -1961,7 +1772,6 @@
     "base_object_name": "Citadel Bat",
     "type": "Drapefly",
     "parent_name": null,
-    "internal_name": "Citadel Bat",
     "fsm_names": [
       "Control",
       "Flap",
@@ -1976,7 +1786,6 @@
     "base_object_name": "Coral Flyer",
     "type": "Kakri",
     "parent_name": null,
-    "internal_name": "Coral Flyer",
     "fsm_names": [
       "Behaviour",
       "flyer_go_up_response"
@@ -1986,7 +1795,6 @@
     "base_object_name": "Coral Judge",
     "type": "Judge",
     "parent_name": null,
-    "internal_name": "Coral Judge",
     "fsm_names": [
       "Control",
       "Edge Catch",
@@ -1998,7 +1806,6 @@
     "base_object_name": "Dock Bomber",
     "type": "FlintflameFlyer",
     "parent_name": null,
-    "internal_name": "Dock Bomber",
     "fsm_names": [
       "Behaviour",
       "Bomb Blacken (DISABLED)",
@@ -2009,7 +1816,6 @@
     "base_object_name": "Dock Worker",
     "type": "SmeltShoveller",
     "parent_name": null,
-    "internal_name": "Dock Worker",
     "fsm_names": [
       "Control",
       "Behaviour"
@@ -2019,7 +1825,6 @@
     "base_object_name": "Farmer Wisp",
     "type": "BurningBug",
     "parent_name": null,
-    "internal_name": "Farmer Wisp",
     "fsm_names": [
       "Control",
       "Fall Tele"
@@ -2029,7 +1834,6 @@
     "base_object_name": "Gloom Beast",
     "type": "GargantGloom",
     "parent_name": null,
-    "internal_name": "Gloom Beast",
     "fsm_names": [
       "Control"
     ]
@@ -2038,7 +1842,6 @@
     "base_object_name": "Lightbearer",
     "type": "Lampbearer",
     "parent_name": null,
-    "internal_name": "Lightbearer",
     "fsm_names": [
       "Control"
     ]
@@ -2047,7 +1850,6 @@
     "base_object_name": "Lilypad Fly",
     "type": "LeafGlider",
     "parent_name": null,
-    "internal_name": "Lilypad Fly",
     "fsm_names": [
       "Control"
     ]
@@ -2056,7 +1858,6 @@
     "base_object_name": "Pilgrim Fly",
     "type": "WingedPilgrim",
     "parent_name": null,
-    "internal_name": "Pilgrim Fly",
     "fsm_names": [
       "Control"
     ]
@@ -2065,7 +1866,6 @@
     "base_object_name": "Pond Skater",
     "type": "PondSkipper",
     "parent_name": null,
-    "internal_name": "Pond Skater",
     "fsm_names": [
       "Control"
     ]
@@ -2074,7 +1874,6 @@
     "base_object_name": "Roachkeeper",
     "type": "Roachkeeper",
     "parent_name": null,
-    "internal_name": "Roachkeeper",
     "fsm_names": [
       "Control",
       "Protect From Below"
@@ -2087,7 +1886,6 @@
     "base_object_name": "Rock Roller",
     "type": "Flintbeetle",
     "parent_name": "Rock Roller Scene",
-    "internal_name": "Rock Roller",
     "fsm_names": [
       "Control",
       "Change Range if plat down"
@@ -2097,7 +1895,6 @@
     "base_object_name": "Song Knight",
     "type": "SecondSentinel",
     "parent_name": null,
-    "internal_name": "Song Knight",
     "fsm_names": [
       "Control",
       "Cross Slash Block",
@@ -2111,7 +1908,6 @@
     "type": "SecondSentinelAlly",
     "fights_creatures": true,
     "parent_name": null,
-    "internal_name": "Song Knight",
     "fsm_names": [
       "Control"
     ]
@@ -2120,7 +1916,6 @@
     "base_object_name": "Abyss Mass",
     "type": "SummonedSaviour",
     "parent_name": null,
-    "internal_name": "Abyss Mass",
     "fsm_names": [
       "Control"
     ]
@@ -2129,7 +1924,6 @@
     "base_object_name": "Bone Beast",
     "type": "BellBeast",
     "parent_name": null,
-    "internal_name": "Bone Beast",
     "fsm_names": [
       "Control"
     ]
@@ -2138,7 +1932,6 @@
     "base_object_name": "Bone Flyer",
     "type": "Beastfly",
     "parent_name": null,
-    "internal_name": "Bone Flyer",
     "fsm_names": [
       "Control",
       "Flyer"
@@ -2148,7 +1941,6 @@
     "base_object_name": "Bone Flyer Smn",
     "type": "Beastfly",
     "parent_name": null,
-    "internal_name": "Bone Flyer Smn",
     "fsm_names": [
       "Control"
     ]
@@ -2157,7 +1949,6 @@
     "base_object_name": "Cloverstag",
     "type": "Cloverstag",
     "parent_name": null,
-    "internal_name": "Cloverstag",
     "fsm_names": [
       "Control",
       "FSM"
@@ -2167,7 +1958,6 @@
     "base_object_name": "Coral King",
     "type": "CrustKingKhann",
     "parent_name": null,
-    "internal_name": "Coral King",
     "fsm_names": [
       "Control",
       "Crust Up",
@@ -2181,7 +1971,6 @@
     "base_object_name": "Crawfather",
     "type": "Crawfather",
     "parent_name": null,
-    "internal_name": "Crawfather",
     "fsm_names": [
       "Control",
       "Flap Sfx",
@@ -2192,7 +1981,6 @@
     "base_object_name": "Crypt Worm",
     "type": "Gromling",
     "parent_name": null,
-    "internal_name": "Crypt Worm",
     "fsm_names": [
       "Control"
     ]
@@ -2201,7 +1989,6 @@
     "base_object_name": "Dock Flyer",
     "type": "FlintstoneFlyer",
     "parent_name": null,
-    "internal_name": "Dock Flyer",
     "fsm_names": [
       "Behaviour",
       "FSM",
@@ -2212,7 +1999,6 @@
     "base_object_name": "Gnat Giant",
     "type": "Mitemother",
     "parent_name": null,
-    "internal_name": "Gnat Giant",
     "fsm_names": [
       "Behaviour",
       "Croak Audio"
@@ -2222,7 +2008,6 @@
     "base_object_name": "Lace Boss1",
     "type": "Lace",
     "parent_name": null,
-    "internal_name": "Lace",
     "fsm_names": [
       "Control",
       "Check Death",
@@ -2235,7 +2020,6 @@
     "base_object_name": "Mite Heavy",
     "type": "Drapemite",
     "parent_name": null,
-    "internal_name": "Mite Heavy",
     "fsm_names": [
       "Control"
     ]
@@ -2244,7 +2028,6 @@
     "base_object_name": "Pilgrim 01",
     "type": "PilgrimPouncer",
     "parent_name": null,
-    "internal_name": "Pilgrim 01",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -2254,7 +2037,6 @@
     "base_object_name": "Pilgrim 02",
     "type": "PilgrimHulk",
     "parent_name": null,
-    "internal_name": "Pilgrim 02",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -2264,7 +2046,6 @@
     "base_object_name": "Pilgrim 03",
     "type": "PilgrimGroveller",
     "parent_name": null,
-    "internal_name": "Pilgrim 03",
     "fsm_names": [
       "Attack",
       "pilgrim_behaviour"
@@ -2274,7 +2055,6 @@
     "base_object_name": "Pilgrim 04",
     "type": "PilgrimHornfly",
     "parent_name": null,
-    "internal_name": "Pilgrim 04",
     "fsm_names": [
       "Control"
     ]
@@ -2283,7 +2063,6 @@
     "base_object_name": "Pilgrim 05",
     "type": "ElderPilgrim",
     "parent_name": null,
-    "internal_name": "Pilgrim 05",
     "fsm_names": [
       "Attack"
     ]
@@ -2292,7 +2071,6 @@
     "base_object_name": "Skull King",
     "type": "SkullTyrant",
     "parent_name": null,
-    "internal_name": "Skull King",
     "fsm_names": [
       "Behaviour",
       "Control Invincible Effect",
@@ -2307,7 +2085,6 @@
     "base_object_name": "Small Crab",
     "type": "Cragglite",
     "parent_name": null,
-    "internal_name": "Small Crab",
     "fsm_names": [
       "Behaviour"
     ]
@@ -2317,7 +2094,6 @@
     "type": "HugeFlea",
     "comes_out_as_there": true,
     "parent_name": "Giant Flea Scene",
-    "internal_name": "Giant Flea",
     "fsm_names": [
       "Control"
     ]
@@ -2326,7 +2102,6 @@
     "base_object_name": "Last Judge",
     "type": "LastJudge",
     "parent_name": null,
-    "internal_name": "Last Judge",
     "fsm_names": [
       "Control",
       "Check Death",
@@ -2337,7 +2112,6 @@
     "base_object_name": "song_golem",
     "type": "FourthChorus",
     "parent_name": null,
-    "internal_name": "Cogwork Golem",
     "fsm_names": [
       "Control"
     ]
@@ -2409,7 +2183,6 @@
     "base_object_name": "Bone Worm",
     "type": "Grom",
     "parent_name": null,
-    "internal_name": "Bone Worm",
     "fsm_names": [
       "Control",
       "Detect Silk Dash"
@@ -2419,7 +2192,6 @@
     "base_object_name": "Driller A",
     "type": "Conchfly",
     "parent_name": "Charge Drillers",
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "Death Checker"
@@ -2429,7 +2201,6 @@
     "base_object_name": "Driller A",
     "type": "Conchfly",
     "parent_name": null,
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "Death Checker"
@@ -2439,7 +2210,6 @@
     "base_object_name": "Driller B",
     "type": "Conchfly",
     "parent_name": "Charge Drillers",
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "Death Checker"
@@ -2449,7 +2219,6 @@
     "base_object_name": "Driller B",
     "type": "Conchfly",
     "parent_name": null,
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control",
       "Death Checker"
@@ -2459,7 +2228,6 @@
     "base_object_name": "Driller C",
     "type": "Conchfly",
     "parent_name": null,
-    "internal_name": "Coral Conch Driller",
     "fsm_names": [
       "Control"
     ]
@@ -2468,7 +2236,6 @@
     "base_object_name": "Dustroach",
     "type": "Muckroach",
     "parent_name": null,
-    "internal_name": "Dustroach",
     "fsm_names": [
       "Control",
       "Above Timer",
@@ -2486,7 +2253,6 @@
     "base_object_name": "Roof Crab",
     "type": "Craggler",
     "parent_name": null,
-    "internal_name": "Roof Crab",
     "fsm_names": [
       "Control"
     ]
@@ -2495,7 +2261,6 @@
     "base_object_name": "Song Reed",
     "type": "Reed",
     "parent_name": null,
-    "internal_name": "Song Reed",
     "fsm_names": [
       "Control",
       "FSM",
@@ -2506,7 +2271,6 @@
     "base_object_name": "Slasher 1",
     "type": "DregHusk",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control",
       "Wobble"
@@ -2516,7 +2280,6 @@
     "base_object_name": "Slasher 2",
     "type": "DregHusk",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk",
     "fsm_names": [
       "Control",
       "Wobble"
@@ -2526,7 +2289,6 @@
     "base_object_name": "Slammer 1",
     "type": "Dregwheel",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk Spin",
     "fsm_names": [
       "Control"
     ]
@@ -2535,7 +2297,6 @@
     "base_object_name": "Slammer 2",
     "type": "Dregwheel",
     "parent_name": null,
-    "internal_name": "Song Threaded Husk Spin",
     "fsm_names": [
       "Control"
     ]
@@ -2544,7 +2305,6 @@
     "base_object_name": "Silk Boss",
     "type": "GrandMotherSilk",
     "parent_name": null,
-    "internal_name": "Silk Boss",
     "fsm_names": [
       "Control",
       "Attack Control",
@@ -2556,7 +2316,6 @@
     "base_object_name": "Bell Fly",
     "type": "WingedFurm",
     "parent_name": null,
-    "internal_name": "Bell Fly",
     "fsm_names": [
       "Behaviour",
       "Tween"
@@ -2566,7 +2325,6 @@
     "base_object_name": "Dancer A",
     "type": "CogworkDancers",
     "parent_name": null,
-    "internal_name": "Clover Dancer",
     "fsm_names": [
       "Control",
       "Check Corner",
@@ -2577,7 +2335,6 @@
     "base_object_name": "Dancer B",
     "type": "CogworkDancers",
     "parent_name": null,
-    "internal_name": "Clover Dancer",
     "fsm_names": [
       "Control",
       "Check Corner",
@@ -2588,7 +2345,6 @@
     "base_object_name": "Gloomfly",
     "type": "Gloomsac",
     "parent_name": null,
-    "internal_name": "Gloomfly",
     "fsm_names": [
       "Control",
       "Detect Grab"
@@ -2610,7 +2366,6 @@
     "base_object_name": "Tar Slug",
     "type": "Lavalug",
     "parent_name": null,
-    "internal_name": "Tar Slug",
     "fsm_names": [
       "Behaviour",
       "Control"
@@ -2620,7 +2375,6 @@
     "base_object_name": "Crowman",
     "type": "Tallcraw",
     "parent_name": null,
-    "internal_name": "Crowman",
     "fsm_names": [
       "Control"
     ]
@@ -2629,7 +2383,6 @@
     "base_object_name": "Mitefly",
     "type": "Fluttermite",
     "parent_name": null,
-    "internal_name": "Mitefly",
     "fsm_names": [
       "Control",
       "lowpass_audio_by_area"
@@ -2639,7 +2392,6 @@
     "base_object_name": "Scholar",
     "type": "Vaultkeeper",
     "parent_name": null,
-    "internal_name": "Scholar",
     "fsm_names": [
       "Control"
     ]
@@ -2648,7 +2400,6 @@
     "base_object_name": "Phantom",
     "type": "Phantom",
     "parent_name": null,
-    "internal_name": "Phantom",
     "fsm_names": [
       "Control",
       "Death Control",
@@ -2669,7 +2420,6 @@
     "base_object_name": "Trobbio",
     "type": "Trobbio",
     "parent_name": null,
-    "internal_name": "Trobbio",
     "fsm_names": [
       "Control",
       "Stun Control",
@@ -2680,7 +2430,6 @@
     "base_object_name": "Wraith",
     "type": "Wraith",
     "parent_name": null,
-    "internal_name": "Wraith",
     "fsm_names": [
       "Control",
       "Particle Control"
@@ -2697,7 +2446,6 @@
     "type": "Shakra",
     "fights_creatures": true,
     "parent_name": null,
-    "internal_name": "Shakra",
     "fsm_names": [
       "Control"
     ],
@@ -2710,7 +2458,6 @@
     "base_object_name": "Rhino",
     "type": "Rhinogrund",
     "parent_name": null,
-    "internal_name": "Rhino",
     "fsm_names": [
       "Control",
       "Broadcast Death"
@@ -2720,7 +2467,6 @@
     "base_object_name": "Crow",
     "type": "Craw",
     "parent_name": null,
-    "internal_name": "Crow",
     "fsm_names": [
       "Behaviour"
     ]
@@ -2729,7 +2475,6 @@
     "base_object_name": "Mite",
     "type": "Mite",
     "parent_name": null,
-    "internal_name": "Mite",
     "fsm_names": [
       "Control",
       "FSM"
@@ -2739,7 +2484,6 @@
     "base_object_name": "Seth",
     "type": "ShrineGuardianSeth",
     "parent_name": null,
-    "internal_name": "Seth",
     "fsm_names": [
       "Control",
       "Circle Slash Catch",
@@ -2752,7 +2496,6 @@
     "base_object_name": "Black_Thread_Core",
     "type": "BlackThreadCore",
     "parent_name": null,
-    "internal_name": "Black Thread Core",
     "fsm_names": [
       "FSM"
     ]
@@ -2761,7 +2504,6 @@
     "base_object_name": "Slab Alarm Prisoner",
     "type": "SlabAlarmPrisoner",
     "parent_name": null,
-    "internal_name": "Slab Alarm Prisoner",
     "fsm_names": [
       "Control",
       "Chain In Place"
@@ -2771,7 +2513,6 @@
     "base_object_name": "MossBone Cocoon",
     "type": "MossBoneCocoon",
     "parent_name": null,
-    "internal_name": "MossBone Cocoon",
     "fsm_names": [
       "Control"
     ]
@@ -2780,14 +2521,12 @@
     "base_object_name": "Fields Flock Flyer",
     "type": "Brushflit",
     "parent_name": null,
-    "internal_name": "Fields Flock Flyers",
     "fsm_names": []
   },
   {
     "base_object_name": "Judge Child",
     "type": "Squirrm",
     "parent_name": null,
-    "internal_name": "Coral Judge Child",
     "fsm_names": []
   }
 ]
