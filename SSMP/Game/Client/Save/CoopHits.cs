@@ -1567,7 +1567,8 @@ internal partial class CoopHits {
     /// lace went on its guard 0.22 s later in the user's game than in Luminary's at 22:22:56 of 12-03, 0.13 s of it by
     /// the user's hurt, of a whole moment). With none at all, a hurt felt much worse (USER 12-04 "尝试一下把挨打停顿关了
     /// 呢", then 12-05 "这个受击停顿完全取消掉不行，手感会差很多，建议减半"). The recoil gives it nothing to call at its
-    /// end.
+    /// end. The times are halved where every moment that goes half as long gets them (see
+    /// <see cref="OnFreezeMomentTimes"/>).
     /// </summary>
     private IEnumerator HurtMoment(
         global::GameManager gm,
@@ -1577,9 +1578,16 @@ internal partial class CoopHits {
         float targetSpeed,
         Action? onFinish
     ) {
-        return HasMembers
-            ? gm.FreezeMoment(rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish)
-            : gm.FreezeMoment(rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
+        if (!HasMembers) {
+            return gm.FreezeMoment(rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
+        }
+
+        _halfMoment = true;
+        try {
+            return gm.FreezeMoment(rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
+        } finally {
+            _halfMoment = false;
+        }
     }
 
     /// <summary>
