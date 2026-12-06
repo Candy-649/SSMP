@@ -1098,20 +1098,19 @@ internal partial class CoopSave {
     /// It is answered, and so are the steps before it, which the scene host's did not take: a later step of the scene
     /// host's that goes to the same state after as many rolls, like the next of two that a state machine with no
     /// rolls goes between, is not taken for it. One that it took on a way of its own from a blow is found by its state
-    /// alone (see _ownWays). With none found, none of them is on the way of the scene host's.
+    /// alone (see _ownWays). A miss keeps the remaining history for subsequent updates.
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="update">The step of the scene host's.</param>
     /// <param name="newest">Whether the step is the last that it took, the one it is at.</param>
     private OwnStep? TakeOwnStep(Fsm fsm, CoopSaveUpdate update, out bool newest) {
         newest = false;
-        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+        if (KeptOwnSteps(fsm) is not { } steps) {
             return null;
         }
 
         var index = OwnStepIndex(fsm, steps, update);
         if (index < 0) {
-            steps.Clear();
             return null;
         }
 
@@ -1142,10 +1141,19 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine here took the step that a step of the scene host's is, which no step of the scene
-    /// host's answered yet (see <see cref="TakeOwnStep"/>), leaving the steps as they are.
+    /// host's answered yet (see <see cref="TakeOwnStep"/>).
     /// </summary>
     private bool HasOwnStep(Fsm fsm, CoopSaveUpdate update) {
-        return _ownSteps.TryGetValue(fsm, out var steps) && OwnStepIndex(fsm, steps, update) >= 0;
+        return KeptOwnSteps(fsm) is { } steps && OwnStepIndex(fsm, steps, update) >= 0;
+    }
+
+    private List<OwnStep>? KeptOwnSteps(Fsm fsm) {
+        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+            return null;
+        }
+
+        CreatureStepOrder.PruneLocalSteps(steps, Time.unscaledTime, static step => step.At);
+        return steps;
     }
 
     /// <summary>
@@ -1155,7 +1163,7 @@ internal partial class CoopSave {
     /// </summary>
     private void AddToOwnWays(GameObject creature, List<int> more) {
         foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
-            if (!_ownSteps.TryGetValue(machine.Fsm, out var steps)) {
+            if (KeptOwnSteps(machine.Fsm) is not { } steps) {
                 continue;
             }
 
@@ -1173,7 +1181,7 @@ internal partial class CoopSave {
     /// </summary>
     private void MoveOwnSteps(GameObject creature, Vector3 by) {
         foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
-            if (!_ownSteps.TryGetValue(machine.Fsm, out var steps)) {
+            if (KeptOwnSteps(machine.Fsm) is not { } steps) {
                 continue;
             }
 
@@ -1190,7 +1198,7 @@ internal partial class CoopSave {
     /// TakeOwnStep).
     /// </summary>
     private readonly record struct OwnStep(
-        string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false
+        string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false, float At = 0f
     );
 
     private static void TakeWhomItGoesAfter(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {

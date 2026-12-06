@@ -85,6 +85,18 @@ internal enum KeptCreatureStep {
 }
 
 internal static class CreatureStepOrder {
+    public static void PruneLocalSteps<TStep>(List<TStep> steps, float now, Func<TStep, float> timeOf) {
+        const float historySeconds = 1f;
+        var expired = 0;
+        while (expired < steps.Count - 1 && now - timeOf(steps[expired]) > historySeconds) {
+            expired++;
+        }
+
+        if (expired > 0) {
+            steps.RemoveRange(0, expired);
+        }
+    }
+
     public static KeptCreatureStep DecideKeptStep(
         bool held, bool interrupted, bool cannotReach, float elapsed, float wait
     ) {

@@ -16,6 +16,7 @@ internal static class CreatureBlowOrderCheck {
         CheckInterleavedStrikers();
         CheckAppliedHistory();
         CheckExactStepBeforeFallback();
+        CheckLocalStepWindow();
         CheckKeptStepDecision();
         CheckWaitingSteps();
         CheckReplaysBeforeTheirTurn();
@@ -91,6 +92,29 @@ internal static class CreatureBlowOrderCheck {
         Expect(index == 0, "A local step set off by the blow should match despite different rolls");
         Expect(FindLocalStep(new[] { Stagger with { Rolls = 0 }, NextAttack }, Stagger) == -1,
             "A regular step at a different roll count must not match");
+    }
+
+    private static void CheckLocalStepWindow() {
+        var steps = new List<(Step Step, float At)> { (Stagger, 0f) };
+        for (var i = 1; i <= 12; i++) {
+            var at = i * 0.0025f;
+            steps.Add((NextAttack with { Rolls = i + 2 }, at));
+            CreatureStepOrder.PruneLocalSteps(steps, at, static entry => entry.At);
+        }
+
+        CreatureStepOrder.PruneLocalSteps(steps, 0.4f, static entry => entry.At);
+        var index = CreatureStepOrder.FindLocalStep(
+            steps, Stagger.State, static entry => entry.Step.State,
+            static entry => entry.Step.Rolls == Stagger.Rolls, static entry => entry.Step.OwnWay
+        );
+        Expect(index == 0 && steps.Count == 13, "A delayed step should still match after twelve quick transitions");
+
+        CreatureStepOrder.PruneLocalSteps(steps, 1f, static entry => entry.At);
+        Expect(steps.Count == 13, "A step exactly one second old should remain eligible");
+        CreatureStepOrder.PruneLocalSteps(steps, 1.01f, static entry => entry.At);
+        Expect(steps.Count is > 1 and < 13 && steps[0].At > 0f, "Expired entries should be removed");
+        CreatureStepOrder.PruneLocalSteps(steps, 3f, static entry => entry.At);
+        Expect(steps.Count == 1 && steps[0].Step.Rolls == 14, "An idle creature should retain its most recent step");
     }
 
     private static void CheckKeptStepDecision() {
