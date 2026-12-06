@@ -725,7 +725,7 @@ internal class AnimationManager {
         { AnimationClip.ToolMagmaBell, new MagmaBell() },
         { AnimationClip.ToolThrown, new ThrownTool() },
 
-        // Parts of the hero that the game switches on and off, and what they play and start
+        // Parts of the hero that the game switches on and off, and what they play
         { AnimationClip.HeroChildEffect, HeroChildEffects.Instance },
         { AnimationClip.HeroPartClip, HeroPartClips.Instance },
 
