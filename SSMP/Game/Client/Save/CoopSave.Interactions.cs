@@ -447,6 +447,7 @@ internal partial class CoopSave {
         _platesStoodOn.Clear();
         _trapPlatesStoodOn.Clear();
         _trapPlatesStoodOnHere.Clear();
+        _membersWhoLeftRoom.Clear();
         ResetRingHolds();
         DropPromptInteraction();
     }

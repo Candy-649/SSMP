@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
@@ -83,10 +82,15 @@ internal partial class CoopSave {
     private readonly List<OpenTrapdoor> _openTrapdoors = [];
 
     /// <summary>
-    /// The hatches that the partner keeps open in their game, by the scene and path of theirs, whether or not a hatch
-    /// here goes with them.
+    /// The members who keep each hatch open in their games, by the scene and path of theirs, whether or not a hatch here
+    /// goes with it. Each member holds their hatch by themselves: one letting go leaves the hold of another.
     /// </summary>
-    private readonly Dictionary<(ushort, string), PartnerTrapdoor> _partnerTrapdoors = new();
+    private readonly MemberHolds<string> _trapdoorHolders = new();
+
+    /// <summary>
+    /// What the members' word said of each hatch of <see cref="_trapdoorHolders"/>: where it is and which way it opens.
+    /// </summary>
+    private readonly Dictionary<string, PartnerTrapdoor> _partnerTrapdoors = new();
 
     /// <summary>
     /// Whether a hatch is being opened because the partner keeps theirs open, which is not the local player keeping it
@@ -225,14 +229,16 @@ internal partial class CoopSave {
             return;
         }
 
-        // Each member holds their hatch by themselves: one letting go leaves the hold of another
-        var key = (player.Id, update.Scene + "/" + update.ObjectPath);
+        var key = update.Scene + "/" + update.ObjectPath;
         if (update.PartCount == 0) {
-            // Nothing more to do: the hatch here counts down to closing from the moment it is no longer held open
-            if (_partnerTrapdoors.Remove(key)) {
+            // Nothing more to do: the hatch here counts down to closing from the moment nobody holds it open
+            if (_trapdoorHolders.Release(key, player.Id)) {
                 Logger.Info(
                     $"{player.Username} no longer keeps the hatch '{update.ObjectPath}' in {update.Scene} open"
                 );
+                if (!_trapdoorHolders.IsHeld(key)) {
+                    _partnerTrapdoors.Remove(key);
+                }
             }
 
             return;
@@ -246,6 +252,7 @@ internal partial class CoopSave {
             update.Names.Count > 1 ? update.Names[1] : ""
         );
         _partnerTrapdoors[key] = partnerDoor;
+        _trapdoorHolders.Hold(key, player.Id);
         Logger.Info($"{player.Username} keeps the hatch '{update.ObjectPath}' in {update.Scene} open");
 
         HoldPartnerTrapdoor(partnerDoor);
@@ -375,20 +382,21 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Forgets the hatches that the partner keeps open, and that the partner was told about, as the check with them
-    /// ends. The hatches here close by themselves afterwards.
-    /// </summary>
-    /// <summary>
     /// Forgets the hatches that a member who left the save kept open, which count down to closing from now on unless
     /// another member keeps them open.
     /// </summary>
     private void ForgetTrapdoorsOf(ushort id) {
-        foreach (var key in _partnerTrapdoors.Keys.Where(key => key.Item1 == id).ToList()) {
+        foreach (var key in _trapdoorHolders.Forget(id)) {
             _partnerTrapdoors.Remove(key);
         }
     }
 
+    /// <summary>
+    /// Forgets the hatches that the partner keeps open, and that the partner was told about, as the check with them
+    /// ends. The hatches here close by themselves afterwards.
+    /// </summary>
     private void ResetTrapdoors() {
+        _trapdoorHolders.Clear();
         _partnerTrapdoors.Clear();
         foreach (var open in _openTrapdoors) {
             open.Sent = false;

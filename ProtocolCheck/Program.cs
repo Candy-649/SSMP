@@ -30,6 +30,7 @@ internal static class Program {
         ("--needle-layout", NeedleLayoutCheck.Run),
         ("--speedrun-time", SpeedrunTimeCheck.Run),
         ("--scene-reentry", SceneReentryCheck.Run),
+        ("--mechanism-holds", MechanismHoldsCheck.Run),
         ("--udp-framing", UdpFramingCheck.Run),
         ("--stun-discovery", StunEndpointDiscoveryCheck.Run),
         ("--steam-receive-poll", SteamReceivePollCheck.Run),

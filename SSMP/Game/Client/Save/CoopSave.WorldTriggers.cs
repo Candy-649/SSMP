@@ -192,7 +192,7 @@ internal partial class CoopSave {
     /// got off (see <see cref="OnTrapPlateStep"/>). A plate pressed for a partner came up again on its own while the
     /// partner still stood on it, and a step onto it then set the trap off in one game only (review of fd8e3fd, 10-15).
     /// </summary>
-    private readonly Dictionary<TrapPressurePlate, HashSet<ushort>> _trapPlatesStoodOn = new();
+    private readonly MemberHolds<TrapPressurePlate> _trapPlatesStoodOn = new();
 
     /// <summary>
     /// The trap plates that the local player stands on and that the members were told of, who are told again once the
@@ -205,20 +205,22 @@ internal partial class CoopSave {
     /// last of them got off (<see cref="OnWorldTrigger"/>). Two members on one plate, of whom the first stepped off,
     /// would otherwise let it up under the other.
     /// </summary>
-    private readonly Dictionary<PressurePlateBase, HashSet<ushort>> _platesStoodOn = new();
+    private readonly MemberHolds<PressurePlateBase> _platesStoodOn = new();
 
     /// <summary>
-    /// Takes a member who left the save off every plate they stood on, letting a plate up that nobody else stands on.
+    /// Takes a member who left the room or the save off every plate they stood on, letting a plate up that nobody else
+    /// stands on: their game sends no getting off for a plate of a room it left, as when they died on it or were carried
+    /// off it (D48).
     /// </summary>
     private void ForgetPlatesOf(ushort id) {
         ForgetTrapPlatesOf(id);
-        foreach (var pair in _platesStoodOn.ToList()) {
-            if (!pair.Value.Remove(id) || pair.Value.Count > 0) {
-                continue;
-            }
-
-            if (pair.Key != null && pair.Key.player == pair.Key.gameObject) {
-                pair.Key.OnTouchEnd(pair.Key.gameObject);
+        foreach (var plate in _platesStoodOn.Forget(id)) {
+            if (plate != null && plate.player == plate.gameObject) {
+                try {
+                    plate.OnTouchEnd(plate.gameObject);
+                } catch (Exception e) {
+                    LogInteractionError(e);
+                }
             }
         }
     }
@@ -417,7 +419,7 @@ internal partial class CoopSave {
 
         if (!isInside) {
             // Down for a member who still stands on it in their game, after the last thing here got off
-            if (_trapPlatesStoodOn.TryGetValue(self, out var standers) && standers.Count > 0) {
+            if (_trapPlatesStoodOn.IsHeld(self)) {
                 self.canReturn = false;
             }
 
@@ -461,19 +463,15 @@ internal partial class CoopSave {
     /// nothing here stands on it.
     /// </summary>
     private void OnTrapPlateStep(TrapPressurePlate plate, ClientPlayerData player, string step) {
-        if (!_trapPlatesStoodOn.TryGetValue(plate, out var standers)) {
-            standers = _trapPlatesStoodOn[plate] = [];
-        }
-
         if (step == PlateLeftName) {
-            if (standers.Remove(player.Id) && standers.Count == 0) {
+            if (_trapPlatesStoodOn.Release(plate, player.Id) && !_trapPlatesStoodOn.IsHeld(plate)) {
                 LetTrapPlateUp(plate);
             }
 
             return;
         }
 
-        if (!standers.Add(player.Id) || plate.plate == null) {
+        if (!_trapPlatesStoodOn.Hold(plate, player.Id) || plate.plate == null) {
             return;
         }
 
@@ -517,12 +515,12 @@ internal partial class CoopSave {
     /// Takes a member off every trap plate here that they stood on, for a member who left the room or the save.
     /// </summary>
     private void ForgetTrapPlatesOf(ushort id) {
-        foreach (var pair in _trapPlatesStoodOn.ToList()) {
-            if (!pair.Value.Remove(id) || pair.Value.Count > 0) {
-                continue;
+        foreach (var plate in _trapPlatesStoodOn.Forget(id)) {
+            try {
+                LetTrapPlateUp(plate);
+            } catch (Exception e) {
+                LogInteractionError(e);
             }
-
-            LetTrapPlateUp(pair.Key);
         }
     }
 
@@ -559,6 +557,8 @@ internal partial class CoopSave {
     /// <param name="cameIn">Whether they just came in, which their game loaded the room for, rather than were here
     /// already as this game came in or without this game having heard of them.</param>
     internal void OnPlayerEnterScene(ClientPlayerData player, bool cameIn) {
+        _membersWhoLeftRoom.Remove(player.Id);
+
         // Their game makes the character of the local player anew, without the maggots of the local hero or the looks
         // of the deliveries it carries
         SendMaggotsTo(player);
@@ -675,7 +675,8 @@ internal partial class CoopSave {
         // and gives up if they get off in time. Not one that the player here is on already, or that went down already.
         // Nothing gets off a plate that has gone down, so one that came up again may still stand on itself
         if (update.FsmName.Length == 0) {
-            if (ScenePath.Find(update.ObjectPath, update.Scene) is not { activeInHierarchy: true } target) {
+            if (update.StateName != PlateLeftName && _membersWhoLeftRoom.Contains(player.Id) ||
+                ScenePath.Find(update.ObjectPath, update.Scene) is not { activeInHierarchy: true } target) {
                 return;
             }
 
@@ -691,22 +692,18 @@ internal partial class CoopSave {
             // The plate stands on itself for each member who stepped on it while it could feel them, and gets off
             // only once the last of them did. A member whose step it couldn't feel, like while the local player was
             // the one on it, is not counted: their game sends no getting off for a plate that never took them
-            if (!_platesStoodOn.TryGetValue(plate, out var standers)) {
-                standers = _platesStoodOn[plate] = [];
-            }
-
             if (update.StateName == PlateLeftName) {
-                if (standers.Remove(player.Id) && standers.Count == 0) {
+                if (_platesStoodOn.Release(plate, player.Id) && !_platesStoodOn.IsHeld(plate)) {
                     plate.OnTouchEnd(target);
                 }
             } else if (plate.CanDepress && plate.col.enabled && (plate.player == null || plate.player == target)) {
                 // Those counted on a plate that stands on nothing are left from a press that went down, whose getting
                 // off never came: one of them kept it down here as a third member got off in time (review of 06f0f71)
                 if (plate.player == null) {
-                    standers.Clear();
+                    _platesStoodOn.Drop(plate);
                 }
 
-                standers.Add(player.Id);
+                _platesStoodOn.Hold(plate, player.Id);
                 plate.OnTouchStart(target);
                 Logger.Info($"{player.Username} is on the plate '{target.name}'");
             }

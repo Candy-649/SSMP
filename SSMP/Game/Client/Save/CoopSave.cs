@@ -789,7 +789,7 @@ internal partial class CoopSave {
         }
 
         // A toll bench here that the partner keeps up in their game doesn't flip back
-        if (_partnerTollBenches.Count > 0 && fsmEvent != null && HoldsTollBenchEvent(self, fsmEvent)) {
+        if (_tollBenchHolders.Things.Count > 0 && fsmEvent != null && HoldsTollBenchEvent(self, fsmEvent)) {
             return;
         }
 
@@ -1020,6 +1020,7 @@ internal partial class CoopSave {
         // comes back with the same number would have their old round started again from it, and the next round
         // exchanges their world anyway.
         _updatesOutOfRoom.RemoveAll(update => update.PlayerId == id);
+        _membersWhoLeftRoom.Remove(id);
 
         // A move of a creature that their game led goes on without them (see CoopSave.OwnLedMoves)
         try {
@@ -1035,6 +1036,8 @@ internal partial class CoopSave {
             if (_checkedMembers.Count == 0) {
                 _highestCheckKey = 0;
             }
+        } else {
+            ReleaseMemberSaveHolds(id, username);
         }
     }
 
@@ -1047,12 +1050,13 @@ internal partial class CoopSave {
     /// <param name="username">Their name, for a member who is already gone from the players.</param>
     private void PartnerLeft(ushort id, string? how, string? username = null) {
         ForgetLoanPeer(id);
-        if (!_memberChecks.TryGetValue(id, out var check) && !_checkedMembers.Contains(id)) {
+        var wasChecked = _checkedMembers.Contains(id);
+        var hadCheck = _memberChecks.TryGetValue(id, out var check);
+        var name = check?.Name ?? username ?? (_playerData.TryGetValue(id, out var gone) ? gone.Username : null);
+        if (!hadCheck && !wasChecked) {
+            ReleaseMemberSaveHolds(id, name ?? "?");
             return;
         }
-
-        var wasChecked = _checkedMembers.Contains(id);
-        var name = check?.Name ?? username ?? (_playerData.TryGetValue(id, out var gone) ? gone.Username : null);
 
         // A step of dialogue that waits for them to begin a wish goes on without the wish, which waits for them to
         // read to it too. One that ends a delivery wish waits on for the members still there (CoopSave.WishRead).
@@ -1073,16 +1077,9 @@ internal partial class CoopSave {
         _memberChecks.Remove(id);
         ForgetDepartureReadinessOf(id);
 
-        // What they held down here lets go, also as the last of them leaves: the end of the check forgets who stands
-        // on a plate or hangs on a ring, but lets go of neither, which then stayed held for good
-        ForgetPlatesOf(id);
-        ForgetRingHoldsOf(id, name ?? "?");
+        ReleaseMemberSaveHolds(id, name ?? "?");
         if (_checkedMembers.Count == 0) {
             ResetCheck();
-        } else {
-            // The others are still in the save: only what this member held in the world lets go
-            ForgetTrapdoorsOf(id);
-            ForgetTollBenchesOf(id);
         }
 
         // Also for the last of them: the rooms of the maze they were in lay themselves out anew without them
@@ -1150,6 +1147,8 @@ internal partial class CoopSave {
             ));
         }
 
+        LetGoOfMemberHolds();
+        _membersWhoLeftRoom.Clear();
         ResetCheck();
 
         // This path does not go through ResetSession either, so the same cocoon and the same memory of a partner
