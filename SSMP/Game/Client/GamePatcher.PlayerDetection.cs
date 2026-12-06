@@ -3,7 +3,6 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using MonoMod.RuntimeDetour;
-using SSMP.Game.Client.Entity;
 using UnityEngine;
 
 namespace SSMP.Game.Client;
@@ -791,23 +790,7 @@ internal partial class GamePatcher {
             return !boxed.Value;
         }
 
-        var owner = GetEnemyTargetOwner(alertRange.gameObject);
-        EntityRegistryEntry? entry = null;
-        if (owner != null) {
-            EntityRegistry.TryGetEntry(owner, out entry);
-        }
-
-        var isNonAcquiring = false;
-        if (entry is { NonAcquiringRanges: not null }) {
-            foreach (var blockedNamePart in entry.NonAcquiringRanges) {
-                if (alertRange.name.Contains(blockedNamePart, StringComparison.OrdinalIgnoreCase)) {
-                    isNonAcquiring = true;
-                    break;
-                }
-            }
-        } else {
-            isNonAcquiring = IsNonAcquiringAlertRangeName(alertRange.name);
-        }
+        var isNonAcquiring = IsNonAcquiringAlertRangeName(alertRange.name);
 
         NonAcquiringAlertRanges.Add(alertRange, new BoxedBool { Value = isNonAcquiring });
 

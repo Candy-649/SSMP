@@ -468,13 +468,6 @@ internal class EntityRegistryEntry {
     public string? ParentName { get; set; }
 
     /// <summary>
-    /// Alert range name fragments that identify ranges which may validate an existing approved target,
-    /// but must not acquire or switch to a new target.
-    /// </summary>
-    [JsonProperty("non_acquiring_ranges")]
-    public List<string>? NonAcquiringRanges { get; set; }
-
-    /// <summary>
     /// Events with which an FSM of the creature catches the player who touches what the FSM itself watches for them,
     /// and carries them off, like the cage that a creature drops on the player to take them away: a catch of the
     /// player of the game that it happens in, which that game leads (see CoopSave.OwnCatches). Only events under

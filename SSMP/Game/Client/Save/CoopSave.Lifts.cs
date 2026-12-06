@@ -361,11 +361,6 @@ internal partial class CoopSave {
         public Vector3 Placed { get; set; }
 
         /// <summary>
-        /// When the ride began.
-        /// </summary>
-        public float StartedAt { get; init; }
-
-        /// <summary>
         /// How far from the lift along its way the avatar was as the ride began, which is on the lift.
         /// </summary>
         public float StartAlong { get; init; }

@@ -612,7 +612,7 @@ internal partial class CoopSave {
 
             var start = position - liftPosition;
             ride = new AvatarRide {
-                Container = container, Offset = start, StartedAt = Time.unscaledTime,
+                Container = container, Offset = start,
                 StartAlong = AlongLift(lift, start), Along = AlongLift(lift, start)
             };
             lift.Avatars[member.Id] = ride;

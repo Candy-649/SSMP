@@ -859,33 +859,6 @@ internal class UiManager : IUiManager {
     #region Public Methods
 
     /// <summary>
-    /// Enters the game from the multiplayer menu with current PlayerData.
-    /// Assumes PlayerData is already populated with save file data.
-    /// </summary>
-    /// <param name="newGame">True to start a new game, false to continue existing save</param>
-    public void EnterGameFromMultiplayerMenu(bool newGame) {
-        IH.StopUIInput();
-        _connectGroup.SetActive(false);
-        PlayMenuTransitionAudio();
-
-        Logger.Debug($"Entering game from MP menu for {(newGame ? "new" : "continued")} game");
-        
-        if (newGame) {
-            GM.StartCoroutine(GM.RunStartNewGame());
-        } else {
-            GM.ContinueGame();
-        }
-    }
-
-    /// <summary>
-    /// Plays audio for menu transition to game.
-    /// </summary>
-    private void PlayMenuTransitionAudio() {
-        UM.uiAudioPlayer.PlayStartGame();
-        MenuStyles.Instance?.StopAudio();
-    }
-
-    /// <summary>
     /// Returns to the main menu from in-game.
     /// Used when player disconnects from the current server.
     /// </summary>
