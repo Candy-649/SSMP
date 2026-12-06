@@ -35,4 +35,8 @@ internal interface ILook {
 /// The kinds of looks of the hero (see <see cref="ILook"/>), as they go over the network.
 /// </summary>
 internal enum LookKind : byte {
+    /// <summary>
+    /// A figure of the hero that the room shows in the hero's place, like a bed (see Effects.HeroRoomFigure).
+    /// </summary>
+    RoomFigure,
 }

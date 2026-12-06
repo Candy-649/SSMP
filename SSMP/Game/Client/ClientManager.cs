@@ -1473,7 +1473,6 @@ internal class ClientManager : IClientManager {
         _coopSave.HideCharacterOfPartnerInCocoon(playerData);
 
         HeroHidden.SayAgainSoon();
-        HeroRoomFigure.SayAgainSoon();
 
         _arenaCoop.OnPlayerEnterScene();
         _bossRoomCoop.OnPlayerEnterScene();
@@ -1942,7 +1941,6 @@ internal class ClientManager : IClientManager {
         // A room that hides the hero as they come in does so right after this, and a word of it sent before the server
         // moved the player would go to the room they came from
         HeroHidden.SayAgainSoon();
-        HeroRoomFigure.SayAgainSoon();
     }
 
     /// <summary>

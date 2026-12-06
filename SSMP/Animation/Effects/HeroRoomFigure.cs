@@ -28,7 +28,8 @@ namespace SSMP.Animation.Effects;
 /// rather than on the sides of it that they sit on (see <see cref="Game.Client.BenchCoop"/>), which on a bed seen from
 /// its side would put one on top of the other. A room switches its figure on either by its sprite or by switching the
 /// whole figure on, like the shrines that give a crest, whose figure then leaps up to the shrine; the copy goes where
-/// the figure goes in the player's game.
+/// the figure goes in the player's game. What the figure plays and where it is is a look of the player, said with every
+/// update of theirs while the room shows them (see <see cref="ILook"/>).
 ///
 /// A figure can also come with something made during play rather than with the room, like the glob that a spitting
 /// flyer traps the hero in, which plays the trapped hero on a figure of its own. Such a figure has no place in the room
@@ -36,9 +37,9 @@ namespace SSMP.Animation.Effects;
 /// name (USER 10-16 "被困住的时候我看不到对方人，只能看到名字"). Its copy is made from any figure of the same thing in
 /// the other game, and goes where the figure is from the player's character there (see <see cref="LooseKeyOf"/>).
 /// </summary>
-internal class HeroRoomFigure : AnimationEffect {
+internal class HeroRoomFigure : ILook {
     /// <summary>
-    /// The single instance, which <see cref="AnimationManager"/> plays for every player.
+    /// The single instance, which <see cref="AnimationManager"/> shows for every player.
     /// </summary>
     public static readonly HeroRoomFigure Instance = new();
 
@@ -49,30 +50,6 @@ internal class HeroRoomFigure : AnimationEffect {
     internal static Action<GameObject, GameObject>? DressCopy;
 
     /// <summary>
-    /// How often a player whom the room shows says again what their figure plays, in seconds. It is said the way
-    /// animations are, which may be lost on the way, and so may the word that the room shows them no more (see
-    /// <see cref="ShownFor"/>); and a player who comes into the room meanwhile sees the figure from then on.
-    /// </summary>
-    internal const float SayAgainAfter = 0.5f;
-
-    /// <summary>
-    /// How often a player whose figure moves says where it is while it does, in seconds, often enough for the copy to
-    /// follow it smoothly.
-    /// </summary>
-    internal const float SayMovesEvery = 0.1f;
-
-    /// <summary>
-    /// How far a figure has to move from where its player last said it was before they say it again, in units.
-    /// </summary>
-    internal const float MovedFar = 0.02f;
-
-    /// <summary>
-    /// How long the copy of a figure stays after its player last said that the room shows them, in seconds: a word that
-    /// it shows them no more that got lost on the way leaves it no longer than this.
-    /// </summary>
-    private const float ShownFor = 1.5f;
-
-    /// <summary>
     /// How far behind the room's own figure its copy is drawn, in units, the way the characters of other players are
     /// drawn behind the local hero: where two players lie in one place, each sees their own figure in front. Less than
     /// what lies between a figure and what the room draws right behind it: the chair of the desk is drawn 0.0001 behind
@@ -81,31 +58,17 @@ internal class HeroRoomFigure : AnimationEffect {
     private const float CopyBehind = 0.00001f;
 
     /// <summary>
-    /// How long a word that the room shows a player no more keeps words that were said before it from showing the
-    /// figure again, in seconds, for words that arrive out of order. Longer, and a figure of the same player made anew
-    /// after the hero was, which counts its clips from nothing again, could be taken for an old one.
+    /// The most info that a look carries, in bytes, which is counted in one byte.
     /// </summary>
-    private const float EndedFor = 2f;
+    internal const int MostLookInfo = byte.MaxValue;
 
     /// <summary>
-    /// The most effect info that an animation carries, in bytes, which is counted in one byte.
-    /// </summary>
-    internal const int MostEffectInfo = byte.MaxValue;
-
-    /// <summary>
-    /// The first byte of the effect info that says what the room's figure of a player plays (see <see cref="Write"/>).
+    /// The first byte of the look that says what the room's figure of a player plays (see <see cref="Write"/>).
     /// </summary>
     private const byte Shown = 1;
 
     /// <summary>
-    /// The first byte of the effect info that says that the room shows a player no more (see
-    /// <see cref="WriteNotShown"/>).
-    /// </summary>
-    private const byte NotShown = 0;
-
-    /// <summary>
-    /// The first byte of the effect info that says what a figure made during play plays (see
-    /// <see cref="WriteLoose"/>).
+    /// The first byte of the look that says what a figure made during play plays (see <see cref="WriteLoose"/>).
     /// </summary>
     private const byte ShownLoose = 2;
 
@@ -180,13 +143,11 @@ internal class HeroRoomFigure : AnimationEffect {
     /// <see cref="HeroChildEffects.Watch"/>).
     /// </summary>
     /// <param name="hero">The local hero.</param>
-    /// <param name="send">Sends the effect info of a change to the other players.</param>
-    public static void Watch(HeroController hero, Action<byte[]> send) {
+    public static void Watch(HeroController hero) {
         if (!hero.gameObject.TryGetComponent<HeroRoomFigureWatcher>(out var watcher)) {
             watcher = hero.gameObject.AddComponent<HeroRoomFigureWatcher>();
         }
 
-        watcher.StartOver(send);
         _watcher = watcher;
 
         if (_showHook == null) {
@@ -432,9 +393,9 @@ internal class HeroRoomFigure : AnimationEffect {
     ) => _watcher?.Played(self);
 
     /// <summary>
-    /// Writes what the room's figure of the local hero plays to effect info: how many clips it started so far, so that
-    /// a clip is started once however often it is said, where the figure is in the room, the clip it plays, from where
-    /// it is in it now and how fast, and where the figure stands, within what it is part of.
+    /// Writes what the room's figure of the local hero plays to its look: how many clips it started so far, so that a
+    /// clip is started once however often it is said, where the figure is in the room, the clip it plays, from where it
+    /// is in it now and how fast, and where the figure stands, within what it is part of.
     /// </summary>
     /// <param name="plays">How many clips the figure started so far, counted round.</param>
     /// <param name="path">The path of the figure in its room.</param>
@@ -459,7 +420,7 @@ internal class HeroRoomFigure : AnimationEffect {
     }
 
     /// <summary>
-    /// Writes what a figure made during play plays to effect info, as <see cref="Write"/> does for one of the room, but
+    /// Writes what a figure made during play plays to its look, as <see cref="Write"/> does for one of the room, but
     /// with what it is part of by name and where it is from the hero rather than within that (see
     /// <see cref="LooseKeyOf"/>), its size, facing and turn, and the name of the thrown thing it is part of, if it is.
     /// </summary>
@@ -517,51 +478,23 @@ internal class HeroRoomFigure : AnimationEffect {
         return thing + LooseKeySeparator + string.Join("/", names);
     }
 
-    /// <summary>
-    /// Says often for a while what the room's figure of the local hero plays, once the local player or another one came
-    /// into the room (see <see cref="HeroHidden.SayAgainSoon"/>).
-    /// </summary>
-    internal static void SayAgainSoon() {
-        _watcher?.SayAgainSoon();
-    }
-
-    /// <summary>
-    /// Writes to effect info that the room shows the local hero no more, with how many clips its figure had started, so
-    /// that what was said of the figure before, arriving after this, does not show it again.
-    /// </summary>
-    /// <param name="plays">How many clips the figure started, counted round.</param>
-    internal static byte[] WriteNotShown(byte plays) {
-        return [NotShown, plays];
+    /// <inheritdoc/>
+    public byte[]? LocalLook() {
+        return _watcher != null ? _watcher.Look() : null;
     }
 
     /// <inheritdoc/>
-    public override byte[]? GetEffectInfo() {
-        return null;
-    }
-
-    /// <inheritdoc/>
-    public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo is not { Length: > 0 }) {
+    public void Show(GameObject playerObject, byte[] info) {
+        if (info.Length == 0 || info[0] != Shown && info[0] != ShownLoose) {
             return;
         }
 
         if (!playerObject.TryGetComponent<RoomFigureCopy>(out var copy)) {
-            // Either word that shows the player, as a figure made during play may be the first thing the room shows
-            // them by
-            if (effectInfo[0] != Shown && effectInfo[0] != ShownLoose) {
-                return;
-            }
-
             copy = playerObject.AddComponent<RoomFigureCopy>();
         }
 
-        if (effectInfo[0] == ShownLoose) {
-            PlayLoose(copy, effectInfo);
-            return;
-        }
-
-        if (effectInfo[0] != Shown) {
-            copy.End(effectInfo.Length > 1 ? effectInfo[1] : null, EndedFor);
+        if (info[0] == ShownLoose) {
+            PlayLoose(copy, info);
             return;
         }
 
@@ -572,7 +505,7 @@ internal class HeroRoomFigure : AnimationEffect {
         float fps;
         Vector3 position;
         try {
-            using var reader = new BinaryReader(new MemoryStream(effectInfo, 1, effectInfo.Length - 1));
+            using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
             plays = reader.ReadByte();
             path = reader.ReadString();
             clipName = reader.ReadString();
@@ -583,13 +516,20 @@ internal class HeroRoomFigure : AnimationEffect {
             return;
         }
 
-        copy.Show(plays, path, clipName, clipTime, fps, position + new Vector3(0f, 0f, CopyBehind), ShownFor);
+        copy.Show(plays, path, clipName, clipTime, fps, position + new Vector3(0f, 0f, CopyBehind));
+    }
+
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        if (playerObject.TryGetComponent<RoomFigureCopy>(out var copy)) {
+            copy.Hide();
+        }
     }
 
     /// <summary>
-    /// Shows the copy of a figure made during play, from effect info that <see cref="WriteLoose"/> wrote.
+    /// Shows the copy of a figure made during play, from the look that <see cref="WriteLoose"/> wrote.
     /// </summary>
-    private static void PlayLoose(RoomFigureCopy copy, byte[] effectInfo) {
+    private static void PlayLoose(RoomFigureCopy copy, byte[] info) {
         byte plays;
         string key;
         string clipName;
@@ -600,7 +540,7 @@ internal class HeroRoomFigure : AnimationEffect {
         float angle;
         string thrown;
         try {
-            using var reader = new BinaryReader(new MemoryStream(effectInfo, 1, effectInfo.Length - 1));
+            using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
             plays = reader.ReadByte();
             key = reader.ReadString();
             clipName = reader.ReadString();
@@ -615,11 +555,11 @@ internal class HeroRoomFigure : AnimationEffect {
         }
 
         var shown = copy.ShowLoose(
-            plays, key, clipName, clipTime, fps, offset + new Vector3(0f, 0f, CopyBehind), scale, angle, ShownFor
+            plays, key, clipName, clipTime, fps, offset + new Vector3(0f, 0f, CopyBehind), scale, angle
         );
 
-        // With every word rather than when the copy is made: the copy stays for a thing that shows the player right
-        // after another one did, if the word that the first one let them go was lost on the way
+        // With every update rather than when the copy is made: the copy stays for a thing that shows the player right
+        // after another one did, if the update between them that let them go was lost on the way
         if (shown && thrown.Length > 0) {
             PutAwayTwin(thrown, key);
         }
@@ -649,7 +589,7 @@ internal class HeroRoomFigure : AnimationEffect {
     }
 
     /// <summary>
-    /// Whether the room shows the local hero by a figure of its own, as the other players were last told.
+    /// Whether the room shows the local hero by a figure of its own, as the other players are told.
     /// </summary>
     internal static bool ShowsLocalHero => _watcher != null && _watcher.IsShown;
 
@@ -664,7 +604,7 @@ internal class HeroRoomFigure : AnimationEffect {
 
     /// <summary>
     /// Forgets the figure of another player, for a character that leaves the room: it may come back, or be used for
-    /// another player, long after the word that would have shown it again.
+    /// another player.
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     public static void Reset(GameObject playerObject) {
@@ -784,16 +724,10 @@ internal class HeroRoomFigure : AnimationEffect {
 }
 
 /// <summary>
-/// Watches whether the room shows the local hero by a figure of its own, for <see cref="HeroRoomFigure"/>, and tells the
-/// other players what the figure plays when that changes, and again every so often while it lasts.
+/// Watches whether the room shows the local hero by a figure of its own, for <see cref="HeroRoomFigure"/>, and writes what
+/// the figure plays for the other players while it does (see <see cref="Look"/>).
 /// </summary>
 internal class HeroRoomFigureWatcher : MonoBehaviour {
-    /// <summary>
-    /// Sends the effect info of a change to the other players.
-    /// </summary>
-    [NonSerialized]
-    private Action<byte[]>? _send;
-
     /// <summary>
     /// The hero's own sprite, which the room hides while it shows its figure.
     /// </summary>
@@ -832,70 +766,21 @@ internal class HeroRoomFigureWatcher : MonoBehaviour {
     private byte _plays;
 
     /// <summary>
-    /// Whether the figure started a clip, or was shown, since the other players were last told.
-    /// </summary>
-    [NonSerialized]
-    private bool _changed;
-
-    /// <summary>
-    /// Whether the other players were last told that the room shows the hero.
+    /// Whether the room shows the hero by the figure, as last seen.
     /// </summary>
     [NonSerialized]
     private bool _shown;
 
     /// <summary>
-    /// Whether the other players were last told that the room shows the hero.
+    /// Whether the room shows the hero by the figure, as last seen, which the other players are told.
     /// </summary>
     public bool IsShown => _shown;
-
-    /// <summary>
-    /// When the other players are told again what the figure plays, in unscaled time.
-    /// </summary>
-    [NonSerialized]
-    private float _sayAgainAt;
-
-    /// <summary>
-    /// Until when the other players are told often (see <see cref="HeroHidden.SayAgainSoon"/>), in unscaled time.
-    /// </summary>
-    [NonSerialized]
-    private float _sayOftenUntil;
-
-    /// <summary>
-    /// Where the figure stood when the other players were last told, within what it is part of.
-    /// </summary>
-    [NonSerialized]
-    private Vector3 _saidPosition;
-
-    /// <summary>
-    /// When the other players are told soonest again where the figure is, as it moves, in unscaled time.
-    /// </summary>
-    [NonSerialized]
-    private float _sayMoveAt;
-
-    /// <summary>
-    /// Starts watching again, telling the other players with the given callback, for a hero that may be shown by a
-    /// figure already: a player who connects again while lying in a bed is said to lie there at once, and a figure
-    /// that is gone meanwhile is found gone at the next look.
-    /// </summary>
-    public void StartOver(Action<byte[]> send) {
-        _send = send;
-        _shown = false;
-        _changed = _figure != null;
-    }
-
-    /// <summary>
-    /// Tells the other players often for a while (see <see cref="HeroHidden.SayAgainSoon"/>), starting now.
-    /// </summary>
-    public void SayAgainSoon() {
-        _sayOftenUntil = Time.unscaledTime + HeroHidden.SayOftenFor;
-        _changed = _figure != null;
-    }
 
     /// <summary>
     /// Takes a figure that the room just switched on in place of the hero, unless it is the one that shows already.
     /// </summary>
     public void Show(GameObject figure) {
-        if (_send == null || !figure.TryGetComponent<tk2dSpriteAnimator>(out var animator) ||
+        if (!figure.TryGetComponent<tk2dSpriteAnimator>(out var animator) ||
             !figure.TryGetComponent<MeshRenderer>(out var body) || ReferenceEquals(animator, _figure)) {
             return;
         }
@@ -906,7 +791,6 @@ internal class HeroRoomFigureWatcher : MonoBehaviour {
         _loose = key != null;
         _path = key ?? ScenePath.Get(figure.transform);
         _plays++;
-        _changed = true;
     }
 
     /// <summary>
@@ -915,67 +799,51 @@ internal class HeroRoomFigureWatcher : MonoBehaviour {
     public void Played(tk2dSpriteAnimator animator) {
         if (_figure is not null && ReferenceEquals(animator, _figure)) {
             _plays++;
-            _changed = true;
         }
     }
 
-    private void LateUpdate() {
-        if (_send == null) {
-            return;
+    /// <summary>
+    /// What the figure plays and where it is, for the other players (see <see cref="HeroRoomFigure.LocalLook"/>), or
+    /// null while the room shows the hero by none. A figure that moves, like one that leaps up to a shrine, is said
+    /// where it is now; one made during play is said where it is from the hero, which it may go along with.
+    /// </summary>
+    public byte[]? Look() {
+        // Gone with its room since it was last seen
+        if (!_shown || _figure == null) {
+            return null;
         }
 
+        var position = _loose ? _figure.transform.position - transform.position : _figure.transform.localPosition;
+        var info = _loose
+            ? HeroRoomFigure.WriteLoose(_plays, _path, _figure, position)
+            : HeroRoomFigure.Write(_plays, _path, _figure);
+        if (info.Length > HeroRoomFigure.MostLookInfo) {
+            Logger.Warn($"The figure '{_path}' has too long a path to show to other players");
+            _figure = null;
+            _shown = false;
+            return null;
+        }
+
+        return info;
+    }
+
+    private void LateUpdate() {
         if (_body == null) {
             _body = GetComponent<MeshRenderer>();
         }
 
         // The figure is gone with its room, or the room showed the hero again, or hid the figure
-        var shown = _figure != null && _figureBody != null && _figureBody.enabled &&
-                    _figure.gameObject.activeInHierarchy && (_body == null || !_body.enabled);
-        if (!shown) {
+        _shown = _figure != null && _figureBody != null && _figureBody.enabled &&
+                 _figure.gameObject.activeInHierarchy && (_body == null || !_body.enabled);
+        if (!_shown) {
             _figure = null;
-            if (_shown) {
-                _shown = false;
-                _send(HeroRoomFigure.WriteNotShown(_plays));
-            }
-
-            return;
         }
-
-        // A figure that moves, like one that leaps up to a shrine, is said again as it goes. One made during play is
-        // said where it is from the hero, which it may go along with
-        var position = _loose ? _figure!.transform.position - transform.position : _figure!.transform.localPosition;
-        if (!_changed && Time.unscaledTime >= _sayMoveAt &&
-            (position - _saidPosition).sqrMagnitude > HeroRoomFigure.MovedFar * HeroRoomFigure.MovedFar) {
-            _changed = true;
-        }
-
-        if (!_changed && Time.unscaledTime < _sayAgainAt) {
-            return;
-        }
-
-        var effectInfo = _loose
-            ? HeroRoomFigure.WriteLoose(_plays, _path, _figure, position)
-            : HeroRoomFigure.Write(_plays, _path, _figure);
-        if (effectInfo.Length > HeroRoomFigure.MostEffectInfo) {
-            Logger.Warn($"The figure '{_path}' has too long a path to show to other players");
-            _figure = null;
-            return;
-        }
-
-        _shown = true;
-        _changed = false;
-        _saidPosition = position;
-        _sayMoveAt = Time.unscaledTime + HeroRoomFigure.SayMovesEvery;
-        _sayAgainAt = Time.unscaledTime + (Time.unscaledTime < _sayOftenUntil
-            ? HeroHidden.SayOftenEvery
-            : HeroRoomFigure.SayAgainAfter);
-        _send(effectInfo);
     }
 }
 
 /// <summary>
 /// The copy of the room's figure of another player, for <see cref="HeroRoomFigure"/>, which plays what the figure plays
-/// in that player's game while the room shows them, and goes when they have not said for a while that it still does.
+/// in that player's game while the room shows them, and goes as soon as an update of theirs no longer says that it does.
 /// </summary>
 internal class RoomFigureCopy : MonoBehaviour {
     /// <summary>
@@ -1004,23 +872,10 @@ internal class RoomFigureCopy : MonoBehaviour {
     private byte _plays;
 
     /// <summary>
-    /// Until when the copy stays, in unscaled time, or 0 while there is none.
+    /// Whether the player said that the room shows them, which their character hides for while the copy is there.
     /// </summary>
     [NonSerialized]
-    private float _shownUntil;
-
-    /// <summary>
-    /// How many clips the player's figure had started when the player last said that the room shows them no more.
-    /// </summary>
-    [NonSerialized]
-    private byte _endedPlays;
-
-    /// <summary>
-    /// Until when words about the figure that were said before <see cref="_endedPlays"/> are taken for late ones and
-    /// left alone, in unscaled time.
-    /// </summary>
-    [NonSerialized]
-    private float _endedUntil;
+    private bool _shown;
 
     /// <summary>
     /// Where the player's figure stood when they last said, within what it is part of, which the copy goes to.
@@ -1055,7 +910,7 @@ internal class RoomFigureCopy : MonoBehaviour {
 
     /// <summary>
     /// Until when <see cref="_missing"/> is not looked for again, in unscaled time: the player says what the figure
-    /// plays several times a second, and looking means going through every figure the game has loaded.
+    /// plays with every update, and looking means going through every figure the game has loaded.
     /// </summary>
     [NonSerialized]
     private float _missingUntil;
@@ -1066,16 +921,15 @@ internal class RoomFigureCopy : MonoBehaviour {
     private const float LookAgainAfter = 3f;
 
     /// <summary>
-    /// How fast the copy closes the distance to where the player's figure stood, as a share of it per second: a
-    /// figure that moves is said every <see cref="HeroRoomFigure.SayMovesEvery"/> seconds, and the copy gets most of
-    /// the way in that time.
+    /// How fast the copy closes the distance to where the player's figure stood, as a share of it per second, so that
+    /// it moves smoothly between updates that arrive unevenly.
     /// </summary>
     private const float FollowRate = 20f;
 
     /// <summary>
     /// Whether the copy shows now.
     /// </summary>
-    public bool IsShown => _copy != null && _shownUntil > Time.unscaledTime;
+    public bool IsShown => _shown && _copy != null;
 
     /// <summary>
     /// Shows the copy of the figure at a path, made now if there is none of it yet, and plays on it the clip that the
@@ -1087,21 +941,14 @@ internal class RoomFigureCopy : MonoBehaviour {
     /// <param name="clipTime">How far into the clip it is, in seconds.</param>
     /// <param name="fps">How fast it plays the clip.</param>
     /// <param name="position">Where the copy goes, within what the figure is part of.</param>
-    /// <param name="shownFor">How long the copy stays unless the player says again that the room shows them.</param>
     public void Show(
         byte plays,
         string path,
         string clipName,
         float clipTime,
         float fps,
-        Vector3 position,
-        float shownFor
+        Vector3 position
     ) {
-        // Said before the player said that the room shows them no more, and only arriving now
-        if (Time.unscaledTime < _endedUntil && (sbyte) (plays - _endedPlays) <= 0) {
-            return;
-        }
-
         var made = false;
         if (_copy == null || _path != path || _loose) {
             RemoveCopy();
@@ -1124,8 +971,10 @@ internal class RoomFigureCopy : MonoBehaviour {
 
         _position = position;
         Play(made, plays, clipName, clipTime, fps);
-        _shownUntil = Time.unscaledTime + shownFor;
-        HeroChildEffects.ShowBodyUnlessHidden(gameObject);
+        if (made) {
+            _shown = true;
+            HeroChildEffects.ShowBodyUnlessHidden(gameObject);
+        }
     }
 
     /// <summary>
@@ -1141,7 +990,6 @@ internal class RoomFigureCopy : MonoBehaviour {
     /// <param name="offset">Where the figure is from the player's character.</param>
     /// <param name="scale">How big the figure is, and which way it faces.</param>
     /// <param name="angle">How far the figure is turned, in degrees.</param>
-    /// <param name="shownFor">How long the copy stays unless the player says again that the room shows them.</param>
     /// <returns>Whether the copy shows.</returns>
     public bool ShowLoose(
         byte plays,
@@ -1151,13 +999,8 @@ internal class RoomFigureCopy : MonoBehaviour {
         float fps,
         Vector3 offset,
         Vector3 scale,
-        float angle,
-        float shownFor
+        float angle
     ) {
-        if (Time.unscaledTime < _endedUntil && (sbyte) (plays - _endedPlays) <= 0) {
-            return false;
-        }
-
         var made = false;
         if (_copy == null || _path != key || !_loose) {
             RemoveCopy();
@@ -1187,8 +1030,11 @@ internal class RoomFigureCopy : MonoBehaviour {
         _angle = angle;
         Follow();
         Play(made, plays, clipName, clipTime, fps);
-        _shownUntil = Time.unscaledTime + shownFor;
-        HeroChildEffects.ShowBodyUnlessHidden(gameObject);
+        if (made) {
+            _shown = true;
+            HeroChildEffects.ShowBodyUnlessHidden(gameObject);
+        }
+
         return true;
     }
 
@@ -1239,25 +1085,10 @@ internal class RoomFigureCopy : MonoBehaviour {
     }
 
     /// <summary>
-    /// Removes the copy for a player who said that the room shows them no more, and leaves alone what they said of the
-    /// figure before that, should it arrive later.
-    /// </summary>
-    /// <param name="plays">How many clips their figure had started by then, or null if they did not say.</param>
-    /// <param name="endedFor">How long what they said before is left alone, in seconds.</param>
-    public void End(byte? plays, float endedFor) {
-        if (plays is { } ended) {
-            _endedPlays = ended;
-            _endedUntil = Time.unscaledTime + endedFor;
-        }
-
-        Hide();
-    }
-
-    /// <summary>
     /// Removes the copy and shows the character of the player again.
     /// </summary>
     public void Hide() {
-        _shownUntil = 0f;
+        _shown = false;
         RemoveCopy();
         HeroChildEffects.ShowBodyUnlessHidden(gameObject);
     }
@@ -1276,7 +1107,8 @@ internal class RoomFigureCopy : MonoBehaviour {
     }
 
     private void Update() {
-        if (_shownUntil > 0f && (_copy == null || Time.unscaledTime >= _shownUntil)) {
+        // Gone with what it was part of in the room
+        if (_shown && _copy == null) {
             Hide();
             return;
         }

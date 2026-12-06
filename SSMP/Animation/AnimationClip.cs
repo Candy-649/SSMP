@@ -825,7 +825,10 @@ internal enum AnimationClip {
     // Whether the game hides the hero, which a creature holding them does, and a room that has them
     HeroHidden,
 
-    // What a figure of the hero that the room shows in its place plays, like a bed that lays the hero down
+    /// <summary>
+    /// Unused: what a figure of the hero that the room shows in its place plays is a look of the player, said with every
+    /// update (see Effects.HeroRoomFigure); it keeps the numbers of the clips after it.
+    /// </summary>
     HeroRoomFigure,
 
     // The dust that the game raises anew under the hero as they land, jump, run or dash back
