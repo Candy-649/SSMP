@@ -519,7 +519,7 @@ internal partial class CoopSave {
         // player, whose game had it swallow that as it still sucked there, and never come to spit the player out; and
         // a move of a third player's, set off there as it was in the other's here, would have taken the place of that
         // one (review of d9dee93)
-        if (_ledMoves.ContainsKey(fsm) || fsm.ActiveState is { } at && CatchStateOf(fsm, at) != null) {
+        if (_ledMoves.ContainsKey(fsm) || HoldsAPlayer(creature)) {
             Logger.Info($"[Own creatures] {told}, and is in '{fsm.ActiveStateName}' here, in a move that goes on");
             if (move > 0) {
                 MeetLedMove(fsm, player.Id, move);

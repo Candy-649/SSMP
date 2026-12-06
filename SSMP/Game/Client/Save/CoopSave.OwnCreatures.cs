@@ -839,7 +839,7 @@ internal partial class CoopSave {
         // player it goes after for, like a mark that it puts where they are, looks where the scene host's game had
         // them, as there (see SeeTargetAsTold)
         if (_waysThrough.Count > 0 && _waysThrough.Remove(self, out var through) &&
-            toState.Name == through.StateName) {
+            toState.Name == through.StateName && !HoldsAPlayer(creature)) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}', the step of the scene host's that it went on its way into"
@@ -2516,15 +2516,27 @@ internal partial class CoopSave {
             _stepsBeforeBlow.Remove(fsm);
         }
 
+        if (_stepsHeldInMove.TryGetValue(fsm, out var deferred)) {
+            var older = deferred.Host.Id == player.Id && deferred.Step.FlagValues.Count == 1 &&
+                        update.FlagValues.Count == 1
+                ? unchecked(update.FlagValues[0] - deferred.Step.FlagValues[0]) < 0
+                : update.CameAt < deferred.Step.CameAt;
+            if (older) {
+                return;
+            }
+
+            _stepsHeldInMove.Remove(fsm);
+        }
+
         var toTalk = GoesToTalkAsThere(player, fsm, update);
         if (!toTalk && (LetsGoOfSceneHostsTalk(player, fsm, update) || KeepsForOwnLeap(player, fsm, update))) {
             return;
         }
 
-        // A step of a part while its creature here plays a move by itself: the part goes on as the creature tells it
-        // here, and from the latest of these once the creature is through (see TakePartStepsAfter)
-        if (OwnCreatures.IsPart(creature) && OwnCreatures.Owning(creature) is { } owner && InOwnLeap(owner)) {
-            _partStepsInLeap[fsm] = (player, update);
+        // Defer sibling state machines as well as parts while a grab holds the local player.
+        if (OwnCreatures.Owning(creature) is { } owner &&
+            (OwnCreatures.IsPart(creature) && InOwnLeap(owner) || HoldsAPlayer(owner))) {
+            _stepsHeldInMove[fsm] = (player, update);
             _waysThrough.Remove(fsm);
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
