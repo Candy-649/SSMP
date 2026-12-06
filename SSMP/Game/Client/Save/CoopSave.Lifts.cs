@@ -852,7 +852,7 @@ internal partial class CoopSave {
             FsmName = lift.FsmName,
             Part = (ushort) stop,
             Key = ++_liftRideCount,
-            Values = [fromY]
+            Values = [fromY, _netClient.UpdateManager.AverageRtt]
         }, members);
     }
 
