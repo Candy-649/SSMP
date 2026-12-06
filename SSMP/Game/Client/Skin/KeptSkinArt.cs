@@ -57,7 +57,7 @@ internal static class KeptSkinArt {
         var key = AtlasKey.For(sheet, index, own, instance != null);
         return material != null && Kept.TryGetValue(key, out var picture) && picture.Texture != null &&
                material.mainTexture == picture.Texture &&
-               (instance == null || instance.mainTexture == (picture.DressInstance ? picture.Texture : own)) &&
+               (instance == null || instance.mainTexture == picture.Texture) &&
                SourceFor(active, key) == picture.Source;
     }
 
