@@ -203,7 +203,7 @@ internal partial class CoopSave {
     /// got off (see <see cref="OnTrapPlateStep"/>). A plate pressed for a partner came up again on its own while the
     /// partner still stood on it, and a step onto it then set the trap off in one game only (review of fd8e3fd, 10-15).
     /// </summary>
-    private readonly Dictionary<TrapPressurePlate, HashSet<ushort>> _trapPlatesStoodOn = new();
+    private readonly MemberHolds<TrapPressurePlate> _trapPlatesStoodOn = new();
 
     /// <summary>
     /// The trap plates that the local player stands on and that the members were told of, who are told again once the
@@ -426,7 +426,7 @@ internal partial class CoopSave {
 
         if (!isInside) {
             // Down for a member who still stands on it in their game, after the last thing here got off
-            if (_trapPlatesStoodOn.TryGetValue(self, out var standers) && standers.Count > 0) {
+            if (_trapPlatesStoodOn.IsHeld(self)) {
                 self.canReturn = false;
             }
 
@@ -470,19 +470,15 @@ internal partial class CoopSave {
     /// nothing here stands on it.
     /// </summary>
     private void OnTrapPlateStep(TrapPressurePlate plate, ClientPlayerData player, string step) {
-        if (!_trapPlatesStoodOn.TryGetValue(plate, out var standers)) {
-            standers = _trapPlatesStoodOn[plate] = [];
-        }
-
         if (step == PlateLeftName) {
-            if (standers.Remove(player.Id) && standers.Count == 0) {
+            if (_trapPlatesStoodOn.Release(plate, player.Id) && !_trapPlatesStoodOn.IsHeld(plate)) {
                 LetTrapPlateUp(plate);
             }
 
             return;
         }
 
-        if (!standers.Add(player.Id) || plate.plate == null) {
+        if (!_trapPlatesStoodOn.Hold(plate, player.Id) || plate.plate == null) {
             return;
         }
 
@@ -526,12 +522,8 @@ internal partial class CoopSave {
     /// Takes a member off every trap plate here that they stood on, for a member who left the room or the save.
     /// </summary>
     private void ForgetTrapPlatesOf(ushort id) {
-        foreach (var pair in _trapPlatesStoodOn.ToList()) {
-            if (!pair.Value.Remove(id) || pair.Value.Count > 0) {
-                continue;
-            }
-
-            LetTrapPlateUp(pair.Key);
+        foreach (var plate in _trapPlatesStoodOn.Forget(id)) {
+            LetTrapPlateUp(plate);
         }
     }
 

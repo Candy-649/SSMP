@@ -710,7 +710,7 @@ internal partial class CoopSave {
     /// </summary>
     private void LetGoOfMemberHolds() {
         var holders = _platesStoodOn.Members
-            .Concat(_trapPlatesStoodOn.Values.SelectMany(ids => ids))
+            .Concat(_trapPlatesStoodOn.Members)
             .Concat(_ringHolders.Values.SelectMany(ids => ids))
             .Distinct()
             .ToList();
