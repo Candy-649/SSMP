@@ -1,4 +1,5 @@
 using SSMP.Game.Client;
+using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
 
@@ -7,9 +8,54 @@ namespace ProtocolCheck;
 internal static class EncounterCatchUpCheck {
     public static void Run() {
         CheckArena();
+        CheckArenaHostTransfer();
         CheckDelayedArenaCallbacks();
         CheckBoss();
-        Console.WriteLine("Encounter catch-up passed: late victory, stale waves and callbacks, last hit and phase reset.");
+        Console.WriteLine(
+            "Encounter catch-up passed: arena host transfer, late victory, stale waves and callbacks, last hit and phase reset."
+        );
+    }
+
+    private static void CheckArenaHostTransfer() {
+        const string arenaRoom = "arena room";
+        const string nextRoom = "next room";
+        const long transferOrder = 2;
+        const float requestedAt = 10f;
+        const float transferAt = 14f;
+        const float deadline = 15f;
+
+        var formerHost = new SceneAuthority();
+        var waitingPlayer = new SceneAuthority();
+        var newHost = new SceneAuthority();
+        formerHost.Set(host: true, order: 1, transfer: false);
+        waitingPlayer.Set(host: false, order: 1, transfer: false);
+        newHost.Set(host: false, order: 1, transfer: false);
+
+        var request = new ArenaStartRequest();
+        request.Begin(requestedAt);
+        Check(!CanAnswer(nextRoom, formerHost) && !CanAnswer(arenaRoom, newHost),
+            "The original request reaches neither the departed host nor the next host before promotion");
+
+        Check(waitingPlayer.CanApply(transferOrder, transfer: true) &&
+              !waitingPlayer.Set(host: false, order: transferOrder, transfer: true),
+            "An accepted transfer to another player keeps the waiting player a follower");
+        Check(newHost.Set(host: true, order: transferOrder, transfer: true),
+            "The remaining player outside the gates takes over before handling the retry");
+        Check(request.CanRetry(transferAt) && CanAnswer(arenaRoom, newHost),
+            "The follower's pending request reaches the scene host after the handover");
+        Check(!waitingPlayer.CanApply(transferOrder, transfer: true) &&
+              !waitingPlayer.CanApply(1, transfer: true),
+            "Duplicate and older transfers cannot retry the request");
+
+        var unanswered = request;
+        request = default;
+        Check(!request.Pending && !request.CanRetry(transferAt) && !request.Expire(deadline),
+            "An answered or cleared request can neither retry nor release the gates on timeout");
+        Check(!unanswered.Expire(transferAt) && unanswered.CanRetry(transferAt) &&
+              !unanswered.CanRetry(deadline) && unanswered.Expire(deadline) && !unanswered.Expire(deadline),
+            "A silent new host leaves the original deadline in place and releases the waiting player once");
+
+        static bool CanAnswer(string scene, SceneAuthority authority) => scene == arenaRoom && authority.Role == true;
     }
 
     private static void CheckArena() {

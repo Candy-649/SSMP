@@ -1777,13 +1777,16 @@ internal class ClientManager : IClientManager {
             $"Received scene host transfer for scene: {hostTransfer.SceneName} (demote: {hostTransfer.Demote})"
         );
 
-        var currentScene = SceneManager.GetActiveScene().name;
-        if (currentScene != hostTransfer.SceneName) {
-            Logger.Info($"  Current scene ({currentScene}) does not match scene for host transfer, ignoring");
+        var currentScene = SceneManager.GetActiveScene();
+        if (currentScene.name != hostTransfer.SceneName) {
+            Logger.Info($"  Current scene ({currentScene.name}) does not match scene for host transfer, ignoring");
             return;
         }
 
         ApplySceneRole(!hostTransfer.Demote, hostTransfer.OriginalOrder, transfer: true);
+        if (hostTransfer.Demote) {
+            _arenaCoop.OnOtherBecameSceneHost(currentScene);
+        }
     }
 
     private void ApplySceneRole(bool host, long order, bool transfer = false) {
