@@ -320,12 +320,19 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public int CoopSaveUpdatesSet { get; private set; }
 
     /// <summary>
+    /// The number that the last update of a co-op save or hit that this game queued got (see
+    /// <see cref="CoopSaveUpdate.Order"/>).
+    /// </summary>
+    private uint _coopOrder;
+
+    /// <summary>
     /// Add an update of a two-player save for another player to the current packet.
     /// </summary>
     /// <param name="update">The update of the two-player save.</param>
     public void SetCoopSaveUpdate(CoopSaveUpdate update) {
         lock (Lock) {
             var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ServerUpdatePacketId.CoopSaveUpdate);
+            update.Order = ++_coopOrder;
             coopSaveUpdateCollection.DataInstances.Add(update);
             CoopSaveUpdatesSet++;
         }
@@ -356,6 +363,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public void SetCoopHitUpdate(CoopHitUpdate update) {
         lock (Lock) {
             var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate);
+            update.Order = ++_coopOrder;
             coopHitUpdateCollection.DataInstances.Add(update);
         }
     }

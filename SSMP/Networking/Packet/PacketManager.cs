@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SSMP.Logging;
 using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
@@ -129,23 +130,55 @@ internal class PacketManager {
     #region Client-related update packet handling
 
     public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
-        UnpackPacketDataDict(
-            packet.GetPacketData(), (id, data) => {
-                // Which packet it came in, handed to whoever applies it. Positions are what this is for: an older
-                // one arriving after a newer one is visible on the screen, as the other player snapping backwards
-                // over ground they had already covered.
-                if (data is PlayerUpdate playerUpdate) {
-                    playerUpdate.ReceivedSequence = packet.Sequence;
-                }
-
-                _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
+        // The data of the packet in the order of the IDs of their kinds, but for the updates of co-op saves and the
+        // hits, which go in the order that their senders made them (see InMadeOrder)
+        var items = new List<(ClientUpdatePacketId Id, IPacketData Data)>();
+        UnpackPacketDataDict(packet.GetPacketData(), (id, data) => items.Add((id, data)));
+        InMadeOrder(items);
+        foreach (var (id, data) in items) {
+            // Which packet it came in, handed to whoever applies it. Positions are what this is for: an older one
+            // arriving after a newer one is visible on the screen, as the other player snapping backwards over ground
+            // they had already covered.
+            if (data is PlayerUpdate playerUpdate) {
+                playerUpdate.ReceivedSequence = packet.Sequence;
             }
-        );
+
+            _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
+        }
 
         foreach (var pair in packet.GetAddonPacketData()) {
             HandleClientAddonPacket(
                 pair.Key, pair.Value.PacketData, _clientAddonUpdateRegistries, "client addon update"
             );
+        }
+    }
+
+    /// <summary>
+    /// Puts the updates of co-op saves and the hits of a packet in the order that the games which sent them made them
+    /// (see <see cref="CoopSaveUpdate.Order"/>), in the places that the two kinds take among the data of the packet. A
+    /// packet carries each kind in a list of its own, the updates before the hits: the death of a creature, which the
+    /// blow that ended it told, was taken before the hits that the same player had made a moment before, which then
+    /// struck a creature that was out already, and its bar went from 51 to nothing in the other game (8 deaths in the
+    /// user's log of 12-05; USER 12-06 "死亡消息咋还比其他先到", then "都按你推荐的改"). The updates of different senders
+    /// have no order between them.
+    /// </summary>
+    private static void InMadeOrder(List<(ClientUpdatePacketId Id, IPacketData Data)> items) {
+        var places = new List<int>();
+        for (var i = 0; i < items.Count; i++) {
+            if (items[i].Data is CoopSaveUpdate or CoopHitUpdate) {
+                places.Add(i);
+            }
+        }
+
+        if (places.Count < 2) {
+            return;
+        }
+
+        var ordered = places.Select(i => items[i])
+            .OrderBy(item => item.Data is CoopSaveUpdate update ? update.Order : ((CoopHitUpdate) item.Data).Order)
+            .ToList();
+        for (var i = 0; i < places.Count; i++) {
+            items[places[i]] = ordered[i];
         }
     }
 

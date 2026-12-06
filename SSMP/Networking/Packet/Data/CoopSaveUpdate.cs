@@ -190,6 +190,14 @@ internal class CoopSaveUpdate : IPacketData {
     public float StayedThere { get; set; }
 
     /// <summary>
+    /// The number of this update among the updates of co-op saves and the hits that the sender's game queued, which it
+    /// gives each as it queues it (ClientUpdateManager). A packet carries the two kinds in two lists, and a game takes
+    /// a packet's lists one after the other; it takes the updates and the hits of a packet by this instead, in the
+    /// order the sender made them (PacketManager.HandleClientUpdatePacket).
+    /// </summary>
+    public uint Order { get; set; }
+
+    /// <summary>
     /// A copy of this update with lists of its own, for sending the same update to one more player.
     /// </summary>
     public CoopSaveUpdate Copy() {
@@ -217,7 +225,8 @@ internal class CoopSaveUpdate : IPacketData {
             StateName = StateName,
             Values = [..Values],
             Names = [..Names],
-            Bytes = [..Bytes]
+            Bytes = [..Bytes],
+            Order = Order
         };
     }
 
@@ -264,6 +273,7 @@ internal class CoopSaveUpdate : IPacketData {
         WriteStrings(packet, Names);
         packet.Write((ushort) Bytes.Length);
         packet.Write(Bytes);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -313,6 +323,7 @@ internal class CoopSaveUpdate : IPacketData {
         Names = ReadStrings(packet);
         var byteCount = packet.ReadUShort();
         Bytes = byteCount == 0 ? [] : packet.ReadBytes(byteCount);
+        Order = packet.ReadUInt();
     }
 
     /// <summary>
