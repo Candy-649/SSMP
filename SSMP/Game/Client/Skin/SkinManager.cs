@@ -472,12 +472,16 @@ internal class SkinManager {
     /// Customizer replaces, whose name names the image of a skin, kept by the sheet even after Customizer has replaced
     /// it in the material of the player's own hero.
     /// </summary>
-    internal static Texture? OwnTexture(tk2dSpriteCollectionData original, int index) {
+    internal static Texture? OwnTexture(tk2dSpriteCollectionData original, int index, bool allowMaterialFallback = true) {
         var textures = original.textures;
         var ids = original.materialPngTextureId;
         var textureIndex = ids != null && index < ids.Length ? ids[index] : index;
         if (textures != null && textureIndex >= 0 && textureIndex < textures.Length && textures[textureIndex] != null) {
             return textures[textureIndex];
+        }
+
+        if (!allowMaterialFallback) {
+            return null;
         }
 
         var material = original.materials != null && index < original.materials.Length ? original.materials[index] : null;

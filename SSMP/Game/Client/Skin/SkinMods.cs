@@ -55,6 +55,9 @@ internal static class CustomizerPacks {
     /// </summary>
     public static bool IsLoaded => SkinModPlugins.Find(info => info.Instance?.GetType().FullName == PluginTypeName);
 
+    internal static bool OwnsSceneHandler(Delegate handler) =>
+        handler.Method.DeclaringType?.Assembly.GetType(PluginTypeName, false) != null && IsLoaded;
+
     /// <summary>
     /// Every skin of Customizer on this computer, in the order in which Customizer goes through them.
     /// </summary>
@@ -64,12 +67,25 @@ internal static class CustomizerPacks {
         }
 
         var packs = new List<SkinPack>();
+        ReadPacks(packs);
+        _found = packs;
+        _foundAt = Time.unscaledTime;
+        return packs;
+    }
 
+    internal static List<SkinPack>? FindCurrent() {
+        var packs = new List<SkinPack>();
+        return ReadPacks(packs) ? packs : null;
+    }
+
+    private static bool ReadPacks(List<SkinPack> packs) {
+        var complete = true;
         try {
             foreach (var dir in Directory.GetDirectories(Paths.PluginPath, "Customizer", SearchOption.AllDirectories)) {
                 packs.Add(new SkinPack(Path.GetFileName(Path.GetDirectoryName(dir)) ?? dir, dir));
             }
         } catch (Exception e) {
+            complete = false;
             Logger.Warn($"Could not look for skins of Customizer in the plugins: {e.Message}");
         }
 
@@ -81,12 +97,11 @@ internal static class CustomizerPacks {
                 }
             }
         } catch (Exception e) {
+            complete = false;
             Logger.Warn($"Could not look for skins of Customizer in '{modDir}': {e.Message}");
         }
 
-        _found = packs;
-        _foundAt = Time.unscaledTime;
-        return packs;
+        return complete;
     }
 
     /// <summary>
