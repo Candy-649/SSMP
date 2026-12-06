@@ -346,6 +346,42 @@ internal static class ToolCopies {
             new Action<Action<ToolPin>, ToolPin>(OnPinEnded)
         );
         AddHook(
+            typeof(ToolPin).GetMethod("CheckPoison", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinCheckPoison)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("Tinked", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinTinked)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("TornadoEffect", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinBlownAway)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("Deflect", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinDeflected)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("Rebound", InstanceFlags, null, [typeof(GameObject)], null),
+            new Func<Func<ToolPin, GameObject, IEnumerator>, ToolPin, GameObject, IEnumerator>(OnPinStruckBack)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
+            new Action<Action<ToolPin, Collider2D>, ToolPin, Collider2D>(OnPinTrigger)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("Thunk", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinStuck)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("HitEnemy", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinStrikes)
+        );
+        AddHook(
+            typeof(ToolPin).GetMethod("Break", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<ToolPin>, ToolPin>(OnPinBreak)
+        );
+        AddHook(
             typeof(ToolBoomerang).GetMethod("CheckPoison", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolBoomerang>, ToolBoomerang>(OnClawsCheckPoison)
         );
@@ -801,6 +837,134 @@ internal static class ToolCopies {
         }
 
         orig(self);
+    }
+
+    /// <summary>
+    /// Has a pin take the look of the pouch that poisons it, like <see cref="OnClawsCheckPoison"/>.
+    /// </summary>
+    private static void OnPinCheckPoison(Action<ToolPin> orig, ToolPin self) {
+        CheckPoisonAs(self.gameObject, () => orig(self));
+    }
+
+    /// <summary>
+    /// Turns a pin away at a tink, or at an enemy that blocks it (see <see cref="TurnPin"/>).
+    /// </summary>
+    private static void OnPinTinked(Action<ToolPin> orig, ToolPin self) {
+        TurnPin(() => orig(self), self, "is turned away");
+    }
+
+    /// <summary>
+    /// Blows a pin away in a wind (see <see cref="TurnPin"/>).
+    /// </summary>
+    private static void OnPinBlownAway(Action<ToolPin> orig, ToolPin self) {
+        TurnPin(() => orig(self), self, "is blown away");
+    }
+
+    /// <summary>
+    /// Deflects a pin off something that deflects it (see <see cref="TurnPin"/>).
+    /// </summary>
+    private static void OnPinDeflected(Action<ToolPin> orig, ToolPin self) {
+        TurnPin(() => orig(self), self, "is deflected");
+    }
+
+    /// <summary>
+    /// Turns a pin: the local player's pin, which then sends its flight, and never a copy of the partner's pin by
+    /// itself, which takes the turn from the flight that the thrower's game sends. Each turn rolls where the pin goes,
+    /// and what turns it - a tink of the room, an enemy, a wind - is the thrower's game's to know of. A pin that strikes
+    /// the wall of a tink waits there for the tink to turn it, and so does the copy, until the thrower's flight comes.
+    /// </summary>
+    private static void TurnPin(Action turn, ToolPin pin, string how) {
+        if (IsThrowerCopy(pin.gameObject)) {
+            return;
+        }
+
+        turn();
+        SendPinFlight(pin, how);
+    }
+
+    /// <summary>
+    /// Sends the flight of the local player's pin after a change of it, with a line in the log.
+    /// </summary>
+    private static void SendPinFlight(ToolPin pin, string how) {
+        if (!pin.TryGetComponent<TrackedTool>(out var tracked)) {
+            return;
+        }
+
+        tracked.QueueMotion();
+        var place = pin.transform.position;
+        Logger.Info(
+            $"[Tools] This player's '{tracked.PrefabName}' ({tracked.Id}) {how} at ({place.x:0.00}, {place.y:0.00}), " +
+            "as the partner is told"
+        );
+    }
+
+    /// <summary>
+    /// Sends the flight of the local player's pin that their attack struck back, once it is on its way.
+    /// </summary>
+    private static IEnumerator OnPinStruckBack(
+        Func<ToolPin, GameObject, IEnumerator> orig,
+        ToolPin self,
+        GameObject attack
+    ) {
+        var rebound = orig(self, attack);
+        SendPinFlight(self, "is struck back");
+        return rebound;
+    }
+
+    /// <summary>
+    /// Lets a pin run into what deflects it, breaks it or strikes it back: the local player's pin, and never a copy of
+    /// the partner's, whose deflectors, hazards and attacks are the thrower's game's.
+    /// </summary>
+    private static void OnPinTrigger(Action<ToolPin, Collider2D> orig, ToolPin self, Collider2D collision) {
+        if (IsThrowerCopy(self.gameObject)) {
+            return;
+        }
+
+        orig(self, collision);
+    }
+
+    /// <summary>
+    /// Sticks a pin in a wall: the local player's pin, which then sends where it stuck, and a copy of the partner's pin
+    /// that gets to the wall first, which then never breaks by itself: how long a stuck pin stays is rolled, and the
+    /// break of the thrower's pin comes from their game.
+    /// </summary>
+    private static void OnPinStuck(Action<ToolPin> orig, ToolPin self) {
+        orig(self);
+        if (IsThrowerCopy(self.gameObject)) {
+            self.breakTimer = 0f;
+            return;
+        }
+
+        SendPinFlight(self, "sticks in the wall");
+    }
+
+    /// <summary>
+    /// Has a pin strike an enemy: the local player's pin, which then sends that it struck, and never a copy of the
+    /// partner's pin by itself, which strikes as the thrower's did once that comes. The enemies are the thrower's
+    /// game's to know of.
+    /// </summary>
+    private static void OnPinStrikes(Action<ToolPin> orig, ToolPin self) {
+        if (IsThrowerCopy(self.gameObject) && !PinState.IsApplying) {
+            return;
+        }
+
+        orig(self);
+        if (self.TryGetComponent<TrackedTool>(out var tracked)) {
+            tracked.Post(ToolMessages.WriteSimple(ToolMessageKind.Break, tracked.Id, PinState.Strikes));
+            Logger.Info($"[Tools] This player's '{tracked.PrefabName}' ({tracked.Id}) strikes an enemy");
+        }
+    }
+
+    /// <summary>
+    /// Sends that the local player's pin broke, once.
+    /// </summary>
+    private static void OnPinBreak(Action<ToolPin> orig, ToolPin self) {
+        var broken = self.isBroken;
+        orig(self);
+        if (!broken && self.TryGetComponent<TrackedTool>(out var tracked)) {
+            tracked.Post(ToolMessages.WriteSimple(ToolMessageKind.Break, tracked.Id, PinState.Shatters));
+            Logger.Info($"[Tools] This player's '{tracked.PrefabName}' ({tracked.Id}) breaks");
+        }
     }
 
     /// <summary>
@@ -1412,7 +1576,10 @@ internal static class ToolCopies {
         }
 
         foreach (var fsm in copy.GetComponentsInChildren<PlayMakerFSM>(true)) {
-            QuietFsm(fsm, poisoned, thrower, ToolCopyRules.TakesPlaceFromTheThrower(prefabName, fsm.FsmName));
+            QuietFsm(
+                fsm, poisoned, thrower, ToolCopyRules.TakesPlaceFromTheThrower(prefabName, fsm.FsmName),
+                ToolCopyRules.KeepsStartLook(prefabName)
+            );
         }
     }
 
@@ -1500,7 +1667,15 @@ internal static class ToolCopies {
     /// <param name="poisoned">Whether the thrower has the pouch that poisons their tools.</param>
     /// <param name="thrower">The character of the thrower, or null if it is not known.</param>
     /// <param name="takesPlace">Whether the FSM takes its place and facing from the thrower.</param>
-    private static void QuietFsm(PlayMakerFSM fsm, bool poisoned, GameObject? thrower, bool takesPlace) {
+    /// <param name="keepsLook">Whether the FSM leaves the size, facing and depth that the copy comes out at as it
+    /// starts (see ToolCopyRules.KeepsStartLook).</param>
+    private static void QuietFsm(
+        PlayMakerFSM fsm,
+        bool poisoned,
+        GameObject? thrower,
+        bool takesPlace,
+        bool keepsLook
+    ) {
         var inner = fsm.Fsm;
         if (inner?.States == null) {
             return;
@@ -1533,6 +1708,16 @@ internal static class ToolCopies {
                         break;
                     // The push or spin a thing gives itself as it starts is in the motion that the thrower sent
                     case AddForce2d or AddTorque2d when state.Name == startState:
+                        action.Enabled = false;
+                        break;
+                    // The size, facing and depth that a tack rolls as it starts are those of the thrower's, which the
+                    // copy came out at
+                    case SetScale or SetPosition when keepsLook && state.Name == startState:
+                        action.Enabled = false;
+                        break;
+                    // What a thing tells by the register reaches this player's own things: a tack that is about to
+                    // strike holds the others back, this player's own as well
+                    case SendEventToRegisterV2:
                         action.Enabled = false;
                         break;
                     // A queue of things lets only so many of them be out, and the oldest goes when one more comes: a
