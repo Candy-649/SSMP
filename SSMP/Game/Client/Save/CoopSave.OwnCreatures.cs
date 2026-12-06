@@ -965,7 +965,7 @@ internal partial class CoopSave {
                 // The step itself, which a creature got up into, plays as the game has it (see WalkInto)
                 _gettingUpFrom = null;
                 if (_wayInStep != null) {
-                    PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep));
+                    PutAtSceneHostsStep(self, _wayInStep, StaysAtPut(self, _wayInStep));
 
                     // What the states that it is set past switched there (see CoopSave.OwnSwitches)
                     if (_wayInLoop != null || _wayInStep.PartCount == OwnToldPart) {
@@ -1052,7 +1052,7 @@ internal partial class CoopSave {
             _heldOwnSteps.Remove(self);
             _ownWays.Remove(self);
             ReachKeptStep(self, toState.Name);
-            PutAtSceneHostsStep(self, through, StaysWhereItIs(self, through));
+            PutAtSceneHostsStep(self, through, StaysAtPut(self, through));
             StartsOwnLeap(machine, toState);
             FollowsSilkLookAsTold(machine, toState, through, _stepsHost);
             SeeTargetAsTold(self, through);
@@ -3098,7 +3098,7 @@ internal partial class CoopSave {
         }
 
         var moves = MovesAt(fsm, update);
-        var stays = StaysWhereItIs(fsm, update);
+        var stays = StaysAtPut(fsm, update);
         var away = Vector2.Distance(transform.position, there);
         if (moves && !stays) {
             MoveOwnSteps(creature, there - transform.position);
@@ -4929,6 +4929,38 @@ internal partial class CoopSave {
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
                KeepsItsPlace(fsm, update);
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself is left where it is here as it takes a step of the scene
+    /// host's that it would be put at: as it stays where it is (see <see cref="StaysWhereItIs"/>), or as it would touch
+    /// the local player put where the scene host's was, with a part of it that hurts the player (see
+    /// Catches.WouldTouchTheLocalPlayer). It then makes the move from where it is, and a later move puts it there. Of
+    /// the hurts of the user's game of 12-05 that came after a creature was put half a unit and more, four came from
+    /// its body within 0.06 s, after a put of up to 4.6 (19:36:40.668) (USER 12-06: "那个出招挪动，导致偏一点点被打到，
+    /// 改成如果挪动位置会碰到大黄蜂就不挪呢", "挪位置去做吧"). Not where a member who has just come in is told of it, nor
+    /// in a catch, which plays where the player it holds is.
+    /// </summary>
+    private bool StaysAtPut(Fsm fsm, CoopSaveUpdate update) {
+        if (StaysWhereItIs(fsm, update)) {
+            return true;
+        }
+
+        if (update.PartCount == OwnToldPart || !MovesAt(fsm, update) || IsOfACatch(fsm, update)) {
+            return false;
+        }
+
+        var creature = fsm.GameObject;
+        var by = new Vector2(update.Values[0], update.Values[1]) - (Vector2) creature.transform.position;
+        if (by.sqrMagnitude < 0.0001f || !Catches.WouldTouchTheLocalPlayer(creature, by)) {
+            return false;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' stays where it is here for '{update.StateName}' of " +
+            $"'{fsm.Name}': put where the scene host's was, {by.magnitude:F1} away, it would touch the local player"
+        );
+        return true;
     }
 
     /// <summary>
