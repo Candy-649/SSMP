@@ -389,7 +389,8 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
 
         void AddResendData<TKey>(
             Dictionary<TKey, IPacketData> dataDict,
-            Dictionary<TKey, IPacketData> cachedData
+            Dictionary<TKey, IPacketData> cachedData,
+            Dictionary<TKey, IPacketData>? ownData
         ) {
             foreach (var packetIdDataPair in dataDict) {
                 // Get the ID and the data itself
@@ -399,10 +400,13 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
                 // Check whether for this ID there already exists data
                 if (cachedData.TryGetValue(packetId, out var existingPacketData)) {
                     // If the existing data is a PacketDataCollection, we can simply add all the data instance to it
-                    // If not, we simply discard the resent data, since it is older
+                    // If not, the resent data is newer than what an older lost packet resent, and older than what
+                    // this packet has itself
                     if (existingPacketData is RawPacketDataCollection existingPacketDataCollection
                         && packetData is RawPacketDataCollection packetDataCollection) {
                         existingPacketDataCollection.DataInstances.AddRange(packetDataCollection.DataInstances);
+                    } else if (ownData?.ContainsKey(packetId) != true) {
+                        cachedData[packetId] = packetData;
                     }
                 } else {
                     // If no data exists for this ID, we can simply set the resent data for that key
@@ -411,19 +415,26 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
             }
         }
 
-        // Iteratively add the resent packet data, but make sure to merge it with existing data
-        foreach (var resentPacketData in _resendPacketData.Values) {
-            AddResendData(resentPacketData, CachedAllPacketData!);
+        // Add the resent data the oldest first, merged with what is there: a collection takes the resent instances in
+        // the order they were made, and of what is not one, the newest is kept, as the data of this packet itself is
+        // kept over all of them. The losses are found in no order (see ReliabilityManager), and the first one walked
+        // was kept: two answers to which room a player entered, lost in a row on a link that this mod sends again
+        // itself, kept the older room and left the newer one never settled (review of 2aa4f49, 12-06)
+        foreach (var seq in OldestFirst(_resendPacketData)) {
+            AddResendData(_resendPacketData[seq], CachedAllPacketData!, NormalPacketData);
         }
 
-        // Iteratively add the resent addon data, but make sure to merge it with existing data
-        foreach (var resentAddonData in _resendAddonPacketData.Values) {
-            foreach (var addonIdDataPair in resentAddonData) {
+        foreach (var seq in OldestFirst(_resendAddonPacketData)) {
+            foreach (var addonIdDataPair in _resendAddonPacketData[seq]) {
                 var addonId = addonIdDataPair.Key;
                 var addonPacketData = addonIdDataPair.Value;
 
                 if (CachedAllAddonData!.TryGetValue(addonId, out var existingAddonPacketData)) {
-                    AddResendData(addonPacketData.PacketData, existingAddonPacketData.PacketData);
+                    AddResendData(
+                        addonPacketData.PacketData,
+                        existingAddonPacketData.PacketData,
+                        AddonPacketData.TryGetValue(addonId, out var ownAddonData) ? ownAddonData.PacketData : null
+                    );
                 } else {
                     CachedAllAddonData[addonId] = addonPacketData;
                 }
@@ -431,6 +442,22 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
         }
 
         IsAllPacketDataCached = true;
+    }
+
+    /// <summary>
+    /// The sequence numbers of the lost packets whose data this one sends again, the oldest first.
+    /// </summary>
+    /// <param name="resent">The resent data by the sequence number of the packet it was lost in.</param>
+    private static ushort[] OldestFirst<T>(Dictionary<ushort, T> resent) {
+        // Most packets send nothing again, and make no garbage for it
+        if (resent.Count == 0) {
+            return [];
+        }
+
+        var sequences = new ushort[resent.Count];
+        resent.Keys.CopyTo(sequences, 0);
+        Array.Sort(sequences, (a, b) => a == b ? 0 : SequenceNumbers.IsGreaterThan(a, b) ? 1 : -1);
+        return sequences;
     }
 
     /// <summary>

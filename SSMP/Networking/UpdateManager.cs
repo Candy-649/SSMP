@@ -102,11 +102,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private const int PacketMtu = 1200;
 
     /// <summary>
-    /// Threshold for sequence number wrap-around detection.
-    /// </summary>
-    private const ushort SequenceWrapThreshold = 32768;
-
-    /// <summary>
     /// The RTT tracker for measuring round-trip times.
     /// Lazily initialized only when transport requires sequencing.
     /// </summary>
@@ -892,7 +887,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // interval - and fed that to the tracker as though it were the distance to the other player. Such a transport
         // reports its own ping instead. It only notes the newest packet that came, which this side's packets say (Ack).
         if (!_requiresSequencing) {
-            if (IsSequenceGreaterThan(packet.Sequence, _remoteSequence)) {
+            if (SequenceNumbers.IsGreaterThan(packet.Sequence, _remoteSequence)) {
                 _remoteSequence = packet.Sequence;
             }
 
@@ -921,7 +916,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // Check for duplicate resend data using O(1) HashSet lookup
         packet.DropDuplicateResendData(_receivedSequences!);
 
-        if (IsSequenceGreaterThan(sequence, _remoteSequence)) {
+        if (SequenceNumbers.IsGreaterThan(sequence, _remoteSequence)) {
             _remoteSequence = sequence;
         }
     }
@@ -1549,7 +1544,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             if (_receivedSequences.Count > ConnectionManager.AckSize) {
                 var threshold = (ushort) (_remoteSequence - ConnectionManager.AckSize);
                 _receivedSequences.RemoveAll(seq =>
-                    !IsSequenceGreaterThan(seq, threshold) && seq != _remoteSequence
+                    !SequenceNumbers.IsGreaterThan(seq, threshold) && seq != _remoteSequence
                 );
             }
         }
@@ -1654,7 +1649,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                 return;
             }
 
-            if (IsSequenceGreaterThan(sequence, _lossNewest)) {
+            if (SequenceNumbers.IsGreaterThan(sequence, _lossNewest)) {
                 _lossSent[_lossStretch] += (ushort) (sequence - _lossNewest);
                 _lossNewest = sequence;
             }
@@ -2188,19 +2183,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             $"nothing has arrived from them for {quietFor / 1000:F1}s",
             (int) System.Math.Ceiling(quietFor / 1000) + SecondsBeforeQuiet
         );
-    }
-
-    /// <summary>
-    /// Check whether the first given sequence number is greater than the second given sequence number.
-    /// Accounts for sequence number wrap-around, by inverse comparison if differences are larger than half
-    /// of the sequence number space.
-    /// </summary>
-    /// <param name="sequence1">The first sequence number to compare.</param>
-    /// <param name="sequence2">The second sequence number to compare.</param>
-    /// <returns>True if the first sequence number is greater than the second sequence number.</returns>
-    private static bool IsSequenceGreaterThan(ushort sequence1, ushort sequence2) {
-        return (sequence1 > sequence2 && sequence1 - sequence2 <= SequenceWrapThreshold) ||
-               (sequence1 < sequence2 && sequence2 - sequence1 > SequenceWrapThreshold);
     }
 
     /// <summary>
