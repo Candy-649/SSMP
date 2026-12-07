@@ -739,6 +739,7 @@ internal partial class CoopHits {
         _releasingReplays.Clear();
         _knockWatches.Clear();
         DeregisterThrownHooks();
+        DeregisterBreakHooks();
         _isReplaying = false;
         _hitContext = HitContext.None;
         ReplayedRanges.Clear();
