@@ -199,7 +199,8 @@ internal partial class CoopHits {
     /// back to its line seconds after hers, and from the next throw on the boss threw other barbs in the two games (both
     /// logs of 12-05, 19:39:12.033); a tink of hers on a barb went the same way (the user's log of 12-01, 20:41:29.922;
     /// USER 12-07 "改啊"). One that comes to that state only after it answered the same there, as the floor of a fight
-    /// that the local player's hurt took down here, which is on its way up, does not wait: it took it already.
+    /// that the local player's hurt took down here, which is on its way up, does not wait: it took it already. A catch
+    /// of a thrown thing waits the same way (see CatchWaits).
     /// </summary>
     /// <param name="machine">The state machine.</param>
     /// <param name="fromThere">The state that theirs answered from.</param>
@@ -217,7 +218,8 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Whether a replay that waits for the state machine that it tells to come to the state that theirs answered it
-    /// from (see <see cref="ComesToTake"/>) still waits: the hurt of a part of the room, or the events of a tink.
+    /// from (see <see cref="ComesToTake"/>) still waits: the hurt of a part of the room, the events of a tink, or the
+    /// catch of a thrown thing.
     /// </summary>
     private static bool StillComesToTake(CoopHitUpdate update, GameObject target) {
         if (update.Kind == CoopHitKind.ObjectHurtPlayer) {
@@ -241,6 +243,12 @@ internal partial class CoopHits {
             var (events, fromThere) = ReadEvents(update);
             var told = fsms[update.Index];
             return ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events));
+        }
+
+        if (update.Kind == CoopHitKind.ThrownCatch) {
+            var (_, catcherPath, fromThere) = ReadCatch(update);
+            return PlayMakerFSM.FindFsmOnGameObject(target, update.Responder) is { } machine && machine != null &&
+                   CatchWaits(machine, update.Tag, catcherPath, fromThere);
         }
 
         return false;

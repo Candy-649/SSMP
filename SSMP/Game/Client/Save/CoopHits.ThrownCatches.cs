@@ -72,8 +72,8 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Tells the others that a thrown thing caught this game's player, by the way that its state machine goes on by,
-    /// with where the thing is from the player, at which the others put it from the figure of the player, and the part
-    /// of it that caught them (see <see cref="ShowThrownCatch"/>).
+    /// with where the thing is from the player, at which the others put it from the figure of the player, the part of
+    /// it that caught them and the state that it caught them from (see <see cref="ShowThrownCatch"/>).
     /// </summary>
     private void TellThrownCatch(
         Fsm fsm,
@@ -92,6 +92,7 @@ internal partial class CoopHits {
             writer.Write(beside.x);
             writer.Write(beside.y);
             writer.Write(ThrownThings.PathOf(key, mark, catcher));
+            writer.Write(fsm.ActiveStateName);
         }
 
         var update = new CoopHitUpdate {
@@ -116,11 +117,18 @@ internal partial class CoopHits {
     /// by the way of the catch, with what the states of the catch do to the player caught kept off this game's player
     /// until it is through them (see CoopSave.PlayersOwnIn), pointed at the figure where it takes where the player is
     /// or puts something at them, and switched off otherwise. Not where it holds this game's player, who was caught by
-    /// it first (USER 12-04 "如果本地玩家被抓早于消息到达就不管这条"), nor where it plays that catch already, nor where the
-    /// part that caught them there touches nothing any more, as the thing burst here already: its catch would bring
-    /// it back unseen, and it would burst a second time (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了").
+    /// it first (USER 12-04 "如果本地玩家被抓早于消息到达就不管这条"), nor where it plays that catch already, nor where it
+    /// is through already: it is not in the state that theirs caught the player from, and the part that caught them
+    /// there catches no one here (see <see cref="CanCatch"/>), as the thing burst here already or flew off: its catch
+    /// would bring it back unseen, and it would burst a second time
+    /// (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"). One that is a moment behind there, on its way to that
+    /// state, is not through: the catch waits for it (see <see cref="CatchWaits"/>). Before, whether it was through
+    /// went by that part alone, which catches no one either in a thing not out yet: a sickle that caught Luminary was
+    /// still being summoned in the user's game, and flew on there (the user's log of 12-06, 21:22:11.766); a tornado
+    /// that came out a moment late there was in the state of hers, but its part did not touch yet (21:53:09.227; USER
+    /// 12-07 "那还没开始和已经结束怎么分开（", "改吧").
     /// </summary>
-    private void ShowThrownCatch(CoopHitUpdate update) {
+    private void ShowThrownCatch(CoopHitUpdate update, float? waited = null) {
         if (FindPlace(update) is not { } part || !ThrownThings.TryGetMark(part, out var mark) ||
             PlayMakerFSM.FindFsmOnGameObject(part, update.Responder) is not { } machine || machine == null) {
             NotReplayed(update, "catch", "the thing is not here");
@@ -136,25 +144,33 @@ internal partial class CoopHits {
             return;
         }
 
-        var way = fsm.ActiveState?.Transitions.FirstOrDefault(each => each.EventName == update.Tag) ??
-                  fsm.GlobalTransitions.FirstOrDefault(each => each.EventName == update.Tag);
+        var (beside, catcherPath, fromThere) = ReadCatch(update);
+        told += $" from '{fromThere}'";
+        if (waited == null && (IsHeld(part) || CatchWaits(machine, update.Tag, catcherPath, fromThere))) {
+            _heldReplays.Add((update, part, Time.unscaledTime));
+            return;
+        }
+
+        var after = waited is { } time ? $", after it waited {time:F2} s" : "";
+        var way = CatchWay(fsm, fsm.ActiveState, update.Tag);
         if (way == null || fsm.GetState(way.ToState) is not { } into || FigureOf(update.PlayerId) is not { } figure) {
-            Logger.Info($"{told}, which takes '{fsm.Name}' nowhere from '{fsm.ActiveStateName}' here");
+            Logger.Info($"{told}, which takes '{fsm.Name}' nowhere from '{fsm.ActiveStateName}' here{after}");
             return;
         }
 
         var states = FsmReader.MoveFrom(fsm, into);
         if (_thrownCatchesShown.ContainsKey(fsm) || fsm.ActiveState != null && states.Contains(fsm.ActiveState)) {
-            Logger.Info($"{told}, and plays that catch here already, in '{fsm.ActiveStateName}' of '{fsm.Name}'");
+            Logger.Info(
+                $"{told}, and plays that catch here already, in '{fsm.ActiveStateName}' of '{fsm.Name}'{after}"
+            );
             return;
         }
 
-        using var reader = new BinaryReader(new MemoryStream(update.Hit));
-        var beside = new Vector3(reader.ReadSingle(), reader.ReadSingle(), 0f);
-        var catcherPath = reader.ReadString();
-        if (ThrownThings.Find(catcherPath) is not { } catcher || !catcher.activeInHierarchy ||
-            !Array.Exists(catcher.GetComponents<Collider2D>(), collider => collider.enabled)) {
-            Logger.Info($"{told}, and is through here already, in '{fsm.ActiveStateName}' of '{fsm.Name}'");
+        if (fsm.ActiveStateName != fromThere && !CanCatch(catcherPath)) {
+            var where = waited != null && CatchWaits(machine, update.Tag, catcherPath, fromThere)
+                ? "is still on its way there"
+                : "is through here already";
+            Logger.Info($"{told}, and {where}, in '{fsm.ActiveStateName}' of '{fsm.Name}'{after}");
             return;
         }
 
@@ -175,7 +191,7 @@ internal partial class CoopHits {
         _thrownCatchesShown[fsm] = new ShownCatch(mark, states, kept);
         Logger.Info(
             $"{told}, and goes from '{fsm.ActiveStateName}' to '{into.Name}' of '{fsm.Name}' here too, on their " +
-            $"figure, with {kept.Count} of what it does to the player caught kept off the local player"
+            $"figure, with {kept.Count} of what it does to the player caught kept off the local player{after}"
         );
         _showingThrownCatch = true;
         try {
@@ -183,6 +199,50 @@ internal partial class CoopHits {
         } finally {
             _showingThrownCatch = false;
         }
+    }
+
+    /// <summary>
+    /// What the game of another player told of a catch of theirs by a thrown thing (see <see cref="TellThrownCatch"/>):
+    /// where the thing was from the player, the path of the part of it that caught them and the state that it caught
+    /// them from.
+    /// </summary>
+    private static (Vector3 Beside, string CatcherPath, string FromThere) ReadCatch(CoopHitUpdate update) {
+        using var reader = new BinaryReader(new MemoryStream(update.Hit));
+        var beside = new Vector3(reader.ReadSingle(), reader.ReadSingle(), 0f);
+        return (beside, reader.ReadString(), reader.ReadString());
+    }
+
+    /// <summary>
+    /// The way by which a state machine of a thrown thing goes on by the event of a catch from a state: a way of the
+    /// state, or of every state.
+    /// </summary>
+    private static FsmTransition? CatchWay(Fsm fsm, FsmState? state, string eventName) {
+        return state?.Transitions.FirstOrDefault(each => each.EventName == eventName) ??
+               fsm.GlobalTransitions.FirstOrDefault(each => each.EventName == eventName);
+    }
+
+    /// <summary>
+    /// Whether the part of a thrown thing that caught another player in their game, by its path, catches a player here
+    /// now: it is out, and touches what comes into it.
+    /// </summary>
+    private static bool CanCatch(string catcherPath) {
+        return ThrownThings.Find(catcherPath) is { } catcher && catcher.activeInHierarchy &&
+               Array.Exists(catcher.GetComponents<Collider2D>(), collider => collider.enabled);
+    }
+
+    /// <summary>
+    /// Whether the catch of another player by a thrown thing waits for the thing here (see
+    /// <see cref="ShowThrownCatch"/>): its part that caught them there catches no one here yet (see
+    /// <see cref="CanCatch"/>), but the state machine comes to the state that theirs caught them from by itself and is
+    /// not past it (see ComesToTake), as it is a moment behind there: a sickle still being summoned, a tornado whose
+    /// state machine has not started yet. It waits a second at most (see HoldReplay), and is played as soon as it is
+    /// in that state or its part catches a player here.
+    /// </summary>
+    private static bool CatchWaits(PlayMakerFSM machine, string eventName, string catcherPath, string fromThere) {
+        var fsm = machine.Fsm;
+        return !CanCatch(catcherPath) && ComesToTake(
+            machine, fromThere, state => state.Name == fromThere ? CatchWay(fsm, state, eventName) : null
+        );
     }
 
     /// <summary>

@@ -1086,6 +1086,7 @@ internal partial class CoopHits {
                     CoopHitKind.ObjectTouch => "touch",
                     CoopHitKind.ObjectEvents => "events",
                     CoopHitKind.ObjectHurtPlayer => "hurt",
+                    CoopHitKind.ThrownCatch => "catch",
                     _ => "hit"
                 };
                 if (held.Target == null) {
@@ -1096,12 +1097,13 @@ internal partial class CoopHits {
                     continue;
                 }
 
-                // Behind another for the same thing that still waits, or the thing is still between hits, which events
-                // and hurts do not wait for, or its creature still plays a move through here, or it is still on its way
-                // to the state that theirs answered it from (see ComesToTake)
+                // Behind another for the same thing that still waits, or the thing is still between hits, which events,
+                // hurts and catches do not wait for, or its creature still plays a move through here, or it is still on
+                // its way to the state that theirs answered it from (see ComesToTake)
                 var waited = now - held.Since;
                 var waits = IsHeld(held.Target) || WaitsForAMove?.Invoke(held.Target) == true ||
-                            update.Kind is not (CoopHitKind.ObjectEvents or CoopHitKind.ObjectHurtPlayer) &&
+                            update.Kind is not (CoopHitKind.ObjectEvents or CoopHitKind.ObjectHurtPlayer or
+                                CoopHitKind.ThrownCatch) &&
                             IsBetweenHits(held.Target) || StillComesToTake(update, held.Target);
                 if (waited < HeldReplayTime && waits) {
                     _heldReplays.Add(held);
@@ -1114,6 +1116,8 @@ internal partial class CoopHits {
                     ReplayObjectEvents(update, waited);
                 } else if (update.Kind == CoopHitKind.ObjectHurtPlayer) {
                     ReplayPartHurt(update, waited);
+                } else if (update.Kind == CoopHitKind.ThrownCatch) {
+                    ShowThrownCatch(update, waited);
                 } else {
                     ReplayHit(update, waited);
                 }
