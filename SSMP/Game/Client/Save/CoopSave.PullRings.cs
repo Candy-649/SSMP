@@ -132,7 +132,7 @@ internal partial class CoopSave {
     /// The members who hold each ring here in their own games, by what it hangs from: it is held for them until the
     /// last of them let go (see <see cref="OnRingHold"/>).
     /// </summary>
-    private readonly Dictionary<GameObject, HashSet<ushort>> _ringHolders = new();
+    private readonly MemberHolds<GameObject> _ringHolders = new();
 
     /// <summary>
     /// Whether a ring is being held or let go of here for a member, which is not sent back to them.
@@ -230,11 +230,14 @@ internal partial class CoopSave {
                 return false;
             case PoleReboundState when fsm.ActiveStateName is PoleBendState or PoleStrainState:
             case PoleRestState when fsm.ActiveStateName == PolePauseState:
-                if (!IsPole(fsm) || !_ringHolders.TryGetValue(fsm.GameObject, out var holders) || holders.Count == 0) {
+                if (!IsPole(fsm) || !_ringHolders.IsHeld(fsm.GameObject)) {
                     return false;
                 }
 
-                Logger.Info($"The pole '{fsm.GameObject.name}' stays bent here for {holders.Count} member(s) who hold it");
+                Logger.Info(
+                    $"The pole '{fsm.GameObject.name}' stays bent here for {_ringHolders.CountOf(fsm.GameObject)} " +
+                    "member(s) who hold it"
+                );
                 return true;
             default:
                 return false;
@@ -394,11 +397,10 @@ internal partial class CoopSave {
         GameObject holder,
         PlayMakerFSM pole,
         bool holding,
-        string side,
-        HashSet<ushort> holders
+        string side
     ) {
         if (!holding) {
-            if (holders.Count == 0 && !_localRingHolds.Contains(holder)) {
+            if (!_ringHolders.IsHeld(holder) && !_localRingHolds.Contains(holder)) {
                 HoldRing(holder, false, player.Username);
             }
 
@@ -571,11 +573,13 @@ internal partial class CoopSave {
             Logger.Info($"Sent {(holding ? "taking hold of" : "letting go of")} the ring of '{path}' to the partner");
         }
 
-        if (holding || !_ringHolders.TryGetValue(holder, out var holders) || holders.Count == 0) {
+        if (holding || !_ringHolders.IsHeld(holder)) {
             return true;
         }
 
-        Logger.Info($"The ring of '{holder.name}' stays held here for {holders.Count} member(s) who still hold it");
+        Logger.Info(
+            $"The ring of '{holder.name}' stays held here for {_ringHolders.CountOf(holder)} member(s) who still hold it"
+        );
         return false;
     }
 
@@ -592,23 +596,19 @@ internal partial class CoopSave {
             return;
         }
 
-        if (!_ringHolders.TryGetValue(holder, out var holders)) {
-            holders = _ringHolders[holder] = [];
-        }
-
         var holding = update.StateName != RingLetGoName;
-        var wasHeld = holders.Count > 0 || _localRingHolds.Contains(holder);
-        if (!(holding ? holders.Add(player.Id) : holders.Remove(player.Id))) {
+        var wasHeld = _ringHolders.IsHeld(holder) || _localRingHolds.Contains(holder);
+        if (!(holding ? _ringHolders.Hold(holder, player.Id) : _ringHolders.Release(holder, player.Id))) {
             return;
         }
 
         // A pole bends from a hook, not from being held (see OnPoleHold)
         if (PoleControlOf(holder) is { } pole) {
-            OnPoleHold(player, holder, pole, holding, update.StateName, holders);
+            OnPoleHold(player, holder, pole, holding, update.StateName);
             return;
         }
 
-        var isHeld = holders.Count > 0 || _localRingHolds.Contains(holder);
+        var isHeld = _ringHolders.IsHeld(holder) || _localRingHolds.Contains(holder);
         if (isHeld != wasHeld) {
             HoldRing(holder, isHeld, player.Username);
         }
@@ -661,13 +661,10 @@ internal partial class CoopSave {
     /// <param name="id">The ID of the member.</param>
     /// <param name="name">The name of the member, for the log.</param>
     private void ForgetRingHoldsOf(ushort id, string name) {
-        foreach (var pair in _ringHolders.ToList()) {
-            if (!pair.Value.Remove(id) || pair.Value.Count > 0 || pair.Key == null ||
-                _localRingHolds.Contains(pair.Key)) {
-                continue;
+        foreach (var holder in _ringHolders.Forget(id)) {
+            if (holder != null && !_localRingHolds.Contains(holder)) {
+                HoldRing(holder, false, name);
             }
-
-            HoldRing(pair.Key, false, name);
         }
     }
 
@@ -704,7 +701,7 @@ internal partial class CoopSave {
     private void LetGoOfMemberHolds() {
         var holders = _platesStoodOn.Members
             .Concat(_trapPlatesStoodOn.Members)
-            .Concat(_ringHolders.Values.SelectMany(ids => ids))
+            .Concat(_ringHolders.Members)
             .Distinct()
             .ToList();
         foreach (var id in holders) {
