@@ -69,6 +69,7 @@ internal class FleaBrew : BaseAttackTool {
         if (particles == null) return;
 
         particles.name = ParticlesName;
+        TeammateEffects.Faint(particles, false);
 
         // Set up poison clouds
         if (isPoison) {
@@ -208,6 +209,7 @@ internal class FleaBrew : BaseAttackTool {
 
         trail.SetActive(false);
         trail.name = hurtsPlayers ? "Hornet Poison Trail Hurting" : "Hornet Poison Trail Harmless";
+        TeammateEffects.Faint(trail, false);
         trail.AddComponentIfNotPresent<RemoteAttackComponent>();
 
         // The poison on creatures is counted in the game of the player who drank the brew, whose own trail leaves

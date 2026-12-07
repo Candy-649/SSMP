@@ -143,6 +143,7 @@ internal static class ImbuedNail {
                 audio.enabled = false;
             }
 
+            TeammateEffects.FaintEachTime(particles);
             if (particles.TryGetComponent<PlayParticleEffects>(out var effects)) {
                 effects.PlayParticleSystems();
             }
@@ -194,6 +195,7 @@ internal static class ImbuedNail {
             burst.localPosition = Vector3.zero;
             burst.localRotation = Quaternion.identity;
             burst.localScale = Vector3.one;
+            TeammateEffects.Faint(burst.gameObject, false);
             switch (DirectionUtils.GetCardinalDirection(direction)) {
                 case DirectionUtils.Up:
                     burst.localEulerAngles = new Vector3(0f, 0f, -90f);

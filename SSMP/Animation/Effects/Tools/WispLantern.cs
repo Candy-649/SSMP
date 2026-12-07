@@ -80,6 +80,10 @@ internal static class WispLantern {
 
         var hazeCopy = HeroChildEffects.GetCopy(playerObject, parts.Haze, on);
         if (hazeCopy != null) {
+            if (on) {
+                TeammateEffects.FaintEachTime(hazeCopy);
+            }
+
             hazeCopy.SetActive(on);
         }
 
@@ -87,6 +91,7 @@ internal static class WispLantern {
         var driftCopy = HeroChildEffects.GetCopy(playerObject, parts.Drift, on);
         if (driftCopy != null && driftCopy.TryGetComponent<ParticleSystem>(out var particles)) {
             if (on) {
+                TeammateEffects.FaintEachTime(driftCopy);
                 driftCopy.SetActive(parts.DriftOn);
                 particles.Play(true);
             } else {

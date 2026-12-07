@@ -38,6 +38,7 @@ internal class MagnetiteDice : AnimationEffect {
 
             dice.DestroyComponent<CameraControlAnimationEvents>();
             dice.DestroyGameObjectInChildren("Vignette Cutout");
+            TeammateEffects.FaintEachTime(dice);
         }
 
         // Toggle effect
