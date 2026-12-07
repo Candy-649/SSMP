@@ -105,6 +105,8 @@ internal static class BeamShot {
                 trail.localScale = new Vector3(length, scale.y, scale.z);
             }
 
+            // Drawn as faint as the player chose each time it comes out, as the other tool bursts are (D120)
+            TeammateEffects.FaintEachTime(impact);
             impact.SetActive(true);
             foreach (var tint in impact.GetComponentsInChildren<PoisonTintBase>(true)) {
                 tint.SetPoisoned(poisoned);
@@ -116,6 +118,7 @@ internal static class BeamShot {
             return;
         }
 
+        TeammateEffects.FaintEachTime(strands);
         strands.SetActive(true);
         var poisonTrail = strands.transform.Find(PoisonTrailName);
         if (poisonTrail != null) {
