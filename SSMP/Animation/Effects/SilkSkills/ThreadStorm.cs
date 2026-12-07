@@ -80,13 +80,76 @@ internal class ThreadStorm : BaseSilkSkill {
             return;
         }
 
+        var shown = DescribeStorm(storm.gameObject);
         ForceStop(storm.gameObject);
         if (clipName == StormEndClip) {
             var endAudio = GetSkillFsm().GetFirstAction<PlayAudioEvent>("A Sphere End");
             AudioUtil.PlayAudio(endAudio, playerObject);
         }
 
-        Logger.Info($"[Parts] Player {id} starts '{clipName}': '{StormPath}' goes");
+        Logger.Info($"[Parts] Player {id} starts '{clipName}': '{StormPath}' goes, as it was: {shown}");
+    }
+
+    /// <summary>
+    /// What the storm on a character shows, for the log: whether its ball is switched on and was drawn, which frame of
+    /// which clip it plays, how large and how see-through it is, and the same of its threads. The log said that the
+    /// storm came out each time where the friend saw none of it (USER 12-05 "灵丝风暴是很明显的一个白圈，但是她那边只有她
+    /// 炸开的，没有环绕在我周围的", "那场两次风暴她都没看到"), and nothing in it told a storm drawn from one that was not.
+    /// </summary>
+    /// <param name="storm">The storm object.</param>
+    private static string DescribeStorm(GameObject storm) {
+        if (storm.FindGameObjectInChildren("Ball") is not { } ball) {
+            return "it has no ball";
+        }
+
+        var text = new System.Text.StringBuilder($"the ball {(ball.activeInHierarchy ? "on" : "off")}");
+        if (ball.TryGetComponent<MeshRenderer>(out var renderer)) {
+            text.Append(
+                $", {(renderer.enabled ? "drawing" : "not drawing")}, {(renderer.isVisible ? "seen" : "unseen")}, " +
+                $"tint alpha {TintAlpha(renderer):0.00}"
+            );
+        }
+
+        if (ball.TryGetComponent<tk2dSprite>(out var sprite)) {
+            text.Append($", sprite '{sprite.CurrentSprite?.name}' alpha {sprite.color.a:0.00}");
+        }
+
+        if (ball.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
+            text.Append(
+                $", clip '{animator.CurrentClip?.name}' frame {animator.CurrentFrame} " +
+                $"{(animator.Playing ? "playing" : "stopped")}"
+            );
+        }
+
+        text.Append($", scale {ball.transform.lossyScale.x:0.00}");
+        if (ball.FindGameObjectInChildren("thread_sphere_effect_basic") is { } threads &&
+            threads.TryGetComponent<SpriteRenderer>(out var threadRenderer)) {
+            text.Append(
+                $"; the threads {(threads.activeInHierarchy ? "on" : "off")}, " +
+                $"{(threadRenderer.isVisible ? "seen" : "unseen")}, sprite '{threadRenderer.sprite?.name}' " +
+                $"alpha {threadRenderer.color.a:0.00}, tint alpha {TintAlpha(threadRenderer):0.00}"
+            );
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The alpha that a renderer multiplies its picture with: set on it alone (see TeammateEffects), or its material's.
+    /// </summary>
+    private static float TintAlpha(Renderer renderer) {
+        var id = Shader.PropertyToID("_Color");
+        if (renderer.HasPropertyBlock()) {
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            if (block.HasColor(id)) {
+                return block.GetColor(id).a;
+            }
+        }
+
+        return renderer.sharedMaterial != null && renderer.sharedMaterial.HasProperty(id)
+            ? renderer.sharedMaterial.GetColor(id).a
+            : 1f;
     }
 
     /// <summary>

@@ -287,9 +287,14 @@ internal class PlayerManager : IPlayerManager {
     }
 
     /// <summary>
-    /// Callback method for when the HeroController starts so we can create the player pool.
+    /// Callback method for when the HeroController starts so we can create the player pool, and keep the parts of the
+    /// hero as the game made them for the copies that show what other players do (see HeroCopies).
     /// </summary>
     private void HeroControllerOnStart() {
+        if (HeroController.instance != null) {
+            HeroCopies.KeepCleanParts(HeroController.instance);
+        }
+
         TryCreatePlayerPool();
         OwnSkin.LetGo();
     }
