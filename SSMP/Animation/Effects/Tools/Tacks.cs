@@ -173,9 +173,14 @@ internal class Tacks : BaseAttackTool {
             return;
         }
 
-        // Destroy them all
+        // Destroy them all, but the sets that went with a room left before, which the list keeps until the next throw
+        // (see DestroyOldTacks). Reaching for one threw, and the rest of the leaving was never done: the character of
+        // the player who left stayed in the room, and creatures went after it (the user's log of 12-05, 13 of 29 times
+        // from 20:39:57)
         foreach (var group in tackGroups) {
-            DestroyTackGroup(group);
+            if (group != null) {
+                DestroyTackGroup(group);
+            }
         }
     }
 
