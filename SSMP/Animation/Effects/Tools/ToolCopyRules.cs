@@ -14,6 +14,7 @@ internal static class ToolCopyRules {
     /// The tools whose thrown things are copied, by the name of the tool.
     /// </summary>
     public static readonly HashSet<string> ThrownTools = [
+        "Straight Pin",
         "Sting Shard",
         "Curve Claws",
         "Curve Claws Upgraded",
@@ -29,7 +30,8 @@ internal static class ToolCopyRules {
     /// <summary>
     /// The things that the hero's own handling of their tools spawns, rather than throws, that are copied, by the name
     /// of their prefab: what those tools shoot, set down or leave behind, and the effects they make around the hero;
-    /// and what the hero spawns with a tool on as they are hurt, the crystal that forms where they were hurt. Not the
+    /// and what the hero spawns with a tool on as they are hurt, the crystal that forms where they were hurt; and what
+    /// the hero's tools throw themselves rather than the hero: the three pins, the tacks and the long pin. Not the
     /// white glow of a big moment ("White Flash R"), which a tool lets out as it fires: it is a light larger than the
     /// whole view, for the screen of the player who used it, and washed over the screen of whoever watched (USER 11-16
     /// "不是的，是很大一片闪光，没有只在角色身上", of the one of a bind).
@@ -56,8 +58,28 @@ internal static class ToolCopyRules {
         "Jump Effects",
         "Flint Effects",
         "Flint Effects Poison",
-        "Revenge Crystal Hornet"
+        "Revenge Crystal Hornet",
+        "Tool TriPin",
+        "Tool Tack",
+        "Fisherpin"
     ];
+
+    /// <summary>
+    /// The things whose size, facing and depth are rolled by their state machine as it starts, by the name of their
+    /// prefab: the copy comes out at those of the thrower's, which come with it, and its state machine leaves them be.
+    /// </summary>
+    private static readonly HashSet<string> StartLookFromThrower = [
+        "Tool Tack"
+    ];
+
+    /// <summary>
+    /// Whether the state machines of a copied thing leave the size, facing and depth that the copy comes out at as
+    /// they start (see <see cref="StartLookFromThrower"/>).
+    /// </summary>
+    /// <param name="prefabName">The name of the prefab of the thing.</param>
+    public static bool KeepsStartLook(string prefabName) {
+        return StartLookFromThrower.Contains(prefabName);
+    }
 
     /// <summary>
     /// The things that stay with the hero while they last, by the name of their prefab, which the copy does with the
@@ -150,6 +172,25 @@ internal static class ToolCopyRules {
         ["WebShot Bullet A"] = new() {
             ["Break On Tink"] = ["DAMAGER TINKED"]
         },
+        // An enemy that it strikes, an attack or another tack that knocks it, another tack of the same player's that
+        // struck, the thrower's limit, the thrower's game ending it, ants, the thrower's touch and a shake of the
+        // thrower's screen, a wind, lava and a hazard
+        ["Tool Tack"] = new() {
+            ["Control"] = [
+                "HIT ENEMY",
+                "TINK",
+                "TACK DEALT DAMAGE",
+                "LIMITED",
+                "END",
+                "ANTS",
+                "HERO TOUCH",
+                "SHAKE",
+                "TORNADO",
+                "LAVA",
+                "BREAK HERO PROJECTILE",
+                "BREAK"
+            ]
+        },
         // An enemy that came near, the thrower's own attack, one crystal too many of the thrower's, and the thrower's
         // game clearing the effects away
         ["Revenge Crystal Hornet"] = new() {
@@ -161,12 +202,16 @@ internal static class ToolCopyRules {
     /// The changes of state that a copy waits for from the thrower's game, in one state only, as the state it changes
     /// to rolls what the copy must show the same, or as the thing stops at a place that only the thrower's game knows:
     /// by the name of the prefab of the thing, the name of its state machine, the state and the event. The crystal rolls
-    /// its tilt as it starts to form, stays where the hurt hero was a moment later, and rolls its look as it shows.
+    /// its tilt as it starts to form, stays where the hurt hero was a moment later, and rolls its look as it shows. A
+    /// tack goes on from the thrower's touch by how fast the thrower went, and rolls the hop it breaks with.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, HashSet<(string State, string Event)>>>
         ThrowerStateEvents = new() {
             ["Revenge Crystal Hornet"] = new() {
                 ["FSM"] = [("Init Wait", "FINISHED"), ("Appear Antic 1", "FINISHED"), ("Appear Begin", "FINISHED")]
+            },
+            ["Tool Tack"] = new() {
+                ["Control"] = [("Hero Touch", "FINISHED"), ("End Attack Antic", "FINISHED")]
             }
         };
 
@@ -200,7 +245,8 @@ internal static class ToolCopyRules {
     /// The numbers, whole or not, that a state machine of a thing had when it changed state for a reason that only the
     /// thrower's game knows of, which the copy decides by afterwards, by the name of the prefab of the thing and the name
     /// of the state machine. A copy never rolls these itself. The rod turns the way the thrower's attack struck it; the
-    /// crystal has the tilt and the look that the thrower's rolled.
+    /// crystal has the tilt and the look that the thrower's rolled; a tack hops as the thrower's did when it is knocked,
+    /// shaken or breaks.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, string[]>> CarriedFloats = new() {
         ["Tool Lightning Rod"] = new() {
@@ -208,6 +254,9 @@ internal static class ToolCopyRules {
         },
         ["Revenge Crystal Hornet"] = new() {
             ["FSM"] = ["Rotation", "Num"]
+        },
+        ["Tool Tack"] = new() {
+            ["Control"] = ["Speed X", "Speed Y", "Angle", "Speed"]
         }
     };
 
@@ -225,7 +274,10 @@ internal static class ToolCopyRules {
         ["Silk Snare"] = SnareState.Instance,
         ["Silk Snare Poison"] = SnareState.Instance,
         ["Flint Effects"] = FlintState.Instance,
-        ["Flint Effects Poison"] = FlintState.Instance
+        ["Flint Effects Poison"] = FlintState.Instance,
+        ["Tool Pin"] = PinState.Instance,
+        ["Tool TriPin"] = PinState.Instance,
+        ["Fisherpin"] = PinState.Instance
     };
 
     /// <summary>
