@@ -564,7 +564,7 @@ internal partial class CoopSave {
     private bool _takingStepsAfterMove;
 
     /// <summary>
-    /// Whether this game sets a creature onto the scene host's latest steps, a second behind them (see
+    /// Whether this game sets a creature onto the scene host's latest steps, half a second behind them (see
     /// <see cref="UpdateKeptSteps"/>): none of them is kept to be got to by itself, nor waits for a move.
     /// </summary>
     private bool _settingOntoLatest;
@@ -6195,7 +6195,7 @@ internal partial class CoopSave {
     /// Keeps a step of the scene host's that a state machine does not get to by itself while it is still on its way
     /// to steps of the scene host's before it that it gets to by itself (see <see cref="KeepOwnStep"/>), with every
     /// step after it of the creature's state machines and of its parts, as they came, until it is through its move
-    /// here (see <see cref="UpdateStepsAfterMove"/>), or is set onto them a second after the first of the steps
+    /// here (see <see cref="UpdateStepsAfterMove"/>), or is set onto them half a second after the first of the steps
     /// before it came (see <see cref="UpdateKeptSteps"/>), and every blow of another player on its creature too (see
     /// CoopHits.WaitsForAMove). Taken
     /// as it came, after the steps before it, all at once, the map seller, still in the air in her stomp here a moment
@@ -6398,11 +6398,16 @@ internal partial class CoopSave {
                 $"'{fsm.Name}' by itself within {MoveThroughWait:F1}s of when it came, and is set onto the scene " +
                 "host's latest"
             );
-            var latest = kept[^1].Step;
             List<(ClientPlayerData Player, CoopSaveUpdate Step)> after =
                 PlaysMoveThrough(fsm.GameObject) is { } waiting && _stepsAfterMove.Remove(waiting, out var queued)
                     ? queued
                     : [];
+            // The latest step of this state machine, which may be one of those that waited for its move (review of
+            // 188c2fb: the last that it kept stood for it, and was older)
+            var latest = kept.Select(each => each.Step).Concat(after.Select(each => each.Step)).Last(step =>
+                step.ObjectPath == kept[0].Step.ObjectPath && step.FsmName == fsm.Name && step.PartCount != OwnPickPart
+            );
+            var setAt = FsmTime.RealtimeSinceStartup;
             // The last word of each state machine of the creature and of its parts, and apart from it its last pick,
             // which tells a part of the room and takes the state machine nowhere (review of 4362d0d: the step into
             // the state that picks, which the creature stayed in, made no sound, as the pick was the last word)
@@ -6427,7 +6432,7 @@ internal partial class CoopSave {
             }
 
             // As far on in the latest as it would have got since that step came (see RunOnFromLatest)
-            RunOnFromLatest(fsm, latest);
+            RunOnFromLatest(fsm, latest, setAt);
         }
     }
 
@@ -6480,7 +6485,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Lets a state machine go to a state as the game has it, but while this game sets state machines through steps
     /// of the scene host's one after another in a frame, those that they kept to get to by themselves (see
-    /// <see cref="TakeKeptSteps"/>) and those up to the latest, a second behind it (see
+    /// <see cref="TakeKeptSteps"/>) and those up to the latest, half a second behind it (see
     /// <see cref="UpdateKeptSteps"/>): a state on the way, which the next step takes it out of at once, plays no sound
     /// once and shakes no camera (see <see cref="NoisesOnTheWay"/>), as the sounds of all of them would come at once
     /// and their shakes pile up (USER 11-23 "那就把声音和震屏关了"). The last of the latest steps of each state machine

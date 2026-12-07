@@ -96,26 +96,32 @@ internal partial class CoopSave {
     /// Has a state machine of a creature that every game runs by itself, just set onto the scene host's latest step as
     /// it did not get to it by itself in time (see UpdateKeptSteps), go on in the state of that step as far as it would
     /// have got since the step came here: what the state counts by its own clock runs on by that long, its timers, the
-    /// countdowns that it keeps by the second and what it moves by a tween, and so does the clip that ends it. Set onto
-    /// the start of the step that long after the step came, it stayed that much behind the scene host's, and was set
-    /// onto the next one as late again, over and over: the dragonflies of a fight in the user's game, ten times in 40 s
-    /// after a stall of Luminary's game (the user's log of 12-06, 21:46:53.793 to 21:47:31.540). Not by the time on the
-    /// way here, which every step takes alike (USER 12-07 "我觉得不需要加在路上的时间，因为延迟本来就是存在的，加上容易跑多
-    /// 吧"), nor where the scene host's game moves it all along (see KeepsAfterAPlayer, CoopSave.OwnFollows), nor in a
-    /// state whose clip sets something off at a frame of it, which plays as it is, as in a catch-up; and nothing else of
-    /// the creature or of the room (USER 12-07 "哪只怪晚了就动哪只怪，不需要快进所有东西").
+    /// countdowns that it keeps by the second and what it moves by a tween, it moves on by its own speed (see
+    /// <see cref="MoveOn"/>), and the clip that ends the state plays on. Set onto the start of the step that long after
+    /// the step came, it stayed that much behind the scene host's, and was set onto the next one as late again, over
+    /// and over: the dragonflies of a fight in the user's game, ten times in 40 s after a stall of Luminary's game (the
+    /// user's log of 12-06, 21:46:53.793 to 21:47:31.540). Not by the time on the way here, which every step takes
+    /// alike (USER 12-07 "我觉得不需要加在路上的时间，因为延迟本来就是存在的，加上容易跑多吧"), nor where the scene host's game
+    /// moves it all along (see KeepsAfterAPlayer, CoopSave.OwnFollows), nor in a state whose clip sets something off at
+    /// a frame of it, which plays as it is, as in a catch-up, nor in one that it did not enter anew as it was set onto
+    /// the latest, as it was there already, maybe for a while (review of 188c2fb); and nothing else of the creature or
+    /// of the room (USER 12-07 "哪只怪晚了就动哪只怪，不需要快进所有东西").
     /// </summary>
-    private void RunOnFromLatest(Fsm fsm, CoopSaveUpdate latest) {
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="latest">The latest step of the scene host's of the state machine.</param>
+    /// <param name="setAt">When this game began to set it onto the latest, by the clock of the state machines.</param>
+    private void RunOnFromLatest(Fsm fsm, CoopSaveUpdate latest, float setAt) {
         var since = Time.unscaledTime - latest.CameAt;
         var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
         if (since <= 0f || fsm.ActiveState is not { } state || state.Name != latest.StateName ||
-            KeepsAfterAPlayer(state) || _followingHost.ContainsKey(creature) ||
+            state.RealStartTime < setAt || KeepsAfterAPlayer(state) || _followingHost.ContainsKey(creature) ||
             Array.Exists(state.Actions, action => action.Enabled && ClipFrameEvent(action) != null)) {
             return;
         }
 
         var ran = new List<string>();
-        var tweened = false;
+        var tweened = new HashSet<GameObject>();
+        var clips = new HashSet<tk2dSpriteAnimator>();
         foreach (var action in state.Actions) {
             if (!action.Enabled || action.Finished) {
                 continue;
@@ -141,23 +147,43 @@ internal partial class CoopSave {
                     count.floatVariable.Value += count.add.Value * since;
                     ran.Add($"'{count.floatVariable.Name}' to {count.floatVariable.Value:F2}");
                     break;
-                case iTweenFsmAction when !tweened:
-                    tweened = true;
-                    foreach (var tween in fsm.GameObject.GetComponents<iTween>()) {
-                        TweenTime?.SetValue(tween, (float) TweenTime.GetValue(tween) + since);
+                // The tween that it set off on what it moves, which has not started yet: not one of another state
+                // machine there, which would end before its time (review of 188c2fb: the tweens of the creature were
+                // run on, which the action may not move)
+                case iTweenFsmAction { itweenEvents: { } events } when tweened.Add(events.gameObject):
+                    foreach (var tween in events.GetComponents<iTween>()) {
+                        if (!tween.isRunning) {
+                            TweenTime?.SetValue(tween, (float) TweenTime.GetValue(tween) + since);
+                            ran.Add($"its tween of '{events.gameObject.name}'");
+                        }
                     }
 
-                    ran.Add("its tween");
                     break;
                 default:
                     if (ClipDoneEvent(action) != null && ClipOf(action) is { } animator &&
                         ClipProgress(animator) != null) {
-                        animator.UpdateAnimation(since);
-                        ran.Add($"its clip '{animator.CurrentClip?.name}'");
+                        clips.Add(animator);
                     }
 
                     break;
             }
+        }
+
+        // What no tween moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段")
+        if (tweened.Count == 0 && fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body) &&
+            MoveOn(body, since) is { } moved) {
+            ran.Add(moved);
+        }
+
+        // The clips last, each once: one that ends takes the state machine out of the state, and what was not run on
+        // by then would be of the next (review of 188c2fb)
+        foreach (var animator in clips) {
+            if (fsm.ActiveState != state) {
+                break;
+            }
+
+            ran.Add($"its clip '{animator.CurrentClip?.name}'");
+            animator.UpdateAnimation(since);
         }
 
         if (ran.Count > 0) {
@@ -166,6 +192,65 @@ internal partial class CoopSave {
                 $"have in the {since:F2}s since the step came here: {string.Join(", ", ran)}"
             );
         }
+    }
+
+    /// <summary>
+    /// How far below a creature the ground may be for it to stand on it.
+    /// </summary>
+    private const float GroundGap = 0.1f;
+
+    /// <summary>
+    /// How far a creature moves on by its own speed at least for it to be moved (see <see cref="MoveOn"/>).
+    /// </summary>
+    private const float LeastMoveOn = 0.01f;
+
+    /// <summary>
+    /// Moves a creature on by its own speed as far as it would have got in a while: in the air by its speed and its
+    /// fall, on the ground by its speed along it, up to what it runs into, and no further than the ground under it
+    /// goes, as a walker turns at the edge (USER 12-07: where it runs into a wall or lands it is not exact, and is put
+    /// right as its next move starts). Nothing where it hardly moves. A note of how far it moved, or null.
+    /// </summary>
+    private static string? MoveOn(Rigidbody2D body, float since) {
+        var fall = body.bodyType == RigidbodyType2D.Dynamic ? Physics2D.gravity * body.gravityScale : Vector2.zero;
+        var solid = Physics2D.GetLayerCollisionMask(body.gameObject.layer);
+        var filter = new ContactFilter2D { useTriggers = false };
+        filter.SetLayerMask(solid);
+        var hits = new RaycastHit2D[1];
+        var grounded = fall != Vector2.zero && body.Cast(Vector2.down, filter, hits, GroundGap) > 0;
+        var way = grounded
+            ? new Vector2(body.linearVelocity.x * since, 0f)
+            : body.linearVelocity * since + 0.5f * since * since * fall;
+        if (way.magnitude < LeastMoveOn) {
+            return null;
+        }
+
+        var far = body.Cast(way.normalized, filter, hits, way.magnitude) > 0 ? hits[0].distance : way.magnitude;
+        var shift = way.normalized * far;
+        if (grounded && !GroundAhead(body, shift, solid)) {
+            return null;
+        }
+
+        body.position += shift;
+        if (!grounded) {
+            body.linearVelocity += fall * since;
+        }
+
+        return $"on by {far:F2} at its speed";
+    }
+
+    /// <summary>
+    /// Whether there is ground under the front of a creature on the ground where it would be moved to.
+    /// </summary>
+    private static bool GroundAhead(Rigidbody2D body, Vector2 shift, int solid) {
+        var colliders = new List<Collider2D>();
+        body.GetAttachedColliders(colliders);
+        if (colliders.Find(each => each.enabled && !each.isTrigger) is not { } feet) {
+            return false;
+        }
+
+        var bounds = feet.bounds;
+        var front = new Vector2(shift.x > 0f ? bounds.max.x : bounds.min.x, bounds.min.y) + shift;
+        return Physics2D.Raycast(front + Vector2.up * GroundGap, Vector2.down, 2f * GroundGap, solid);
     }
 
     /// <summary>

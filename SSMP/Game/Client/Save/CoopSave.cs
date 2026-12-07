@@ -608,8 +608,8 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // Also once the partner is gone, so that a creature a second behind the steps of the scene host's that came is
-        // set onto the latest, before the creatures through their move here take those that came meanwhile
+        // Also once the partner is gone, so that a creature half a second behind the steps of the scene host's that
+        // came is set onto the latest, before the creatures through their move here take those that came meanwhile
         try {
             UpdateKeptSteps();
         } catch (Exception e) {

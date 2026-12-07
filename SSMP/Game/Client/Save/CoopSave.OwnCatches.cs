@@ -1172,7 +1172,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes steps of the scene host's that came while a creature played a move here by itself one after another in
-    /// this frame, as the steps that this game sets a creature onto a second behind them are taken (see
+    /// this frame, as the steps that this game sets a creature onto half a second behind them are taken (see
     /// UpdateKeptSteps): every state on the way doing what it does, with no sound and no shake, and the last of each
     /// state machine as the game has it (see EnterQuietOnTheWay; USER 12-02 "你原本的做法会把后续步骤丢掉，这样不好，就换成一帧
     /// 内把剩余函数做完"), and nothing of its own starting on the way, like a leap, but from the last (see
