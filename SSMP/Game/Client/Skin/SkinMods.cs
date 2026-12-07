@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
+using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -605,7 +606,8 @@ internal static class PlayerColorMod {
     /// atlas that it has a mask of: never the art of a skin, which has none, but everything the skin has no art for, as
     /// the spike balls a player throws, which lost the purple of their poison on the thrower's own screen, while the
     /// games of the others drew their copies with its shader too. Its colour and its switch stay as they are in its own
-    /// settings, and colour again once Hornet wears the game's own look.
+    /// settings, and colour again once Hornet wears the game's own look. Nor does it read its masks while it colours
+    /// nothing (see <see cref="ReadMasksOnlyToColour"/>).
     /// </summary>
     public static void KeepOffUnderSkins() {
         if (_keepOffTried || Plugin is not { } plugin) {
@@ -617,6 +619,7 @@ internal static class PlayerColorMod {
         // Customizer dresses the game with the skins that hold an active.txt as each room loads
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => OwnSkin.ReadWorn();
         OwnSkin.ReadWorn();
+        ReadMasksOnlyToColour(plugin);
 
         var method = plugin.GetType()
             .GetNestedType("HeroSprite_Pather", BindingFlags.Public | BindingFlags.NonPublic)?
@@ -649,6 +652,74 @@ internal static class PlayerColorMod {
         }
 
         orig(sprite);
+    }
+
+    /// <summary>
+    /// The hook that keeps Player Color from reading all of its masks as the first room loads while it colours nothing
+    /// then, once in place.
+    /// </summary>
+    private static ILHook? _readMasksHook;
+
+    /// <summary>
+    /// Whether the log said what Player Color does with its masks as the first room loads.
+    /// </summary>
+    private static bool _masksReadTold;
+
+    /// <summary>
+    /// Has Player Color read all of its masks as the first room loads, as it may be set to, only if it colours the
+    /// player's own Hornet then: its colour is switched on and she wears the game's own look. Else it reads none then,
+    /// and each the first time it colours with it, as it does when set not to read them all (USER 12-06: "player color
+    /// 之前不是就说改成只有在使用换色斗篷的时候才active吗"). It read all 70 of them, some 5 GB of the game's memory, in the
+    /// games of both players of 12-05, in which Hornet wore a skin and it coloured nothing.
+    /// </summary>
+    private static void ReadMasksOnlyToColour(BaseUnityPlugin plugin) {
+        var method = plugin.GetType().GetMethod(
+            "InitMaskTexture",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+        );
+        if (method == null) {
+            Logger.Warn("Could not find where Player Color reads its masks, so it reads them as it is set to");
+            return;
+        }
+
+        try {
+            _readMasksHook = new ILHook(method, ILReadMasksOnlyToColour);
+        } catch (Exception e) {
+            Logger.Warn($"Could not keep Player Color from reading its masks while it colours nothing: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Has Player Color ask <see cref="ReadsAllMasks"/> whether it reads each mask as it lists it, after reading its
+    /// own setting of that.
+    /// </summary>
+    private static void ILReadMasksOnlyToColour(ILContext il) {
+        var c = new ILCursor(il);
+        c.GotoNext(
+            MoveType.After,
+            i => i.MatchCall(out var setting) && setting.Name == "get_LoadAllTextureAtStart",
+            i => i.MatchCallvirt(out var value) && value.Name == "get_Value"
+        );
+        c.EmitDelegate<Func<bool, bool>>(ReadsAllMasks);
+    }
+
+    /// <summary>
+    /// Whether Player Color reads its masks as the first room loads: as it is set to, if it colours the player's own
+    /// Hornet then.
+    /// </summary>
+    /// <param name="setTo">Player Color's own setting of whether it reads them all as the first room loads.</param>
+    private static bool ReadsAllMasks(bool setTo) {
+        var colours = !OwnSkin.Worn && Setting<bool>("UseOverrideMaterial") is { Value: true };
+        if (!_masksReadTold) {
+            _masksReadTold = true;
+            Logger.Info(setTo && !colours
+                ? "Player Color colours nothing now, so it reads none of its masks as the first room loads, only " +
+                  "each the first time it colours with it"
+                : $"Player Color reads {(setTo ? "all of its masks as the first room loads" : "each of its masks the " +
+                    "first time it colours with it")}, as it is set to");
+        }
+
+        return setTo && colours;
     }
 
     /// <summary>
@@ -743,7 +814,8 @@ internal static class PlayerColorMod {
 
     /// <summary>
     /// The mask that Player Color loaded for the given atlas, or null if it hasn't: it loads them all when the first
-    /// room loads, unless told not to, and else each the first time the player's own hero draws from its atlas.
+    /// room loads, if set to and it colours then (see <see cref="ReadMasksOnlyToColour"/>), and else each the first time
+    /// the player's own hero draws from its atlas.
     /// </summary>
     private static Texture? LoadedByPlayerColor(string key) {
         var plugin = Plugin;
