@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.5.37] - 2026-12-07
+
+### 战斗同步
+
+- 主客机的怪物从同一招式走入不同分支后，客机跳过已经走过的旧步骤，避免倒回旧动作并留下攻击判定。 [#69](https://github.com/JadeWithinInk/SSMP/pull/69)
+- 怪物在同一帧反复搜索落点时，合并循环中的日志和状态更新，减少场景主机的同步开销。怪物进入等待或离开循环时，客机会及时收到该步骤。 [#70](https://github.com/JadeWithinInk/SSMP/pull/70)
+
+### 兼容性
+
+- 联机玩家需要一起升级到 0.5.37。
+
 ## [0.5.36] - 2026-12-06
 
 ### 战斗同步
@@ -154,7 +165,8 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.36...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.37...main
+[0.5.37]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.37
 [0.5.36]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.36
 [0.5.35]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.35
 [0.5.34]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.34
