@@ -14,16 +14,19 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// What a state machine of a creature that every game runs by itself switches of it, for a game that takes it into a
-/// step of the scene host's that no way out of its state leads to (see CoopSave.WalkInto). Within the part of the state
-/// machine that the step goes round in it is set straight into the step, so that the moves between are not all begun at
-/// once, and what the states between switch on or off, show, hide, or make something that can be touched went with
-/// them: a creature that slept in its web was set into its stand with the web on it, could not be hit, and ran on with
-/// no head (USER 12-01 "这个小怪，带着身上的蜘蛛网站起来了，而且一冲就没头了"), and a boss set on from the middle of a
-/// teleport stayed one that the walls let through, until it was gone out of the room ("蕾丝老是冲出去，最后还不见了"). A step
-/// tells how all that stands as the scene host's takes it (see <see cref="WriteSwitches"/>), and one that is taken so
-/// has it stand here as there (see <see cref="PutSwitches"/>), as does one that puts a member who has come into the
-/// room where the creature is.
+/// What a state machine of a creature that every game runs by itself switches of it, for a member who has come into the
+/// room, whose creature is put into the step of the scene host's from where the room started it (see CoopSave.WalkInto):
+/// what the states between switch on or off, show, hide, or make something that can be touched stands as there. A step
+/// tells how all that stands as the scene host's takes it (see <see cref="WriteSwitches"/>), and one that puts such a
+/// member's creature has it stand here as there (see <see cref="PutSwitches"/>). A creature that a game runs already
+/// has what it switches as its own states switched it, on a way into a step of the scene host's as well (USER 12-06
+/// "改吧", of "一帧过渡里'抄房主开关'那套删掉，开关全交给游戏自己的状态去开关"): put as the scene host's stood before the
+/// step, a box that the state which that game left there still had on stayed on here, as no state here switched it off
+/// again, and struck the user four times (the user's log of 12-06, 21:35:26.577). Such a creature was put so from 12-01
+/// on, for a creature that slept in its web, set into its stand with the web on it (USER "这个小怪，带着身上的蜘蛛网站起
+/// 来了，而且一冲就没头了"), and a boss set on from the middle of a teleport, which the walls let through ("蕾丝老是冲出去，
+/// 最后还不见了"): the one gets up as the game has it on its way into the step now, and the other goes through what is
+/// left of its own way first (see CoopSave.WalkInto, CoopSave.PlayOnInAFrame).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
