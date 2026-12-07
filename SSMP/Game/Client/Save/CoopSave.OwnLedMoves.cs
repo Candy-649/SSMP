@@ -40,11 +40,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// 边自己瞄、自己走，再告诉她"): another state machine of the creature that the one in the move tells into a state, like the
 /// spear that the handmaiden fires at the end of its suck, or the suck itself, goes on from there to the end of its own
 /// move by itself in the game that leads, which tells each step of it as a step of the move (see
-/// <see cref="GoesWithLedMove"/>), and follows the move in every other game (see <see cref="ToldInLedMove"/>), where
-/// the scene host's game takes those steps with what the states stored in the game that leads, as its own looks at the
-/// players are kept off there (see <see cref="TakeStoredAsTold"/>). The game that leads waited for the scene host's
-/// step out of the look of the spear, which that game never told, as the look was kept off there: the spear hung in the
-/// air until the room was left (the user's log of 12-06, 22:29:37.574).
+/// <see cref="GoesWithLedMove"/>), and follows the move in the scene host's game (see <see cref="ToldInLedMove"/>),
+/// which takes those steps with what the states stored in the game that leads, as its own looks at the players are
+/// kept off there (see <see cref="TakeStoredAsTold"/>), and tells every other game each of them, which goes on there as
+/// any part does by the scene host's steps. The game that leads waited for the scene host's step out of the look of the
+/// spear, which that game never told, as the look was kept off there: the spear hung in the air until the room was left
+/// (the user's log of 12-06, 22:29:37.574).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -209,19 +210,24 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a state machine of a creature that every game runs by itself is told into a state by the state machine
-    /// of its creature in a move of another player's here, which it follows from there to the end of its own move (see
-    /// MoveOf), as what the move lets out, which the game that leads it plays (see <see cref="GoesWithLedMove"/>): the
-    /// scene host's game takes the steps of it of that game, and every other game those of the scene host's (see
-    /// <see cref="HoldsInLedMove"/>). The step itself goes on as the one in the move tells it, as in the game that
-    /// leads. The scene host's game takes the steps of it that came before in the next frame, once this one is through
-    /// (see <see cref="UpdateLedMoves"/>). Not one told by what the move let out, nor the one in the move, whose steps
-    /// that game tells as it takes them: the tick of the handmaiden's suck there takes its spin on (see TellLedStep).
+    /// Whether a state machine of a creature that every game runs by itself is told into a state, in the scene host's
+    /// game, by the state machine of its creature in a move of another player's, which it follows from there to the end
+    /// of its own move (see MoveOf), as what the move lets out, which the game that leads it plays (see
+    /// <see cref="GoesWithLedMove"/>): it takes the steps of it of that game (see <see cref="HoldsInLedMove"/>), each of
+    /// which the others wait for (see OnOwnCreatureStep). The step itself goes on as the one in the move tells it, as in
+    /// the game that leads. The steps of it that came before are taken in the next frame, once this one is through (see
+    /// <see cref="UpdateLedMoves"/>). Not one told by what the move let out, nor the one in the move, whose steps that
+    /// game tells as it takes them: the tick of the handmaiden's suck there takes its spin on (see TellLedStep). Nor in
+    /// a game that follows the scene host's, where what the move lets out goes on as any part does by the scene host's
+    /// steps: one that followed a move of the scene host's player's so waited there at every switch of its own for
+    /// steps that the scene host's game, whose part is in no move, tells only where they look at a player (review of
+    /// 0a33ab8).
     /// </summary>
     private bool ToldInLedMove(Fsm fsm, FsmState toState) {
         if (Fsm.EventData?.SentByFsm is not { } teller || teller == fsm || teller.GameObject == null ||
-            !_ledMoves.TryGetValue(teller, out var move) || move.LetOut || teller.ActiveState is not { } at ||
-            !move.States.Contains(at) || _ledMoves.TryGetValue(fsm, out var own) && !own.LetOut ||
+            !_ledMoves.TryGetValue(teller, out var move) || !move.ByHost || move.LetOut ||
+            teller.ActiveState is not { } at || !move.States.Contains(at) ||
+            _ledMoves.TryGetValue(fsm, out var own) && !own.LetOut ||
             OwnCreatures.Owning(fsm.GameObject) is not { } owner || OwnCreatures.Owning(teller.GameObject) != owner) {
             return false;
         }
@@ -233,12 +239,8 @@ internal partial class CoopSave {
             return true;
         }
 
-        var byHost = IsSceneHost?.Invoke() == true;
-        _ledMoves[fsm] = new LedMove(states, null, move.Leader, move.Number, byHost) { LetOut = true };
-        if (byHost) {
-            _letOutToMeet.Add(fsm);
-        }
-
+        _ledMoves[fsm] = new LedMove(states, null, move.Leader, move.Number, true) { LetOut = true };
+        _letOutToMeet.Add(fsm);
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes from '{fsm.ActiveStateName}' to " +
             $"'{toState.Name}' of '{fsm.Name}' as '{teller.Name}' tells it in move {move.Number} of the player " +
@@ -570,8 +572,18 @@ internal partial class CoopSave {
             }
         }
 
-        if (_ledMoves.Count == 0 || IsSceneHost?.Invoke() != true) {
+        if (IsSceneHost?.Invoke() != true) {
             return;
+        }
+
+        // What a move that this game led let out is its own as the scene host's, which tells the others the steps of
+        // it that they wait for
+        if (_letOut.Count > 0) {
+            Logger.Info(
+                $"[Own creatures] This game is the scene host now, and {_letOut.Count} state machine(s) that a move " +
+                "it led let out go on as its own"
+            );
+            _letOut.Clear();
         }
 
         foreach (var pair in _ledMoves.ToList()) {
