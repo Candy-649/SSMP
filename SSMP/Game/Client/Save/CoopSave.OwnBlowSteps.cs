@@ -199,7 +199,7 @@ internal partial class CoopSave {
             }
 
             if (now - steps[0].Step.CameAt >= MoveThroughWait) {
-                TakeStepsForBlow(fsm, $"as no replay of the blow came here within {MoveThroughWait:F0}s");
+                TakeStepsForBlow(fsm, $"as no replay of the blow came here within {MoveThroughWait:F1}s");
             }
         }
     }

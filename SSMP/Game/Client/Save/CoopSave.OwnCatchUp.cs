@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
@@ -89,6 +90,103 @@ internal partial class CoopSave {
         if (!EndWait(way) && ClipDoneEvent(way) is { } done) {
             fsm.Event(done);
         }
+    }
+
+    /// <summary>
+    /// Has a state machine of a creature that every game runs by itself, just set onto the scene host's latest step as
+    /// it did not get to it by itself in time (see UpdateKeptSteps), go on in the state of that step as far as it would
+    /// have got since the step came here: what the state counts by its own clock runs on by that long, its timers, the
+    /// countdowns that it keeps by the second and what it moves by a tween, and so does the clip that ends it. Set onto
+    /// the start of the step that long after the step came, it stayed that much behind the scene host's, and was set
+    /// onto the next one as late again, over and over: the dragonflies of a fight in the user's game, ten times in 40 s
+    /// after a stall of Luminary's game (the user's log of 12-06, 21:46:53.793 to 21:47:31.540). Not by the time on the
+    /// way here, which every step takes alike (USER 12-07 "我觉得不需要加在路上的时间，因为延迟本来就是存在的，加上容易跑多
+    /// 吧"), nor where the scene host's game moves it all along (see KeepsAfterAPlayer, CoopSave.OwnFollows), nor in a
+    /// state whose clip sets something off at a frame of it, which plays as it is, as in a catch-up; and nothing else of
+    /// the creature or of the room (USER 12-07 "哪只怪晚了就动哪只怪，不需要快进所有东西").
+    /// </summary>
+    private void RunOnFromLatest(Fsm fsm, CoopSaveUpdate latest) {
+        var since = Time.unscaledTime - latest.CameAt;
+        var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
+        if (since <= 0f || fsm.ActiveState is not { } state || state.Name != latest.StateName ||
+            KeepsAfterAPlayer(state) || _followingHost.ContainsKey(creature) ||
+            Array.Exists(state.Actions, action => action.Enabled && ClipFrameEvent(action) != null)) {
+            return;
+        }
+
+        var ran = new List<string>();
+        var tweened = false;
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || action.Finished) {
+                continue;
+            }
+
+            switch (action) {
+                case Wait wait:
+                    wait.timer += since;
+                    wait.startTime -= since;
+                    ran.Add($"its wait of {wait.time.Value:F2}s");
+                    break;
+                case WaitRandom wait:
+                    wait.timer += since;
+                    wait.startTime -= since;
+                    ran.Add($"its wait of {wait.time:F2}s");
+                    break;
+                case RandomWait wait:
+                    wait.timer += since;
+                    wait.startTime -= since;
+                    ran.Add($"its wait of {wait.time:F2}s");
+                    break;
+                case FloatAdd { everyFrame: true, perSecond: true } count:
+                    count.floatVariable.Value += count.add.Value * since;
+                    ran.Add($"'{count.floatVariable.Name}' to {count.floatVariable.Value:F2}");
+                    break;
+                case iTweenFsmAction when !tweened:
+                    tweened = true;
+                    foreach (var tween in fsm.GameObject.GetComponents<iTween>()) {
+                        TweenTime?.SetValue(tween, (float) TweenTime.GetValue(tween) + since);
+                    }
+
+                    ran.Add("its tween");
+                    break;
+                default:
+                    if (ClipDoneEvent(action) != null && ClipOf(action) is { } animator &&
+                        ClipProgress(animator) != null) {
+                        animator.UpdateAnimation(since);
+                        ran.Add($"its clip '{animator.CurrentClip?.name}'");
+                    }
+
+                    break;
+            }
+        }
+
+        if (ran.Count > 0) {
+            Logger.Info(
+                $"[Own creatures] '{latest.ObjectPath}' goes on in '{state.Name}' of '{fsm.Name}' as far as it would " +
+                $"have in the {since:F2}s since the step came here: {string.Join(", ", ran)}"
+            );
+        }
+    }
+
+    /// <summary>
+    /// How long a tween has run, which it adds each frame's time to (iTween.UpdatePercentage) and nothing sets back but
+    /// its loop, from its start on: run on before it starts, it starts as far on.
+    /// </summary>
+    private static readonly FieldInfo? TweenTime = typeof(iTween).GetField(
+        "runningTime", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+    );
+
+    /// <summary>
+    /// The sprite whose clip an action that plays or watches one plays or watches, or null for another action.
+    /// </summary>
+    private static tk2dSpriteAnimator? ClipOf(FsmStateAction action) {
+        return action switch {
+            Tk2dPlayAnimationWithEvents play => play._sprite,
+            Tk2dPlayAnimationWithEventsV2 play => play._sprite,
+            Tk2dWatchAnimationEvents watch => watch._sprite,
+            Tk2dWatchAnimationEventsV2 watch => watch._sprite,
+            _ => null
+        };
     }
 
     /// <summary>
