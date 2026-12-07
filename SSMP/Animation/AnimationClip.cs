@@ -838,7 +838,8 @@ internal enum AnimationClip {
     /// </summary>
     HeroRoomFigure,
 
-    // The dust that the game raises anew under the hero as they land, jump, run or dash back
+    // The dust that the game raises anew under the hero as they land, jump or dash back (the dust of running is a look
+    // of the player, said with every update)
     HeroDust,
 
     // What the round of a game that each player plays on their own shows, for the players who watch it

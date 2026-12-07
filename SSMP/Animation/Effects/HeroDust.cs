@@ -15,27 +15,31 @@ namespace SSMP.Animation.Effects;
 /// hero stands, rather than switching on a part of the hero (see <see cref="HeroChildEffects"/>), so other players never
 /// saw it. Each time the local hero raises some, the other players are told which, and what the ground under the hero
 /// is, and their games raise the same dust under that player's character. That dust makes no sound, makes no noise
-/// that creatures hear, and doesn't shake the screen or the controller: those are for the player who landed. The dust of
-/// running is said again for as long as it runs, so that a lost word that it stopped leaves it running no longer than a
-/// moment.
+/// that creatures hear, and doesn't shake the screen or the controller: those are for the player who landed. The dust
+/// of a landing, a jump or a dash back is said once, as it is raised. The dust of running is a look of the player, said
+/// with every update of theirs while it runs (see <see cref="ILook"/>), so it stops with the first update that no
+/// longer says it runs.
 /// </summary>
-internal class HeroDust : AnimationEffect {
+internal class HeroDust : AnimationEffect, ILook {
     /// <summary>
-    /// The single instance, which <see cref="AnimationManager"/> plays for every player.
+    /// The single instance, which <see cref="AnimationManager"/> plays and shows for every player.
     /// </summary>
     public static readonly HeroDust Instance = new();
 
     /// <summary>
-    /// The kinds of dust, as they go over the network.
+    /// The kinds of dust that is said once, as they go over the network.
     /// </summary>
     private enum Kind : byte {
         SoftLand,
         HardLand,
         Jump,
-        RunStart,
-        RunStop,
         BackDash
     }
+
+    /// <summary>
+    /// How many bytes the look of the dust of running takes for each dust that runs (see <see cref="LocalLook"/>).
+    /// </summary>
+    private const int RunLookSize = 4;
 
     /// <summary>
     /// How long the dust raised for another player stays at most, in seconds, for dust that doesn't end itself.
@@ -46,17 +50,6 @@ internal class HeroDust : AnimationEffect {
     /// How long the dust of running stays after it stopped, in seconds, so that what it raised settles first.
     /// </summary>
     private const float RunDustSettles = 2f;
-
-    /// <summary>
-    /// How often the local hero's dust of running is said again while it runs, in seconds.
-    /// </summary>
-    internal const float RunSaidEvery = 0.5f;
-
-    /// <summary>
-    /// How long the dust of running of another player runs on after it was last said, in seconds: a lost word that it
-    /// stopped leaves it running no longer than this.
-    /// </summary>
-    internal const float RunHeardFor = 1.5f;
 
     /// <summary>
     /// The FSM of the camera that shakes the screen, which a hard landing tells to shake.
@@ -98,9 +91,6 @@ internal class HeroDust : AnimationEffect {
     public static void Watch(HeroController hero, Action<byte[]> send) {
         _send = send;
         HeroRuns.Clear();
-        if (!hero.TryGetComponent<HeroDustWatcher>(out _)) {
-            hero.gameObject.AddComponent<HeroDustWatcher>();
-        }
 
         if (_hooked) {
             return;
@@ -216,7 +206,8 @@ internal class HeroDust : AnimationEffect {
     }
 
     /// <summary>
-    /// Dust of running starts, which is the local hero's when the game starts it as the hero's and it runs with them.
+    /// Dust of running starts, which is the local hero's when the game starts it as the hero's and it runs with them,
+    /// and is said with every update from then on (see <see cref="LocalLook"/>).
     /// </summary>
     private static void OnRunDustStart(
         Action<RunEffects, bool, bool> orig,
@@ -229,20 +220,15 @@ internal class HeroDust : AnimationEffect {
         var hero = HeroController.SilentInstance;
         if (isHeroEffect && hero != null && self.transform.IsChildOf(hero.transform)) {
             HeroRuns.Add(self);
-            TellRun(self);
         }
     }
 
     /// <summary>
-    /// Dust of running stops, which is told when it was the local hero's.
+    /// Dust of running stops, which is no longer said when it was the local hero's.
     /// </summary>
     private static void OnRunDustStop(Action<RunEffects> orig, RunEffects self) {
-        var wasHeros = HeroRuns.Remove(self);
+        HeroRuns.Remove(self);
         orig(self);
-
-        if (wasHeros) {
-            TellRunStopped(self.GetInstanceID());
-        }
     }
 
     /// <summary>
@@ -276,31 +262,32 @@ internal class HeroDust : AnimationEffect {
     }
 
     /// <summary>
-    /// Says again which of the local hero's dust of running runs, and on what ground, for <see cref="HeroDustWatcher"/>.
-    /// Dust that ended without being stopped, as when the room goes, is told to have stopped.
+    /// Which of the local hero's dust of running runs now, for the other players: for each, what it is known by, the
+    /// ground it runs on and its kind, that of running or that of sprinting; or null while none runs. Dust that ended
+    /// without being stopped, as when the room goes, runs no more.
     /// </summary>
-    internal static void SayRunsAgain() {
+    public byte[]? LocalLook() {
         if (HeroRuns.Count == 0) {
-            return;
+            return null;
         }
 
-        List<RunEffects>? ended = null;
+        HeroRuns.RemoveWhere(run => run == null || !run.isActive || !run.gameObject.activeInHierarchy);
+        if (HeroRuns.Count == 0) {
+            return null;
+        }
+
+        var info = new byte[HeroRuns.Count * RunLookSize];
+        var at = 0;
         foreach (var run in HeroRuns) {
-            if (run == null || !run.isActive || !run.gameObject.activeInHierarchy) {
-                (ended ??= []).Add(run!);
-            } else {
-                TellRun(run);
-            }
+            var id = (ushort) run.GetInstanceID();
+            info[at] = (byte) id;
+            info[at + 1] = (byte) (id >> 8);
+            info[at + 2] = GetGround(run.gameObject);
+            info[at + 3] = (byte) run.currentRunType;
+            at += RunLookSize;
         }
 
-        if (ended == null) {
-            return;
-        }
-
-        foreach (var run in ended) {
-            HeroRuns.Remove(run);
-            TellRunStopped(run.GetInstanceID());
-        }
+        return info;
     }
 
     /// <summary>
@@ -319,23 +306,6 @@ internal class HeroDust : AnimationEffect {
         return listener != null
             ? (byte) listener.CurrentEnvironmentType
             : (byte) PlayerData.instance.environmentType;
-    }
-
-    /// <summary>
-    /// Tells the other players that dust of running of the local hero runs, on what ground, and of which kind: that of
-    /// running or that of sprinting.
-    /// </summary>
-    private static void TellRun(RunEffects run) {
-        var id = (ushort) run.GetInstanceID();
-        Send([(byte) Kind.RunStart, GetGround(run.gameObject), (byte) id, (byte) (id >> 8), (byte) run.currentRunType]);
-    }
-
-    /// <summary>
-    /// Tells the other players that dust of running of the local hero stopped.
-    /// </summary>
-    private static void TellRunStopped(int instanceId) {
-        var id = (ushort) instanceId;
-        Send([(byte) Kind.RunStop, 0, (byte) id, (byte) (id >> 8)]);
     }
 
     /// <summary>
@@ -378,21 +348,6 @@ internal class HeroDust : AnimationEffect {
                         new Vector2(BitConverter.ToSingle(effectInfo, 2), BitConverter.ToSingle(effectInfo, 6))
                     );
                     break;
-                case Kind.RunStart when effectInfo.Length >= 5:
-                    KeepRun(
-                        hero.runEffectPrefab != null ? hero.runEffectPrefab.gameObject : null,
-                        playerObject,
-                        ground,
-                        ReadRunId(effectInfo),
-                        effectInfo[4]
-                    );
-                    break;
-                case Kind.RunStop when effectInfo.Length >= 4:
-                    if (playerObject.TryGetComponent<RunDustCopy>(out var copy)) {
-                        EndRun(copy, ReadRunId(effectInfo));
-                    }
-
-                    break;
                 case Kind.BackDash:
                     RaiseBackDash(hero.backDashPrefab != null ? hero.backDashPrefab.gameObject : null, playerObject);
                     break;
@@ -402,8 +357,74 @@ internal class HeroDust : AnimationEffect {
         }
     }
 
+    /// <inheritdoc/>
+    public void Show(GameObject playerObject, byte[] info) {
+        if (HeroController.SilentInstance is not { } hero) {
+            return;
+        }
+
+        if (!playerObject.TryGetComponent<RunDustCopy>(out var copy)) {
+            copy = playerObject.AddComponent<RunDustCopy>();
+        }
+
+        // What runs no more stops, and what runs starts or keeps running
+        List<ushort>? stopped = null;
+        foreach (var id in copy.Runs.Keys) {
+            if (!RunsIn(info, id)) {
+                (stopped ??= []).Add(id);
+            }
+        }
+
+        if (stopped != null) {
+            foreach (var id in stopped) {
+                EndRun(copy, id);
+            }
+        }
+
+        try {
+            for (var at = 0; at + RunLookSize <= info.Length; at += RunLookSize) {
+                KeepRun(
+                    hero.runEffectPrefab != null ? hero.runEffectPrefab.gameObject : null,
+                    playerObject,
+                    copy,
+                    (EnvironmentTypes) info[at + 2],
+                    ReadRunId(info, at),
+                    info[at + 3]
+                );
+            }
+        } catch (Exception e) {
+            Logger.Warn($"Could not raise dust of running for another player: {e}");
+        }
+    }
+
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        Reset(playerObject);
+    }
+
     /// <summary>
-    /// Stops the dust of running of another player, for a character that leaves the room.
+    /// What the other player knows a dust of running by, from its place in the look.
+    /// </summary>
+    private static ushort ReadRunId(byte[] info, int at) {
+        return (ushort) (info[at] | info[at + 1] << 8);
+    }
+
+    /// <summary>
+    /// Whether the look of the dust of running says that the dust that the other player knows by an ID runs.
+    /// </summary>
+    private static bool RunsIn(byte[] info, ushort id) {
+        for (var at = 0; at + RunLookSize <= info.Length; at += RunLookSize) {
+            if (ReadRunId(info, at) == id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Stops the dust of running of another player, for a character that leaves the room or whose player no longer
+    /// says that it runs.
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     public static void Reset(GameObject playerObject) {
@@ -414,13 +435,6 @@ internal class HeroDust : AnimationEffect {
         foreach (var id in new List<ushort>(copy.Runs.Keys)) {
             EndRun(copy, id);
         }
-    }
-
-    /// <summary>
-    /// What the other player knows dust of running by, from the effect info.
-    /// </summary>
-    private static ushort ReadRunId(byte[] effectInfo) {
-        return (ushort) (effectInfo[2] | effectInfo[3] << 8);
     }
 
     /// <summary>
@@ -476,19 +490,15 @@ internal class HeroDust : AnimationEffect {
     private static void KeepRun(
         GameObject? prefab,
         GameObject playerObject,
+        RunDustCopy copy,
         EnvironmentTypes ground,
         ushort id,
         byte runType
     ) {
-        if (!playerObject.TryGetComponent<RunDustCopy>(out var copy)) {
-            copy = playerObject.AddComponent<RunDustCopy>();
-        }
-
         var sprinting = runType == 1;
         if (copy.Runs.TryGetValue(id, out var running)) {
             if (running.Dust != null && running.Dust.isActive && running.Ground != null &&
                 running.Ground.Is(ground, sprinting)) {
-                running.HeardAt = Time.unscaledTime;
                 return;
             }
 
@@ -512,7 +522,7 @@ internal class HeroDust : AnimationEffect {
         run.StartEffect(false, false);
         PlayHeroParts(run);
 
-        copy.Runs[id] = new RunDustCopy.Run { Dust = run, Ground = runGround, HeardAt = Time.unscaledTime };
+        copy.Runs[id] = new RunDustCopy.Run { Dust = run, Ground = runGround };
     }
 
     /// <summary>
@@ -536,7 +546,7 @@ internal class HeroDust : AnimationEffect {
     /// <summary>
     /// Stops dust of running of another player's character, which then settles and goes.
     /// </summary>
-    internal static void EndRun(RunDustCopy copy, ushort id) {
+    private static void EndRun(RunDustCopy copy, ushort id) {
         if (!copy.Runs.Remove(id, out var run)) {
             return;
         }
@@ -715,7 +725,7 @@ internal class OtherPlayerGround : MonoBehaviour {
 
 /// <summary>
 /// The dust of running that runs with another player's character, for <see cref="HeroDust"/>, by what the player knows
-/// each by. Dust that isn't said again for a while stops.
+/// each by.
 /// </summary>
 internal class RunDustCopy : MonoBehaviour {
     /// <summary>
@@ -731,11 +741,6 @@ internal class RunDustCopy : MonoBehaviour {
         /// The ground it runs on.
         /// </summary>
         public OtherPlayerGround? Ground;
-
-        /// <summary>
-        /// When the player last said that it runs, in unscaled time.
-        /// </summary>
-        public float HeardAt;
     }
 
     /// <summary>
@@ -743,27 +748,6 @@ internal class RunDustCopy : MonoBehaviour {
     /// </summary>
     [NonSerialized]
     public readonly Dictionary<ushort, Run> Runs = new();
-
-    private void Update() {
-        if (Runs.Count == 0) {
-            return;
-        }
-
-        List<ushort>? quiet = null;
-        foreach (var pair in Runs) {
-            if (pair.Value.Dust == null || Time.unscaledTime - pair.Value.HeardAt > HeroDust.RunHeardFor) {
-                (quiet ??= []).Add(pair.Key);
-            }
-        }
-
-        if (quiet == null) {
-            return;
-        }
-
-        foreach (var id in quiet) {
-            HeroDust.EndRun(this, id);
-        }
-    }
 
     private void OnDestroy() {
         foreach (var run in Runs.Values) {
@@ -773,24 +757,5 @@ internal class RunDustCopy : MonoBehaviour {
         }
 
         Runs.Clear();
-    }
-}
-
-/// <summary>
-/// Says the local hero's dust of running again every so often, for <see cref="HeroDust"/>.
-/// </summary>
-internal class HeroDustWatcher : MonoBehaviour {
-    /// <summary>
-    /// When to say it again, in unscaled time.
-    /// </summary>
-    private float _sayAt;
-
-    private void LateUpdate() {
-        if (Time.unscaledTime < _sayAt) {
-            return;
-        }
-
-        _sayAt = Time.unscaledTime + HeroDust.RunSaidEvery;
-        HeroDust.SayRunsAgain();
     }
 }

@@ -729,7 +729,7 @@ internal class AnimationManager {
         { AnimationClip.HeroChildEffect, HeroChildEffects.Instance },
         { AnimationClip.HeroPartClip, HeroPartClips.Instance },
 
-        // The dust that the game raises anew under the hero
+        // The dust that the game raises anew under the hero as they land, jump or dash back
         { AnimationClip.HeroDust, HeroDust.Instance },
 
         // What the round of a game that each player plays on their own shows, for the players who watch it
@@ -750,6 +750,9 @@ internal class AnimationManager {
 
         // Particles on the hero that the game starts and stops
         { LookKind.Particles, HeroChildParticles.Instance },
+
+        // The dust of running that runs under the hero
+        { LookKind.RunDust, HeroDust.Instance },
 
         // A figure of the hero that the room shows in its place
         { LookKind.RoomFigure, HeroRoomFigure.Instance },
