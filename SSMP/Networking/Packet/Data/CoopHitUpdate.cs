@@ -86,6 +86,14 @@ internal class CoopHitUpdate : IPacketData {
     public byte[] Hit { get; set; } = [];
 
     /// <summary>
+    /// The number of this update among the updates of co-op saves and the hits that the sender's game queued, which it
+    /// gives each as it queues it (ClientUpdateManager). A packet carries the two kinds in two lists, and a game takes
+    /// a packet's lists one after the other; it takes the updates and the hits of a packet by this instead, in the
+    /// order the sender made them (PacketManager.HandleClientUpdatePacket).
+    /// </summary>
+    public uint Order { get; set; }
+
+    /// <summary>
     /// A copy of this update, for sending the same hit to one more player. The hit itself is shared: nothing changes it
     /// once it is queued.
     /// </summary>
@@ -103,7 +111,8 @@ internal class CoopHitUpdate : IPacketData {
             Blocked = Blocked,
             FromSceneHost = FromSceneHost,
             Strike = Strike,
-            Hit = Hit
+            Hit = Hit,
+            Order = Order
         };
     }
 
@@ -123,6 +132,7 @@ internal class CoopHitUpdate : IPacketData {
         packet.Write(Strike);
         packet.Write((ushort) Hit.Length);
         packet.Write(Hit);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -140,6 +150,7 @@ internal class CoopHitUpdate : IPacketData {
         FromSceneHost = packet.ReadBool();
         Strike = packet.ReadUInt();
         Hit = packet.ReadBytes(packet.ReadUShort());
+        Order = packet.ReadUInt();
     }
 }
 

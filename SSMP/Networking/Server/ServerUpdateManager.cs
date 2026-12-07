@@ -623,7 +623,8 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                     Amounts = update.Amounts,
                     Values = update.Values,
                     Names = update.Names,
-                    Bytes = update.Bytes
+                    Bytes = update.Bytes,
+                    Order = update.Order
                 }
             );
         }
