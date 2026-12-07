@@ -54,4 +54,9 @@ internal enum LookKind : byte {
     /// The dust of running that runs under the hero, of which more than one can run at once (see Effects.HeroDust).
     /// </summary>
     RunDust,
+
+    /// <summary>
+    /// The needle that the harpoon throws: where it is and how it shows (see Effects.HeroHarpoon).
+    /// </summary>
+    Needle,
 }

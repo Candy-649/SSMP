@@ -15,15 +15,16 @@ namespace SSMP.Animation.Effects;
 /// hero's own animation, nor a part that the game only switches on and off where it is (see
 /// <see cref="HeroChildEffects"/>): the game puts the needle where the throw ends and leaves it there while the hero
 /// dashes to it, plays clips of its own on it and starts its thread, and takes the thread to a ring and the spark from
-/// its pool, so the other players saw the hero throw nothing. What the local needle shows is told with where it is,
-/// and said again while it shows and for a moment after it went, as animation updates can be lost; a thread to a ring
-/// is told as it starts, and said again for a moment. The other players' games show a copy of the needle on that
-/// player's character at that place, play the same clips on it, start the same threads and raise the same spark,
-/// without its sound or the noise that creatures hear, which are for the player whose needle it is.
+/// its pool, so the other players saw the hero throw nothing. What the local needle shows and where it is is a look of
+/// the player, said with every update of theirs while it shows (see <see cref="ILook"/>); the start of its thread and
+/// the spark of its striking a wall go with the change of the look that they come with. A thread to a ring is said
+/// once, as it starts. The other players' games show a copy of the needle on that player's character at that place,
+/// play the same clips on it, start the same threads and raise the same spark, without its sound or the noise that
+/// creatures hear, which are for the player whose needle it is.
 /// </summary>
-internal class HeroHarpoon : AnimationEffect {
+internal class HeroHarpoon : AnimationEffect, ILook {
     /// <summary>
-    /// The single instance, which <see cref="AnimationManager"/> plays for every player.
+    /// The single instance, which <see cref="AnimationManager"/> plays and shows for every player.
     /// </summary>
     public static readonly HeroHarpoon Instance = new();
 
@@ -31,7 +32,6 @@ internal class HeroHarpoon : AnimationEffect {
     /// What a message is about, as it goes over the network.
     /// </summary>
     private enum Kind : byte {
-        Needle,
         RingThread,
 
         // What the ring that the needle struck shows of the hold (see HarpoonRingLook)
@@ -90,23 +90,9 @@ internal class HeroHarpoon : AnimationEffect {
     private const string WallHitClip = "Harpoon Needle Wall Hit";
 
     /// <summary>
-    /// How often what the needle shows is said again while it shows, in seconds.
-    /// </summary>
-    private const float SaidEvery = 0.25f;
-
-    /// <summary>
-    /// For how long it is said again that the needle went, in seconds.
-    /// </summary>
-    private const float GoneSaidFor = 1f;
-
-    /// <summary>
-    /// For how long a thread to a ring is said again after it started, in seconds. A word of it that comes later starts
-    /// none, as the thread is drawn and gone by then.
-    /// </summary>
-    private const float RingSaidFor = 0.5f;
-
-    /// <summary>
-    /// How far into the clip of a needle striking a wall a word of it may come and still raise the spark, in seconds.
+    /// How far into the clip of a needle striking a wall the first look of it that arrives may be and still raise the
+    /// spark, in seconds: when the updates that said it sooner were lost, the spark is lost with them, as the flash of a
+    /// slash is with its clip change.
     /// </summary>
     private const float SparkLateBy = 0.3f;
 
@@ -116,24 +102,12 @@ internal class HeroHarpoon : AnimationEffect {
     private const float CopyLasts = 2f;
 
     /// <summary>
-    /// How far the needle has to move, within the hero or the room, to be told again at once.
-    /// </summary>
-    private const float Moved = 0.01f;
-
-    /// <summary>
-    /// How long a copy of another player's needle shows without a word that it shows, in seconds. Their game says it
-    /// again every <see cref="SaidEvery"/> while it shows, so a copy that hears nothing for longer went without the word
-    /// of it getting here, or was shown by a word that came late.
-    /// </summary>
-    internal const float ShownUnheardFor = 1f;
-
-    /// <summary>
     /// How often to look for a local needle that could not be found, in seconds.
     /// </summary>
     private const float LookAgainEvery = 0.5f;
 
     /// <summary>
-    /// Sends the effect info of the needle to the other players, or null before the local hero is watched.
+    /// Sends the effect info of a thread to a ring to the other players, or null before the local hero is watched.
     /// </summary>
     private static Action<byte[]>? _send;
 
@@ -182,34 +156,9 @@ internal class HeroHarpoon : AnimationEffect {
     private static bool _threadWasOn;
 
     /// <summary>
-    /// What was said of the local needle last.
-    /// </summary>
-    private static bool _saidOn;
-    private static bool _saidAttached;
-    private static Vector3 _saidPosition;
-    private static Vector2 _saidScale;
-    private static float _saidAngle;
-    private static byte _saidPlayId;
-    private static byte _saidThreadId;
-
-    /// <summary>
-    /// When to say it again, and until when it is said that it went, in unscaled time.
-    /// </summary>
-    private static float _sayAt;
-    private static float _goneSaidUntil;
-
-    /// <summary>
-    /// The local thread to a ring: whether the harpoon FSM threw one in the last frame, how many were thrown, counted
-    /// round, where the last one is and how it is turned, when it started and when to say it again, and until when it
-    /// is said, in unscaled time.
+    /// Whether the harpoon FSM threw a thread to a ring in the last frame.
     /// </summary>
     private static bool _wasRingThrow;
-    private static byte _ringId;
-    private static Vector3 _ringPosition;
-    private static float _ringAngle;
-    private static float _ringStartedAt;
-    private static float _ringSayAt;
-    private static float _ringSaidUntil;
 
     /// <summary>
     /// The game's own spark of a needle striking a wall and thread to a ring, from the local hero's harpoon FSM.
@@ -222,7 +171,7 @@ internal class HeroHarpoon : AnimationEffect {
     /// may still be being made, like <see cref="HeroChildEffects.Watch"/>.
     /// </summary>
     /// <param name="hero">The local hero.</param>
-    /// <param name="send">Sends the effect info of the needle to the other players.</param>
+    /// <param name="send">Sends the effect info of a thread to a ring to the other players.</param>
     public static void Watch(HeroController hero, Action<byte[]> send) {
         _send = send;
 
@@ -251,11 +200,8 @@ internal class HeroHarpoon : AnimationEffect {
         }
 
         HarpoonRingLook.Forget();
-        _saidOn = false;
         _threadWasOn = false;
-        _goneSaidUntil = 0f;
         _wasRingThrow = false;
-        _ringSaidUntil = 0f;
 
         if (!hero.TryGetComponent<HeroHarpoonWatcher>(out _)) {
             hero.gameObject.AddComponent<HeroHarpoonWatcher>();
@@ -318,7 +264,7 @@ internal class HeroHarpoon : AnimationEffect {
     }
 
     /// <summary>
-    /// Notes a clip that the local needle plays, which goes with the next word of it.
+    /// Notes a clip that the local needle plays, which goes with the next look of it.
     /// </summary>
     internal static void OnLocalClip(tk2dSpriteAnimationClip clip, float clipStartTime, float overrideFps) {
         _playId++;
@@ -329,7 +275,7 @@ internal class HeroHarpoon : AnimationEffect {
     }
 
     /// <summary>
-    /// Tells the other players what the local needle and the thread to a ring show, once a frame.
+    /// Watches the local needle and tells the other players of a thread to a ring, once a frame.
     /// </summary>
     internal static void WatchLocal() {
         if (_send == null || _failed || _hero == null) {
@@ -349,7 +295,7 @@ internal class HeroHarpoon : AnimationEffect {
     }
 
     /// <summary>
-    /// Tells the other players what the local needle shows, when it changed or when it is time to say it again.
+    /// Looks for the local needle while it is not known, and counts the starts of its thread.
     /// </summary>
     private static void WatchNeedle() {
         if (_needle == null) {
@@ -364,45 +310,28 @@ internal class HeroHarpoon : AnimationEffect {
             }
         }
 
-        var on = _needle!.gameObject.activeInHierarchy;
-        var threadOn = on && _thread != null && _thread.activeSelf;
+        var threadOn = _needle!.gameObject.activeInHierarchy && _thread != null && _thread.activeSelf;
         if (threadOn && !_threadWasOn) {
             _threadId++;
         }
 
         _threadWasOn = threadOn;
+    }
 
-        var attached = false;
-        var position = Vector3.zero;
-        var scale = Vector2.one;
-        var angle = 0f;
-        if (on) {
-            ReadPlace(out attached, out position, out scale, out angle);
+    /// <inheritdoc/>
+    public byte[]? LocalLook() {
+        if (_failed || _hero == null || _needle == null || !_needle.gameObject.activeInHierarchy) {
+            return null;
         }
 
-        var now = Time.unscaledTime;
-        var changed = on != _saidOn || _playId != _saidPlayId || _threadId != _saidThreadId ||
-                      on && (attached != _saidAttached ||
-                             (position - _saidPosition).sqrMagnitude > Moved * Moved ||
-                             (scale - _saidScale).sqrMagnitude > Moved * Moved ||
-                             Mathf.Abs(Mathf.DeltaAngle(angle, _saidAngle)) > 1f);
-        if (!on && _saidOn) {
-            _goneSaidUntil = now + GoneSaidFor;
+        try {
+            ReadPlace(out var attached, out var position, out var scale, out var angle);
+            return WriteNeedle(attached, position, scale, angle, _thread != null && _thread.activeSelf);
+        } catch (Exception e) {
+            _failed = true;
+            Logger.Error($"Watching the harpoon's needle to show it to other players threw, so it stops:\n{e}");
+            return null;
         }
-
-        if (!changed && (now < _sayAt || !on && now >= _goneSaidUntil)) {
-            return;
-        }
-
-        _saidOn = on;
-        _saidAttached = attached;
-        _saidPosition = position;
-        _saidScale = scale;
-        _saidAngle = angle;
-        _saidPlayId = _playId;
-        _saidThreadId = _threadId;
-        _sayAt = now + SaidEvery;
-        _send!(WriteNeedle(on, attached, position, scale, angle, threadOn));
     }
 
     /// <summary>
@@ -429,42 +358,32 @@ internal class HeroHarpoon : AnimationEffect {
     }
 
     /// <summary>
-    /// Tells the other players of a thread to a ring as the harpoon FSM throws it, and again for a moment after.
+    /// Tells the other players of a thread to a ring as the harpoon FSM throws it, once, in the update of that frame.
     /// </summary>
     private static void WatchRingThread() {
         if (_fsm == null) {
             return;
         }
 
-        var now = Time.unscaledTime;
         var ringThrow = _fsm.ActiveStateName == RingThrowState;
         if (ringThrow && !_wasRingThrow) {
             var ring = _fsm.FsmVariables.GetFsmGameObject(RingThreadVariable)?.Value;
             if (ring != null) {
-                _ringId++;
                 var place = ring.transform.position;
-                _ringPosition = new Vector3(place.x, place.y, place.z - _hero!.position.z);
-                _ringAngle = ring.transform.eulerAngles.z;
-                _ringStartedAt = now;
-                _ringSayAt = now;
-                _ringSaidUntil = now + RingSaidFor;
+                _send!(WriteRingThread(
+                    new Vector3(place.x, place.y, place.z - _hero!.position.z),
+                    ring.transform.eulerAngles.z
+                ));
             }
         }
 
         _wasRingThrow = ringThrow;
-        if (now >= _ringSaidUntil || now < _ringSayAt) {
-            return;
-        }
-
-        _ringSayAt = now + SaidEvery;
-        _send!(WriteRingThread(now - _ringStartedAt));
     }
 
     /// <summary>
-    /// Writes what the local needle shows to effect info.
+    /// Writes what the local needle shows to its look.
     /// </summary>
     private static byte[] WriteNeedle(
-        bool on,
         bool attached,
         Vector3 position,
         Vector2 scale,
@@ -473,8 +392,7 @@ internal class HeroHarpoon : AnimationEffect {
     ) {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        writer.Write((byte) Kind.Needle);
-        writer.Write((byte) ((on ? 1 : 0) | (attached ? 2 : 0) | (threadOn ? 4 : 0)));
+        writer.Write((byte) ((attached ? 1 : 0) | (threadOn ? 2 : 0)));
         writer.Write(position.x);
         writer.Write(position.y);
         writer.Write(position.z);
@@ -483,7 +401,7 @@ internal class HeroHarpoon : AnimationEffect {
         writer.Write(angle);
         writer.Write(_playId);
         writer.Write(_clip);
-        // How far into the clip the needle is now, so that a clip told again starts there
+        // How far into the clip the needle is now, so that a clip first heard late starts there
         writer.Write(_clipStart + Mathf.Max(0f, Time.time - _playedAt));
         writer.Write(_fps);
         writer.Write(_threadId);
@@ -502,18 +420,17 @@ internal class HeroHarpoon : AnimationEffect {
     }
 
     /// <summary>
-    /// Writes the local thread to a ring to effect info, with how long ago it started.
+    /// Writes a thread to a ring that the local hero threw to effect info: where it is in the room, with its height
+    /// above the hero, and how it is turned.
     /// </summary>
-    private static byte[] WriteRingThread(float since) {
+    private static byte[] WriteRingThread(Vector3 position, float angle) {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write((byte) Kind.RingThread);
-        writer.Write(_ringId);
-        writer.Write(_ringPosition.x);
-        writer.Write(_ringPosition.y);
-        writer.Write(_ringPosition.z);
-        writer.Write(_ringAngle);
-        writer.Write(since);
+        writer.Write(position.x);
+        writer.Write(position.y);
+        writer.Write(position.z);
+        writer.Write(angle);
         writer.Flush();
         return stream.ToArray();
     }
@@ -532,9 +449,6 @@ internal class HeroHarpoon : AnimationEffect {
         try {
             using var reader = new BinaryReader(new MemoryStream(effectInfo));
             switch ((Kind) reader.ReadByte()) {
-                case Kind.Needle:
-                    PlayNeedle(playerObject, reader);
-                    break;
                 case Kind.RingThread:
                     PlayRingThread(playerObject, reader);
                     break;
@@ -555,14 +469,45 @@ internal class HeroHarpoon : AnimationEffect {
         }
     }
 
+    /// <inheritdoc/>
+    public void Show(GameObject playerObject, byte[] info) {
+        try {
+            using var reader = new BinaryReader(new MemoryStream(info));
+            ShowNeedle(playerObject, reader);
+        } catch (IOException) {
+            // A look cut short
+        }
+    }
+
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        Heard(playerObject).Heard = true;
+        var copy = NeedleCopy(playerObject, false);
+        if (copy != null) {
+            copy.Hide();
+        }
+    }
+
     /// <summary>
-    /// Shows on the character of another player what their needle shows.
+    /// What was heard of the needle of another player, on their character, made the first time.
     /// </summary>
-    private static void PlayNeedle(GameObject playerObject, BinaryReader reader) {
+    private static HeroHarpoonHeard Heard(GameObject playerObject) {
+        if (!playerObject.TryGetComponent<HeroHarpoonHeard>(out var heard)) {
+            heard = playerObject.AddComponent<HeroHarpoonHeard>();
+        }
+
+        return heard;
+    }
+
+    /// <summary>
+    /// Shows on the character of another player what their needle shows. The spark of a needle striking a wall and the
+    /// start of the thread come with a change of the look between two updates of theirs heard here: not for a needle
+    /// that was stuck, or whose thread was drawn, before the first update of theirs that was heard.
+    /// </summary>
+    private static void ShowNeedle(GameObject playerObject, BinaryReader reader) {
         var flags = reader.ReadByte();
-        var on = (flags & 1) != 0;
-        var attached = (flags & 2) != 0;
-        var threadOn = (flags & 4) != 0;
+        var attached = (flags & 1) != 0;
+        var threadOn = (flags & 2) != 0;
         var position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var scale = new Vector2(reader.ReadSingle(), reader.ReadSingle());
         var angle = reader.ReadSingle();
@@ -572,17 +517,15 @@ internal class HeroHarpoon : AnimationEffect {
         var fps = reader.ReadSingle();
         var threadId = reader.ReadByte();
 
-        var copy = NeedleCopy(playerObject, on);
+        var heard = Heard(playerObject);
+        var changed = heard.Heard;
+        heard.Heard = true;
+
+        var copy = NeedleCopy(playerObject, true);
         if (copy == null) {
             return;
         }
 
-        if (!on) {
-            copy.Hide();
-            return;
-        }
-
-        copy.HeardAt = Time.unscaledTime;
         copy.Attached = attached;
         copy.Position = position;
         copy.Scale = scale;
@@ -595,14 +538,15 @@ internal class HeroHarpoon : AnimationEffect {
 
         if (playId != copy.PlayId) {
             copy.PlayId = playId;
-            if (PlayClip(copy, clipName, clipTime, fps) && clipName == WallHitClip && clipTime <= SparkLateBy) {
+            if (PlayClip(copy, clipName, clipTime, fps) && changed && clipName == WallHitClip &&
+                clipTime <= SparkLateBy) {
                 RaiseSpark(copy.transform.position);
             }
         }
 
         if (threadId != copy.ThreadId) {
             copy.ThreadId = threadId;
-            if (threadOn && copy.Thread != null) {
+            if (changed && threadOn && copy.Thread != null) {
                 // Its own end switches it off again, as on the local hero
                 copy.Thread.SetActive(false);
                 copy.Thread.SetActive(true);
@@ -717,23 +661,8 @@ internal class HeroHarpoon : AnimationEffect {
     /// Draws the thread of another player to a ring, as the game draws the local hero's.
     /// </summary>
     private static void PlayRingThread(GameObject playerObject, BinaryReader reader) {
-        var ringId = reader.ReadByte();
         var position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var angle = reader.ReadSingle();
-        var since = reader.ReadSingle();
-
-        if (!playerObject.TryGetComponent<HeroHarpoonHeard>(out var heard)) {
-            heard = playerObject.AddComponent<HeroHarpoonHeard>();
-        }
-
-        if (heard.RingId == ringId) {
-            return;
-        }
-
-        heard.RingId = ringId;
-        if (since > RingSaidFor) {
-            return;
-        }
 
         if (_ringThreadPrefab == null) {
             _ringThreadPrefab = PoolPrefab(RingThreadSpawnState);
@@ -785,7 +714,7 @@ internal class HeroHarpoon : AnimationEffect {
         }
 
         if (playerObject.TryGetComponent<HeroHarpoonHeard>(out var heard)) {
-            heard.RingId = -1;
+            heard.Heard = false;
         }
     }
 
@@ -848,19 +777,7 @@ internal class HeroHarpoonNeedleCopy : MonoBehaviour {
     [NonSerialized]
     public int ThreadId = -1;
 
-    /// <summary>
-    /// When the other player's game last said that their needle shows, in unscaled time.
-    /// </summary>
-    [NonSerialized]
-    public float HeardAt;
-
     private void LateUpdate() {
-        // A needle whose going wasn't heard, or that a late word showed again, goes once nothing more is heard of it
-        if (Time.unscaledTime - HeardAt > HeroHarpoon.ShownUnheardFor) {
-            Hide();
-            return;
-        }
-
         Pin();
     }
 
@@ -912,12 +829,13 @@ internal class HeroHarpoonNeedleCopy : MonoBehaviour {
 }
 
 /// <summary>
-/// What was heard last of another player's threads to rings, on their character.
+/// What was heard of another player's needle, on their character.
 /// </summary>
 internal class HeroHarpoonHeard : MonoBehaviour {
     /// <summary>
-    /// The last thread to a ring that was drawn, or -1 for none.
+    /// Whether an update of theirs was heard that said what their needle shows, or that it shows nothing: a change of
+    /// the look after it brings the spark of a needle striking a wall and the start of its thread.
     /// </summary>
     [NonSerialized]
-    public int RingId = -1;
+    public bool Heard;
 }
