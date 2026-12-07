@@ -1602,7 +1602,11 @@ internal partial class CoopSave {
     /// body of the player stood on in the death on the screens of the others (USER 11-29 "我看不到我朋友死哪了，只能看到
     /// 她一直在要死的样子"); the game's own death still sends its cocoon there. Nor to a place that the gates of an arena
     /// shut off from where the player stands up: the one place of the arena of the 15th fight of /2 is outside its
-    /// gate, where neither player saw the cocoon nor could reach it (USER 11-29 "第15波的场地死了没有出现茧").
+    /// gate, where neither player saw the cocoon nor could reach it (USER 11-29 "第15波的场地死了没有出现茧"). Nor to a
+    /// place off the screen of where they went down: a room of several floors keeps the places of each floor for a
+    /// player who came in on it, which it knows from the way that they went through it, and a player brought into an
+    /// arena by a debug trip never went that way, so that their cocoon lay a floor above the battle (USER 12-01
+    /// "第17个遭遇战会找不到队友的茧").
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     private static (string Scene, Vector2 Position) WhereTheCocoonLies(HeroController hero) {
@@ -1614,8 +1618,19 @@ internal partial class CoopSave {
 
         var marker = HeroCorpseMarker.GetClosest(hero.transform.position);
         var place = (Vector2) WhereToStandUp(hero).Place;
+        if (marker == null) {
+            return (scene, place);
+        }
 
-        return (scene, marker != null && !IsShutOffByArena(place, marker.Position) ? marker.Position : place);
+        var away = marker.Position - (Vector2) hero.transform.position;
+        var inSight = Mathf.Abs(away.x) <= CameraInfoCache.HalfWidth && Mathf.Abs(away.y) <= CameraInfoCache.HalfHeight;
+        var reached = inSight && !IsShutOffByArena(place, marker.Position);
+        Logger.Info(
+            $"The room keeps {marker.Position} for the cocoon, {away.x:F1}, {away.y:F1} from where the player went " +
+            $"down, {(reached ? "where it goes" : $"which is {(inSight ? "shut off by an arena" : "out of sight")}: " +
+            $"it goes to {place}, where they stand up")}"
+        );
+        return (scene, reached ? marker.Position : place);
     }
 
     /// <summary>
@@ -1693,7 +1708,7 @@ internal partial class CoopSave {
         // player knocked out has their own body lying there for that (LieKnockedOut).
         _rescueOwnCocoon = SpawnRescueCocoon(position, null, cursed);
 
-        Logger.Info($"Waiting for {standing} to open the cocoon in '{scene}'");
+        Logger.Info($"Waiting for {standing} to open the cocoon in '{scene}', at {position}");
 
         return true;
     }
