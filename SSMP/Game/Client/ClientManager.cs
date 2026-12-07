@@ -1525,8 +1525,8 @@ internal class ClientManager : IClientManager {
         );
         _animationManager.OnPlayerEnterScene(id);
 
-        // Whether the game hides them or shows them by a figure of the room is heard only after they come in, and the
-        // player who came in hears it of this one at once
+        // Whether the game hides them or shows them by a figure of the room is heard with their first update after they
+        // came in, which goes to the room they came from when it goes with their coming in
         var playerObject = _playerManager.GetPlayerObject(id);
         if (playerObject != null) {
             HeroHidden.HideNewcomer(playerObject);
@@ -1534,8 +1534,6 @@ internal class ClientManager : IClientManager {
 
         // After their last animation, which for a player lying in a cocoon is their death
         _coopSave.HideCharacterOfPartnerInCocoon(playerData);
-
-        HeroHidden.SayAgainSoon();
 
         _arenaCoop.OnPlayerEnterScene();
         _bossRoomCoop.OnPlayerEnterScene();
@@ -2044,10 +2042,6 @@ internal class ClientManager : IClientManager {
             scale.x > 0,
             animationClipId
         );
-
-        // A room that hides the hero as they come in does so right after this, and a word of it sent before the server
-        // moved the player would go to the room they came from
-        HeroHidden.SayAgainSoon();
     }
 
     /// <summary>

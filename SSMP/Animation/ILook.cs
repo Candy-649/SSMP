@@ -39,4 +39,9 @@ internal enum LookKind : byte {
     /// A figure of the hero that the room shows in the hero's place, like a bed (see Effects.HeroRoomFigure).
     /// </summary>
     RoomFigure,
+
+    /// <summary>
+    /// The game hiding the hero, which a creature holding them does, and a room that has them (see Effects.HeroHidden).
+    /// </summary>
+    Hidden,
 }

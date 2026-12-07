@@ -15,11 +15,12 @@ namespace SSMP.Animation.Effects;
 /// Only the hero's own animation reached the other players, so they saw the figure of the player where the game had
 /// put the hidden hero: beside the creature's stand-in of them, the same player twice, or standing in the pit that the
 /// ride was about to bring them up from. The figure of a hidden player now hides for the other players too, as their
-/// hero does. The hero's own moves that hide it for effects of their own are left to the effects that show them.
+/// hero does. The hero's own moves that hide it for effects of their own are left to the effects that show them. Being
+/// hidden is a look of the player, said with every update of theirs while it lasts (see <see cref="ILook"/>).
 /// </summary>
-internal class HeroHidden : AnimationEffect {
+internal class HeroHidden : ILook {
     /// <summary>
-    /// The single instance, which <see cref="AnimationManager"/> plays for every player.
+    /// The single instance, which <see cref="AnimationManager"/> shows for every player.
     /// </summary>
     public static readonly HeroHidden Instance = new();
 
@@ -37,36 +38,13 @@ internal class HeroHidden : AnimationEffect {
     private static readonly string[] HeldStates = ["Hero Grab Invuln", "Hero Grab"];
 
     /// <summary>
-    /// How often a hidden player says again that they are hidden, in seconds. It is said the way animations are, which
-    /// may be lost on the way, and so may the word that they show again (see <see cref="HiddenFor"/>).
-    /// </summary>
-    internal const float SayAgainAfter = 0.5f;
-
-    /// <summary>
-    /// How often a hidden player says again that they are hidden for a while after either player came into the room,
-    /// in seconds (see <see cref="SayAgainSoon"/>).
-    /// </summary>
-    internal const float SayOftenEvery = 0.1f;
-
-    /// <summary>
-    /// For how long after either player came into the room a hidden player says so often, in seconds.
-    /// </summary>
-    internal const float SayOftenFor = 1f;
-
-    /// <summary>
-    /// How long the figure of a hidden player stays hidden after they last said that they are hidden, in seconds: a
-    /// word that they show again that got lost on the way leaves them hidden no longer than this.
-    /// </summary>
-    private const float HiddenFor = 1.5f;
-
-    /// <summary>
-    /// How long the figure of a player who just came into the room stays hidden until they say whether the game hides
-    /// them, in seconds (see <see cref="HideNewcomer"/>).
+    /// How long the figure of a player who just came into the room stays hidden at most until they say whether the
+    /// game hides them, in seconds (see <see cref="HideNewcomer"/>).
     /// </summary>
     private const float NewcomerHiddenFor = 0.25f;
 
     /// <summary>
-    /// The effect info that says a player is hidden, held by a creature.
+    /// The look that says a player is hidden, by a creature.
     /// </summary>
     internal static readonly byte[] Hidden = [1];
 
@@ -76,15 +54,10 @@ internal class HeroHidden : AnimationEffect {
     private const byte RoomHides = 2;
 
     /// <summary>
-    /// The effect info that says a player is hidden by the room, which hides the name over their head as well (see
+    /// The look that says a player is hidden by the room, which hides the name over their head as well (see
     /// <see cref="HidesNameOf"/>).
     /// </summary>
     internal static readonly byte[] HiddenByRoom = [RoomHides];
-
-    /// <summary>
-    /// The effect info that says a player shows again.
-    /// </summary>
-    internal static readonly byte[] Shown = [0];
 
     /// <summary>
     /// What watches the local hero, which is told when the room hides it.
@@ -97,18 +70,17 @@ internal class HeroHidden : AnimationEffect {
     /// so the FSM that holds it is looked for once the hero runs.
     /// </summary>
     /// <param name="hero">The local hero.</param>
-    /// <param name="send">Sends the effect info of a change to the other players.</param>
-    public static void Watch(HeroController hero, Action<byte[]> send) {
+    public static void Watch(HeroController hero) {
         if (!hero.gameObject.TryGetComponent<HeroHiddenWatcher>(out var watcher)) {
             watcher = hero.gameObject.AddComponent<HeroHiddenWatcher>();
         }
 
-        watcher.StartOver(send);
+        watcher.StartOver();
         _watcher = watcher;
     }
 
     /// <summary>
-    /// Whether the local hero is hidden now, as the other players were last told.
+    /// Whether the local hero is hidden now, as the other players are told.
     /// </summary>
     internal static bool LocalHeroHidden => _watcher != null && _watcher.IsHidden;
 
@@ -126,8 +98,8 @@ internal class HeroHidden : AnimationEffect {
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     internal static bool HidesNameOf(GameObject playerObject) {
-        return playerObject.TryGetComponent<HiddenFigure>(out var figure) && figure.ByTheRoom &&
-               figure.HiddenUntil > Time.unscaledTime && !HeroRoomFigure.IsShown(playerObject);
+        return playerObject.TryGetComponent<HiddenFigure>(out var figure) && figure.ByTheRoom && figure.IsHidden &&
+               !HeroRoomFigure.IsShown(playerObject);
     }
 
     /// <summary>
@@ -139,19 +111,11 @@ internal class HeroHidden : AnimationEffect {
     }
 
     /// <summary>
-    /// Says often for a while whether the local hero is hidden, once the local player or another one came into the
-    /// room. A word said in the same update as coming in went to the room the player came from, as the server moves
-    /// the player only after it passed on their update, and a room hides a player who comes in by a ride or a door
-    /// right as they come. A player who comes in hears the others at once, not at their next say.
-    /// </summary>
-    internal static void SayAgainSoon() {
-        _watcher?.SayAgainSoon();
-    }
-
-    /// <summary>
     /// Keeps the figure of a player who just came into the room hidden for a moment, until they have said whether the
     /// game hides them: a room hides a player who comes in by a ride right as they come, and without this the other
-    /// players saw them stand where the ride brings them up from until the word arrived.
+    /// players saw them stand where the ride brings them up from until the word arrived. The update that went with
+    /// their coming in went to the room they came from, as the server moves the player only after it passed it on; the
+    /// first update of theirs heard here says it, and ends the moment (see <see cref="AnimationManager.OnPlayerLooks"/>).
     /// </summary>
     /// <param name="playerObject">The character of the player who came in.</param>
     internal static void HideNewcomer(GameObject playerObject) {
@@ -159,7 +123,7 @@ internal class HeroHidden : AnimationEffect {
             figure = playerObject.AddComponent<HiddenFigure>();
         }
 
-        figure.HiddenUntil = Mathf.Max(figure.HiddenUntil, Time.unscaledTime + NewcomerHiddenFor);
+        figure.NewcomerUntil = Time.unscaledTime + NewcomerHiddenFor;
         HeroChildEffects.ShowBodyUnlessHidden(playerObject);
     }
 
@@ -206,26 +170,44 @@ internal class HeroHidden : AnimationEffect {
     }
 
     /// <inheritdoc/>
-    public override byte[]? GetEffectInfo() {
-        return null;
+    public byte[]? LocalLook() {
+        if (_watcher == null || !_watcher.IsHidden) {
+            return null;
+        }
+
+        return _watcher.IsHiddenByTheRoom ? HiddenByRoom : Hidden;
     }
 
     /// <inheritdoc/>
-    public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo is not [var hidden]) {
+    public void Show(GameObject playerObject, byte[] info) {
+        if (info is not [var hidden]) {
             return;
         }
 
         if (!playerObject.TryGetComponent<HiddenFigure>(out var figure)) {
-            if (hidden == 0) {
-                return;
-            }
-
             figure = playerObject.AddComponent<HiddenFigure>();
         }
 
-        figure.HiddenUntil = hidden != 0 ? Time.unscaledTime + HiddenFor : 0f;
-        figure.ByTheRoom = hidden == RoomHides;
+        var byTheRoom = hidden == RoomHides;
+        if (figure.Hidden && figure.ByTheRoom == byTheRoom) {
+            return;
+        }
+
+        figure.Hidden = true;
+        figure.NewcomerUntil = 0f;
+        figure.ByTheRoom = byTheRoom;
+        HeroChildEffects.ShowBodyUnlessHidden(playerObject);
+    }
+
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        if (!playerObject.TryGetComponent<HiddenFigure>(out var figure) || !figure.IsHidden) {
+            return;
+        }
+
+        figure.Hidden = false;
+        figure.NewcomerUntil = 0f;
+        figure.StopLooking();
         HeroChildEffects.ShowBodyUnlessHidden(playerObject);
     }
 
@@ -234,33 +216,28 @@ internal class HeroHidden : AnimationEffect {
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     public static bool IsHidden(GameObject playerObject) {
-        return playerObject.TryGetComponent<HiddenFigure>(out var figure) && figure.HiddenUntil > Time.unscaledTime;
+        return playerObject.TryGetComponent<HiddenFigure>(out var figure) && figure.IsHidden;
     }
 
     /// <summary>
     /// Forgets that the character of another player is hidden, for a character that leaves the room: it may come back,
-    /// or be used for another player, long after the word that would have shown it again.
+    /// or be used for another player.
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     public static void Reset(GameObject playerObject) {
         if (playerObject.TryGetComponent<HiddenFigure>(out var figure)) {
-            figure.HiddenUntil = 0f;
+            figure.Hidden = false;
+            figure.NewcomerUntil = 0f;
             figure.StopLooking();
         }
     }
 }
 
 /// <summary>
-/// Watches whether the local hero is hidden, for <see cref="HeroHidden"/>, and says so to the other players when that
-/// changes, and again every so often while it lasts.
+/// Watches whether the local hero is hidden, for <see cref="HeroHidden"/>, which the other players are told with every
+/// update while it lasts.
 /// </summary>
 internal class HeroHiddenWatcher : MonoBehaviour {
-    /// <summary>
-    /// Sends the effect info of a change to the other players.
-    /// </summary>
-    [NonSerialized]
-    private Action<byte[]>? _send;
-
     /// <summary>
     /// Whether the FSM that holds the hero was looked for, which is once the hero runs.
     /// </summary>
@@ -286,43 +263,28 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     private bool _hiddenByTheRoom;
 
     /// <summary>
-    /// Whether the other players were last told that the hero is hidden.
+    /// Whether the hero is hidden, as last seen.
     /// </summary>
     [NonSerialized]
     private bool _hidden;
 
     /// <summary>
-    /// Whether the other players were last told that the hero is hidden.
+    /// Whether the hero is hidden, as last seen, which the other players are told.
     /// </summary>
     public bool IsHidden => _hidden;
 
     /// <summary>
-    /// Whether the other players were last told that the hero is hidden by the room, rather than held by a creature.
+    /// Whether the hero is hidden by the room, rather than by a creature, as last seen.
     /// </summary>
     public bool IsHiddenByTheRoom => _hidden && !HeroHidden.HoldsTheLocalHero(_fsm);
 
     /// <summary>
-    /// When the other players are told again that the hero is still hidden, in unscaled time.
+    /// Starts watching again, for a new hero or the same one again, which may be hidden already. What the room hid
+    /// stays hidden: the room does not hide the hero again for a new connection.
     /// </summary>
-    [NonSerialized]
-    private float _sayAgainAt;
-
-    /// <summary>
-    /// Until when the other players are told often (see <see cref="HeroHidden.SayAgainSoon"/>), in unscaled time.
-    /// </summary>
-    [NonSerialized]
-    private float _sayOftenUntil;
-
-    /// <summary>
-    /// Starts watching again, telling the other players with the given callback, for a hero that may be hidden already:
-    /// a player who connects again while hidden is said to be hidden at once. What the room hid stays hidden: the room
-    /// does not hide the hero again for the new connection.
-    /// </summary>
-    public void StartOver(Action<byte[]> send) {
-        _send = send;
+    public void StartOver() {
         _lookedForFsm = false;
         _fsm = null;
-        _hidden = false;
     }
 
     /// <summary>
@@ -332,19 +294,7 @@ internal class HeroHiddenWatcher : MonoBehaviour {
         _hiddenByTheRoom = true;
     }
 
-    /// <summary>
-    /// Tells the other players often for a while (see <see cref="HeroHidden.SayAgainSoon"/>), starting now.
-    /// </summary>
-    public void SayAgainSoon() {
-        _sayOftenUntil = Time.unscaledTime + HeroHidden.SayOftenFor;
-        _sayAgainAt = 0f;
-    }
-
     private void LateUpdate() {
-        if (_send == null) {
-            return;
-        }
-
         if (!_lookedForFsm) {
             _lookedForFsm = true;
             _fsm = HeroHidden.FindHoldFsm(GetComponents<PlayMakerFSM>());
@@ -356,30 +306,33 @@ internal class HeroHiddenWatcher : MonoBehaviour {
             _hiddenByTheRoom = false;
         }
 
-        var hidden = HeroHidden.HidesTheLocalHero(_fsm, _hiddenByTheRoom, gameObject, _body);
-        if (hidden == _hidden && (!hidden || Time.unscaledTime < _sayAgainAt)) {
-            return;
-        }
-
-        _hidden = hidden;
-        _sayAgainAt = Time.unscaledTime + (Time.unscaledTime < _sayOftenUntil
-            ? HeroHidden.SayOftenEvery
-            : HeroHidden.SayAgainAfter);
-        _send(!hidden ? HeroHidden.Shown : IsHiddenByTheRoom ? HeroHidden.HiddenByRoom : HeroHidden.Hidden);
+        _hidden = HeroHidden.HidesTheLocalHero(_fsm, _hiddenByTheRoom, gameObject, _body);
     }
 }
 
 /// <summary>
-/// Keeps the figure of another player hidden while the game hides them, for <see cref="HeroHidden"/>, and shows it
-/// again when they have not said for a while that they still are. Meanwhile a creature near them may draw them in its
+/// Keeps the figure of another player hidden while the game hides them, for <see cref="HeroHidden"/>, and for a moment
+/// after they came into the room, until they say whether it does. Meanwhile a creature near them may draw them in its
 /// own sprites, which are drawn in their look (see <see cref="HeldLook"/>).
 /// </summary>
 internal class HiddenFigure : MonoBehaviour {
     /// <summary>
-    /// Until when the figure stays hidden, in unscaled time, or 0 once it is shown again.
+    /// Whether the player said that the game hides them.
     /// </summary>
     [NonSerialized]
-    public float HiddenUntil;
+    public bool Hidden;
+
+    /// <summary>
+    /// Until when the figure of a player who just came into the room stays hidden, in unscaled time, or 0 (see
+    /// <see cref="HeroHidden.HideNewcomer"/>).
+    /// </summary>
+    [NonSerialized]
+    public float NewcomerUntil;
+
+    /// <summary>
+    /// Whether the figure is hidden now.
+    /// </summary>
+    public bool IsHidden => Hidden || NewcomerUntil > Time.unscaledTime;
 
     /// <summary>
     /// Whether the room hides the player, rather than a creature that holds them.
@@ -404,15 +357,14 @@ internal class HiddenFigure : MonoBehaviour {
     }
 
     private void Update() {
-        if (HiddenUntil <= 0f) {
-            StopLooking();
-            return;
+        // A player who came in and has not said yet whether the game hides them shows once the moment is over
+        if (NewcomerUntil > 0f && Time.unscaledTime >= NewcomerUntil) {
+            NewcomerUntil = 0f;
+            HeroChildEffects.ShowBodyUnlessHidden(gameObject);
         }
 
-        if (Time.unscaledTime >= HiddenUntil) {
-            HiddenUntil = 0f;
+        if (!IsHidden) {
             StopLooking();
-            HeroChildEffects.ShowBodyUnlessHidden(gameObject);
             return;
         }
 

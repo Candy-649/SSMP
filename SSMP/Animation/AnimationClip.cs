@@ -822,7 +822,10 @@ internal enum AnimationClip {
     HeroPartClip,
     HeroChildParticle,
 
-    // Whether the game hides the hero, which a creature holding them does, and a room that has them
+    /// <summary>
+    /// Unused: whether the game hides the hero is a look of the player, said with every update (see Effects.HeroHidden);
+    /// it keeps the numbers of the clips after it.
+    /// </summary>
     HeroHidden,
 
     /// <summary>

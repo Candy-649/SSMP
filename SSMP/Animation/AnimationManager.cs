@@ -730,9 +730,6 @@ internal class AnimationManager {
         { AnimationClip.HeroPartClip, HeroPartClips.Instance },
         { AnimationClip.HeroChildParticle, HeroChildParticles.Instance },
 
-        // The game hiding the hero
-        { AnimationClip.HeroHidden, HeroHidden.Instance },
-
         // The dust that the game raises anew under the hero
         { AnimationClip.HeroDust, HeroDust.Instance },
 
@@ -749,6 +746,9 @@ internal class AnimationManager {
     /// <see cref="ILook"/>).
     /// </summary>
     private static readonly Dictionary<LookKind, ILook> LookEffects = new() {
+        // The game hiding the hero
+        { LookKind.Hidden, HeroHidden.Instance },
+
         // A figure of the hero that the room shows in its place
         { LookKind.RoomFigure, HeroRoomFigure.Instance },
     };
@@ -1691,7 +1691,7 @@ internal class AnimationManager {
         HeroChildEffects.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroChildEffect, effectInfo));
         HeroPartClips.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroPartClip, effectInfo));
         HeroChildParticles.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroChildParticle, effectInfo));
-        HeroHidden.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroHidden, effectInfo));
+        HeroHidden.Watch(hc);
         HeroRoomFigure.Watch(hc);
         HeroDust.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroDust, effectInfo));
         HeroHarpoon.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroHarpoon, effectInfo));
