@@ -85,6 +85,11 @@ internal struct ToolSnapshot {
     public float AngularVelocity;
 
     /// <summary>
+    /// Whether it faces left: whether its size across is turned over.
+    /// </summary>
+    public bool FacesLeft;
+
+    /// <summary>
     /// Takes a snapshot of a thing now.
     /// </summary>
     public static ToolSnapshot Of(GameObject thing) {
@@ -94,17 +99,28 @@ internal struct ToolSnapshot {
             Position = transform.position,
             Rotation = transform.eulerAngles.z,
             Velocity = body != null ? body.linearVelocity : Vector2.zero,
-            AngularVelocity = body != null ? body.angularVelocity : 0f
+            AngularVelocity = body != null ? body.angularVelocity : 0f,
+            FacesLeft = transform.localScale.x < 0f
         };
     }
 
     /// <summary>
-    /// Puts a thing where the snapshot has it and moving the way it moved.
+    /// Puts a thing where the snapshot has it and moving the way it moved, and facing the way it faced if its look comes
+    /// from the thrower (see <see cref="ToolCopyRules.KeepsStartLook"/>).
     /// </summary>
     public void ApplyTo(GameObject thing) {
         var transform = thing.transform;
         transform.position = new Vector3(Position.x, Position.y, transform.position.z);
         transform.rotation = Quaternion.Euler(0f, 0f, Rotation);
+
+        // A change of state turns a tack by a roll as it shakes, or to what struck it in each game, where the copy came
+        // out mirrored half the time (review of e344a47)
+        if (ToolCopyRules.KeepsStartLook(thing.name)) {
+            var scale = transform.localScale;
+            if (scale.x < 0f != FacesLeft) {
+                transform.localScale = new Vector3(-scale.x, scale.y, scale.z);
+            }
+        }
 
         if (thing.TryGetComponent<Rigidbody2D>(out var body)) {
             body.position = Position;
@@ -124,6 +140,7 @@ internal struct ToolSnapshot {
         writer.Write(Velocity.x);
         writer.Write(Velocity.y);
         writer.Write(AngularVelocity);
+        writer.Write(FacesLeft);
     }
 
     /// <summary>
@@ -134,7 +151,8 @@ internal struct ToolSnapshot {
             Position = new Vector2(reader.ReadSingle(), reader.ReadSingle()),
             Rotation = reader.ReadSingle(),
             Velocity = new Vector2(reader.ReadSingle(), reader.ReadSingle()),
-            AngularVelocity = reader.ReadSingle()
+            AngularVelocity = reader.ReadSingle(),
+            FacesLeft = reader.ReadBoolean()
         };
     }
 }
