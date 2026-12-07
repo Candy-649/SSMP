@@ -509,7 +509,7 @@ internal partial class CoopSave {
     /// The state machine that took the steps told in a row, the frame in which it did, and how many words there were
     /// after them (see <see cref="_toldInARow"/>).
     /// </summary>
-    private (Fsm Fsm, int Frame, int WordsAfter) _toldInARowOf;
+    private (Fsm Fsm, int Frame, uint Order) _toldInARowOf;
 
     /// <summary>
     /// Whether each state of a creature that every game runs by itself that it went round to does nothing but search
@@ -1151,6 +1151,13 @@ internal partial class CoopSave {
         }
 
         SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        if (TrySkipSearchStep(self, toState, kind, teller, struck)) {
+            EnterOwnState(orig, self, toState);
+            TakeEarlyCatch(self, toState);
+            TakeEarlyHit(self, toState);
+            return;
+        }
+
         var target = OwnCreatures.TargetThere is { } told && told.Creature == creature
             ? told.There
             : AimedAtHere(creature);
@@ -1234,9 +1241,14 @@ internal partial class CoopSave {
             _toldOnWord = null;
 
             // With what the rounds before that it stands for worked with
-            var rounds = RoundsBefore(self, toState);
+            _silentSearches.Remove(self, out var search);
+            var rounds = search == null ? RoundsBefore(self, toState) : [];
             foreach (var before in rounds) {
                 setOnIt.AddRange(before.SetOnIt.Concat(before.Left is { } left ? WorkedWith(left) : []));
+            }
+
+            if (search != null) {
+                setOnIt.AddRange(search.Worked);
             }
 
             var update = OwnCreatureUpdate(machine, step, setOnIt, waitedFor);
@@ -1336,7 +1348,7 @@ internal partial class CoopSave {
         Fsm fsm,
         FsmState state
     ) {
-        if (_toldInARowOf != (fsm, Time.frameCount, _netClient.UpdateManager.CoopSaveUpdatesSet)) {
+        if (_toldInARowOf != (fsm, Time.frameCount, _netClient.UpdateManager.CoopEventOrder)) {
             _toldInARow.Clear();
         }
 
@@ -1380,18 +1392,18 @@ internal partial class CoopSave {
         List<(FsmState? Left, FsmState State, List<string> SetOnIt, int WordsBefore)> rounds
     ) {
         var updates = _netClient.UpdateManager;
-        if (rounds.Count > 0) {
+        if (rounds.Count > 0 &&
+            updates.TryTakeBackCoopSaveUpdates(updates.CoopSaveUpdatesSet - rounds[0].WordsBefore, _toldInARowOf.Order)) {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' goes round to '{state.Name}' of '{fsm.Name}' once more in " +
                 $"this frame, as it searches: the {rounds.Count} step(s) of the round before are not told"
             );
-            updates.TakeBackCoopSaveUpdates(updates.CoopSaveUpdatesSet - rounds[0].WordsBefore);
             _toldInARow.RemoveRange(_toldInARow.Count - rounds.Count, rounds.Count);
         }
 
         _toldInARow.Add((fsm.ActiveState, state, setOnIt, updates.CoopSaveUpdatesSet));
         SendToRoomMembers(update);
-        _toldInARowOf = (fsm, Time.frameCount, updates.CoopSaveUpdatesSet);
+        _toldInARowOf = (fsm, Time.frameCount, updates.CoopEventOrder);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ extern alias production;
 
 using System.Reflection;
 using production::SSMP.Api.Addon;
+using production::SSMP.Game.Client.Save;
 using production::SSMP.Networking;
 using production::SSMP.Networking.Client;
 using production::SSMP.Networking.Packet;
@@ -24,6 +25,11 @@ internal static class CoopEventOrderCheck {
         }
         DispatchMixedSenders();
         RetransmitLegacyGap();
+        CheckSearchRoundVariables();
+        CheckSearchWaits();
+        CheckSearchReplacement(interveningHit: false, flushRound: false);
+        CheckSearchReplacement(interveningHit: false, flushRound: true);
+        CheckSearchReplacement(interveningHit: true, flushRound: false);
 
         var version = ModVersion.AsAddon();
         Require(version.Version != ModVersion.Short && version.Version.Length <= Addon.MaxVersionLength,
@@ -32,7 +38,101 @@ internal static class CoopEventOrderCheck {
             "The version received in the handshake must match the version used for acceptance.");
 
         Console.WriteLine("Co-op event order passed: both dispatchers, hit-hit-death across packets, " +
-                          "sender identity, wrap, Steam duplicates, and legacy UDP retransmission.");
+                          "sender identity, wrap, Steam duplicates, legacy UDP retransmission and search compaction.");
+    }
+
+    private static void CheckSearchRoundVariables() {
+        var search = new CreatureSearchRound<string>("find", 1, uint.MaxValue);
+        search.RecordLoopStep("find", "ray");
+        search.RecordLoopStep("ray", "find");
+        var reads = 0;
+        IEnumerable<string> ReadVariables(string state) {
+            reads++;
+            return [state, "shared"];
+        }
+
+        search.Collect("ray", ReadVariables);
+        for (var i = 0; i < 990; i++) {
+            search.Visit("find", "ray", ReadVariables);
+            search.Visit("ray", "find", ReadVariables);
+        }
+
+        search.Collect("cancel", ReadVariables);
+        Require(reads == 3 && search.Rounds == 992 && search.Worked.SetEquals(["find", "ray", "cancel", "shared"]),
+            "Search compaction must collect each state's variables once and keep the exit data.");
+        Require(search.CanContinue(1, uint.MaxValue, "find", "ray") &&
+                !search.CanContinue(2, uint.MaxValue, "find", "ray") && !search.CanContinue(1, 0, "find", "ray"),
+            "A new frame or interleaved event must end a search's silent steps.");
+        Require(!search.CanContinue(1, uint.MaxValue, "ray", "wait") &&
+                !search.CanContinue(1, uint.MaxValue, "find", "find"),
+            "A previously unseen transition must be published, even when it leads to a known search state.");
+        search.Ended = true;
+        Require(!search.CanContinue(1, uint.MaxValue, "find", "ray"),
+            "A completed search cannot start suppressing steps again.");
+    }
+
+    private static void CheckSearchWaits() {
+        foreach (var type in new[] { "Wait", "WaitRandom", "RandomWait", "NextFrameEvent", "WaitForHeroInPosition" }) {
+            Require(CreatureSearchAction.CanWait(type), $"{type} must end silent searching before entering its state.");
+        }
+
+        Require(CreatureSearchAction.CanWait("SendEvent", delay: 0.1f) &&
+                CreatureSearchAction.CanWait("SendEvent", variableDelay: true) &&
+                CreatureSearchAction.CanWait("SendEvent", repeats: true),
+            "Delayed, variable-delay and repeating events must end silent searching.");
+        Require(!CreatureSearchAction.CanWait("SendEvent") && !CreatureSearchAction.CanWait("RayCast2d"),
+            "An immediate event or a ray cast can stay in an observed search loop.");
+    }
+
+    private static void CheckSearchReplacement(bool interveningHit, bool flushRound) {
+        var wire = new CapturingTransport(legacy: false);
+        var sender = new ClientUpdateManager { Transport = wire };
+        SetField(sender, "_coopOrder", uint.MaxValue - 2);
+
+        sender.SetCoopSaveUpdate(SearchStep("first"));
+        sender.SetCoopSaveUpdate(SearchStep("retry"));
+        var retryOrder = sender.CoopEventOrder;
+        if (flushRound) {
+            Flush(sender);
+        }
+
+        if (interveningHit) {
+            sender.SetCoopHitUpdate(new CoopHitUpdate { Path = "hit" });
+        }
+
+        Require(sender.TryTakeBackCoopSaveUpdates(1, retryOrder) != interveningHit,
+            "Only a search with no intervening co-op event may take back its pending step.");
+        sender.SetCoopSaveUpdate(SearchStep("exit"));
+        Flush(sender);
+
+        var events = new List<(uint Order, string Name)>();
+        var packets = new PacketManager();
+        var epoch = new QuickEpochFence();
+        packets.RegisterServerUpdatePacketHandler<CoopSaveUpdate>(ServerUpdatePacketId.CoopSaveUpdate, (_, save) =>
+            events.Add((save.Order, save.ObjectPath)));
+        packets.RegisterServerUpdatePacketHandler<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate, (_, hit) =>
+            events.Add((hit.Order, hit.Path)));
+        foreach (var bytes in wire.Frames) {
+            foreach (var packet in Read<ServerUpdatePacket, ServerUpdatePacketId>(bytes)) {
+                packets.HandleServerUpdatePacket(Sender, packet, epoch);
+            }
+        }
+
+        var expected = new List<(uint, string)> { (uint.MaxValue - 1, "first") };
+        if (interveningHit || flushRound) {
+            expected.Add((uint.MaxValue, "retry"));
+        }
+
+        if (interveningHit) {
+            expected.Add((0, "hit"));
+        }
+
+        expected.Add((interveningHit ? 1u : 0u, "exit"));
+        Require(events.SequenceEqual(expected), "Search replacement must preserve event order, gaps and flushed steps.");
+
+        static CoopSaveUpdate SearchStep(string name) => new() {
+            Kind = CoopSaveUpdateKind.OwnCreature, ObjectPath = name
+        };
     }
 
     private static void ForwardHitHitDeath(bool legacy, bool splitAtSource) {
