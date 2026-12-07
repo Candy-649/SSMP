@@ -877,6 +877,10 @@ internal partial class CoopSave {
         // exchanges their world anyway.
         _updatesOutOfRoom.RemoveAll(update => update.PlayerId == id);
 
+        // What they held in the room lets go even where the check with them was over already, as when a newer round
+        // began before their hello came (review of 6411a46: a cog that held them stood still for good)
+        LetGoOfHoldsOf(id, username);
+
         if (_memberChecks.ContainsKey(id) || _checkedMembers.Contains(id)) {
             PartnerLeft(id, Lang.Pick("left", "离开了"), username);
 
@@ -922,9 +926,7 @@ internal partial class CoopSave {
 
         // What they held down here lets go, also as the last of them leaves: the end of the check forgets who stands
         // on a plate or hangs on a ring, but lets go of neither, which then stayed held for good
-        ForgetPlatesOf(id);
-        ForgetRingHoldsOf(id, name ?? "?");
-        ForgetCogsOf(id);
+        LetGoOfHoldsOf(id, name ?? "?");
         if (_checkedMembers.Count == 0) {
             ResetCheck();
         } else {
@@ -994,6 +996,9 @@ internal partial class CoopSave {
             ));
         }
 
+        // Nobody is left to hold anything in the room: what the members held lets go (D48; review of 6411a46: a cog
+        // that held one of them stood still for good, as plates and rings did before)
+        LetGoOfMemberHolds();
         ResetCheck();
 
         // This path does not go through ResetSession either, so the same cocoon and the same memory of a partner

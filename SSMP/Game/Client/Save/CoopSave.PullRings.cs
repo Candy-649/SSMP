@@ -677,16 +677,12 @@ internal partial class CoopSave {
         HideMaggotsOf(player);
         HideDeliveryLooksOf(player);
 
+        // What they held in the room lets go, should their letting go never have come (D48)
         try {
-            ForgetRingHoldsOf(player.Id, player.Username);
+            LetGoOfHoldsOf(player.Id, player.Username);
         } catch (Exception e) {
-            Logger.Warn($"Could not let go of the rings that {player.Username} held: {e.Message}");
+            Logger.Warn($"Could not let go of what {player.Username} held: {e.Message}");
         }
-
-        // Nobody stands on a plate of a room they left, should their getting off it never have come, nor is held by a
-        // cog there (D48)
-        ForgetPlatesOf(player.Id);
-        ForgetCogsOf(player.Id);
 
         // The heat lamps are whole for them when they come back, as the room loads anew (see CoopSave.HeatLamps)
         try {
@@ -708,10 +704,21 @@ internal partial class CoopSave {
             .Distinct()
             .ToList();
         foreach (var id in holders) {
-            ForgetPlatesOf(id);
-            ForgetRingHoldsOf(id, _playerData.TryGetValue(id, out var player) ? player.Username : "?");
-            ForgetCogsOf(id);
+            LetGoOfHoldsOf(id, _playerData.TryGetValue(id, out var player) ? player.Username : "?");
         }
+    }
+
+    /// <summary>
+    /// Lets go of all that a member held in the room: the plates they stood on, the cogs that held them and the rings
+    /// they held, for a member who left the room or the save, or whose session ended (D48). The hatches and toll
+    /// benches that they keep open or up in their games go with the save (ForgetTrapdoorsOf, ForgetTollBenchesOf).
+    /// </summary>
+    /// <param name="id">The ID of the member.</param>
+    /// <param name="name">The name of the member, for the log.</param>
+    private void LetGoOfHoldsOf(ushort id, string name) {
+        ForgetPlatesOf(id);
+        ForgetCogsOf(id);
+        ForgetRingHoldsOf(id, name);
     }
 
     /// <summary>
