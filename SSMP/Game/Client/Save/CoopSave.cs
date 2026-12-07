@@ -689,7 +689,7 @@ internal partial class CoopSave {
         }
 
         // A toll bench here that the partner keeps up in their game doesn't flip back
-        if (_partnerTollBenches.Count > 0 && fsmEvent != null && HoldsTollBenchEvent(self, fsmEvent)) {
+        if (_tollBenchHolders.Things.Count > 0 && fsmEvent != null && HoldsTollBenchEvent(self, fsmEvent)) {
             return;
         }
 
