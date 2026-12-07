@@ -85,6 +85,8 @@ internal sealed class SpeedrunTimerHud(GameObject canvasRoot, ModSettings settin
             new Vector2(160, 28), new Vector2(-63, -top), 19, colour, TextAnchor.MiddleLeft);
         var value = WaitingRoomPanel.CreateLabel(_panel!, name + " time", "", anchor, anchor,
             new Vector2(144, 28), new Vector2(70, -top), valueSize, colour, TextAnchor.MiddleRight);
+        label.verticalOverflow = value.verticalOverflow = VerticalWrapMode.Overflow;
+        value.horizontalOverflow = HorizontalWrapMode.Overflow;
         label.raycastTarget = value.raycastTarget = false;
         return (label, value);
     }
