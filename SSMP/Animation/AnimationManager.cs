@@ -318,6 +318,8 @@ internal class AnimationManager {
         { "Dash Upper Recovery", AnimationClip.DashUpperRecovery },
         { "Wanderer Dash Attack", AnimationClip.WandererDashAttack },
         { "Wanderer Dash Attack Alt", AnimationClip.WandererDashAttackAlt },
+        { "Wanderer DashRecoil", AnimationClip.WandererDashRecoil },
+        { "Wanderer RecoilStab", AnimationClip.WandererRecoilStab },
         { "DownSlash", AnimationClip.DownSlash },
         { "DownSlashAlt", AnimationClip.DownSlashAlt },
         { "SpinBall Antic", AnimationClip.SpinBallAntic },
@@ -709,6 +711,7 @@ internal class AnimationManager {
         { AnimationClip.WitchTentacles, BindBurst.Instance },
         { AnimationClip.WitchLash, WitchLash.Instance },
         { AnimationClip.WitchHeal, WitchHeal.Instance },
+        { AnimationClip.WandererRecoilStabSlash, new Slash(SlashBase.SlashType.RecoilStab) },
         { AnimationClip.ShamanCancel, new Bind { BindState = Bind.State.ShamanCancel } },
         { AnimationClip.BindInterrupt, BindInterrupt.Instance },
         { AnimationClip.Bench, new Bench() },
@@ -1577,6 +1580,16 @@ internal class AnimationManager {
         WitchLash.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.WitchLash, effectInfo));
         WitchHeal.Watch(effectInfo => SendSubAnimation(AnimationClip.WitchHeal, effectInfo));
         BeamShot.Watch(hc, OnToolMessage);
+
+        // The stab that the Wanderer crest may follow the bounce of its dash attack with: its slash is said as the game
+        // starts it, which is a moment into the clip of the stab, the second of its triggers. The bounce and the stab
+        // went to nobody, as clips the list did not have, and nothing of the stab showed on the character (the user's
+        // log of 12-03, 21:44:45.394; USER 12-05 "第7个去修")
+        FsmStateActionInjector.Inject(
+            hc.sprintFSM.GetState("RecoilStab Attack"),
+            _ => SendSubAnimation(AnimationClip.WandererRecoilStabSlash, SlashBase.GetSlashEffectInfo()),
+            name: "Wanderer RecoilStab"
+        );
 
         // Find bind FSM
         var heroFsms = hc.GetComponents<PlayMakerFSM>();

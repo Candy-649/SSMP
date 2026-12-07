@@ -845,5 +845,18 @@ internal enum AnimationClip {
     /// <summary>
     /// A heal of the tendrils of a bind of the Witch crest (see Effects.WitchHeal)
     /// </summary>
-    WitchHeal
+    WitchHeal,
+
+    /// <summary>
+    /// The bounce of the Wanderer crest's dash attack off what it struck (the hero's 'Sprint' FSM, "Attack Recoil")
+    /// </summary>
+    WandererDashRecoil,
+    /// <summary>
+    /// The stab that the Wanderer crest may follow that bounce with, from its wind-up on ("RecoilStab Antic")
+    /// </summary>
+    WandererRecoilStab,
+    /// <summary>
+    /// The slash of that stab, said as the game starts it ("RecoilStab Attack"), a moment into the clip of the stab
+    /// </summary>
+    WandererRecoilStabSlash
 }

@@ -133,7 +133,7 @@ internal abstract class SlashBase : ParryableEffect {
         
         // Figure out the direction of the slash
         var dir = type switch {
-            SlashType.Dash or SlashType.Normal or SlashType.DashAlt or SlashType.NormalAlt => 
+            SlashType.Dash or SlashType.Normal or SlashType.DashAlt or SlashType.NormalAlt or SlashType.RecoilStab =>
                 playerObject.transform.localScale.x > 0 ? 180f : 0f,
             SlashType.Wall => playerObject.transform.localScale.x > 0 ? 0f : 180f,
             SlashType.Down or SlashType.DownAlt or SlashType.DownSpike => 270f,
@@ -321,10 +321,12 @@ internal abstract class SlashBase : ParryableEffect {
                 );
             case SlashType.DashAlt:
                 return GetPropertyFromConfigGroup<NailAttackBase>(
-                    configGroup, 
-                    overrideGroup, 
+                    configGroup,
+                    overrideGroup,
                     group => GetNailAttackBaseComponentFromObject(group.DashStabAlt)
                 );
+            case SlashType.RecoilStab:
+                return GetNailSlashInCrestObjectFromName(configGroup, "RecoilStab");
             default:
                 Logger.Error($"Cannot play animation for unknown nail slash: {type}");
                 break;
@@ -552,6 +554,12 @@ internal abstract class SlashBase : ParryableEffect {
         Wall,
         Dash,
         DashAlt,
+
+        /// <summary>
+        /// The stab that the Wanderer crest may follow the bounce of its dash attack with (the hero's
+        /// 'Attacks/Wanderer/RecoilStab')
+        /// </summary>
+        RecoilStab,
     }
 
     /// <summary>
