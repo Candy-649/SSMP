@@ -315,6 +315,7 @@ internal class UiManager : IUiManager {
     /// Starts as the bare transition; each registered hook wraps it.
     /// </summary>
     private Action _multiplayerMenuChain;
+    private bool _openingMultiplayerMenu;
 
     #endregion
 
@@ -393,7 +394,7 @@ internal class UiManager : IUiManager {
     public UiManager(ModSettings modSettings, NetClient netClient) {
         _modSettings = modSettings;
         _netClient = netClient;
-        _multiplayerMenuChain = () => UM.StartCoroutine(GoToMultiplayerMenu());
+        _multiplayerMenuChain = () => MonoBehaviourUtil.Instance.StartCoroutine(GoToMultiplayerMenu());
     }
 
     /// <inheritdoc />
@@ -608,6 +609,7 @@ internal class UiManager : IUiManager {
         _loanInterface?.Reset();
         _pauseSettings?.Close();
         var isNonGameplayScene = SceneUtil.IsNonGameplayScene(newScene.name);
+        if (newScene.name == "Menu_Title") HideMultiplayerMenu();
         if (!string.IsNullOrEmpty(oldScene.name) && !SceneUtil.IsNonGameplayScene(oldScene.name)) {
             _lastGameplayScene = oldScene.name;
         }
@@ -1159,6 +1161,7 @@ internal class UiManager : IUiManager {
 
         var existingButton = FindMultiplayerButton();
         if (existingButton != null) {
+            ConfigureButtonTriggers(existingButton);
             FixMultiplayerButtonNavigation(existingButton);
             return;
         }
@@ -1232,9 +1235,7 @@ internal class UiManager : IUiManager {
     /// Configures button click event triggers.
     /// </summary>
     private void ConfigureButtonTriggers(GameObject button) {
-        var eventTrigger = button.GetComponent<EventTrigger>();
-        if (eventTrigger == null) return;
-
+        var eventTrigger = button.GetComponent<EventTrigger>() ?? button.AddComponent<EventTrigger>();
         eventTrigger.triggers.Clear();
         AddButtonTriggers(eventTrigger, OnMultiplayerMenuRequested);
     }
@@ -1428,8 +1429,10 @@ internal class UiManager : IUiManager {
     /// Handles the multiplayer menu request by firing the notification event, then invoking the hook chain.
     /// </summary>
     private void OnMultiplayerMenuRequested() {
+        if (_openingMultiplayerMenu || _connectGroup.IsActive()) return;
         // A gamepad starts from the top of the menu when it is opened from the main menu. Back from the save selection
         // it stays by the control that went there
+        Logger.Info("Multiplayer menu requested from the title screen");
         PadNavigation.StartOver();
         MultiplayerButtonPressed?.Invoke();
         _multiplayerMenuChain.Invoke();
@@ -1443,34 +1446,40 @@ internal class UiManager : IUiManager {
     /// Coroutine to transition from main menu to multiplayer connection menu.
     /// </summary>
     private IEnumerator GoToMultiplayerMenu() {
-        IH.StopUIInput();
-        yield return FadeOutCurrentMenu();
-        IH.StartUIInput();
-        ShowMultiplayerMenu();
-    }
+        var ui = UM;
+        var input = IH;
+        if (_openingMultiplayerMenu || ui == null || input == null || ui.inputModule == null ||
+            EventSystem.current == null) yield break;
 
-    /// <summary>
-    /// Fades out the current menu based on state.
-    /// </summary>
-    private IEnumerator FadeOutCurrentMenu() {
-        switch (UM.menuState) {
-            case MainMenuState.MAIN_MENU:
-                UM.StartCoroutine(UM.FadeOutSprite(UM.gameTitle));
+        var scene = SceneUtil.GetCurrentSceneName();
+        _openingMultiplayerMenu = true;
+        try {
+            input.StopUIInput();
+            switch (ui.menuState) {
+                case MainMenuState.MAIN_MENU:
+                    if (ui.gameTitle != null) ui.StartCoroutine(ui.FadeOutSprite(ui.gameTitle));
+                    if (ui.subtitleFSM != null) {
+                        ui.subtitleFSM.SendEvent("FADE OUT");
+                    } else {
+                        Logger.Warn("The line under the title of the main menu is gone: the menu manager is a stale one");
+                    }
+                    if (ui.mainMenuScreen != null) yield return ui.StartCoroutine(ui.FadeOutCanvasGroup(ui.mainMenuScreen));
+                    break;
+                case MainMenuState.SAVE_PROFILES:
+                    yield return ui.StartCoroutine(ui.HideSaveProfileMenu(false));
+                    break;
+            }
+        } finally {
+            _openingMultiplayerMenu = false;
+            if (ui != null && ui == UM && scene == SceneUtil.GetCurrentSceneName() && input != null && input == IH &&
+                ui.inputModule != null && EventSystem.current != null) {
+                input.StartUIInput();
+            }
+        }
 
-                // The line under the title can be gone (see HookMenuReturn). Sending to it would throw here, with the
-                // menu's input taken away, and nothing would give it back
-                if (UM.subtitleFSM != null) {
-                    UM.subtitleFSM.SendEvent("FADE OUT");
-                } else {
-                    Logger.Warn("The line under the title of the main menu is gone: the menu manager is a stale one");
-                }
-
-                yield return UM.StartCoroutine(UM.FadeOutCanvasGroup(UM.mainMenuScreen));
-                break;
-            
-            case MainMenuState.SAVE_PROFILES:
-                yield return UM.StartCoroutine(UM.HideSaveProfileMenu(false));
-                break;
+        if (ui != null && ui == UM && scene == SceneUtil.GetCurrentSceneName()) {
+            ShowMultiplayerMenu();
+            Logger.Info("Multiplayer menu opened");
         }
     }
 
@@ -1579,7 +1588,7 @@ internal class UiManager : IUiManager {
         _isSlotSelectionActive = false;
         _saveSlotSelectedAction?.Invoke(false);
         
-        UM.StartCoroutine(GoToMultiplayerMenu());
+        MonoBehaviourUtil.Instance.StartCoroutine(GoToMultiplayerMenu());
         RestoreSaveMenuBackButton();
     }
 
