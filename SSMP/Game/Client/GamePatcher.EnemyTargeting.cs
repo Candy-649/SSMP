@@ -745,9 +745,15 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Notes a child that an action put under another parent, which leaves a line of children that a creature picks
+    /// from by a roll, or comes back to it (see CoopSave.NoteLineMove): the child, and its parent before.
+    /// </summary>
+    internal static Action<GameObject, Transform?>? LineMoved { get; set; }
+
+    /// <summary>
     /// Has whose targeting an object keeps found again from where it is now that an action has put it under another
     /// parent (see <see cref="ForgetTargetOwnersUnder"/>), and notes one that leaves a line of children that a creature
-    /// picks from, or comes back to it (see CoopSave.NoteLineMove).
+    /// picks from, or comes back to it (see <see cref="LineMoved"/>).
     /// </summary>
     /// <param name="orig">The original action enter method.</param>
     /// <param name="self">The FSM action instance.</param>
@@ -763,7 +769,7 @@ internal partial class GamePatcher {
 
         if (moved != null) {
             ForgetTargetOwnersUnder(moved);
-            Save.CoopSave.NoteLineMove(moved, before);
+            LineMoved?.Invoke(moved, before);
         }
     }
 
