@@ -75,6 +75,8 @@ public static class SteamManager {
     /// </summary>
     public static event Action<CSteamID>? LobbyJoinedEvent;
 
+    internal static event Action<CSteamID>? LobbyJoinRequestedEvent;
+
     /// <summary>
     /// Event fired when joining a lobby failed, with what Steam answered, or null when Steam did not answer at all.
     /// Nothing said so before, so a player who accepted an invite to a lobby that was gone saw nothing happen.
@@ -248,6 +250,7 @@ public static class SteamManager {
             }
 
             StartCallbackTimer();
+            RequestLaunchLobby();
 
             return true;
         } catch (Exception e) {
@@ -319,6 +322,19 @@ public static class SteamManager {
         var apiCall = SteamMatchmaking.JoinLobby(lobbyId);
         _lobbyEnterCallback?.Set(apiCall);
     }
+
+    private static void RequestLaunchLobby() {
+        var args = Environment.GetCommandLineArgs();
+        for (var i = 1; i + 1 < args.Length; i++) {
+            if (args[i] == "+connect_lobby" && ulong.TryParse(args[i + 1], out var lobbyId) && lobbyId != 0) {
+                RequestExternalLobbyJoin(new CSteamID(lobbyId));
+                return;
+            }
+        }
+    }
+
+    private static void RequestExternalLobbyJoin(CSteamID lobbyId) =>
+        ThreadUtil.RunActionOnMainThread(() => LobbyJoinRequestedEvent?.Invoke(lobbyId));
 
     /// <summary>
     /// The build this game is running, for telling whether the other player is running the same one.
@@ -837,7 +853,7 @@ public static class SteamManager {
     /// </summary>
     private static void OnGameLobbyJoinRequested(GameLobbyJoinRequested_t callback) {
         Logger.Info($"Accepting lobby invite: {callback.m_steamIDLobby}");
-        JoinLobby(callback.m_steamIDLobby);
+        RequestExternalLobbyJoin(callback.m_steamIDLobby);
     }
 
     /// <summary>
@@ -848,7 +864,7 @@ public static class SteamManager {
         
         // Parse lobby ID from connection string
         if (ulong.TryParse(callback.m_rgchConnect, out var lobbyIdRaw)) {
-            JoinLobby(new CSteamID(lobbyIdRaw));
+            RequestExternalLobbyJoin(new CSteamID(lobbyIdRaw));
         } else {
             Logger.Warn($"Could not parse lobby ID from connect string: {callback.m_rgchConnect}");
         }

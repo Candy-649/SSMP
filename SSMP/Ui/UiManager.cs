@@ -15,12 +15,14 @@ using SSMP.Ui.Chat;
 using SSMP.Ui.Component;
 using SSMP.Ui.Util;
 using SSMP.Util;
+using Steamworks;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
+using SteamManager = SSMP.Game.SteamManager;
 
 namespace SSMP.Ui;
 
@@ -316,6 +318,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private Action _multiplayerMenuChain;
     private bool _openingMultiplayerMenu;
+    private CSteamID? _requestedSteamLobby;
 
     #endregion
 
@@ -456,6 +459,7 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void RegisterMenuHooks() {
         EventHooks.UIManagerUIGoToMainMenu += TryAddMultiplayerScreen;
+        SteamManager.LobbyJoinRequestedEvent += OnSteamLobbyJoinRequested;
         _menuCancelHook = HookMenuCancel();
         _menuReturnHook = HookMenuReturn();
     }
@@ -610,6 +614,7 @@ internal class UiManager : IUiManager {
         _pauseSettings?.Close();
         var isNonGameplayScene = SceneUtil.IsNonGameplayScene(newScene.name);
         if (newScene.name == "Menu_Title") HideMultiplayerMenu();
+        else if (oldScene.name == "Menu_Title") _requestedSteamLobby = null;
         if (!string.IsNullOrEmpty(oldScene.name) && !SceneUtil.IsNonGameplayScene(oldScene.name)) {
             _lastGameplayScene = oldScene.name;
         }
@@ -1438,6 +1443,35 @@ internal class UiManager : IUiManager {
         _multiplayerMenuChain.Invoke();
     }
 
+    private void OnSteamLobbyJoinRequested(CSteamID lobbyId) {
+        var scene = SceneUtil.GetCurrentSceneName();
+        if (scene != "Quit_To_Menu" && !SceneUtil.IsNonGameplayScene(scene)) {
+            SteamManager.JoinLobby(lobbyId);
+            return;
+        }
+
+        _requestedSteamLobby = lobbyId;
+    }
+
+    private void JoinInvitedLobbyWhenReady() {
+        if (_requestedSteamLobby is not { } lobbyId || SceneUtil.GetCurrentSceneName() != "Menu_Title" ||
+            _openingMultiplayerMenu || _isSlotSelectionActive) return;
+
+        if (_connectGroup.IsActive()) {
+            _requestedSteamLobby = null;
+            if (SteamManager.Lobby != lobbyId || _netClient.ConnectionStatus == ClientConnectionStatus.NotConnected) {
+                _connectInterface.JoinInvitedSteamLobby(lobbyId);
+            }
+            return;
+        }
+
+        if (UM is { menuState: MainMenuState.MAIN_MENU or MainMenuState.SAVE_PROFILES, IsFadingMenu: false } ui &&
+            ui.inputModule != null && IH is { acceptingInput: true } && EventSystem.current != null) {
+            PadNavigation.StartOver();
+            MonoBehaviourUtil.Instance.StartCoroutine(GoToMultiplayerMenu());
+        }
+    }
+
     #endregion
 
     #region Menu Navigation
@@ -1629,6 +1663,7 @@ internal class UiManager : IUiManager {
     /// Called every frame by Unity's update system.
     /// </summary>
     private void CheckKeyBinds() {
+        JoinInvitedLobbyWhenReady();
         if (_quickSave != null && (_coopSave?.SteelPending == true || _quickSave.ShowsSteel)) {
             if (!_quickSave.ShowsSteel) {
                 _bugReportMenu?.Close();
