@@ -1590,7 +1590,11 @@ internal partial class CoopHits {
             yield break;
         }
 
+        // Held once what set off the moment is through, which may set it moving afresh: a clash tells the attack that
+        // it was parried, and a creature that charged is knocked back at once (review of 273a6e7: let go, it went on
+        // at the speed of its charge)
         StillUntil[creature] = until;
+        yield return new WaitForEndOfFrame();
         var still = new Still(creature);
         while (Time.unscaledTime < StillUntil[creature]) {
             yield return null;
@@ -1606,13 +1610,21 @@ internal partial class CoopHits {
     /// A creature that stands still alone for a moment (see <see cref="StandStill"/>): its state machines and those of
     /// what is under it take no steps of their own time, which a word or a blow still takes them through; its clips,
     /// bodies and tweens stand, and go on as they were once it is let go of. A thing under it gone meanwhile is left
-    /// be.
+    /// be, and so is what is under it but not of it (see <see cref="IsOf"/>).
     /// </summary>
     private sealed class Still {
         /// <summary>
-        /// The state machines held, which ran by themselves before.
+        /// The state machines held, which ran by themselves before, with the state that each was in and when it
+        /// entered it.
         /// </summary>
-        private readonly List<Fsm> _machines = [];
+        private readonly List<(Fsm Machine, FsmState? State, float Entered)> _machines = [];
+
+        /// <summary>
+        /// What runs the state machines of a thing at each step of physics and after each frame, which ran before
+        /// (PlayMakerFixedUpdate, PlayMakerLateUpdate): the state machines take no steps of their own time there either
+        /// (review of 273a6e7: what chases or flies to a distance went on so).
+        /// </summary>
+        private readonly List<Behaviour> _runners = [];
 
         /// <summary>
         /// The clips held, which played before.
@@ -1630,33 +1642,48 @@ internal partial class CoopHits {
         private readonly List<GameObject> _tweened = [];
 
         /// <summary>
-        /// Holds a creature still.
+        /// Holds a creature still. One gone by then holds nothing.
         /// </summary>
         public Still(GameObject creature) {
+            if (creature == null) {
+                return;
+            }
+
             foreach (var machine in creature.GetComponentsInChildren<PlayMakerFSM>()) {
-                if (!machine.Fsm.ManualUpdate) {
+                if (IsOf(machine, creature) && !machine.Fsm.ManualUpdate) {
                     machine.Fsm.ManualUpdate = true;
-                    _machines.Add(machine.Fsm);
+                    var state = machine.Fsm.ActiveState;
+                    _machines.Add((machine.Fsm, state, state?.RealStartTime ?? 0f));
                 }
             }
 
+            foreach (var runner in creature.GetComponentsInChildren<PlayMakerFixedUpdate>()) {
+                Hold(runner, creature);
+            }
+
+            foreach (var runner in creature.GetComponentsInChildren<PlayMakerLateUpdate>()) {
+                Hold(runner, creature);
+            }
+
             foreach (var clip in creature.GetComponentsInChildren<tk2dSpriteAnimator>()) {
-                if (clip.Playing && !clip.Paused) {
+                if (IsOf(clip, creature) && clip.Playing && !clip.Paused) {
                     clip.Pause();
                     _clips.Add(clip);
                 }
             }
 
             foreach (var body in creature.GetComponentsInChildren<Rigidbody2D>()) {
-                _bodies.Add((body, body.linearVelocity, body.angularVelocity, body.constraints));
-                body.constraints = RigidbodyConstraints2D.FreezeAll;
-                body.linearVelocity = Vector2.zero;
-                body.angularVelocity = 0f;
+                if (IsOf(body, creature)) {
+                    _bodies.Add((body, body.linearVelocity, body.angularVelocity, body.constraints));
+                    body.constraints = RigidbodyConstraints2D.FreezeAll;
+                    body.linearVelocity = Vector2.zero;
+                    body.angularVelocity = 0f;
+                }
             }
 
             // The game's own pause of the tweens of a thing, which nothing in the game pauses otherwise
             foreach (var tween in creature.GetComponentsInChildren<iTween>()) {
-                if (tween.enabled && !_tweened.Contains(tween.gameObject)) {
+                if (IsOf(tween, creature) && tween.enabled && !_tweened.Contains(tween.gameObject)) {
                     iTween.Pause(tween.gameObject);
                     _tweened.Add(tween.gameObject);
                 }
@@ -1664,11 +1691,47 @@ internal partial class CoopHits {
         }
 
         /// <summary>
-        /// Lets the creature go on as it was.
+        /// Holds what runs the state machines of a thing of a creature, which ran.
+        /// </summary>
+        private void Hold(Behaviour runner, GameObject creature) {
+            if (IsOf(runner, creature) && runner.enabled) {
+                runner.enabled = false;
+                _runners.Add(runner);
+            }
+        }
+
+        /// <summary>
+        /// Whether a thing under a creature is of it: not of another creature under it, like a wasp of its hive, which
+        /// was held twice where both stopped, and kept held for good by the second, and no player that it holds, like
+        /// one that a creature takes under itself in a catch (review of 273a6e7).
+        /// </summary>
+        private static bool IsOf(Component thing, GameObject creature) {
+            for (var at = thing.transform; at.gameObject != creature; at = at.parent) {
+                if (OwnCreatures.Has(at.gameObject) || PlayerTargetRegistry.IsHeroLikeObject(at.gameObject)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Lets the creature go on as it was. Where a blow or a word took one of its state machines into another state
+        /// meanwhile, what that set its bodies moving at was taken by the hold, and they go on from standing, not at
+        /// their speed from before, as a creature knocked back by a blow did (review of 273a6e7).
         /// </summary>
         public void LetGo() {
-            foreach (var machine in _machines) {
+            var stepped = _machines.Exists(each =>
+                each.Machine.ActiveState != each.State || each.State != null && each.State.RealStartTime != each.Entered
+            );
+            foreach (var (machine, _, _) in _machines) {
                 machine.ManualUpdate = false;
+            }
+
+            foreach (var runner in _runners) {
+                if (runner != null) {
+                    runner.enabled = true;
+                }
             }
 
             foreach (var clip in _clips) {
@@ -1680,8 +1743,10 @@ internal partial class CoopHits {
             foreach (var (body, speed, turn, held) in _bodies) {
                 if (body != null) {
                     body.constraints = held;
-                    body.linearVelocity = speed;
-                    body.angularVelocity = turn;
+                    if (!stepped) {
+                        body.linearVelocity = speed;
+                        body.angularVelocity = turn;
+                    }
                 }
             }
 
