@@ -332,11 +332,12 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
 
     /// <summary>
     /// How many updates of a two-player save were added to a packet, but for those that were taken back (see
-    /// <see cref="TakeBackCoopSaveUpdates"/>).
+    /// <see cref="TryTakeBackCoopSaveUpdates"/>).
     /// </summary>
     public int CoopSaveUpdatesSet { get; private set; }
 
     private uint _coopOrder;
+    public uint CoopEventOrder => _coopOrder;
 
     /// <summary>
     /// Add an update of a two-player save for another player to the current packet.
@@ -359,16 +360,22 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// still in the current packet.
     /// </summary>
     /// <param name="count">How many of the latest.</param>
-    public void TakeBackCoopSaveUpdates(int count) {
+    /// <param name="expectedOrder">The event order before a replacement, including intervening hits.</param>
+    public bool TryTakeBackCoopSaveUpdates(int count, uint expectedOrder) {
         lock (Lock) {
+            if (_coopOrder != expectedOrder) {
+                return false;
+            }
+
             if (!CurrentUpdatePacket.TryGetSendingPacketData(ServerUpdatePacketId.CoopSaveUpdate, out var packetData)) {
-                return;
+                return true;
             }
 
             var updates = ((PacketDataCollection<CoopSaveUpdate>) packetData).DataInstances;
             var back = System.Math.Min(count, updates.Count);
             updates.RemoveRange(updates.Count - back, back);
             CoopSaveUpdatesSet -= back;
+            return true;
         }
     }
 
