@@ -1085,6 +1085,7 @@ internal partial class CoopHits {
                 var what = update.Kind switch {
                     CoopHitKind.ObjectTouch => "touch",
                     CoopHitKind.ObjectEvents => "events",
+                    CoopHitKind.ObjectHurtPlayer => "hurt",
                     _ => "hit"
                 };
                 if (held.Target == null) {
@@ -1096,10 +1097,12 @@ internal partial class CoopHits {
                 }
 
                 // Behind another for the same thing that still waits, or the thing is still between hits, which events
-                // do not wait for, or its creature still plays a move through here
+                // and hurts do not wait for, or its creature still plays a move through here, or it is still on its way
+                // to the state that theirs answered it from (see ComesToTake)
                 var waited = now - held.Since;
                 var waits = IsHeld(held.Target) || WaitsForAMove?.Invoke(held.Target) == true ||
-                            (update.Kind != CoopHitKind.ObjectEvents && IsBetweenHits(held.Target));
+                            update.Kind is not (CoopHitKind.ObjectEvents or CoopHitKind.ObjectHurtPlayer) &&
+                            IsBetweenHits(held.Target) || StillComesToTake(update, held.Target);
                 if (waited < HeldReplayTime && waits) {
                     _heldReplays.Add(held);
                     continue;
@@ -1109,6 +1112,8 @@ internal partial class CoopHits {
                     ReplayTouch(update, waited);
                 } else if (update.Kind == CoopHitKind.ObjectEvents) {
                     ReplayObjectEvents(update, waited);
+                } else if (update.Kind == CoopHitKind.ObjectHurtPlayer) {
+                    ReplayPartHurt(update, waited);
                 } else {
                     ReplayHit(update, waited);
                 }
@@ -2617,6 +2622,7 @@ internal partial class CoopHits {
 
         _toldByTink = told;
         _toldRoom.Clear();
+        var from = told.Fsm.ActiveStateName;
 
         IHitResponder.HitResponse response;
         try {
@@ -2628,7 +2634,7 @@ internal partial class CoopHits {
         try {
             if (_toldRoom.Count == 0) {
                 TurnThrownBack(turned, before);
-            } else if (CreateEventsUpdate(told, _toldRoom, thrownPath) is { } update && _netClient.IsConnected) {
+            } else if (CreateEventsUpdate(told, _toldRoom, from, thrownPath) is { } update && _netClient.IsConnected) {
                 update.Strike = LocalStrikeNumber;
                 SendToRoomMembers(update);
                 NoteTraffic(
@@ -2852,12 +2858,15 @@ internal partial class CoopHits {
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="events">The events, each with the dice as it was told.</param>
+    /// <param name="from">The state that it was told them in, which a state machine a moment behind in another game
+    /// waits for (see <see cref="ComesToTake"/>).</param>
     /// <param name="thrownPath">For a state machine of a thing that a creature threw, its path as it was before it
     /// was told them (see <see cref="ThrownThings.PathOf(GameObject)"/>), which they can take away.</param>
     /// <returns>The update, or null if no member is in the scene or the object can't be found by others.</returns>
     private CoopHitUpdate? CreateEventsUpdate(
         PlayMakerFSM fsm,
         List<(string EventName, int[] Dice)> events,
+        string from,
         string? thrownPath = null
     ) {
         if (!IsAnyMemberInRoom()) {
@@ -2887,6 +2896,7 @@ internal partial class CoopHits {
             SharedDice.Write(writer, dice);
         }
 
+        writer.Write(from);
         writer.Flush();
 
         return new CoopHitUpdate {
@@ -2925,21 +2935,20 @@ internal partial class CoopHits {
             return;
         }
 
-        if (waited == null && WaitsForAMove?.Invoke(target) == true) {
-            _heldReplays.Add((update, target, Time.unscaledTime));
+        List<(string EventName, int[] Dice)> events;
+        string fromThere;
+        try {
+            (events, fromThere) = ReadEvents(update);
+        } catch (IOException) {
+            Logger.Warn($"Could not read the events the partner's game told {update.Path}");
             return;
         }
 
-        List<(string EventName, int[] Dice)> events = [];
-        try {
-            using var reader = new BinaryReader(new MemoryStream(update.Hit));
-            var count = reader.ReadByte();
-            for (var i = 0; i < count; i++) {
-                var eventName = reader.ReadString();
-                events.Add((eventName, SharedDice.Read(reader) ?? []));
-            }
-        } catch (IOException) {
-            Logger.Warn($"Could not read the events the partner's game told {update.Path}");
+        // One on a state machine a moment behind on its way to the state that theirs took it in waits for it (see
+        // ComesToTake)
+        if (waited == null && (WaitsForAMove?.Invoke(target) == true ||
+                               ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events)))) {
+            _heldReplays.Add((update, target, Time.unscaledTime));
             return;
         }
 
@@ -2965,6 +2974,36 @@ internal partial class CoopHits {
 
         NoteReplayed(update, "events", answered);
         ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
+    }
+
+    /// <summary>
+    /// Reads the events that a state machine of the room was told in another game, each with the dice as it was told
+    /// there, and the state that it was told them in (see <see cref="CreateEventsUpdate"/>).
+    /// </summary>
+    private static (List<(string EventName, int[] Dice)> Events, string From) ReadEvents(CoopHitUpdate update) {
+        List<(string EventName, int[] Dice)> events = [];
+        using var reader = new BinaryReader(new MemoryStream(update.Hit));
+        var count = reader.ReadByte();
+        for (var i = 0; i < count; i++) {
+            var eventName = reader.ReadString();
+            events.Add((eventName, SharedDice.Read(reader) ?? []));
+        }
+
+        return (events, reader.ReadString());
+    }
+
+    /// <summary>
+    /// The way by which the first of some events that a state machine is told takes it on from a state, or null where
+    /// none does (see <see cref="ComesToTake"/>).
+    /// </summary>
+    private static FsmTransition? EventsWay(Fsm fsm, FsmState state, List<(string EventName, int[] Dice)> events) {
+        foreach (var (eventName, _) in events) {
+            if (TakenOn(fsm, state, eventName) is { } way) {
+                return way;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -3211,7 +3250,7 @@ internal partial class CoopHits {
         var uncounted = update.Uncounted ? ", which its breakable did not count there, nor here" : "";
         var late = waited is { } time
             ? $" after waiting {time.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} s for " +
-              "the object to take hits again"
+              "the object to take it"
             : "";
         NoteTraffic(
             update.Scene,
