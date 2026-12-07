@@ -461,7 +461,12 @@ internal enum CoopSaveUpdateKind : byte {
     LiftState,
 
     /// <summary>
-    /// The sender drives a carriage with its buttons, or let go of them, with where the carriage is.
+    /// The drive of a carriage by the sender changed: a button pressed or let go, the carriage set off after the wait of
+    /// the buttons, stopped at an end or stood still after they let go. <see cref="CoopSaveUpdate.PartCount"/> is 1
+    /// while the sender drives it, <see cref="CoopSaveUpdate.Amounts"/> holds the number of the drive, and
+    /// <see cref="CoopSaveUpdate.Values"/> where the carriage is along its way, how fast it moves, the way it is
+    /// driven, what is left of the wait before it sets off, and the time of the sender's game to the server and back in
+    /// milliseconds, for how long the word took (D49).
     /// </summary>
     LiftDrive,
 
