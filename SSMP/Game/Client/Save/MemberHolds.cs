@@ -17,9 +17,9 @@ internal sealed class MemberHolds<TKey> where TKey : notnull {
     private readonly Dictionary<TKey, HashSet<ushort>> _holders = new();
 
     /// <summary>
-    /// The things that members hold.
+    /// The things that members hold, gone through without garbage, as kinds that keep them held do every frame.
     /// </summary>
-    public IEnumerable<TKey> Things => _holders.Keys;
+    public Dictionary<TKey, HashSet<ushort>>.KeyCollection Things => _holders.Keys;
 
     /// <summary>
     /// The members who hold anything.

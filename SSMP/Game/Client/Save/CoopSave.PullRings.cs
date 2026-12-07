@@ -683,8 +683,10 @@ internal partial class CoopSave {
             Logger.Warn($"Could not let go of the rings that {player.Username} held: {e.Message}");
         }
 
-        // Nobody stands on a plate of a room they left, should their getting off it never have come (D48)
+        // Nobody stands on a plate of a room they left, should their getting off it never have come, nor is held by a
+        // cog there (D48)
         ForgetPlatesOf(player.Id);
+        ForgetCogsOf(player.Id);
 
         // The heat lamps are whole for them when they come back, as the room loads anew (see CoopSave.HeatLamps)
         try {
@@ -695,18 +697,20 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Lets go of every plate that members stand on here and every ring that they hold here, for a session that ends
-    /// while the room stays: nothing comes of them from their games any more.
+    /// Lets go of every plate that members stand on here, every ring that they hold here and every cog that stands still
+    /// for them here, for a session that ends while the room stays: nothing comes of them from their games any more.
     /// </summary>
     private void LetGoOfMemberHolds() {
         var holders = _platesStoodOn.Members
             .Concat(_trapPlatesStoodOn.Members)
             .Concat(_ringHolders.Members)
+            .Concat(_cogsStoppedForMembers.Members)
             .Distinct()
             .ToList();
         foreach (var id in holders) {
             ForgetPlatesOf(id);
             ForgetRingHoldsOf(id, _playerData.TryGetValue(id, out var player) ? player.Username : "?");
+            ForgetCogsOf(id);
         }
     }
 
