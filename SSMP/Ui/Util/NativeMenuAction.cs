@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -174,6 +175,9 @@ internal sealed class NativeMenuAction {
 }
 
 internal sealed class NativeMenuActionFocus : MonoBehaviour, IPointerEnterHandler {
+    private const BindingFlags InstanceMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private static readonly MethodInfo? HookUpAudioPlayer = typeof(MenuSelectable).GetMethod("HookUpAudioPlayer", InstanceMembers);
+    private static readonly FieldInfo? MenuAudioSource = typeof(MenuAudioController).GetField("audioSource", InstanceMembers);
     private MenuButton _button = null!;
     private Text _label = null!;
     private RectTransform? _left;
@@ -181,12 +185,16 @@ internal sealed class NativeMenuActionFocus : MonoBehaviour, IPointerEnterHandle
     private Graphic[] _leftGraphics = [];
     private Graphic[] _rightGraphics = [];
     private readonly Vector3[] _corners = new Vector3[4];
+    private bool _playSubmitSound;
+    private bool _dontPlaySelectSound;
     private bool _selected;
     private float _animateUntil;
 
     internal void Initialize(MenuButton button, Text label) {
         _button = button;
         _label = label;
+        _playSubmitSound = button.playSubmitSound;
+        _dontPlaySelectSound = button.DontPlaySelectSound;
         _left = MountCursor(button.leftCursor);
         _right = MountCursor(button.rightCursor);
         if (_left != null) _leftGraphics = _left.GetComponentsInChildren<Graphic>(true);
@@ -194,6 +202,13 @@ internal sealed class NativeMenuActionFocus : MonoBehaviour, IPointerEnterHandle
     }
 
     private void OnEnable() {
+        var ui = UIManager.instance;
+        var audio = ui != null ? ui.uiAudioPlayer : null;
+        var canPlayAudio = HookUpAudioPlayer != null && audio != null &&
+                           MenuAudioSource?.GetValue(audio) is AudioSource source && source != null;
+        if (canPlayAudio) HookUpAudioPlayer!.Invoke(_button, null);
+        _button.playSubmitSound = _playSubmitSound && canPlayAudio;
+        _button.DontPlaySelectSound = _dontPlaySelectSound || !canPlayAudio;
         var nav = _button.navigation;
         if (nav.mode == Navigation.Mode.Explicit && nav.selectOnUp == null && nav.selectOnDown == null &&
             nav.selectOnLeft == null && nav.selectOnRight == null) {
