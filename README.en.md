@@ -48,7 +48,7 @@ For Steel Soul, the host can enable the lethal-hit prompt in **Pause → Options
 | --- | --- |
 | Update to this fork's latest stable release | Close the game and run the fork package's `UPDATE.bat`. It checks GitHub Releases online. If your old package lacks this updater or you're adding Player Color for the first time, extract the new full ZIP and run its `INSTALL.bat`. |
 | Version mismatch | Reinstall the same fork package on every player's machine, then host again. |
-| Missing multiplayer menu | Look for `winhttp.dll` beside the game executable, then check `BepInEx\plugins\SSMP\SSMP.dll` and `BepInEx\LogOutput.log`. |
+| Missing multiplayer menu | Look for `winhttp.dll` beside the game executable, then check `BepInEx\plugins\SSMP\SSMP.dll` and `BepInEx\LogOutput.log`. Logs of earlier game starts are kept for 10 days in `BepInEx\SSMP-logs\`. |
 | Find a save backup | The installer attempts to back up existing saves to `save-backups\` beside the script and keeps the latest three archives. Copy any backups you need before deleting the extracted package. In-game backups made before joining are under `ssmp\coop-backups\` in the save profile. |
 
 Send problems with this fork to its maintainer with steps to reproduce and the affected players' logs. The installer includes PDE26jjk's Player Color plugin and masks. See the [Player Color credits](installer/vendor/player-color/CREDITS.txt) and [build and packaging guide](installer/README.md).

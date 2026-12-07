@@ -174,8 +174,9 @@ INSTALL.bat 会尝试自动备份；N 网的包请按上面 A 的第 1 步自己
 四、出问题的话
 --------------
 
-游戏目录下 BepInEx\LogOutput.log 是日志，
-出问题把它发回来就能定位。
+游戏目录下 BepInEx\LogOutput.log 是本次启动的日志，重开游戏就会被覆盖；
+每次启动的日志还会另存一份在 BepInEx\SSMP-logs\ 里（文件名是启动时间，保留最近 10 天）。
+出问题把出事那次的日志发回来就能定位。
 
 联机存档的备份（每次一起进存档、每次加入时对齐之前都会备份，每个存档槽留最近 10 份）在：
   C:\Users\你的用户名\AppData\LocalLow\Team Cherry\Hollow Knight Silksong\一串数字\ssmp\coop-backups\
