@@ -284,13 +284,15 @@ internal partial class CoopSave {
             }
         }
         void Place(bool _) {
-            if (!SameSlot() || SceneUtil.GetCurrentSceneName() != member.Scene) return;
+            if (!SameSlot() || HeroController.UnsafeInstance != hero || gm.GetEntryGateName() != "dreamGate" ||
+                SceneUtil.GetCurrentSceneName() != member.Scene) return;
             var position = new Vector3(member.X, member.Y, hero.transform.position.z);
             hero.rb2d.position = position;
             hero.transform.position = position;
             hero.rb2d.linearVelocity = Vector2.zero;
             if (member.FacingRight) hero.FaceRight();
             else hero.FaceLeft();
+            hero.EnableRenderer();
             positioned = true;
         }
 
