@@ -572,6 +572,10 @@ internal partial class CoopHits {
             typeof(DamageEnemies).GetMethod("ProcessDamageBuffer", InstanceFlags),
             DamageEnemiesOnProcessDamageBuffer
         );
+        AddHook(
+            typeof(HarpoonHook).GetMethod(nameof(HarpoonHook.HookEnd), InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<HarpoonHook>, HarpoonHook>(OnHookEnd)
+        );
 
         foreach (var type in RangeCheckedTypes) {
             AddILHook(
@@ -1416,6 +1420,30 @@ internal partial class CoopHits {
         }
 
         return response;
+    }
+
+    /// <summary>
+    /// Lets the hit that a hook held back go the way of every hit of an attack (<see cref="OnDamagerHit"/>). While the
+    /// needle of the harpoon is hooked into a thing that takes hits, the thing keeps the last hit that came instead of
+    /// taking it, and takes it as the hook ends, straight and through no attack. So the hit stayed in the game of the
+    /// player who hooked it: a crust tree struck by the harpoon grew its spikes in that game alone (her log 15:11:16,
+    /// the needle and the dash on 'coral_crust_tree (8)' held and not sent, and the spikes up in her game only). A hit
+    /// of the partner replayed here while the local player hooks the same thing comes from no attack, and the game
+    /// takes it as before.
+    /// </summary>
+    private void OnHookEnd(Action<HarpoonHook> orig, HarpoonHook self) {
+        if (!self.TryGetComponent<HitResponse>(out var responder) || responder.hookQueuedHit.Source == null ||
+            !responder.hookQueuedHit.Source.TryGetComponent<DamageEnemies>(out var damager)) {
+            orig(self);
+            return;
+        }
+
+        // A held hit lands at full strength at least, as the game lands it
+        var held = responder.hookQueuedHit;
+        responder.hookQueuedHit = default;
+        orig(self);
+        held.MagnitudeMultiplier = Mathf.Max(held.MagnitudeMultiplier, 1f);
+        OnDamagerHit(responder, held, damager);
     }
 
     /// <summary>
