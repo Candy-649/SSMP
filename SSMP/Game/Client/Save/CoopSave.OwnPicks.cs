@@ -120,11 +120,12 @@ internal partial class CoopSave {
     private static readonly Dictionary<GameObject, float> LeftLines = new();
 
     /// <summary>
-    /// The order that the scene host's game told of a line as a child came back to it there, which is not back here
-    /// yet, by the line and the name of the child: a game that follows puts its own line in that order as the child
-    /// comes back here (see <see cref="TakeLine"/>).
+    /// The order that the scene host's game told last of each line, as a child came back to it there: a game that
+    /// follows puts its own line in that order as the word comes, if that child is back here already, and again as
+    /// each child comes back here (see <see cref="TakeLine"/>). Only the last counts: one kept for a child until it
+    /// came back here put back an order that a later one had put right (review of e0c6954).
     /// </summary>
-    private static readonly Dictionary<(GameObject Line, string Child), string[]> LinesThere = new();
+    private static readonly Dictionary<GameObject, string[]> LinesThere = new();
 
     /// <summary>
     /// Whether an action of a creature that every game runs by itself, or of a part of it, tells a part of the room
@@ -517,8 +518,8 @@ internal partial class CoopSave {
     /// <see cref="Lines"/>), and says one that came back to one, where it is in the line and how long after it left, in
     /// every game: when the barbs came back, by which the order of the line in each game goes, was not in the log (USER
     /// 12-07 "加日志，查不到就加日志"). As one comes back in the scene host's game, that game tells the members in the
-    /// room the order of the line; a game that follows puts its own in the order that the scene host's game told as the
-    /// child came back there before it did here (see <see cref="TakeLine"/>). Nothing waits for it: a pick from a line
+    /// room the order of the line; a game that follows puts its own in the order that the scene host's game told last
+    /// (see <see cref="TakeLine"/>). Nothing waits for it: a pick from a line
     /// still in another order goes as the game has it, and the next child that comes back puts the line right (USER
     /// 12-07 "每次抽出去之后收回来对比一下和房主那边的顺序一不一样就可以了，如果不一样就按照房主那边的转一下，而且不需要等房主发过来",
     /// in place of a check before each pick, which held the creature until the step of the scene host's came).
@@ -565,18 +566,16 @@ internal partial class CoopSave {
             return;
         }
 
-        if (picker != null && OwnCreatures.FollowsSceneHost(picker) &&
-            LinesThere.Remove((line, moved.name), out var there)) {
-            PutLineAsThere(
-                line, there, $"'{moved.name}' came back under '{now.name}' here after it did in the scene host's game"
-            );
+        if (picker != null && OwnCreatures.FollowsSceneHost(picker) && LinesThere.TryGetValue(line, out var there)) {
+            PutLineAsThere(line, there, $"'{moved.name}' came back under '{now.name}' here");
         }
     }
 
     /// <summary>
     /// Takes the order of a line that the scene host's game told as a child came back to it there (see
     /// <see cref="NoteLineMove"/>): a game that follows puts its own line in that order if the child is back here
-    /// already, and otherwise as it comes back (see <see cref="LinesThere"/>).
+    /// already, and keeps it as the last order there, which it puts its line in as each child comes back here (see
+    /// <see cref="LinesThere"/>).
     /// </summary>
     private void TakeLine(ClientPlayerData player, CoopSaveUpdate update) {
         if (OwnCreatures.Find(update.Scene, update.ObjectPath) is not { } picker ||
@@ -589,13 +588,15 @@ internal partial class CoopSave {
         var back = update.Names[1];
         var there = update.Names.GetRange(2, update.Names.Count - 2).ToArray();
         var came = $"'{back}' came back under '{line.name}' in {player.Username}'s game";
+        LinesThere[line] = there;
         if (line.transform.Find(back) != null) {
             PutLineAsThere(line, there, came);
             return;
         }
 
-        LinesThere[(line, back)] = there;
-        Logger.Info($"[Own creatures] {came}, and is not back here yet: the line here is put in the order there as it is");
+        Logger.Info(
+            $"[Own creatures] {came}, and is not back here yet: the line here is put in that order as each comes back"
+        );
     }
 
     /// <summary>

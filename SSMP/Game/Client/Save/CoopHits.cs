@@ -2945,8 +2945,9 @@ internal partial class CoopHits {
         }
 
         // One on a state machine a moment behind on its way to the state that theirs took it in waits for it (see
-        // ComesToTake)
-        if (waited == null && (WaitsForAMove?.Invoke(target) == true ||
+        // ComesToTake), and so does one that comes while another for the same thing waits, behind it (review of
+        // dd88369)
+        if (waited == null && (WaitsForAMove?.Invoke(target) == true || IsHeld(target) ||
                                ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events)))) {
             _heldReplays.Add((update, target, Time.unscaledTime));
             return;

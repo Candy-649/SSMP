@@ -138,9 +138,12 @@ internal partial class CoopHits {
         }
 
         // It answers the hurt from where it is, as the game has it answer there: a barb that still lies breaks small,
-        // one that blows its spikes out already breaks (see HurtWay). One a moment behind on its way there waits
+        // one that blows its spikes out already breaks (see HurtWay). One a moment behind on its way there waits, and
+        // so does one that comes while another for the same thing waits, behind it (review of dd88369: a later one
+        // went in first, where the earlier one still waited)
         var fsm = machine.Fsm;
-        if (waited == null && ComesToTake(machine, fromThere, state => HurtWay(fsm, state, eventName, fromThere))) {
+        if (waited == null &&
+            (IsHeld(target) || ComesToTake(machine, fromThere, state => HurtWay(fsm, state, eventName, fromThere)))) {
             _heldReplays.Add((update, target, Time.unscaledTime));
             return;
         }
