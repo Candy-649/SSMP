@@ -1093,6 +1093,9 @@ internal class AnimationManager {
 
         if (_debugLogAnimations) Logger.Info($"  clipName: {clipName}");
 
+        // Their storm is over as they start another clip, whether or not their figure shows it (see ThreadStorm)
+        ThreadStorm.OnCharacterClip(playerObject!, id, clipName);
+
         // The body of a player lying in their cocoon is kept off the screen, which playing a clip on it would undo
         if (CoopSave.HoldsBackAnimation(id, clipName)) {
             return false;
