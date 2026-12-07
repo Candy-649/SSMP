@@ -7,6 +7,7 @@ using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
+using Diag = SSMP.Logging.Diag;
 
 namespace SSMP.Game.Client.Save;
 
@@ -198,6 +199,7 @@ internal partial class CoopSave {
         _stepsForBlows.Clear();
         _waysThrough.Clear();
         _awaitedBlows.Clear();
+        _diagAwaitedSince.Clear();
         _stepsBeforeBlow.Clear();
         _deathsOwed.Clear();
         _wordsAsItComesOut.Clear();
@@ -352,6 +354,11 @@ internal partial class CoopSave {
     /// steps of its fight that Luminary's game took in the 0.36 s before it had the blow (the user's log of 11-21,
     /// 21:52:36.194 to 36.656).
     /// </summary>
+    private void DiagAwaitEnded(Fsm fsm, string how) {
+        if (!_diagAwaitedSince.Remove(fsm, out var since)) return;
+        Diag.Log($"blow await {how}: '{fsm.GameObject?.name}'/'{fsm.Name}' after {Time.unscaledTime - since:F3}s");
+    }
+
     private bool AwaitsLocalBlow(Fsm fsm) {
         if (!_awaitedBlows.TryGetValue(fsm, out var awaited)) {
             return false;
@@ -362,6 +369,7 @@ internal partial class CoopSave {
         }
 
         _awaitedBlows.Remove(fsm);
+        DiagAwaitEnded(fsm, "timed out");
         _stepsBeforeBlow.Remove(fsm);
         return false;
     }
@@ -386,6 +394,7 @@ internal partial class CoopSave {
         foreach (var fsm in _awaitedBlows.Keys.ToList()) {
             if (fsm.FsmComponent != null && OwnCreatures.Owning(fsm.GameObject) == creature) {
                 _awaitedBlows.Remove(fsm);
+                _diagAwaitedSince.Remove(fsm);
                 _stepsBeforeBlow.Remove(fsm);
             }
         }
@@ -414,6 +423,7 @@ internal partial class CoopSave {
             }
 
             _awaitedBlows.Remove(pair.Key);
+            DiagAwaitEnded(pair.Key, "timed out");
             if (!_stepsBeforeBlow.Remove(pair.Key, out var newest)) {
                 continue;
             }
@@ -492,6 +502,7 @@ internal partial class CoopSave {
 
             var fsm = pair.Key;
             _awaitedBlows.Remove(fsm);
+            DiagAwaitEnded(fsm, "answered");
             if (!_stepsBeforeBlow.Remove(fsm, out var newest)) {
                 continue;
             }

@@ -10,6 +10,7 @@ using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
+using Diag = SSMP.Logging.Diag;
 
 namespace SSMP.Game.Client.Save;
 
@@ -72,6 +73,10 @@ internal partial class CoopSave {
     /// the same step, before the log tells it: it is moved only as it makes a move (see OnOwnCreature).
     /// </summary>
     private const float OwnCreatureDrift = 0.5f;
+
+    private const float DiagSnapDistance = 0.3f;
+
+    private readonly Dictionary<Fsm, float> _diagAwaitedSince = new();
 
     /// <summary>
     /// Distance within which an external event can play without moving the local creature.
@@ -605,6 +610,18 @@ internal partial class CoopSave {
     /// state starts, so that a step that the state takes at once is told after it.
     /// </summary>
     private void OnOwnCreatureStep(Action<Fsm, FsmState> orig, Fsm self, FsmState toState) {
+        var start = Diag.Start();
+        var from = self.ActiveStateName;
+        OnOwnCreatureStepTimed(orig, self, toState);
+        var ms = Diag.Ms(start);
+        if (ms >= Diag.SlowHookMs) {
+            Diag.Log(
+                $"slow step: {ms:F1} ms '{self.GameObject?.name}'/'{self.Name}' '{from}' -> '{toState?.Name}'"
+            );
+        }
+    }
+
+    private void OnOwnCreatureStepTimed(Action<Fsm, FsmState> orig, Fsm self, FsmState toState) {
         // A switch to no state, which the game makes nothing of, is passed on as it is
         if (OwnCreatures.Count == 0 || toState == null || self.FsmComponent is not { } machine || machine == null) {
             orig(self, toState!);
@@ -1147,6 +1164,11 @@ internal partial class CoopSave {
                 ? armed.Into
                 : toState.Name;
             _awaitedBlows[self] = (Time.unscaledTime + LocalBlowAnswerWait, strike, into);
+            _diagAwaitedSince[self] = Time.unscaledTime;
+            Diag.Log(
+                $"blow awaits host: '{creature.name}'/'{self.Name}' -> '{toState.Name}' strike={strike} " +
+                $"hero='{Diag.HeroClip()}'"
+            );
             _keptOwnSteps.Remove(self);
         }
 
@@ -2525,6 +2547,7 @@ internal partial class CoopSave {
         if (update.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, update) &&
             _awaitedBlows.TryGetValue(fsm, out var awaited) && awaited.Strike == update.Sequence) {
             _awaitedBlows.Remove(fsm);
+            DiagAwaitEnded(fsm, "answered");
             _stepsBeforeBlow.Remove(fsm);
         }
 
@@ -2594,6 +2617,7 @@ internal partial class CoopSave {
             }
 
             _awaitedBlows.Remove(fsm);
+            DiagAwaitEnded(fsm, "overtaken by host step");
             _stepsBeforeBlow.Remove(fsm);
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
@@ -3027,6 +3051,13 @@ internal partial class CoopSave {
                     );
                 } else {
                     if (!stays) {
+                        var snap = Vector2.Distance(transform.position, position);
+                        if (snap >= DiagSnapDistance) {
+                            Diag.Log(
+                                $"snap to host: '{creature.name}'/'{fsm.Name}' '{update.StateName}' moved {snap:F2}"
+                            );
+                        }
+
                         if (shiftHistory) {
                             MoveOwnSteps(creature, position - transform.position);
                         }

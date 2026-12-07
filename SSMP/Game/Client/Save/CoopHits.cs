@@ -19,6 +19,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using SSMP.Game.Client.Entity;
 using Logger = SSMP.Logging.Logger;
+using Diag = SSMP.Logging.Diag;
 using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
@@ -1347,14 +1348,23 @@ internal partial class CoopHits {
         FreezeMomentTypes type,
         Action? onFinish
     ) {
+        var executing = FsmExecutionStack.ExecutingFsm;
+        var context = $"{type} clash={_clashing} replay={_isReplaying} anothers={TakesAnothersBlow} " +
+                      $"fsm='{executing?.GameObject?.name}'/'{executing?.Name}'/'{executing?.ActiveStateName}' " +
+                      $"hero='{Diag.HeroClip()}'";
         if (_clashing || IsLocalParry()) {
+            Diag.Log($"freeze told to room: {context}");
             TellFreeze(type);
         } else if (_isReplaying || TakesAnothersBlow) {
             if (!IsEveryonesMoment(type)) {
+                Diag.Log($"freeze skipped: {context}");
                 onFinish?.Invoke();
                 return;
             }
+
+            Diag.Log($"freeze played for everyone: {context}");
         } else if (type == FreezeMomentTypes.WitchBindHit && HasMembers) {
+            Diag.Log($"freeze halved: {context}");
             _halveNextFreezeMoment = true;
             try {
                 orig(self, type, onFinish);
@@ -1363,6 +1373,10 @@ internal partial class CoopHits {
             }
 
             return;
+        }
+
+        if (!_clashing && !IsLocalParry() && !_isReplaying && !TakesAnothersBlow) {
+            Diag.Log($"freeze played: {context}");
         }
 
         orig(self, type, onFinish);
@@ -1377,6 +1391,10 @@ internal partial class CoopHits {
         float targetSpeed,
         Action? onFinish
     ) {
+        Diag.Log(
+            $"freeze timing: down={rampDownTime:F3} wait={waitTime:F3} up={rampUpTime:F3} speed={targetSpeed:F2} " +
+            $"halved={_halveNextFreezeMoment}"
+        );
         if (_halveNextFreezeMoment) {
             _halveNextFreezeMoment = false;
             return orig(self, rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish);
@@ -1462,6 +1480,10 @@ internal partial class CoopHits {
     /// do not parry (DamageAnimationEffect.FixRemoteAttack).
     /// </summary>
     private static void OnClashTink(Action<DamageHero, Collider2D> orig, DamageHero self, Collider2D collider) {
+        Diag.Log(
+            $"clash tink: attack='{self.transform.root.name}/{self.name}' collider='{collider?.name}' " +
+            $"hero='{Diag.HeroClip()}'"
+        );
         _clashing = true;
         try {
             orig(self, collider);
@@ -1502,6 +1524,7 @@ internal partial class CoopHits {
             $"[Strikes] {update.Scene}: the {update.Responder} of player {update.PlayerId} stands this game still " +
             $"too ({type})"
         );
+        Diag.Log($"freeze from player {update.PlayerId}'s {update.Responder}: {type} hero='{Diag.HeroClip()}'");
         global::GameManager.instance.FreezeMoment(type, null);
     }
 
@@ -1552,6 +1575,20 @@ internal partial class CoopHits {
     /// <param name="damager">The attack that hits the object.</param>
     /// <returns>How the object responded to the hit.</returns>
     private IHitResponder.HitResponse OnDamagerHit(IHitResponder responder, HitInstance hit, DamageEnemies damager) {
+        var start = Diag.Start();
+        var response = OnDamagerHitTimed(responder, hit, damager);
+        var ms = Diag.Ms(start);
+        if (ms >= Diag.SlowHookMs) {
+            Diag.Log(
+                $"slow hit: {ms:F1} ms on '{(responder as Component)?.name}' by '{damager.name}' " +
+                $"hero='{Diag.HeroClip()}'"
+            );
+        }
+
+        return response;
+    }
+
+    private IHitResponder.HitResponse OnDamagerHitTimed(IHitResponder responder, HitInstance hit, DamageEnemies damager) {
         var isRemote = RemoteAttackComponent.IsRemoteAttack(damager.gameObject);
         var creature = responder is Component struck &&
                        (hit.IsHeroDamage || LocalToolComponent.IsLocalTool(hit.Source) || isRemote) &&
