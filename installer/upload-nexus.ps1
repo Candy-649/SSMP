@@ -284,7 +284,8 @@ function Get-Release {
 function Get-ChangelogLines([string] $version) {
     $text = [System.IO.File]::ReadAllText($ChangesFile, [System.Text.Encoding]::UTF8)
     $header = '^\* \u3010(?<title>.+?)\u3011\uFF08(?<note>[^\uFF09]*)\uFF09\s*$'
-    $marked = '(^|[^0-9.])' + [regex]::Escape($version) + '($|[^0-9])'
+    # Bounded at both ends by anything but a digit or a dot, so that 0.5.21 does not take the lines of 0.5.21.1
+    $marked = '(^|[^0-9.])' + [regex]::Escape($version) + '($|[^0-9.])'
     $lines = @()
     foreach ($line in ($text -split "\r?\n")) {
         $match = [regex]::Match($line, $header)
