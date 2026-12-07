@@ -111,12 +111,12 @@ internal partial class CoopSave {
             throw new InvalidOperationException(Lang.Pick("Wait for everyone to enter the same room.", "请等全队进入同一个房间。"));
         }
         if (_quickFightScene == scene || IsInBossFight() || hero.cState.dead || _rescue != null) {
-            throw new InvalidOperationException(Lang.Pick("Save outside the boss fight with everyone standing.", "请在 Boss 战外、全员存活时存档。"));
+            throw new InvalidOperationException(Lang.Pick("Save outside the boss fight with everyone alive.", "请在 Boss 战外、全员存活时存档。"));
         }
         if (UIManager.instance?.uiState == UIState.PAUSED) PauseManager.ImmediateUnpauseIfPaused();
-        if (_held || !hero.CanInspect() || hero.controlReqlinquished || PlayerData.instance.disablePause ||
-            Mathf.Abs(hero.rb2d.linearVelocity.x) > 0.1f || Mathf.Abs(hero.rb2d.linearVelocity.y) > 0.1f) {
-            throw new InvalidOperationException(Lang.Pick("Stand still on safe ground to save.", "请站稳并恢复角色控制后再存档。"));
+        if (_held || !hero.CanInspect() || hero.controlReqlinquished || PlayerData.instance.disablePause) {
+            throw new InvalidOperationException(Lang.Pick("Get back on the ground and regain control before saving.",
+                "请等角色落地并恢复控制后再存档。"));
         }
         if (IsLayoutScene(scene) && !_layouts.ContainsKey(scene)) {
             throw new InvalidOperationException(Lang.Pick("Wait for the maze room to finish loading.", "请等迷宫房间生成完毕。"));

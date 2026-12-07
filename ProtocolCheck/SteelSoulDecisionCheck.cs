@@ -18,7 +18,7 @@ internal static class SteelSoulDecisionCheck {
         } finally {
             root.Delete(true);
         }
-        Console.WriteLine("Steel Soul decisions passed: local interception, simultaneous deaths, stale confirmation, no timeout, damaged checkpoint fallback and retry.");
+        Console.WriteLine("Steel Soul decisions passed: local interception, simultaneous deaths, stale confirmation, no timeout, latest checkpoint selection, damaged checkpoint fallback and retry.");
     }
 
     private static void CheckVanillaCoroutine() {
@@ -69,8 +69,7 @@ internal static class SteelSoulDecisionCheck {
         Pump(team);
         Expect(team.All(p => p.SteelPending && p.SteelHeld) && host.SteelCanDecide &&
             !first.SteelCanDecide && host.SteelVictims.Contains(first.Self.Username), "The host must decide for the frozen team.");
-        Expect(host.SteelSlotLabel(false).Length == 0 && host.SteelSlotLabel(true).Length == 0,
-            "An empty slot appeared recoverable.");
+        Expect(host.SteelCheckpoint() == null, "An empty slot appeared recoverable.");
         host.QuickSaveNow();
         host.QuickLoadNow(false);
         second.QuickLoadNow(true);
@@ -83,7 +82,7 @@ internal static class SteelSoulDecisionCheck {
         Expect(host.SteelRevision != earlier && host.SteelVictims.Contains(second.Self.Username), "A second victim was missing from the decision.");
         first.SteelAcceptDeath(host.SteelRevision);
         host.SteelAcceptDeath(earlier);
-        host.SteelLoad(false);
+        host.SteelLoad(host.SteelCheckpoint());
         Time.realtimeSinceStartup += 24 * 3600;
         Pump(team);
         Expect(team.All(p => p.SteelPending) && first.VanillaDeaths == 1 && second.VanillaDeaths == 0,
@@ -112,14 +111,13 @@ internal static class SteelSoulDecisionCheck {
         File.WriteAllBytes(current, bytes);
         host.ReceiveFatalHit();
         Pump(team);
-        Expect(host.SteelSlotLabel(false).Length == 0 && host.SteelSlotLabel(true).Length > 0,
-            "The damaged current checkpoint must give way to the valid previous one.");
+        Expect(host.SteelCheckpoint() != null, "A damaged current checkpoint hid the valid previous one.");
         team[2].RejectPreparation = true;
-        host.SteelLoad(true);
+        host.SteelLoad(host.SteelCheckpoint());
         Pump(team);
         Expect(team.All(p => p.SteelPending && p.SteelHeld && p.VanillaDeaths == 0), "Preparation failure released the lethal hit.");
         team[2].RejectPreparation = false;
-        host.SteelLoad(true);
+        host.SteelLoad(host.SteelCheckpoint());
         Pump(team);
         Expect(team.All(p => !p.SteelPending && !p.SteelHeld && p.VanillaDeaths == 0 &&
             p.State == "first-" + p.Self.Id), "Retry did not restore each player and discard the suspended death.");
@@ -170,7 +168,7 @@ internal static class SteelSoulDecisionCheck {
         }
         Pump(team);
         Expect(host.SteelCanDecide, "Returning members did not rejoin the held decision.");
-        host.SteelLoad(false);
+        host.SteelLoad(host.SteelCheckpoint());
         Pump(team);
         Expect(team.All(p => !p.SteelPending && p.VanillaDeaths == 0), "Disconnected victim could not recover on return.");
     }
@@ -218,6 +216,9 @@ internal static class SteelSoulDecisionCheck {
     private static void CheckLobbyArrival(string directory) {
         var team = Team(directory, "lobby");
         var host = team[0];
+        foreach (var player in team) player.State = "older-" + player.Self.Id;
+        host.QuickSaveNow();
+        Pump(team);
         foreach (var player in team) player.State = "original-" + player.Self.Id;
         host.QuickSaveNow();
         Pump(team);
@@ -230,12 +231,12 @@ internal static class SteelSoulDecisionCheck {
         }
         var online = team.Append(joining).ToArray();
         Pump(online);
-        Expect(host.SteelCanDecide && host.SteelSlotLabel(false).Length > 0, "A new lobby participant blocked the original team's checkpoint.");
-        host.SteelLoad(false);
+        Expect(host.SteelCanDecide && host.SteelCheckpoint() != null, "A new lobby participant blocked the original team's checkpoint.");
+        host.SteelLoad(host.SteelCheckpoint());
         Pump(online);
-        Expect(team.All(p => !p.SteelPending && p.Epoch != 0 && p.VanillaDeaths == 0) &&
+        Expect(team.All(p => !p.SteelPending && p.Epoch != 0 && p.VanillaDeaths == 0 && p.State == "original-" + p.Self.Id) &&
             !joining.SteelPending && joining.Epoch == 0 && joining.State == "in lobby",
-            "Reload did not stay within the original team.");
+            "Reload did not use the latest checkpoint for the original team.");
     }
 
     private static void CheckCommitFailure(string directory) {
@@ -247,7 +248,7 @@ internal static class SteelSoulDecisionCheck {
         team[1].ReceiveFatalHit();
         Pump(team);
         team[2].RejectCommit = true;
-        host.SteelLoad(false);
+        host.SteelLoad(host.SteelCheckpoint());
         Pump(team);
         Expect(team.All(p => p.SteelPending && p.SteelHeld && p.VanillaDeaths == 0),
             "A partially applied reload lost the suspended death.");
@@ -255,7 +256,7 @@ internal static class SteelSoulDecisionCheck {
         Pump(team);
         Expect(team.All(p => p.VanillaDeaths == 0), "An old-world death resumed after a partially applied reload.");
         team[2].RejectCommit = false;
-        host.SteelLoad(false);
+        host.SteelLoad(host.SteelCheckpoint());
         Pump(team);
         Expect(team.All(p => !p.SteelPending && p.State == "saved-" + p.Self.Id && p.VanillaDeaths == 0),
             "Could not recover a partially applied reload.");

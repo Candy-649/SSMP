@@ -353,8 +353,7 @@ internal class UiManager : IUiManager {
     internal void SetRoomSettings(RoomSettingsLink link) {
         link.SteelCheckpoint = () => {
             if (_coopSave == null || !_netClient.IsConnected) return "";
-            var current = _coopSave.SteelSlotLabel(false);
-            return current.Length > 0 ? current : _coopSave.SteelSlotLabel(true);
+            return _coopSave.SteelCheckpoint()?.Label ?? "";
         };
         _roomSettingsLink = link;
         _connectInterface.SetRoomSettings(link);

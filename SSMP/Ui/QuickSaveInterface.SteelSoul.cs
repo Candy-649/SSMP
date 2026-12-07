@@ -209,12 +209,12 @@ internal sealed partial class QuickSaveInterface {
         _hint.text = fatal + "\n" + status;
         var host = _steelOnline && _save.QuickIsHost;
         if (host && !_save.QuickBusy) {
-            var current = _save.SteelSlotLabel(false);
-            var previous = _save.SteelSlotLabel(true);
-            var canLoad = _save.SteelCanDecide;
-            if (current.Length > 0) AddSteelLoad(false, current, canLoad);
-            if (previous.Length > 0) AddSteelLoad(true, previous, canLoad);
-            if (current.Length == 0 && previous.Length == 0) {
+            if (_save.SteelCheckpoint() is { } checkpoint) {
+                Add(Pick("Return to checkpoint", "全队回档"), () => {
+                    if (_steelOnline) _save.SteelLoad(checkpoint);
+                }, _save.SteelCanDecide);
+                _rows[_rowsUsed - 1].Detail.text = checkpoint.Label;
+            } else {
                 _hint.text = fatal + "\n" + Pick("No team checkpoint is available.", "暂无可恢复的全队快速档。") +
                     (status.Length == 0 ? "" : " " + status);
             }
@@ -234,14 +234,5 @@ internal sealed partial class QuickSaveInterface {
                 if (_save.SteelCanLeave) _save.LeaveSteelWithoutSaving();
             });
         }
-    }
-
-    private void AddSteelLoad(bool previous, string location, bool enabled) {
-        var label = previous ? Pick("Return to previous checkpoint", "全队回到上一份快速档") :
-            Pick("Return to checkpoint", "全队回档");
-        Add(label, () => {
-            if (_steelOnline && _save.SteelCanDecide && _save.SteelSlotLabel(previous) == location) _save.SteelLoad(previous);
-        }, enabled);
-        _rows[_rowsUsed - 1].Detail.text = location;
     }
 }
