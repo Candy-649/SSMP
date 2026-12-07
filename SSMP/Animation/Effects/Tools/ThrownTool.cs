@@ -15,6 +15,7 @@ namespace SSMP.Animation.Effects.Tools;
 /// moment after it came out, moving the way it moved, and then runs as the game runs it: it flies, bounces, sticks and
 /// bursts. What only the thrower's game can know of - what the thing touched there, what hit it, what broke it - comes
 /// from there as it happens. A copy is only there to be seen: see <see cref="ToolCopies"/> for all it is kept out of.
+/// With PvP on, the copies of the pins and the tacks also hurt the local player (see <see cref="PvpDamageOf"/>).
 /// </summary>
 internal class ThrownTool : BaseAttackTool {
     /// <summary>
@@ -98,7 +99,7 @@ internal class ThrownTool : BaseAttackTool {
     /// <summary>
     /// Makes the copy of a thing that the partner threw.
     /// </summary>
-    private static void Spawn(GameObject playerObject, (int, byte) key, BinaryReader reader) {
+    private void Spawn(GameObject playerObject, (int, byte) key, BinaryReader reader) {
         var spawn = ToolMessages.ReadSpawn(reader);
 
         // A thing whose state goes all the time sends this again and again, for a copy that is already there; any
@@ -149,6 +150,10 @@ internal class ThrownTool : BaseAttackTool {
 
         copy.SetActive(true);
         ToolCopies.PrepareCopy(copy, spawn.PrefabName, spawn.Poisoned, playerObject);
+        if (PvpDamageOf(spawn.PrefabName) is { } damage) {
+            SetDamageHeroState(copy, damage);
+        }
+
         var state = ToolCopyRules.GetState(spawn.PrefabName);
         state?.PrepareCopy(copy, playerObject, spawn.Poisoned);
         ToolCopies.LeaveToThrower(copy, spawn.PrefabName, marker);
@@ -178,6 +183,22 @@ internal class ThrownTool : BaseAttackTool {
             SayPicturesLater(copy, $"The copy of the partner's '{spawn.PrefabName}' ({key.Item2})");
         }
     }
+
+    /// <summary>
+    /// The masks that the copy of a thing hurts the local player by with PvP on, where the teams have it so, by the name
+    /// of its prefab: the straight pin, the three pins, the long pin and the tacks, by their settings, as their own
+    /// copies did before ToolCopies followed them (b3f1f76; USER 12-07 "如果要维护pvp的话这很显然得在开pvp的时候留着").
+    /// Null for every other thing, which never hurt a player. The copy goes on as the thrower's thing does: one that
+    /// hurt is not broken by it, as nothing hurt in the thrower's game.
+    /// </summary>
+    /// <param name="prefabName">The name of the prefab of the thing.</param>
+    private byte? PvpDamageOf(string prefabName) => prefabName switch {
+        "Tool Pin" => ServerSettings.StraightPinDamage,
+        "Tool TriPin" => ServerSettings.ThreefoldPinDamage,
+        "Fisherpin" => ServerSettings.LongpinDamage,
+        "Tool Tack" => ServerSettings.TacksDamage,
+        _ => null
+    };
 
     /// <summary>
     /// Whether the log says what the pictures of a thing, or of its copy, are drawn from. Not for a thing whose state

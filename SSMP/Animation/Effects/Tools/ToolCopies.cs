@@ -1523,7 +1523,8 @@ internal static class ToolCopies {
 
     /// <summary>
     /// Makes a copy of a prefab that belongs to the partner: it is marked as theirs, counts against none of the local
-    /// player's tools and can't hurt the local player. Taken out of it is what would reach into this game: what breaks
+    /// player's tools and can't hurt the local player, but for the pins and tacks with PvP on, whose hurt ThrownTool
+    /// gives them (ThrownTool.PvpDamageOf). Taken out of it is what would reach into this game: what breaks
     /// it by this player's view, spends this player's tools, deals its damage by any other way than a hit, ends the
     /// local player's own dust clouds, or lets this player's attacks knock it about. Switched off rather
     /// than taken out is what shakes the screen, since the animation events that call it still find it.
