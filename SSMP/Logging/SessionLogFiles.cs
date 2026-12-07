@@ -17,7 +17,7 @@ internal static class SessionLogFiles {
     }
 
     internal static int Prune(string folder, int keepDays, DateTime now) {
-        var cutoff = now.AddDays(-Math.Max(1, keepDays));
+        var cutoff = now.AddDays(-System.Math.Max(1, keepDays));
         var removed = 0;
         foreach (var file in Directory.GetFiles(folder, Prefix + "*" + Extension)) {
             try {

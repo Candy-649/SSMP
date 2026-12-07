@@ -44,7 +44,7 @@ internal sealed class SessionLog : ILogListener {
             AppDomain.CurrentDomain.ProcessExit += (_, _) => log.Dispose();
             Current = log;
 
-            Logger.Info($"Session log: {log.Path} (keeping {Math.Max(1, keepDays)} days, removed {removed} older)");
+            Logger.Info($"Session log: {log.Path} (keeping {System.Math.Max(1, keepDays)} days, removed {removed} older)");
         } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
             Logger.Warn($"Could not start the session log in {folder}: {e.Message}");
         }
