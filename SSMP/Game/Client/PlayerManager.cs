@@ -36,6 +36,18 @@ internal class PlayerManager : IPlayerManager {
     private const string PlayerObjectPrefabName = "Player Prefab";
 
     /// <summary>
+    /// The physics layer of the character of another player: Ignore Raycast, which no check of the game looks at and
+    /// which meets only two layers that the game leaves empty. On the default layer, where Unity puts a new object,
+    /// the character was seen by the game's check of what a creature touches as it comes into a state after a touch
+    /// on another layer, which looks at the default layer by a slip of the game: a ball that bounced off the roof took
+    /// the head of the character of another player under it for the floor, and turned back up in mid-air in that game
+    /// alone (USER 12-06). On the player's own layer, the character set off the doors and prompts of the player of this
+    /// game (upstream cdb70a1). What the mod asks of the character's box, how far it is from something and whether it
+    /// holds a point, goes by no layer.
+    /// </summary>
+    internal const int PlayerObjectLayer = (int) GlobalEnums.PhysLayers.IGNORE_RAYCAST;
+
+    /// <summary>
     /// The depth that the character of another player is drawn at. The camera orders sprites by depth alone and draws
     /// the nearer one on top, and the game holds its own hero at 0.004 every frame, so at the depth of 0 that the
     /// positions of other players come in at, their character was drawn over the player's own. Just behind the hero,
@@ -342,7 +354,7 @@ internal class PlayerManager : IPlayerManager {
             typeof(Rigidbody2D),
             typeof(CoroutineCancelComponent),
             typeof(CharacterTint)
-        );
+        ) { layer = PlayerObjectLayer };
 
         playerPrefab.transform.SetParent(_playerContainerPrefab.transform);
         playerPrefab.transform.localPosition = new Vector3(0f, 0f, PlayerObjectDepth);

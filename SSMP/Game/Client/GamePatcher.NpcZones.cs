@@ -476,7 +476,7 @@ internal partial class GamePatcher {
         }
 
         var figure = PlayerTargetRegistry.GetTrackedPlayers().Find(player => player != null && !IsLocalHero(player));
-        var figureLayer = figure != null ? figure.layer : 0;
+        var figureLayer = figure != null ? figure.layer : PlayerManager.PlayerObjectLayer;
         return !Physics2D.GetIgnoreLayerCollision(zone.layer, hero.gameObject.layer) &&
                Physics2D.GetIgnoreLayerCollision(zone.layer, figureLayer);
     }

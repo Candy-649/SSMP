@@ -6,6 +6,7 @@ using System.Linq;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Fsm;
+using SSMP.Game.Client;
 using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
@@ -556,8 +557,9 @@ internal class PaleNails : BaseSilkSkill {
     /// <param name="target">The target to find.</param>
     /// <returns>The target object.</returns>
     private static GameObject FindTarget(NailTarget target) {
-        // Find all players and enemies within 2.5 units of the target
-        var mask = LayerMask.GetMask("Player", "Default", "Enemies");
+        // Find all players and enemies within 2.5 units of the target: the local player, the characters of other
+        // players on their own layer, and enemies
+        var mask = LayerMask.GetMask("Player", "Enemies") | 1 << PlayerManager.PlayerObjectLayer;
 
         // ReSharper disable once Unity.PreferNonAllocApi
         // Non-alloc version not preferred, because this method is not called frequently enough
