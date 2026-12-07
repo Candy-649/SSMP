@@ -1661,11 +1661,13 @@ internal partial class CoopSave {
     /// <see cref="RoundsBefore"/>) by nothing but its own way, as no blow and nothing else told it, and not into its
     /// death or a look at the silk of a player: if so, the steps of the round before are taken out of the packet again,
     /// as long as they have not gone out, this step is not told either, and the state machine goes round silently from
-    /// here on (see <see cref="Search"/>).
+    /// here on (see <see cref="Search"/>). Not one of a part, which tells only some of its steps (see TakeStepHere): its
+    /// step out of the search may be told to nobody, and what the rounds worked with with it (review of 9ef5710).
     /// </summary>
     private bool StartsSilentRounds(Fsm fsm, FsmState state, GameObject creature, Fsm? teller, bool struck) {
         if (struck || CoopHits.TakesAnothersBlow || _dyingOfBlow != null || _toldOnWord != null ||
-            teller != null && teller != fsm || LooksAtSilk(state) || DyingOf(creature) != null) {
+            teller != null && teller != fsm || OwnCreatures.IsPart(creature) || LooksAtSilk(state) ||
+            DyingOf(creature) != null) {
             return false;
         }
 
@@ -1692,16 +1694,28 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine that goes round silently in its search (see <see cref="Search"/>) goes on in it into a
     /// state: in the frame in which it went round, with nothing told meanwhile, from a state of the search into another
-    /// by a way out of the one, which nothing else told it, and not at a blow.
+    /// by a way out of the one, which nothing else told it, and not at a blow. Not into one that waits for the next
+    /// frame, which ends the search in this one: the grasshopper fly gives up after 990 places by such a state, which
+    /// went silently and was told only as the fly went on out of it a frame later, and with nothing of the search if
+    /// another creature had begun a search of its own meanwhile (review of 9ef5710).
     /// </summary>
     private bool GoesRoundSilently(Search search, FsmState toState) {
         var fsm = search.Fsm;
         var teller = Fsm.EventData?.SentByFsm;
         return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter &&
-               fsm.ActiveState is { } at && Searches(at) && Searches(toState) && fsm.LastTransition is { } way &&
-               way.ToState == toState.Name && Array.IndexOf(at.Transitions, way) >= 0 &&
+               fsm.ActiveState is { } at && Searches(at) && Searches(toState) && !WaitsAFrame(toState) &&
+               fsm.LastTransition is { } way && way.ToState == toState.Name && Array.IndexOf(at.Transitions, way) >= 0 &&
                (teller == null || teller == fsm) && !CoopHits.IsMakingLocalStrike &&
                !CoopHits.IsReplayingPartnersStrike;
+    }
+
+    /// <summary>
+    /// Whether a state goes on only in the next frame (NextFrameEvent).
+    /// </summary>
+    private static bool WaitsAFrame(FsmState state) {
+        return Array.Exists(
+            state.Actions, action => action is HutongGames.PlayMaker.Actions.NextFrameEvent { Enabled: true }
+        );
     }
 
     /// <summary>
