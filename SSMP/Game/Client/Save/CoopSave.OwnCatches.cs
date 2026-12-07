@@ -837,9 +837,11 @@ internal partial class CoopSave {
             return true;
         }
 
-        // Nothing of its own starts on the way through steps in a frame (see CatchesUpInAFrame)
+        // What a move that this game leads let out goes with it by itself (see CoopSave.OwnLedMoves). Nothing of its
+        // own starts on the way through steps in a frame (see CatchesUpInAFrame)
         if (leap == null) {
-            return !CatchesUpInAFrame(fsm, toState) &&
+            return GoesWithLedMove(machine, toState) ||
+                   !CatchesUpInAFrame(fsm, toState) &&
                    (StartsOwnExtract(machine, toState) || StartsOwnRoomCatch(machine, toState) ||
                     StartsOwnStrikeBack(machine, toState) || StartsOwnLeap(machine, toState)) ||
                    ToldInOwnLeap(fsm, creature);

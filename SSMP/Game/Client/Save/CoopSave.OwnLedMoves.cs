@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
@@ -34,6 +35,16 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// does one that a game followed as it followed the scene host's, once it is the scene host (see
 /// <see cref="EndLedMove"/>). With three or four players, each move is the game of its own player's, and every other
 /// game shows it.
+///
+/// What the move lets out goes with it (USER 12-07 "改吧", of "抓人那一招里放出来的东西，跟怪本体一样归被抓的人那边：你这
+/// 边自己瞄、自己走，再告诉她"): another state machine of the creature that the one in the move tells into a state, like the
+/// spear that the handmaiden fires at the end of its suck, or the suck itself, goes on from there to the end of its own
+/// move by itself in the game that leads, which tells each step of it as a step of the move (see
+/// <see cref="GoesWithLedMove"/>), and follows the move in every other game (see <see cref="ToldInLedMove"/>), where
+/// the scene host's game takes those steps with what the states stored in the game that leads, as its own looks at the
+/// players are kept off there (see <see cref="TakeStoredAsTold"/>). The game that leads waited for the scene host's
+/// step out of the look of the spear, which that game never told, as the look was kept off there: the spear hung in the
+/// air until the room was left (the user's log of 12-06, 22:29:37.574).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -64,8 +75,20 @@ internal partial class CoopSave {
     /// it are told before the blow, and come before it, and the blow may be held besides (review of 92d7aab: the
     /// scene host's game let them go, and the fat one stood where it gave way to the blow all through the extraction).
     /// </summary>
-    private readonly Dictionary<Fsm, List<(ushort Leader, ulong Number, ulong Step, string Into)>> _earlyLedSteps =
-        new();
+    private readonly Dictionary<Fsm, List<(ushort Leader, ulong Number, ulong Step, CoopSaveUpdate Word)>>
+        _earlyLedSteps = new();
+
+    /// <summary>
+    /// The state machines of creatures that a move that this game leads let out, which go with it here (see
+    /// <see cref="GoesWithLedMove"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, LetOutPart> _letOut = new();
+
+    /// <summary>
+    /// The state machines of the scene host's creatures that a move of another player's let out a moment ago, which take
+    /// the steps of it that came before in the next frame (see <see cref="ToldInLedMove"/>).
+    /// </summary>
+    private readonly HashSet<Fsm> _letOutToMeet = [];
 
     /// <summary>
     /// The step of a move that another game leads that the scene host's game takes now, until it is taken (see
@@ -108,14 +131,149 @@ internal partial class CoopSave {
 
         /// <summary>
         /// For the scene host's game, the steps of the move that came before one that comes before them, by their
-        /// number: the state that each went to.
+        /// number: the word of each.
         /// </summary>
-        public readonly Dictionary<ulong, string> Pending = new();
+        public readonly Dictionary<ulong, CoopSaveUpdate> Pending = new();
 
         /// <summary>
         /// The switch of its own that it was last held at, which the log tells once.
         /// </summary>
         public string? Held;
+
+        /// <summary>
+        /// Whether the state machine is one that the move let out, which goes with it (see
+        /// <see cref="ToldInLedMove"/>): the scene host's game takes with each step what the state that it leaves
+        /// stored in the game that leads (see <see cref="TakeStoredAsTold"/>).
+        /// </summary>
+        public bool LetOut;
+    }
+
+    /// <summary>
+    /// A state machine of a creature that a move that this game leads let out, which goes with the move here (see
+    /// <see cref="GoesWithLedMove"/>).
+    /// </summary>
+    /// <param name="move">The number of the move.</param>
+    /// <param name="states">The states of its own move, from the state that the move told it into.</param>
+    private sealed class LetOutPart(ulong move, HashSet<FsmState> states) {
+        public readonly ulong Move = move;
+        public readonly HashSet<FsmState> States = states;
+
+        /// <summary>
+        /// The number of the last of its steps that this game told, from 1.
+        /// </summary>
+        public ulong Told;
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself, in a game that follows the scene host's,
+    /// takes a step by itself as what a move that this game leads let out (see the summary above): told into a state by
+    /// the state machine in the move, it goes on from there by itself to the end of its own move (see MoveOf), and
+    /// tells the scene host's game each step of it, the one out of it too, as a step of the move (see
+    /// <see cref="TellLedStep"/>). A step that the state machine in the move tells it is none of these: every other
+    /// game's takes it as the one in the move takes its step there.
+    /// </summary>
+    private bool GoesWithLedMove(PlayMakerFSM machine, FsmState toState) {
+        var fsm = machine.Fsm;
+        if (Fsm.EventData?.SentByFsm is { } teller && teller != fsm && teller.GameObject != null &&
+            _ownLeaps.TryGetValue(teller, out var leap) && leap is { Led: true, Through: false } &&
+            OwnCreatures.Owning(machine.gameObject) is { } owner && OwnCreatures.Owning(teller.GameObject) == owner) {
+            var states = MoveOf(fsm, toState);
+            if (_letOut.TryGetValue(fsm, out var going) && going.Move == leap.Move) {
+                going.States.UnionWith(states);
+                return true;
+            }
+
+            _letOut[fsm] = new LetOutPart(leap.Move, states);
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(machine.gameObject)}' goes from '{fsm.ActiveStateName}' to " +
+                $"'{toState.Name}' of '{fsm.Name}' as '{teller.Name}' tells it in move {leap.Move}, which this game " +
+                "leads, and goes on with the move by itself to the end of its own"
+            );
+            return true;
+        }
+
+        if (!_letOut.TryGetValue(fsm, out var part)) {
+            return false;
+        }
+
+        TellLedStep(machine, toState, part.Move, ++part.Told);
+        if (!part.States.Contains(toState)) {
+            _letOut.Remove(fsm);
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(machine.gameObject)}' is through what move {part.Move} let " +
+                $"out in '{fsm.Name}', as it goes to '{toState.Name}'"
+            );
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself is told into a state by the state machine
+    /// of its creature in a move of another player's here, which it follows from there to the end of its own move (see
+    /// MoveOf), as what the move lets out, which the game that leads it plays (see <see cref="GoesWithLedMove"/>): the
+    /// scene host's game takes the steps of it of that game, and every other game those of the scene host's (see
+    /// <see cref="HoldsInLedMove"/>). The step itself goes on as the one in the move tells it, as in the game that
+    /// leads. The scene host's game takes the steps of it that came before in the next frame, once this one is through
+    /// (see <see cref="UpdateLedMoves"/>). Not one told by what the move let out, nor the one in the move, whose steps
+    /// that game tells as it takes them: the tick of the handmaiden's suck there takes its spin on (see TellLedStep).
+    /// </summary>
+    private bool ToldInLedMove(Fsm fsm, FsmState toState) {
+        if (Fsm.EventData?.SentByFsm is not { } teller || teller == fsm || teller.GameObject == null ||
+            !_ledMoves.TryGetValue(teller, out var move) || move.LetOut || teller.ActiveState is not { } at ||
+            !move.States.Contains(at) || _ledMoves.TryGetValue(fsm, out var own) && !own.LetOut ||
+            OwnCreatures.Owning(fsm.GameObject) is not { } owner || OwnCreatures.Owning(teller.GameObject) != owner) {
+            return false;
+        }
+
+        var states = MoveOf(fsm, toState);
+        if (_ledMoves.TryGetValue(fsm, out var joined) && joined.Leader == move.Leader &&
+            joined.Number == move.Number) {
+            joined.States.UnionWith(states);
+            return true;
+        }
+
+        var byHost = IsSceneHost?.Invoke() == true;
+        _ledMoves[fsm] = new LedMove(states, null, move.Leader, move.Number, byHost) { LetOut = true };
+        if (byHost) {
+            _letOutToMeet.Add(fsm);
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes from '{fsm.ActiveStateName}' to " +
+            $"'{toState.Name}' of '{fsm.Name}' as '{teller.Name}' tells it in move {move.Number} of the player " +
+            $"{move.Leader}'s, and follows the move to the end of its own"
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// Has a state machine that a move of another player's let out, which follows it here (see
+    /// <see cref="ToldInLedMove"/>), go on from the state that a step of the move leaves with what that state stored in
+    /// the game that leads, which the step holds (see OwnCreatureUpdate), as its own looks at the players are kept off
+    /// here: where the spear of the handmaiden flies, which its look works out from where the player is.
+    /// </summary>
+    private static void TakeStoredAsTold(Fsm fsm, CoopSaveUpdate step) {
+        if (fsm.ActiveState is not { } left || left.Name != step.StateName) {
+            return;
+        }
+
+        var stored = left.Actions.SelectMany(Entity.Action.FsmReader.ValueVariablesStoredBy).ToHashSet();
+        using var reader = new BinaryReader(new MemoryStream(step.Bytes));
+        var told = ToldValues.Read(reader);
+        stored.IntersectWith(told.Names);
+        if (stored.Count == 0) {
+            return;
+        }
+
+        var before = stored.ToDictionary(name => name, name => fsm.Variables.GetVariable(name)?.ToString());
+        told.ApplyTo(fsm, stored);
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes on from '{left.Name}' of '{fsm.Name}' " +
+            "with what that state stored in the game that leads the move: " + string.Join(
+                ", ", stored.Select(name => $"'{name}' {fsm.Variables.GetVariable(name)} rather than {before[name]}")
+            )
+        );
     }
 
     /// <summary>
@@ -260,7 +418,7 @@ internal partial class CoopSave {
 
         var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
         if (_ledMoves.TryGetValue(fsm, out var move) && move.Leader == player.Id && move.Number == number) {
-            move.Pending[step] = into;
+            move.Pending[step] = update;
             if (step != move.Next) {
                 Logger.Info($"[Own creatures] {told}, which waits here for step {move.Next} before it");
                 return;
@@ -283,7 +441,7 @@ internal partial class CoopSave {
         // A step of a move that a scene host before numbered, which this game never followed, is no step of a look
         // of this game's own, which goes after it (see CoopSave.OwnSilkLooks)
         NoteSilkLook(number);
-        early.Add((player.Id, number, step, into));
+        early.Add((player.Id, number, step, update));
         Logger.Info($"[Own creatures] {told}, which comes before the move does here, and waits for it");
     }
 
@@ -294,12 +452,17 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeLedSteps(Fsm fsm, LedMove move) {
         var place = OwnCreatures.PlaceOf(fsm.GameObject);
-        while (move.Pending.Remove(move.Next, out var into)) {
+        while (move.Pending.Remove(move.Next, out var word)) {
+            var into = word.Names[0];
             Logger.Info(
                 $"[Own creatures] '{place}' goes from '{fsm.ActiveStateName}' to '{into}' of '{fsm.Name}' here, " +
                 $"step {move.Next} of move {move.Number} that the player {move.Leader}'s game leads"
             );
             move.Next++;
+            if (move.LetOut) {
+                TakeStoredAsTold(fsm, word);
+            }
+
             TakeLedStepHere(fsm, into);
             if (!_ledMoves.TryGetValue(fsm, out var still) || still != move) {
                 return;
@@ -348,11 +511,11 @@ internal partial class CoopSave {
                 continue;
             }
 
-            var told = $"'{place}' went to '{step.Into}' of '{fsm.Name}', step {step.Step} of move {step.Number} of " +
-                       $"the player {leader}'s, before the move came here";
+            var told = $"'{place}' went to '{step.Word.Names[0]}' of '{fsm.Name}', step {step.Step} of move " +
+                       $"{step.Number} of the player {leader}'s, before the move came here";
             if (follows && step.Number == number) {
                 Logger.Info($"[Own creatures] {told}, and goes there in its turn");
-                move!.Pending[step.Step] = step.Into;
+                move!.Pending[step.Step] = step.Word;
             } else {
                 Logger.Info($"[Own creatures] {told}, which does not go on here");
             }
@@ -395,6 +558,18 @@ internal partial class CoopSave {
     /// the game that leads it, whose steps of it come to the new scene host as to one that has not met it.
     /// </summary>
     private void UpdateLedMoves() {
+        // What a move of another player's let out a moment ago takes the steps of it that came before (see
+        // ToldInLedMove)
+        if (_letOutToMeet.Count > 0) {
+            var letOut = _letOutToMeet.ToList();
+            _letOutToMeet.Clear();
+            foreach (var fsm in letOut) {
+                if (_ledMoves.TryGetValue(fsm, out var follows) && follows.LetOut) {
+                    MeetLedMove(fsm, follows.Leader, follows.Number);
+                }
+            }
+        }
+
         if (_ledMoves.Count == 0 || IsSceneHost?.Invoke() != true) {
             return;
         }

@@ -954,6 +954,8 @@ internal partial class CoopSave {
         _ledMoves.Clear();
         _ledMovesMet.Clear();
         _earlyLedSteps.Clear();
+        _letOut.Clear();
+        _letOutToMeet.Clear();
         _freesOwed.Clear();
         _roomPicksTold.Clear();
         _summonWords.Clear();

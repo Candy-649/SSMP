@@ -918,8 +918,11 @@ internal partial class CoopSave {
             );
         }
 
-        // In a move of another player's, which the game of that player leads (see CoopSave.OwnLedMoves)
-        if (_ledMoves.Count > 0 && HoldsInLedMove(self, toState)) {
+        // In a move of another player's, which the game of that player leads, and what the move lets out, which goes as
+        // the state machine in the move tells it (see CoopSave.OwnLedMoves). The others wait for a step of the move that
+        // the scene host's game takes from the game that leads it, as they follow the move
+        var ledStep = _ledStep is { } led && led.Fsm == self && led.Into == toState.Name;
+        if (_ledMoves.Count > 0 && !ToldInLedMove(self, toState) && HoldsInLedMove(self, toState)) {
             MachineSwitchToStateField?.SetValue(self, null);
             return;
         }
@@ -1107,7 +1110,7 @@ internal partial class CoopSave {
         // Nor is anything of a creature that dances to a machine of the room that every game runs to a beat of its own:
         // each game's goes by that game's dance (see CoopSave.BeatMachines)
         var dances = DancesTo(creature) != null;
-        var waitedFor = !dances && IsWaitedFor(self);
+        var waitedFor = !dances && (IsWaitedFor(self) || ledStep);
         var teller = Fsm.EventData?.SentByFsm;
 
         // The end of a run at the player it goes after, as it gets past them or near enough, and a way on that the
@@ -2824,6 +2827,19 @@ internal partial class CoopSave {
         // but not behind an older one that something else here kept and takes now
         if (_stepsHeldInMove.TryGetValue(fsm, out var heldBefore) && heldBefore.Step.CameAt <= update.CameAt) {
             _stepsHeldInMove.Remove(fsm);
+        }
+
+        // What a move that this game leads let out goes with it here to the end of its own move (see GoesWithLedMove),
+        // which the scene host's game takes from this one: a step of it there answers the one that it took here, and
+        // takes it nowhere
+        if (_letOut.ContainsKey(fsm)) {
+            var answered = TakeOwnStep(fsm, update, out _) != null;
+            Logger.Info(
+                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
+                "game, as what a move that this game leads let out, " +
+                (answered ? "as it did here" : $"and goes on from '{fsm.ActiveStateName}' here")
+            );
+            return;
         }
 
         var toTalk = GoesToTalkAsThere(player, fsm, update);
