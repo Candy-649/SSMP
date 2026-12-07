@@ -497,11 +497,12 @@ internal partial class CoopSave {
                     var room = members.FindAll(member => member.IsInLocalScene);
                     var waiting = room.FindAll(member => !IsAtRaceStartLine(member.Id));
                     if (room.Count == 0) {
-                        var gone = members.Count == 0
-                            ? GetCurrentMarker()?.Members.FirstOrDefault()?.Name ?? Lang.Pick("Your partner", "队友")
-                            : JoinNames(members.Select(member => member.Username));
+                        var goneNames = members.Count == 0
+                            ? GetMissingRaceMemberNames()
+                            : members.Select(member => member.Username).ToList();
+                        var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
                         ReleaseRaceHold(fsm, Lang.Pick(
-                            members.Count <= 1
+                            goneNames.Count <= 1
                                 ? $"{gone} isn't in this room any more, so you race alone."
                                 : $"{gone} aren't in this room any more, so you race alone.",
                             $"{gone} 不在这个房间了，你先自己跑。"
@@ -538,11 +539,12 @@ internal partial class CoopSave {
                     var racers = members.FindAll(member => _racingMembers.Contains(member.Id));
                     var left = racers.FindAll(member => !member.IsInLocalScene);
                     if (left.Count > 0 || racers.Count == 0) {
-                        var gone = racers.Count == 0
-                            ? GetCurrentMarker()?.Members.FirstOrDefault()?.Name ?? Lang.Pick("Your partner", "队友")
-                            : JoinNames(left.Select(member => member.Username));
+                        var goneNames = racers.Count == 0
+                            ? GetMissingRaceMemberNames()
+                            : left.Select(member => member.Username).ToList();
+                        var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
                         ReleaseRaceHold(fsm, Lang.Pick(
-                            left.Count <= 1
+                            goneNames.Count <= 1
                                 ? $"{gone} isn't in this room any more, so this race is lost."
                                 : $"{gone} aren't in this room any more, so this race is lost.",
                             $"{gone} 不在这个房间了，这一轮算输。"
@@ -565,6 +567,14 @@ internal partial class CoopSave {
         } catch (Exception e) {
             LogRaceError(e);
         }
+    }
+
+    /// <summary>
+    /// The names of the members of the save who aren't checked in with the local game, for a race line when none of
+    /// them is: every one of them, as with more players all of them left.
+    /// </summary>
+    private List<string> GetMissingRaceMemberNames() {
+        return GetCurrentMarker() is { } marker ? GetMissingMemberNames(marker) : new List<string>();
     }
 
     /// <summary>
