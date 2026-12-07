@@ -439,7 +439,8 @@ internal enum CoopSaveUpdateKind : byte {
 
     /// <summary>
     /// A lift started a ride in the game that decides about the lift, so the game of the other player starts the same
-    /// ride.
+    /// ride. <see cref="CoopSaveUpdate.Values"/> holds the height the ride started from and the time of the sender's
+    /// game to the server and back in milliseconds, for how long the word took (D49).
     /// </summary>
     LiftMove,
 
@@ -573,7 +574,9 @@ internal enum CoopSaveUpdateKind : byte {
     /// names the room, <see cref="CoopSaveUpdate.Sequence"/> tells the newest apart, <see cref="CoopSaveUpdate.Part"/>
     /// is 1 when the game of the sender runs the room, whose lava the others follow, and
     /// <see cref="CoopSaveUpdate.Values"/> holds how high the lava is, how fast it rises, whether it is after anyone (1
-    /// or 0), whether there is a safe place (1 or 0), that place, and how many seconds ago the sender stood there.
+    /// or 0), whether there is a safe place (1 or 0), that place, how many seconds ago the sender stood there, how
+    /// long the sender's game still holds its lava, and the time of the sender's game to the server and back in
+    /// milliseconds, for how long the word took (D49).
     /// </summary>
     LavaChase,
 

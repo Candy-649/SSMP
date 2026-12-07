@@ -318,6 +318,12 @@ internal partial class CoopSave {
 
         public bool SampleChasing { get; set; }
 
+        /// <summary>
+        /// The time to the server and back of the game that sent the sample, in milliseconds, for how long it took to
+        /// arrive.
+        /// </summary>
+        public float SampleRtt { get; set; }
+
         public float SampleTime { get; set; } = float.NegativeInfinity;
 
         /// <summary>
@@ -762,7 +768,7 @@ internal partial class CoopSave {
             }
 
             // Where it has got to since, going by how fast it was rising and how long the news took to arrive
-            var age = now - chase.SampleTime + (float) _netClient.UpdateManager.AverageRtt / 2000f;
+            var age = now - chase.SampleTime + WordAge(chase.SampleRtt);
             SetLavaY(chase, chase.SampleY + chase.SampleVelocity * age, chase.SampleVelocity);
         } catch (Exception e) {
             LogLavaChaseError(e);
@@ -949,7 +955,8 @@ internal partial class CoopSave {
                 chase.SafeSpot.x,
                 chase.SafeSpot.y,
                 hasSafeSpot ? safeAge : 0f,
-                chase.OwnHolding ? Mathf.Max(0f, chase.OwnHoldUntil - Time.time) : 0f
+                chase.OwnHolding ? Mathf.Max(0f, chase.OwnHoldUntil - Time.time) : 0f,
+                _netClient.UpdateManager.AverageRtt
             ]
         });
     }
@@ -1087,7 +1094,7 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update.</param>
     private void OnLavaChase(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || _lavaChase is not { } chase || update.Values.Count < 7 ||
+        if (!_checkedMembers.Contains(player.Id) || _lavaChase is not { } chase || update.Values.Count < 9 ||
             update.Scene != SceneUtil.GetCurrentSceneName()) {
             return;
         }
@@ -1125,6 +1132,7 @@ internal partial class CoopSave {
             chase.SampleVelocity = update.Values[1];
             chase.SampleChasing = update.Values[2] > 0f;
             chase.SampleTime = Time.time;
+            chase.SampleRtt = update.Values[8];
         }
 
         if (update.Values[3] > 0f) {
@@ -1136,7 +1144,7 @@ internal partial class CoopSave {
         // The member was put back beside another, or stood up beside one, and cannot move yet or only just can: the
         // lava stands still in every game for as long as theirs says, the one that runs the room and the others that
         // follow it, which would otherwise go on rising, or pull theirs up to the member (HeldChaseReach)
-        if (update.Values.Count >= 8 && update.Values[7] > 0f && chase.Body != null &&
+        if (update.Values[7] > 0f && chase.Body != null &&
             HoldLava(chase, Time.time + update.Values[7])) {
             Logger.Info($"{player.Username} was put back beside a member, so the lava stands still at {chase.HoldY}");
         }

@@ -114,12 +114,13 @@ internal partial class CoopSave {
             _liftReplaying = true;
             try {
                 lift.Unlock();
-                if (!lift.IsMoving && !inside && update.Values.Count > 0) {
+                if (!lift.IsMoving && !inside) {
                     lift.SetHeight(update.Values[0]);
                 }
 
-                // The ride of the member started a moment ago, which the wait before the lift moves makes up for
-                moved = lift.Move(stop, inside, (float) _netClient.UpdateManager.AverageRtt / 2000f);
+                // The ride of the member started a moment ago, as long as the word took, which the wait before the
+                // lift moves makes up for
+                moved = lift.Move(stop, inside, WordAge(update.Values[1]));
                 lift.WasMoving = lift.IsMoving;
                 if (moved) {
                     // Their ride, which their game sent to every member in the room, so nobody is told about it

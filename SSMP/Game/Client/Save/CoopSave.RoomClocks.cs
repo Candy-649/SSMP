@@ -103,6 +103,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// How long, in seconds, a word of another member's game took to arrive: half the time of each game to the server
+    /// and back, the sender's as the word carries it (D49).
+    /// </summary>
+    /// <param name="senderRtt">The time of the sender's game to the server and back when it sent the word, in
+    /// milliseconds.</param>
+    private float WordAge(float senderRtt) {
+        return (senderRtt + _netClient.UpdateManager.AverageRtt) / 2000f;
+    }
+
+    /// <summary>
     /// Takes the scene host's word of how far the clocks of its room are along: each clock here that is somewhere else
     /// is brought to where the host's will be by the time the word arrived, the shorter way round.
     /// </summary>
@@ -116,8 +126,7 @@ internal partial class CoopSave {
             return;
         }
 
-        // How long the word took to arrive: half the time of each game to the server and back
-        var age = (update.Values[0] + _netClient.UpdateManager.AverageRtt) / 2000f;
+        var age = WordAge(update.Values[0]);
         var told = new Dictionary<uint, float>();
         for (var i = 0; i < update.Amounts.Count; i++) {
             told[(uint) update.Amounts[i]] = update.Values[i + 1];
