@@ -54,7 +54,7 @@
 | --- | --- |
 | 更新到本分支的正式版 | 退出游戏，双击本分支安装包里的 `UPDATE.bat`。它会联网检查 GitHub Releases。旧包没有该更新器，或要首次补装斗篷改色时，下载新版完整包，解压后运行其中的 `INSTALL.bat`。 |
 | 提示模组版本不同 | 房主和加入者都使用本分支的同一个安装包，再重新开房。 |
-| 主菜单没有「开始联机」 | 核对游戏 EXE 同目录下是否有 `winhttp.dll`，再检查 `BepInEx\plugins\SSMP\SSMP.dll` 和日志 `BepInEx\LogOutput.log`。 |
+| 主菜单没有「开始联机」 | 核对游戏 EXE 同目录下是否有 `winhttp.dll`，再检查 `BepInEx\plugins\SSMP\SSMP.dll` 和日志 `BepInEx\LogOutput.log`。往次启动的日志在 `BepInEx\SSMP-logs\`，保留最近 10 天。 |
 | 想找回安装前的存档 | 安装器会尝试把已有存档备份到解压目录的 `save-backups\`，保留最近三份。删除安装包目录前，请先另存需要的备份。游戏内对齐存档前的备份另存在存档目录的 `ssmp\coop-backups\` 下。 |
 
 ## 项目来源

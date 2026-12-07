@@ -23,6 +23,7 @@ internal static class Program {
         ("--steel-rescue-team", SteelRescueTeamCheck.Run),
         ("--quick-save-store", QuickSaveStoreCheck.Run),
         ("--bug-report", BugReportCheck.Run),
+        ("--session-log", SessionLogCheck.Run),
         ("--needle-navigation", NeedleNavigationCheck.Run),
         ("--room-picks", RoomHazardCastCheck.Run),
         ("--quick-save-session", QuickSaveSessionCheck.Run),

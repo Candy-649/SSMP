@@ -22,6 +22,10 @@ public partial class SSMPPlugin : BaseUnityPlugin {
     /// </summary>
     public SSMPPlugin() {
         Logging.Logger.AddLogger(new BepInExLogger());
+        SessionLog.Start(Config.Bind(
+            "Logging", "SessionLogDays", SessionLogFiles.DefaultKeepDays,
+            $"Each game start writes its own log to BepInEx\\{SessionLogFiles.FolderName}; logs older than this many days are removed."
+        ).Value);
 
         EventHooks.Initialize();
         CustomHooks.Initialize();

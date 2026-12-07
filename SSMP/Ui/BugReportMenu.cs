@@ -201,8 +201,19 @@ internal sealed class BugReportMenu {
         try {
             Directory.CreateDirectory(folder);
             File.WriteAllText(path, _report.Text);
+            var withLog = false;
+            if (SessionLog.Current is { } log) {
+                try {
+                    log.CopyTo(Path.ChangeExtension(path, null) + "-log.txt");
+                    withLog = true;
+                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                }
+            }
+
             GUIUtility.systemCopyBuffer = path;
-            _status.text = Lang.Pick($"Saved and copied the path:\n{path}", $"已保存并复制文件路径\n{path}");
+            _status.text = withLog
+                ? Lang.Pick($"Saved with this session's log and copied the path:\n{path}", $"已保存（附本次日志）并复制文件路径\n{path}")
+                : Lang.Pick($"Saved and copied the path:\n{path}", $"已保存并复制文件路径\n{path}");
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             _status.text = Lang.Pick("Could not save the file. You can still copy the diagnostics.", "保存失败，可以复制诊断信息。");
         }
