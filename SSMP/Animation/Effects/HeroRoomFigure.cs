@@ -916,20 +916,22 @@ internal class RoomFigureCopy : MonoBehaviour {
     private float _angle;
 
     /// <summary>
-    /// What names the figure made during play that this game had no figure of when it was last looked for, or null.
+    /// What names the figure - its path in its room, or what names one made during play - that this game had none of
+    /// when it was last looked for, or null.
     /// </summary>
     [NonSerialized]
     private string? _missing;
 
     /// <summary>
     /// Until when <see cref="_missing"/> is not looked for again, in unscaled time: the player says what the figure
-    /// plays with every update, and looking means going through every figure the game has loaded.
+    /// plays with every update, and looking means going down the room's objects or through every figure the game has
+    /// loaded.
     /// </summary>
     [NonSerialized]
     private float _missingUntil;
 
     /// <summary>
-    /// How long a figure made during play that this game had no figure of is not looked for again, in seconds.
+    /// How long a figure that this game had none of is not looked for again, in seconds.
     /// </summary>
     private const float LookAgainAfter = 3f;
 
@@ -966,12 +968,21 @@ internal class RoomFigureCopy : MonoBehaviour {
         if (_copy == null || _path != path || _loose) {
             RemoveCopy();
 
-            _copy = HeroRoomFigure.MakeCopy(path, Dress);
+            // A figure that this game had none of is looked for again only after a while, as one made during play is
+            // (review of adad8cd: it was looked for with every update)
+            var look = path != _missing || Time.unscaledTime >= _missingUntil;
+            _copy = look ? HeroRoomFigure.MakeCopy(path, Dress) : null;
             if (_copy == null) {
+                if (look) {
+                    _missing = path;
+                    _missingUntil = Time.unscaledTime + LookAgainAfter;
+                }
+
                 Hide();
                 return;
             }
 
+            _missing = null;
             _animator = _copy.GetComponent<tk2dSpriteAnimator>();
             _path = path;
             _loose = false;
