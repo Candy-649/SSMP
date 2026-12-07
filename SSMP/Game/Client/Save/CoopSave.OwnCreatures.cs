@@ -1191,6 +1191,11 @@ internal partial class CoopSave {
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
+        // A state that only picks from a line by a roll (see CoopSave.OwnPicks) waits for the scene host's step unless
+        // something of this game sets the creature off into it, which this game then tells as it plays it: held, it
+        // would wait for a step that never comes (review of bf533e2)
+        var waitsForPick = picks && (!setOffHere || PicksByWord(toState));
+
         // A blow of another player whose steps there it took as they came does not set it off (see
         // CoopSave.OwnBlowSteps)
         if (follows && !dies && TookBlowAsThere(self)) {
@@ -1238,7 +1243,7 @@ internal partial class CoopSave {
             !GoesByItselfBeforeFight(self, toState) &&
             (WaitsAfterOwnTalk(self) ||
                 (waitedFor && !endsRun && !byItself && !byNoise && !byBeat && !byWave || otherwise || places) &&
-                !setOffByStrike && !setOffHere || picks)) {
+                !setOffByStrike && !setOffHere || waitsForPick)) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
             if (!_heldOwnSteps.TryGetValue(self, out var waits) || waits != self.ActiveStateName) {

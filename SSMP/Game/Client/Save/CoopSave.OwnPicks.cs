@@ -219,13 +219,22 @@ internal partial class CoopSave {
     /// follows goes into it only as the step of the scene host's comes, which tells what it needs to pick as there.
     /// </summary>
     private bool PicksAPart(FsmState state) {
+        return PicksByWord(state) || RollPicksIn(state).Any();
+    }
+
+    /// <summary>
+    /// Whether a state of a creature that every game runs by itself, or of a part of it, tells a part of the room which
+    /// it picked by where a player is, or a child that it picked at random (see <see cref="PicksAPart"/>), which the
+    /// scene host's game picks for every game.
+    /// </summary>
+    private bool PicksByWord(FsmState state) {
         foreach (var action in state.Actions) {
             if (PickOf(action) != null) {
                 return true;
             }
         }
 
-        return ChildPicksIn(state).Any() || RollPicksIn(state).Any();
+        return ChildPicksIn(state).Any();
     }
 
     /// <summary>
@@ -281,15 +290,23 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an object is a line (see <see cref="Lines"/>): a child of it has a state machine that puts that child
-    /// under another parent itself, out of the object or back into it.
+    /// under another parent itself, out of the object or back into it. A state machine whose actions cannot be read yet,
+    /// as its object never woke, is not read (see BossRoomCoop.IsReadable), and an object found no line while one is
+    /// asked again later (review of bf533e2).
     /// </summary>
     private static bool IsLine(GameObject folder) {
         if (Lines.TryGetValue(folder, out var line)) {
             return line;
         }
 
+        var unread = false;
         foreach (Transform child in folder.transform) {
             foreach (var machine in child.GetComponents<PlayMakerFSM>()) {
+                if (machine.Fsm.States is { Length: > 0 } states && !states[0].IsInitialized) {
+                    unread = true;
+                    continue;
+                }
+
                 line |= machine.FsmStates.Any(state => state.Actions.Any(action => action is SetParent {
                     gameObject.OwnerOption: OwnerDefaultOption.UseOwner
                 } or SetTransformParent { gameObject.OwnerOption: OwnerDefaultOption.UseOwner }));
@@ -300,7 +317,10 @@ internal partial class CoopSave {
             }
         }
 
-        Lines[folder] = line;
+        if (line || !unread) {
+            Lines[folder] = line;
+        }
+
         return line;
     }
 
@@ -457,7 +477,7 @@ internal partial class CoopSave {
             ChildPicks.Remove(fsm);
         }
 
-        if (lines != null) {
+        if (lines != null && OwnCreatures.FollowsSceneHost(fsm.GameObject)) {
             LinesThere[fsm] = (step.StateName, lines);
         } else {
             LinesThere.Remove(fsm);
@@ -553,6 +573,12 @@ internal partial class CoopSave {
 
         if (there.Lines.Count == 0) {
             LinesThere.Remove(fsm);
+        }
+
+        // Only against the scene host's line: the scene host's game took the line of another game with the word of a
+        // tell, a catch or a strike back of theirs, and would have put its own in that order (review of bf533e2)
+        if (!OwnCreatures.FollowsSceneHost(fsm.GameObject)) {
+            return;
         }
 
         var children = line.transform.Cast<Transform>().ToList();
