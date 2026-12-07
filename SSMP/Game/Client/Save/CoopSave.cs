@@ -909,6 +909,7 @@ internal partial class CoopSave {
         _placesByPlayer.Clear();
         _toldInARow.Clear();
         _searches.Clear();
+        _search = null;
         _blowsAsThere.Clear();
         _runEnds.Clear();
         _repeats.Clear();
