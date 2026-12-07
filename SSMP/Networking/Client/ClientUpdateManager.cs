@@ -399,6 +399,18 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     }
 
     /// <summary>
+    /// Says in the current packet which looks show on the local player's character now (see
+    /// <see cref="PlayerUpdateType.Looks"/>).
+    /// </summary>
+    /// <param name="stamp">Which update of the local player says them, counted round.</param>
+    /// <param name="looks">The looks that show, or an empty list for none.</param>
+    public void UpdatePlayerLooks(ushort stamp, List<LookInfo> looks) {
+        lock (Lock) {
+            FindOrCreatePlayerUpdate().SetLooks(stamp, looks);
+        }
+    }
+
+    /// <summary>
     /// Set that the player has disconnected in the current packet.
     /// </summary>
     public void SetPlayerDisconnect() {
