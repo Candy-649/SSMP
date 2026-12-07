@@ -4,6 +4,32 @@
 
 ## [Unreleased]
 
+## [0.5.38] - 2026-12-07
+
+### 战斗同步
+
+- 加入临时诊断日志（前缀 `[Diag]`），记录顿帧、拼刀、命中耗时、Boss 等待主机与位置校正和慢帧，用于定位失心蕾丝战中拼刀卡顿和客机冲刺攻击掉帧。定位后会移除。 [#79](https://github.com/JadeWithinInk/SSMP/pull/79)
+
+### 存档与回档
+
+- 快速回档后不再持续黑屏，等画面淡入后才恢复全队。 [#71](https://github.com/JadeWithinInk/SSMP/pull/71)
+- 快速回档后本地角色恢复显示。 [#74](https://github.com/JadeWithinInk/SSMP/pull/74)
+- F5 全队快速存档允许在地面跑动时使用。钢魂死亡结算只显示一个「全队回档」按钮，自动选最新有效档，最新档无效时退到上一份。 [#75](https://github.com/JadeWithinInk/SSMP/pull/75)
+
+### 界面与联机
+
+- 返回标题后再次点击「开始联机」不再无响应。 [#72](https://github.com/JadeWithinInk/SSMP/pull/72)
+- 速通计时 HUD 的时间数字不再被截断。 [#73](https://github.com/JadeWithinInk/SSMP/pull/73)
+- 接受 Steam 邀请或从好友列表加入后，自动打开联机界面进入候场，从邀请冷启动游戏也能直接加入。 [#77](https://github.com/JadeWithinInk/SSMP/pull/77)
+
+### 日志
+
+- 每次启动的日志单独保存到 `BepInEx\SSMP-logs\`，保留最近 10 天，重启游戏不再覆盖。导出诊断文件时附带本次日志。 [#78](https://github.com/JadeWithinInk/SSMP/pull/78)
+
+### 兼容性
+
+- 联机玩家需要一起升级到 0.5.38。
+
 ## [0.5.37] - 2026-12-07
 
 ### 战斗同步
@@ -165,7 +191,8 @@
 
 [早期版本和上游改动记录](installer/CHANGES.txt)
 
-[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.37...main
+[Unreleased]: https://github.com/JadeWithinInk/SSMP/compare/v0.5.38...main
+[0.5.38]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.38
 [0.5.37]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.37
 [0.5.36]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.36
 [0.5.35]: https://github.com/JadeWithinInk/SSMP/releases/tag/v0.5.35
