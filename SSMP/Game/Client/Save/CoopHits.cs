@@ -232,19 +232,44 @@ internal partial class CoopHits {
     private static bool _isReplaying;
 
     /// <summary>
-    /// Whether the hit of another player that is being replayed was a critical hit in their game.
+    /// What a blow is dealt to here now: one of this game's player through an attack (see <see cref="OnDamagerHit"/>),
+    /// or one of another player replayed (see <see cref="ReplayHit"/>). Null between blows.
     /// </summary>
-    private static bool _replayingCriticalHit;
+    private static GameObject? _struck;
 
     /// <summary>
-    /// Whether the game is working out a clash of the needle of this game's player with an attack of a creature
-    /// (DamageHero.TryClashTinkCollider).
+    /// The attack of a creature that the game works out a clash of the needle of this game's player with now
+    /// (DamageHero.TryClashTinkCollider), or null.
     /// </summary>
-    private static bool _clashing;
+    private static GameObject? _clashWith;
+
+    /// <summary>
+    /// What hurts this game's player as the game works out now whether they parry it (HeroController.CheckParry,
+    /// HeroController.TakeDamage), or null.
+    /// </summary>
+    private static GameObject? _parried;
+
+    /// <summary>
+    /// The creature that a blow of the bind of this game's player with the Witch crest struck last
+    /// (WitchBindEffects.OnDamagedEnemyHealthManager), whose moment that it stands the game still for comes right
+    /// after.
+    /// </summary>
+    private static GameObject? _bound;
+
+    /// <summary>
+    /// The creature that the moment that the game stands still for now stops alone instead of the game (see
+    /// <see cref="StoppedBy"/>, <see cref="FreezeAsTold"/>), or null.
+    /// </summary>
+    private static GameObject? _stopping;
+
+    /// <summary>
+    /// Until when each creature that stands still alone for a moment does (see <see cref="StandStill"/>), in real time.
+    /// </summary>
+    private static readonly Dictionary<GameObject, float> StillUntil = new();
 
     /// <summary>
     /// Whether the moment that the game stands still for now goes half as long as the game has it (see
-    /// <see cref="OnFreezeMoment"/>).
+    /// <see cref="HurtMoment"/>).
     /// </summary>
     private static bool _halfMoment;
 
@@ -270,7 +295,8 @@ internal partial class CoopHits {
     /// Whether this game takes, at the word of another game, a step of a creature that a blow of another player set off
     /// there, or a strike back at such a blow: it plays as the creature's own, but for the moment that the game stands
     /// still for, which is the feel of the blow, played by the game of the player who struck, unless every game stands
-    /// still for it, as for a parry of the creature (see <see cref="IsEveryonesMoment"/>).
+    /// still for it (see <see cref="IsEveryonesMoment"/>), or it stops the creature alone in every game, as the answer
+    /// of a creature to a blow that it blocked does (see <see cref="StoppedBy"/>).
     /// </summary>
     public static bool TakesAnothersBlow { get; set; }
 
@@ -632,6 +658,30 @@ internal partial class CoopHits {
             new Action<Action<DamageHero, Collider2D>, DamageHero, Collider2D>(OnClashTink)
         );
         AddHook(
+            typeof(HeroController).GetMethod("CheckParry", InstanceFlags, null, [typeof(DamageHero)], null),
+            new Action<Action<HeroController, DamageHero?>, HeroController, DamageHero?>(OnCheckParry)
+        );
+        AddHook(
+            typeof(HeroController).GetMethod(
+                nameof(HeroController.TakeDamage),
+                InstanceFlags,
+                null,
+                [
+                    typeof(GameObject), typeof(CollisionSide), typeof(int), typeof(HazardType),
+                    typeof(DamagePropertyFlags)
+                ],
+                null
+            ),
+            new Action<Action<HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags>,
+                HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags>(OnHeroTakeDamage)
+        );
+        AddHook(
+            typeof(WitchBindEffects).GetMethod(
+                "OnDamagedEnemyHealthManager", InstanceFlags, null, [typeof(HealthManager)], null
+            ),
+            new Action<Action<WitchBindEffects, HealthManager?>, WitchBindEffects, HealthManager?>(OnBindDamaged)
+        );
+        AddHook(
             typeof(RecoilEnemiesToRadius).GetMethod("FixedUpdate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<RecoilEnemiesToRadius>, RecoilEnemiesToRadius>(OnPullEnemies)
         );
@@ -868,7 +918,6 @@ internal partial class CoopHits {
             }
 
             NotReplayed(update, "hit", "the object is not here");
-            FreezeForUnplayedCriticalHit(update);
             return;
         }
 
@@ -890,7 +939,6 @@ internal partial class CoopHits {
             }
 
             NotReplayed(update, "hit", "the object is switched off here");
-            FreezeForUnplayedCriticalHit(update);
             return;
         }
 
@@ -904,7 +952,6 @@ internal partial class CoopHits {
             DiedOfBlow?.Invoke(dead, update.PlayerId, update.Strike) == true) {
             NotReplayed(update, "hit", "the creature died of it there, and as told here");
             ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
-            FreezeForUnplayedCriticalHit(update);
             return;
         }
 
@@ -945,7 +992,7 @@ internal partial class CoopHits {
         var response = default(IHitResponder.HitResponse);
         bool answered;
         _isReplaying = true;
-        _replayingCriticalHit = hit.CriticalHit;
+        _struck = component.gameObject;
         ReplayedStriker = update.PlayerId;
         ReplayedStrikeNumber = update.Strike;
         _replayUncounted = update.Uncounted;
@@ -976,7 +1023,7 @@ internal partial class CoopHits {
             return;
         } finally {
             _isReplaying = false;
-            _replayingCriticalHit = false;
+            _struck = null;
             _replayUncounted = false;
             ReplayedRanges.Clear();
 
@@ -1378,16 +1425,8 @@ internal partial class CoopHits {
     /// Hook for <see cref="global::GameManager.FreezeMoment(FreezeMomentTypes, Action)"/>, which keeps a replayed hit,
     /// and what another player's blow set off (see <see cref="TakesAnothersBlow"/>), from pausing the game of the local
     /// player for a moment, but for the moments that every game in the room stands still for (see
-    /// <see cref="IsEveryonesMoment"/>). A clash or a parry of this game's player, which no other game plays by itself,
-    /// plays here whatever this game is taking from another, as a creature's step that hurts the hero at once, and is
-    /// told to the others, which stand still for it as they hear it (see <see cref="TellFreeze"/>; review).
-    ///
-    /// A blow of the local player's bind with the Witch crest stands only this game still, and half as long while
-    /// others play the save, like a hurt (see <see cref="HurtMoment"/>): the whole moment, at every blow, left the
-    /// creatures of the binder's game behind those of the others, 0.28 s in the middle of a bind in the 12-05 log,
-    /// and a fly spat 0.5 s late there into the user, who had walked in front of it meanwhile. Binds come often, so
-    /// standing every game still for them was no way (USER 12-06 "暴击不常有…但是敷丝极端条件下可以很常见（", then
-    /// "都按你推荐的改").
+    /// <see cref="IsEveryonesMoment"/>). While others play the save, a moment that acts on a creature stops that
+    /// creature alone instead, in every game (see <see cref="StoppedBy"/>).
     /// </summary>
     private void OnFreezeMoment(
         Action<global::GameManager, FreezeMomentTypes, Action?> orig,
@@ -1395,22 +1434,24 @@ internal partial class CoopHits {
         FreezeMomentTypes type,
         Action? onFinish
     ) {
-        if (_clashing || IsLocalParry()) {
-            TellFreeze(type);
-        } else if ((_isReplaying || TakesAnothersBlow) && !IsEveryonesMoment(type)) {
-            onFinish?.Invoke();
-            return;
-        }
+        // One that another game told of stops its creature already (see FreezeAsTold)
+        if (_stopping == null) {
+            if (StoppedBy(type) is var (creature, why)) {
+                Logger.Info($"[Strikes] {why} stands '{creature.name}' still alone ({type})");
+                _stopping = creature;
+                try {
+                    orig(self, type, onFinish);
+                } finally {
+                    _stopping = null;
+                }
 
-        if (type == FreezeMomentTypes.WitchBindHit && HasMembers) {
-            _halfMoment = true;
-            try {
-                orig(self, type, onFinish);
-            } finally {
-                _halfMoment = false;
+                return;
             }
 
-            return;
+            if ((_isReplaying || TakesAnothersBlow) && !IsEveryonesMoment(type)) {
+                onFinish?.Invoke();
+                return;
+            }
         }
 
         orig(self, type, onFinish);
@@ -1418,8 +1459,10 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Hook for the routine that stands the game still for a moment
-    /// (<see cref="global::GameManager.FreezeMoment(float, float, float, float, Action)"/>), which the moments that go
-    /// half as long (see <see cref="OnFreezeMoment"/>) get with half of each of the times that the game gives them.
+    /// (<see cref="global::GameManager.FreezeMoment(float, float, float, float, Action)"/>), which a moment that stops
+    /// a creature alone (see <see cref="_stopping"/>) has stop the creature for as long as the game would have lost
+    /// (see <see cref="StandStill"/>), and the moments that go half as long (see <see cref="HurtMoment"/>) get with
+    /// half of each of the times that the game gives them.
     /// </summary>
     private static IEnumerator OnFreezeMomentTimes(
         Func<global::GameManager, float, float, float, float, Action?, IEnumerator> orig,
@@ -1430,6 +1473,11 @@ internal partial class CoopHits {
         float targetSpeed,
         Action? onFinish
     ) {
+        // The game slows down to its speed, stands at it and speeds up again, and loses this much of its time
+        if (_stopping != null) {
+            return StandStill(_stopping, (1f - targetSpeed) * ((rampDownTime + rampUpTime) / 2f + waitTime), onFinish);
+        }
+
         return _halfMoment
             ? orig(self, rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish)
             : orig(self, rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
@@ -1437,62 +1485,212 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Whether a moment that the game stands still for, set off here by the blow of another player, stands every game
-    /// in the room still, as it stood the game of the player who struck. A moment that one game stood still for alone
-    /// left its creatures that much behind those of the others, and they jumped where a step of the scene host's set
-    /// them right (USER 12-04 "一招之内如果拉开差距还是会瞬移"). These are:
-    /// <list type="bullet">
-    /// <item>The slow motion of what the blow ended - a battle, a boss, a race - which is everyone's as the end is: it
-    /// played for the player of the last blow alone (USER 12-01 "这个遭遇战没有结算慢放是正常的吗").</item>
-    /// <item>A critical hit, which the replay of the blow plays as there (HealthManager.TakeDamage).</item>
-    /// <item>A creature's answer to a blow that it blocked, like the counter of the lace, by the state that the game
-    /// takes it to as it blocks (see CoopSave.AnswersABlock).</item>
-    /// </list>
-    /// A clash and a parry stood only the game of the player who struck still before: Luminary's game stood still at
-    /// the knight's parry of the user's blow too, which looked as if she had struck it, and was kept from it (her log
-    /// of 11-19, 20:39:42.224; USER "我朋友背对着boss的刀光但是弹刀到了"). They stand every game still now (USER 12-04
-    /// "我倾向于拼刀和弹反还有暴击可以真的停", "做吧"). A hurt stands only the hurt player's game still, half as long
-    /// while others play the save (see <see cref="HurtMoment"/>), and so does a blow of a bind with the Witch crest
-    /// (see <see cref="OnFreezeMoment"/>).
+    /// in the room still, as it stood the game of the player who struck: the slow motion of what the blow ended - a
+    /// battle, a boss, a race - which is everyone's as the end is: it played for the player of the last blow alone
+    /// (USER 12-01 "这个遭遇战没有结算慢放是正常的吗"). A moment that one game stood still for alone left its creatures that
+    /// much behind those of the others, and they jumped where a step of the scene host's set them right (USER 12-04
+    /// "一招之内如果拉开差距还是会瞬移"). A moment that acts on a creature stops that creature alone in every game (see
+    /// <see cref="StoppedBy"/>). A hurt stands only the hurt player's game still, half as long while others play the
+    /// save (see <see cref="HurtMoment"/>).
     /// </summary>
     private static bool IsEveryonesMoment(FreezeMomentTypes type) {
-        if (type is FreezeMomentTypes.BossDeathStrike or FreezeMomentTypes.BossDeathSlow or
-            FreezeMomentTypes.EnemyBattleEndSlow or FreezeMomentTypes.RaceWinSlow) {
-            return true;
-        }
-
-        if (_isReplaying && _replayingCriticalHit && type == FreezeMomentTypes.HeroDamageShort) {
-            Logger.Info(
-                $"[Strikes] The critical hit of player {ReplayedStriker}'s blow stands this game still too ({type})"
-            );
-            return true;
-        }
-
-        if (FsmExecutionStack.ExecutingFsm is { } fsm && CoopSave.AnswersABlock(fsm)) {
-            Logger.Info(
-                $"[Strikes] '{fsm.GameObject.name}' answers in '{fsm.ActiveStateName}' of '{fsm.Name}' a blow of " +
-                $"another player that it blocked, which stands this game still too ({type})"
-            );
-            return true;
-        }
-
-        return false;
+        return type is FreezeMomentTypes.BossDeathStrike or FreezeMomentTypes.BossDeathSlow or
+            FreezeMomentTypes.EnemyBattleEndSlow or FreezeMomentTypes.RaceWinSlow;
     }
 
     /// <summary>
-    /// Stands this game still for a critical hit of another player's blow on a creature that took health of it there,
-    /// which is not replayed here, as the creature is not here, not out, or died of it there already: the moment is
-    /// everyone's (see <see cref="IsEveryonesMoment"/>), and the replay, which would play it, does not come (review).
+    /// The creature here that a moment that the game stands still for acts on, which stops for it alone, in every game,
+    /// while others play the save, with what set it off, for the log. Every game stood still for these whole before,
+    /// and its players and other creatures with them, or the binder's game alone, half as long, for a bind (USER 12-06
+    /// "格挡啊，暴击啊之类的所有人都受到的时停，能不能改成作用在哪只怪上停哪只", 12-07 "做吧", "把女巫纹章那个缚丝改成所有人都
+    /// 停"; the player who struck sees only the creature stop, as the user was told). These are:
+    /// <list type="bullet">
+    /// <item>A clash of the needle of this game's player with an attack, and a parry of an attack by them: the creature
+    /// of the attack, which the others are told of, as no other game plays the needle or the parry (see
+    /// <see cref="TellStill"/>). They stood every game still from 12-04 (USER "我倾向于拼刀和弹反还有暴击可以真的停"), as
+    /// Luminary's game, which stood still at the knight's parry of the user's blow, looked as if she had struck it
+    /// (her log of 11-19, 20:39:42.224).</item>
+    /// <item>A blow of the bind of this game's player with the Witch crest: the creature that it struck, told too, as
+    /// the others replay the blow but not the bind (WitchBindEffects). It stood only the binder's game still, half as
+    /// long, from 12-06, as binds come often (USER "敷丝极端条件下可以很常见").</item>
+    /// <item>A critical hit: the creature struck, in every game as it plays the blow, a replay as it was there
+    /// (HealthManager.TakeDamage). One not played here, as the creature is not here or died of it, stops
+    /// nothing.</item>
+    /// <item>A creature's answer to a blow that it blocked, like the counter of the lace, by the state that the game
+    /// takes it to as it blocks (see CoopSave.AnswersABlock): that creature, in every game as its state machine gets
+    /// there.</item>
+    /// </list>
+    /// Null for any other moment, and while nobody else plays the save.
     /// </summary>
-    private static void FreezeForUnplayedCriticalHit(CoopHitUpdate update) {
-        if (update.Took <= 0 || !TryReadHit(update.Hit, out var hit, out _) || !hit.CriticalHit) {
-            return;
+    private (GameObject Creature, string Why)? StoppedBy(FreezeMomentTypes type) {
+        if (!HasMembers) {
+            return null;
         }
 
-        Logger.Info(
-            $"[Strikes] The critical hit of player {update.PlayerId}'s blow on '{update.Path}', not played here, " +
-            "stands this game still too"
-        );
-        global::GameManager.instance.FreezeMoment(FreezeMomentTypes.HeroDamageShort, null);
+        if (_clashWith != null) {
+            return (TellStill("clash", _clashWith, type), "A clash of the local player's needle");
+        }
+
+        if (_parried != null && IsLocalParry()) {
+            return (TellStill("parry", _parried, type), "A parry of the local player");
+        }
+
+        if (type == FreezeMomentTypes.WitchBindHit && _bound != null) {
+            return (TellStill("bind", _bound, type), "A blow of the local player's bind");
+        }
+
+        if (type == FreezeMomentTypes.HeroDamageShort && _struck != null) {
+            return (CreatureOf(_struck), _isReplaying
+                ? $"The critical hit of player {ReplayedStriker}'s blow"
+                : "The critical hit of the local player's blow");
+        }
+
+        if (FsmExecutionStack.ExecutingFsm is { } fsm && CoopSave.AnswersABlock(fsm)) {
+            return (CreatureOf(fsm.GameObject),
+                $"The answer in '{fsm.ActiveStateName}' of '{fsm.Name}' to a blow that it blocked");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// What a moment that acts on something stops (see <see cref="StoppedBy"/>): the creature that every game runs by
+    /// itself that the thing is or is under, or else the part of one that it is or is under, like a hand of a boss
+    /// that left it, or else the thing itself, like a thing that a creature threw.
+    /// </summary>
+    private static GameObject CreatureOf(GameObject thing) {
+        GameObject? part = null;
+        for (var at = thing.transform; at != null; at = at.parent) {
+            if (OwnCreatures.Has(at.gameObject)) {
+                return at.gameObject;
+            }
+
+            if (part == null && OwnCreatures.IsPart(at.gameObject)) {
+                part = at.gameObject;
+            }
+        }
+
+        return part ?? thing;
+    }
+
+    /// <summary>
+    /// Stops a creature alone for as long as a moment would have stood the game still (see <see cref="StoppedBy"/>),
+    /// in real time, as the game counts its own moment, and lets it go on as it was then. One that stands still already
+    /// stands until the later end of the two. What was to be done at the end of the moment is done then.
+    /// </summary>
+    private static IEnumerator StandStill(GameObject creature, float length, Action? onFinish) {
+        var until = Time.unscaledTime + length;
+        if (StillUntil.TryGetValue(creature, out var stands)) {
+            StillUntil[creature] = Mathf.Max(stands, until);
+            while (Time.unscaledTime < until) {
+                yield return null;
+            }
+
+            onFinish?.Invoke();
+            yield break;
+        }
+
+        StillUntil[creature] = until;
+        var still = new Still(creature);
+        while (Time.unscaledTime < StillUntil[creature]) {
+            yield return null;
+        }
+
+        StillUntil.Remove(creature);
+        still.LetGo();
+
+        onFinish?.Invoke();
+    }
+
+    /// <summary>
+    /// A creature that stands still alone for a moment (see <see cref="StandStill"/>): its state machines and those of
+    /// what is under it take no steps of their own time, which a word or a blow still takes them through; its clips,
+    /// bodies and tweens stand, and go on as they were once it is let go of. A thing under it gone meanwhile is left
+    /// be.
+    /// </summary>
+    private sealed class Still {
+        /// <summary>
+        /// The state machines held, which ran by themselves before.
+        /// </summary>
+        private readonly List<Fsm> _machines = [];
+
+        /// <summary>
+        /// The clips held, which played before.
+        /// </summary>
+        private readonly List<tk2dSpriteAnimator> _clips = [];
+
+        /// <summary>
+        /// The bodies held, with how they moved and what held them before.
+        /// </summary>
+        private readonly List<(Rigidbody2D Body, Vector2 Speed, float Turn, RigidbodyConstraints2D Held)> _bodies = [];
+
+        /// <summary>
+        /// The things whose tweens are held, which ran before.
+        /// </summary>
+        private readonly List<GameObject> _tweened = [];
+
+        /// <summary>
+        /// Holds a creature still.
+        /// </summary>
+        public Still(GameObject creature) {
+            foreach (var machine in creature.GetComponentsInChildren<PlayMakerFSM>()) {
+                if (!machine.Fsm.ManualUpdate) {
+                    machine.Fsm.ManualUpdate = true;
+                    _machines.Add(machine.Fsm);
+                }
+            }
+
+            foreach (var clip in creature.GetComponentsInChildren<tk2dSpriteAnimator>()) {
+                if (clip.Playing && !clip.Paused) {
+                    clip.Pause();
+                    _clips.Add(clip);
+                }
+            }
+
+            foreach (var body in creature.GetComponentsInChildren<Rigidbody2D>()) {
+                _bodies.Add((body, body.linearVelocity, body.angularVelocity, body.constraints));
+                body.constraints = RigidbodyConstraints2D.FreezeAll;
+                body.linearVelocity = Vector2.zero;
+                body.angularVelocity = 0f;
+            }
+
+            // The game's own pause of the tweens of a thing, which nothing in the game pauses otherwise
+            foreach (var tween in creature.GetComponentsInChildren<iTween>()) {
+                if (tween.enabled && !_tweened.Contains(tween.gameObject)) {
+                    iTween.Pause(tween.gameObject);
+                    _tweened.Add(tween.gameObject);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Lets the creature go on as it was.
+        /// </summary>
+        public void LetGo() {
+            foreach (var machine in _machines) {
+                machine.ManualUpdate = false;
+            }
+
+            foreach (var clip in _clips) {
+                if (clip != null) {
+                    clip.Resume();
+                }
+            }
+
+            foreach (var (body, speed, turn, held) in _bodies) {
+                if (body != null) {
+                    body.constraints = held;
+                    body.linearVelocity = speed;
+                    body.angularVelocity = turn;
+                }
+            }
+
+            foreach (var tweened in _tweened) {
+                if (tweened != null) {
+                    iTween.Resume(tweened);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1508,47 +1706,115 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Hook for DamageHero.TryClashTinkCollider, which works out a clash of the needle of this game's player with an
-    /// attack of a creature: the moment that it stands the game still for is told to the others (see
-    /// <see cref="OnFreezeMoment"/>). The attacks of the characters of other players never clash here, as their copies
-    /// do not parry (DamageAnimationEffect.FixRemoteAttack).
+    /// attack of a creature: the moment that it stands the game still for stops the attack's creature alone (see
+    /// <see cref="StoppedBy"/>). The attacks of the characters of other players never clash here, as their copies do
+    /// not parry (DamageAnimationEffect.FixRemoteAttack).
     /// </summary>
     private static void OnClashTink(Action<DamageHero, Collider2D> orig, DamageHero self, Collider2D collider) {
-        _clashing = true;
+        _clashWith = self.gameObject;
         try {
             orig(self, collider);
         } finally {
-            _clashing = false;
+            _clashWith = null;
         }
     }
 
     /// <summary>
-    /// Tells every other member in the room of a moment that this game stands still for by a clash or a parry of its
-    /// player, which no other game plays by itself, as the needle and the parry are this game's player's own. Theirs
-    /// stand still for it too as they hear it, for as long (see <see cref="FreezeAsTold"/>).
+    /// Hook for HeroController.CheckParry, which works out whether this game's player parries an attack that reaches
+    /// them: a parry stops the attack's creature alone (see <see cref="StoppedBy"/>).
     /// </summary>
-    private void TellFreeze(FreezeMomentTypes type) {
-        var scene = SceneManager.GetActiveScene().name;
-        var what = _clashing ? "clash" : "parry";
-        if (SendToRoomMembers(new CoopHitUpdate {
-                Kind = CoopHitKind.Freeze, Scene = scene, Responder = what, Index = (byte) type
+    private static void OnCheckParry(
+        Action<HeroController, DamageHero?> orig,
+        HeroController self,
+        DamageHero? attack
+    ) {
+        _parried = attack != null ? attack.gameObject : null;
+        try {
+            orig(self, attack);
+        } finally {
+            _parried = null;
+        }
+    }
+
+    /// <summary>
+    /// Hook for HeroController.TakeDamage, which parries what hurts this game's player too where they parry: a parry
+    /// stops the creature of what hurt them alone (see <see cref="StoppedBy"/>).
+    /// </summary>
+    private static void OnHeroTakeDamage(
+        Action<HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags> orig,
+        HeroController self,
+        GameObject go,
+        CollisionSide damageSide,
+        int damageAmount,
+        HazardType hazardType,
+        DamagePropertyFlags damagePropertyFlags
+    ) {
+        _parried = go;
+        try {
+            orig(self, go, damageSide, damageAmount, hazardType, damagePropertyFlags);
+        } finally {
+            _parried = null;
+        }
+    }
+
+    /// <summary>
+    /// Hook for WitchBindEffects.OnDamagedEnemyHealthManager, which hears of a creature that a blow of the bind of this
+    /// game's player with the Witch crest struck, right before the moment that the blow stands the game still for: that
+    /// moment stops the creature alone (see <see cref="StoppedBy"/>).
+    /// </summary>
+    private static void OnBindDamaged(
+        Action<WitchBindEffects, HealthManager?> orig,
+        WitchBindEffects self,
+        HealthManager? struck
+    ) {
+        _bound = struck != null ? struck.gameObject : null;
+        orig(self, struck);
+    }
+
+    /// <summary>
+    /// Tells every other member in the room of a moment that stops a creature alone, set off by this game's player in a
+    /// way that no other game plays (see <see cref="StoppedBy"/>): theirs stops it too as they hear it, for as long
+    /// (see <see cref="FreezeAsTold"/>). The creature that stops.
+    /// </summary>
+    private GameObject TellStill(string what, GameObject thing, FreezeMomentTypes type) {
+        var creature = CreatureOf(thing);
+        if (TryGetPlace(creature, out var scene, out var path) && SendToRoomMembers(new CoopHitUpdate {
+                Kind = CoopHitKind.Freeze, Scene = scene, Path = path, Responder = what, Index = (byte) type
             })) {
             Logger.Info(
-                $"[Strikes] {scene}: the {what} of the local player stands the game still ({type}), as told to the room"
+                $"[Strikes] {scene}: the {what} of the local player stands '{path}' still, as told to the room"
             );
         }
+
+        return creature;
     }
 
     /// <summary>
-    /// Stands this game still for a clash or a parry of the player of another member in this room as their game stood
-    /// still for it (see <see cref="TellFreeze"/>), from when the word comes, for as long as there.
+    /// Stops a creature alone for a moment that stopped it in the game of another member in this room, set off by their
+    /// player in a way that no other game plays (see <see cref="TellStill"/>), from when the word comes, for as long as
+    /// there.
     /// </summary>
     private static void FreezeAsTold(CoopHitUpdate update) {
         var type = (FreezeMomentTypes) update.Index;
+        if (FindPlace(update) is not { } found) {
+            Logger.Info(
+                $"[Strikes] {update.Scene}: the {update.Responder} of player {update.PlayerId} stands " +
+                $"'{update.Path}' still, which is not here ({type})"
+            );
+            return;
+        }
+
+        var creature = CreatureOf(found);
         Logger.Info(
-            $"[Strikes] {update.Scene}: the {update.Responder} of player {update.PlayerId} stands this game still " +
-            $"too ({type})"
+            $"[Strikes] {update.Scene}: the {update.Responder} of player {update.PlayerId} stands '{creature.name}' " +
+            $"still alone here too ({type})"
         );
-        global::GameManager.instance.FreezeMoment(type, null);
+        _stopping = creature;
+        try {
+            global::GameManager.instance.FreezeMoment(type, null);
+        } finally {
+            _stopping = null;
+        }
     }
 
     /// <summary>
@@ -1615,7 +1881,13 @@ internal partial class CoopHits {
             ? health
             : null;
 
-        var response = MakeDamagerHit(responder, hit, damager);
+        IHitResponder.HitResponse response;
+        _struck = (responder as Component)?.gameObject;
+        try {
+            response = MakeDamagerHit(responder, hit, damager);
+        } finally {
+            _struck = null;
+        }
 
         // Whatever took the hit, a block too. A copy of another player's attack counts as it reaches the creature,
         // although the creature takes their hit as a replay of it rather than from the copy (see MakeDamagerHit)

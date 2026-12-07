@@ -276,10 +276,11 @@ internal enum CoopHitKind : byte {
     ObjectBreak,
 
     /// <summary>
-    /// A moment that the sender's game stood still for, by a clash of its player's needle with a creature's attack or a
-    /// parry of its player, as <see cref="CoopHitUpdate.Responder"/> says ("clash" or "parry"), of the kind in
-    /// <see cref="CoopHitUpdate.Index"/> (GlobalEnums.FreezeMomentTypes); the other game stands still for it too (see
-    /// CoopHits.FreezeAsTold).
+    /// A moment that stopped a creature alone in the sender's game, set off by its player in a way that no other game
+    /// plays, as <see cref="CoopHitUpdate.Responder"/> says: a clash of the needle with the creature's attack
+    /// ("clash"), a parry of it ("parry") or a blow of a bind with the Witch crest ("bind"), of the kind in
+    /// <see cref="CoopHitUpdate.Index"/> (GlobalEnums.FreezeMomentTypes), the creature at
+    /// <see cref="CoopHitUpdate.Path"/>; the other game stops it alone too (see CoopHits.FreezeAsTold).
     /// </summary>
     Freeze,
 
