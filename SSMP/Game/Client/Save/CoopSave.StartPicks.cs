@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -59,13 +60,6 @@ internal partial class CoopSave {
     ];
 
     /// <summary>
-    /// The states where the objects of <see cref="StartPickKinds"/> pick, kept as a set because the hook this serves is
-    /// called for every change of state of every state machine in the game.
-    /// </summary>
-    private static readonly HashSet<string> StartPickStateNames =
-        new(StartPickKinds.Select(kind => kind.PickStateName), StringComparer.Ordinal);
-
-    /// <summary>
     /// How each object of the room here that picks how it starts started in this game, by its key (see
     /// <see cref="StartPickKey"/>): as it picked, as the scene host's word had it, or as a way out of where it picks
     /// that isn't a pick has it. The scene host tells these to whoever walks in.
@@ -83,7 +77,13 @@ internal partial class CoopSave {
     /// state where it picks, the state that its own pick went to, and since when it waits, in unscaled time.
     /// </summary>
     private readonly Dictionary<Fsm, (string Key, (string Scene, string ObjectPath, string FsmName) Place,
-        FsmState From, FsmState Own, float Since)> _heldStartPicks = new();
+        StartPickKind Kind, FsmState From, FsmState Own, float Since)> _heldStartPicks = new();
+
+    /// <summary>
+    /// The way each state machine of a person of the room here picks how it starts, or null for one that doesn't, as
+    /// worked out the first time it changes state (see <see cref="FindPersonStartPick"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, StartPickKind?> _personStartPicks = new();
 
     /// <summary>
     /// The members that the scene host saw in the room as it last looked, by ID, so that it tells one who walks in.
@@ -107,29 +107,38 @@ internal partial class CoopSave {
     /// <returns>The state it goes into, which may be another one, or null when it waits where it is.</returns>
     private FsmState? TakeStartPick(Fsm fsm, FsmState toState) {
         if (_checkedMembers.Count == 0 || MachineSwitchToStateField == null || fsm == _releasingStartPick ||
-            fsm.ActiveState is not { } from || !StartPickStateNames.Contains(from.Name) ||
-            fsm.GameObject is not { } gameObject || FindStartPickKind(gameObject, fsm.Name) is not { } kind ||
-            from.Name != kind.PickStateName || kind.StartOf(toState.Name) is not { } start) {
+            fsm.ActiveState is not { } from || fsm.GameObject is not { } gameObject ||
+            FindStartPickKind(gameObject, fsm, from) is not { } kind || kind.StartOf(toState.Name) is not { } start) {
             return toState;
         }
 
         (string Scene, string ObjectPath, string FsmName) place =
             (gameObject.scene.name, ScenePath.Get(gameObject.transform), fsm.Name);
         var key = StartPickKey(place.Scene, place.ObjectPath, place.FsmName);
-        if (Array.IndexOf(kind.PickedStateNames, toState.Name) < 0 || IsSceneHost?.Invoke() == true ||
-            !IsMemberInRoom()) {
+
+        // A person of the room picks only as it starts: where it comes back to pick again, it goes as it picks
+        if (kind.Found && _startPicksHere.ContainsKey(key)) {
+            return toState;
+        }
+
+        if (!kind.IsPick(toState.Name) || IsSceneHost?.Invoke() == true || !IsMemberInRoom()) {
             var how = start == toState.Name ? "as it picked" : $"as it went to '{toState.Name}'";
             NoteStartPick(key, place, start, how);
             return toState;
         }
 
         if (_toldStartPicks.TryGetValue(key, out var told) && fsm.GetState(told) is { } toldState) {
+            if (!kind.TakesFrom(told)) {
+                NoteStartPick(key, place, toState.Name, OwnWayAfterTheHosts(told));
+                return toState;
+            }
+
             NoteStartPick(key, place, told, AsTheHostsDid(toState.Name, told));
             return toldState;
         }
 
         if (!_heldStartPicks.ContainsKey(fsm)) {
-            _heldStartPicks[fsm] = (key, place, from, toState, Time.unscaledTime);
+            _heldStartPicks[fsm] = (key, place, kind, from, toState, Time.unscaledTime);
             Logger.Info(
                 $"'{place.ObjectPath}' in '{place.Scene}' waits where it picks how it starts for the word of how the " +
                 $"scene host's started, rather than start as it picked, '{toState.Name}'"
@@ -186,8 +195,8 @@ internal partial class CoopSave {
             string start;
             string how;
             if (_toldStartPicks.TryGetValue(held.Key, out var told) && fsm.GetState(told) != null) {
-                start = told;
-                how = AsTheHostsDid(held.Own.Name, told);
+                start = held.Kind.TakesFrom(told) ? told : held.Own.Name;
+                how = held.Kind.TakesFrom(told) ? AsTheHostsDid(held.Own.Name, told) : OwnWayAfterTheHosts(told);
             } else if (IsSceneHost?.Invoke() == true || !IsMemberInRoom()) {
                 start = held.Own.Name;
                 how = "as it picked, since nobody else runs the room now";
@@ -274,7 +283,16 @@ internal partial class CoopSave {
         _toldStartPicks.Clear();
         _heldStartPicks.Clear();
         _startPickMembers.Clear();
+        _personStartPicks.Clear();
         _releasingStartPick = null;
+    }
+
+    /// <summary>
+    /// How an object here that picks how it starts started, for the log, where the scene host's went another way than
+    /// a pick: by its own save, which this game goes by too.
+    /// </summary>
+    private static string OwnWayAfterTheHosts(string told) {
+        return $"as it picked, since the scene host's went to '{told}' by its own save rather than a pick";
     }
 
     /// <summary>
@@ -310,12 +328,58 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The kind of an object that picks how it starts, by its name and the name of the state machine, if it is one.
+    /// The kind of an object that picks how it starts, by its name, the state machine and the state it is in, if it
+    /// picks there: one of <see cref="StartPickKinds"/>, or a person of the room found by how its machine is made
+    /// (see <see cref="FindPersonStartPick"/>).
     /// </summary>
-    private static StartPickKind? FindStartPickKind(GameObject gameObject, string fsmName) {
+    private StartPickKind? FindStartPickKind(GameObject gameObject, Fsm fsm, FsmState from) {
         foreach (var kind in StartPickKinds) {
-            if (kind.FsmName == fsmName && kind.ObjectName == gameObject.name) {
-                return kind;
+            if (kind.FsmName == fsm.Name && kind.ObjectName == gameObject.name) {
+                return kind.PickStateName == from.Name ? kind : null;
+            }
+        }
+
+        if (!_personStartPicks.TryGetValue(fsm, out var found)) {
+            found = FindPersonStartPick(gameObject, fsm);
+            _personStartPicks[fsm] = found;
+        }
+
+        return found != null && found.PickStateName == from.Name ? found : null;
+    }
+
+    /// <summary>
+    /// How a state machine of a person of the room picks at random how they start, or null for one that doesn't (USER
+    /// 11-29 "我朋友说她那边这个罪途的趴在网上的npc不见了": the grub farmer rolls as the room loads whether they are at
+    /// home, tending or away, and was away in one game and at home in the other). A person is what the game names as
+    /// one ("NPC" in its name or in the name of a part of it), with no health of its own or above it. Their pick is the
+    /// first state that rolls where it goes (<see cref="RollActionTypes"/>) on the way from where the machine starts
+    /// that it takes by itself, by FINISHED alone, and what the roll can go to; the other ways out of there go by each
+    /// game's own save. Of the game's people, nine pick so (FsmScan over every room, 11-29), the couriers above among
+    /// them; two of the nine only start a round of idling by it.
+    /// </summary>
+    private static StartPickKind? FindPersonStartPick(GameObject gameObject, Fsm fsm) {
+        if (!IsPerson(gameObject) || string.IsNullOrEmpty(fsm.StartState)) {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Queue<string>();
+        next.Enqueue(fsm.StartState);
+        while (next.Count > 0) {
+            if (!seen.Add(next.Peek()) || fsm.GetState(next.Dequeue()) is not { } state) {
+                continue;
+            }
+
+            if (RollOf(state) is { } roll) {
+                var picked = state.Transitions.Where(way => Array.IndexOf(roll, way.EventName) >= 0)
+                    .Select(way => way.ToState).Distinct().ToArray();
+                return picked.Length == 0 ? null : new StartPickKind(gameObject.name, fsm.Name, state.Name, picked);
+            }
+
+            foreach (var way in state.Transitions) {
+                if (way.EventName == "FINISHED") {
+                    next.Enqueue(way.ToState);
+                }
             }
         }
 
@@ -323,20 +387,71 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// An object that picks how it starts (see <see cref="StartPickKinds"/>).
+    /// The kinds of action that roll where a state goes, among events of their own.
+    /// </summary>
+    private static readonly HashSet<string> RollActionTypes = new(StringComparer.Ordinal) {
+        "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3", "SendRandomEventV3ActiveBool",
+        "SendRandomEventV4", "SendRandomEventFair"
+    };
+
+    /// <summary>
+    /// The names of the events that an action of a state that is on rolls among, or null for a state with none.
+    /// </summary>
+    private static string[]? RollOf(FsmState state) {
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || !RollActionTypes.Contains(action.GetType().Name)) {
+                continue;
+            }
+
+            if (action.GetType().GetField("events", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                    ?.GetValue(action) is FsmEvent[] events) {
+                return events.Where(each => each != null).Select(each => each.Name).ToArray();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether an object is a person of the room, the way the game names them, and not a creature or the player.
+    /// </summary>
+    private static bool IsPerson(GameObject gameObject) {
+        if (gameObject.scene.name == "DontDestroyOnLoad" ||
+            gameObject.GetComponentInParent<HealthManager>(true) != null ||
+            gameObject.GetComponentInParent<HeroController>(true) != null) {
+            return false;
+        }
+
+        if (gameObject.name.Contains("NPC", StringComparison.Ordinal)) {
+            return true;
+        }
+
+        foreach (var component in gameObject.GetComponents<Component>()) {
+            if (component != null && component.GetType().Name.Contains("NPC", StringComparison.Ordinal)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// An object that picks how it starts (see <see cref="StartPickKinds"/>), or a person of the room found by how
+    /// its machine is made (see <see cref="FindPersonStartPick"/>).
     /// </summary>
     /// <param name="objectName">The name of the object.</param>
     /// <param name="fsmName">The name of its state machine that picks.</param>
     /// <param name="pickStateName">The state where it picks.</param>
     /// <param name="pickedStateNames">The states that its pick goes into.</param>
     /// <param name="otherWays">The starts that the other ways out of where it picks come to, by the state each goes
-    /// into.</param>
+    /// into, which the other games take too; null for a person found, whose other ways go by each game's own save
+    /// and are their own start.</param>
     private sealed class StartPickKind(
         string objectName,
         string fsmName,
         string pickStateName,
         string[] pickedStateNames,
-        Dictionary<string, string> otherWays
+        Dictionary<string, string>? otherWays = null
     ) {
         public string ObjectName { get; } = objectName;
 
@@ -347,10 +462,26 @@ internal partial class CoopSave {
         public string[] PickedStateNames { get; } = pickedStateNames;
 
         /// <summary>
+        /// Whether this is a person found by how its machine is made, which picks only as it starts.
+        /// </summary>
+        public bool Found => otherWays == null;
+
+        /// <summary>
+        /// Whether going into a state from where the object picks is its pick.
+        /// </summary>
+        public bool IsPick(string stateName) => Array.IndexOf(PickedStateNames, stateName) >= 0;
+
+        /// <summary>
+        /// Whether another game's object that picks starts the way that the scene host's started: a pick, or for one of
+        /// <see cref="StartPickKinds"/> any start, but not a start of a person found that its own save sent it to.
+        /// </summary>
+        public bool TakesFrom(string start) => !Found || IsPick(start);
+
+        /// <summary>
         /// The start that going from where the object picks into a state comes to, or null for a state that isn't one.
         /// </summary>
         public string? StartOf(string stateName) {
-            return Array.IndexOf(PickedStateNames, stateName) >= 0 ? stateName
+            return IsPick(stateName) || otherWays == null ? stateName
                 : otherWays.TryGetValue(stateName, out var start) ? start
                 : null;
         }
