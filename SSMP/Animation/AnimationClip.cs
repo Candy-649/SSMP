@@ -818,8 +818,12 @@ internal enum AnimationClip {
     // A message about a thing that a tool threw or spawned, with what happened to it in the effect info
     ToolThrown,
 
-    // A clip that a part of the hero with an animation of its own plays, and particles on the hero that start or stop
+    // A clip that a part of the hero with an animation of its own plays
     HeroPartClip,
+    /// <summary>
+    /// Unused: which particles on the hero give off is a look of the player, said with every update (see
+    /// Effects.HeroChildParticles); it keeps the numbers of the clips after it.
+    /// </summary>
     HeroChildParticle,
 
     /// <summary>

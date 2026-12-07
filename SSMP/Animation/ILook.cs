@@ -44,4 +44,9 @@ internal enum LookKind : byte {
     /// The game hiding the hero, which a creature holding them does, and a room that has them (see Effects.HeroHidden).
     /// </summary>
     Hidden,
+
+    /// <summary>
+    /// Which particles on the hero give off, like the dust of sliding down a wall (see Effects.HeroChildParticles).
+    /// </summary>
+    Particles,
 }

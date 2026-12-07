@@ -9,25 +9,15 @@ namespace SSMP.Animation.Effects;
 /// <summary>
 /// The particles on the hero that the game starts and stops without switching anything on or off, like the smoke of a
 /// shot or the spatter of a syringe, for the tools that show them, and the dust of sliding down a wall. Each is watched
-/// on the local hero, and a copy of it on the character of the player it belongs to starts and stops with it. Particles
-/// that give off are said again for as long as they do, so that a lost word that they stopped leaves the copy giving off
-/// no longer than a moment.
+/// on the local hero, and a copy of it on the character of the player it belongs to starts and stops with it. Which of
+/// them give off is a look of the player, said with every update of theirs while any does (see <see cref="ILook"/>), so
+/// a copy stops giving off with the first update that no longer says it does.
 /// </summary>
-internal class HeroChildParticles : AnimationEffect {
+internal class HeroChildParticles : ILook {
     /// <summary>
-    /// The single instance, which <see cref="AnimationManager"/> plays for every player.
+    /// The single instance, which <see cref="AnimationManager"/> shows for every player.
     /// </summary>
     public static readonly HeroChildParticles Instance = new();
-
-    /// <summary>
-    /// How often the local hero's particles that give off are said again, in seconds.
-    /// </summary>
-    internal const float SaidEvery = 0.5f;
-
-    /// <summary>
-    /// How long a copy gives off after it was last said to, in seconds.
-    /// </summary>
-    internal const float HeardFor = 1.5f;
 
     /// <summary>
     /// The watched particles, by their path under the hero. Their place in this list is what they are known by over the
@@ -53,12 +43,18 @@ internal class HeroChildParticles : AnimationEffect {
     private static readonly HashSet<string> ByEmission = new(StringComparer.Ordinal) { "Effects/Wallslide Dust" };
 
     /// <summary>
+    /// The watched particles of the local hero, with their place in <see cref="Paths"/> and whether they always play
+    /// (see <see cref="ByEmission"/>).
+    /// </summary>
+    private static readonly List<(byte Index, ParticleSystem Particles, bool ByEmission)> Watched = [];
+
+    /// <summary>
     /// Starts watching the particles of the local hero, which may be a new hero or the same one again. This runs while
     /// the hero may still be being made, like <see cref="HeroChildEffects.Watch"/>.
     /// </summary>
     /// <param name="hero">The local hero.</param>
-    /// <param name="send">Sends the effect info of a change to the other players.</param>
-    public static void Watch(HeroController hero, Action<byte[]> send) {
+    public static void Watch(HeroController hero) {
+        Watched.Clear();
         var heroTransform = hero.gameObject.transform;
         for (var i = 0; i < Paths.Length; i++) {
             var part = heroTransform.Find(Paths[i]);
@@ -67,46 +63,69 @@ internal class HeroChildParticles : AnimationEffect {
                 continue;
             }
 
-            if (!part.TryGetComponent<HeroParticleWatcher>(out var watcher)) {
-                watcher = part.gameObject.AddComponent<HeroParticleWatcher>();
-            }
-
-            watcher.Index = i;
-            watcher.Particles = particles;
-            watcher.ByEmission = ByEmission.Contains(Paths[i]);
-            watcher.Changed = (index, emitting) => send([(byte) index, (byte) (emitting ? 1 : 0)]);
+            Watched.Add(((byte) i, particles, ByEmission.Contains(Paths[i])));
         }
     }
 
     /// <inheritdoc/>
-    public override byte[]? GetEffectInfo() {
-        return null;
+    public byte[]? LocalLook() {
+        List<byte>? emitting = null;
+        foreach (var (index, particles, byEmission) in Watched) {
+            // Gone with a hero that is being made anew
+            if (particles == null) {
+                continue;
+            }
+
+            if (byEmission ? particles.emission.enabled : particles.isEmitting) {
+                (emitting ??= []).Add(index);
+            }
+        }
+
+        return emitting?.ToArray();
     }
 
     /// <inheritdoc/>
-    public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo == null || effectInfo.Length != 2 || effectInfo[0] >= Paths.Length) {
+    public void Show(GameObject playerObject, byte[] info) {
+        if (!playerObject.TryGetComponent<HeroParticlesShown>(out var shown)) {
+            shown = playerObject.AddComponent<HeroParticlesShown>();
+        }
+
+        for (var i = 0; i < Paths.Length; i++) {
+            var emitting = Array.IndexOf(info, (byte) i) >= 0;
+            if (emitting != shown.Emitting[i]) {
+                shown.Emitting[i] = emitting;
+                Switch(playerObject, i, emitting);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        if (!playerObject.TryGetComponent<HeroParticlesShown>(out var shown)) {
             return;
         }
 
-        var emitting = effectInfo[1] == 1;
-        var path = Paths[effectInfo[0]];
+        for (var i = 0; i < Paths.Length; i++) {
+            if (shown.Emitting[i]) {
+                shown.Emitting[i] = false;
+                Switch(playerObject, i, false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts or stops the copy of the particles at a place in <see cref="Paths"/> on the character of another player
+    /// giving off, made as they start when there is none yet.
+    /// </summary>
+    private static void Switch(GameObject playerObject, int index, bool emitting) {
+        var path = Paths[index];
         var copy = HeroChildEffects.GetCopy(playerObject, path, emitting);
         if (copy == null || !copy.TryGetComponent<ParticleSystem>(out var particles)) {
             return;
         }
 
-        var byEmission = ByEmission.Contains(path);
-        if (!copy.TryGetComponent<HeroParticleCopy>(out var heard)) {
-            heard = copy.AddComponent<HeroParticleCopy>();
-        }
-
-        heard.Particles = particles;
-        heard.ByEmission = byEmission;
-        heard.HeardAt = emitting ? Time.unscaledTime : null;
-
         // Particles that always play give off only while the player's own do
-        if (byEmission) {
+        if (ByEmission.Contains(path)) {
             if (!copy.activeSelf) {
                 copy.SetActive(true);
             }
@@ -134,18 +153,6 @@ internal class HeroChildParticles : AnimationEffect {
     }
 
     /// <summary>
-    /// Stops particles of a copy from giving off, for a copy that was told to or that nobody said gives off for a while.
-    /// </summary>
-    internal static void StopGivingOff(ParticleSystem particles, bool byEmission) {
-        if (byEmission) {
-            var emission = particles.emission;
-            emission.enabled = false;
-        } else {
-            particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-        }
-    }
-
-    /// <summary>
     /// Stops every copied particle on the character of another player, for a character that leaves the room.
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
@@ -158,102 +165,28 @@ internal class HeroChildParticles : AnimationEffect {
                     var emission = particles.emission;
                     emission.enabled = false;
                 }
-
-                if (copy.TryGetComponent<HeroParticleCopy>(out var heard)) {
-                    heard.HeardAt = null;
-                }
             }
         }
+
+        if (playerObject.TryGetComponent<HeroParticlesShown>(out var shown)) {
+            Array.Clear(shown.Emitting, 0, shown.Emitting.Length);
+        }
     }
+
+    /// <summary>
+    /// How many particles are watched, for <see cref="HeroParticlesShown"/>.
+    /// </summary>
+    internal static int Count => Paths.Length;
 }
 
 /// <summary>
-/// Watches the particles of one part of the local hero for starting and stopping, for <see cref="HeroChildParticles"/>.
+/// Which copies of the particles of the local hero give off on the character of another player, as that player last
+/// said, for <see cref="HeroChildParticles"/>: each copy is started or stopped as that changes.
 /// </summary>
-internal class HeroParticleWatcher : MonoBehaviour {
+internal class HeroParticlesShown : MonoBehaviour {
     /// <summary>
-    /// The index of the particles in the watched ones.
+    /// Whether each copy gives off, by the place of its particles in the watched ones.
     /// </summary>
     [NonSerialized]
-    public int Index;
-
-    /// <summary>
-    /// The particles.
-    /// </summary>
-    [NonSerialized]
-    public ParticleSystem? Particles;
-
-    /// <summary>
-    /// Whether the particles always play, and the game switches what they give off instead (see
-    /// <see cref="HeroChildParticles"/>).
-    /// </summary>
-    [NonSerialized]
-    public bool ByEmission;
-
-    /// <summary>
-    /// Called with the index of the particles and whether they emit. Not serialized, so a copy of the part made for
-    /// another player's character, which has this component too, watches nothing.
-    /// </summary>
-    [NonSerialized]
-    public Action<int, bool>? Changed;
-
-    /// <summary>
-    /// Whether the particles emitted when last looked at.
-    /// </summary>
-    private bool _emitting;
-
-    /// <summary>
-    /// When to say again that the particles give off, in unscaled time.
-    /// </summary>
-    private float _sayAgainAt;
-
-    private void LateUpdate() {
-        if (Changed == null || Particles == null) {
-            return;
-        }
-
-        var emitting = ByEmission ? Particles.emission.enabled : Particles.isEmitting;
-        if (emitting == _emitting && (!emitting || Time.unscaledTime < _sayAgainAt)) {
-            return;
-        }
-
-        _emitting = emitting;
-        _sayAgainAt = Time.unscaledTime + HeroChildParticles.SaidEvery;
-        Changed(Index, emitting);
-    }
-}
-
-/// <summary>
-/// Stops the particles of a copy on another player's character from giving off when nobody said for a while that the
-/// player's own do, for <see cref="HeroChildParticles"/>: the word that they stopped may have been lost.
-/// </summary>
-internal class HeroParticleCopy : MonoBehaviour {
-    /// <summary>
-    /// The particles of the copy.
-    /// </summary>
-    [NonSerialized]
-    public ParticleSystem? Particles;
-
-    /// <summary>
-    /// Whether the particles always play, and give off or not instead.
-    /// </summary>
-    [NonSerialized]
-    public bool ByEmission;
-
-    /// <summary>
-    /// When the player last said that their particles give off, in unscaled time, or null if they don't.
-    /// </summary>
-    [NonSerialized]
-    public float? HeardAt;
-
-    private void Update() {
-        if (HeardAt is not { } heardAt || Time.unscaledTime - heardAt <= HeroChildParticles.HeardFor) {
-            return;
-        }
-
-        HeardAt = null;
-        if (Particles != null) {
-            HeroChildParticles.StopGivingOff(Particles, ByEmission);
-        }
-    }
+    public readonly bool[] Emitting = new bool[HeroChildParticles.Count];
 }
