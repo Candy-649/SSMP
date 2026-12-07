@@ -32,10 +32,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// What a message is about, as it goes over the network.
     /// </summary>
     private enum Kind : byte {
-        RingThread,
-
-        // What the ring that the needle struck shows of the hold (see HarpoonRingLook)
-        RingLook
+        RingThread
     }
 
     /// <summary>
@@ -120,11 +117,6 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// When to look again for a local needle that could not be found, in unscaled time.
     /// </summary>
     private static float _lookAgainAt;
-
-    /// <summary>
-    /// Whether showing another player's hold of a ring threw, which is logged once.
-    /// </summary>
-    private static bool _ringLookFailed;
 
     /// <summary>
     /// The local hero, its needle, the needle's thread and the harpoon FSM.
@@ -286,10 +278,11 @@ internal class HeroHarpoon : AnimationEffect, ILook {
             WatchNeedle();
             WatchRingThread();
             if (_fsm != null) {
-                HarpoonRingLook.WatchLocal(_fsm, body => _send!(WithKind(Kind.RingLook, body)));
+                HarpoonRingLook.WatchLocal(_fsm);
             }
         } catch (Exception e) {
             _failed = true;
+            HarpoonRingLook.Forget();
             Logger.Error($"Watching the harpoon's needle to show it to other players threw, so it stops:\n{e}");
         }
     }
@@ -410,16 +403,6 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Effect info of a kind, with what is said of it after.
-    /// </summary>
-    private static byte[] WithKind(Kind kind, byte[] body) {
-        var info = new byte[body.Length + 1];
-        info[0] = (byte) kind;
-        body.CopyTo(info, 1);
-        return info;
-    }
-
-    /// <summary>
     /// Writes a thread to a ring that the local hero threw to effect info: where it is in the room, with its height
     /// above the hero, and how it is turned.
     /// </summary>
@@ -451,17 +434,6 @@ internal class HeroHarpoon : AnimationEffect, ILook {
             switch ((Kind) reader.ReadByte()) {
                 case Kind.RingThread:
                     PlayRingThread(playerObject, reader);
-                    break;
-                case Kind.RingLook:
-                    try {
-                        HarpoonRingLook.Play(reader);
-                    } catch (Exception e) when (e is not IOException) {
-                        if (!_ringLookFailed) {
-                            _ringLookFailed = true;
-                            Logger.Warn($"Could not show another player's hold of a ring: {e}");
-                        }
-                    }
-
                     break;
             }
         } catch (IOException) {

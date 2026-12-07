@@ -735,7 +735,7 @@ internal class AnimationManager {
         // What the round of a game that each player plays on their own shows, for the players who watch it
         { AnimationClip.MinigameView, MinigameView.Instance },
 
-        // A thread that the harpoon draws to a ring, and what the ring that it struck shows of the hold
+        // A thread that the harpoon draws to a ring
         { AnimationClip.HeroHarpoon, HeroHarpoon.Instance },
         { AnimationClip.HeroHit, HeroHit.Instance }
     };
@@ -756,6 +756,9 @@ internal class AnimationManager {
 
         // The needle that the harpoon throws, where it is and how it shows
         { LookKind.Needle, HeroHarpoon.Instance },
+
+        // What the ring that the harpoon struck shows of the hold
+        { LookKind.HookedRing, HarpoonRingLook.Instance },
 
         // A figure of the hero that the room shows in its place
         { LookKind.RoomFigure, HeroRoomFigure.Instance },
