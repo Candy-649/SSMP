@@ -337,14 +337,16 @@ internal class Bind : DamageAnimationEffect {
 
     /// <inheritdoc/>
     public override byte[] GetEffectInfo() {
+        // Each tool as the game itself counts it on, as the hero's own bind does: not while the tools are in their
+        // cutscene state, as all through a memory, where the hero has no tools (see DriftersCloak.GetEffectInfo)
         byte[] effectInfo = [
-            (byte) ((ToolItemManager.IsToolEquipped("Bell Bind") && !ToolItemManager.GetToolByName("Bell Bind").IsEmpty) ? 1 : 0),
-            (byte) (ToolItemManager.IsToolEquipped("Dazzle Bind") ? 1 : 0),
-            (byte) (ToolItemManager.IsToolEquipped("Dazzle Bind Upgraded") ? 1 : 0),
-            (byte) (ToolItemManager.IsToolEquipped("Quickbind") ? 1 : 0),
-            (byte) ((ToolItemManager.IsToolEquipped("Reserve Bind") && !ToolItemManager.GetToolByName("Reserve Bind").IsEmpty) ? 1 : 0),
+            (byte) ((ToolItemManager.GetToolByName("Bell Bind").IsEquipped && !ToolItemManager.GetToolByName("Bell Bind").IsEmpty) ? 1 : 0),
+            (byte) (ToolItemManager.GetToolByName("Dazzle Bind").IsEquipped ? 1 : 0),
+            (byte) (ToolItemManager.GetToolByName("Dazzle Bind Upgraded").IsEquipped ? 1 : 0),
+            (byte) (ToolItemManager.GetToolByName("Quickbind").IsEquipped ? 1 : 0),
+            (byte) ((ToolItemManager.GetToolByName("Reserve Bind").IsEquipped && !ToolItemManager.GetToolByName("Reserve Bind").IsEmpty) ? 1 : 0),
             (byte) (ShookOffMaggots() ? 1 : 0),
-            (byte) (ToolItemManager.IsToolEquipped("Multibind") ? 1 : 0)
+            (byte) (ToolItemManager.GetToolByName("Multibind").IsEquipped ? 1 : 0)
         ];
         return effectInfo;
     }

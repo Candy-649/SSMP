@@ -16,8 +16,12 @@ internal class FaydownCloak : DamageAnimationEffect {
 
     /// <inheritdoc/>
     public override byte[] GetEffectInfo() {
+        // Whether the sawtooth circlet is on as the game itself counts it, as the hero's own check of it does: not
+        // while the tools are in their cutscene state, as all through a memory. Asked of by its name alone, it was
+        // on in a memory, where the hero has no tools, and the others saw it there (USER 12-05 "黑寡妇的梦境里面是不带
+        // 工具的，所以也不应该看得到朋友的锯齿环")
         return [
-            (byte)(ToolItemManager.IsToolEquipped("Brolly Spike") ? 1 : 0)
+            (byte)(ToolItemManager.GetToolByName("Brolly Spike").IsEquipped ? 1 : 0)
         ];
     }
 
