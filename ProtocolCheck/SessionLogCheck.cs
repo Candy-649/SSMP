@@ -32,8 +32,9 @@ internal static class SessionLogCheck {
             Require(SessionLogFiles.Prune(folder, 10, now) == 1, "only logs older than ten days should be removed");
             Require(!File.Exists(old) && File.Exists(recent) && File.Exists(other), "pruned the wrong files");
 
-            Require(SessionLogFiles.Prune(folder, 0, now) == 2, "a keep of zero days should still keep the last day");
-            Require(File.Exists(other), "pruned a file that is not a session log");
+            Require(SessionLogFiles.Prune(folder, 0, now) == 1, "a keep of zero days should still keep the last day");
+            Require(!File.Exists(recent) && File.Exists(Path.Combine(folder, names[2])) && File.Exists(other),
+                "a keep of zero days pruned the wrong files");
         } finally {
             Directory.Delete(folder, true);
         }
