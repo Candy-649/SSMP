@@ -175,9 +175,9 @@ internal class PacketManager {
     /// blow that ended it told, was taken before the hits that the same player had made a moment before, which then
     /// struck a creature that was out already, and its bar went from 51 to nothing in the other game (8 deaths in the
     /// user's log of 12-05; USER 12-06 "死亡消息咋还比其他先到", then "都按你推荐的改"). The updates of different senders
-    /// have no order between them.
+    /// have no order between them. The server passes them on in that order too (see HandleServerUpdatePacket).
     /// </summary>
-    private static void InMadeOrder(List<(ClientUpdatePacketId Id, IPacketData Data)> items) {
+    private static void InMadeOrder<TPacketId>(List<(TPacketId Id, IPacketData Data)> items) {
         var places = new List<int>();
         for (var i = 0; i < items.Count; i++) {
             if (items[i].Data is CoopSaveUpdate or CoopHitUpdate) {
@@ -252,19 +252,24 @@ internal class PacketManager {
     #region Server-related update packet handling
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet) {
-        UnpackPacketDataDict(
-            packet.GetPacketData(), (packetId, data) => {
-                // Which packet of the sender's it came in, for the server to keep only what is newer than what it
-                // already took of an entity (ServerEntityData.TakesNewer). The way between the game that runs a room and
-                // the server orders what it carries no better than the way on from the server, and what the server sends
-                // on is numbered again by the server, so a stale one let through here is new to whoever gets it next.
-                if (data is EntityUpdate entityUpdate) {
-                    entityUpdate.ReceivedSequence = packet.Sequence;
-                }
-
-                _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler);
+        // The updates of co-op saves and the hits of a player's packet go on to the players they are for in the order
+        // that the player's game made them (see InMadeOrder). Each takes the place of a packet to a player on its own,
+        // and the packet can go out between two of them: passed on by the IDs of their kinds, the death of a creature
+        // went out in a packet before the hits made before it, and was taken first (review of 7edf9cf)
+        var items = new List<(ServerUpdatePacketId Id, IPacketData Data)>();
+        UnpackPacketDataDict(packet.GetPacketData(), (packetId, data) => items.Add((packetId, data)));
+        InMadeOrder(items);
+        foreach (var (packetId, data) in items) {
+            // Which packet of the sender's it came in, for the server to keep only what is newer than what it
+            // already took of an entity (ServerEntityData.TakesNewer). The way between the game that runs a room and
+            // the server orders what it carries no better than the way on from the server, and what the server sends
+            // on is numbered again by the server, so a stale one let through here is new to whoever gets it next.
+            if (data is EntityUpdate entityUpdate) {
+                entityUpdate.ReceivedSequence = packet.Sequence;
             }
-        );
+
+            _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler);
+        }
 
         foreach (var pair in packet.GetAddonPacketData()) {
             HandleServerAddonPacket(
