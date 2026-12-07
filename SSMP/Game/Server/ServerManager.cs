@@ -1689,9 +1689,14 @@ internal abstract class ServerManager : IServerManager {
 
         update.PlayerId = id;
 
+        // A film of the game goes to every player wherever they are, as their games take it (BossRoomCoop.Cutscenes):
+        // sent to the room alone, the end of one missed a player who was between two loads of that room at that
+        // moment, whose game kept the player of the film out of whom anything goes after for the whole fight there
+        // (12-05, 21:10:51, the user's game: the boss swooped at the user alone, and was put 15.1 off at its next step)
         if (update.Kind is BossRoomUpdateKind.Waiting or BossRoomUpdateKind.WaitingAtStory or
             BossRoomUpdateKind.StartedStory or BossRoomUpdateKind.LeftStory or BossRoomUpdateKind.HeartEndRecord or
-            BossRoomUpdateKind.HeartEndText or BossRoomUpdateKind.DebugCommand) {
+            BossRoomUpdateKind.HeartEndText or BossRoomUpdateKind.DebugCommand or BossRoomUpdateKind.CutsceneBegan or
+            BossRoomUpdateKind.CutsceneEnded) {
             foreach (var otherId in _playerData.Keys) {
                 if (otherId != id) {
                     _netServer.GetUpdateManagerForClient(otherId)?.AddBossRoomUpdateData(update);
