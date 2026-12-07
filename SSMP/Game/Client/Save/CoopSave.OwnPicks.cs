@@ -90,6 +90,30 @@ internal partial class CoopSave {
     private static readonly System.Random ChildDice = new();
 
     /// <summary>
+    /// Whether each object that a creature that every game runs by itself picks a child of by a roll is a line (see
+    /// <see cref="IsLine"/>): one whose children leave it and come back, each to the end of it, like the barbs that a
+    /// boss throws out of their folder and takes back as each has burst. Each game has the line in an order of its own
+    /// once one comes back at another moment than there, and the same roll picks another child: the 27th barb was
+    /// another in the two games, and so was nearly each one after, which flew elsewhere (both logs of 12-06,
+    /// 21:31:42.722; USER 12-07 "这类把物品收回排序然后抽序号的物品可以额外加一种校对规则，校对序列是否一致").
+    /// </summary>
+    private static readonly Dictionary<GameObject, bool> Lines = new();
+
+    /// <summary>
+    /// When each child that left a line did, by the time of the game, to say how long it was out as it comes back (see
+    /// <see cref="NoteLineMove"/>).
+    /// </summary>
+    private static readonly Dictionary<GameObject, float> LeftLines = new();
+
+    /// <summary>
+    /// The lines that the scene host's game had as its state machine went into the state of a step in which it picks
+    /// from them by a roll (see <see cref="WriteChildPicks"/>): the state, and the names of the children of each line in
+    /// their order there, by the number of the action that picks from it. A game that follows checks its own line
+    /// against it as it picks (see <see cref="CheckLine"/>).
+    /// </summary>
+    private static readonly Dictionary<Fsm, (string State, Dictionary<int, string[]> Lines)> LinesThere = new();
+
+    /// <summary>
     /// Whether an action of a creature that every game runs by itself, or of a part of it, tells a part of the room
     /// that it picked by where a player is (see ToldParts.OwnPick): true in a game that does not follow the scene
     /// host's, which tells it, false in one that does, which tells the part that the scene host's game picked instead,
@@ -191,7 +215,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state of a creature that every game runs by itself, or of a part of it, tells a part of the room which
     /// it picked by where a player is (see <see cref="PickOf"/>), or a child that it picked at random (see
-    /// <see cref="ChildPicksIn"/>).
+    /// <see cref="ChildPicksIn"/>), or picks a child of a line by a roll (see <see cref="RollPicksIn"/>): a game that
+    /// follows goes into it only as the step of the scene host's comes, which tells what it needs to pick as there.
     /// </summary>
     private bool PicksAPart(FsmState state) {
         foreach (var action in state.Actions) {
@@ -200,7 +225,7 @@ internal partial class CoopSave {
             }
         }
 
-        return ChildPicksIn(state).Any();
+        return ChildPicksIn(state).Any() || RollPicksIn(state).Any();
     }
 
     /// <summary>
@@ -230,6 +255,65 @@ internal partial class CoopSave {
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The numbers in a state of the actions that pick a child of a line by a roll (see <see cref="Lines"/>), which
+    /// every game rolls with the same dice (see SharedDice) and nothing in the state tells, unlike the picks of the
+    /// scene host's game (see <see cref="ChildPicksIn"/>): the barb that the boss throws next, which it looks at in that
+    /// state and tells to fly two states later.
+    /// </summary>
+    private static IEnumerable<int> RollPicksIn(FsmState state) {
+        var actions = state.Actions;
+        List<int>? told = null;
+        for (var i = 0; i < actions.Length; i++) {
+            if (actions[i] is not GetRandomChild { Enabled: true } pick || state.Fsm is not { } fsm ||
+                fsm.GetOwnerDefaultTarget(pick.gameObject) is not { } line || line == null || !IsLine(line)) {
+                continue;
+            }
+
+            told ??= ChildPicksIn(state).ToList();
+            if (!told.Contains(i)) {
+                yield return i;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether an object is a line (see <see cref="Lines"/>): a child of it has a state machine that puts that child
+    /// under another parent itself, out of the object or back into it.
+    /// </summary>
+    private static bool IsLine(GameObject folder) {
+        if (Lines.TryGetValue(folder, out var line)) {
+            return line;
+        }
+
+        foreach (Transform child in folder.transform) {
+            foreach (var machine in child.GetComponents<PlayMakerFSM>()) {
+                line |= machine.FsmStates.Any(state => state.Actions.Any(action => action is SetParent {
+                    gameObject.OwnerOption: OwnerDefaultOption.UseOwner
+                } or SetTransformParent { gameObject.OwnerOption: OwnerDefaultOption.UseOwner }));
+            }
+
+            if (line) {
+                break;
+            }
+        }
+
+        Lines[folder] = line;
+        return line;
+    }
+
+    /// <summary>
+    /// The line that an action of a creature that every game runs by itself, or of a part of it, picks a child of by a
+    /// roll (see <see cref="Lines"/>), or null for any other pick.
+    /// </summary>
+    private static GameObject? LineOf(GetRandomChild pick) {
+        return OwnCreatures.Count > 0 && pick.Fsm is { } fsm && fsm.GameObject is { } picker && picker != null &&
+               (OwnCreatures.Has(picker) || OwnCreatures.IsPart(picker)) &&
+               fsm.GetOwnerDefaultTarget(pick.gameObject) is { } line && line != null && IsLine(line)
+            ? line
+            : null;
     }
 
     /// <summary>
@@ -287,25 +371,40 @@ internal partial class CoopSave {
     /// <summary>
     /// Writes the children that the scene host's game picked for a state machine as it went into the state of a step
     /// (see <see cref="PickChildren"/>): how many, then for each the number of its action and the child, by its place
-    /// for a creature that every game runs by itself or a part of one, and otherwise by its path, or none.
+    /// for a creature that every game runs by itself or a part of one, and otherwise by its path, or none. Then the
+    /// lines that the state picks from by a roll (see <see cref="RollPicksIn"/>): how many, then for each the number of
+    /// its action and the names of the children of the line in their order.
     /// </summary>
     private static void WriteChildPicks(BinaryWriter writer, Fsm fsm, string stateName) {
         if (!ChildPicks.TryGetValue(fsm, out var pending) || pending.State != stateName) {
             writer.Write(0);
-            return;
+        } else {
+            writer.Write(pending.Picks.Count);
+            foreach (var (index, child) in pending.Picks) {
+                writer.Write(index);
+                if (child == null) {
+                    writer.Write(ChildNone);
+                } else if (OwnCreatures.Has(child) || OwnCreatures.IsPart(child)) {
+                    writer.Write(ChildByPlace);
+                    writer.Write(OwnCreatures.PlaceOf(child));
+                } else {
+                    writer.Write(ChildByPath);
+                    writer.Write(ScenePath.Get(child.transform));
+                }
+            }
         }
 
-        writer.Write(pending.Picks.Count);
-        foreach (var (index, child) in pending.Picks) {
+        // With each line that the state picks from by a roll, as it is here, which the others check theirs against as
+        // they pick (see CheckLine)
+        var state = fsm.GetState(stateName);
+        var rolls = state != null ? RollPicksIn(state).ToList() : [];
+        writer.Write(rolls.Count);
+        foreach (var index in rolls) {
+            var line = fsm.GetOwnerDefaultTarget(((GetRandomChild) state!.Actions[index]).gameObject).transform;
             writer.Write(index);
-            if (child == null) {
-                writer.Write(ChildNone);
-            } else if (OwnCreatures.Has(child) || OwnCreatures.IsPart(child)) {
-                writer.Write(ChildByPlace);
-                writer.Write(OwnCreatures.PlaceOf(child));
-            } else {
-                writer.Write(ChildByPath);
-                writer.Write(ScenePath.Get(child.transform));
+            writer.Write(line.childCount);
+            foreach (Transform child in line) {
+                writer.Write(child.name);
             }
         }
     }
@@ -351,11 +450,38 @@ internal partial class CoopSave {
             );
         }
 
+        var lines = ReadLines(reader);
         if (picks.Count > 0) {
             ChildPicks[fsm] = (step.StateName, picks);
         } else {
             ChildPicks.Remove(fsm);
         }
+
+        if (lines != null) {
+            LinesThere[fsm] = (step.StateName, lines);
+        } else {
+            LinesThere.Remove(fsm);
+        }
+    }
+
+    /// <summary>
+    /// Reads the lines that the scene host's game had as its state machine went into the state of a step (see
+    /// <see cref="WriteChildPicks"/>), or null for none.
+    /// </summary>
+    private static Dictionary<int, string[]>? ReadLines(BinaryReader reader) {
+        var count = reader.ReadInt32();
+        Dictionary<int, string[]>? lines = null;
+        for (var i = 0; i < count; i++) {
+            var index = reader.ReadInt32();
+            var names = new string[reader.ReadInt32()];
+            for (var j = 0; j < names.Length; j++) {
+                names[j] = reader.ReadString();
+            }
+
+            (lines ??= new Dictionary<int, string[]>())[index] = names;
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -371,13 +497,16 @@ internal partial class CoopSave {
                 reader.ReadString();
             }
         }
+
+        ReadLines(reader);
     }
 
     /// <summary>
     /// Hook for an action that picks a child of an object at random, which picks the child that the scene host's game
     /// picked, where it has one for it (see <see cref="ChildPicks"/>), and none where the object had none there, as the
     /// game picks none then. A thing that sends creatures out of a pool at the players in its ranges takes the one that
-    /// this game sends next (see GamePatcher.PicksForSender).
+    /// this game sends next (see GamePatcher.PicksForSender). A pick from a line by a roll goes as the game has it, in a
+    /// game that follows after it checked its line against the scene host's (see <see cref="CheckLine"/>).
     /// </summary>
     private static void OnChildPick(Action<GetRandomChild> orig, GetRandomChild self) {
         if (GamePatcher.PicksForSender(self)) {
@@ -387,7 +516,16 @@ internal partial class CoopSave {
         if (ChildPicks.Count == 0 || self.Fsm is not { } fsm || !ChildPicks.TryGetValue(fsm, out var pending) ||
             pending.State != self.State.Name ||
             !pending.Picks.Remove(Array.IndexOf(self.State.Actions, self), out var child)) {
+            var line = LineOf(self);
+            if (line != null) {
+                CheckLine(self, line);
+            }
+
             orig(self);
+            if (line != null) {
+                SayRollPick(self, line);
+            }
+
             return;
         }
 
@@ -398,6 +536,99 @@ internal partial class CoopSave {
         if (child != null) {
             self.storeResult.Value = child;
         }
+    }
+
+    /// <summary>
+    /// Checks the line that a game that follows the scene host's picks a child of by a roll against the line that the
+    /// scene host's game had as it picked there (see <see cref="LinesThere"/>), and where it is not the same, says both
+    /// and puts this game's in the order there, so that the same roll picks the same child: the children named there
+    /// first, in that order, and the rest after them, as they were.
+    /// </summary>
+    private static void CheckLine(GetRandomChild pick, GameObject line) {
+        var fsm = pick.Fsm;
+        if (LinesThere.Count == 0 || !LinesThere.TryGetValue(fsm, out var there) || there.State != pick.State.Name ||
+            !there.Lines.Remove(Array.IndexOf(pick.State.Actions, pick), out var names)) {
+            return;
+        }
+
+        if (there.Lines.Count == 0) {
+            LinesThere.Remove(fsm);
+        }
+
+        var children = line.transform.Cast<Transform>().ToList();
+        var here = children.Select(child => child.name).ToList();
+        if (here.SequenceEqual(names)) {
+            return;
+        }
+
+        var next = 0;
+        foreach (var name in names) {
+            var child = children.Find(each => each.name == name);
+            if (child == null) {
+                continue;
+            }
+
+            child.SetSiblingIndex(next++);
+            children.Remove(child);
+        }
+
+        var notHere = names.Except(here).ToList();
+        var onlyHere = here.Except(names).ToList();
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' picks from '{line.name}' by a roll at " +
+            $"'{pick.State.Name}' of '{fsm.Name}', whose line here is not as in the scene host's game, and puts it in " +
+            $"the order there: here {Say(here)}; there {Say(names)}" +
+            (notHere.Count > 0 ? $"; not back here yet: {Say(notHere)}" : "") +
+            (onlyHere.Count > 0 ? $"; not back there yet: {Say(onlyHere)}" : "")
+        );
+
+        static string Say(IEnumerable<string> each) => string.Join(", ", each.Select(name => $"'{name}'"));
+    }
+
+    /// <summary>
+    /// Says which child a creature that every game runs by itself picked of a line by a roll, and where it was in the
+    /// line, in every game: the barbs that the boss picks and passes over as they lie too near it were not in the log,
+    /// only the one that it threw (USER 12-07 "加日志，查不到就加日志").
+    /// </summary>
+    private static void SayRollPick(GetRandomChild pick, GameObject line) {
+        var picked = pick.storeResult.Value;
+        var count = line.transform.childCount;
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks " +
+            (picked != null ? $"'{picked.name}'" : "nothing") + $" at '{pick.State.Name}' of '{pick.Fsm.Name}' by a " +
+            (picked != null && picked.transform.parent == line.transform
+                ? $"roll, number {picked.transform.GetSiblingIndex() + 1} of the {count} under '{line.name}'"
+                : $"roll, of the {count} under '{line.name}'")
+        );
+    }
+
+    /// <summary>
+    /// Notes a child that an action put under another parent (see GamePatcher.OnParentSetterEnter): one that left a
+    /// line (see <see cref="Lines"/>), and says one that came back to one, where it is in the line and how long after it
+    /// left, in every game: when the barbs came back, by which the order of the line in each game goes, was not in the
+    /// log (USER 12-07 "加日志，查不到就加日志").
+    /// </summary>
+    /// <param name="moved">The child.</param>
+    /// <param name="before">Its parent before.</param>
+    internal static void NoteLineMove(GameObject moved, Transform? before) {
+        var now = moved.transform.parent;
+        if (Lines.Count == 0 || now == before) {
+            return;
+        }
+
+        if (before != null && Lines.TryGetValue(before.gameObject, out var left) && left) {
+            LeftLines[moved] = Time.time;
+        }
+
+        if (now == null || !Lines.TryGetValue(now.gameObject, out var back) || !back) {
+            return;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{moved.name}' came back under '{now.name}', number " +
+            $"{moved.transform.GetSiblingIndex() + 1} of {now.childCount}" +
+            (LeftLines.Remove(moved, out var at) ? $", {Time.time - at:F2} s after it left" : "")
+        );
     }
 
     /// <summary>

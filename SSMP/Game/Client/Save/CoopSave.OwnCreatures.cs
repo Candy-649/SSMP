@@ -1248,7 +1248,8 @@ internal partial class CoopSave {
                     : "";
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' would go from '{self.ActiveStateName}' to " +
-                    $"'{toState.Name}' of '{self.Name}' here, and waits for the scene host's step{still}"
+                    $"'{toState.Name}' of '{self.Name}' here, and waits for the scene host's step{still}" +
+                    FacingChecksOf(self.ActiveState)
                 );
             }
 
@@ -1445,7 +1446,8 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}'" + (struck ? " at a blow" : "") +
-                $" after {step.Counts.Count / 2} kinds of rolls, as the members in the room are told"
+                $" after {step.Counts.Count / 2} kinds of rolls, as the members in the room are told" +
+                FacingChecksOf(self.ActiveState)
             );
             // With the children that it picks at random in the state, which the others pick as the step comes (see
             // CoopSave.OwnPicks), and with what another state machine that told it to go on set on it there, which
@@ -3347,6 +3349,45 @@ internal partial class CoopSave {
         SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
+    }
+
+    /// <summary>
+    /// The fields of the facing check of the game that it fills as its state starts: the transform of the one whom it
+    /// watches, and the creature whose facing it checks.
+    /// </summary>
+    private static readonly FieldInfo? FacingWatched = typeof(HutongGames.PlayMaker.Actions.CheckFacingTarget)
+            .GetField("targetTransform", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic),
+        FacingCreature = typeof(HutongGames.PlayMaker.Actions.CheckFacingTarget)
+            .GetField("self", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+    /// <summary>
+    /// What the facing checks of a state see, for the log: whom each watches, which it took as the state started, where
+    /// they are and where the creature is, and which way it faces; empty for a state with none. The user's game would
+    /// have let the shield of the boss of the tenth fight down and waited 6.5 s for the scene host's, where it stood
+    /// up, and nothing in the log said whom it watched or where (the user's log of 12-06, 21:36:52.957; USER 12-07
+    /// "加日志，查不到就加日志").
+    /// </summary>
+    private static string FacingChecksOf(FsmState? state) {
+        if (state == null) {
+            return "";
+        }
+
+        var seen = "";
+        foreach (var action in state.Actions) {
+            if (action is not HutongGames.PlayMaker.Actions.CheckFacingTarget { Enabled: true } check ||
+                FacingCreature?.GetValue(check) is not GameObject creature || creature == null) {
+                continue;
+            }
+
+            var scale = creature.transform.lossyScale.x;
+            var right = check.spriteFacesRight ? scale >= 0f : scale < 0f;
+            seen += FacingWatched?.GetValue(check) is Transform watched && watched != null
+                ? $"; its facing check watches '{watched.name}' at x {watched.position.x:F1}"
+                : "; its facing check watches nothing";
+            seen += $" from x {creature.transform.position.x:F1}, turned {(right ? "right" : "left")}";
+        }
+
+        return seen;
     }
 
     /// <summary>

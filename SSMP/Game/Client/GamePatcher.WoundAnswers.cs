@@ -170,6 +170,18 @@ internal partial class GamePatcher {
         if (!fights || startedAMove) {
             WoundAnswers.Remove(id);
             PutBackWhomItWentAfter(owner, answer.Hold);
+
+            // In a game that follows the scene host's, a creature that every game runs by itself goes after whom the
+            // scene host's goes after (see ApproveEnemyTarget): the log said that the boss of the tenth fight went
+            // after the user from their blow on, which it never did here (the user's log of 12-06, 21:36:52.421)
+            if (Entity.OwnCreatures.FollowsSceneHost(owner)) {
+                Logger.Info(
+                    $"{owner.name} answered the wound of {DescribePlayer(striker)} at them, and goes after " +
+                    $"{DescribeHeld(answer.Hold)} again until a step of the scene host's says otherwise"
+                );
+                return;
+            }
+
             Logger.Info(
                 $"{owner.name} goes after {DescribePlayer(striker)}, whose wound " +
                 (startedAMove ? "took it into a new move" : "set it off while it fought no player")

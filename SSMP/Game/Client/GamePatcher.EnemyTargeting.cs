@@ -746,21 +746,24 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Has whose targeting an object keeps found again from where it is now that an action has put it under another
-    /// parent (see <see cref="ForgetTargetOwnersUnder"/>).
+    /// parent (see <see cref="ForgetTargetOwnersUnder"/>), and notes one that leaves a line of children that a creature
+    /// picks from, or comes back to it (see CoopSave.NoteLineMove).
     /// </summary>
     /// <param name="orig">The original action enter method.</param>
     /// <param name="self">The FSM action instance.</param>
     private static void OnParentSetterEnter(Action<FsmStateAction> orig, FsmStateAction self) {
-        orig(self);
-
         var target = self switch {
             SetParent action => action.gameObject,
             SetTransformParent action => action.gameObject,
             _ => null
         };
         var moved = target == null ? null : self.Fsm.GetOwnerDefaultTarget(target);
+        var before = moved != null ? moved.transform.parent : null;
+        orig(self);
+
         if (moved != null) {
             ForgetTargetOwnersUnder(moved);
+            Save.CoopSave.NoteLineMove(moved, before);
         }
     }
 
