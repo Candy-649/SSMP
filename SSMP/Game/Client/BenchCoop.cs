@@ -114,8 +114,9 @@ internal class BenchCoop {
     private readonly Func<bool> _isHosting;
 
     /// <summary>
-    /// The X position that the hero was moved to on waking up, per bench object instance ID. Both wake-up states can
-    /// run for one wake-up, and the hero is only moved again if the game placed them on the bench again in between.
+    /// The X position that the hero was moved to on waking up, per bench object instance ID, carried along with what
+    /// the bench moves them by from where they are (see <see cref="OnTranslateEnter"/>). Both wake-up states can run
+    /// for one wake-up, and the hero is only moved again if the game placed them on the bench again in between.
     /// </summary>
     private readonly Dictionary<int, float> _wakeUpPositions = new();
 
@@ -143,6 +144,11 @@ internal class BenchCoop {
     /// Hook for keeping the hero on their side when the bench settles them onto the seat after the tween.
     /// </summary>
     private Hook? _setPositionEnterHook;
+
+    /// <summary>
+    /// Hook for carrying the place that the hero woke up at along with a move of the bench from where they are.
+    /// </summary>
+    private Hook? _translateEnterHook;
 
     /// <summary>
     /// Gets the save key of the local player, which orders the places of more than two players on a bench.
@@ -191,6 +197,10 @@ internal class BenchCoop {
             typeof(SetPosition),
             new Action<Action<SetPosition>, SetPosition>(OnSetPositionEnter)
         );
+        _translateEnterHook = CreateOnEnterHook(
+            typeof(Translate),
+            new Action<Action<Translate>, Translate>(OnTranslateEnter)
+        );
 
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
@@ -213,6 +223,9 @@ internal class BenchCoop {
 
         _setPositionEnterHook?.Dispose();
         _setPositionEnterHook = null;
+
+        _translateEnterHook?.Dispose();
+        _translateEnterHook = null;
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _wakeUpPositions.Clear();
@@ -369,6 +382,30 @@ internal class BenchCoop {
             $"Woke on '{bench.name}' and moved {offset:+0.00;-0.00} to this player's side of it, to " +
             $"{hero.transform.position.x:0.00}"
         );
+    }
+
+    /// <summary>
+    /// Carries the place that the hero was moved to on waking up along with a move that the bench makes of them from
+    /// where they are, which leaves them on their side: the one with which it takes them from its respawn marker onto
+    /// its seat as the scene starts with them resting there ('Kinemetise'), between the wake-up state of the respawn
+    /// and the one of the start, and the one of a bench that tilts. Taken for the game placing them again, it had them
+    /// moved to their side once more: the bench of the bell shrine of the coral takes them 0.6 to the left of its
+    /// marker, and after a death the user woke at 26.27 for 25.67, carried there, and was moved on to 25.07, and
+    /// Luminary was put to 27.47 for 26.87, 2.4 apart where they sit 1.2 apart (the user's log of 11-29,
+    /// 15:36:01.267 and 15:36:01.322; USER "这个珊瑚这边的这个椅子，我们重生之后两个人越做越远了是怎么回事").
+    /// </summary>
+    private void OnTranslateEnter(Action<Translate> orig, Translate self) {
+        var hero = HeroController.instance;
+        var bench = self.Fsm?.GameObject;
+        if (hero == null || bench == null || self.Fsm?.Name != BenchFsmName ||
+            !_wakeUpPositions.TryGetValue(bench.GetInstanceID(), out var movedX) ||
+            Mathf.Abs(hero.transform.position.x - movedX) > MovedPositionTolerance) {
+            orig(self);
+            return;
+        }
+
+        orig(self);
+        _wakeUpPositions[bench.GetInstanceID()] = hero.transform.position.x;
     }
 
     /// <summary>
