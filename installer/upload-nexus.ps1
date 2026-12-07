@@ -269,7 +269,9 @@ function Get-Release {
     } finally {
         $archive.Dispose()
     }
-    if (-not $product -or -not $product.StartsWith("$version.")) {
+    # x.y.z.0+<commit> for a version that npm carries too, x.y.z.n+<commit> for a build for the mod page alone, as
+    # 0.5.21.1 of the Nexus branch, whose zip is named with all four parts (see pack-nexus.ps1)
+    if (-not $product -or -not ($product.StartsWith("$version.") -or $product.StartsWith("$version+"))) {
         throw "The SSMP.dll in $($found.Name) says '$product', not $version. Run pack-nexus.ps1 again."
     }
 

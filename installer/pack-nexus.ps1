@@ -42,6 +42,13 @@ $Csproj = Join-Path $RepoRoot 'SSMP\SSMP.csproj'
 function Write-Step($text) { Write-Host ""; Write-Host "==> $text" -ForegroundColor Cyan }
 function Write-Ok($text) { Write-Host "    $text" -ForegroundColor Green }
 
+# The version as the mod goes by it: x.y.z, or x.y.z.n for a build for the mod page alone, as 0.5.21.1 of the Nexus
+# branch, which npm never carries (see pack-npm.ps1)
+function Get-ModVersion([string] $three, [string] $fourth) {
+    if ($fourth -ne '0') { return "$three.$fourth" }
+    return $three
+}
+
 try {
     # --- The stage must be the build of this commit and version -------------------------------------------------
     # pack-npm.ps1 refuses a dirty tree and stamps HEAD into the DLL; a stage left from an older commit would put a
@@ -55,16 +62,16 @@ try {
     $head = (& git -C $RepoRoot rev-parse HEAD).Trim()
 
     $csprojText = Get-Content $Csproj -Raw
-    if ($csprojText -notmatch '<Version>([0-9]+\.[0-9]+\.[0-9]+)\.0</Version>') {
-        throw "Could not read a <Version> of the form x.y.z.0 from $Csproj"
+    if ($csprojText -notmatch '<Version>([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)</Version>') {
+        throw "Could not read a four-part <Version> from $Csproj"
     }
-    $semver = $matches[1]
+    $semver = Get-ModVersion $matches[1] $matches[2]
 
     $dll = Join-Path $StageDir 'SSMP\SSMP.dll'
     if (-not (Test-Path $dll)) { throw "Nothing is staged at $StageDir. Run pack-npm.ps1 first." }
     $product = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($dll).ProductVersion
-    if ($product -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+\+([0-9a-f]{40})$' -or
-        $matches[1] -ne $semver -or $matches[2] -ne $head) {
+    if ($product -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)\+([0-9a-f]{40})$' -or
+        (Get-ModVersion $matches[1] $matches[2]) -ne $semver -or $matches[3] -ne $head) {
         throw "The staged DLL says '$product', not $semver from $head. Run pack-npm.ps1 again."
     }
     Write-Ok "Stage: $PackageName $semver from $head"

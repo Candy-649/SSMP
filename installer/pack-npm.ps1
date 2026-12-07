@@ -46,6 +46,13 @@ function Write-Step($text) { Write-Host ""; Write-Host "==> $text" -ForegroundCo
 function Write-Ok($text) { Write-Host "    $text" -ForegroundColor Green }
 function Write-Warn2($text) { Write-Host "    $text" -ForegroundColor Yellow }
 
+# The version as the mod goes by it: x.y.z, or x.y.z.n for a build for the mod page alone, as 0.5.21.1 of the Nexus
+# branch, whose fourth part npm refuses, so that such a stage only ever becomes the mod page's zip (pack-nexus.ps1)
+function Get-ModVersion([string] $three, [string] $fourth) {
+    if ($fourth -ne '0') { return "$three.$fourth" }
+    return $three
+}
+
 try {
     # --- The tree must match what gets stamped into the DLL -------------------------------------------------
     # The .NET SDK stamps the current commit into AssemblyInformationalVersion. If the tree is dirty, or the
@@ -66,14 +73,12 @@ try {
     if ($csprojText -notmatch '<Version>([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)</Version>') {
         throw "Could not read a four-part <Version> from $Csproj"
     }
-    $semver = $matches[1]
-    $fourth = $matches[2]
-    if ($fourth -ne '0') {
-        # npm versions are three-part. Silently dropping a non-zero fourth part would publish a version that
-        # does not say what it contains, so refuse instead.
-        throw "The fourth part of <Version> is $fourth, but npm takes three parts. Use x.y.z.0."
-    }
+    $semver = Get-ModVersion $matches[1] $matches[2]
     Write-Ok "Version: $semver"
+    if ($matches[2] -ne '0') {
+        # npm versions are three-part, and npm refuses this one, so this stage cannot be published there
+        Write-Warn2 "A build for the mod page alone: this stage is for pack-nexus.ps1, never for npm."
+    }
 
     # --- Build ------------------------------------------------------------------------------------------------
     if (-not $NoBuild) {
@@ -95,14 +100,15 @@ try {
 
     $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
     $product = $info.ProductVersion      # e.g. 0.4.0.0+<40 hex chars>
-    if ($product -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+\+([0-9a-f]{40})$') {
+    if ($product -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)\+([0-9a-f]{40})$') {
         throw "The DLL's ProductVersion is '$product', which does not look like '<version>+<commit>'."
     }
-    if ($matches[1] -ne $semver) {
-        throw "The DLL says version $($matches[1]) but the csproj says $semver. Rebuild."
+    $built = Get-ModVersion $matches[1] $matches[2]
+    if ($built -ne $semver) {
+        throw "The DLL says version $built but the csproj says $semver. Rebuild."
     }
-    if ($matches[2] -ne $head) {
-        throw ("The DLL was built from $($matches[2]) but HEAD is $head. Rebuild, so the package cannot" +
+    if ($matches[3] -ne $head) {
+        throw ("The DLL was built from $($matches[3]) but HEAD is $head. Rebuild, so the package cannot" +
                "`n      carry a DLL from a different commit than the one it claims.")
     }
     $dllHash = (Get-FileHash $dll -Algorithm SHA256).Hash
