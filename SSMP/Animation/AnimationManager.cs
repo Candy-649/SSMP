@@ -634,10 +634,6 @@ internal class AnimationManager {
         { "Tool Flea Brew", AnimationClip.ToolFleaBrew },
         { "Tool Fractured Mask", AnimationClip.ToolFracturedMask },
         { "Tool Magma Bell", AnimationClip.ToolMagmaBell },
-        { "Tool Straight Pin ", AnimationClip.ToolStraightPin  },
-        { "Tool Threefold Pin", AnimationClip.ToolThreefoldPin },
-        { "Tool Long Pin", AnimationClip.ToolLongpin },
-        { "Tool Tacks", AnimationClip.ToolTacks },
         { "Drill Grind", AnimationClip.DrillGrind },
         { "Drill Grind Charged", AnimationClip.DrillGrindCharged }
     };
@@ -727,10 +723,6 @@ internal class AnimationManager {
         { AnimationClip.ToolFleaBrew, FleaBrew.Instance },
         { AnimationClip.ToolFracturedMask, new FracturedMask() },
         { AnimationClip.ToolMagmaBell, new MagmaBell() },
-        { AnimationClip.ToolStraightPin, new StraightPin() },
-        { AnimationClip.ToolThreefoldPin, new ThreefoldPin() },
-        { AnimationClip.ToolLongpin, new Longpin() },
-        { AnimationClip.ToolTacks, new Tacks() },
         { AnimationClip.ToolThrown, new ThrownTool() },
 
         // Parts of the hero that the game switches on and off, and what they play and start
@@ -964,7 +956,6 @@ internal class AnimationManager {
         EventHooks.HeroControllerDie -= OnDeath;
         EventHooks.UseLavaBell -= OnMagmaBell;
 
-        ToolItemManager.BoundAttackToolUsed -= AttackToolUsed;
         ToolCopies.MessageReady -= OnToolMessage;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= ToolCopies.Tick;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= PartsByClips.Tick;
@@ -1431,13 +1422,11 @@ internal class AnimationManager {
     }
 
     /// <summary>
-    /// Callback method when a player leaves the scene. Used to destroy leftover animation effect objects.
+    /// Callback method when a player leaves the scene. A figure that comes back takes what its player plays from the
+    /// next word of it.
     /// </summary>
     /// <param name="player">The player that left the scene.</param>
     public void OnPlayerLeaveScene(ClientPlayerData player) {
-        Tacks.DestroyPlayerTacks(player.PlayerObject);
-
-        // A figure that comes back takes what its player plays from the next word of it
         _clipChangesHeard.Remove(player.Id);
     }
 
@@ -1936,32 +1925,6 @@ internal class AnimationManager {
             var maskEffect = maskFsm.GetState("Instantiate Effect");
             FsmStateActionInjector.Inject(maskEffect, OnFracturedMaskBreak, 0, "Fractured Mask Break");
         }
-
-        ToolItemManager.BoundAttackToolUsed += AttackToolUsed;
-
-        // The tacks, the three pins and the long pin are thrown by the tool FSM after the game says that the tool was
-        // used, so their effect goes once the state that throws them has thrown them all
-        foreach (var (stateName, clip) in ToolPlacements.ThrowingStates) {
-            var state = toolFsm.GetState(stateName);
-            FsmStateActionInjector.Inject(state, _ => OnToolThrown(clip), state.Actions.Length, "Tool Thrown");
-        }
-    }
-
-    /// <summary>
-    /// Sends the effect of a throw of the local player's tacks, three pins or long pin, with where each thing that the
-    /// throw threw went, as the state of the tool FSM that threw them is done with it.
-    /// </summary>
-    /// <param name="clip">The clip of the tool's effect.</param>
-    private void OnToolThrown(AnimationClip clip) {
-        if (!_netClient.IsConnected) {
-            return;
-        }
-
-        var info = BaseAttackTool.GetToolInfo();
-        var effectInfo = ToolPlacements.Append(info);
-        var count = effectInfo.Length > info.Length ? effectInfo[info.Length] : 0;
-        Logger.Info($"[Tools] This player's {clip} goes out with where its {count} thing(s) went");
-        _netClient.UpdateManager.UpdatePlayerAnimation(clip, 0, effectInfo);
     }
 
     /// <summary>
@@ -1974,34 +1937,6 @@ internal class AnimationManager {
         }
 
         _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.ToolThrown, 0, message);
-    }
-
-    /// <summary>
-    /// Callback method for when the local player uses a tool.
-    /// </summary>
-    /// <param name="binding">The AttackToolBinding enum for the used tool.</param>
-    private void AttackToolUsed(AttackToolBinding binding) {
-        var tool = ToolItemManager.GetBoundAttackTool(binding, ToolEquippedReadSource.Active);
-        if (tool == null) {
-            return;
-        }
-
-        // If we are not connected, there is nothing to send to
-        if (!_netClient.IsConnected) {
-            return;
-        }
-
-        // Get proper clip from tool name
-        if (!BaseAttackTool.ToolNameMap.TryGetValue(tool.name, out var toolClip)) {
-            return;
-        }
-
-        // The tool FSM has not thrown the tacks, three pins or long pin yet: they go as it has (see OnToolThrown)
-        if (ToolPlacements.ThrowingStates.ContainsValue(toolClip)) {
-            return;
-        }
-
-        _netClient.UpdateManager.UpdatePlayerAnimation(toolClip, 0, BaseAttackTool.GetToolInfo());
     }
 
     /// <summary>
