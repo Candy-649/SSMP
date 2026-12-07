@@ -858,5 +858,10 @@ internal enum AnimationClip {
     /// <summary>
     /// The slash of that stab, said as the game starts it ("RecoilStab Attack"), a moment into the clip of the stab
     /// </summary>
-    WandererRecoilStabSlash
+    WandererRecoilStabSlash,
+    /// <summary>
+    /// Down slash with Beast crest, as the spin grinds on ("SpinBall Grind"): unsent, the character of the player
+    /// kept the pose of the clip before it on the screens of the others
+    /// </summary>
+    SpinBallGrind
 }
