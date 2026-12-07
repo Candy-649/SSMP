@@ -44,6 +44,15 @@ internal partial class CoopSave {
         }
     }
 
+    private sealed class QuickSceneLoadInfo(global::GameManager manager) : global::GameManager.SceneLoadInfo {
+        public bool FadeRequested { get; private set; }
+
+        public override void NotifyFinished() {
+            manager.FadeSceneIn();
+            FadeRequested = true;
+        }
+    }
+
     private string? _quickFightScene;
     private QuickRestore? _quickRuntime;
     private HeroController? _quickInputOwner;
@@ -73,9 +82,8 @@ internal partial class CoopSave {
     }
 
     private void UpdateRuntimeHold() {
-        var loadingCancelledScene = _quickRuntime is { Committed: true, Released: true } &&
-                                    global::GameManager.UnsafeInstance is { IsInSceneTransition: true };
-        var hold = _quickHeld || (_steelHeld && !loadingCancelledScene);
+        var finishingReleasedLoad = _quickRuntime is { Committed: true, Released: true };
+        var hold = _quickHeld || (_steelHeld && !finishingReleasedLoad);
         if (_runtimeHeld == hold) return;
         _runtimeHeld = hold;
         if (!hold) {
@@ -233,6 +241,8 @@ internal partial class CoopSave {
         bool SameSlot() => gm != null && gm.profileID == member.Slot && _sessionSlot == member.Slot &&
             ReferenceEquals(originalPlayer, gm.playerData);
         bool StillActive() => SameSlot() && !restore.Released && _netClient.IsConnected;
+        bool InLoadedRoom() => SameSlot() && gm == global::GameManager.UnsafeInstance &&
+            !gm.IsInSceneTransition && SceneUtil.GetCurrentSceneName() == member.Scene;
         if (_rescue is { Outcome: RescueOutcome.Waiting } lying) lying.Outcome = RescueOutcome.Rescued;
         var deadline = Time.realtimeSinceStartup + 45f;
         while (gm.IsInSceneTransition || IsGameSaving() || _rescue != null ||
@@ -306,24 +316,47 @@ internal partial class CoopSave {
                 _layouts[member.Scene] = saved;
                 if (layout.Taken != null) _takenDoors[member.Scene] = layout.Taken;
             }
-            if (!BeginMove(hero, new global::GameManager.SceneLoadInfo {
+            var load = new QuickSceneLoadInfo(gm) {
                 SceneName = member.Scene, EntryGateName = "dreamGate", WaitForSceneTransitionCameraFade = true
-            })) throw new InvalidOperationException("The game declined the quick-load scene transition.");
-            while (!positioned || gm.IsInSceneTransition || !gm.HasFinishedEnteringScene) {
-                if (Time.realtimeSinceStartup >= deadline || !SameSlot() ||
-                    restore.Released && !gm.IsInSceneTransition) {
+            };
+            if (!BeginMove(hero, load)) {
+                throw new InvalidOperationException("The game declined the quick-load scene transition.");
+            }
+            while (gm.IsInSceneTransition || !restore.Released && (!positioned || !gm.HasFinishedEnteringScene)) {
+                if (Time.realtimeSinceStartup >= deadline || !SameSlot()) {
                     throw new TimeoutException("The quick-load scene did not become ready.");
                 }
                 yield return null;
             }
+
+            if (load.FadeRequested && InLoadedRoom()) {
+                var fadeDeadline = Time.realtimeSinceStartup + 2f;
+                hero.AddInputBlocker(restore);
+                try {
+                    while (InLoadedRoom() && ScreenFaderUtils.GetColour().a > .001f) {
+                        if (Time.realtimeSinceStartup >= fadeDeadline) {
+                            ScreenFaderUtils.SetColour(Color.clear);
+                            Logger.Warn($"Cleared the quick-load fade that did not finish in '{member.Scene}'.");
+                            break;
+                        }
+                        yield return null;
+                    }
+                } finally {
+                    if (hero != null) hero.RemoveInputBlocker(restore);
+                }
+            }
+
             if (installError != null) throw installError;
-            if (!installed || !StillActive()) throw new InvalidOperationException("The quick load was cancelled.");
+            if (!installed || !load.FadeRequested || !InLoadedRoom() || !StillActive()) {
+                throw new InvalidOperationException("The quick load was cancelled.");
+            }
             ToolItemManager.SendEquippedChangedEvent(true);
             EventRegister.SendEvent(EventRegisterEvents.HealthUpdate);
             EventRegister.SendEvent(EventRegisterEvents.UpdateBlueHealth);
             CurrencyCounter.RefreshStartCount(CurrencyType.Money);
             CurrencyCounter.RefreshStartCount(CurrencyType.Shard);
             SaveMarkers();
+            Logger.Info($"Quick load entered '{member.Scene}' and restored the screen.");
         } finally {
             gm.NextSceneWillActivate -= Install;
             hero.preHeroInPosition -= Place;
