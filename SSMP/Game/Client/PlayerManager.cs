@@ -33,7 +33,7 @@ internal class PlayerManager : IPlayerManager {
     /// <summary>
     /// The name of the game object for the player object prefab.
     /// </summary>
-    private const string PlayerObjectPrefabName = "Player Prefab";
+    internal const string PlayerObjectPrefabName = "Player Prefab";
 
     /// <summary>
     /// The physics layer of the character of another player: Ignore Raycast, which no check of the game looks at and

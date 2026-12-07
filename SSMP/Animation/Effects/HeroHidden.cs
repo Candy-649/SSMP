@@ -387,10 +387,10 @@ internal class HiddenFigure : MonoBehaviour {
 /// </summary>
 internal class NameWhileHidden : MonoBehaviour {
     /// <summary>
-    /// The character of the other player whose name it is, or null for the local player's, and until it is found.
+    /// The character of the other player whose name it is, or null for the local player's.
     /// </summary>
     [NonSerialized]
-    private HiddenFigure? _figure;
+    private Transform? _character;
 
     /// <summary>
     /// Whether the name is out of sight.
@@ -398,12 +398,13 @@ internal class NameWhileHidden : MonoBehaviour {
     [NonSerialized]
     private bool _hides;
 
-    private void LateUpdate() {
-        if (_figure == null) {
-            _figure = transform.parent.GetComponentInChildren<HiddenFigure>(true);
-        }
+    private void Start() {
+        _character = transform.parent.Find(PlayerManager.PlayerObjectPrefabName);
+    }
 
-        var hides = HeroHidden.RoomHidesLocalHero || _figure != null && HeroHidden.HidesNameOf(_figure.gameObject);
+    private void LateUpdate() {
+        var hides = HeroHidden.RoomHidesLocalHero ||
+                    _character != null && HeroHidden.HidesNameOf(_character.gameObject);
         if (hides == _hides) {
             return;
         }
