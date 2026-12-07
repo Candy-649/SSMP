@@ -207,20 +207,18 @@ internal partial class CoopSave {
     /// last of them got off (<see cref="OnWorldTrigger"/>). Two members on one plate, of whom the first stepped off,
     /// would otherwise let it up under the other.
     /// </summary>
-    private readonly Dictionary<PressurePlateBase, HashSet<ushort>> _platesStoodOn = new();
+    private readonly MemberHolds<PressurePlateBase> _platesStoodOn = new();
 
     /// <summary>
-    /// Takes a member who left the save off every plate they stood on, letting a plate up that nobody else stands on.
+    /// Takes a member who left the room or the save off every plate they stood on, letting a plate up that nobody else
+    /// stands on: their game sends no getting off for a plate of a room it left, as when they died on it or were carried
+    /// off it (D48).
     /// </summary>
     private void ForgetPlatesOf(ushort id) {
         ForgetTrapPlatesOf(id);
-        foreach (var pair in _platesStoodOn.ToList()) {
-            if (!pair.Value.Remove(id) || pair.Value.Count > 0) {
-                continue;
-            }
-
-            if (pair.Key != null && pair.Key.player == pair.Key.gameObject) {
-                pair.Key.OnTouchEnd(pair.Key.gameObject);
+        foreach (var plate in _platesStoodOn.Forget(id)) {
+            if (plate != null && plate.player == plate.gameObject) {
+                plate.OnTouchEnd(plate.gameObject);
             }
         }
     }
@@ -691,22 +689,18 @@ internal partial class CoopSave {
             // The plate stands on itself for each member who stepped on it while it could feel them, and gets off
             // only once the last of them did. A member whose step it couldn't feel, like while the local player was
             // the one on it, is not counted: their game sends no getting off for a plate that never took them
-            if (!_platesStoodOn.TryGetValue(plate, out var standers)) {
-                standers = _platesStoodOn[plate] = [];
-            }
-
             if (update.StateName == PlateLeftName) {
-                if (standers.Remove(player.Id) && standers.Count == 0) {
+                if (_platesStoodOn.Release(plate, player.Id) && !_platesStoodOn.IsHeld(plate)) {
                     plate.OnTouchEnd(target);
                 }
             } else if (plate.CanDepress && plate.col.enabled && (plate.player == null || plate.player == target)) {
                 // Those counted on a plate that stands on nothing are left from a press that went down, whose getting
                 // off never came: one of them kept it down here as a third member got off in time (review of 06f0f71)
                 if (plate.player == null) {
-                    standers.Clear();
+                    _platesStoodOn.Drop(plate);
                 }
 
-                standers.Add(player.Id);
+                _platesStoodOn.Hold(plate, player.Id);
                 plate.OnTouchStart(target);
                 Logger.Info($"{player.Username} is on the plate '{target.name}'");
             }
