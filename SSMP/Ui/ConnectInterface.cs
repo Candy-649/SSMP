@@ -1020,8 +1020,10 @@ internal class ConnectInterface {
     /// </summary>
     private void SubscribeToSteamEvents() {
         SteamManager.LobbyListReceivedEvent += OnLobbyListReceived;
-        SteamManager.LobbyJoinedEvent += OnLobbyJoined;
         // Steam's answers come on the thread that runs its callbacks; the screen is changed on the game's own
+        SteamManager.LobbyJoinedEvent += lobbyId => ThreadUtil.RunActionOnMainThread(() => {
+            if (SteamManager.Lobby == lobbyId && !SteamManager.IsHostingLobby) OnLobbyJoined(lobbyId);
+        });
         SteamManager.LobbyJoinFailedEvent += response => ThreadUtil.RunActionOnMainThread(() => OnLobbyJoinFailed(response));
         SteamManager.FriendOnlineAfterAllEvent += () => ThreadUtil.RunActionOnMainThread(OnFriendOnlineAfterAll);
     }
@@ -2180,6 +2182,12 @@ internal class ConnectInterface {
 
         ShowFeedback(Color.yellow, Lang.Pick("Joining Steam lobby...", "正在加入 Steam 房间……"), stays: true);
         SteamManager.JoinLobby(new CSteamID(steamLobbyId));
+    }
+
+    internal void JoinInvitedSteamLobby(CSteamID lobbyId) {
+        if (!ValidateUsername(out _)) return;
+        _lastConnectTab = Tab.Steam;
+        ConnectToSteamLobby(lobbyId.ToString());
     }
 
     /// <summary>
