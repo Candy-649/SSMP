@@ -89,7 +89,7 @@ internal partial class CoopSave {
         }
     }
 
-    internal string SteelSlotLabel(bool previous) {
+    internal QuickSaveLocation? SteelCheckpoint() {
         if (QuickIsHost && _netClient.IsConnected && QuickSlot > 0 && Time.realtimeSinceStartup >= _steelNextCatalogCheck) {
             _steelNextCatalogCheck = Time.realtimeSinceStartup + 1f;
             try {
@@ -107,13 +107,14 @@ internal partial class CoopSave {
                 _quickCurrent = _quickPrevious = null;
             }
         }
-        return QuickSlotLabel(previous);
+        return _quickCurrent ?? _quickPrevious;
     }
 
-    internal void SteelLoad(bool previous) {
-        if (!SteelCanDecide || SteelSlotLabel(previous).Length == 0) return;
+    internal void SteelLoad(QuickSaveLocation? displayed) {
+        if (!SteelCanDecide || displayed == null || SteelCheckpoint() is not { } checkpoint ||
+            checkpoint.Scene != displayed.Scene || checkpoint.UtcTicks != displayed.UtcTicks) return;
         _steelStatus = "";
-        StartQuickRound(true, previous, _steel!.Id);
+        StartQuickRound(true, _quickCurrent == null, _steel!.Id);
     }
 
     internal void SteelAcceptDeath(ulong revision) {
