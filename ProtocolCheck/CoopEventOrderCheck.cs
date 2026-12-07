@@ -26,6 +26,7 @@ internal static class CoopEventOrderCheck {
         DispatchMixedSenders();
         RetransmitLegacyGap();
         CheckSearchRoundVariables();
+        CheckSearchWaits();
         CheckSearchReplacement(interveningHit: false, flushRound: false);
         CheckSearchReplacement(interveningHit: false, flushRound: true);
         CheckSearchReplacement(interveningHit: true, flushRound: false);
@@ -42,6 +43,8 @@ internal static class CoopEventOrderCheck {
 
     private static void CheckSearchRoundVariables() {
         var search = new CreatureSearchRound<string>("find", 1, uint.MaxValue);
+        search.RecordLoopStep("find", "ray");
+        search.RecordLoopStep("ray", "find");
         var reads = 0;
         IEnumerable<string> ReadVariables(string state) {
             reads++;
@@ -57,10 +60,28 @@ internal static class CoopEventOrderCheck {
         search.Collect("cancel", ReadVariables);
         Require(reads == 3 && search.Rounds == 992 && search.Worked.SetEquals(["find", "ray", "cancel", "shared"]),
             "Search compaction must collect each state's variables once and keep the exit data.");
-        Require(search.CanContinue(1, uint.MaxValue) && !search.CanContinue(2, uint.MaxValue) &&
-                !search.CanContinue(1, 0), "A new frame or interleaved event must end a search's silent steps.");
+        Require(search.CanContinue(1, uint.MaxValue, "find", "ray") &&
+                !search.CanContinue(2, uint.MaxValue, "find", "ray") && !search.CanContinue(1, 0, "find", "ray"),
+            "A new frame or interleaved event must end a search's silent steps.");
+        Require(!search.CanContinue(1, uint.MaxValue, "ray", "wait") &&
+                !search.CanContinue(1, uint.MaxValue, "find", "find"),
+            "A previously unseen transition must be published, even when it leads to a known search state.");
         search.Ended = true;
-        Require(!search.CanContinue(1, uint.MaxValue), "A completed search cannot start suppressing steps again.");
+        Require(!search.CanContinue(1, uint.MaxValue, "find", "ray"),
+            "A completed search cannot start suppressing steps again.");
+    }
+
+    private static void CheckSearchWaits() {
+        foreach (var type in new[] { "Wait", "WaitRandom", "RandomWait", "NextFrameEvent", "WaitForHeroInPosition" }) {
+            Require(CreatureSearchAction.CanWait(type), $"{type} must end silent searching before entering its state.");
+        }
+
+        Require(CreatureSearchAction.CanWait("SendEvent", delay: 0.1f) &&
+                CreatureSearchAction.CanWait("SendEvent", variableDelay: true) &&
+                CreatureSearchAction.CanWait("SendEvent", repeats: true),
+            "Delayed, variable-delay and repeating events must end silent searching.");
+        Require(!CreatureSearchAction.CanWait("SendEvent") && !CreatureSearchAction.CanWait("RayCast2d"),
+            "An immediate event or a ray cast can stay in an observed search loop.");
     }
 
     private static void CheckSearchReplacement(bool interveningHit, bool flushRound) {
