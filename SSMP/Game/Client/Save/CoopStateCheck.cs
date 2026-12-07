@@ -1010,7 +1010,9 @@ internal class CoopStateCheck {
     }
 
     /// <summary>
-    /// Whether an object that takes hits is switched on, with what its fields keep of the hits.
+    /// Whether an object that takes hits is switched on, with what its fields keep of the hits. One that broke says
+    /// only that: the hits it had left are not its state any more, and one that broke as another game told, or as its
+    /// save had it broken there, keeps the count it had (see CoopHits.BreakAsTold, CoopSave.PartnerBreaks).
     /// </summary>
     private string ReadPart(MonoBehaviour part, StateField[] fields) {
         if (part == null) {
@@ -1019,6 +1021,12 @@ internal class CoopStateCheck {
 
         _builder.Clear();
         _builder.Append(part.isActiveAndEnabled ? "on" : "off");
+        foreach (var field in fields) {
+            if (field.Name is "isBroken" or "broken" && field.Field.GetValue(part) is true) {
+                return _builder.Append(", broken").ToString();
+            }
+        }
+
         foreach (var field in fields) {
             _builder.Append(", ").Append(field.Name).Append('=');
             switch (field.Field.GetValue(part)) {

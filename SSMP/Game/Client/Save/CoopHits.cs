@@ -703,6 +703,7 @@ internal partial class CoopHits {
 
         RegisterThrownHooks();
         RegisterSignalHooks();
+        RegisterBreakHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
@@ -847,6 +848,11 @@ internal partial class CoopHits {
 
         if (update.Kind == CoopHitKind.ObjectSignWalk) {
             WalkSignHere(update);
+            return;
+        }
+
+        if (update.Kind == CoopHitKind.ObjectBreak) {
+            BreakAsTold(update);
             return;
         }
 
