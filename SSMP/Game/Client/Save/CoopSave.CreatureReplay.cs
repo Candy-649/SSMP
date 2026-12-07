@@ -1197,8 +1197,24 @@ internal partial class CoopSave {
     /// TakeOwnStep).
     /// </summary>
     private readonly record struct OwnStep(
-        string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false, float At = 0f
+        string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false, float At = 0f,
+        string? From = null
     );
+
+    private bool PassedOnItsWay(Fsm fsm, CoopSaveUpdate update) {
+        if (update.PartCount == OwnToldPart || fsm.ActiveState is not { } at || at.Name == update.StateName ||
+            KeptOwnSteps(fsm) is not [var first, ..] || fsm.GetState(update.StateName) is not { } incoming) {
+            return false;
+        }
+
+        var left = update.PartnerKey.Length > 0 ? update.PartnerKey : update.LeftThere;
+        return CreatureStepOrder.HasDifferentBranch(left, update.StateName, first.From, first.State) &&
+               fsm.GetState(left!) is { } split &&
+               Array.Exists(split.Transitions, way => way.ToState == incoming.Name) &&
+               Array.Exists(split.Transitions, way => way.ToState == first.State) &&
+               WayInto(fsm, incoming.Name) == null &&
+               WayOnLeadsTo(fsm, incoming, at.Name, [], false);
+    }
 
     private static void TakeWhomItGoesAfter(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         if (update.Part != ThrownThings.NoPlayer &&

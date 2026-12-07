@@ -85,6 +85,10 @@ internal enum KeptCreatureStep {
 }
 
 internal static class CreatureStepOrder {
+    public static bool HasDifferentBranch(string? hostFrom, string hostTo, string? localFrom, string localTo) {
+        return !string.IsNullOrEmpty(hostFrom) && hostFrom == localFrom && hostTo != localTo;
+    }
+
     public static void PruneLocalSteps<TStep>(List<TStep> steps, float now, Func<TStep, float> timeOf) {
         const float historySeconds = 1f;
         var expired = 0;

@@ -19,12 +19,24 @@ internal static class CreatureBlowOrderCheck {
         CheckLocalStepWindow();
         CheckForcedStepStartsNewHistory();
         CheckKeptStepDecision();
+        CheckBranchEvidence();
         CheckWaitingSteps();
         CheckReplaysBeforeTheirTurn();
         CheckUnnumberedReplayIsNotRemembered();
         CheckReplayDuringDrain();
         Console.WriteLine("Creature blow order passed: both delivery orders, delayed messages, " +
-                          "interleaved strikers, local-step matching, waiting-step groups and early replays.");
+                          "interleaved strikers, local-step matching, diverged branches, waiting-step groups and early replays.");
+    }
+
+    private static void CheckBranchEvidence() {
+        Expect(CreatureStepOrder.HasDifferentBranch("Launch", "Miss", "Launch", "Catch"),
+            "Two different exits from the same launch should count as a split.");
+        Expect(!CreatureStepOrder.HasDifferentBranch("Launch", "Miss", "Recover", "Catch"),
+            "A transition from a different state must not be mistaken for the same attack.");
+        Expect(!CreatureStepOrder.HasDifferentBranch("Launch", "Miss", "Launch", "Miss"),
+            "Both games taking the same exit is not a split.");
+        Expect(!CreatureStepOrder.HasDifferentBranch(null, "Miss", null, "Catch"),
+            "Missing source states do not prove a split.");
     }
 
     private static void CheckBossOrder(bool stepFirst, bool delayed) {

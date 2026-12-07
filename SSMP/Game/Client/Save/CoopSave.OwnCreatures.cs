@@ -763,7 +763,7 @@ internal partial class CoopSave {
                 _gettingUpFrom = null;
                 if (_wayInStep != null) {
                     PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep), checkLanding: true);
-                    if (_wayInLoop != null || _wayInStep.PartCount == OwnToldPart) {
+                    if (_wayInStep.PartCount == OwnToldPart) {
                         keptOn = PutSwitches(self, _wayInStep);
                     }
                 }
@@ -1157,7 +1157,7 @@ internal partial class CoopSave {
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), creature.transform.position, creature.transform.localScale.x,
             target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self),
-            Time.unscaledTime
+            Time.unscaledTime, self.ActiveStateName
         );
         if (!_ownSteps.TryGetValue(self, out var steps)) {
             steps = [];
@@ -2768,6 +2768,14 @@ internal partial class CoopSave {
         // CoopSave.OwnBlowSteps)
         if (IsAtOthersBlow(player, update)) {
             _blowsAsThere.Record(fsm, BlowOf(player, update));
+        }
+
+        if (PassedOnItsWay(fsm, update)) {
+            Logger.Info(
+                $"[Own creatures] '{place}' skips '{update.StateName}' of '{fsm.Name}' from " +
+                $"{player.Username}'s game and keeps going from '{fsm.ActiveStateName}'"
+            );
+            return;
         }
 
         // Put where the scene host's was as it makes a move, if it is far from there; a state machine that makes no
@@ -4808,10 +4816,11 @@ internal partial class CoopSave {
     /// whatever its state goes by.
     /// </summary>
     private bool Reaches(Fsm fsm, string stateName, HashSet<string> told) {
-        if (fsm.ActiveState is not { } from || _heldOwnSteps.ContainsKey(fsm)) {
-            return false;
-        }
+        return fsm.ActiveState is { } from && !_heldOwnSteps.ContainsKey(fsm) &&
+               WayOnLeadsTo(fsm, from, stateName, told, true);
+    }
 
+    private bool WayOnLeadsTo(Fsm fsm, FsmState from, string stateName, HashSet<string> told, bool startsAtActive) {
         var seen = new HashSet<FsmState> { from };
         var next = new Queue<FsmState>();
         next.Enqueue(from);
@@ -4829,7 +4838,7 @@ internal partial class CoopSave {
             foreach (var transition in ways) {
                 if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to ||
                     !told.Contains(transition.EventName) &&
-                    (byValue || byPlayers && !(state == from && EndsRun(fsm, transition.EventName)) &&
+                    (byValue || byPlayers && !(startsAtActive && state == from && EndsRun(fsm, transition.EventName)) &&
                      !GoesOnByItself(state, transition.EventName) || !TakenByItself(state, transition) ||
                      state == from && TestsOnlyAtStart(state, transition.EventName) || PicksAPart(to) ||
                      PlacesByPlayer(to))) {
