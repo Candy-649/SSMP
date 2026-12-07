@@ -501,6 +501,7 @@ internal class ClientManager : IClientManager {
     /// </summary>
     public void Initialize(ServerManager serverManager) {
         _animationManager.Initialize(_serverSettings);
+        _animationManager.IsArriving = () => _bossRoomCoop.IsLocalPlayerArriving;
         _mapManager.Initialize();
 
         _entityManager.Initialize();
@@ -2080,7 +2081,9 @@ internal class ClientManager : IClientManager {
 
             position = new Math_Vector2(transformPos.x, transformPos.y);
             scale = transform.localScale;
-            animationClipId = (ushort) AnimationManager.GetCurrentAnimationClip();
+            animationClipId = (ushort) _animationManager.ClipOfArrival(
+                global::GameManager.instance.GetEntryGateName()
+            );
         }
 
         Logger.Debug($"Sending EnterScene packet");
