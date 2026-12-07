@@ -16,6 +16,16 @@ internal static class CopyUtil {
     private static int _copiedSheets;
 
     /// <summary>
+    /// What the name of a copy of a sheet of sprites has after the original's name, before its number.
+    /// </summary>
+    private const string SheetCopyMark = " (SSMP copy ";
+
+    /// <summary>
+    /// Whether a sheet of sprites is a copy made here, by its name.
+    /// </summary>
+    public static bool IsSheetCopy(string sheetName) => sheetName.Contains(SheetCopyMark, StringComparison.Ordinal);
+
+    /// <summary>
     /// Make a copy of a tk2dSpriteAnimation instance, which will preserve internal references in the object.
     /// The targetObject parameter given is used to initialize Unity related components in.
     /// </summary>
@@ -209,7 +219,7 @@ internal static class CopyUtil {
         // and when every copy sat on the character itself they all had its name. Silksong Customizer, which finds the
         // sheets it dresses by name, then stopped dressing anything at all, the player's own hero included. The name
         // is the original's with a number, which no skin names a folder after, so skin mods leave the copies alone
-        var holder = new GameObject($"{original.name} (SSMP copy {++_copiedSheets})");
+        var holder = new GameObject($"{original.name}{SheetCopyMark}{++_copiedSheets})");
         holder.transform.SetParent(targetObject.transform, false);
         var newSpriteCollectionData = holder.AddComponent<tk2dSpriteCollectionData>();
 

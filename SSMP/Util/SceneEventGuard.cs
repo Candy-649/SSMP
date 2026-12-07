@@ -52,6 +52,19 @@ internal static class SceneEventGuard {
     private static readonly Dictionary<string, int> Failures = new();
 
     /// <summary>
+    /// Raised as a scene has loaded, before every handler of Unity's event of it: for what is to be in place before the
+    /// game and the mods see the room, as the pictures of skins kept here (see KeptSkinArt). Its handlers are called as
+    /// those of Unity's event are.
+    /// </summary>
+    public static event Action<Scene>? BeforeSceneLoaded;
+
+    /// <summary>
+    /// Raised as a scene has loaded, after every handler of Unity's event of it: for what is to see what the game and
+    /// the mods made of the room.
+    /// </summary>
+    public static event Action<Scene>? AfterSceneLoaded;
+
+    /// <summary>
     /// Takes over the calling of the handlers of Unity's scene events.
     /// </summary>
     public static void Initialize() {
@@ -97,6 +110,11 @@ internal static class SceneEventGuard {
     /// Unity calls the handlers of its event of a scene that loaded.
     /// </summary>
     private static void OnSceneLoaded(Action<Scene, LoadSceneMode> orig, Scene scene, LoadSceneMode mode) {
+        CallEach(
+            BeforeSceneLoaded?.GetInvocationList() ?? [], SceneEvent.Loaded, scene, default,
+            handler => ((Action<Scene>) handler)(scene)
+        );
+
         if (HandlersOf(_sceneLoaded) is { } handlers) {
             CallEach(
                 handlers, SceneEvent.Loaded, scene, default,
@@ -105,6 +123,11 @@ internal static class SceneEventGuard {
         } else {
             orig(scene, mode);
         }
+
+        CallEach(
+            AfterSceneLoaded?.GetInvocationList() ?? [], SceneEvent.Loaded, scene, default,
+            handler => ((Action<Scene>) handler)(scene)
+        );
     }
 
     /// <summary>
