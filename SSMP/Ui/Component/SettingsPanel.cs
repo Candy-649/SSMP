@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using SSMP.Animation.Effects;
 using SSMP.Api.Server;
 using SSMP.Game.Client;
 using SSMP.Game.Client.Skin;
@@ -42,11 +43,11 @@ internal sealed class RoomSettingsLink(
 
 /// <summary>
 /// The settings page of the multiplayer menu, in two parts. The first holds choices that only change how this
-/// player's own game draws things, such as their own name, their own head on the map and the health bars of enemies:
-/// none of it is sent anywhere, and the other players do not have to agree. The second holds the choices that the host
-/// of the server makes for everyone in it, which are the same in every game: how tough enemies get with more players.
-/// The host changes them there and everyone else sees what they are; a player who is not connected chooses what a
-/// server of their own will use.
+/// player's own game draws things, such as their own name, their own head on the map, the health bars of enemies and
+/// the effects of the other players: none of it is sent anywhere, and the other players do not have to agree. The
+/// second holds the choices that the host of the server makes for everyone in it, which are the same in every game: how
+/// tough enemies get with more players. The host changes them there and everyone else sees what they are; a player who
+/// is not connected chooses what a server of their own will use.
 ///
 /// The choices about the name used to sit under the list in the waiting room, the one place in the menu where a
 /// player stands still. With more of them that room got crowded, so they have a page of their own, which can be opened
@@ -106,12 +107,13 @@ internal class SettingsPanel : IRootedComponent {
 
     /// <summary>
     /// The page of this player's own choices, which scrolls down where it is taller than the panel, and the boxes of
-    /// the outlines and of enemies on it, laid out as the outlines take a row more or less (see
+    /// the outlines, of enemies and of the other players on it, laid out as the outlines take a row more or less (see
     /// <see cref="LayOutOwnPage"/>).
     /// </summary>
     private readonly RectTransform _ownContent;
     private readonly RectTransform _mapArea;
     private readonly RectTransform _enemyArea;
+    private readonly RectTransform _teammateArea;
 
     /// <summary>This player's Hornet, who sits on the bottom of the menu while this page is open.</summary>
     private readonly SittingPreview _preview;
@@ -121,6 +123,15 @@ internal class SettingsPanel : IRootedComponent {
 
     /// <summary>The label of the health bar button.</summary>
     private readonly Text _healthBarsText;
+
+    /// <summary>
+    /// The background of the button of each choice of how strongly the effects of the other players are drawn (see
+    /// <see cref="TeammateEffects.Choices"/>), in the same order.
+    /// </summary>
+    private readonly List<Image> _teammateEffectImages = [];
+
+    /// <summary>The note under those buttons.</summary>
+    private readonly Text _teammateNoteText;
 
     /// <summary>Which part of the page is shown.</summary>
     private Page _page;
@@ -352,7 +363,12 @@ internal class SettingsPanel : IRootedComponent {
     private const float EnemySectionHeight = 74f;
 
     /// <summary>
-    /// How much room the choices of the room take: all that this player's own choices take, in their place.
+    /// How far below the top of its box the note under the choice of the other players' effects begins.
+    /// </summary>
+    private const float TeammateNoteTop = 34f;
+
+    /// <summary>
+    /// How much room the choices of the room take, in the place of this player's own choices, which scroll.
     /// </summary>
     private const float RoomSectionHeight = NameSectionHeight + SectionGap + MapSectionHeight + SectionGap +
                                             EnemySectionHeight;
@@ -678,6 +694,70 @@ internal class SettingsPanel : IRootedComponent {
             new Vector2(0.97f, 1f),
             new Vector2(0f, EnemySectionHeight - 34f),
             new Vector2(0f, -34f),
+            13,
+            Muted,
+            TextAnchor.UpperLeft
+        );
+
+        // Laid out under the enemies, and as tall as its note
+        var teammateArea = CreateSection("TeammateSettings", 0f, TeammateNoteTop, _ownContent);
+        _teammateArea = (RectTransform) teammateArea;
+
+        WaitingRoomPanel.CreateLabel(
+            teammateArea,
+            "TeammateSettingsLabel",
+            Lang.Pick("OTHERS", "队友特效"),
+            new Vector2(0.03f, 1f),
+            new Vector2(0.32f, 1f),
+            new Vector2(0f, 28f),
+            new Vector2(0f, -1f),
+            14,
+            WaitingRoomPanel.Accent,
+            TextAnchor.MiddleLeft
+        );
+
+        // Side by side, the one taken lit like a switch that is on
+        string[] teammateLabels = [
+            Lang.Pick("NORMAL", "正常"), Lang.Pick("FAINT", "淡化"), Lang.Pick("FAINTER", "很淡")
+        ];
+        var choiceWidth = 0.65f / teammateLabels.Length;
+        for (var i = 0; i < teammateLabels.Length; i++) {
+            // Copied out, for the same reason as the colours above
+            var name = TeammateEffects.Choices[i].Name;
+            var left = 0.32f + choiceWidth * i;
+            var choiceButton = WaitingRoomPanel.CreateButton(
+                teammateArea,
+                $"TeammateEffects{name}",
+                teammateLabels[i],
+                new Vector2(i > 0 ? left + 0.01f : left, 1f),
+                new Vector2(i < teammateLabels.Length - 1 ? left + choiceWidth - 0.01f : left + choiceWidth, 1f),
+                WaitingRoomPanel.ReadyOff,
+                () => {
+                    _modSettings.TeammateEffects = name;
+                    _modSettings.Save();
+                    Refresh();
+                },
+                out var choiceImage,
+                out _
+            );
+            PlaceInRow(choiceButton, 1f, 28f);
+            _teammateEffectImages.Add(choiceImage);
+        }
+
+        _teammateNoteText = WaitingRoomPanel.CreateLabel(
+            teammateArea,
+            "TeammateEffectsNote",
+            Lang.Pick(
+                "How strongly your screen shows the explosions, lightning, glow, smoke and sparks of the other " +
+                "players' tools, and the light of their silk skills. They themselves, their slashes and the things " +
+                "they throw stay as they are.",
+                "队友的道具炸开、放电、发光、冒烟、冒火花，还有灵丝技能的光，在你画面里有多亮。队友本人、刀光和扔出来正在飞的" +
+                "道具不变。"
+            ),
+            new Vector2(0.03f, 1f),
+            new Vector2(0.97f, 1f),
+            new Vector2(0f, TeammateNoteTop),
+            new Vector2(0f, -TeammateNoteTop),
             13,
             Muted,
             TextAnchor.UpperLeft
@@ -1221,8 +1301,9 @@ internal class SettingsPanel : IRootedComponent {
 
     /// <summary>
     /// Lays the page of this player's own choices out: the switch of the cloak's colour under the outline switches
-    /// only where Player Color is installed, the note of the outlines as tall as its text under the switches, the box
-    /// of enemies under it, and the page as tall as all of them, which scrolls where that is taller than the panel.
+    /// only where Player Color is installed, the note of the outlines as tall as its text under the switches, the boxes
+    /// of enemies and of the other players under it, the last as tall as its note, and the page as tall as all of them,
+    /// which scrolls where that is taller than the panel.
     /// </summary>
     /// <param name="cloakShown">Whether the switch of the cloak's colour shows.</param>
     private void LayOutOwnPage(bool cloakShown) {
@@ -1239,7 +1320,14 @@ internal class SettingsPanel : IRootedComponent {
 
         var enemyTop = NameSectionHeight + SectionGap + mapHeight + SectionGap;
         _enemyArea.anchoredPosition = new Vector2(_enemyArea.anchoredPosition.x, -enemyTop);
-        _ownContent.sizeDelta = new Vector2(0f, enemyTop + EnemySectionHeight);
+
+        var teammateTop = enemyTop + EnemySectionHeight + SectionGap;
+        var teammateNoteHeight = NoteHeightOf(_teammateNoteText);
+        var teammateNote = _teammateNoteText.rectTransform;
+        teammateNote.sizeDelta = new Vector2(teammateNote.sizeDelta.x, teammateNoteHeight);
+        _teammateArea.anchoredPosition = new Vector2(_teammateArea.anchoredPosition.x, -teammateTop);
+        _teammateArea.sizeDelta = new Vector2(_teammateArea.sizeDelta.x, TeammateNoteTop + teammateNoteHeight);
+        _ownContent.sizeDelta = new Vector2(0f, teammateTop + TeammateNoteTop + teammateNoteHeight);
     }
 
     /// <summary>
@@ -2382,6 +2470,12 @@ internal class SettingsPanel : IRootedComponent {
         _healthBarsText.text = healthBars
             ? Lang.Pick("HEALTH BARS: ON", "血条：开")
             : Lang.Pick("HEALTH BARS: OFF", "血条：关");
+
+        for (var i = 0; i < _teammateEffectImages.Count; i++) {
+            _teammateEffectImages[i].color = i == TeammateEffects.Taken
+                ? WaitingRoomPanel.ReadyOn
+                : WaitingRoomPanel.ReadyOff;
+        }
 
         foreach (var pair in _swatches) {
             if (!Game.Client.PlayerManager.OwnNameColours.TryGetValue(pair.Key, out var colour)) {

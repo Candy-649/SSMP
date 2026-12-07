@@ -158,6 +158,7 @@ internal class RuneRage : BaseSilkSkill {
         var sonarParent = EffectUtils.SpawnGlobalPoolObject(localSonar, playerObject.transform, 2f);
         if (sonarParent != null) {
             sonarParent.DestroyComponentsInChildren<CameraControlAnimationEvents>();
+            TeammateEffects.Faint(sonarParent, false);
         }
 
         if (!isShaman) return;
@@ -171,6 +172,7 @@ internal class RuneRage : BaseSilkSkill {
 
         shaman.DestroyComponent<HeroShamanRuneEffect>();
         shaman.DestroyComponent<CameraControlAnimationEvents>();
+        TeammateEffects.Faint(shaman, false);
     }
 
     /// <summary>
@@ -348,6 +350,7 @@ internal class RuneRage : BaseSilkSkill {
 
         // Unturned, as the cluster puts its blasts down
         blast.transform.SetPositionAndRotation(position, Quaternion.identity);
+        TeammateEffects.Faint(blast, false);
 
         // How large it is, as it rolls in the thrower's game
         SharedDice.RollByName(blast, name);

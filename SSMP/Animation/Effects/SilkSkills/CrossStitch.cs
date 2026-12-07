@@ -291,6 +291,9 @@ internal class CrossStitch : BaseSilkSkill {
         slash.name = name;
         slash.transform.localPosition = new Vector3(1, 1, 0);
 
+        // But for the picture of the player that it is drawn with
+        TeammateEffects.FaintEachTime(slash, "Hornet_character");
+
         slash.DestroyComponentsInChildren<HeroShamanRuneEffect>();
         slash.DestroyGameObjectInChildren("haze2");
 

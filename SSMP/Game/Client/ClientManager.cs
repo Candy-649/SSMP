@@ -415,6 +415,7 @@ internal class ClientManager : IClientManager {
         _modSettings.ChangedEvent += OnModSettingChanged;
         Skin.PlayerColorMod.ColourChanged += OnCloakColourChanged;
         _animationManager = new AnimationManager(netClient, _playerManager, serverSettings, _playerData);
+        Animation.Effects.TeammateEffects.Start(modSettings);
         _mapManager = new MapManager(netClient, serverSettings, modSettings);
 
         _entityManager = new EntityManager(netClient);
