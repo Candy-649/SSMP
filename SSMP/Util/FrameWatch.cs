@@ -30,6 +30,12 @@ internal static class FrameWatch {
     /// </summary>
     private const double StutterTime = 0.06;
 
+    private const double DiagFrameTime = 0.033;
+
+    private const double DiagFrameInterval = 0.2;
+
+    private static long _lastDiagFrame;
+
     /// <summary>
     /// How many stutters a stretch of frames has at least for it to be written down.
     /// </summary>
@@ -256,6 +262,14 @@ internal static class FrameWatch {
         TimedEvent fixedUpdate
     ) {
         var modTicks = ModTicks(update, lateUpdate, fixedUpdate);
+        if (frameTime >= DiagFrameTime && (now - _lastDiagFrame) * TickTime >= DiagFrameInterval) {
+            _lastDiagFrame = now;
+            Logging.Diag.Log(
+                $"slow frame: {frameTime * 1000:0} ms, mod {modTicks * TickTime * 1000:0.0} ms, gc {collections}, " +
+                $"hero='{Logging.Diag.HeroClip()}'"
+            );
+        }
+
         _stretchFrames++;
         _stretchTime += frameTime;
         _stretchSlowest = System.Math.Max(_stretchSlowest, frameTime);
