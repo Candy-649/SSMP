@@ -106,7 +106,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         _loopbackChannel = SteamRelayLoopbackChannel.GetOrCreate();
         _loopbackChannel.RegisterServer(this);
 
-        if (SteamDirectHost.ConfiguredPort is { } directPort) {
+        if (SteamDirectSettings.HostPort is { } directPort) {
             var directHost = new SteamDirectHost(directPort, FindDirectLink);
             try {
                 directHost.Start();

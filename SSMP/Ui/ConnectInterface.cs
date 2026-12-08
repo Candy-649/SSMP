@@ -1290,6 +1290,11 @@ internal class ConnectInterface {
         );
         joinButton.SetOnPress(OnJoinFriendButtonPressed);
 
+        const float optionHeight = 80f;
+        y -= UniformHeight / 2f + SteamButtonSpacing + optionHeight / 2f;
+        _ = new SteamDirectOption(group, new Vector2(InitialX, y), new Vector2(ContentWidth, optionHeight));
+        y -= optionHeight / 2f;
+
         var steamStatus = new TextComponent(group, new Vector2(InitialX, y - SteamTextSpacing),
             new Vector2(ContentWidth, LabelHeight), SteamConnectedText, 20);
         steamStatus.SetColor(CenteredMenuStyle.Muted);

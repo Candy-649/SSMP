@@ -15,9 +15,6 @@ internal sealed class SteamDirectHost {
     private const int FailureRetryDelay = 3000;
     private const int V6FailureRetryDelay = 30000;
 
-    public static int? ConfiguredPort { get; set; }
-    public static bool AcceptDirect { get; set; } = true;
-
     private static readonly byte[] PunchDatagram = SteamDirectProtocol.WritePunch();
 
     private readonly int _port;
