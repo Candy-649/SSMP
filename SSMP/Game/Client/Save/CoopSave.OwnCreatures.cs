@@ -2677,13 +2677,6 @@ internal partial class CoopSave {
             return;
         }
 
-        // The order of a line that a creature picks from by a roll, as a child came back to it in the scene host's game
-        // (see CoopSave.OwnPicks), which nothing waits for
-        if (update.PartCount == OwnLinePart) {
-            TakeLine(player, update);
-            return;
-        }
-
         // A summon that is not made or started here yet waits for it (see CoopSave.OwnSummons)
         if (OwnCreatures.IsSummonPlace(place) && KeepsSummonWord(player, update)) {
             return;
