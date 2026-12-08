@@ -96,14 +96,22 @@ internal partial class CoopSave {
     /// boss throws out of their folder and takes back as each has burst. Each game had the line in an order of its own
     /// once two came back in another order than there, and the same roll picked another child: the 27th barb was
     /// another in the two games, and so was nearly each one after, which flew elsewhere (both logs of 12-06,
-    /// 21:31:42.722). Every game puts the line in the order of the numbers of its children right before each roll (see
-    /// <see cref="PutInNumberOrder"/>), so that the same roll picks the same child wherever the same children are back,
-    /// and a split ends as they are (USER 12-08 "这些收回的先后顺序就不能…固定顺序收回吗（比如按照编号收回之类的",
-    /// "就算有一次两边的总数不一样，这招的物品回来之后不会影响下一招"). In place of the order that the scene host's game told
-    /// at each return there (e0c6954), which a game that followed took only once the word came and the child was back
-    /// there too, and which two that came back in one frame in one game and in two in another split as well.
+    /// 21:31:42.722). A roll picks from all the children of the line, out of it or in it, in the order of their
+    /// numbers, and rolls again while the one it came to is out (see <see cref="PickFromLine"/>). In place of the line
+    /// put in the order of the numbers of the children in it before each roll (ee5cfd22), where one more in it in one
+    /// game moved the roll onto another child there, and before that of the order that the scene host's game told at
+    /// each return there (e0c6954).
     /// </summary>
     private static readonly Dictionary<GameObject, bool> Lines = new();
+
+    /// <summary>
+    /// All the children of each line that a creature picked from by a roll here, out of it or in it, each with its whole
+    /// name, its name without its number and the number (see <see cref="NumberOf"/>), in the order of their numbers, and
+    /// the same children as a set: those in it as it was first picked from, and each other one as it is first found in
+    /// it (see <see cref="PickFromLine"/>).
+    /// </summary>
+    private static readonly Dictionary<GameObject, (List<(GameObject Child, string Whole, string Name, int Number)> All,
+        HashSet<GameObject> Known)> LineMembers = new();
 
     /// <summary>
     /// When each child that left a line did, by the time of the game, to say how long it was out as it comes back (see
@@ -305,39 +313,74 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Puts the children of a line in the order of their numbers, in every game right before a roll picks one of them
-    /// (see <see cref="Lines"/>), and says the order where they were not in it: by the name without the number that
-    /// the editor gives each copy, " (n)" at its end, character by character as every computer has it whatever its
-    /// language, and then by that number, the one without a number first. Two of the same name keep their order.
+    /// Picks a child of a line by a roll, alike in every game wherever the same children are in it (USER 12-08 "维护一张
+    /// 全部刺的列表，刺分成空闲和不空闲…在一招里面循环抽出足够数量的刺，最大程度保证刺都一致", "也行"): it rolls among all the
+    /// children of the line, out of it or in it, in the order of their numbers (see <see cref="LineMembers"/>), and
+    /// rolls again while the one it came to is out, so that each child in it is as likely as the game has it. The
+    /// rolls come from the dice of this pick, which every game rolls alike (see SharedDice.RollByName: the creature,
+    /// the action and how many times it rolled before, which the steps of the scene host's set), and not from dice of a
+    /// move (USER "以第几招加招式编号为种子…下一招就用下一个种子"): a child in it here and out there parts the pick that
+    /// comes to it, and no other pick. As the game, it picks nothing where the object has no child. Says the pick,
+    /// where it is in the whole line and those that the rolls came to that were out, in every game.
     /// </summary>
-    private static void PutInNumberOrder(GameObject line, GetRandomChild pick) {
-        var children = line.transform.Cast<Transform>().ToList();
-        var order = children.OrderBy(child => NumberOf(child.name).Name, StringComparer.Ordinal)
-            .ThenBy(child => NumberOf(child.name).Number)
-            .ToList();
-        if (order.SequenceEqual(children)) {
+    private static void PickFromLine(GetRandomChild pick, GameObject line) {
+        var folder = line.transform;
+        if (folder.childCount == 0) {
             return;
         }
 
-        for (var i = 0; i < order.Count; i++) {
-            order[i].SetSiblingIndex(i);
+        if (!LineMembers.TryGetValue(line, out var members)) {
+            members = ([], []);
+            LineMembers[line] = members;
+        }
+
+        var all = members.All;
+        for (var i = 0; i < folder.childCount; i++) {
+            var child = folder.GetChild(i).gameObject;
+            if (!members.Known.Add(child)) {
+                continue;
+            }
+
+            var whole = child.name;
+            var (name, number) = NumberOf(whole);
+            var at = all.FindIndex(each => string.CompareOrdinal(each.Name, name) > 0 ||
+                each.Name == name && each.Number > number);
+            all.Insert(at < 0 ? all.Count : at, (child, whole, name, number));
+        }
+
+        List<string>? passed = null;
+        int drawn;
+        while (true) {
+            drawn = UnityEngine.Random.Range(0, all.Count);
+            if (all[drawn].Child is { } member && member != null && member.transform.parent == folder) {
+                pick.storeResult.Value = member;
+                break;
+            }
+
+            (passed ??= []).Add($"'{all[drawn].Whole}'");
         }
 
         Logger.Info(
-            $"[Own creatures] The {order.Count} under '{line.name}' are put in the order of their numbers before " +
-            $"'{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks one at '{pick.State.Name}' of '{pick.Fsm.Name}' by " +
-            $"a roll: {string.Join(", ", order.Select(child => $"'{child.name}'"))}"
+            $"[Own creatures] '{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks '{all[drawn].Whole}' at " +
+            $"'{pick.State.Name}' of '{pick.Fsm.Name}' by a roll, number {drawn + 1} of all {all.Count} of " +
+            $"'{line.name}', {folder.childCount} of them in it" +
+            (passed != null ? $", after {string.Join(", ", passed)}, which were out" : "")
         );
+    }
 
-        static (string Name, int Number) NumberOf(string name) {
-            var open = name.LastIndexOf(" (", StringComparison.Ordinal);
-            return open >= 0 && name.EndsWith(")", StringComparison.Ordinal) && int.TryParse(
-                name.Substring(open + 2, name.Length - open - 3), NumberStyles.None, CultureInfo.InvariantCulture,
-                out var number
-            )
-                ? (name.Substring(0, open), number)
-                : (name, 0);
-        }
+    /// <summary>
+    /// The name of a child without the number that the editor gives each copy, " (n)" at its end, and that number, 0
+    /// for one without: by these, the name character by character as every computer has it whatever its language, the
+    /// children of a line go in the order of their numbers (see <see cref="LineMembers"/>).
+    /// </summary>
+    private static (string Name, int Number) NumberOf(string name) {
+        var open = name.LastIndexOf(" (", StringComparison.Ordinal);
+        return open >= 0 && name.EndsWith(")", StringComparison.Ordinal) && int.TryParse(
+            name.Substring(open + 2, name.Length - open - 3), NumberStyles.None, CultureInfo.InvariantCulture,
+            out var number
+        )
+            ? (name.Substring(0, open), number)
+            : (name, 0);
     }
 
     /// <summary>
@@ -485,9 +528,8 @@ internal partial class CoopSave {
     /// Hook for an action that picks a child of an object at random, which picks the child that the scene host's game
     /// picked, where it has one for it (see <see cref="ChildPicks"/>), and none where the object had none there, as the
     /// game picks none then. A thing that sends creatures out of a pool at the players in its ranges takes the one that
-    /// this game sends next (see GamePatcher.PicksForSender). A pick from a line by a roll goes as the game has it, from
-    /// the line put in the order of the numbers of its children first (see <see cref="PutInNumberOrder"/>), and is
-    /// said in the log (see <see cref="SayRollPick"/>).
+    /// this game sends next (see GamePatcher.PicksForSender). A pick from a line by a roll rolls among all the children
+    /// of the line (see <see cref="PickFromLine"/>).
     /// </summary>
     private static void OnChildPick(Action<GetRandomChild> orig, GetRandomChild self) {
         if (GamePatcher.PicksForSender(self)) {
@@ -497,14 +539,10 @@ internal partial class CoopSave {
         if (ChildPicks.Count == 0 || self.Fsm is not { } fsm || !ChildPicks.TryGetValue(fsm, out var pending) ||
             pending.State != self.State.Name ||
             !pending.Picks.Remove(Array.IndexOf(self.State.Actions, self), out var child)) {
-            var line = LineOf(self);
-            if (line != null) {
-                PutInNumberOrder(line, self);
-            }
-
-            orig(self);
-            if (line != null) {
-                SayRollPick(self, line);
+            if (LineOf(self) is { } line) {
+                PickFromLine(self, line);
+            } else {
+                orig(self);
             }
 
             return;
@@ -517,23 +555,6 @@ internal partial class CoopSave {
         if (child != null) {
             self.storeResult.Value = child;
         }
-    }
-
-    /// <summary>
-    /// Says which child a creature that every game runs by itself picked of a line by a roll, and where it was in the
-    /// line, in every game: the barbs that the boss picks and passes over as they lie too near it were not in the log,
-    /// only the one that it threw (USER 12-07 "加日志，查不到就加日志").
-    /// </summary>
-    private static void SayRollPick(GetRandomChild pick, GameObject line) {
-        var picked = pick.storeResult.Value;
-        var count = line.transform.childCount;
-        Logger.Info(
-            $"[Own creatures] '{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks " +
-            (picked != null ? $"'{picked.name}'" : "nothing") + $" at '{pick.State.Name}' of '{pick.Fsm.Name}' by a " +
-            (picked != null && picked.transform.parent == line.transform
-                ? $"roll, number {picked.transform.GetSiblingIndex() + 1} of the {count} under '{line.name}'"
-                : $"roll, of the {count} under '{line.name}'")
-        );
     }
 
     /// <summary>
