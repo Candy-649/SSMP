@@ -30,7 +30,7 @@ public interface IClientPlayer {
     GameObject? PlayerContainer { get; }
 
     /// <summary>
-    /// The Unity game object for the player object.
+    /// The remote character in the local scene. Leave-scene handlers can still access it during their callback.
     /// </summary>
     GameObject? PlayerObject { get; }
 

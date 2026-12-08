@@ -1647,6 +1647,8 @@ internal class ClientManager : IClientManager {
                 $"Exception thrown while invoking PlayerLeaveScene event:\n{e}"
             );
         }
+
+        playerData.PlayerObject = null;
     }
 
     /// <summary>
@@ -1953,6 +1955,7 @@ internal class ClientManager : IClientManager {
         // For each known player set that they are not in our scene anymore
         foreach (var playerData in _playerData.Values) {
             playerData.IsInLocalScene = false;
+            playerData.PlayerObject = null;
         }
 
         // If we are not connected, there is nothing to send to
