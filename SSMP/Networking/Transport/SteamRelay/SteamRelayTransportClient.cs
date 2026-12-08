@@ -4,6 +4,7 @@ using System.Threading;
 using SSMP.Game;
 using SSMP.Logging;
 using SSMP.Networking.Transport.Common;
+using SSMP.Networking.Transport.UDP;
 using Steamworks;
 
 namespace SSMP.Networking.Transport.SteamRelay;
@@ -15,7 +16,7 @@ namespace SSMP.Networking.Transport.SteamRelay;
 /// that is what decides whether a reliable send stays reliable: the sender picks the reliable path by testing for
 /// this interface, and anything without it is quietly sent unreliably instead.
 /// </summary>
-internal class SteamRelayTransportClient : IReliableTransportClient, ISessionStateTransport {
+internal class SteamRelayTransportClient : IReliableTransportClient, ISessionStateTransport, IDirectDatagramTransport {
     /// <summary>
     /// The Steam ID of the player.
     /// </summary>
@@ -33,6 +34,8 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     /// <inheritdoc />
     /// <remarks>The host's own game is the one with the host's Steam ID, and is sent to by the loopback channel.</remarks>
     public bool IsLocal { get; }
+
+    public int ActiveDatagramLimit => DirectLink?.Active == true ? UdpMessageFraming.SingleDatagramPayloadLimit : 0;
 
     /// <inheritdoc />
     public bool RequiresReliability => false;

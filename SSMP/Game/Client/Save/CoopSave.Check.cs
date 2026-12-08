@@ -41,11 +41,6 @@ internal partial class CoopSave {
     private const int MaxBackups = 10;
 
     /// <summary>
-    /// How many beaten bosses and saved objects go in one part of the world progress.
-    /// </summary>
-    private const int EntriesPerPart = 64;
-
-    /// <summary>
     /// How many parts of the world progress go out at a time, paced with the parts of the host's save (see
     /// UpdateHostSaveRequests). A part is a few kilobytes, and all of them at once, about 66 KB for a world played far,
     /// went in one packet, which is written with a 16-bit length, so the packet couldn't be written and lost all that
@@ -129,6 +124,8 @@ internal partial class CoopSave {
     /// and every part that goes again, gets the same.
     /// </summary>
     private RoundState? _roundState;
+
+    internal Func<bool>? HasDirectMember { get; set; }
 
     /// <summary>
     /// The saved objects of the world that the local save sent for the current check.
@@ -229,7 +226,7 @@ internal partial class CoopSave {
 
         public List<(string Name, int Value)> StoryFlags { get; init; } = [];
 
-        public int PartCount { get; init; }
+        public List<CoopSaveUpdate> Parts { get; init; } = [];
     }
 
     /// <summary>
@@ -628,40 +625,13 @@ internal partial class CoopSave {
         }
 
         var state = GetRoundState();
-        var defeatIndex = 0;
-        var itemIndex = 0;
-        var wishIndex = 0;
-        var storyIndex = 0;
-        for (var part = 0; part < state.PartCount; part++) {
-            var update = new CoopSaveUpdate {
-                TargetId = member.Id,
-                Kind = CoopSaveUpdateKind.WorldState,
-                Key = _checkKey,
-                Part = (ushort) part,
-                PartCount = (ushort) state.PartCount,
-                PlayTime = GetCheckPlayTime()
-            };
-
-            for (var entries = 0; entries < EntriesPerPart; entries++) {
-                if (defeatIndex < state.Defeats.Count) {
-                    update.Records.Add(state.Defeats[defeatIndex++]);
-                } else if (itemIndex < state.Items.Count) {
-                    update.ItemScenes.Add(state.Items[itemIndex].Scene);
-                    update.ItemIds.Add(state.Items[itemIndex].Id);
-                    itemIndex++;
-                } else if (wishIndex < state.Wishes.Count) {
-                    update.WishNames.Add(state.Wishes[wishIndex].Name);
-                    update.WishValues.Add(state.Wishes[wishIndex].Value);
-                    wishIndex++;
-                } else if (storyIndex < state.StoryFlags.Count) {
-                    update.FlagNames.Add(state.StoryFlags[storyIndex].Name);
-                    update.FlagValues.Add(state.StoryFlags[storyIndex].Value);
-                    storyIndex++;
-                } else {
-                    break;
-                }
-            }
-
+        for (var part = 0; part < state.Parts.Count; part++) {
+            var update = state.Parts[part].Copy();
+            update.TargetId = member.Id;
+            update.Key = _checkKey;
+            update.Part = (ushort) part;
+            update.PartCount = (ushort) state.Parts.Count;
+            update.PlayTime = GetCheckPlayTime();
             _worldStateSends.Enqueue(update);
         }
 
@@ -669,7 +639,7 @@ internal partial class CoopSave {
             Logger.Info(
                 $"Sent world progress to {member.Username}: {state.Defeats.Count} beaten bosses, {state.Items.Count} " +
                 $"saved objects, {state.Wishes.Count} entries of the wish log and {state.StoryFlags.Count} story " +
-                $"flags in {state.PartCount} parts"
+                $"flags in {state.Parts.Count} parts"
             );
         }
     }
@@ -699,9 +669,8 @@ internal partial class CoopSave {
             Items = items,
             Wishes = wishes,
             StoryFlags = storyFlags,
-            PartCount = System.Math.Max(
-                1, (defeats.Count + items.Count + wishes.Count + storyFlags.Count + EntriesPerPart - 1) / EntriesPerPart
-            )
+            Parts = WorldStateParts.Build(defeats, items, wishes, storyFlags,
+                _netClient.UpdateManager.ActiveDatagramLimit > 0 || HasDirectMember?.Invoke() == true)
         };
     }
 

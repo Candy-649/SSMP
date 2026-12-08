@@ -4,6 +4,7 @@ using System.Threading;
 using SSMP.Game;
 using SSMP.Logging;
 using SSMP.Networking.Transport.Common;
+using SSMP.Networking.Transport.UDP;
 using Steamworks;
 
 namespace SSMP.Networking.Transport.SteamRelay;
@@ -15,9 +16,11 @@ namespace SSMP.Networking.Transport.SteamRelay;
 /// own side. The old one left both to the server, so a player who could not be reached learned nothing at all and
 /// their log said nothing either - which is what made a failed game impossible to tell apart from a quiet one.
 /// </summary>
-internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTransport {
+internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTransport, IDirectDatagramTransport {
     /// <inheritdoc />
     public event Action<byte[], int>? DataReceivedEvent;
+
+    public int ActiveDatagramLimit => !_isLoopback && _direct?.Link?.Active == true ? UdpMessageFraming.SingleDatagramPayloadLimit : 0;
 
     /// <inheritdoc />
     public bool RequiresReliability => false;

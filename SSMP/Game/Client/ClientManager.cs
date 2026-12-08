@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Net.Sockets;
 using GlobalEnums;
 using Steamworks;
@@ -455,6 +456,7 @@ internal class ClientManager : IClientManager {
             IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost,
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
             IsHosting = () => _isHostingServer,
+            HasDirectMember = () => _isHostingServer && _ownServer != null && _playerData.Keys.Any(_ownServer.HasDirectLink),
             SteelProtectionEnabled = () => _isHostingServer ? _modSettings.ServerSettings?.AskBeforeSteelSoulDeath == true : _serverSettings.AskBeforeSteelSoulDeath,
             IsJoiningOriginalLobby = () => _uiManager.ConnectInterface.IsRejoiningMatchmaking,
             DisconnectQuickSession = Disconnect,
