@@ -7,7 +7,7 @@ namespace SSMP.Animation.Effects.Tools;
 /// game can know of. A copy runs by itself whatever goes the same way on both screens - flying, bouncing off the walls
 /// of the room, timers - and takes from the thrower's game what depends on anything else: an enemy it touched, an
 /// attack that hit it, a limit of the thrower's that broke it. Those changes go from the thrower's game as they happen,
-/// and a copy never makes them itself.
+/// and a copy never makes them itself, but for breaking as it hurts the local player (see <see cref="GetBreakOnHurt"/>).
 /// </summary>
 internal static class ToolCopyRules {
     /// <summary>
@@ -241,6 +241,25 @@ internal static class ToolCopyRules {
     /// <param name="fsmName">The name of the state machine.</param>
     public static bool TakesPlaceFromTheThrower(string prefabName, string fsmName) {
         return TakesPlaceFromThrower.TryGetValue(prefabName, out var fsms) && fsms.Contains(fsmName);
+    }
+
+    /// <summary>
+    /// The things that break in every game as soon as one hurts a player, by the name of their prefab: the state machine
+    /// and the event that the game breaks them with from whatever state they are in. A tack stays on the ground until
+    /// it is spent, so with PvP on one that broke only on the screen of the one it hurt would stay on the others', and
+    /// one that never broke would hurt whoever stepped on it again and again (USER 12-08 "扎到人就在所有人那边碎吧").
+    /// </summary>
+    private static readonly Dictionary<string, (string Fsm, string Event)> BreakOnHurt = new() {
+        ["Tool Tack"] = ("Control", "BREAK HERO PROJECTILE")
+    };
+
+    /// <summary>
+    /// The state machine and the event that break a thing in every game as soon as it hurts a player, or null for a
+    /// thing that goes on as it was (see <see cref="BreakOnHurt"/>).
+    /// </summary>
+    /// <param name="prefabName">The name of the prefab of the thing.</param>
+    public static (string Fsm, string Event)? GetBreakOnHurt(string prefabName) {
+        return BreakOnHurt.TryGetValue(prefabName, out var breaking) ? breaking : null;
     }
 
     /// <summary>

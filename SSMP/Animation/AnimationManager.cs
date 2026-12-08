@@ -934,6 +934,7 @@ internal class AnimationManager {
         HeldLook.SheetOf = playerManager.FigureSheet;
         HeroCopies.Dress = playerManager.DressHeroCopy;
         HeroCopies.CharacterOf = playerManager.CharacterOf;
+        ThrownTool.Players = playerData;
     }
 
     /// <summary>
@@ -2070,7 +2071,8 @@ internal class AnimationManager {
     }
 
     /// <summary>
-    /// Sends a message about a thing that a tool of the local player threw or spawned, for the other players to see.
+    /// Sends a message about a thing that a tool of the local player threw or spawned, for the other players to see, or
+    /// the word that a thing of another player's hurt the local player, for theirs to break.
     /// </summary>
     /// <param name="message">The message, as the effect info of the animation.</param>
     private void OnToolMessage(byte[] message) {

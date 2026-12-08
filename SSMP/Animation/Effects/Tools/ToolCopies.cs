@@ -264,7 +264,8 @@ internal static class ToolCopies {
     private static bool? _pouchOverride;
 
     /// <summary>
-    /// Called with each message about a thing of the local player's tools, for the partner.
+    /// Called with each message about a thing of the local player's tools, for the partner, and with the word that a
+    /// thing of the partner's hurt the local player, for theirs to break (see <see cref="TellHurt"/>).
     /// </summary>
     public static event Action<byte[]>? MessageReady;
 
@@ -1675,6 +1676,73 @@ internal static class ToolCopies {
     /// </summary>
     public static void LandHit(DamageEnemies damager) {
         (DamagedEnemyField?.GetValue(damager) as Action)?.Invoke();
+    }
+
+    /// <summary>
+    /// Breaks the copy of another player's thing that just hurt the local player, by the game's own event that breaks
+    /// the thing from whatever state it is in: a change that the copy makes at once for what only this game knows of,
+    /// the local player that it hurt (see ToolCopyRules.GetBreakOnHurt). The thrower's game breaks theirs as it hears
+    /// of it, and so every other copy (see <see cref="TellHurt"/> and <see cref="BreakHurting"/>).
+    /// </summary>
+    /// <param name="copy">The copy.</param>
+    /// <param name="breaking">The state machine and the event that break it.</param>
+    public static void BreakCopy(RemoteToolCopy copy, (string Fsm, string Event) breaking) {
+        var fsm = copy.Fsms.Find(machine => machine.Name == breaking.Fsm);
+        _letThrough = fsm;
+        try {
+            fsm.Event(breaking.Event);
+        } finally {
+            _letThrough = null;
+        }
+    }
+
+    /// <summary>
+    /// Tells the game of the player who threw a thing that it hurt the local player and broke here, for theirs to break
+    /// (see <see cref="BreakHurting"/>).
+    /// </summary>
+    /// <param name="id">The number the thrower gave the thing.</param>
+    /// <param name="thrower">The number of the thrower.</param>
+    public static void TellHurt(byte id, ushort thrower) {
+        MessageReady?.Invoke(ToolMessages.WriteHurtBy(id, thrower));
+    }
+
+    /// <summary>
+    /// Breaks a thing of the local player that hurt another player in their game, where its copy broke as it did, by
+    /// the game's own event that breaks it from whatever state it is in: the change of state goes to every other copy as
+    /// any other that only this game knows of (USER 12-08 "扎到人就在所有人那边碎吧"). One already in the state that the
+    /// event takes it to is left as it is, as a thing can hurt two players at once.
+    /// </summary>
+    /// <param name="id">The number of the thing.</param>
+    public static void BreakHurting(byte id) {
+        foreach (var pair in LocalFsms) {
+            var tool = pair.Value.Tool;
+            if (tool.Id != id || !tool.Live || ToolCopyRules.GetBreakOnHurt(tool.PrefabName) is not { } breaking ||
+                pair.Key.Name != breaking.Fsm) {
+                continue;
+            }
+
+            var fsm = pair.Key;
+            var breaksTo = Array.Find(
+                fsm.GlobalTransitions ?? [],
+                transition => transition.EventName == breaking.Event
+            )?.ToState;
+            if (fsm.ActiveStateName == breaksTo) {
+                Logger.Info(
+                    $"[Tools] This player's '{tool.PrefabName}' ({id}) hurt another player in their game, and is " +
+                    $"already in '{breaksTo}'"
+                );
+                return;
+            }
+
+            Logger.Info(
+                $"[Tools] This player's '{tool.PrefabName}' ({id}) hurt another player in their game and broke there, " +
+                $"so it breaks here from '{fsm.ActiveStateName}', and in every game"
+            );
+            fsm.Event(breaking.Event);
+            return;
+        }
+
+        Logger.Info($"[Tools] A thing of this player's ({id}) hurt another player in their game, but is not out here");
     }
 
     /// <summary>

@@ -15,7 +15,8 @@ namespace SSMP.Animation.Effects.Tools;
 /// moment after it came out, moving the way it moved, and then runs as the game runs it: it flies, bounces, sticks and
 /// bursts. What only the thrower's game can know of - what the thing touched there, what hit it, what broke it - comes
 /// from there as it happens. A copy is only there to be seen: see <see cref="ToolCopies"/> for all it is kept out of.
-/// With PvP on, the copies of the pins and the tacks also hurt the local player (see <see cref="PvpDamageOf"/>).
+/// With PvP on, the copies of the pins and the tacks also hurt the local player (see <see cref="PvpDamageOf"/>), and a
+/// tack that hurts breaks in every game (see <see cref="BreakAsItHurt"/>).
 /// </summary>
 internal class ThrownTool : BaseAttackTool {
     /// <summary>
@@ -24,7 +25,21 @@ internal class ThrownTool : BaseAttackTool {
     private static readonly Dictionary<(int Player, byte Id), RemoteToolCopy> Copies = new();
 
     /// <summary>
-    /// The seconds that a new copy is kept whatever the list of what is out says.
+    /// The other players, by their numbers (set by AnimationManager): a thing that hurt the local player is told to the
+    /// game of its thrower by the thrower's number, and the local player's own number is the one not among them.
+    /// </summary>
+    internal static Dictionary<ushort, Game.Client.ClientPlayerData>? Players;
+
+    /// <summary>
+    /// The things of other players that hurt the local player and broke here, by the character of the thrower and the
+    /// number the thrower gave them: the thrower's number, and when their game was last told. Told again while the list
+    /// of what is out in the thrower's game still has the thing, as the word can get lost on the way.
+    /// </summary>
+    private static readonly Dictionary<(int Player, byte Id), (ushort Thrower, float At)> HurtTold = new();
+
+    /// <summary>
+    /// The seconds that a new copy is kept whatever the list of what is out says, and that the thrower's game has to
+    /// break a thing that hurt the local player before it is told again.
     /// </summary>
     private const float LiveListGrace = 1.5f;
 
@@ -88,6 +103,13 @@ internal class ThrownTool : BaseAttackTool {
                 case ToolMessageKind.Lantern:
                     WispLantern.Keep(playerObject, reader.ReadByte() == 1);
                     break;
+                case ToolMessageKind.HurtBy:
+                    // Every game hears it; only the thrower's breaks the thing
+                    if (Players != null && !Players.ContainsKey(reader.ReadUInt16())) {
+                        ToolCopies.BreakHurting(key.Item2);
+                    }
+
+                    break;
             }
         } catch (IOException) {
             Logger.Warn("Could not read a message about a tool of the partner");
@@ -150,8 +172,9 @@ internal class ThrownTool : BaseAttackTool {
 
         copy.SetActive(true);
         ToolCopies.PrepareCopy(copy, spawn.PrefabName, spawn.Poisoned, playerObject);
-        if (PvpDamageOf(spawn.PrefabName) is { } damage) {
-            SetDamageHeroState(copy, damage);
+        if (PvpDamageOf(spawn.PrefabName) is { } damage && SetDamageHeroState(copy, damage) is { } hurting &&
+            ToolCopyRules.GetBreakOnHurt(spawn.PrefabName) is { } breaking) {
+            hurting.HeroDamaged += () => BreakAsItHurt(marker, key, breaking);
         }
 
         var state = ToolCopyRules.GetState(spawn.PrefabName);
@@ -188,8 +211,9 @@ internal class ThrownTool : BaseAttackTool {
     /// The masks that the copy of a thing hurts the local player by with PvP on, where the teams have it so, by the name
     /// of its prefab: the straight pin, the three pins, the long pin and the tacks, by their settings, as their own
     /// copies did before ToolCopies followed them (b3f1f76; USER 12-07 "如果要维护pvp的话这很显然得在开pvp的时候留着").
-    /// Null for every other thing, which never hurt a player. The copy goes on as the thrower's thing does: one that
-    /// hurt is not broken by it, as nothing hurt in the thrower's game.
+    /// Null for every other thing, which never hurt a player. A tack that hurt breaks in every game (see
+    /// <see cref="BreakAsItHurt"/>); a pin flies on, as it hurts only while it flies: one that sticks switches its box
+    /// off.
     /// </summary>
     /// <param name="prefabName">The name of the prefab of the thing.</param>
     private byte? PvpDamageOf(string prefabName) => prefabName switch {
@@ -199,6 +223,54 @@ internal class ThrownTool : BaseAttackTool {
         "Tool Tack" => ServerSettings.TacksDamage,
         _ => null
     };
+
+    /// <summary>
+    /// Breaks the copy of a thing that just hurt the local player, and tells the thrower's game, which breaks theirs
+    /// and so every other copy (USER 12-08 "扎到人就在所有人那边碎吧"; see ToolCopyRules.GetBreakOnHurt). The copy is no
+    /// longer the thrower's to change: it breaks and goes by itself, and what their game sends of it after this would
+    /// only break it again.
+    /// </summary>
+    /// <param name="copy">The copy.</param>
+    /// <param name="key">The character of the thrower and the number the thrower gave the thing.</param>
+    /// <param name="breaking">The state machine and the event that break it.</param>
+    private static void BreakAsItHurt(
+        RemoteToolCopy copy,
+        (int Player, byte Id) key,
+        (string Fsm, string Event) breaking
+    ) {
+        if (Copies.TryGetValue(key, out var current) && current == copy) {
+            Copies.Remove(key);
+        }
+
+        ToolCopies.BreakCopy(copy, breaking);
+        var thrower = copy.Thrower != null ? NumberOf(copy.Thrower) : null;
+        if (thrower is { } number) {
+            ToolCopies.TellHurt(key.Id, number);
+            HurtTold[key] = (number, Time.time);
+        }
+
+        Logger.Info(
+            $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Id}) hurt this player and breaks, " +
+            (thrower != null ? "and the partner's game is told to break theirs" : "but its thrower is not known here")
+        );
+    }
+
+    /// <summary>
+    /// The number of the player whose character it is, or null for none known here.
+    /// </summary>
+    private static ushort? NumberOf(GameObject character) {
+        if (Players == null) {
+            return null;
+        }
+
+        foreach (var player in Players.Values) {
+            if (player.PlayerObject == character) {
+                return player.Id;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Whether the log says what the pictures of a thing, or of its copy, are drawn from. Not for a thing whose state
@@ -433,6 +505,8 @@ internal class ThrownTool : BaseAttackTool {
         Game.Client.PlayerFacts.SetRemoteWhiteFlower(playerObject, reader.ReadByte() == 1);
 
         var player = playerObject.GetInstanceID();
+        TellHurtAgain(player, live);
+
         List<(int, byte)>? gone = null;
         foreach (var pair in Copies) {
             if (pair.Key.Player != player || live.Contains(pair.Key.Id)) {
@@ -457,6 +531,47 @@ internal class ThrownTool : BaseAttackTool {
         foreach (var key in gone) {
             Copies.Remove(key);
         }
+    }
+
+    /// <summary>
+    /// Tells the game of a player again of a thing of theirs that hurt the local player and broke here, which their list
+    /// of what is out still has a while after they were told: the word got lost on the way. One that their list no
+    /// longer has broke there too, or went.
+    /// </summary>
+    /// <param name="player">The instance ID of the player's character.</param>
+    /// <param name="live">The numbers of the things that are out in their game.</param>
+    private static void TellHurtAgain(int player, HashSet<byte> live) {
+        if (HurtTold.Count == 0) {
+            return;
+        }
+
+        foreach (var key in KeysOf(HurtTold, player)) {
+            var (thrower, at) = HurtTold[key];
+            if (!live.Contains(key.Item2)) {
+                HurtTold.Remove(key);
+            } else if (Time.time - at >= LiveListGrace) {
+                Logger.Info(
+                    $"[Tools] The partner's thing ({key.Item2}) that hurt this player is still out in their game " +
+                    $"{Time.time - at:0.0} s after they were told, so they are told again"
+                );
+                ToolCopies.TellHurt(key.Item2, thrower);
+                HurtTold[key] = (thrower, Time.time);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The keys of a table of things by their thrower that are of the given player's character.
+    /// </summary>
+    private static List<(int, byte)> KeysOf<T>(Dictionary<(int Player, byte Id), T> table, int player) {
+        var keys = new List<(int, byte)>();
+        foreach (var key in table.Keys) {
+            if (key.Player == player) {
+                keys.Add(key);
+            }
+        }
+
+        return keys;
     }
 
     /// <summary>
@@ -495,6 +610,12 @@ internal class ThrownTool : BaseAttackTool {
     /// <param name="playerObject">The character of the player.</param>
     public static void RemoveCopies(GameObject playerObject) {
         var player = playerObject.GetInstanceID();
+
+        // Nothing of theirs is out to tell them of any more, and their character may stand for another player next
+        foreach (var key in KeysOf(HurtTold, player)) {
+            HurtTold.Remove(key);
+        }
+
         List<(int, byte)>? gone = null;
         foreach (var pair in Copies) {
             if (pair.Key.Player != player) {

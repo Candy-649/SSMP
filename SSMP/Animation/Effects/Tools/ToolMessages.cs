@@ -5,7 +5,8 @@ using UnityEngine;
 namespace SSMP.Animation.Effects.Tools;
 
 /// <summary>
-/// The kinds of the messages about a thing of a tool that go from the thrower's game to the partner.
+/// The kinds of the messages about a thing of a tool that go from the thrower's game to the partner, and the one that
+/// goes back (<see cref="HurtBy"/>).
 /// </summary>
 internal enum ToolMessageKind : byte {
     /// <summary>
@@ -57,7 +58,14 @@ internal enum ToolMessageKind : byte {
     /// <summary>
     /// The glow of the hero's lantern went on or off: see <see cref="WispLantern"/>.
     /// </summary>
-    Lantern
+    Lantern,
+
+    /// <summary>
+    /// A thing of another player hurt the player who sends this, in their game, which breaks it there: the number the
+    /// thrower gave it and the thrower's number, for the thrower's game to break theirs (see
+    /// <see cref="ToolCopyRules.GetBreakOnHurt"/>). The only message that goes to the thrower rather than from them.
+    /// </summary>
+    HurtBy
 }
 
 /// <summary>
@@ -323,5 +331,13 @@ internal static class ToolMessages {
     /// </summary>
     public static byte[] WriteSimple(ToolMessageKind kind, byte id, byte part = 0) {
         return [(byte) kind, id, part];
+    }
+
+    /// <summary>
+    /// Writes a message that a thing of another player hurt the local player: the number the thrower gave it, and the
+    /// thrower's number, low byte first.
+    /// </summary>
+    public static byte[] WriteHurtBy(byte id, ushort thrower) {
+        return [(byte) ToolMessageKind.HurtBy, id, (byte) thrower, (byte) (thrower >> 8)];
     }
 }
