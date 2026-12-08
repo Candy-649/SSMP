@@ -56,6 +56,7 @@ internal static class Program {
         ("--first-hit-source", FirstHitSourceCheck.Run),
         ("--wound-targeting", WoundTargetingCheck.Run),
         ("--teammate-effects", TeammateEffectsCheck.Run),
+        ("--player-relay", PlayerRelayCheck.Run),
         ("--position-sync", PositionSyncCheck.Run),
         ("--room-menu-pause", RoomMenuPauseCheck.Run),
         ("--hitstop-debt", HitstopDebtCheck.Run),

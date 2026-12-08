@@ -27,3 +27,7 @@ public interface IPacketData {
     /// <param name="packet">The raw packet to read from.</param>
     void ReadData(IPacket packet);
 }
+
+internal interface IOrderedStateUpdate : IPacketData {
+    long OriginalOrder { get; set; }
+}

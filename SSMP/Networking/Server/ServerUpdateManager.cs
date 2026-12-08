@@ -238,9 +238,17 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="sceneName">The name of the scene the player is in, or empty while they are in none.</param>
-    public void AddPlayerRoomData(ushort id, string sceneName) {
+    /// <param name="superseded">Pending movement fields replaced by the scene entry.</param>
+    public void AddPlayerRoomData(ushort id, string sceneName, PlayerUpdateType superseded) {
         lock (Lock) {
             FindOrCreatePacketData<ClientPlayerRoom>(id, ClientUpdatePacketId.PlayerRoom).SceneName = sceneName;
+            if (superseded != PlayerUpdateType.None &&
+                CurrentUpdatePacket.TryGetSendingPacketData(ClientUpdatePacketId.PlayerUpdate, out var data)) {
+                var updates = (PacketDataCollection<PlayerUpdate>) data;
+                foreach (PlayerUpdate update in updates.DataInstances) {
+                    if (update.Id == id) update.RemoveUpdates(superseded);
+                }
+            }
         }
     }
 

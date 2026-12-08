@@ -1,12 +1,99 @@
+using SSMP.Animation;
 using SSMP.Api.Server;
 using SSMP.Game.Server.Auth;
 using SSMP.Internals;
 using SSMP.Math;
+using SSMP.Networking.Packet.Data;
 
 namespace SSMP.Game.Server;
 
 /// <inheritdoc />
 internal class ServerPlayerData : IServerPlayer {
+    private long _entryOrder = long.MinValue;
+    private long _positionOrder = long.MinValue;
+    private long _scaleOrder = long.MinValue;
+    private long _mapPositionOrder = long.MinValue;
+    private long _mapIconOrder = long.MinValue;
+
+    internal void ResetSpatialState() {
+        _entryOrder = _positionOrder = _scaleOrder = _mapPositionOrder = _mapIconOrder = long.MinValue;
+        Position = MapPosition = null;
+        Scale = false;
+    }
+
+    internal bool EnterScene(ServerPlayerEnterScene entry, out PlayerUpdateType superseded) {
+        superseded = PlayerUpdateType.None;
+        RoomsEntered++;
+        var order = entry.OriginalOrder;
+        if (order <= _entryOrder) return false;
+        _entryOrder = order;
+        CurrentScene = entry.NewSceneName;
+        if (order >= _positionOrder) {
+            superseded |= PlayerUpdateType.Position;
+            Position = entry.Position;
+            _positionOrder = order;
+        }
+        if (order >= _scaleOrder) {
+            superseded |= PlayerUpdateType.Scale;
+            Scale = entry.Scale;
+            _scaleOrder = order;
+        }
+        if (order > _mapPositionOrder) {
+            superseded |= PlayerUpdateType.MapPosition;
+            MapPosition = null;
+        }
+        AnimationId = entry.AnimationClipId;
+        DiedForGood = Down = false;
+        return true;
+    }
+
+    internal bool ApplyMapIcon(PlayerMapUpdate icon) {
+        if (icon.OriginalOrder <= _mapIconOrder) return false;
+        _mapIconOrder = icon.OriginalOrder;
+        HasMapIcon = icon.HasIcon;
+        return true;
+    }
+
+    internal PlayerUpdateType ApplyUpdate(PlayerUpdate update) {
+        var fields = PlayerUpdateType.None;
+        var order = update.ReceivedOrder;
+        if (update.HasUpdate(PlayerUpdateType.Position) && order > _positionOrder) {
+            Position = update.Position;
+            _positionOrder = order;
+            fields |= PlayerUpdateType.Position;
+        }
+        if (update.HasUpdate(PlayerUpdateType.Scale) && order > _scaleOrder) {
+            Scale = update.Scale;
+            _scaleOrder = order;
+            fields |= PlayerUpdateType.Scale;
+        }
+        if (update.HasUpdate(PlayerUpdateType.MapPosition) && order >= _entryOrder && order > _mapPositionOrder) {
+            MapPosition = update.MapPosition;
+            _mapPositionOrder = order;
+            fields |= PlayerUpdateType.MapPosition;
+        }
+
+        // Find the last animation clip that is not a custom clip to set as the players animation ID
+        // Since that is the last clip that the player updated
+        if (update.HasUpdate(PlayerUpdateType.Animation) && update.AnimationInfos.Count > 0) {
+            fields |= PlayerUpdateType.Animation;
+            var animationInfos = update.AnimationInfos;
+            for (var i = animationInfos.Count - 1; i >= 0; i--) {
+                var clipId = animationInfos[i].ClipId;
+                if (clipId < (ushort) AnimationClip.DashEnd) {
+                    AnimationId = clipId;
+                    break;
+                }
+            }
+        }
+
+        if (update.HasUpdate(PlayerUpdateType.ClipState)) {
+            fields |= PlayerUpdateType.ClipState;
+        }
+
+        return fields;
+    }
+
     /// <inheritdoc />
     public ushort Id { get; }
 

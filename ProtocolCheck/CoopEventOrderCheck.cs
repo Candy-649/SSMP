@@ -303,7 +303,7 @@ internal static class CoopEventOrderCheck {
     private static IEnumerable<byte[]> OvertakeAndDuplicate(List<byte[]> frames) =>
         frames.AsEnumerable().Reverse().SelectMany(frame => new[] { frame, frame });
 
-    private static IEnumerable<TPacket> Read<TPacket, TId>(byte[] wire)
+    internal static IEnumerable<TPacket> Read<TPacket, TId>(byte[] wire)
         where TPacket : UpdatePacket<TId>, new()
         where TId : Enum {
         byte[]? leftover = null;
@@ -316,10 +316,10 @@ internal static class CoopEventOrderCheck {
         }
     }
 
-    private static void Flush(object manager) => manager.GetType().BaseType!
+    internal static void Flush(object manager) => manager.GetType().BaseType!
         .GetMethod("CreateAndSendPacket", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(manager, null);
 
-    private static void SetField(object target, string name, object value) => FindField(target, name).SetValue(target, value);
+    internal static void SetField(object target, string name, object value) => FindField(target, name).SetValue(target, value);
 
     private static FieldInfo FindField(object target, string name) {
         const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -345,7 +345,7 @@ internal static class CoopEventOrderCheck {
         }
     }
 
-    private sealed class CapturingTransport(bool legacy) : IReliableTransport {
+    internal sealed class CapturingTransport(bool legacy) : IReliableTransport {
         public List<byte[]> Frames { get; } = [];
         public bool RequiresReliability => legacy;
         public bool RequiresSequencing => legacy;
