@@ -142,7 +142,7 @@ internal class PacketManager(IPacketHandlerRegistryDispatcher? clientDispatcher 
         var items = new List<(TPacketId Id, IPacketData Data)>();
         UnpackPacketDataDict(packetData, items, static (list, id, data) => list.Add((id, data)));
 
-        var places = items.Select((item, index) => (Index: index, Event: item.Data as ICoopEvent))
+        var places = items.Select((item, index) => (Index: index, Event: item.Data as CoopEvent))
             .Where(place => place.Event != null)
             .GroupBy(place => groupByPlayerId ? place.Event!.PlayerId : 0);
         foreach (var sender in places) {

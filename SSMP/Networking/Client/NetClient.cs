@@ -213,6 +213,7 @@ internal class NetClient : INetClient {
                         directJoin?.HandshakeCompleted(
                             transport is ITransportFragmentation { HandlesFragmentation: true }
                         );
+                        UpdateManager.SupportsRoomTargets = false;
                         UpdateManager.Reset();
                         UpdateManager.StartUpdates();
                         _chunkSender.Start();
@@ -453,6 +454,7 @@ internal class NetClient : INetClient {
                 Logger.Debug("Connection to server accepted");
                 UpdateManager.TimeoutEvent -= connection.ConnectTimedOut;
                 UpdateManager.TimeoutEvent += connection.UpdateTimedOut;
+                UpdateManager.SupportsRoomTargets = serverInfo.SupportsRoomTargets;
                 UpdateManager.MarkAccepted();
                 ConnectionStatus = ClientConnectionStatus.Connected;
                 EnterPostAuthChunkMode();

@@ -25,7 +25,7 @@ internal partial class CoopHits {
         Action? onFinish
     ) {
         _halveNextFreezeMoment = true;
-        _privateNextFreezeMoment = GetRoomMembers().Count > 0;
+        _privateNextFreezeMoment = IsAnyMemberInRoom();
         try {
             orig(self, type, onFinish);
         } finally {

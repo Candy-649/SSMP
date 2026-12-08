@@ -17,4 +17,7 @@ internal enum ClientConnectionPacketId {
     /// Chunk-only large addon payload sent over the connection chunk path.
     /// </summary>
     ChunkAddonData = 1,
+
+    // A presence bit with no payload, so older readers can skip it.
+    RoomTargets = 2,
 }

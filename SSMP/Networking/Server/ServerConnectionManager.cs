@@ -128,7 +128,7 @@ internal class ServerConnectionManager : ConnectionManager {
     /// </summary>
     private void SendServerInfo(ServerInfo serverInfo) {
         var connectionPacket = new ClientConnectionPacket();
-        connectionPacket.SetSendingPacketData(ClientConnectionPacketId.ServerInfo, serverInfo);
+        connectionPacket.SetServerInfo(serverInfo);
 
         var packet = new Packet.Packet();
         connectionPacket.CreatePacket(packet);

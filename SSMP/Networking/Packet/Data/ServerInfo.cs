@@ -21,6 +21,8 @@ internal class ServerInfo : IPacketData {
     /// </summary>
     public ServerConnectionResult ConnectionResult { get; set; }
 
+    internal bool SupportsRoomTargets { get; set; }
+
     /// <summary>
     /// The message detailing why the connection was rejected if it was.
     /// </summary>

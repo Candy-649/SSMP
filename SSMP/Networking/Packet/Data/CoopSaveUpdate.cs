@@ -7,25 +7,7 @@ namespace SSMP.Networking.Packet.Data;
 /// of a save that the other players add to theirs, and mechanisms that a player used, which the games of the other
 /// players replay. It goes to one other player or to every other player.
 /// </summary>
-internal class CoopSaveUpdate : ICoopEvent {
-    /// <inheritdoc />
-    public bool IsReliable => true;
-
-    /// <inheritdoc />
-    public bool DropReliableDataIfNewerExists => false;
-
-    /// <summary>
-    /// The ID of the player that the update comes from. The server fills it in for the player who receives it.
-    /// </summary>
-    public ushort PlayerId { get; set; }
-
-    public uint Order { get; set; }
-
-    /// <summary>
-    /// The ID of the player that the update goes to, or <see cref="CoopTargets.Everyone"/> for every other player.
-    /// </summary>
-    public ushort TargetId { get; set; }
-
+internal class CoopSaveUpdate : CoopEvent {
     /// <summary>
     /// What the update is about.
     /// </summary>
@@ -227,9 +209,8 @@ internal class CoopSaveUpdate : ICoopEvent {
     }
 
     /// <inheritdoc />
-    public void WriteData(IPacket packet) {
-        packet.Write(PlayerId);
-        packet.Write(TargetId);
+    public override void WriteData(IPacket packet) {
+        WriteAddress(packet);
         packet.Write((byte) Kind);
         packet.Write(Key);
         packet.Write(PartnerKey);
@@ -273,9 +254,8 @@ internal class CoopSaveUpdate : ICoopEvent {
     }
 
     /// <inheritdoc />
-    public void ReadData(IPacket packet) {
-        PlayerId = packet.ReadUShort();
-        TargetId = packet.ReadUShort();
+    public override void ReadData(IPacket packet) {
+        ReadAddress(packet);
         Kind = (CoopSaveUpdateKind) packet.ReadByte();
         Key = packet.ReadULong();
         PartnerKey = packet.ReadString();

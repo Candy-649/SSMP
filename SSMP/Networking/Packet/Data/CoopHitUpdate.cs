@@ -4,25 +4,7 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for a hit of a player in a two-player save, which the game of the other player replays on its own of the
 /// object that was hit. It goes to one other player.
 /// </summary>
-internal class CoopHitUpdate : ICoopEvent {
-    /// <inheritdoc />
-    public bool IsReliable => true;
-
-    /// <inheritdoc />
-    public bool DropReliableDataIfNewerExists => false;
-
-    /// <summary>
-    /// The ID of the player that the hit comes from. The server fills it in for the player who receives it.
-    /// </summary>
-    public ushort PlayerId { get; set; }
-
-    public uint Order { get; set; }
-
-    /// <summary>
-    /// The ID of the player that the hit goes to.
-    /// </summary>
-    public ushort TargetId { get; set; }
-
+internal class CoopHitUpdate : CoopEvent {
     /// <summary>
     /// What the hit hit.
     /// </summary>
@@ -144,9 +126,8 @@ internal class CoopHitUpdate : ICoopEvent {
     }
 
     /// <inheritdoc />
-    public void WriteData(IPacket packet) {
-        packet.Write(PlayerId);
-        packet.Write(TargetId);
+    public override void WriteData(IPacket packet) {
+        WriteAddress(packet);
         packet.Write((byte) Kind);
         packet.Write(Scene);
         packet.Write(Path);
@@ -167,9 +148,8 @@ internal class CoopHitUpdate : ICoopEvent {
     }
 
     /// <inheritdoc />
-    public void ReadData(IPacket packet) {
-        PlayerId = packet.ReadUShort();
-        TargetId = packet.ReadUShort();
+    public override void ReadData(IPacket packet) {
+        ReadAddress(packet);
         Kind = (CoopHitKind) packet.ReadByte();
         Scene = packet.ReadString();
         Path = packet.ReadString();
