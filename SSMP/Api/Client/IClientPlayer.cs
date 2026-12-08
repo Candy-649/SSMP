@@ -30,7 +30,8 @@ public interface IClientPlayer {
     GameObject? PlayerContainer { get; }
 
     /// <summary>
-    /// The Unity game object for the player object.
+    /// The Unity game object for the player object, or null while the player is not in the local scene: the objects
+    /// are used again for whoever comes in next.
     /// </summary>
     GameObject? PlayerObject { get; }
 

@@ -1539,6 +1539,10 @@ internal class ClientManager : IClientManager {
                 $"Exception thrown while invoking PlayerLeaveScene event:\n{e}"
             );
         }
+
+        // Their character goes back among the spare ones, for whoever comes in next; left on their record, a lookup
+        // by the character could take that player for them (USER 12-08 "改吧", after the review of c452906)
+        playerData.PlayerObject = null;
     }
 
     /// <summary>
@@ -1804,9 +1808,11 @@ internal class ClientManager : IClientManager {
         // Always recycle existing players, because we changed scenes
         _playerManager.RecycleAllPlayers();
 
-        // For each known player set that they are not in our scene anymore
+        // For each known player set that they are not in our scene anymore, nor their character theirs (see
+        // OnPlayerLeaveScene)
         foreach (var playerData in _playerData.Values) {
             playerData.IsInLocalScene = false;
+            playerData.PlayerObject = null;
         }
 
         // If we are not connected, there is nothing to send to
