@@ -63,7 +63,7 @@ internal class ClientPlayerEnterScene : GenericClientData {
 /// <summary>
 /// Packet data for the client player already in scene data.
 /// </summary>
-internal class ClientPlayerAlreadyInScene : ISceneAuthorityUpdate {
+internal class ClientPlayerAlreadyInScene : IOrderedStateUpdate {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -131,7 +131,9 @@ internal class ClientPlayerAlreadyInScene : ISceneAuthorityUpdate {
 /// <summary>
 /// Packet data for the server-bound player enter scene data.
 /// </summary>
-internal class ServerPlayerEnterScene : IPacketData {
+internal class ServerPlayerEnterScene : IOrderedStateUpdate {
+    public long OriginalOrder { get; set; }
+
     /// <inheritdoc />
     public bool IsReliable => true;
 

@@ -193,8 +193,8 @@ internal class PacketManager(IPacketHandlerRegistryDispatcher? clientDispatcher 
                     icon.OriginalOrder = state.Packet.ReceivedOrder + icon.OriginalOffset;
                 } else if (data is ClientPlayerRoom room) {
                     room.OriginalOrder = state.Packet.ReceivedOrder + room.OriginalOffset;
-                } else if (data is ISceneAuthorityUpdate authority) {
-                    data = state.Packet.LatestSceneAuthority(id, authority);
+                } else if (data is IOrderedStateUpdate ordered) {
+                    data = state.Packet.LatestOrderedState(id, ordered);
                 }
 
                 var guard = state.Packet.CrossesQuickLoad(id, data) ? null : state.Fence;
@@ -307,17 +307,33 @@ internal class PacketManager(IPacketHandlerRegistryDispatcher? clientDispatcher 
     #region Server-related update packet handling
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet, QuickEpochFence fence) {
+        var entries = packet.GetPacketData();
+        var movementAfterEntry = entries.ContainsKey(ServerUpdatePacketId.PlayerEnterScene)
+            ? entries.GetValueOrDefault(ServerUpdatePacketId.PlayerUpdate) as PlayerUpdate
+            : null;
         UnpackOrderedUpdates(
-            packet.GetPacketData(),
+            entries,
             ServerUpdatePacketId.CoopSaveUpdate,
             ServerUpdatePacketId.CoopHitUpdate,
             groupByPlayerId: false,
-            (Registry: _serverUpdateRegistry, ClientId: id, Fence: fence, Packet: packet),
+            (Registry: _serverUpdateRegistry, ClientId: id, Fence: fence, Packet: packet, Movement: movementAfterEntry),
             static (state, packetId, data) => {
+                if (data is PlayerUpdate movement) {
+                    if (state.Movement != null) return;
+                    movement.ReceivedOrder = state.Packet.ReceivedOrder;
+                } else if (data is IOrderedStateUpdate ordered) {
+                    data = state.Packet.LatestOrderedState(packetId, ordered);
+                }
+
                 var guard = state.Packet.CrossesQuickLoad(packetId, data) ? null : state.Fence;
                 state.Registry.Execute(
                     packetId, state.ClientId, data, InvokeServerHandler, guard, state.Packet.QuickEpoch
                 );
+                if (packetId == ServerUpdatePacketId.PlayerEnterScene && state.Movement is { } sameFrame) {
+                    sameFrame.ReceivedOrder = state.Packet.ReceivedOrder;
+                    state.Registry.Execute(ServerUpdatePacketId.PlayerUpdate, state.ClientId, sameFrame,
+                        InvokeServerHandler, state.Fence, state.Packet.QuickEpoch);
+                }
             }
         );
 

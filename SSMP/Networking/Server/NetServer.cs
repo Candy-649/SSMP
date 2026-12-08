@@ -591,10 +591,13 @@ internal class NetServer : INetServer {
 
     private readonly object _quickEpochLock = new();
 
-    internal void BeginQuickEpoch(ulong epoch, IEnumerable<ushort> players) {
+    internal void BeginQuickEpoch(ulong epoch, IEnumerable<ushort> players, Action<ushort> resetPlayer) {
         lock (_quickEpochLock) {
             foreach (var id in players) {
-                GetUpdateManagerForClient(id)?.BeginQuickEpoch(epoch);
+                var manager = GetUpdateManagerForClient(id);
+                if (manager == null || manager.QuickEpoch.Value == epoch) continue;
+                manager.BeginQuickEpoch(epoch);
+                resetPlayer(id);
             }
         }
     }

@@ -83,6 +83,8 @@ internal class PlayerUpdate : GenericClientData {
 
     public bool HasUpdate(PlayerUpdateType type) => (_updateTypes & type) != PlayerUpdateType.None;
 
+    public void RemoveUpdates(PlayerUpdateType fields) => _updateTypes &= ~fields;
+
     public void AddUpdate(PlayerUpdateType type) => _updateTypes |= type;
 
     /// <summary>

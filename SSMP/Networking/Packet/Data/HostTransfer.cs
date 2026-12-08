@@ -1,13 +1,9 @@
 namespace SSMP.Networking.Packet.Data;
 
-internal interface ISceneAuthorityUpdate : IPacketData {
-    long OriginalOrder { get; set; }
-}
-
 /// <summary>
 /// Packet data for a host transfer.
 /// </summary>
-internal class HostTransfer : ISceneAuthorityUpdate {
+internal class HostTransfer : IOrderedStateUpdate {
     /// <inheritdoc />
     public bool IsReliable => true;
 

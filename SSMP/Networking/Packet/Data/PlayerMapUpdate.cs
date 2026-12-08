@@ -3,7 +3,7 @@ namespace SSMP.Networking.Packet.Data;
 /// <summary>
 /// Packet data for the player map update.
 /// </summary>
-internal class PlayerMapUpdate : GenericClientData {
+internal class PlayerMapUpdate : GenericClientData, IOrderedStateUpdate {
     public long OriginalOrder { get; set; }
     public int OriginalOffset { get; set; }
 

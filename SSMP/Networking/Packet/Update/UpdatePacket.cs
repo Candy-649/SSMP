@@ -132,8 +132,8 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     /// </summary>
     internal int ResendGeneration { get; private set; }
 
-    public ISceneAuthorityUpdate LatestSceneAuthority(TPacketId id, ISceneAuthorityUpdate update) {
-        if (FindLatestAuthorityResend(id, out var sequence) is { } resent) {
+    public IOrderedStateUpdate LatestOrderedState(TPacketId id, IOrderedStateUpdate update) {
+        if (FindLatestStateResend(id, out var sequence) is { } resent) {
             resent.OriginalOrder = ReceivedOrder + ReceivedSequenceWindow.SequenceOffset(sequence, Sequence);
             return resent;
         }
@@ -142,22 +142,22 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
         return update;
     }
 
-    private ISceneAuthorityUpdate? FindLatestAuthorityResend(TPacketId id, out ushort sequence) {
+    private IOrderedStateUpdate? FindLatestStateResend(TPacketId id, out ushort sequence) {
         sequence = Sequence;
         if (NormalPacketData.ContainsKey(id) || _resendPacketData == null) {
             return null;
         }
 
-        ISceneAuthorityUpdate? latest = null;
+        IOrderedStateUpdate? latest = null;
         var latestOffset = int.MinValue;
         foreach (var (source, data) in _resendPacketData) {
-            if (!data.TryGetValue(id, out var value) || value is not ISceneAuthorityUpdate authority) {
+            if (!data.TryGetValue(id, out var value) || value is not IOrderedStateUpdate ordered) {
                 continue;
             }
 
             var offset = ReceivedSequenceWindow.SequenceOffset(source, Sequence);
             if (offset > latestOffset) {
-                latest = authority;
+                latest = ordered;
                 latestOffset = offset;
                 sequence = source;
             }

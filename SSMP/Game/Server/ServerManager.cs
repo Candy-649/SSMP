@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using SSMP.Util;
-using SSMP.Animation;
 using SSMP.Api.Command.Server;
 using SSMP.Api.Eventing.ServerEvents;
 using SSMP.Api.Server;
@@ -52,7 +51,9 @@ internal abstract class ServerManager : IServerManager {
     internal void BeginQuickEpoch(ulong epoch, IEnumerable<ushort> guests) {
         var host = _playerData.Values.FirstOrDefault(IsRoomHost);
         if (host != null) {
-            _netServer.BeginQuickEpoch(epoch, guests.Append(host.Id));
+            _netServer.BeginQuickEpoch(epoch, guests.Append(host.Id), id => {
+                if (_playerData.TryGetValue(id, out var player)) player.ResetSpatialState();
+            });
         }
     }
 
@@ -474,10 +475,11 @@ internal abstract class ServerManager : IServerManager {
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="sceneName">The name of the scene the player is in, or empty while they are in none.</param>
-    private void SendPlayerRoom(ushort id, string sceneName) {
+    /// <param name="superseded">Queued fields replaced by the entry snapshot.</param>
+    private void SendPlayerRoom(ushort id, string sceneName, PlayerUpdateType superseded = PlayerUpdateType.None) {
         foreach (var otherId in _playerData.Keys) {
             if (otherId != id) {
-                _netServer.GetUpdateManagerForClient(otherId)?.AddPlayerRoomData(id, sceneName);
+                _netServer.GetUpdateManagerForClient(otherId)?.AddPlayerRoomData(id, sceneName, superseded);
             }
         }
     }
@@ -493,20 +495,12 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
+        if (!playerData.EnterScene(playerEnterScene, out var superseded)) return;
         var newSceneName = playerEnterScene.NewSceneName;
 
         Logger.Info($"Received EnterScene data from ({id}, {playerData.Username}), new scene: {newSceneName}");
 
-        // Store it in their PlayerData object
-        playerData.CurrentScene = newSceneName;
-        playerData.DiedForGood = false;
-        playerData.Down = false;
-        playerData.RoomsEntered++;
-        SendPlayerRoom(id, newSceneName);
-        playerData.Position = playerEnterScene.Position;
-        playerData.Scale = playerEnterScene.Scale;
-        playerData.AnimationId = playerEnterScene.AnimationClipId;
-
+        SendPlayerRoom(id, newSceneName, superseded);
         OnClientEnterScene(playerData);
 
         try {
@@ -616,43 +610,12 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        var sceneFields = PlayerUpdateType.None;
-        if (playerUpdate.HasUpdate(PlayerUpdateType.Position)) {
-            playerData.Position = playerUpdate.Position;
-            sceneFields |= PlayerUpdateType.Position;
-        }
-
-        if (playerUpdate.HasUpdate(PlayerUpdateType.Scale)) {
-            playerData.Scale = playerUpdate.Scale;
-            sceneFields |= PlayerUpdateType.Scale;
-        }
-
-        var globalFields = PlayerUpdateType.None;
-        if (playerUpdate.HasUpdate(PlayerUpdateType.MapPosition)) {
-            playerData.MapPosition = playerUpdate.MapPosition;
-            if (playerData.HasMapIcon && (InternalServerSettings.AlwaysShowMapIcons ||
-                                          InternalServerSettings.OnlyBroadcastMapIconWithCompass)) {
-                globalFields = PlayerUpdateType.MapPosition;
-            }
-        }
-
-        // Find the last animation clip that is not a custom clip to set as the players animation ID
-        // Since that is the last clip that the player updated
-        if (playerUpdate.HasUpdate(PlayerUpdateType.Animation) && playerUpdate.AnimationInfos.Count > 0) {
-            sceneFields |= PlayerUpdateType.Animation;
-            var animationInfos = playerUpdate.AnimationInfos;
-            for (var i = animationInfos.Count - 1; i >= 0; i--) {
-                var clipId = animationInfos[i].ClipId;
-                if (clipId < (ushort) AnimationClip.DashEnd) {
-                    playerData.AnimationId = clipId;
-                    break;
-                }
-            }
-        }
-
-        if (playerUpdate.HasUpdate(PlayerUpdateType.ClipState)) {
-            sceneFields |= PlayerUpdateType.ClipState;
-        }
+        var accepted = playerData.ApplyUpdate(playerUpdate);
+        var sceneFields = accepted & ~PlayerUpdateType.MapPosition;
+        var globalFields = playerData.HasMapIcon && (InternalServerSettings.AlwaysShowMapIcons ||
+                                                     InternalServerSettings.OnlyBroadcastMapIconWithCompass)
+            ? accepted & PlayerUpdateType.MapPosition
+            : PlayerUpdateType.None;
 
         if ((sceneFields | globalFields) == PlayerUpdateType.None) {
             return;
@@ -715,7 +678,7 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        playerData.HasMapIcon = playerMapUpdate.HasIcon;
+        if (!playerData.ApplyMapIcon(playerMapUpdate)) return;
 
         foreach (var idPlayerDataPair in _playerData) {
             if (idPlayerDataPair.Key == id) {
