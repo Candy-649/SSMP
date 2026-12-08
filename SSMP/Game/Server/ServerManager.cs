@@ -1163,10 +1163,10 @@ internal abstract class ServerManager : IServerManager {
             var action = (QuickAction) update.Part;
             update.PlayerId = id;
             var fromHost = IsRoomHost(playerData);
-            foreach (var target in GetCoopTargets(id, update.TargetId)) {
+            foreach (var target in GetCoopTargets(id, update.TargetId, update.RoomTargets)) {
                 if (_playerData.TryGetValue(target, out var recipient) &&
                     QuickAuthority.MaySend(action, fromHost, IsRoomHost(recipient))) {
-                    _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update);
+                    _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update, target);
                 }
             }
             return;
@@ -1205,8 +1205,8 @@ internal abstract class ServerManager : IServerManager {
         }
 
         update.PlayerId = id;
-        foreach (var target in GetCoopTargets(id, update.TargetId)) {
-            _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update);
+        foreach (var target in GetCoopTargets(id, update.TargetId, update.RoomTargets)) {
+            _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update, target);
         }
     }
 
@@ -1223,8 +1223,8 @@ internal abstract class ServerManager : IServerManager {
         }
 
         update.PlayerId = id;
-        foreach (var target in GetCoopTargets(id, update.TargetId)) {
-            _netServer.GetUpdateManagerForClient(target)?.AddCoopHitUpdateData(update);
+        foreach (var target in GetCoopTargets(id, update.TargetId, update.RoomTargets)) {
+            _netServer.GetUpdateManagerForClient(target)?.AddCoopHitUpdateData(update, target);
         }
     }
 
@@ -1253,14 +1253,10 @@ internal abstract class ServerManager : IServerManager {
     /// </summary>
     /// <param name="id">The ID of the player who sent the update.</param>
     /// <param name="targetId">The target that the update names.</param>
+    /// <param name="roomTargets">The explicit room recipients, if present.</param>
     /// <returns>The IDs of the players to send it to.</returns>
-    private List<ushort> GetCoopTargets(ushort id, ushort targetId) {
-        if (targetId == CoopTargets.Everyone) {
-            return _playerData.Keys.Where(other => other != id).ToList();
-        }
-
-        return targetId == id || !_playerData.ContainsKey(targetId) ? [] : [targetId];
-    }
+    private List<ushort> GetCoopTargets(ushort id, ushort targetId, ushort[]? roomTargets = null) =>
+        CoopTargets.Resolve(_playerData, id, targetId, roomTargets);
 
     /// <summary>
     /// Try to update the team for the player with the given ID.

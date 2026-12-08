@@ -501,21 +501,6 @@ internal partial class CoopHits {
     private bool HasMembers => _getMembers().Count > 0;
 
     /// <summary>
-    /// The checked members who are in this room, by ID: the games that the local player's hits go to.
-    /// </summary>
-    private List<ushort> GetRoomMembers() {
-        var members = new List<ushort>();
-        foreach (var id in _getMembers()) {
-            if (_playerData.TryGetValue(id, out var member) && member.IsInLocalScene) {
-                members.Add(id);
-            }
-        }
-
-        members.Sort();
-        return members;
-    }
-
-    /// <summary>
     /// Whether any checked member is in this room to be sent a hit.
     /// </summary>
     private bool IsAnyMemberInRoom() {
@@ -529,32 +514,18 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Sends a hit to every checked member in this room: the first of them gets the update itself and every other one
-    /// a copy of its own, since an update is queued as it is and goes to the one player it names. A block, which only
-    /// the scene host's game takes from another (see <see cref="CoopHitUpdate.FromSceneHost"/>), goes to all of them
-    /// too, because nothing here knows which of them is the scene host; the others leave it be.
+    /// Sends a hit to the checked members in this room, including a block that only the scene host will replay.
     /// </summary>
     /// <param name="update">The update.</param>
     /// <param name="except">A member who is not sent it, like the player whose hit it is.</param>
     /// <returns>Whether anyone was there to send it to.</returns>
     private bool SendToRoomMembers(CoopHitUpdate update, ushort? except = null) {
-        var members = GetRoomMembers();
-        if (except is { } id) {
-            members.Remove(id);
-        }
-
-        if (members.Count == 0) {
+        var members = CoopRoomMembers.Snapshot(_getMembers(), _playerData, except);
+        if (members.Length == 0) {
             return false;
         }
 
-        update.TargetId = members[0];
-        _netClient.UpdateManager.SetCoopHitUpdate(update);
-        for (var i = 1; i < members.Count; i++) {
-            var copy = update.Copy();
-            copy.TargetId = members[i];
-            _netClient.UpdateManager.SetCoopHitUpdate(copy);
-        }
-
+        _netClient.UpdateManager.SetCoopHitUpdate(update, members);
         return true;
     }
 

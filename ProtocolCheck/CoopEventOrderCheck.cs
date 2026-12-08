@@ -14,7 +14,7 @@ using production::SSMP.Util;
 
 namespace ProtocolCheck;
 
-internal static class CoopEventOrderCheck {
+internal static partial class CoopEventOrderCheck {
     private const ushort Sender = 12;
     private const ushort OtherSender = 20;
 
@@ -23,6 +23,7 @@ internal static class CoopEventOrderCheck {
             ForwardHitHitDeath(legacy, splitAtSource: false);
             ForwardHitHitDeath(legacy, splitAtSource: true);
         }
+        CheckRoomDelivery();
         DispatchMixedSenders();
         RetransmitLegacyGap();
         CheckSearchRoundVariables();
@@ -84,13 +85,13 @@ internal static class CoopEventOrderCheck {
             "An immediate event or a ray cast can stay in an observed search loop.");
     }
 
-    private static void CheckSearchReplacement(bool interveningHit, bool flushRound) {
+    private static void CheckSearchReplacement(bool interveningHit, bool flushRound, ushort[]? roomTargets = null) {
         var wire = new CapturingTransport(legacy: false);
-        var sender = new ClientUpdateManager { Transport = wire };
+        var sender = new ClientUpdateManager { Transport = wire, SupportsRoomTargets = roomTargets != null };
         SetField(sender, "_coopOrder", uint.MaxValue - 2);
 
-        sender.SetCoopSaveUpdate(SearchStep("first"));
-        sender.SetCoopSaveUpdate(SearchStep("retry"));
+        sender.SetCoopSaveUpdate(SearchStep("first"), roomTargets);
+        sender.SetCoopSaveUpdate(SearchStep("retry"), roomTargets);
         var retryOrder = sender.CoopEventOrder;
         if (flushRound) {
             Flush(sender);
@@ -102,7 +103,7 @@ internal static class CoopEventOrderCheck {
 
         Require(sender.TryTakeBackCoopSaveUpdates(1, retryOrder) != interveningHit,
             "Only a search with no intervening co-op event may take back its pending step.");
-        sender.SetCoopSaveUpdate(SearchStep("exit"));
+        sender.SetCoopSaveUpdate(SearchStep("exit"), roomTargets);
         Flush(sender);
 
         var events = new List<(uint Order, string Name)>();

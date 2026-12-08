@@ -16,6 +16,7 @@ namespace SSMP.Networking.Client;
 internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpdatePacketId> {
     internal volatile DirectJoinDiagnostics? DirectJoin;
     internal volatile bool RestoringQuickWorld;
+    internal volatile bool SupportsRoomTargets;
 
     /// <inheritdoc />
     protected override int RenewalHoldMs => 8000;
@@ -343,15 +344,13 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// Add an update of a two-player save for another player to the current packet.
     /// </summary>
     /// <param name="update">The update of the two-player save.</param>
-    public void SetCoopSaveUpdate(CoopSaveUpdate update) {
+    /// <param name="roomTargets">The room membership snapshot, or null for ordinary delivery.</param>
+    public void SetCoopSaveUpdate(CoopSaveUpdate update, ushort[]? roomTargets = null) {
         lock (Lock) {
             if (RestoringQuickWorld && update.Kind != CoopSaveUpdateKind.QuickSession) {
                 return;
             }
-            var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ServerUpdatePacketId.CoopSaveUpdate);
-            update.Order = unchecked(++_coopOrder);
-            coopSaveUpdateCollection.DataInstances.Add(update);
-            CoopSaveUpdatesSet++;
+            CoopSaveUpdatesSet += QueueCoopEvent(ServerUpdatePacketId.CoopSaveUpdate, update, roomTargets);
         }
     }
 
@@ -383,15 +382,41 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// Add a hit in a two-player save for another player to the current packet.
     /// </summary>
     /// <param name="update">The hit.</param>
-    public void SetCoopHitUpdate(CoopHitUpdate update) {
+    /// <param name="roomTargets">The room membership snapshot, or null for ordinary delivery.</param>
+    public void SetCoopHitUpdate(CoopHitUpdate update, ushort[]? roomTargets = null) {
         lock (Lock) {
             if (RestoringQuickWorld) {
                 return;
             }
-            var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate);
-            update.Order = unchecked(++_coopOrder);
-            coopHitUpdateCollection.DataInstances.Add(update);
+            QueueCoopEvent(ServerUpdatePacketId.CoopHitUpdate, update, roomTargets);
         }
+    }
+
+    private int QueueCoopEvent<T>(ServerUpdatePacketId id, T update, ushort[]? roomTargets) where T : CoopEvent, new() {
+        if (roomTargets is { Length: 0 }) {
+            return 0;
+        }
+
+        var collection = GetOrCreateCollection<T>(id).DataInstances;
+        if (roomTargets == null) {
+            update.Order = unchecked(++_coopOrder);
+            collection.Add(update);
+            return 1;
+        }
+
+        if (SupportsRoomTargets && roomTargets.Length > 1) {
+            var routed = update.AddressedTo(roomTargets[0], roomTargets);
+            routed.Order = unchecked(++_coopOrder);
+            collection.Add(routed);
+            return 1;
+        }
+
+        foreach (var target in roomTargets) {
+            var routed = update.AddressedTo(target);
+            routed.Order = unchecked(++_coopOrder);
+            collection.Add(routed);
+        }
+        return roomTargets.Length;
     }
 
     /// <summary>

@@ -384,38 +384,11 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     /// Add an update of a two-player save from another player to the current packet.
     /// </summary>
     /// <param name="update">The update of the two-player save.</param>
-    public void AddCoopSaveUpdateData(CoopSaveUpdate update) {
+    /// <param name="recipient">The recipient selected by the server for a room event.</param>
+    public void AddCoopSaveUpdateData(CoopSaveUpdate update, ushort? recipient = null) {
         lock (Lock) {
             var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ClientUpdatePacketId.CoopSaveUpdate);
-            coopSaveUpdateCollection.DataInstances.Add(
-                new CoopSaveUpdate {
-                    PlayerId = update.PlayerId,
-                    TargetId = update.TargetId,
-                    Kind = update.Kind,
-                    Key = update.Key,
-                    PartnerKey = update.PartnerKey,
-                    Part = update.Part,
-                    PartCount = update.PartCount,
-                    Records = update.Records,
-                    ItemScenes = update.ItemScenes,
-                    ItemIds = update.ItemIds,
-                    FlagNames = update.FlagNames,
-                    FlagValues = update.FlagValues,
-                    Scene = update.Scene,
-                    ObjectPath = update.ObjectPath,
-                    FsmName = update.FsmName,
-                    StateName = update.StateName,
-                    WishNames = update.WishNames,
-                    WishValues = update.WishValues,
-                    PlayTime = update.PlayTime,
-                    Sequence = update.Sequence,
-                    Amounts = update.Amounts,
-                    Values = update.Values,
-                    Names = update.Names,
-                    Bytes = update.Bytes,
-                    Order = update.Order
-                }
-            );
+            coopSaveUpdateCollection.DataInstances.Add(update.ForwardedTo(recipient));
         }
     }
 
@@ -423,14 +396,11 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     /// Add a hit in a two-player save from another player to the current packet.
     /// </summary>
     /// <param name="update">The hit.</param>
-    public void AddCoopHitUpdateData(CoopHitUpdate update) {
+    /// <param name="recipient">The recipient selected by the server for a room event.</param>
+    public void AddCoopHitUpdateData(CoopHitUpdate update, ushort? recipient = null) {
         lock (Lock) {
-            // All that the hit carries goes on. Built here field by field, it dropped what the hit was given later:
-            // whether a creature blocked a blow, and whether something that breaks counted a hit, came to no game, so
-            // a blow that the knight blocked wounded it in every other game and a lantern broke a hit early there
-            // (review)
             var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ClientUpdatePacketId.CoopHitUpdate);
-            coopHitUpdateCollection.DataInstances.Add(update.Copy());
+            coopHitUpdateCollection.DataInstances.Add(update.ForwardedTo(recipient));
         }
     }
 

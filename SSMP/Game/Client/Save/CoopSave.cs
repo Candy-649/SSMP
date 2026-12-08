@@ -2533,20 +2533,9 @@ internal partial class CoopSave {
             return;
         }
 
-        var sent = false;
-        foreach (var member in GetCheckedMembers()) {
-            if (!member.IsInLocalScene) {
-                continue;
-            }
-
-            if (sent) {
-                SendCopy(update, member.Id);
-                continue;
-            }
-
-            update.TargetId = member.Id;
-            Send(update);
-            sent = true;
+        var members = CoopRoomMembers.Snapshot(_checkedMembers, _playerData);
+        if (members.Length > 0) {
+            Send(update, members);
         }
     }
 
@@ -2585,7 +2574,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Sends an update of a co-op save to another player, or to every other player.
     /// </summary>
-    private void Send(CoopSaveUpdate update) {
+    private void Send(CoopSaveUpdate update, ushort[]? roomTargets = null) {
         if (IsCreatureStateStep(update) && update.FlagValues.Count == 0) {
             update.FlagValues.Add(unchecked(++_nextCreatureStep));
         }
@@ -2601,7 +2590,7 @@ internal partial class CoopSave {
         }
 
         if (_netClient.IsConnected) {
-            _netClient.UpdateManager.SetCoopSaveUpdate(update);
+            _netClient.UpdateManager.SetCoopSaveUpdate(update, roomTargets);
         }
     }
 }

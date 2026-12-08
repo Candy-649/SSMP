@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace SSMP.Networking.Packet.Data;
 
 /// <summary>
@@ -11,4 +14,15 @@ internal static class CoopTargets {
     /// one per player. No player ever gets this ID (see NetServerClient.GetId).
     /// </summary>
     public const ushort Everyone = ushort.MaxValue;
+
+    internal static List<ushort> Resolve<T>(IReadOnlyDictionary<ushort, T> players, ushort sender, ushort target,
+        ushort[]? roomTargets) {
+        if (roomTargets != null) {
+            return roomTargets.Where(id => id != sender && id != Everyone && players.ContainsKey(id)).Distinct().ToList();
+        }
+        if (target == Everyone) {
+            return players.Keys.Where(id => id != sender).ToList();
+        }
+        return target != sender && players.ContainsKey(target) ? [target] : [];
+    }
 }
