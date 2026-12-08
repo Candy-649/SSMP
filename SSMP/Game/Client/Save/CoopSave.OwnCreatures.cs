@@ -1408,10 +1408,11 @@ internal partial class CoopSave {
         var target = OwnCreatures.TargetThere is { } told && told.Creature == creature
             ? told.There
             : AimedAtHere(creature);
+        var looks = LooksAtPlayersAt(self.ActiveState, toState);
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), creature.transform.position, creature.transform.localScale.x,
             target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self),
-            Time.unscaledTime
+            Time.unscaledTime, looks
         );
         if (KeptOwnSteps(self) is not { } steps) {
             steps = [];
@@ -1422,15 +1423,16 @@ internal partial class CoopSave {
 
         // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
         // answers this one and the steps before it, which a later step of the scene host's to the same state is not
-        // to be taken for (see TakeOwnStep; review of 26d9231). It starts facing as there, and looks at the player that
-        // it goes after where that game had them, as at a step that it takes as it comes (see SeeTargetAsTold): the fat
-        // fly, at whose feet the player stood, turned to one side of itself in each game and rolled off that way, and
-        // was put back 11.1 at its next move (the user's log of 11-29, 20:15:36.375; USER 11-25 "看人的部分听房主")
+        // to be taken for (see TakeOwnStep; review of 26d9231). It looks at the player that it goes after where that
+        // game had them, as at a step that it takes as it comes (see SeeTargetAsTold), and at a step that looks at the
+        // players it starts facing as there (see LooksAtPlayersAt): the fat fly, at whose feet the player stood, turned
+        // to one side of itself in each game and rolled off that way, and was put back 11.1 at its next move (the user's
+        // log of 11-29, 20:15:36.375; USER 11-25 "看人的部分听房主")
         var kept = ReachKeptStep(self, toState.Name);
         if (kept != null) {
             steps.Clear();
             TakeLooksAsTold(self, kept);
-            if (MovesAt(self, kept) && !TurnsByItself(creature, kept) &&
+            if (MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) &&
                 !Mathf.Approximately(creature.transform.localScale.x, kept.Values[2])) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' by " +
@@ -3232,15 +3234,17 @@ internal partial class CoopSave {
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
                     $"{player.Username}'s game, and turns round"
                 );
-            } else if (newest && !Mathf.Approximately(took.Facing, update.Values[2]) &&
+            } else if (newest && took.Looks && !TurnsByItself(creature, update) &&
+                       !Mathf.Approximately(took.Facing, update.Values[2]) &&
                        Mathf.Approximately(transform.localScale.x, took.Facing)) {
-                // Facing the way it faced there as it took the step, when that is the step it is at and the state has
-                // not turned it here since: it faced the player it went after where this game has them. A state that
-                // turns it as it starts, toward the player it goes after, was turned back to the facing it had before,
-                // which the word tells, and turned again at the next step that came (review). The speed that the state
-                // gave it the way it faced turns with it: turned alone, a flying pilgrim charged on backwards the way
-                // it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left, and died 18.9 from
-                // where it died there (the user's log of 12-01, 21:23:25.720)
+                // Facing the way it faced there as it took the step, when that is the step it is at, the step looks at
+                // the players (see LooksAtPlayersAt), it does not crawl turned by itself (see TurnsByItself) and the
+                // state has not turned it here since: it faced the player it went after where this game has them. A
+                // state that turns it as it starts, toward the player it goes after, was turned back to the facing it
+                // had before, which the word tells, and turned again at the next step that came (review). The speed
+                // that the state gave it the way it faced turns with it: turned alone, a flying pilgrim charged on
+                // backwards the way it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left, and
+                // died 18.9 from where it died there (the user's log of 12-01, 21:23:25.720)
                 Logger.Info($"[Own creatures] '{place}' faces the way it does in {player.Username}'s game");
                 TurnTo(creature, fsm.ActiveState, update.Values[2]);
             }
@@ -3589,6 +3593,20 @@ internal partial class CoopSave {
             $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' turns round for '{update.StateName}' of " +
             $"'{fsm.Name}', as the scene host's was turned there"
         );
+    }
+
+    /// <summary>
+    /// Whether a step of a creature that every game runs by itself looks at the players, which alone turns the creature
+    /// the way the scene host's faced as it took the step (USER 12-08 "是只有看人的步子要摆朝向"): its state has a look at
+    /// them (see <see cref="HasLookAtPlayers"/>), or the state that it came from had, like the wind-up of the flying
+    /// pilgrim that turns it to the player before the charge, which goes the way it faces. The way it faces at any other
+    /// step is its own: a small crawler, a little further along its walk here, had turned round at the end of its ground
+    /// before it set off on its next walk, which the scene host's did a moment later; that walk's step turned it back,
+    /// it walked on backwards, set off the other way on the walk after, and was up to 11.9 from the scene host's within
+    /// 20 s, never put back, as it makes no move (Luminary's log of 12-06, 21:01:57.750).
+    /// </summary>
+    private bool LooksAtPlayersAt(FsmState? from, FsmState to) {
+        return HasLookAtPlayers(to) || from != null && HasLookAtPlayers(from);
     }
 
     /// <summary>
@@ -6838,7 +6856,8 @@ internal partial class CoopSave {
     /// A step of a state machine of a creature that every game runs by itself: the state it went to, how many times
     /// its actions had rolled before (see SharedDice.RollCounts), where the creature was, the way it faced, how far
     /// across from it the player was that it looked at, whether it took it on a way of its own from a blow (see
-    /// TakeOwnStep), and when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>).
+    /// TakeOwnStep), when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>), and whether the step
+    /// looks at the players (see <see cref="LooksAtPlayersAt"/>).
     /// </summary>
     private readonly record struct OwnStep(
         string State,
@@ -6847,6 +6866,7 @@ internal partial class CoopSave {
         float Facing,
         float Side = 0f,
         bool OwnWay = false,
-        float At = 0f
+        float At = 0f,
+        bool Looks = false
     );
 }
