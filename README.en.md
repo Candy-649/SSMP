@@ -22,7 +22,7 @@ To select a particular Steam library, open PowerShell in the **extracted package
 
 1. The host selects **Start Multiplayer → Steam → Create Lobby**, then **Invite Friend** in the waiting room. Accept the Steam invitation and have everyone select **I'm Ready**.
 2. The host chooses the save that the group will play. If you're joining for the first time, choose an **empty slot**. If you pick an existing save, the mod backs it up and aligns its bosses, quests and world mechanisms with the host. Use another slot to keep a separate solo run.
-3. To continue later, have the host load the same world. In chat (`Y` by default), `/coopsave` shows the current save and party. Use `/help` for available commands.
+3. To continue later, have the host and guests select their original co-op slots. In chat (`Y` by default), `/coopsave` shows the current save and party. Use `/help` for available commands.
 
 You can also join via a matchmaking room ID or connect directly to the host's IP and port on a LAN. For an internet game over direct IP, the host may need to forward the selected UDP port (default `26960`).
 
@@ -38,9 +38,11 @@ To borrow rosaries, open **Pause → Options → Rosary loans**, choose a teamma
 
 A red-threaded needle at the screen edge helps you regroup. A solid needle points to an off-screen teammate in your room or to a local exit leading directly to their room. A hollow needle shows their approximate map direction. With one teammate sharing their location, tracking starts automatically. To choose among several, select **Choose needle target** in **Rosary loans**.
 
-For boss practice, have the host press `F5` while everyone is on the ground in the same room. Running on the ground is allowed. Hold `F9` for 0.8 seconds to return everyone to their saved positions and state, including during combat or while downed. Release early to cancel. **Pause → Team quick save** offers the current and previous checkpoints plus keyboard and controller bindings. Guests can request a load from the host. Use the same team and co-op slots that created the checkpoint.
+When everyone is on the ground in the same room, the host can press `F5` to save the current co-op slot, including each player's position. For example, save outside a boss room and quit. The next time everyone selects their original slots, the team resumes outside that room. Saving at a bench or another checkpoint sets a new starting location. Background and quit saves update progress while keeping that location.
 
-For Steel Soul, the host can enable the lethal-hit prompt in **Pause → Options → Room settings**. It is off by default. With it on, a lethal hit suspends the death locally while the host decides for the team. The prompt shows who was hit and the location and time of the checkpoint the team will return to. The button uses the previous valid checkpoint if the latest is unavailable. The host can retry a failed load or confirm twice to allow permanent death. Create a team checkpoint with F5 before the fight.
+During play, the host can hold `F9` for 0.8 seconds to load the current co-op save for everyone, including during combat or while downed. Release early to cancel. **Pause → Co-op save** shows the save's location and time and lets you change keyboard and controller bindings. Guests can request a load for the host to confirm.
+
+For Steel Soul, the host can enable **Ask before permanent Steel Soul death** in **Pause → Options → Room settings**. It is off by default. The prompt shows the affected players and the location and time of the co-op save. The host can choose **Load co-op save**, retry a failed load, or confirm twice to allow permanent death.
 
 A clash or a parry pauses only the game of the player who made it, for half as long, and teammates do not pause with it. That game then runs slightly faster for about a second to make up the paused time, so everyone keeps seeing enemies at the same point of their moves. The host can turn off **Clash hitstop only for the striker** in **Pause → Options → Room settings** to have the whole team pause together for the full length again.
 

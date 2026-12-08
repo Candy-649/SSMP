@@ -142,7 +142,30 @@ namespace SSMP.Game.Client.Save {
         internal void Receive(CoopSave other, CoopSaveUpdate packet) => ReceiveQuick(other.Self, packet);
         internal void Tick() => UpdateQuickSession();
         private void Send(CoopSaveUpdate update) => Sent.Enqueue(update);
-        private static string GetSaveFolder() => UnityEngine.Application.persistentDataPath;
+        private QuickSaveRecord? _slotRecord;
+        internal bool RejectSlotWrite { get; set; }
+        internal bool DelaySlotWrite { get; set; }
+        internal Action? CompleteSlotWrite { get; private set; }
+        internal long Generation { get; private set; }
+        private (long, long) GetUnifiedStamp(int slot) => (_slotRecord?.SavedUtc.Ticks ?? 0, 0);
+        private QuickSaveRecord? PrepareUnifiedLoad(int slot, IReadOnlyCollection<string> keys) =>
+            _slotRecord != null && keys.ToHashSet().SetEquals(_slotRecord.Players.Keys) ? _slotRecord : null;
+        private QuickSaveLocation? DescribeUnifiedLoad(int slot, IEnumerable<string> keys) =>
+            PrepareUnifiedLoad(slot, keys.ToArray()) is { } r ? new QuickSaveLocation(r.Scene, r.SavedUtc) : null;
+        private void RememberUnifiedGeneration(int slot, long ticks) => Generation = ticks;
+        private void CommitUnifiedSave(int slot, QuickSaveRecord record, Action<bool> done) {
+            void Write() {
+                CompleteSlotWrite = null;
+                if (!RejectSlotWrite) _slotRecord = record;
+                done(!RejectSlotWrite);
+            }
+            if (DelaySlotWrite) CompleteSlotWrite = Write;
+            else Write();
+        }
+        private void InvalidateUnifiedSlot(int slot, Action<bool> done) {
+            if (!RejectSlotWrite) _slotRecord = null;
+            done(!RejectSlotWrite);
+        }
         private void FreezeQuickMember(string scene) => Frozen = true;
         private string CaptureQuickMember(string scene) {
             if (!Frozen) throw new InvalidOperationException("captured before freezing");

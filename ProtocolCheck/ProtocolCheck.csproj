@@ -2,6 +2,10 @@
 
     <ItemGroup>
         <ProjectReference Include="../SSMP/SSMP.csproj" Aliases="production" AdditionalProperties="LangVersion=preview"/>
+        <PackageReference Include="Newtonsoft.Json" Version="13.0.3"/>
+        <Compile Include="../SSMP/Game/Client/Save/SlotContinuation.cs" Link="SlotContinuation.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/UnifiedSlotWrites.cs" Link="UnifiedSlotWrites.cs"/>
+        <Compile Include="../SSMP/Game/Client/Save/UnifiedSlotDocument.cs" Link="UnifiedSlotDocument.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/QuickSaveStore.cs" Link="QuickSaveStore.cs"/>
         <Compile Include="../SSMP/Game/Client/Save/MemberHolds.cs" Link="MemberHolds.cs"/>
         <Compile Include="../SSMP/Logging/BugReport.cs" Link="BugReport.cs"/>

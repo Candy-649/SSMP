@@ -11,6 +11,7 @@ using MonoMod.RuntimeDetour;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SSMP.Networking.Packet.Data;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine.EventSystems;
 using Logger = SSMP.Logging.Logger;
@@ -200,6 +201,7 @@ internal partial class CoopSave {
     /// loads.
     /// </summary>
     private PendingJoin? _pendingJoin;
+    private PendingJoin? _writingJoin;
 
     /// <summary>
     /// What the local player hears about the alignment once the aligned save has loaded, or null.
@@ -213,6 +215,10 @@ internal partial class CoopSave {
         public int Slot { get; init; }
 
         public JObject Merged { get; init; } = new();
+
+        public QuickMember? Anchor { get; init; }
+        public long Generation { get; init; }
+        public bool RestoreFields { get; init; }
 
         public CoopHostSyncReport Report { get; init; } = new();
 
@@ -271,6 +277,12 @@ internal partial class CoopSave {
                 OnSetLoadedGameData
             )
         );
+
+        _slotEntranceHook = CreateHook(
+            typeof(global::GameManager).GetMethod("PositionHeroAtSceneEntrance", InstanceFlags),
+            new Action<Action<global::GameManager>, global::GameManager>(PositionStartingHero)
+        );
+        EventHooks.UIManagerReturnToMainMenu += ClearSlotEntry;
 
         _readyForRespawnHook = CreateHook(
             typeof(global::GameManager).GetMethod("ReadyForRespawn", InstanceFlags, null, [typeof(bool)], null),
@@ -468,49 +480,42 @@ internal partial class CoopSave {
             return;
         }
 
-        byte[] bytes;
-        bool compressed;
-        try {
-            var json = TakeHostSave();
-            (bytes, compressed) = Pack(json);
-            Logger.Info(
-                $"Sending the host's save: {json.Length} characters, {bytes.Length} bytes" +
-                (compressed ? " compressed" : "")
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not take the host's save to send:\n{e}");
-
-            // The players who wait hear it, and why when that is known, rather than wait for good
-            var reason = TellWhyHostSaveFailed(e);
-            foreach (var request in _hostSaveRequests) {
-                SendHostSaveWait(request.Key, request.Value, HostSaveWait.Failed, reason);
-            }
-
-            _hostSaveRequests.Clear();
-            _hostSaveWaitTold.Clear();
-            return;
-        }
-
-        var partCount = (bytes.Length + HostSavePartSize - 1) / HostSavePartSize;
+        var json = TakeHostSave();
+        (byte[] Bytes, bool Compressed)? shared = null;
         foreach (var request in _hostSaveRequests) {
-            for (var part = 0; part < partCount; part++) {
-                var length = System.Math.Min(HostSavePartSize, bytes.Length - part * HostSavePartSize);
-                var chunk = new byte[length];
-                Array.Copy(bytes, part * HostSavePartSize, chunk, 0, length);
-                _hostSaveSends.Enqueue(new CoopSaveUpdate {
-                    TargetId = request.Key,
-                    Kind = CoopSaveUpdateKind.HostSave,
-                    Key = request.Value,
-                    Part = (ushort) part,
-                    PartCount = (ushort) partCount,
-                    FsmName = compressed ? HostSaveGzip : "",
-                    Bytes = chunk
-                });
+            try {
+                (byte[] Bytes, bool Compressed) packed;
+                if (GetJoiningAnchor(request.Key) is { } entry) {
+                    var personal = JObject.Parse(json);
+                    personal[SlotEntryProperty] = JObject.FromObject(entry);
+                    packed = Pack(personal.ToString(Formatting.None));
+                } else {
+                    packed = shared ??= Pack(json);
+                }
+                QueueHostSave(request.Key, request.Value, packed.Bytes, packed.Compressed);
+            } catch (Exception e) {
+                Logger.Error($"Could not send the host's save:\n{e}");
+                SendHostSaveWait(request.Key, request.Value, HostSaveWait.Failed, TellWhyHostSaveFailed(e));
             }
         }
 
         _hostSaveRequests.Clear();
         _hostSaveWaitTold.Clear();
+    }
+
+    private void QueueHostSave(ushort target, ulong request, byte[] bytes, bool compressed) {
+        var partCount = (bytes.Length + HostSavePartSize - 1) / HostSavePartSize;
+        if (partCount > ushort.MaxValue) throw new InvalidDataException("The co-op save is too large.");
+        Logger.Info($"Sending the host's save in {partCount} parts ({bytes.Length} bytes)");
+        for (var part = 0; part < partCount; part++) {
+            var length = System.Math.Min(HostSavePartSize, bytes.Length - part * HostSavePartSize);
+            var chunk = new byte[length];
+            Array.Copy(bytes, part * HostSavePartSize, chunk, 0, length);
+            _hostSaveSends.Enqueue(new CoopSaveUpdate {
+                TargetId = target, Kind = CoopSaveUpdateKind.HostSave, Key = request,
+                Part = (ushort) part, PartCount = (ushort) partCount, FsmName = compressed ? HostSaveGzip : "", Bytes = chunk
+            });
+        }
     }
 
     /// <summary>
@@ -666,6 +671,7 @@ internal partial class CoopSave {
     /// <returns>Whether the game's own choice of the save goes on.</returns>
     private bool OnJoinSlotSubmit(UnityEngine.UI.SaveSlotButton button, BaseEventData eventData) {
         var slot = button.SaveSlotIndex;
+        if (_writingJoin != null) return false;
         if (_pendingJoin is { } pending && pending.Slot == slot &&
             UnityEngine.Time.unscaledTime - pending.Time < PendingJoinKeepTime) {
             // A save enters through the game's own choice, which can hold it back, like a press that is too soon after
@@ -808,6 +814,7 @@ internal partial class CoopSave {
     /// the host of the connection before.
     /// </summary>
     private void ForgetJoin() {
+        _writingJoin = null;
         _pendingJoin = null;
         _warnedSlot = -1;
         _warnedText = null;
@@ -976,10 +983,29 @@ internal partial class CoopSave {
         }
 
         var hasSave = HasSave(button);
+        SlotLoad? entry = null;
         JObject client, newSave;
         try {
-            newSave = NewSave(hostSave);
-            client = hasSave ? ReadSave(button) : newSave;
+            if (hostSave[SlotEntryProperty] is { } token) {
+                hostSave.Remove(SlotEntryProperty);
+                entry = token.ToObject<SlotLoad>();
+                if (entry?.Anchor is not { } anchor || entry.Generation <= 0 || anchor.Player != LocalKey || !ValidAnchor(anchor)) {
+                    throw new InvalidDataException("Invalid continuation from host.");
+                }
+                var own = SlotContinuation.MemberProgress(slot, anchor.Slot, LocalKey, anchor.Player,
+                    hasSave && GetMarker(slot) != null, ReadUnifiedGame(slot), anchor.Game!,
+                    TryReadUnifiedProgress(slot, entry.Generation));
+                if (own == null) {
+                    ShowMessage(Lang.Pick($"Choose your matching co-op save in slot {anchor.Slot}.",
+                        $"请选用你在 {anchor.Slot} 号槽位的对应联机存档。"));
+                    return;
+                }
+                client = own;
+                newSave = NewSave(hostSave);
+            } else {
+                newSave = NewSave(hostSave);
+                client = hasSave ? ReadSave(button) : newSave;
+            }
         } catch (Exception e) {
             Logger.Error($"Could not read save slot {slot} to align it with the host's save:\n{e}");
             ShowMessage(GetGameTooOldText(e) ?? Lang.Pick("This save can't be read.", "这个存档读不出来。"));
@@ -1044,11 +1070,11 @@ internal partial class CoopSave {
         // One that wakes elsewhere, at the host's place, has the opening marked as played as it loads (see
         // MarkOpeningPlayed)
         var wakesAsNewGame = GetWakePlace(merged) == newGameWake;
-        _pendingJoin = new PendingJoin {
+        var joining = new PendingJoin {
             Slot = slot, Merged = merged, Report = report, HostName = hostName, Time = UnityEngine.Time.unscaledTime,
-            Opening = !hasSave && wakesAsNewGame
+            Opening = !hasSave && wakesAsNewGame, Anchor = entry?.Anchor, Generation = entry?.Generation ?? 0,
+            RestoreFields = entry?.Anchor is { } selected && JToken.DeepEquals(client, selected.Game)
         };
-        MarkCoopSave(slot, report.ArrivalsToSee);
         Logger.Info(
             $"Joining {hostName}'s game with save slot {slot} aligned to their save: {report}; " +
             $"{aheadBosses} bosses to fight again" + (report.AheadAct ? ", back to the host's act" : "")
@@ -1057,28 +1083,34 @@ internal partial class CoopSave {
             Logger.Info($"  {line}");
         }
 
-        if (hasSave) {
-            _bypassSubmit = true;
-            try {
-                button.OnSubmit(eventData);
-            } finally {
-                _bypassSubmit = false;
-            }
-
-            return;
+        var mergedSave = ReadGameData(merged);
+        _writingJoin = joining;
+        try {
+            WriteUnifiedJoinedSlot(slot, mergedSave, joining.Generation, written => {
+                if (_writingJoin != joining) return;
+                _writingJoin = null;
+                if (!written) {
+                    ShowMessage(Lang.Pick("Could not write the aligned co-op slot.", "无法写入对齐后的联机存档。"));
+                    return;
+                }
+                MarkCoopSave(slot, report.ArrivalsToSee);
+                if (!IsJoiningHost() || button == null || !button.isActiveAndEnabled) return;
+                _pendingJoin = joining;
+                if (!hasSave) {
+                    UIManager.instance.UIContinueGame(slot, mergedSave);
+                    return;
+                }
+                _bypassSubmit = true;
+                try {
+                    button.OnSubmit(eventData);
+                } finally {
+                    _bypassSubmit = false;
+                }
+            });
+        } catch {
+            _writingJoin = null;
+            throw;
         }
-
-        // An empty slot starts a new game in the game's own menu, so the new save is loaded the way a saved one is
-        // instead, and gets its file at once, which the game reads in place of the save handed over when it still has
-        // to set the screen up first
-        var gameManager = global::GameManager.instance;
-        var mergedSave = SaveDataUtility.DeserializeSaveData<SaveGameData>(merged.ToString(Formatting.None));
-        Platform.Current.WriteSaveSlot(slot, gameManager.GetBytesForSaveData(mergedSave), written => {
-            if (!written) {
-                Logger.Warn($"Could not write the aligned save to the empty save slot {slot} ahead of loading");
-            }
-        });
-        UIManager.instance.UIContinueGame(slot, mergedSave);
     }
 
     /// <summary>
@@ -1293,6 +1325,7 @@ internal partial class CoopSave {
     ) {
         // Every load starts over, so that the mark of a load that failed in the menu never reaches the next one
         _openingSlot = -1;
+        ClearSlotEntry();
         if (_pendingJoin is { } join && join.Slot == slot) {
             _pendingJoin = null;
             if (join.Opening) {
@@ -1301,6 +1334,9 @@ internal partial class CoopSave {
 
             try {
                 gameData = SaveDataUtility.DeserializeSaveData<SaveGameData>(join.Merged.ToString(Formatting.None));
+                _startingAnchor = join.Anchor;
+                _startingGeneration = join.Generation;
+                _restoreStartingFields = join.RestoreFields;
                 _joinSummary = GetJoinSummary(join);
                 Logger.Info($"Loading save slot {slot} aligned to the save of {join.HostName}");
                 if (_netClient.DirectJoin is { } direct) {
@@ -1312,10 +1348,40 @@ internal partial class CoopSave {
             } catch (Exception e) {
                 Logger.Error($"Could not load the aligned save of slot {slot}, loading it as it was:\n{e}");
             }
+        } else if (QuickIsHost && _netClient.IsConnected && GetMarker(slot) != null) {
+            try {
+                var persisted = ReadUnifiedGame(slot);
+                if (persisted != null) gameData = ReadGameData(persisted);
+                var anchor = ReadMatchingAnchor(slot, _playerData.Values.Select(p => p.SaveKey).Append(LocalKey));
+                if (anchor != null) {
+                    var member = DecodeAnchor(anchor, LocalKey);
+                    if (member.Slot == slot) {
+                        _restoreStartingFields = JToken.DeepEquals(persisted, member.Game);
+                        _startingAnchor = member;
+                        _hostEntry = anchor;
+                        _startingGeneration = anchor.SavedUtc.Ticks;
+                    }
+                }
+            } catch (Exception e) {
+                Logger.Warn($"Could not read the saved position for slot {slot}: {e.Message}");
+            }
         }
 
+        if (gameData.playerData.IsAct3IntroQueued || _slotEntranceHook == null) ClearSlotEntry();
         MarkOpeningPlayed(gameData.playerData, slot);
+        var silk = gameData.playerData.silk;
+        var silkParts = gameData.playerData.silkParts;
         orig(self, gameData, slot);
+        if (_startingAnchor != null) {
+            if (_restoreStartingFields) {
+                RestoreAnchorFields(gameData.playerData, _startingAnchor);
+                _settledTalkGifts.UnionWith(_startingAnchor.SettledGifts);
+            }
+            gameData.playerData.silk = silk;
+            gameData.playerData.silkParts = silkParts;
+            gameData.playerData.atBench = false;
+            if (!QuickIsHost) RememberUnifiedGeneration(slot, _startingGeneration);
+        }
     }
 
     public void ReportDirectJoinScene(bool ready) {
@@ -1406,6 +1472,7 @@ internal partial class CoopSave {
     ) {
         var slot = _openingSlot;
         _openingSlot = -1;
+        if (isFirstLevelForPlayer && BeginSlotEntry(self)) return;
         if (slot < 0 || slot != self.profileID || !isFirstLevelForPlayer) {
             orig(self, isFirstLevelForPlayer);
             return;

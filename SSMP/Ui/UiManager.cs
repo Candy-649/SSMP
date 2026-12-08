@@ -639,7 +639,7 @@ internal class UiManager : IUiManager {
         RosaryLoansButtonKey => Lang.Pick("Rosary loans", "念珠往来"),
         PersonalSettingsButtonKey => Lang.Pick("Personal settings", "个人设置"),
         RoomSettingsButtonKey => Lang.Pick("Room settings", "房间设置"),
-        QuickSaveButtonKey => Lang.Pick("Team quick save", "全队快速存档"),
+        QuickSaveButtonKey => Lang.Pick("Co-op save", "联机存档"),
         _ => null
     };
 

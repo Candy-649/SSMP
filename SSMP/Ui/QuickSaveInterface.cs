@@ -225,9 +225,9 @@ internal sealed partial class QuickSaveInterface {
         if (keys.QuickSave.WasPressed && _save.QuickIsHost) _save.QuickSaveNow();
         if (keys.QuickLoad.WasPressed) {
             _holdRequest = pending;
-            _holdPlace = pending.Length != 0 ? pending : _save.QuickSlotLabel(false);
+            _holdPlace = pending.Length != 0 ? pending : _save.QuickSlotLabel();
             if (_holdPlace.Length == 0) {
-                Toast(Pick("No team quick save yet", "暂无全队快速档"));
+                Toast(Pick("No co-op save to load", "暂无可读取的联机存档"));
                 return;
             }
             _holdStart = now;
@@ -238,9 +238,9 @@ internal sealed partial class QuickSaveInterface {
         if (fraction >= 1f) {
             _holdStart = -1;
             if (_holdRequest.Length != 0) _save.QuickAnswerRequest(true);
-            else _save.QuickLoadNow(false);
+            else _save.QuickLoadNow();
         } else {
-            _notice.text = Pick($"Quick load · {_holdPlace} · {fraction:P0}", $"快速读档 · {_holdPlace} · {fraction:P0}");
+            _notice.text = Pick($"Load · {_holdPlace} · {fraction:P0}", $"读档 · {_holdPlace} · {fraction:P0}");
         }
     }
 
@@ -311,25 +311,19 @@ internal sealed partial class QuickSaveInterface {
             });
             Add(Pick("Back", "返回"), () => ChangePage(Page.Saves));
         } else {
-            _title.text = Pick("Team quick save", "全队快速存档");
-            if (_save.QuickIsHost) Add(Pick("Quick save", "快速存档"), () => FromMenu(_save.QuickSaveNow), !_save.QuickBusy);
+            _title.text = Pick("Co-op save", "联机存档");
+            if (_save.QuickIsHost) Add(Pick("Save", "存档"), () => FromMenu(_save.QuickSaveNow), !_save.QuickBusy);
             else _hint.text = Pick("The host confirms team loads.", "全队读档由房主确认。");
-            AddLoad(false);
-            AddLoad(true);
+            var slot = _save.QuickSlotLabel();
+            var load = _save.QuickIsHost ? Pick("Load", "读档") : Pick("Request load", "请求读档");
+            Add(load + " · " + (slot.Length == 0 ? Pick("Empty", "暂无存档") : slot),
+                () => FromMenu(_save.QuickLoadNow), !_save.QuickBusy && slot.Length != 0);
             if (_save.QuickRequester.Length != 0) Add(Pick("Reply to load request", "答复读档请求"), () => ChangePage(Page.Request));
             Add(Pick("Shortcut bindings", "快捷键设置"), () => ChangePage(Page.Bindings));
             Add(Pick("Back", "返回"), () => _leave = true);
         }
         for (var i = _rowsUsed; i < _rows.Length; i++) _rows[i].Button.gameObject.SetActive(false);
         if (ShowsSteel) LayoutSteelChoices();
-    }
-
-    private void AddLoad(bool previous) {
-        var slot = _save.QuickSlotLabel(previous);
-        var label = previous ? Pick("Load previous", "读取上一次") : Pick("Quick load", "读取快速档");
-        if (!_save.QuickIsHost) label = previous ? Pick("Request previous save", "请求读取上一次") : Pick("Request quick load", "请求读取快速档");
-        Add(label + " · " + (slot.Length == 0 ? Pick("Empty", "暂无存档") : slot),
-            () => FromMenu(() => _save.QuickLoadNow(previous)), !_save.QuickBusy && slot.Length != 0);
     }
 
     private void Add(string label, Action action, bool enabled = true) {
@@ -359,7 +353,7 @@ internal sealed partial class QuickSaveInterface {
     }
 
     private void BindRow(PlayerAction action, bool pad) {
-        var name = action == _settings.Keybinds.QuickSave ? Pick("Quick save", "快速存档") : Pick("Quick load", "快速读档");
+        var name = action == _settings.Keybinds.QuickSave ? Pick("Save", "存档") : Pick("Load", "读档");
         var binding = pad ? action.GetControllerButtonBinding().ToString() : action.GetKeyOrMouseBinding().ToString();
         if (binding == "None" || binding.Length == 0) binding = Pick("Unbound", "未绑定");
         Add(name + " · " + (pad ? Pick("Gamepad", "手柄") : Pick("Keyboard", "键盘")) + " · " + binding, () => {

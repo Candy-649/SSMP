@@ -15,7 +15,7 @@ internal sealed class QuickSaveRecord(string scene, DateTime savedUtc, Dictionar
 
 internal sealed class QuickSaveStore {
     internal const int MaxMemberBytes = 8 * 1024 * 1024;
-    private const int MaxFileBytes = 64 * 1024 * 1024;
+    internal const int MaxFileBytes = 64 * 1024 * 1024;
     private const uint Signature = 0x31514D53;
     private const int DigestLength = 32;
     private readonly string _current;
@@ -44,6 +44,10 @@ internal sealed class QuickSaveStore {
 
     public QuickSaveRecord Read(bool previous) {
         using var file = File.OpenRead(previous ? _previous : _current);
+        return Decode(file);
+    }
+
+    internal static QuickSaveRecord Decode(Stream file) {
         if (file.Length < DigestLength || file.Length > MaxFileBytes) {
             throw new InvalidDataException("Invalid quick-save size");
         }
@@ -72,7 +76,7 @@ internal sealed class QuickSaveStore {
         return new QuickSaveRecord(scene, savedUtc, players);
     }
 
-    public void Write(QuickSaveRecord record) {
+    internal static byte[] Encode(QuickSaveRecord record) {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write(Signature);
@@ -95,12 +99,24 @@ internal sealed class QuickSaveStore {
         stream.Position = 0;
         using var hash = SHA256.Create();
         var digest = hash.ComputeHash(stream);
+        stream.Position = stream.Length;
+        stream.Write(digest, 0, digest.Length);
+        return stream.ToArray();
+    }
+
+    internal void ArchiveLegacy() {
+        foreach (var path in new[] { _current, _previous }) {
+            if (File.Exists(path)) File.Move(path, path + "." + Guid.NewGuid().ToString("N") + ".legacy");
+        }
+    }
+
+    public void Write(QuickSaveRecord record) {
+        var data = Encode(record);
         Directory.CreateDirectory(Path.GetDirectoryName(_current)!);
         var temp = _current + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                stream.WriteTo(file);
-                file.Write(digest, 0, digest.Length);
+                file.Write(data, 0, data.Length);
                 file.Flush(true);
             }
             if (File.Exists(_current)) {

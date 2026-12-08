@@ -34,23 +34,29 @@ internal static class QuickSaveSessionCheck {
 
         string guestToast = "";
         guest.QuickNotice += s => guestToast = s;
-        var saved = team.Select(p => p.State).ToArray();
         host.QuickSaveNow();
         Pump(team, (sender, packet) => sender != other || (QuickAction) packet.Part != QuickAction.Frozen);
         Expect(team.All(p => p.Frozen && p.Captures == 0), "No captures are valid until the full team is frozen.");
         Time.realtimeSinceStartup += 91;
         Pump(team);
         Expect(team.All(p => !p.Frozen), "A stalled freeze barrier must be reversible.");
+        host.DelaySlotWrite = true;
         host.QuickSaveNow();
         Expect(host.Frozen, "Host must freeze before requesting captures.");
         Pump(team);
-        Expect(team.All(p => !p.Frozen && p.QuickSlotLabel(false) != ""), "Capture must publish to all players.");
+        Expect(team.All(p => p.Frozen && p.QuickSlotLabel().Length == 0) && host.CompleteSlotWrite != null,
+            "A captured save must wait for the native slot write before announcing success.");
+        host.CompleteSlotWrite!();
+        host.DelaySlotWrite = false;
+        Pump(team);
+        Expect(guest.Generation > 0 && guest.Generation == other.Generation, "Guests did not receive the committed generation.");
+        Expect(team.All(p => !p.Frozen && p.QuickSlotLabel() != ""), "Capture must publish to all players.");
 
-        var english = host.QuickSlotLabel(false);
+        var english = host.QuickSlotLabel();
         Expect(english.StartsWith("Deep Docks · ") && guestToast.EndsWith(english),
             "Save toast and slot must show the same localized area and save time.");
         TeamCherry.Localization.Language.Selected = 1;
-        Expect(guest.QuickSlotLabel(false) == english.Replace("Deep Docks", "深坞") &&
+        Expect(guest.QuickSlotLabel() == english.Replace("Deep Docks", "深坞") &&
             QuickSaveLocation.Area("UnmappedRoom") == "UnmappedRoom",
             "Clients must format the host's scene locally and keep unknown room IDs usable.");
         TeamCherry.Localization.Language.Selected = 0;
@@ -61,24 +67,31 @@ internal static class QuickSaveSessionCheck {
         var current = team.Select(p => p.State).ToArray();
         host.QuickSaveNow();
         Pump(team);
+        host.RejectSlotWrite = true;
+        foreach (var player in team) player.State = "failed-write";
+        host.QuickSaveNow();
+        Pump(team);
+        host.RejectSlotWrite = false;
+        Expect(team.All(p => !p.Frozen) && guestToast == "Could not write the save slot.",
+            "A failed native write was reported as a committed save.");
         for (var i = 0; i < 3; i++) {
             foreach (var player in team) {
                 player.State = "spent";
             }
-            guest.QuickLoadNow(true);
+            guest.QuickLoadNow();
             Pump(team);
             Expect(host.QuickRequester.Contains(guest.Self.Username) && team.All(p => p.State == "spent"),
                 "A guest must wait for host approval.");
             host.QuickAnswerRequest(true);
             Pump(team);
-            Expect(saved.SequenceEqual(team.Select(p => p.State)), "Every player must recover their own previous state.");
+            Expect(current.SequenceEqual(team.Select(p => p.State)), "Every player must recover their own latest saved state.");
             Expect(host.Epoch != 0 && team.All(p => p.Epoch == host.Epoch && !p.Frozen), "All epochs must agree.");
         }
         var epoch = host.Epoch;
         other.RejectPreparation = true;
-        host.QuickLoadNow(false);
+        host.QuickLoadNow();
         Pump(team);
-        Expect(saved.SequenceEqual(team.Select(p => p.State)) && team.All(p => !p.Frozen && p.Epoch == epoch),
+        Expect(current.SequenceEqual(team.Select(p => p.State)) && team.All(p => !p.Frozen && p.Epoch == epoch),
             "A failed preparation must release everyone without applying any snapshot.");
         other.RejectPreparation = false;
 
@@ -87,12 +100,12 @@ internal static class QuickSaveSessionCheck {
         Time.realtimeSinceStartup += 91;
         Pump(team);
         Expect(team.All(p => !p.Frozen), "Timeout must release the team.");
-        host.QuickLoadNow(false);
+        host.QuickLoadNow();
         Pump(team);
         Expect(current.SequenceEqual(team.Select(p => p.State)), "An incomplete capture replaced the current checkpoint.");
 
         other.RejectCommit = true;
-        host.QuickLoadNow(true);
+        host.QuickLoadNow();
         Pump(team);
         Expect(team.All(p => !p.Connected), "Divergent players continued after commit failure.");
     }

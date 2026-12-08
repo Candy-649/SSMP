@@ -34,8 +34,8 @@ internal partial class CoopSave {
     private readonly Dictionary<string, ulong> _steelClosed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ulong> _steelHandledDeaths = new(StringComparer.Ordinal);
     private string _quickHostKey = "";
+    private (long, long) _steelCatalogStamp;
     private float _steelNextCatalogCheck;
-    private (string Folder, int Slot, string Team, (long, long) Current, (long, long) Previous)? _steelCatalogStamp;
     private ulong _steelLastNumber, _steelLocalToken;
     private float _steelNextSend;
     private string _steelStatus = "";
@@ -90,31 +90,27 @@ internal partial class CoopSave {
     }
 
     internal QuickSaveLocation? SteelCheckpoint() {
-        if (QuickIsHost && _netClient.IsConnected && QuickSlot > 0 && Time.realtimeSinceStartup >= _steelNextCatalogCheck) {
+        if (QuickIsHost && _netClient.IsConnected && QuickSlot > 0 &&
+            Time.realtimeSinceStartup >= _steelNextCatalogCheck) {
             _steelNextCatalogCheck = Time.realtimeSinceStartup + 1f;
             try {
-                if (GetSaveFolder() is { } folder) {
-                    var store = QuickStore(QuickSlot);
-                    var team = string.Join("/", _playerData.Values.Select(p => p.SaveKey).OrderBy(k => k, StringComparer.Ordinal));
-                    var stamp = (folder, QuickSlot, team, store.Stamp(false), store.Stamp(true));
-                    if (_steelCatalogStamp != stamp) {
-                        _steelCatalogStamp = stamp;
-                        RefreshQuickCatalog(QuickSlot, validate: true);
-                    }
+                var stamp = GetUnifiedStamp(QuickSlot);
+                if (_quickSendCatalog || _quickCatalogSlot != QuickSlot || _steelCatalogStamp != stamp) {
+                    _steelCatalogStamp = stamp;
+                    RefreshQuickCatalog(QuickSlot);
                 }
-            } catch (Exception e) {
-                _steelStatus = e.Message;
-                _quickCurrent = _quickPrevious = null;
+            } catch (Exception ex) {
+                _steelStatus = ex.Message;
+                _quickCurrent = null;
             }
         }
-        return _quickCurrent ?? _quickPrevious;
+        return _quickCurrent;
     }
 
     internal void SteelLoad(QuickSaveLocation? displayed) {
-        if (!SteelCanDecide || displayed == null || SteelCheckpoint() is not { } checkpoint ||
-            checkpoint.Scene != displayed.Scene || checkpoint.UtcTicks != displayed.UtcTicks) return;
+        if (!SteelCanDecide || displayed == null) return;
         _steelStatus = "";
-        StartQuickRound(true, _quickCurrent == null, _steel!.Id);
+        StartQuickRound(true, _steel!.Id, displayed);
     }
 
     internal void SteelAcceptDeath(ulong revision) {
@@ -212,6 +208,34 @@ internal partial class CoopSave {
 
     private void CloseHostSteel(ulong load) {
         var s = _steel!;
+        if (load != 0) {
+            PublishSteelDecision(s, load);
+            return;
+        }
+        if (s.ClosingLoad.HasValue) return;
+        s.ClosingLoad = 0;
+        try {
+            InvalidateUnifiedSlot(s.Slot, OnRetired);
+        } catch (Exception ex) {
+            SSMP.Logging.Logger.Warn("Could not retire the co-op slot: " + ex.Message);
+            OnRetired(false);
+        }
+
+        void OnRetired(bool ok) {
+            if (_steel != s) return;
+            if (!ok) {
+                s.ClosingLoad = null;
+                CancelSteelVerification();
+                _steelStatus = Lang.Pick("Could not clear recovery data. Try again.", "未能清除恢复数据，请重试。");
+                SteelRevision++;
+                return;
+            }
+            _quickSendCatalog = true;
+            PublishSteelDecision(s, load);
+        }
+    }
+
+    private void PublishSteelDecision(SteelDecision s, ulong load) {
         foreach (var (key, token) in s.Deaths) _steelHandledDeaths[key] = token;
         s.Verification = 0;
         s.ClosingLoad = load;
@@ -265,7 +289,6 @@ internal partial class CoopSave {
         _steelLocalToken = 0;
         _steelStatus = "";
         _steelHandledDeaths.Clear();
-        _steelCatalogStamp = null;
         _steelReceipts.Clear();
         SteelRevision++;
     }

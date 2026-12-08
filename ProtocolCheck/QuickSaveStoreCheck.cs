@@ -4,6 +4,7 @@ namespace ProtocolCheck;
 
 internal static class QuickSaveStoreCheck {
     internal static void Run() {
+        UnifiedSlotDocumentCheck.Run();
         var directory = Directory.CreateTempSubdirectory("ssmp-quick-");
         try {
             var store = new QuickSaveStore(directory.FullName, 1);

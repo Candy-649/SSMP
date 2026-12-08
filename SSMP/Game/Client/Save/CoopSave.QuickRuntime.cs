@@ -35,12 +35,14 @@ internal partial class CoopSave {
     private sealed class QuickRestore {
         public QuickMember Member { get; }
         public SaveGameData Data { get; }
+        public string? RespawnGate { get; }
         public bool Released;
         public bool Committed;
 
-        public QuickRestore(QuickMember member, SaveGameData data) {
+        public QuickRestore(QuickMember member, SaveGameData data, string? respawnGate) {
             Member = member;
             Data = data;
+            RespawnGate = respawnGate;
         }
     }
 
@@ -154,7 +156,7 @@ internal partial class CoopSave {
                 Version = 1, Player = LocalKey, Slot = _sessionSlot, Scene = scene,
                 X = position.x, Y = position.y, FacingRight = hero.cState.facingRight,
                 Transient = transient, Layout = layout, Marker = marker, SettledGifts = _settledTalkGifts.ToArray(),
-                Game = JObject.Parse(TakeHostSave())
+                Game = CaptureUnifiedGame(gm, _sessionSlot)
             });
         } catch {
             UnholdQuickRuntime();
@@ -165,34 +167,15 @@ internal partial class CoopSave {
     private void PrepareQuickRestore(string json, string scene) {
         var gm = global::GameManager.UnsafeInstance;
         if (_quickRuntime != null || gm == null || gm.profileID != _sessionSlot || _sessionSlot <= 0 ||
-            HeroController.UnsafeInstance == null || GetCurrentMarker() == null || IsSceneWithoutRoom(scene)) {
+            HeroController.UnsafeInstance == null || GetCurrentMarker() == null || IsSceneWithoutRoom(scene) && scene != ActOpening) {
             throw new InvalidOperationException(Lang.Pick("Load the matching co-op slot first.", "请先进入对应的联机档位。"));
         }
-        var member = JsonConvert.DeserializeObject<QuickMember>(json);
-        if (member?.Version != 1 || member.Slot != _sessionSlot || member.Player != LocalKey ||
-            member.Scene != scene || member.Marker == null || float.IsNaN(member.X) || float.IsInfinity(member.X) ||
-            float.IsNaN(member.Y) || float.IsInfinity(member.Y) || member.Game?["playerData"] is not JObject ||
-            member.Game["sceneData"] is not JObject || member.Transient == null ||
-            IsLayoutScene(scene) && member.Layout is not { Rolls: not null, Doors: not null, Decider.Length: > 0 }) {
-            throw new InvalidOperationException(Lang.Pick("This quick save does not match your player or slot.", "快速档与当前角色或档位不匹配。"));
-        }
-        var data = SaveDataUtility.DeserializeSaveData<SaveGameData>(member.Game.ToString(Formatting.None));
-        if (data?.playerData == null || data.sceneData == null || data.playerData.health <= 0) {
-            throw new InvalidOperationException(Lang.Pick("The quick save is incomplete.", "快速档不完整。"));
-        }
-
+        var (member, data, gate) = ResolveSlotLoad(json, scene);
         if (_steelProtectedSlot > 0 && data.playerData.permadeathMode != gm.playerData.permadeathMode) {
             throw new InvalidOperationException(Lang.Pick("The checkpoint was saved in a different mode.", "这个快速档与当前存档的游戏模式不同。"));
         }
-        foreach (var field in QuickTransientFields) {
-            if (!member.Transient.TryGetValue(field.Name, out var token)) {
-                throw new InvalidOperationException(Lang.Pick("The quick save is incomplete.", "快速档不完整。"));
-            }
-            field.SetValue(data.playerData, token.ToObject(field.FieldType));
-        }
-
         if (UIManager.instance?.uiState == UIState.PAUSED) PauseManager.ImmediateUnpauseIfPaused();
-        _quickRuntime = new QuickRestore(member, data);
+        _quickRuntime = new QuickRestore(member, data, gate);
         HoldQuickRuntime();
     }
 
@@ -257,7 +240,7 @@ internal partial class CoopSave {
         if (!StillActive()) throw new InvalidOperationException("Quick load cancelled before scene transition.");
         var hero = HeroController.instance;
         var installed = false;
-        var positioned = false;
+        var positioned = restore.RespawnGate != null;
         Exception? installError = null;
         void Install() {
             gm.NextSceneWillActivate -= Install;
@@ -270,7 +253,12 @@ internal partial class CoopSave {
                 foreach (var field in QuickSceneFields) field.SetValue(gm.sceneData, field.GetValue(restore.Data.sceneData));
                 foreach (var field in QuickTransientFields) field.SetValue(gm.playerData, field.GetValue(restore.Data.playerData));
                 GetMarkers().Slots[GetSlotKey(member.Slot)] = member.Marker!;
+                _loadedWithCheckpoint = restore.RespawnGate != null && member.Marker?.BossScene != null;
+                if (_loadedWithCheckpoint) _checkpointMoveTime = Time.unscaledTime;
                 _settledTalkGifts.UnionWith(member.SettledGifts);
+                if (member.Scene == ActOpening) {
+                    typeof(global::GameManager).GetMethod("StartAct3", InstanceFlags)!.Invoke(gm, null);
+                }
                 _roundState = null;
                 _agreedStoryValues = null;
                 _sentWorldItems = GetWorldItems();
@@ -284,22 +272,16 @@ internal partial class CoopSave {
             }
         }
         void Place(bool _) {
-            if (!SameSlot() || HeroController.UnsafeInstance != hero || gm.GetEntryGateName() != "dreamGate" ||
+            if (restore.RespawnGate != null || !SameSlot() || HeroController.UnsafeInstance != hero || gm.GetEntryGateName() != "dreamGate" ||
                 SceneUtil.GetCurrentSceneName() != member.Scene) return;
-            var position = new Vector3(member.X, member.Y, hero.transform.position.z);
-            hero.rb2d.position = position;
-            hero.transform.position = position;
-            hero.rb2d.linearVelocity = Vector2.zero;
-            if (member.FacingRight) hero.FaceRight();
-            else hero.FaceLeft();
-            hero.EnableRenderer();
+            PlaceAtAnchor(hero, member);
             positioned = true;
         }
 
         using var entry = new Hook(
             typeof(global::GameManager).GetMethod("PositionHeroAtSceneEntrance", InstanceFlags)!,
             new Action<Action<global::GameManager>, global::GameManager>((orig, self) => {
-                if (self == gm && SameSlot() && SceneUtil.GetCurrentSceneName() == member.Scene &&
+                if (restore.RespawnGate == null && self == gm && SameSlot() && SceneUtil.GetCurrentSceneName() == member.Scene &&
                     gm.GetEntryGateName() == "dreamGate") {
                     hero.transform.position = new Vector3(member.X, member.Y, hero.transform.position.z);
                 } else {
@@ -311,20 +293,21 @@ internal partial class CoopSave {
         try {
             ResetRoomLayouts();
             ForgetLocalLayout();
-            if (member.Layout is { } layout) {
-                var saved = new LayoutRecord(member.Scene, layout.Decider);
-                foreach (var roll in layout.Rolls) saved.Rolls.Add(roll.Key, roll.Value);
-                foreach (var door in layout.Doors) saved.Doors.Add(door.Key, door.Value);
-                _layouts[member.Scene] = saved;
-                if (layout.Taken != null) _takenDoors[member.Scene] = layout.Taken;
-            }
+            RestoreAnchorLayout(member);
             var load = new QuickSceneLoadInfo(gm) {
-                SceneName = member.Scene, EntryGateName = "dreamGate", WaitForSceneTransitionCameraFade = true
+                SceneName = member.Scene, EntryGateName = restore.RespawnGate ?? "dreamGate", WaitForSceneTransitionCameraFade = true
             };
+            gm.RespawningHero = restore.RespawnGate != null && member.Scene != ActOpening;
+            if (member.Scene == ActOpening) {
+                load.Visualization = (global::GameManager.SceneLoadVisualizations) (-1);
+                load.IsFirstLevelForPlayer = true;
+                load.AlwaysUnloadUnusedAssets = true;
+            }
             if (!BeginMove(hero, load)) {
+                gm.RespawningHero = false;
                 throw new InvalidOperationException("The game declined the quick-load scene transition.");
             }
-            while (gm.IsInSceneTransition || !restore.Released && (!positioned || !gm.HasFinishedEnteringScene)) {
+            while (gm.IsInSceneTransition || !restore.Released && (!positioned || member.Scene != ActOpening && !gm.HasFinishedEnteringScene)) {
                 if (Time.realtimeSinceStartup >= deadline || !SameSlot()) {
                     throw new TimeoutException("The quick-load scene did not become ready.");
                 }
