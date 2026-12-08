@@ -161,4 +161,7 @@ public interface IServerSettings {
 
     /// <summary>Whether a lethal Steel Soul hit waits for the room host to choose recovery or permanent death.</summary>
     bool AskBeforeSteelSoulDeath { get; }
+
+    /// <summary>Whether a clash or parry pauses only the game of the player who made it, which then catches up.</summary>
+    bool LocalClashHitstop { get; }
 }

@@ -344,6 +344,17 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
         }
     }
 
+    /// <inheritdoc/>
+    [SettingAlias("localclash", "clashhitstop")]
+    public bool LocalClashHitstop {
+        get;
+        set {
+            if (field == value) return;
+            field = value;
+            ChangeEvent?.Invoke(nameof(LocalClashHitstop));
+        }
+    } = true;
+
     /// <summary>
     /// Set all properties in this <see cref="ServerSettings"/> instance to the values from the given
     /// <see cref="ServerSettings"/> instance.

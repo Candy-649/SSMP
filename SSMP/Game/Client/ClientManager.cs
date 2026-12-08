@@ -477,7 +477,10 @@ internal class ClientManager : IClientManager {
         _arenaCoop.BossArenaWonEvent += _coopSave.OnBossArenaWon;
         _arenaCoop.ArenaWonEvent += _coopSave.OnArenaWon;
         _coopHits = new CoopHits(
-            netClient, _playerData, _gamePatcher, _entityManager, () => _coopSave.CheckedMemberIds
+            netClient, _playerData, _gamePatcher, _entityManager, () => _coopSave.CheckedMemberIds,
+            () => _isHostingServer
+                ? _modSettings.ServerSettings?.LocalClashHitstop != false
+                : _serverSettings.LocalClashHitstop
         );
         _coopHits.CreatureHitEvent += _fightOutline.NoteCreatureHit;
         _minigameCoop = new MinigameCoop(netClient, _playerData, () => _coopSave.CheckedMemberIds, uiManager);

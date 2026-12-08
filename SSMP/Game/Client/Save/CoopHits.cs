@@ -207,6 +207,8 @@ internal partial class CoopHits {
     /// </summary>
     private readonly Func<IReadOnlyCollection<ushort>> _getMembers;
 
+    private readonly Func<bool> _localClashHitstop;
+
     /// <summary>
     /// The hooks that are registered while connected to a server.
     /// </summary>
@@ -481,13 +483,15 @@ internal partial class CoopHits {
         Dictionary<ushort, ClientPlayerData> playerData,
         GamePatcher gamePatcher,
         EntityManager entityManager,
-        Func<IReadOnlyCollection<ushort>> getMembers
+        Func<IReadOnlyCollection<ushort>> getMembers,
+        Func<bool> localClashHitstop
     ) {
         _netClient = netClient;
         _playerData = playerData;
         _gamePatcher = gamePatcher;
         _entityManager = entityManager;
         _getMembers = getMembers;
+        _localClashHitstop = localClashHitstop;
     }
 
     /// <summary>
@@ -715,6 +719,7 @@ internal partial class CoopHits {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateHitstopDebt;
     }
 
     /// <summary>
@@ -731,6 +736,8 @@ internal partial class CoopHits {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateEarlyThingStrikes;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateHitstopDebt;
+        ClearHitstopDebt();
         _heldReplays.Clear();
         _earlyChases.Clear();
         _earlyThingStrikes.Clear();
@@ -1353,6 +1360,12 @@ internal partial class CoopHits {
                       $"fsm='{executing?.GameObject?.name}'/'{executing?.Name}'/'{executing?.ActiveStateName}' " +
                       $"hero='{Diag.HeroClip()}'";
         if (_clashing || IsLocalParry()) {
+            if (KeepsClashLocal) {
+                Diag.Log($"freeze kept local: {context}");
+                PlayClashLocally(orig, self, type, onFinish);
+                return;
+            }
+
             Diag.Log($"freeze told to room: {context}");
             TellFreeze(type);
         } else if (_isReplaying || TakesAnothersBlow) {
@@ -1397,7 +1410,14 @@ internal partial class CoopHits {
         );
         if (_halveNextFreezeMoment) {
             _halveNextFreezeMoment = false;
-            return orig(self, rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish);
+            rampDownTime /= 2f;
+            waitTime /= 2f;
+            rampUpTime /= 2f;
+        }
+
+        if (_privateNextFreezeMoment) {
+            _privateNextFreezeMoment = false;
+            HoldPrivateFreeze(rampDownTime + waitTime + rampUpTime);
         }
 
         return orig(self, rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
@@ -1514,9 +1534,14 @@ internal partial class CoopHits {
     /// Stands this game still for a clash or a parry of the player of another member in this room as their game stood
     /// still for it (see <see cref="TellFreeze"/>), from when the word comes, for as long as there.
     /// </summary>
-    private static void FreezeAsTold(CoopHitUpdate update) {
+    private void FreezeAsTold(CoopHitUpdate update) {
         var type = (FreezeMomentTypes) update.Index;
         if (update.Scene != SceneManager.GetActiveScene().name || !Enum.IsDefined(typeof(FreezeMomentTypes), type)) {
+            return;
+        }
+
+        if (_localClashHitstop()) {
+            Diag.Log($"freeze from player {update.PlayerId}'s {update.Responder} left out: {type}");
             return;
         }
 

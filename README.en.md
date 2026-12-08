@@ -42,6 +42,8 @@ For boss practice, have the host press `F5` while everyone is on the ground in t
 
 For Steel Soul, the host can enable the lethal-hit prompt in **Pause → Options → Room settings**. It is off by default. With it on, a lethal hit suspends the death locally while the host decides for the team. The prompt shows who was hit and the location and time of the checkpoint the team will return to. The button uses the previous valid checkpoint if the latest is unavailable. The host can retry a failed load or confirm twice to allow permanent death. Create a team checkpoint with F5 before the fight.
 
+A clash or a parry pauses only the game of the player who made it, for half as long, and teammates do not pause with it. That game then runs slightly faster for about a second to make up the paused time, so everyone keeps seeing enemies at the same point of their moves. The host can turn off **Clash hitstop only for the striker** in **Pause → Options → Room settings** to have the whole team pause together for the full length again.
+
 ## Updates and troubleshooting
 
 | Situation | What to do |
@@ -96,6 +98,8 @@ All names for the settings are case-insensitive, but are written in case for cla
 - `EnemyHealthExponentialFactor` (`enemyhppower`, `enemyhpexp`), `EnemyHealthLinearFactor` (`enemyhplinear`) and `EnemyHealthFixedFactor` (`enemyhpfixed`) set the factors for modes 1, 2 and 3 respectively. The menu shows multipliers. The command uses tenths, with defaults of `15`, `5` and `15` and effective ranges of `10–30`, `0–30` and `5–50`.
 - `IsPvpEnabled` (default `false`): allows players to damage one another. The attack and damage settings below apply to PvP.
     - Aliases: `pvp`
+- `LocalClashHitstop` (default `true`): a clash or a parry pauses only the game of the player who made it, for half as long, and that game catches up afterwards.
+    - Aliases: `localclash`, `clashhitstop`
 - `AlwaysShowMapIcons` (default `true`): shares all players' locations regardless of their equipped tools.
     - Aliases: `globalmapicons`
 - `OnlyBroadcastMapIconWithCompass` (default `true`): shares a player's location when they have the compass equipped.

@@ -51,6 +51,8 @@ internal sealed class RoomSettingsView {
         _checkpoint.fontSize = 13;
         rules.RefreshRows.Add((_, _) => RefreshCheckpoint());
         rules.Height += RowHeight;
+        AddSwitch(rules, nameof(IServerSettings.LocalClashHitstop),
+            "Clash hitstop only for the striker", "拼刀顿帧只停自己");
         AddSwitch(rules, nameof(IServerSettings.IsPvpEnabled), "Player vs player", "玩家对战（PvP）");
         AddSwitch(rules, nameof(IServerSettings.TeamsEnabled), "Teams", "允许组队");
         AddSwitch(rules, nameof(IServerSettings.DisplayNames), "Player names", "显示玩家名称");

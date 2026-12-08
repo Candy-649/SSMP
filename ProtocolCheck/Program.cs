@@ -57,6 +57,7 @@ internal static class Program {
         ("--teammate-effects", TeammateEffectsCheck.Run),
         ("--position-sync", PositionSyncCheck.Run),
         ("--room-menu-pause", RoomMenuPauseCheck.Run),
+        ("--hitstop-debt", HitstopDebtCheck.Run),
     ];
 
     private static int Main(string[] args) {
