@@ -16,16 +16,6 @@ namespace SSMP.Networking.Transport.SteamRelay;
 /// their log said nothing either - which is what made a failed game impossible to tell apart from a quiet one.
 /// </summary>
 internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTransport {
-    /// <summary>
-    /// Polling interval in milliseconds, matching the old transport's ~58Hz.
-    /// </summary>
-    private const double PollIntervalMS = 17.2;
-
-    /// <summary>
-    /// How far behind the poll schedule may fall before it is simply reset.
-    /// </summary>
-    private const long MaxLagMS = 500;
-
     /// <inheritdoc />
     public event Action<byte[], int>? DataReceivedEvent;
 
@@ -285,7 +275,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     }
 
     /// <summary>
-    /// Polls for incoming messages on a steady schedule, the same way the older transport does.
+    /// Polls more frequently while the relay channel is carrying traffic.
     /// </summary>
     private void ReceiveLoop() {
         var tokenSource = _receiveTokenSource;
@@ -295,7 +285,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
         var stopwatch = Stopwatch.StartNew();
         Func<int> receiveBatch = ReceivePackets;
         var nextPollTime = stopwatch.ElapsedMilliseconds;
-        const long pollInterval = (long)PollIntervalMS;
+        var poll = new SteamRelayReceivePoll();
 
         using var waitHandle = new ManualResetEventSlim(false);
 
@@ -308,12 +298,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
                     break;
                 }
 
-                var currentTime = stopwatch.ElapsedMilliseconds;
-                if (currentTime > nextPollTime + MaxLagMS) {
-                    nextPollTime = currentTime;
-                }
-
-                var waitTime = nextPollTime - currentTime;
+                var waitTime = nextPollTime - stopwatch.ElapsedMilliseconds;
                 if (waitTime > 0) {
                     try {
                         waitHandle.Wait((int)waitTime, cancellationToken);
@@ -322,8 +307,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
                     }
                 }
 
-                SteamRelayReceivePoll.Drain(receiveBatch, stopwatch, cancellationToken);
-                nextPollTime += pollInterval;
+                nextPollTime = poll.Drain(receiveBatch, stopwatch, cancellationToken);
             } catch (InvalidOperationException e) when (e.Message.Contains("Steamworks is not initialized")) {
                 Logger.Info("Steam relay: Steamworks shut down while receiving, leaving the loop");
                 break;
@@ -332,7 +316,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
                 break;
             } catch (Exception e) {
                 Logger.Error($"Steam relay: error in the receive loop: {e}");
-                nextPollTime = stopwatch.ElapsedMilliseconds + pollInterval;
+                nextPollTime = stopwatch.ElapsedMilliseconds + SteamRelayReceivePoll.IdleIntervalMs;
             }
         }
 
