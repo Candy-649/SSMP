@@ -171,8 +171,7 @@ internal sealed class ToldValues {
                     variable.Value = vector;
                     break;
                 case RoomObject thing when variables.FindFsmGameObject(name) is { } variable &&
-                                           (OwnCreatures.FindPath(thing.Scene, thing.Path) ??
-                                            ScenePath.Find(thing.Path, thing.Scene)) is { } found:
+                                           OwnCreatures.FindTold(thing.Scene, thing.Path) is { } found:
                     if (variable.Value != found) {
                         Logger.Info(
                             $"[Told values] '{fsm.GameObject.name}' '{fsm.Name}' holds '{found.name}' in '{name}' as " +
@@ -431,7 +430,7 @@ internal sealed class ToldValues {
         /// </summary>
         public GameObject? Find() {
             return Place.Length == 0 ? null
-                : OwnCreatures.FindPath(Scene, Place) ?? ScenePath.Find(Place, Scene);
+                : OwnCreatures.FindTold(Scene, Place);
         }
     }
 
