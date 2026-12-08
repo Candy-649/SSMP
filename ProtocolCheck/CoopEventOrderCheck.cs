@@ -221,8 +221,8 @@ internal static partial class CoopEventOrderCheck {
             $"Recipient changed order, legacy={legacy}, split={splitAtSource}.");
     }
 
-    private static void DispatchMixedSenders() {
-        var wire = new CapturingTransport(legacy: false);
+    private static void DispatchMixedSenders(int directLimit = 0) {
+        var wire = new CapturingTransport(legacy: false) { ActiveDatagramLimit = directLimit };
         var server = new ServerUpdateManager { Transport = wire };
         var recipient = new ClientUpdateManager { Transport = new CapturingTransport(legacy: false) };
         var dispatcher = new PendingDispatcher();
@@ -238,7 +238,7 @@ internal static partial class CoopEventOrderCheck {
             PlayerId = Sender, Order = 0, Kind = CoopSaveUpdateKind.CreatureDeath, ObjectPath = "death"
         });
         Flush(server);
-        Receive(recipient, clientPackets, wire.Frames.Single());
+        foreach (var bytes in OvertakeAndDuplicate(wire.Frames)) Receive(recipient, clientPackets, bytes);
         dispatcher.Drain();
 
         Require(seen.Where(item => item.Player == Sender).Select(item => item.Event).SequenceEqual(["hit1", "hit2", "death"]),
@@ -346,7 +346,10 @@ internal static partial class CoopEventOrderCheck {
         }
     }
 
-    internal sealed class CapturingTransport(bool legacy) : IReliableTransport {
+    internal sealed class CapturingTransport(bool legacy) : IReliableTransport, IDirectDatagramTransport {
+        public int ActiveDatagramLimit { get; set; }
+        public List<bool> ReliableWrites { get; } = [];
+        public Action? AfterWrite { get; set; }
         public List<byte[]> Frames { get; } = [];
         public bool RequiresReliability => legacy;
         public bool RequiresSequencing => legacy;
@@ -361,7 +364,13 @@ internal static partial class CoopEventOrderCheck {
         public void Connect(string address, int port) { }
         public void Disconnect() { }
 
-        public void Send(byte[] buffer, int offset, int length) => Frames.Add(buffer.AsSpan(offset, length).ToArray());
-        public void SendReliable(byte[] buffer, int offset, int length) => Send(buffer, offset, length);
+        public void Send(byte[] buffer, int offset, int length) => Capture(buffer, offset, length, false);
+        public void SendReliable(byte[] buffer, int offset, int length) => Capture(buffer, offset, length, true);
+
+        private void Capture(byte[] buffer, int offset, int length, bool reliable) {
+            Frames.Add(buffer.AsSpan(offset, length).ToArray());
+            ReliableWrites.Add(reliable);
+            AfterWrite?.Invoke();
+        }
     }
 }

@@ -126,7 +126,7 @@ internal class PacketManager(IPacketHandlerRegistryDispatcher? clientDispatcher 
         }
     }
 
-    private static void UnpackOrderedUpdates<TPacketId, TState>(
+    internal static void UnpackOrderedUpdates<TPacketId, TState>(
         Dictionary<TPacketId, IPacketData> packetData,
         TPacketId saveId,
         TPacketId hitId,

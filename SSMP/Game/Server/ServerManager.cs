@@ -985,6 +985,8 @@ internal abstract class ServerManager : IServerManager {
         PlayerLinkStalled?.Invoke(id, playerData.Username);
     }
 
+    internal bool HasDirectLink(ushort id) => _netServer.GetUpdateManagerForClient(id)?.ActiveDatagramLimit > 0;
+
     /// <summary>
     /// Whether nothing has arrived from a player for as long as <see cref="PlayerLinkStalled"/> waits
     /// (UpdateManager.Stalled). Read where that is handled, on another thread than the one that raised it, it tells a

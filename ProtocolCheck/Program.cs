@@ -44,6 +44,7 @@ internal static class Program {
         ("--sequence-history", SequenceHistoryCheck.Run),
         ("--retransmit-timing", RetransmitTimingCheck.Run),
         ("--send-pacer", SendPacerCheck.Run),
+        ("--direct-scheduling", CoopEventOrderCheck.RunDirectScheduling),
         ("--coop-event-order", CoopEventOrderCheck.Run),
         ("--creature-blow-order", CreatureBlowOrderCheck.Run),
         ("--creature-lifecycle", CreatureLifecycleCheck.Run),

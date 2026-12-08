@@ -680,12 +680,16 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// </summary>
     protected TOutgoing CurrentUpdatePacket { get; private set; }
 
+    internal int ActiveDatagramLimit => (_transportSender as IDirectDatagramTransport)?.ActiveDatagramLimit ?? 0;
+
+    private readonly DirectUpdateQueue<TOutgoing, TPacketId> _directQueue = new();
     internal QuickEpochFence QuickEpoch { get; } = new();
 
     internal void BeginQuickEpoch(ulong epoch) {
         lock (Lock) {
             if (QuickEpoch.Value != epoch) {
                 CurrentUpdatePacket.ChangeQuickEpoch(epoch);
+                _directQueue.ChangeEpoch(epoch);
                 QuickEpoch.Set(epoch);
             }
         }
@@ -1058,33 +1062,69 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _reliabilityManager?.ResendTimedOut();
         }
 
-        var rawPacket = new Packet.Packet();
-        TOutgoing packetToSend;
-
+        var limit = ActiveDatagramLimit;
+        TOutgoing? single = null;
+        var count = 0;
         lock (Lock) {
+            var current = CurrentUpdatePacket;
+            CurrentUpdatePacket = NextPacket();
+            if (limit > 0) {
+                _directQueue.Schedule(current, limit);
+                var movement = _directQueue.MovementCount;
+                count = System.Math.Min(_directQueue.Count, movement + DirectUpdateQueue<TOutgoing, TPacketId>.FramesPerTurn);
+                if (_directQueue.Count > count) RequestPromptSend();
+            } else if (_directQueue.Count > 0) {
+                _directQueue.EnqueueBarrier(current);
+                count = _directQueue.Count;
+            } else {
+                single = current;
+            }
+            Monitor.PulseAll(Lock);
+        }
+
+        if (single != null) SendUpdate(single);
+        for (var i = 0; i < count; i++) {
+            TOutgoing next;
+            bool realtime;
+            lock (Lock) {
+                if (_directQueue.Count == 0) break;
+                realtime = _directQueue.MovementCount > 0;
+                next = _directQueue.Dequeue(reserveBulk: i == count - 1);
+            }
+            SendUpdate(next, realtime);
+        }
+    }
+
+    private void SendUpdate(TOutgoing packetToSend, bool realtime = false) {
+        var rawPacket = new Packet.Packet();
+        lock (Lock) {
+            if (packetToSend.QuickEpoch != QuickEpoch.Value) {
+                packetToSend.ChangeQuickEpoch(QuickEpoch.Value);
+                if (!packetToSend.HasPayload) return;
+            }
             // Numbered for every transport, not only the ones this mod keeps reliable itself. The number is written
             // into the packet either way, so this costs nothing, and without it there is no way at all to tell an
             // older packet from a newer one on a transport that does not order what it carries - which is how an
             // enemy ends up back where it was standing before a player hit it.
-            CurrentUpdatePacket.Sequence = _localSequence;
+            packetToSend.Sequence = _localSequence;
 
             // The newest packet that came from the other side, on every transport, by which the other side tells when
             // anything new of what it sent last got here (NoteSeen)
-            CurrentUpdatePacket.Ack = _receivedSequences.Latest;
+            packetToSend.Ack = _receivedSequences.Latest;
 
             // Transports requiring sequencing: Configure ACK data
             if (_requiresSequencing) {
-                CurrentUpdatePacket.AckField = _receivedSequences.AckField;
+                packetToSend.AckField = _receivedSequences.AckField;
             }
 
             try {
-                CurrentUpdatePacket.CreatePacket(rawPacket);
+                packetToSend.CreatePacket(rawPacket);
             } catch (Exception e) {
                 // What cannot be written is let go of, and said. Kept, it stayed in the packet that every later tick
                 // adds to, which then failed the same way for good: nothing was ever sent again, while the connection
                 // looked alive. The rest of what was to go - much of it reliable, which nothing would send again -
                 // still goes.
-                var dropped = CurrentUpdatePacket.DropUnwritableData();
+                var dropped = packetToSend.DropUnwritableData();
                 Logger.Error(
                     $"Failed to create packet, so what could not be written is dropped " +
                     $"({(dropped.Count > 0 ? string.Join(", ", dropped) : "none found")}):\n{e}"
@@ -1092,27 +1132,19 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
                 rawPacket = new Packet.Packet();
                 try {
-                    CurrentUpdatePacket.CreatePacket(rawPacket);
+                    packetToSend.CreatePacket(rawPacket);
                 } catch (Exception again) {
                     Logger.Error($"Failed to create packet again, so all that was in it is dropped:\n{again}");
-                    CurrentUpdatePacket = NextPacket();
-                    Monitor.PulseAll(Lock);
                     return;
                 }
             }
 
-            // Reset the packet by creating a new instance,
-            // but keep the original instance for reliability data re-sending
-            packetToSend = CurrentUpdatePacket;
-            CurrentUpdatePacket = NextPacket();
             NoteSent(packetToSend.Sequence);
             _localSequence++;
-
-            // Pulse to wake up any threads waiting to set new slice data
-            Monitor.PulseAll(Lock);
         }
 
-        var numbered = packetToSend.ContainsReliableData && (!RequiresReliability || packetToSend.HasCoopEvents);
+        var numbered = packetToSend.OrderedWithCoopEvents ||
+                       packetToSend.ContainsReliableData && (!RequiresReliability || packetToSend.HasCoopEvents);
         if (_requiresSequencing) {
             _rttTracker?.OnSendPacket(packetToSend.Sequence);
             if (RequiresReliability && !numbered) {
@@ -1120,7 +1152,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             }
         }
 
-        SendNumbered(rawPacket.ToArray(), packetToSend.ReliableHeaderAt, numbered);
+        SendNumbered(rawPacket.ToArray(), packetToSend.ReliableHeaderAt, numbered, realtime);
     }
 
     /// <summary>
@@ -1132,11 +1164,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// <param name="raw">The packet as it is sent.</param>
     /// <param name="headerAt">Where its numbering goes.</param>
     /// <param name="reliable">Whether it carries reliable data.</param>
-    private void SendNumbered(byte[] raw, int headerAt, bool reliable) {
+    /// <param name="realtime">Whether to send this independent movement frame before pending replays.</param>
+    private void SendNumbered(byte[] raw, int headerAt, bool reliable, bool realtime) {
         // Held for all of it, so that what goes again and what goes now reach the transport in the order of their
         // numbers, whichever thread sends
         lock (_transportSendLock) {
-            SendAgainIfAsked();
+            if (!realtime) SendAgainIfAsked();
 
             lock (_reliableLock) {
                 var flags = WhatWasTakenIn(out var ack);
@@ -1156,6 +1189,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             }
 
             SendWhole(raw, reliable);
+            if (realtime) SendAgainIfAsked();
         }
     }
 
@@ -1265,6 +1299,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             flags = WhatWasTakenIn(out ack) | NumberingFlags.Numbered;
         }
 
+        var directLimit = ActiveDatagramLimit;
+        var bundleLimit = directLimit > 0 ? directLimit : _transportMaxPacketSize;
         var bytes = 0;
         var messages = 0;
         var together = new List<byte[]>();
@@ -1272,7 +1308,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         foreach (var kept in again) {
             ReliableNumbering.Stamp(kept.Raw, kept.HeaderAt, flags, kept.Number, ack);
             bytes += kept.Raw.Length;
-            if (togetherLength + kept.Raw.Length > _transportMaxPacketSize) {
+            if (togetherLength + kept.Raw.Length > bundleLimit) {
                 messages += SendTogether(together, togetherLength);
                 togetherLength = 0;
             }
@@ -1795,6 +1831,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         lock (Lock) {
             _receivedSequences = default;
             _localSequence = 0;
+            _directQueue.Clear();
             QuickEpoch.Set(0);
 
             // A new connection numbers its packets from 0 again
