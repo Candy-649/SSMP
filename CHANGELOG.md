@@ -4,8 +4,29 @@
 
 ## [Unreleased]
 
-- 联机时，房主按 F5 会保存当前槽位和全队位置。下次原班队员选回各自的槽位即可从这里继续，之后在长椅或其他存档点保存会更新继续位置。
-- 暂停菜单「联机存档」、长按 F9 和钢魂回档都读取当前联机档。
+## [0.5.39] - 2026-12-08
+
+### 联机存档与回档
+
+- 联机时，房主按 F5 会保存当前槽位和全队位置。下次原班队员选回各自的槽位即可从这里继续，之后在长椅或其他存档点保存会更新继续位置。 [#86](https://github.com/JadeWithinInk/SSMP/pull/86)
+- 暂停菜单「联机存档」、长按 F9 和钢魂回档都读取当前联机档。 [#86](https://github.com/JadeWithinInk/SSMP/pull/86)
+
+### 战斗同步
+
+- 拼刀和弹反默认只让出手者本机停顿，顿帧减半，结束后自动追帧。可在房间设置中关闭。 [#80](https://github.com/JadeWithinInk/SSMP/pull/80)
+- 修复怪物已退场后，迟到的命中可能误伤同名怪物的问题。 [#81](https://github.com/JadeWithinInk/SSMP/pull/81)
+- 修复三人联机换房后，仍在场的玩家可能被认成已离场队友的问题。 [#82](https://github.com/JadeWithinInk/SSMP/pull/82)
+
+### 界面与联机
+
+- Steam 联机菜单新增「自动 UDP 直连」开关，默认开启。关闭后，下次开房或加入时使用 Steam 中继。 [#83](https://github.com/JadeWithinInk/SSMP/pull/83)
+- 速通计时使用原版念珠数字，移除背景底板。 [#85](https://github.com/JadeWithinInk/SSMP/pull/85)
+- README 新增联机功能总览和常用命令。 [#84](https://github.com/JadeWithinInk/SSMP/pull/84)
+
+### 下载与兼容性
+
+- 正式安装包、版本标签和更新说明会同步到 Gitee。 [#87](https://github.com/JadeWithinInk/SSMP/pull/87)
+- 联机握手已更新，房主和客机需要一起升级到 0.5.39。 [#86](https://github.com/JadeWithinInk/SSMP/pull/86)
 
 ## [0.5.38] - 2026-12-07
 
