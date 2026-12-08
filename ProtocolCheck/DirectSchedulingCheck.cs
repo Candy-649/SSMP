@@ -87,7 +87,7 @@ internal static partial class CoopEventOrderCheck {
                 "Every split frame needs a fresh packet sequence and the current ACK.");
         }
         foreach (var group in frames.Chunk(9)) {
-            foreach (var frame in group.Reverse().SelectMany(p => new[] { p, p })) {
+            foreach (var frame in Enumerable.Reverse(group).SelectMany(p => new[] { p, p })) {
                 other.OnReceivePacket<ServerUpdatePacket, ServerUpdatePacketId>(frame);
                 foreach (var ready in other.TakeInOrder<ServerUpdatePacket, ServerUpdatePacketId>(frame))
                     packets.HandleServerUpdatePacket(Sender, ready, other.QuickEpoch);
