@@ -210,12 +210,12 @@ internal sealed partial class QuickSaveInterface {
         var host = _steelOnline && _save.QuickIsHost;
         if (host && !_save.QuickBusy) {
             if (_save.SteelCheckpoint() is { } checkpoint) {
-                Add(Pick("Return to checkpoint", "全队回档"), () => {
+                Add(Pick("Load co-op save", "读取联机存档"), () => {
                     if (_steelOnline) _save.SteelLoad(checkpoint);
                 }, _save.SteelCanDecide);
                 _rows[_rowsUsed - 1].Detail.text = checkpoint.Label;
             } else {
-                _hint.text = fatal + "\n" + Pick("No team checkpoint is available.", "暂无可恢复的全队快速档。") +
+                _hint.text = fatal + "\n" + Pick("No co-op save is available.", "暂无可恢复的联机存档。") +
                     (status.Length == 0 ? "" : " " + status);
             }
             if (_save.SteelCanAcceptDeath) {
@@ -223,7 +223,7 @@ internal sealed partial class QuickSaveInterface {
             }
         } else if (status.Length == 0) {
             _hint.text = fatal + "\n" + (_save.QuickBusy
-                ? Pick("Restoring the team checkpoint…", "正在恢复全队快速档…")
+                ? Pick("Restoring the co-op save…", "正在恢复联机存档…")
                 : Pick("Waiting for the host.", "等待房主决定。"));
         }
         if (_save.SteelCanReconnect) {

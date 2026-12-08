@@ -13,10 +13,7 @@ namespace SSMP.Game.Client.Save;
 /// title menu, where the chat opens too (USER 11-08 "但是copy要进存档，可以改一下吗"). A slot that holds a save is never
 /// written over.
 ///
-/// The copy is a normal save, even the copy of a two-player save: a co-op save is only a mark on its slot, and the copy
-/// is a new slot without one, so it stays a normal save until someone joins a game with it open or it joins someone's
-/// game. The game's save menu is built anew each time the player quits to it, and in the
-/// title menu it reads the slot anew, so the copy shows there without restarting the game.
+/// The copy keeps its co-op marker and saved team positions. The title menu rereads the destination slot.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -152,6 +149,11 @@ internal partial class CoopSave {
             return;
         }
 
+        var document = DecodeSlot(bytes);
+        if (UnifiedSlotDocument.Extension(document)?["anchor"] != null) {
+            UnifiedSlotDocument.RebindHost(document, LocalKey, slot, target);
+            bytes = EncodeSlot(document);
+        }
         Platform.Current.WriteSaveSlot(
             target,
             bytes,
@@ -171,9 +173,13 @@ internal partial class CoopSave {
             return;
         }
 
-        // A co-op mark left behind by a save that was deleted outside the game would make the copy a co-op save
-        if (RemoveMarker(target)) {
-            Logger.Info($"Save slot {target} had a co-op mark from an old save, which was dropped for the copy");
+        ForgetUnifiedSlot(target);
+        ArchiveLegacySlot(target);
+        if (GetMarker(slot) is { } marker) {
+            GetMarkers().Slots[GetSlotKey(target)] = Newtonsoft.Json.Linq.JObject.FromObject(marker).ToObject<CoopSaveMarker>()!;
+            SaveMarkers();
+        } else {
+            RemoveMarker(target);
         }
 
         string message;
@@ -187,14 +193,6 @@ internal partial class CoopSave {
             message = Lang.Pick(
                 $"Copied save {slot} to save slot {target}. It shows in the save menu.",
                 $"已把存档 {slot} 复制到存档槽 {target}，选存档界面里就能看到。"
-            );
-        }
-
-        if (GetMarker(slot) != null) {
-            message += Lang.Pick(
-                " The copy is a normal save, which becomes a co-op save once someone joins your game with it open, or " +
-                "you join someone's game with it.",
-                "副本是普通存档：用它开房有人加入，或者用它加入别人的游戏时，它会变成联机存档。"
             );
         }
 

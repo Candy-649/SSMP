@@ -119,8 +119,8 @@ internal sealed class RoomSettingsView {
     private void RefreshCheckpoint() {
         _nextCheckpointRefresh = Time.unscaledTime + 1f;
         var location = _room?.SteelCheckpoint?.Invoke();
-        _checkpoint.text = string.IsNullOrEmpty(location) ? Pick("No team checkpoint yet", "暂无全队快速档") :
-            Pick($"Latest checkpoint: {location}", $"最近可恢复：{location}");
+        _checkpoint.text = string.IsNullOrEmpty(location) ? Pick("No co-op save available", "暂无可恢复的联机存档") :
+            Pick($"Co-op save · {location}", $"联机存档 · {location}");
     }
 
     private string[] CategoryNames() {

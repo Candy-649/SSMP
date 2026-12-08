@@ -47,8 +47,7 @@ internal partial class CoopSave {
     private int _quickCatalogSlot = -1;
     private bool _quickSendCatalog = true;
     private QuickSaveLocation? _quickCurrent;
-    private QuickSaveLocation? _quickPrevious;
-    private (ushort Id, bool Previous, float Expires)? _quickRequest;
+    private (ushort Id, float Expires)? _quickRequest;
     private float _quickAskAgain;
     private float _quickNextCatalogRequest;
 
@@ -57,51 +56,33 @@ internal partial class CoopSave {
     internal bool QuickBusy => _quick != null;
     internal string QuickRequester { get; private set; } = "";
     internal event Action<string>? QuickNotice;
-    internal string QuickSlotLabel(bool previous) => (previous ? _quickPrevious : _quickCurrent)?.Label ?? "";
+    internal string QuickSlotLabel() => _quickCurrent?.Label ?? "";
 
     private static int QuickSlot => global::GameManager.instance != null ? global::GameManager.instance.profileID : -1;
-    private static QuickSaveStore QuickStore(int slot) => new(
-        GetSaveFolder() ?? throw new IOException(Lang.Pick("The save folder is unavailable.", "无法读取存档目录。")), slot
-    );
-
-    private void RefreshQuickCatalog(int slot, bool validate = false) {
+    private void RefreshQuickCatalog(int slot) {
         _quickSendCatalog = false;
         _quickCatalogSlot = slot;
-        _quickCurrent = _quickPrevious = null;
-        if (slot > 0 && GetSaveFolder() != null) {
-            var store = QuickStore(slot);
-            validate |= SteelPending || SteelProtectionEnabled();
-            _quickCurrent = ReadQuickLocation(store, false, validate);
-            _quickPrevious = ReadQuickLocation(store, true, validate);
+        _quickCurrent = null;
+        if (slot > 0) {
+            try {
+                var players = SteelPending ? SteelMembers() : _playerData.Values.AsEnumerable();
+                _quickCurrent = DescribeUnifiedLoad(slot, players.Select(p => p.SaveKey).Append(LocalKey));
+            } catch (Exception e) {
+                Logger.Warn("Cannot read co-op save: " + e.Message);
+            }
         }
         var packet = QuickPacket(QuickAction.Catalog, CoopTargets.Everyone, NextQuickId(_quickLastCatalog));
         _quickLastCatalog = packet.Key;
-        packet.Names = [_quickCurrent?.Scene ?? "", _quickCurrent?.UtcTicks ?? "",
-            _quickPrevious?.Scene ?? "", _quickPrevious?.UtcTicks ?? ""];
+        packet.Names = [_quickCurrent?.Scene ?? "", _quickCurrent?.UtcTicks ?? ""];
         Send(packet);
     }
 
-    private QuickSaveLocation? ReadQuickLocation(QuickSaveStore store, bool previous, bool validate) {
-        try {
-            if (validate && store.Exists(previous)) {
-                var record = store.Read(previous);
-                var members = SteelMembers().Select(p => p.SaveKey).Append(LocalKey);
-                return new HashSet<string>(members, StringComparer.Ordinal).SetEquals(record.Players.Keys)
-                    ? new QuickSaveLocation(record.Scene, record.SavedUtc) : null;
-            }
-            return store.Describe(previous) is { } entry ? new QuickSaveLocation(entry.Scene, entry.SavedUtc) : null;
-        } catch (Exception e) {
-            Logger.Warn("Cannot read quick save header: " + e.Message);
-            return null;
-        }
-    }
+    internal void QuickSaveNow() => StartQuickRound(false);
 
-    internal void QuickSaveNow() => StartQuickRound(false, false);
-
-    internal void QuickLoadNow(bool previous) {
+    internal void QuickLoadNow() {
         if (SteelPending) return;
         if (QuickIsHost) {
-            StartQuickRound(true, previous);
+            StartQuickRound(true);
             return;
         }
 
@@ -111,9 +92,8 @@ internal partial class CoopSave {
 
         _quickAskAgain = Time.realtimeSinceStartup + 3f;
         var packet = QuickPacket(QuickAction.RequestLoad, CoopTargets.Everyone, 0);
-        packet.Sequence = previous ? 1UL : 0UL;
         Send(packet);
-        QuickNotice?.Invoke(Lang.Pick("Asked the host to load the checkpoint.", "已请求房主读取快速档。"));
+        QuickNotice?.Invoke(Lang.Pick("Asked the host to load the save.", "已请求房主读档。"));
     }
 
     internal void QuickAnswerRequest(bool accept) {
@@ -122,7 +102,7 @@ internal partial class CoopSave {
         }
         ClearQuickRequest();
         if (accept) {
-            QuickLoadNow(request.Previous);
+            QuickLoadNow();
         } else {
             Send(QuickPacket(QuickAction.RequestDeclined, request.Id, 0));
         }
@@ -139,7 +119,7 @@ internal partial class CoopSave {
     private static CoopSaveUpdate QuickPacket(QuickAction action, ushort target, ulong id) =>
         new() { Kind = CoopSaveUpdateKind.QuickSession, Key = id, TargetId = target, Part = (ushort) action };
 
-    private void StartQuickRound(bool load, bool previous, ulong steelCase = 0) {
+    private void StartQuickRound(bool load, ulong steelCase = 0, QuickSaveLocation? expected = null) {
         if (!QuickIsHost || QuickBusy || SteelPending && (steelCase == 0 || steelCase != _steel!.Id)) {
             return;
         }
@@ -155,16 +135,14 @@ internal partial class CoopSave {
                 throw new InvalidOperationException(Lang.Pick("The team identities are unavailable.", "无法识别全队成员。"));
             }
 
-            var store = QuickStore(QuickSlot);
-            if (load && !store.Exists(previous)) {
-                throw new InvalidOperationException(Lang.Pick("There is no checkpoint in this slot.", "这个栏位还没有快速档。"));
+            var record = load ? PrepareUnifiedLoad(QuickSlot, keys) : null;
+            if (load && record == null) {
+                throw new InvalidOperationException(Lang.Pick("This co-op save is unavailable.", "当前联机存档无法读取。"));
             }
-            var record = load ? store.Read(previous) : null;
             var scene = record?.Scene ?? SceneUtil.GetCurrentSceneName();
-            if (record != null && !keys.SetEquals(record.Players.Keys)) {
-                throw new InvalidOperationException(Lang.Pick(
-                    "This checkpoint belongs to a different team.", "这个快速档的队员与当前房间不一致。"
-                ));
+            if (record != null && (!keys.SetEquals(record.Players.Keys) || expected != null &&
+                (scene != expected.Scene || new QuickSaveLocation(scene, record.SavedUtc).UtcTicks != expected.UtcTicks))) {
+                throw new InvalidOperationException(Lang.Pick("The save or its team changed.", "存档或队伍已变更。"));
             }
             if (!load && (!_checkedMembers.SetEquals(_playerData.Keys) || _playerData.Values.Any(p => p.Room != scene))) {
                 throw new InvalidOperationException(Lang.Pick(
@@ -216,11 +194,10 @@ internal partial class CoopSave {
             ReceiveSteel(sender, action, packet);
             return;
         }
-        if (action == QuickAction.Catalog && !QuickIsHost && packet.Names.Count == 4 && packet.Key > _quickLastCatalog) {
+        if (action == QuickAction.Catalog && !QuickIsHost && packet.Names.Count == 2 && packet.Key > _quickLastCatalog) {
             _quickHostKey = sender.SaveKey;
             _quickLastCatalog = packet.Key;
             _quickCurrent = QuickSaveLocation.FromWire(packet.Names[0], packet.Names[1]);
-            _quickPrevious = QuickSaveLocation.FromWire(packet.Names[2], packet.Names[3]);
             return;
         }
         if (action == QuickAction.RequestCatalog && QuickIsHost) {
@@ -228,13 +205,12 @@ internal partial class CoopSave {
             return;
         }
         if (action == QuickAction.RequestLoad && QuickIsHost && !SteelPending && !QuickBusy && _quickRequest == null) {
-            var previous = packet.Sequence == 1;
-            var label = QuickSlotLabel(previous);
-            if (label.Length == 0) {
+            var label = QuickSlotLabel();
+            if (packet.Sequence != 0 || label.Length == 0) {
                 Send(QuickPacket(QuickAction.RequestDeclined, sender.Id, 0));
                 return;
             }
-            _quickRequest = (sender.Id, previous, Time.realtimeSinceStartup + 20f);
+            _quickRequest = (sender.Id, Time.realtimeSinceStartup + 20f);
             QuickRequester = sender.Username + " · " + label;
             QuickNotice?.Invoke(Lang.Pick($"{sender.Username} requests a reload.", $"{sender.Username} 请求读档。"));
             return;
@@ -311,9 +287,15 @@ internal partial class CoopSave {
                     if (round.Snapshots.Count == round.Members.Count + 1) {
                         round.SavedUtc = DateTime.UtcNow;
                         var record = new QuickSaveRecord(round.Scene, round.SavedUtc, round.Snapshots);
-                        QuickStore(round.Slot).Write(record);
-                        _quickSendCatalog = true;
-                        CompleteQuickRound(round);
+                        CommitUnifiedSave(round.Slot, record, success => {
+                            if (_quick != round) return;
+                            if (!success) {
+                                FailQuick(Lang.Pick("Could not write the save slot.", "未能写入存档。"));
+                                return;
+                            }
+                            _quickSendCatalog = true;
+                            CompleteQuickRound(round);
+                        });
                     }
                 }
                 break;
@@ -341,6 +323,7 @@ internal partial class CoopSave {
                     round.Phase == QuickPhase.Applying && round.LocalReady):
                 if (round.Phase == QuickPhase.Capturing) {
                     round.SavedUtc = new DateTime(checked((long) packet.Sequence), DateTimeKind.Utc);
+                    RememberUnifiedGeneration(round.Slot, round.SavedUtc.Ticks);
                 }
                 ReleaseQuickRound(round);
                 break;
@@ -385,7 +368,7 @@ internal partial class CoopSave {
                 return;
             }
             if (!ok) {
-                FailQuick(Lang.Pick("Could not restore the checkpoint.", "无法恢复快速档。"));
+                FailQuick(Lang.Pick("Could not load the save.", "无法读取存档。"));
                 return;
             }
             round.LocalReady = true;
@@ -420,8 +403,8 @@ internal partial class CoopSave {
             _netClient.UpdateManager.SetSceneResyncRequest();
         }
         var action = round.Phase == QuickPhase.Capturing
-            ? Lang.Pick("Checkpoint saved", "已快速存档")
-            : Lang.Pick("Checkpoint loaded", "已读取快速档");
+            ? Lang.Pick("Saved", "已保存")
+            : Lang.Pick("Save loaded", "已读档");
         var place = round.Phase == QuickPhase.Capturing
             ? new QuickSaveLocation(round.Scene, round.SavedUtc).Label
             : QuickSaveLocation.Area(round.Scene);
@@ -522,6 +505,7 @@ internal partial class CoopSave {
     }
 
     private void QuickPlayerLeft(ushort id) {
+        _quickSendCatalog = true;
         if (_steel is { } s && QuickIsHost &&
             !s.Members.IsSubsetOf(_playerData.Values.Select(p => p.SaveKey))) {
             s.LostPeer = true;
@@ -554,11 +538,10 @@ internal partial class CoopSave {
         _quickSendCatalog = true;
         _quickAskAgain = _quickNextCatalogRequest = 0;
         _quickHostKey = "";
-        _steelCatalogStamp = null;
         _steelNextCatalogCheck = 0;
         _quickCatalogSlot = -1;
         _quickLastRound = _quickLastCatalog = 0;
-        _quickCurrent = _quickPrevious = null;
+        _quickCurrent = null;
         if (SteelPending) HoldSteelRuntime();
     }
 }

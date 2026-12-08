@@ -298,6 +298,7 @@ internal partial class CoopSave {
         var playerData = PlayerData.instance;
         if (_fightSaveScene == scene && !playerData.disablePause && !playerData.isInvincible) {
             _fightSaveScene = null;
+            MarkUnifiedCheckpoint();
             Logger.Info($"Saving the two-player save for the boss fight in '{scene}'");
             gameManager.SaveGame(success => Logger.Info($"Saved the two-player save for the boss fight: {success}"));
             Chat(Lang.Pick("Saved your game at the start of the boss fight.", "已经在这场 Boss 战开始的地方存了档。"));

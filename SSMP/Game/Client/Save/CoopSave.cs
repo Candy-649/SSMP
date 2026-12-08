@@ -161,6 +161,7 @@ internal partial class CoopSave {
     /// Whether this class submits a save slot button itself, which the hook lets through.
     /// </summary>
     private bool _bypassSubmit;
+    private bool _checkingLegacySave;
 
     /// <summary>
     /// The slot of the save that the state of the session belongs to, or -1 outside a save.
@@ -1828,6 +1829,7 @@ internal partial class CoopSave {
         UnityEngine.UI.SaveSlotButton self,
         BaseEventData eventData
     ) {
+        if (_checkingLegacySave) return;
         if (!_bypassSubmit) {
             var joining = false;
             try {
@@ -1853,6 +1855,28 @@ internal partial class CoopSave {
                     return;
                 }
             }
+        }
+
+        var slot = self.SaveSlotIndex;
+        if (_uiManager.IsSelectingHostSave && QuickIsHost && _netClient.IsConnected && HasSave(self) &&
+            GetMarker(slot) != null && _playerData.Count > 0) {
+            var token = _menuActionToken;
+            _checkingLegacySave = true;
+            try {
+                TryMigrateUnifiedSlot(slot, ready => {
+                    _checkingLegacySave = false;
+                    if (self == null || token != _menuActionToken || !_uiManager.IsSelectingHostSave ||
+                        !_netClient.IsConnected || !QuickIsHost || _playerData.Count == 0) return;
+                    if (ready) orig(self, eventData);
+                    else ShowMessage(Lang.Pick("Could not update the co-op save. Choose the slot to retry.",
+                        "未能更新联机存档，请重新选择槽位。"));
+                });
+            } catch (Exception e) {
+                _checkingLegacySave = false;
+                Logger.Error($"Could not migrate save slot {slot}: {e}");
+                ShowMessage(Lang.Pick("Could not open the co-op save.", "无法打开联机存档。"));
+            }
+            return;
         }
 
         orig(self, eventData);
@@ -2101,10 +2125,7 @@ internal partial class CoopSave {
         int slot,
         Action<bool> callback
     ) {
-        orig(self, slot, callback);
-        if (RemoveMarker(slot)) {
-            Logger.Info($"Save slot {slot} was cleared, so it isn't a co-op save anymore");
-        }
+        ClearUnifiedSlot(slot, done => orig(self, slot, done), callback);
     }
 
     #endregion

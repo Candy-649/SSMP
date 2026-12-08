@@ -48,14 +48,53 @@ internal partial class CoopSave {
         HookSave(manager, "SaveGameData", [typeof(int), typeof(SaveGameData), typeof(bool), typeof(Action<bool>)],
             new Action<Action<global::GameManager, int, SaveGameData, bool, Action<bool>>,
                 global::GameManager, int, SaveGameData, bool, Action<bool>>(OnSteelSaveData));
+        var serialize = typeof(SaveDataUtility).GetMethod("AddTaskToAsyncQueue", [
+            typeof(Action<System.Threading.Tasks.TaskCompletionSource<string>>), typeof(Action<bool, string>)
+        ]);
+        if (CreateHook(serialize, new Action<
+                Action<Action<System.Threading.Tasks.TaskCompletionSource<string>>, Action<bool, string>>,
+                Action<System.Threading.Tasks.TaskCompletionSource<string>>, Action<bool, string>>(TrackSlotSerialization)) is { } serialization) {
+            _steelSaveHooks.Add(serialization);
+        }
         HookSave(manager, "GetBytesForSaveJsonAsync", [typeof(string), typeof(Action<byte[]>)],
             new Action<Action<global::GameManager, string, Action<byte[]>>, global::GameManager, string,
                 Action<byte[]>>(TrackSaveEncoding));
+        HookSave(typeof(DesktopPlatform), "ReadSaveSlot", [typeof(int), typeof(Action<byte[]>)],
+            new Action<Action<DesktopPlatform, int, Action<byte[]>>, DesktopPlatform, int, Action<byte[]>>(TrackPlatformRead));
         HookSave(typeof(DesktopPlatform), "WriteSaveSlot", [typeof(int), typeof(byte[]), typeof(Action<bool>)],
             new Action<Action<DesktopPlatform, int, byte[], Action<bool>>, DesktopPlatform, int, byte[],
-                Action<bool>>(OnSteelSlotWrite));
+                Action<bool>>(WriteUnifiedSlot));
         HookSave(typeof(Platform), "WriteSaveBackup", [typeof(int), typeof(byte[]), typeof(Action<bool>)],
             new Action<Action<Platform, int, byte[], Action<bool>>, Platform, int, byte[], Action<bool>>(OnSteelSlotWrite));
+        HookSave(manager, "SetDeathRespawnSimple", [typeof(string), typeof(int), typeof(bool)],
+            new Action<Action<global::GameManager, string, int, bool>, global::GameManager, string, int, bool>(
+                (orig, gm, marker, type, scene) => {
+                    orig(gm, marker, type, scene);
+                    MarkUnifiedCheckpoint();
+                }));
+        HookSave(manager, "StartAct3", Type.EmptyTypes, new Action<Action<global::GameManager>, global::GameManager>(
+            (orig, gm) => {
+                MarkUnifiedCheckpoint();
+                orig(gm);
+            }));
+        HookSave(typeof(PlayerData), "SetBenchRespawn", [typeof(RespawnMarker), typeof(string), typeof(int)],
+            new Action<Action<PlayerData, RespawnMarker, string, int>, PlayerData, RespawnMarker, string, int>(
+                (orig, data, marker, scene, type) => {
+                    orig(data, marker, scene, type);
+                    if (data == PlayerData.instance) MarkUnifiedCheckpoint();
+                }));
+        HookSave(typeof(PlayerData), "SetBenchRespawn", [typeof(string), typeof(string), typeof(bool)],
+            new Action<Action<PlayerData, string, string, bool>, PlayerData, string, string, bool>(
+                (orig, data, marker, scene, rest) => {
+                    orig(data, marker, scene, rest);
+                    if (data == PlayerData.instance) MarkUnifiedCheckpoint();
+                }));
+        HookSave(typeof(PlayerData), "SetBenchRespawn", [typeof(string), typeof(string), typeof(int), typeof(bool)],
+            new Action<Action<PlayerData, string, string, int, bool>, PlayerData, string, string, int, bool>(
+                (orig, data, marker, scene, type, rest) => {
+                    orig(data, marker, scene, type, rest);
+                    if (data == PlayerData.instance) MarkUnifiedCheckpoint();
+                }));
         HookSave(manager, "DoSaveRestorePoint", [typeof(int), typeof(AutoSaveName), typeof(SaveGameData), typeof(Action<bool>)],
             new Action<Action<global::GameManager, int, AutoSaveName, SaveGameData, Action<bool>>,
                 global::GameManager, int, AutoSaveName, SaveGameData, Action<bool>>(OnSteelRestorePoint));
@@ -68,10 +107,11 @@ internal partial class CoopSave {
         void Completed() {
             if (Interlocked.Exchange(ref pending, 0) != 0) Interlocked.Decrement(ref _pendingSaveEncodings);
         }
+        var ticket = _encodingTicket;
         try {
             orig(self, json, bytes => {
                 try {
-                    result?.Invoke(bytes);
+                    WithSlotTicket(ticket, () => result?.Invoke(bytes));
                 } finally {
                     Completed();
                 }
@@ -87,13 +127,13 @@ internal partial class CoopSave {
     private void OnSteelSave(Action<global::GameManager, int, Action<bool>, bool, AutoSaveName> orig,
         global::GameManager self, int slot, Action<bool> result, bool auto, AutoSaveName name) {
         if (BlockSteelWrite(slot)) result?.Invoke(false);
-        else orig(self, slot, result, auto, name);
+        else TrackNativeSlotSave(slot, callback => orig(self, slot, callback, auto, name), result);
     }
 
     private void OnSteelSaveData(Action<global::GameManager, int, SaveGameData, bool, Action<bool>> orig,
         global::GameManager self, int slot, SaveGameData data, bool icon, Action<bool> result) {
         if (BlockSteelWrite(slot)) result?.Invoke(false);
-        else orig(self, slot, data, icon, result);
+        else TrackNativeSlotSave(slot, callback => orig(self, slot, data, icon, callback), result);
     }
 
     private void OnSteelSlotWrite<T>(Action<T, int, byte[], Action<bool>> orig, T self, int slot,
