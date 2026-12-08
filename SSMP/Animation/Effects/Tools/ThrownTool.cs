@@ -256,7 +256,8 @@ internal class ThrownTool : BaseAttackTool {
     }
 
     /// <summary>
-    /// The number of the player whose character it is, or null for none known here.
+    /// The number of the player whose character it is, or null for none known here. Only a player in this room counts:
+    /// one who left keeps the character they had, which the game hands to whoever comes in next (review of c452906).
     /// </summary>
     private static ushort? NumberOf(GameObject character) {
         if (Players == null) {
@@ -264,7 +265,7 @@ internal class ThrownTool : BaseAttackTool {
         }
 
         foreach (var player in Players.Values) {
-            if (player.PlayerObject == character) {
+            if (player.IsInLocalScene && player.PlayerObject == character) {
                 return player.Id;
             }
         }
