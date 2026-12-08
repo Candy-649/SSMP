@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.5.40] - 2026-12-08
+
+### 联机与战斗同步
+
+- 修复队友移动时偶尔被拉回旧位置的问题。服务器会忽略迟到的位置，同时处理同一包中的其他有效更新。 [#89](https://github.com/JadeWithinInk/SSMP/pull/89)
+- 三人及以上同房时，一次命中或敌人状态变化只需向房主上传一份，再由房主转发给相应队友。 [#90](https://github.com/JadeWithinInk/SSMP/pull/90)
+- Steam 中继收到消息后，会将收包间隔从 17 毫秒缩短到 6 毫秒，通道空闲后恢复原间隔。 [#88](https://github.com/JadeWithinInk/SSMP/pull/88)
+- Steam 自动 UDP 直连可用时，能独立发送的最新位置会优先发出。战斗事件按顺序处理，存档分块也会持续发送。 [#92](https://github.com/JadeWithinInk/SSMP/pull/92)
+
 ## [0.5.39] - 2026-12-08
 
 ### 联机存档与回档
