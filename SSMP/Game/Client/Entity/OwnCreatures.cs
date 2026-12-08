@@ -787,7 +787,7 @@ internal static class OwnCreatures {
     /// <returns>The summon, or null where its maker or the action is not here.</returns>
     public static GameObject? MakeSummonAsTold(string place, SummonMaker maker) {
         var own = Find(null, maker.Place);
-        if ((own ?? ScenePath.Find(maker.Place)) is not { } by ||
+        if ((own ?? (NamesOwn(null, maker.Place) ? null : ScenePath.Find(maker.Place))) is not { } by ||
             (maker.Under.Length == 0 ? by.transform : by.transform.Find(maker.Under)) is not { } on ||
             PlayMakerFSM.FindFsmOnGameObject(on.gameObject, maker.Fsm) is not { } machine || machine == null ||
             machine.Fsm.GetState(maker.State) is not { } state || maker.Action >= state.Actions.Length) {
@@ -1042,6 +1042,37 @@ internal static class OwnCreatures {
 
         var under = above.transform.Find(path.Substring(start + 1));
         return under != null ? under.gameObject : null;
+    }
+
+    public static GameObject? FindTold(string scene, string path) {
+        return FindPath(scene, path) ?? (NamesOwn(scene, path) ? null : ScenePath.Find(path, scene));
+    }
+
+    private static bool NamesOwn(string? scene, string path) {
+        if (Creatures.Count == 0) {
+            return false;
+        }
+
+        foreach (var at in Creatures.Values) {
+            if ((scene == null || at.Scene == scene) && at.Place == path) {
+                return true;
+            }
+        }
+
+        foreach (var at in Parts.Values) {
+            if ((scene == null || at.Scene == scene) && at.Place == path) {
+                return true;
+            }
+        }
+
+        foreach (var at in PiecesAt.Keys) {
+            if ((scene == null || at.Scene == scene) && at.Place == path) {
+                return true;
+            }
+        }
+
+        var start = path.LastIndexOf(SummonPartStart);
+        return start >= 0 && NamesOwn(scene, path.Substring(0, start));
     }
 
     /// <summary>
