@@ -152,7 +152,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
             _loopbackChannel = SteamRelayLoopbackChannel.GetOrCreate();
             _loopbackChannel.RegisterClient(this);
         } else {
-            if (SteamDirectHost.AcceptDirect) {
+            if (SteamDirectSettings.AcceptDirect) {
                 _direct = new SteamDirectGuest(steamId, ReceiveDirectGame);
             }
 
