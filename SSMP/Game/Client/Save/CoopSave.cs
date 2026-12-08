@@ -946,7 +946,6 @@ internal partial class CoopSave {
         _stepsHeldInMove.Clear();
         _earlyCatches.Clear();
         _othersCatchWay = null;
-        ChildPicks.Clear();
         Lines.Clear();
         LineMembers.Clear();
         LeftLines.Clear();

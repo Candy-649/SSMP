@@ -30,18 +30,24 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// and sets the way of its leap, before it tells it to leap, which only the game of that player has: a creature far
 /// from where it was in the game that was told, or out of sight, is put there first (see StaysNear).
 ///
-/// What tells it in every game, like another creature that every game runs by itself, comes to the scene host's game
-/// both by itself and at the word of each other game, and is played there once: whichever comes first (see
-/// <see cref="TellTakenAlready"/>). Not what a state machine of that game's player tells it, like that their harpoon
-/// took it, nor what a state machine of its own that each game runs by itself does, like the one that sees the harpoon
-/// of that game's player coming, which each game tells it of its own player: one of two players a moment after
-/// another's went nowhere (review of 4aae450; see <see cref="ToldByLocalPlayer"/>). Such a tell is answered at that
-/// player in every game, as a blow of theirs is (see GamePatcher.AnswerWound): the flying bomb of the under rooms dies
-/// to a harpoon in the direction that the player faces, and in the scene host's game, which read its own player's
-/// facing, the one that the harpoon of another killed flew the other way and burst 24.9 from there (USER 11-30
-/// "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显不一样"). What its own state machines and parts tell one another stays as
-/// before, the scene host's step, taken once what tells it is as far here (see ToldOnTheWay): what one of them tells
-/// another there may go by where the players are.
+/// What another creature that every game runs by itself tells it, like the boss that sends out its pack, and what its
+/// own state machines and parts tell one another, every game plays by itself at once, and no game waits for the scene
+/// host's step of it or tells that game of it: the teller of every game tells it at the same step, and picks whom it
+/// tells by the same dice (see <see cref="TellsInEveryGame"/>, CoopSave.OwnPicks; USER 12-08 "boss召唤出来和其他场景机关
+/// 导致的不太一样吧", "试试吧，改一下"). Not where the state of the teller goes by where the players are or by a value that
+/// each game has for itself, where what it tells may differ in each game: what the creature itself, its maker or a
+/// summon of it tells it so stays the scene host's step, taken once what tells it is as far here (see ToldOnTheWay),
+/// and what another creature tells it so goes as from outside.
+///
+/// What tells it from outside in every game comes to the scene host's game both by itself and at the word of each
+/// other game, and is played there once: whichever comes first (see <see cref="TellTakenAlready"/>). Not what a state
+/// machine of that game's player tells it, like that their harpoon took it, nor what a state machine of its own that
+/// each game runs by itself does, like the one that sees the harpoon of that game's player coming, which each game
+/// tells it of its own player: one of two players a moment after another's went nowhere (review of 4aae450; see
+/// <see cref="ToldByLocalPlayer"/>). Such a tell is answered at that player in every game, as a blow of theirs is (see
+/// GamePatcher.AnswerWound): the flying bomb of the under rooms dies to a harpoon in the direction that the player
+/// faces, and in the scene host's game, which read its own player's facing, the one that the harpoon of another killed
+/// flew the other way and burst 24.9 from there (USER 11-30 "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显不一样").
 ///
 /// A machine of the room that picks at random which creature it tells picks in each game by itself, another than in the
 /// next one, as the creatures that lie there differ: what it tells is the scene host's step too (see
@@ -137,9 +143,9 @@ internal partial class CoopSave {
     /// creature tells it: another state machine than its own and those of its parts, whose event takes it there, or
     /// one of them that each game runs by itself for its own player (see OwnCreatures.RunsInEachGame), which hears
     /// what only this game's player does, like the throw of their harpoon. Not the creature that made it, or one that
-    /// it made, its summon (see OwnCreatures.AreKin), whose orders go by what each game has under it: a conductor
-    /// picks the fly that it sends at the player among those under it, whose order each game has otherwise as they
-    /// leave and come back, and an order taken at once in every game would send another fly in each.
+    /// it made, its summon (see OwnCreatures.AreKin), whose orders are the creature's own, as those of its parts (see
+    /// IsWaitedFor). Nor what tells it in every game, which every game plays by itself (see
+    /// <see cref="TellsInEveryGame"/>).
     ///
     /// Nor a machine of the room that runs by the scene host's word, like the controller of a fight (see
     /// CoopSave.PacedMachines): the scene host's tells the scene host's creature, whose step every other game takes. A
@@ -148,13 +154,34 @@ internal partial class CoopSave {
     /// in the fight long since and was sent into a strike out of turn (review of e499a84). Nor one that picks at random
     /// which creature it tells (see <see cref="PicksWhomItTells"/>).
     /// </summary>
-    private static bool ToldFromOutside(Fsm fsm, FsmState toState, GameObject creature) {
+    private bool ToldFromOutside(Fsm fsm, FsmState toState, GameObject creature) {
         return Fsm.EventData?.SentByFsm is { } teller && teller != fsm && fsm.LastTransition is { } way &&
-               way.ToState == toState.Name &&
+               way.ToState == toState.Name && !TellsInEveryGame(teller) &&
                (teller.GameObject is not { } tellerObject ||
                 FindMachineKind(tellerObject, teller.Name) == null && !PicksWhomItTells(teller, creature) &&
                 (!OwnCreatures.AreKin(OwnCreatures.Owning(tellerObject), OwnCreatures.Owning(creature)) ||
                  teller.FsmComponent is { } heard && OwnCreatures.RunsInEachGame(heard)));
+    }
+
+    /// <summary>
+    /// Whether a state machine that tells a creature that every game runs by itself to go on tells it alike in every
+    /// game: one of a creature that every game runs by itself, or of a part of one, this creature or another, out of a
+    /// state that goes neither by where the players are nor by a value that each game has for itself (see
+    /// GoesByPlayers, ChoosesByOwnValue). The teller of every game comes to that state as the steps of the scene host's
+    /// take it there, and picks whom it tells by the same dice (see CoopSave.OwnPicks): every game plays the tell by
+    /// itself at once, and no game waits for the scene host's step of it or tells that game of it (USER 12-08 "boss召唤出来
+    /// 和其他场景机关导致的不太一样吧", "试试吧，改一下"). Not one that each game runs by itself for its own player (see
+    /// OwnCreatures.RunsInEachGame), whose tell is of that player alone. Before, what the creature itself, its maker or
+    /// a summon of it told it waited for the scene host's step, and what another creature told it went to the scene
+    /// host's game as a tell from outside (see <see cref="ToldFromOutside"/>). The state is the one that sent the tell,
+    /// which a tell sent with a wait carries (Fsm.EventData.SentByState): the one that the teller is in as the tell
+    /// comes may be another in each game (review of the tells of every game).
+    /// </summary>
+    private bool TellsInEveryGame(Fsm teller) {
+        return teller.GameObject is { } tellerObject && tellerObject != null &&
+               OwnCreatures.Owning(tellerObject) != null && teller.FsmComponent is { } machine &&
+               !OwnCreatures.RunsInEachGame(machine) && (Fsm.EventData?.SentByState ?? teller.ActiveState) is { } at &&
+               !GoesByPlayers(at) && !ChoosesByOwnValue(at);
     }
 
     /// <summary>
@@ -167,8 +194,8 @@ internal partial class CoopSave {
     /// Whether a machine of the room told a creature that it picked at random, like the one that calls the creatures
     /// of a beastfly's fight out at its summon points: each game's picks another, as the creatures that lie under it
     /// come and go at other moments in each. Not one that sends creatures at the player of each game (see
-    /// GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, whose pick comes with the scene
-    /// host's step that makes it (see CoopSave.OwnPicks).
+    /// GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, which picks by the same dice in
+    /// every game (see CoopSave.OwnPicks).
     /// </summary>
     private static bool PicksWhomItTells(Fsm teller, GameObject creature) {
         if (teller.GameObject is not { } thing || OwnCreatures.Owning(thing) != null) {
@@ -622,11 +649,16 @@ internal partial class CoopSave {
     /// something outside the creature tells it the same here, like a trapdoor that lets it out a moment later than the
     /// scene host's: that tell is the step, which plays once. Told once more, the creature that had come out began to
     /// come out again, from in the middle of its first moves, and the scene host's game was told so (the user's log of
-    /// 11-29, 20:12:44.879). The step is taken for one tell alone.
+    /// 11-29, 20:12:44.879). The step is taken for one tell of its event alone, and a tell of another event leaves it
+    /// be: one used up by such a tell would let its own come again (review of the tells of every game).
     /// </summary>
     private bool ToldAsThereAlready(Fsm fsm, string by) {
-        return _tellsTaken.Remove(fsm, out var taken) && taken.Event == by && taken.Worded &&
-               Time.unscaledTime - taken.At < OwnTellWindow;
+        if (!_tellsTaken.TryGetValue(fsm, out var taken) || taken.Event != by || !taken.Worded) {
+            return false;
+        }
+
+        _tellsTaken.Remove(fsm);
+        return Time.unscaledTime - taken.At < OwnTellWindow;
     }
 
     /// <summary>
