@@ -75,6 +75,7 @@ internal class NetClient : INetClient {
 
     /// <inheritdoc />
     public bool IsConnected => ConnectionStatus == ClientConnectionStatus.Connected;
+    internal bool AuthoritativeHostSaves { get; private set; }
 
     /// <summary>
     /// The encrypted transport instance for handling encrypted connections.
@@ -246,6 +247,7 @@ internal class NetClient : INetClient {
 
     private void BeginConnection(TransportConnection connection, DirectJoinDiagnostics? directJoin) {
         ConnectionStatus = ClientConnectionStatus.Connecting;
+        AuthoritativeHostSaves = false;
         connection.Generation = ++_generation;
         _connection = connection;
         UpdateManager.DirectJoin = directJoin;
@@ -455,6 +457,7 @@ internal class NetClient : INetClient {
                 UpdateManager.TimeoutEvent -= connection.ConnectTimedOut;
                 UpdateManager.TimeoutEvent += connection.UpdateTimedOut;
                 UpdateManager.SupportsRoomTargets = serverInfo.SupportsRoomTargets;
+                AuthoritativeHostSaves = serverInfo.AuthoritativeHostSaves;
                 UpdateManager.MarkAccepted();
                 ConnectionStatus = ClientConnectionStatus.Connected;
                 EnterPostAuthChunkMode();

@@ -54,10 +54,14 @@ internal static partial class CoopEventOrderCheck {
 
         var previous = Encode(oldHost);
         var current = Encode(newHost);
-        Require(previous[0] == 1 && current[0] == 5 && previous.AsSpan(1).SequenceEqual(current.AsSpan(1)),
-            "The host capability must only set a spare bit in the old connection header.");
+        Require(previous[0] == 1 && current[0] == 13 && previous.AsSpan(1).SequenceEqual(current.AsSpan(1)),
+            "The host capabilities must only set spare bits in the old connection header.");
         Require(!Decode(previous).SupportsRoomTargets && Decode(current).SupportsRoomTargets,
             "A new client must use the capability of the current server.");
+        var roomTargetsOnly = (byte[]) current.Clone();
+        roomTargetsOnly[0] = 5;
+        Require(!Decode(previous).AuthoritativeHostSaves && !Decode(roomTargetsOnly).AuthoritativeHostSaves &&
+                Decode(current).AuthoritativeHostSaves, "A legacy server must not authorize empty-slot recovery.");
         var oldReader = new Packet(current);
         Require((oldReader.ReadByte() & 3) == 1, "The old reader should only see ServerInfo.");
         var oldInfo = new ServerInfo();

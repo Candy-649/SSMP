@@ -179,6 +179,8 @@ internal partial class CoopSave {
     /// The slot that the local player chose to join with, while the host's save is on its way.
     /// </summary>
     private UnityEngine.UI.SaveSlotButton? _joinButton;
+    private int _joinSlot;
+    private bool _joinEmptySlot;
 
     private BaseEventData? _joinEventData;
 
@@ -219,6 +221,7 @@ internal partial class CoopSave {
         public QuickMember? Anchor { get; init; }
         public long Generation { get; init; }
         public bool RestoreFields { get; init; }
+        public bool CreatedSlot { get; init; }
 
         public CoopHostSyncReport Report { get; init; } = new();
 
@@ -703,7 +706,8 @@ internal partial class CoopSave {
     /// </summary>
     private void StartJoin(UnityEngine.UI.SaveSlotButton button, BaseEventData eventData) {
         var slot = button.SaveSlotIndex;
-        if (!HasSave(button) && !IsEmptySlot(button)) {
+        var empty = IsEmptySlot(button);
+        if (!HasSave(button) && !empty) {
             ShowMessage(Lang.Pick(
                 "This save slot can't be read, so it can't join the host's game.",
                 "这个存档槽读不出来，没法用它加入房主的游戏。"
@@ -718,6 +722,8 @@ internal partial class CoopSave {
 
         _menuActionToken++;
         _joinButton = button;
+        _joinSlot = slot;
+        _joinEmptySlot = empty;
         _joinEventData = eventData;
         var request = _hostSaveRequestId = NewHostSaveRequestId();
         _hostAnswered = false;
@@ -802,6 +808,8 @@ internal partial class CoopSave {
     private void ClearJoin() {
         _joinButton = null;
         _joinEventData = null;
+        _joinSlot = 0;
+        _joinEmptySlot = false;
         _hostSaveRequestId = 0;
         _hostAnswered = false;
         _hostSaveSender = null;
@@ -878,7 +886,8 @@ internal partial class CoopSave {
 
         var button = _joinButton;
         var eventData = _joinEventData;
-        var hostName = player.Username;
+        var slot = _joinSlot;
+        var empty = _joinEmptySlot;
         ClearJoin();
         if (button == null || eventData == null) {
             return;
@@ -886,9 +895,12 @@ internal partial class CoopSave {
 
         CloseMessage();
         var token = ++_menuActionToken;
+        bool IsCurrent() => token == _menuActionToken && !IsInGame() && IsJoiningHost() &&
+            button != null && button.isActiveAndEnabled && button.SaveSlotIndex == slot &&
+            _playerData.TryGetValue(player.Id, out var currentHost) && ReferenceEquals(player, currentHost);
         RunInMenuLater(() => {
-            if (token == _menuActionToken && !IsInGame()) {
-                ContinueJoin(button, eventData, save, hostName);
+            if (IsCurrent()) {
+                ContinueJoin(button, eventData, save, player, empty, IsCurrent);
             }
         });
     }
@@ -940,10 +952,12 @@ internal partial class CoopSave {
         UnityEngine.UI.SaveSlotButton button,
         BaseEventData eventData,
         JObject hostSave,
-        string hostName
+        ClientPlayerData host,
+        bool empty,
+        Func<bool> isCurrent
     ) {
         try {
-            AlignAndLoad(button, eventData, hostSave, hostName);
+            AlignAndLoad(button, eventData, hostSave, host, empty, isCurrent);
         } catch (Exception e) {
             _pendingJoin = null;
             Logger.Error($"Could not align save slot {button.SaveSlotIndex} with the host's save:\n{e}");
@@ -970,9 +984,16 @@ internal partial class CoopSave {
         UnityEngine.UI.SaveSlotButton button,
         BaseEventData eventData,
         JObject hostSave,
-        string hostName
+        ClientPlayerData host,
+        bool empty,
+        Func<bool> isCurrent
     ) {
         var slot = button.SaveSlotIndex;
+        var hostName = host.Username;
+        if (empty ? !IsEmptySlot(button) : !HasSave(button)) {
+            ShowMessage(Lang.Pick("This save slot changed. Choose your save again.", "存档槽状态已变，请重新选择。"));
+            return;
+        }
         var data = GetHostSyncData();
         if (data == null) {
             ShowMessage(Lang.Pick(
@@ -982,19 +1003,28 @@ internal partial class CoopSave {
             return;
         }
 
-        var hasSave = HasSave(button);
         SlotLoad? entry = null;
         JObject client, newSave;
         try {
             if (hostSave[SlotEntryProperty] is { } token) {
                 hostSave.Remove(SlotEntryProperty);
                 entry = token.ToObject<SlotLoad>();
-                if (entry?.Anchor is not { } anchor || entry.Generation <= 0 || anchor.Player != LocalKey || !ValidAnchor(anchor)) {
+                if (entry?.Anchor is not { } anchor || entry.Generation <= 0 || anchor.Player != LocalKey || !ValidAnchor(anchor) ||
+                    empty && string.IsNullOrEmpty(anchor.Scene)) {
                     throw new InvalidDataException("Invalid continuation from host.");
                 }
-                var own = SlotContinuation.MemberProgress(slot, anchor.Slot, LocalKey, anchor.Player,
-                    hasSave && GetMarker(slot) != null, ReadUnifiedGame(slot), anchor.Game!,
-                    TryReadUnifiedProgress(slot, entry.Generation));
+                if (empty && slot == anchor.Slot && !_netClient.AuthoritativeHostSaves) {
+                    ShowMessage(Lang.Pick("The host needs to update SSMP before you can restore a save into this empty slot.",
+                        "房主需要更新 SSMP，才能从这个空槽恢复联机存档。"));
+                    return;
+                }
+                var own = empty
+                    ? SlotContinuation.RecoverEmptySlot(slot, anchor.Slot, LocalKey, anchor.Player, entry.Generation,
+                        _netClient.AuthoritativeHostSaves, host.SaveKey, anchor.Marker!.Members.Select(member => member.Key),
+                        anchor.Game!)
+                    : SlotContinuation.MemberProgress(slot, anchor.Slot, LocalKey, anchor.Player,
+                        GetMarker(slot) != null, ReadUnifiedGame(slot), anchor.Game!,
+                        TryReadUnifiedProgress(slot, entry.Generation));
                 if (own == null) {
                     ShowMessage(Lang.Pick($"Choose your matching co-op save in slot {anchor.Slot}.",
                         $"请选用你在 {anchor.Slot} 号槽位的对应联机存档。"));
@@ -1004,7 +1034,7 @@ internal partial class CoopSave {
                 newSave = NewSave(hostSave);
             } else {
                 newSave = NewSave(hostSave);
-                client = hasSave ? ReadSave(button) : newSave;
+                client = empty ? newSave : ReadSave(button);
             }
         } catch (Exception e) {
             Logger.Error($"Could not read save slot {slot} to align it with the host's save:\n{e}");
@@ -1034,9 +1064,9 @@ internal partial class CoopSave {
 
         var marker = GetMarker(slot);
         var aheadBosses = report.AheadBosses.Count;
-        var firstTime = hasSave && marker == null;
+        var firstTime = !empty && marker == null;
         var hostSteelSoul = (int?) hostSave["playerData"]?["permadeathMode"] == PermadeathMode;
-        var permadeath = !hasSave && hostSteelSoul;
+        var permadeath = empty && entry == null && hostSteelSoul;
 
         // A normal save that follows a Steel Soul host's world stays normal (the mode is never merged), which it hears
         // with the rest of what becoming a co-op save means
@@ -1056,7 +1086,7 @@ internal partial class CoopSave {
             }
         }
 
-        if (hasSave && !BackUpSave(slot)) {
+        if (!empty && !BackUpSave(slot)) {
             ShowMessage(Lang.Pick(
                 "This save couldn't be backed up, so it wasn't loaded. Try again or choose an empty slot.",
                 "无法备份这个存档，已停止加载。请重试，或选择空档位。"
@@ -1072,7 +1102,8 @@ internal partial class CoopSave {
         var wakesAsNewGame = GetWakePlace(merged) == newGameWake;
         var joining = new PendingJoin {
             Slot = slot, Merged = merged, Report = report, HostName = hostName, Time = UnityEngine.Time.unscaledTime,
-            Opening = !hasSave && wakesAsNewGame, Anchor = entry?.Anchor, Generation = entry?.Generation ?? 0,
+            CreatedSlot = empty, Opening = empty && entry == null && wakesAsNewGame,
+            Anchor = entry?.Anchor, Generation = entry?.Generation ?? 0,
             RestoreFields = entry?.Anchor is { } selected && JToken.DeepEquals(client, selected.Game)
         };
         Logger.Info(
@@ -1084,32 +1115,63 @@ internal partial class CoopSave {
         }
 
         var mergedSave = ReadGameData(merged);
+        var newMarker = empty ? new CoopSaveMarker() : null;
+        if (empty && joining.Anchor is { } recovered) {
+            if (_slotEntranceHook == null || _setLoadedGameDataHook == null || _readyForRespawnHook == null ||
+                mergedSave?.playerData == null || mergedSave.sceneData == null || mergedSave.playerData.health <= 0 ||
+                mergedSave.playerData.IsAct3IntroQueued || recovered.SettledGifts == null) {
+                throw new InvalidDataException("Cannot enter the recovered save at its checkpoint.");
+            }
+            RestoreAnchorFields(mergedSave.playerData, recovered);
+            var capturedMarker = recovered.Marker!;
+            newMarker!.AcceptTalks = capturedMarker.AcceptTalks ?? [];
+            newMarker.ArrivalsToSee = capturedMarker.ArrivalsToSee ?? [];
+            newMarker.WishesRead = capturedMarker.WishesRead ?? [];
+            newMarker.TalkStoriesPaid = capturedMarker.TalkStoriesPaid ?? [];
+        }
+
+        var slotKey = GetSlotKey(slot);
+        var members = empty ? GetJoinMarkerMembers() : null;
         _writingJoin = joining;
         try {
-            WriteUnifiedJoinedSlot(slot, mergedSave, joining.Generation, written => {
-                if (_writingJoin != joining) return;
-                _writingJoin = null;
-                if (!written) {
-                    ShowMessage(Lang.Pick("Could not write the aligned co-op slot.", "无法写入对齐后的联机存档。"));
-                    return;
-                }
-                MarkCoopSave(slot, report.ArrivalsToSee);
-                if (!IsJoiningHost() || button == null || !button.isActiveAndEnabled) return;
-                _pendingJoin = joining;
-                if (!hasSave) {
-                    UIManager.instance.UIContinueGame(slot, mergedSave);
-                    return;
-                }
-                _bypassSubmit = true;
-                try {
-                    button.OnSubmit(eventData);
-                } finally {
-                    _bypassSubmit = false;
-                }
-            });
+            WriteUnifiedJoinedSlot(slot, mergedSave, joining.Generation, empty && entry != null,
+                empty ? () => _writingJoin == joining && isCurrent() && GetSlotKey(slot) == slotKey && IsEmptySlot(button) : null,
+                OnWritten);
         } catch {
             _writingJoin = null;
             throw;
+        }
+
+        void OnWritten(bool written) {
+            var pending = _writingJoin == joining;
+            if (!empty && !pending) return;
+            var active = pending && isCurrent();
+            if (pending) _writingJoin = null;
+            if (!written) {
+                if (active) ShowMessage(Lang.Pick("Could not write the aligned co-op slot.", "无法写入对齐后的联机存档。"));
+                return;
+            }
+            if (GetSlotKey(slot) != slotKey) return;
+            try {
+                MarkCoopSave(slot, report.ArrivalsToSee, members, newMarker);
+            } catch (Exception ex) when (empty && ex is IOException or UnauthorizedAccessException or JsonException) {
+                Logger.Warn($"Saved co-op slot {slot}, but could not write its marker: {ex.Message}");
+                if (active) ShowMessage(Lang.Pick("The save was written, but its co-op marker couldn't be saved.",
+                    "存档已写入，但无法保存联机标记，暂未进入游戏。"));
+                return;
+            }
+            if (!active) return;
+            _pendingJoin = joining;
+            if (empty) {
+                UIManager.instance.UIContinueGame(slot, mergedSave);
+                return;
+            }
+            _bypassSubmit = true;
+            try {
+                button.OnSubmit(eventData);
+            } finally {
+                _bypassSubmit = false;
+            }
         }
     }
 
@@ -1285,20 +1347,23 @@ internal partial class CoopSave {
         }
     }
 
+    private List<CoopSaveMember> GetJoinMarkerMembers() => GetOthersOnServer()
+        .Where(player => player.SaveKey.Length > 0)
+        .Select(player => new CoopSaveMember { Key = player.SaveKey, Name = player.Username })
+        .ToList();
+
     /// <summary>
     /// Makes a slot a co-op save, with the arrivals that the host had which the local player still sees.
     /// </summary>
-    private void MarkCoopSave(int slot, IEnumerable<string> arrivalsToSee) {
+    private void MarkCoopSave(int slot, IEnumerable<string> arrivalsToSee, List<CoopSaveMember>? members = null,
+        CoopSaveMarker? newMarker = null) {
         var markers = GetMarkers();
         var key = GetSlotKey(slot);
-        if (!markers.Slots.TryGetValue(key, out var marker)) {
-            marker = markers.Slots[key] = new CoopSaveMarker();
+        if (newMarker != null || !markers.Slots.TryGetValue(key, out var marker)) {
+            marker = markers.Slots[key] = newMarker ?? new CoopSaveMarker();
         }
 
-        marker.Members = GetOthersOnServer()
-            .Where(player => player.SaveKey.Length > 0)
-            .Select(player => new CoopSaveMember { Key = player.SaveKey, Name = player.Username })
-            .ToList();
+        marker.Members = members ?? GetJoinMarkerMembers();
         _freshMarkerSlot = slot;
         foreach (var flag in arrivalsToSee) {
             if (!marker.ArrivalsToSee.Contains(flag)) {
@@ -1306,7 +1371,7 @@ internal partial class CoopSave {
             }
         }
 
-        SaveMarkers();
+        SaveMarkers(throwOnFailure: newMarker != null);
     }
 
     #endregion
@@ -1502,18 +1567,18 @@ internal partial class CoopSave {
     private static string GetJoinSummary(PendingJoin join) {
         var report = join.Report;
         var given = report.Items + report.Rewards + report.Shards + report.Spools;
-        return given == 0
-            ? Lang.Pick(
+        var aligned = join.CreatedSlot
+            ? Lang.Pick($"Your save follows the world of {join.HostName} now.", $"你的存档已按 {join.HostName} 的世界对齐。")
+            : Lang.Pick(
                 $"Your save follows the world of {join.HostName} now, and it was backed up first.",
                 $"你的存档已按 {join.HostName} 的世界对齐，进入前做过备份。"
-            )
-            : Lang.Pick(
-                $"Your save follows the world of {join.HostName} now, and it was backed up first. You got " +
-                $"{report.Items} things they found, {report.Rewards} rewards of wishes they completed, " +
-                $"{report.Shards} mask shards and {report.Spools} spool pieces.",
-                $"你的存档已按 {join.HostName} 的世界对齐，进入前做过备份。补给你：房主找到的东西 {report.Items} 件，" +
-                $"房主完成的愿望奖励 {report.Rewards} 份，面具碎片 {report.Shards} 个，灵丝轴碎片 {report.Spools} 个。"
             );
+        return given == 0 ? aligned : aligned + Lang.Pick(
+            $" You got {report.Items} things they found, {report.Rewards} rewards of wishes they completed, " +
+            $"{report.Shards} mask shards and {report.Spools} spool pieces.",
+            $"补给你：房主找到的东西 {report.Items} 件，" +
+            $"房主完成的愿望奖励 {report.Rewards} 份，面具碎片 {report.Shards} 个，灵丝轴碎片 {report.Spools} 个。"
+        );
     }
 
     /// <summary>

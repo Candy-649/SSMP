@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -216,13 +217,43 @@ internal partial class CoopSave {
         }
     }
 
-    private void WriteUnifiedJoinedSlot(int slot, SaveGameData merged, long generation, Action<bool> done) {
+    private void WriteUnifiedJoinedSlot(int slot, SaveGameData merged, long generation, bool recovering,
+        Func<bool>? canCreate, Action<bool> done) {
         var document = JObject.Parse(SaveDataUtility.SerializeSaveData(merged, null));
         document[UnifiedSlotDocument.Key] = UnifiedSlotDocument.Stamp(generation);
-        WriteExplicitSlot(slot, document, false, success => {
+        void Write(Action<bool> result) => WriteExplicitSlot(slot, document, false, success => {
             if (success) WritesFor(slot).Join(generation);
-            done(success);
+            result(success);
         });
+
+        if (canCreate == null) {
+            Write(done);
+            return;
+        }
+
+        var platform = Platform.Current;
+        bool CanWrite() => ReferenceEquals(platform, Platform.Current) &&
+            canCreate() && !BlockSteelWrite(slot) && !_clearingUnifiedSlots.Contains(slot) && !HasPendingNativeSave(slot);
+        if (platform is DesktopPlatform desktop && !UsesOnlineSlotStore) {
+            SlotContinuation.WriteEmptySlot(() => CanWrite() &&
+                SlotContinuation.IsMissingFile(desktop.GetSaveSlotPath(slot, Platform.SaveSlotFileNameUsage.Primary)) &&
+                SlotContinuation.IsMissingFile(desktop.GetSaveSlotPath(slot, Platform.SaveSlotFileNameUsage.Backup)),
+                Write, done);
+            return;
+        }
+
+        if (recovering || !platform.IsSaveStoreMounted || !CanWrite()) {
+            done(false);
+            return;
+        }
+        platform.IsSaveSlotInUse(slot, occupied => ThreadUtil.RunActionOnMainThread(() => {
+            try {
+                SlotContinuation.WriteEmptySlot(() => !occupied && platform.IsSaveStoreMounted && CanWrite(), Write, done);
+            } catch (Exception ex) {
+                Logger.Warn($"Could not create co-op slot {slot}: {ex.Message}");
+                done(false);
+            }
+        }));
     }
 
     private void ClearUnifiedSlot(int slot, Action<Action<bool>> clear, Action<bool> callback) {

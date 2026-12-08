@@ -57,13 +57,14 @@ internal static class FileUtil {
     /// </summary>
     /// <param name="obj">The object the write.</param>
     /// <param name="filePath">The path of the file.</param>
+    /// <param name="throwOnFailure">Whether to propagate a write failure to the caller.</param>
     /// <typeparam name="T">The type of the object to write.</typeparam>
-    public static void WriteObjectToJsonFile<T>(T obj, string filePath) {
+    public static void WriteObjectToJsonFile<T>(T obj, string filePath, bool throwOnFailure = false) {
         try {
             var serializedObj = JsonConvert.SerializeObject(obj, Formatting.Indented);
 
             File.WriteAllText(filePath, serializedObj);
-        } catch (Exception e) {
+        } catch (Exception e) when (!throwOnFailure) {
             Logger.Warn($"Could not write file at path \"{filePath}\", exception:\n{e}");
         }
     }

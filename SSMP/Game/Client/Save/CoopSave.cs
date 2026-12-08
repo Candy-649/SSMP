@@ -2367,10 +2367,10 @@ internal partial class CoopSave {
         return _markers;
     }
 
-    private void SaveMarkers() {
+    private void SaveMarkers(bool throwOnFailure = false) {
         var folder = FileUtil.GetConfigPath();
         Directory.CreateDirectory(folder);
-        FileUtil.WriteObjectToJsonFile(GetMarkers(), Path.Combine(folder, MarkersFileName));
+        FileUtil.WriteObjectToJsonFile(GetMarkers(), Path.Combine(folder, MarkersFileName), throwOnFailure);
     }
 
     /// <summary>

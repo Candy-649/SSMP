@@ -10,6 +10,7 @@ internal class ClientConnectionPacket : BasePacket<ClientConnectionPacketId> {
         SetSendingPacketData(ClientConnectionPacketId.ServerInfo, info);
         if (info.ConnectionResult == ServerConnectionResult.Accepted) {
             SetSendingPacketData(ClientConnectionPacketId.RoomTargets, new EmptyData());
+            SetSendingPacketData(ClientConnectionPacketId.AuthoritativeHostSaves, new EmptyData());
         }
     }
 
@@ -21,6 +22,7 @@ internal class ClientConnectionPacket : BasePacket<ClientConnectionPacketId> {
         var data = GetPacketData();
         if (data.TryGetValue(ClientConnectionPacketId.ServerInfo, out var raw)) {
             ((ServerInfo) raw).SupportsRoomTargets = data.Remove(ClientConnectionPacketId.RoomTargets);
+            ((ServerInfo) raw).AuthoritativeHostSaves = data.Remove(ClientConnectionPacketId.AuthoritativeHostSaves);
         }
         return true;
     }

@@ -20,4 +20,5 @@ internal enum ClientConnectionPacketId {
 
     // A presence bit with no payload, so older readers can skip it.
     RoomTargets = 2,
+    AuthoritativeHostSaves = 3,
 }
