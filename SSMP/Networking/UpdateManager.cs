@@ -185,7 +185,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// How long, in milliseconds, this side sends nothing after it opened the link anew, unless the link counts as
     /// connected again before, which the other side opening the new link makes it (see <see cref="HeldAfterRenewal"/>).
     /// Shorter on the host than in a joining game, so that when both open it anew at once, the host's new link reaches
-    /// the other game while that one still waits.
+    /// the other game while that one still waits. On the host 2 s: where one side alone opened it anew, the other side's
+    /// new link came 0.4 to 1.2 s later (the user's log of 12-05, 19:55:11; Luminary's of 12-01, 20:10:26), and where
+    /// both did at once, 0.04 s apart, each waited for the other, and nothing went either way for 6.5 s, the 5 s that the
+    /// host waited then and the new link (both logs of 12-06, 22:00:27.8; USER 12-08 "改成2秒吧").
     ///
     /// USER 11-08 "我真的死机了": the game stood still for 1.8 s, with the sound crackling, as the host's game opened the
     /// link anew. Steam wrote down the state of the whole game at that moment, which stops it, because a check of its own

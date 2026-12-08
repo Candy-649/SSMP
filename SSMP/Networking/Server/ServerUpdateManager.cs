@@ -16,7 +16,7 @@ namespace SSMP.Networking.Server;
 /// </summary>
 internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpdatePacketId> {
     /// <inheritdoc />
-    protected override int RenewalHoldMs => 5000;
+    protected override int RenewalHoldMs => 2000;
 
     /// <inheritdoc />
     protected override int LossRenewalWaitMs => 0;
