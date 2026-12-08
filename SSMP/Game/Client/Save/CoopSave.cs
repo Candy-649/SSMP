@@ -1753,9 +1753,9 @@ internal partial class CoopSave {
 
             MakeNormalSave(slot);
             Chat(Lang.Pick(
-                "Your save is a normal save again. Joining someone's game with it makes it a co-op save again.",
+                "Your save is a normal save again. Joining someone's game with it makes it a co-op save again. ",
                 "你的存档变回普通存档了。以后用它加入别人的游戏时，会重新变成联机存档。"
-            ));
+            ) + SoloThenTogether);
             return;
         }
 
@@ -1879,6 +1879,19 @@ internal partial class CoopSave {
     private int _soloWarnedSlot = -1;
 
     /// <summary>
+    /// What playing a save alone means for when it plays together again, which a player is told as their co-op save is
+    /// made a normal save (USER 12-08 "联机存档同步会同步掉boss或者剧情之类的在解开锁时应该知情"): its world goes by the
+    /// host's then (see CoopSave.HostSync).
+    /// </summary>
+    private static string SoloThenTogether => Lang.Pick(
+        "When it plays together again, its world follows the host's: if you join someone, the bosses that you beat " +
+        "alone and the host hasn't have to be fought again and the story goes by the host's, while what you got " +
+        "stays yours; if you host, whoever joins follows your world.",
+        "之后再拿它联机时，世界按房主的进度走：你去加入别人时，你一个人打过、房主没打过的 Boss 要重新打，剧情也按房主的走，" +
+        "拿到的东西还是你的；你开房时，进来的人会按你的进度走。"
+    );
+
+    /// <summary>
     /// Whether a co-op save opens now, which it does with another player on the server: a co-op save is for playing
     /// together, at least two players (the user's rule of 2026-10-11). A host opens their game first and waits in the
     /// menu, and the save loads once someone has joined. A player alone hears so, and choosing the save again makes it a
@@ -1923,10 +1936,10 @@ internal partial class CoopSave {
         _soloWarnedSlot = slot;
         ShowMessage(Lang.Pick(
             "This is a co-op save, which is played with at least two players: host a game and wait for someone to " +
-            "join, or join someone's game with it. Choose it again to make it a normal save and play it alone.",
+            "join, or join someone's game with it. Choose it again to make it a normal save and play it alone. ",
             "这是联机存档，要至少两个人一起玩：开房等人加入，或者用它加入别人的游戏。" +
             "再选一次这个存档，就把它变回普通存档一个人玩。"
-        ));
+        ) + SoloThenTogether);
         return false;
     }
 
