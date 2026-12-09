@@ -218,7 +218,8 @@ internal class ModSettings : IModSettings {
     public MmsSettings MmsSettings { get; set; } = new();
 
     /// <summary>
-    /// The game that this player joined and lost the connection to, which the main menu offers to go back to, or null.
+    /// The game that this player joined and lost the connection to, which the multiplayer menu offers to go back to, or
+    /// null.
     /// </summary>
     public LastRoom? LastRoom { get; set; }
 

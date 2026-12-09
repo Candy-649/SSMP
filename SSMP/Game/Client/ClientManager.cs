@@ -224,8 +224,8 @@ internal class ClientManager : IClientManager {
 
     /// <summary>
     /// Whether the connection that ends now was lost, or the host's game went without a word, which keeps its game as
-    /// the last room for the main menu to go back to (<see cref="KeepLastRoom"/>); any other end was the player's, or
-    /// the host's who closed it.
+    /// the last room for the multiplayer menu to go back to (<see cref="KeepLastRoom"/>); any other end was the
+    /// player's, or the host's who closed it.
     /// </summary>
     private bool _connectionLost;
 
@@ -869,8 +869,8 @@ internal class ClientManager : IClientManager {
         _connectionLobby = CSteamID.Nil;
         _hostSteamId = 0;
 
-        // The main menu goes back only to a game whose connection was lost: the player who left it, or whose host
-        // closed it, has nothing to go back to
+        // Only a game whose connection was lost is gone back to: the player who left it, or whose host closed it, has
+        // nothing to go back to
         if (_inLastRoom && !_connectionLost) {
             Logger.Info("The game of the last room was left or closed, so it is no longer the last room");
             _modSettings.LastRoom = null;
@@ -1089,9 +1089,9 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Keeps the game that this player joined as the last room, with the save slot that loads in it, which the main
-    /// menu offers to go back to once the connection to it is lost (USER 12-09 "乙吧"). Written now, so that it is
-    /// there after a crash of this game as well.
+    /// Keeps the game that this player joined as the last room, with the save slot that loads in it, which the
+    /// multiplayer menu offers to go back to once the connection to it is lost (USER 12-09 "乙吧"). Written now, so
+    /// that it is there after a crash of this game as well.
     /// </summary>
     private void KeepLastRoom() {
         var room = _uiManager.ConnectInterface.JoinWay!;

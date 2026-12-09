@@ -442,6 +442,11 @@ internal class ConnectInterface {
     /// </summary>
     private readonly ModSettings _modSettings;
 
+    /// <summary>
+    /// The connection of this game, which the last room doesn't show over while it is made or up.
+    /// </summary>
+    private readonly NetClient _netClient;
+
     // Core UI components
     /// <summary>
     /// Input field for the username.
@@ -564,6 +569,17 @@ internal class ConnectInterface {
     /// The screen a host waits on until their teammate is in, before any save is chosen.
     /// </summary>
     private readonly WaitingRoomPanel _waitingRoomPanel;
+
+    /// <summary>
+    /// The room that this player lost the connection to, shown in the place of the tabs as the menu opens while it can
+    /// be gone back to (<see cref="OfferLastRoom"/>).
+    /// </summary>
+    private readonly LastRoomPanel _lastRoomPanel;
+
+    /// <summary>
+    /// Whether the last room is shown, so that every tab but the settings page shows it, as for a waiting room.
+    /// </summary>
+    private bool _lastRoomShown;
 
     /// <summary>
     /// Everyone in while the waiting room is up, the local player first.
@@ -723,26 +739,26 @@ internal class ConnectInterface {
     public LastRoom? JoinWay { get; private set; }
 
     /// <summary>
-    /// The last room that this player is going back to with the button of the main menu (<see cref="Rejoin"/>), until
-    /// the save menu of that join chooses its save, or null.
+    /// The last room that this player is going back to (<see cref="Rejoin"/>), until the save menu of that join chooses
+    /// its save, or null.
     /// </summary>
     private LastRoom? _rejoin;
 
     /// <summary>
-    /// The way in of the join that the button of the main menu started, as that join set <see cref="JoinWay"/>. Only
-    /// that join goes back to the last room: one that the player starts by hand afterwards, into the same room too, has
-    /// a way in of its own, and its steps are theirs.
+    /// The way in of the join that going back to the last room started, as that join set <see cref="JoinWay"/>. Only
+    /// that join goes back: one that the player starts by hand afterwards, into the same room too, has a way in of its
+    /// own, and its steps are theirs.
     /// </summary>
     private LastRoom? _rejoinJoin;
 
     /// <summary>
-    /// The Steam lobby that the button of the main menu asked to join, until Steam answers, or 0.
+    /// The Steam lobby that going back to the last room asked to join, until Steam answers, or 0.
     /// </summary>
     private ulong _rejoinLobby;
 
     /// <summary>
     /// Whether this player goes back to the last room, which says ready in its waiting room and chooses its save for
-    /// them: the join of the button of the main menu, into the room of the same host.
+    /// them: the join that going back started, into the room of the same host.
     /// </summary>
     private bool IsRejoining => _rejoinJoin != null && _rejoinJoin == JoinWay && _rejoin!.IsWayOf(JoinWay);
 
@@ -854,8 +870,10 @@ internal class ConnectInterface {
     /// </summary>
     /// <param name="modSettings">Persistent mod settings for storing connection preferences.</param>
     /// <param name="connectGroup">Parent component group for the interface.</param>
-    public ConnectInterface(ModSettings modSettings, ComponentGroup connectGroup) {
+    /// <param name="netClient">The connection of this game.</param>
+    public ConnectInterface(ModSettings modSettings, ComponentGroup connectGroup, NetClient netClient) {
         _modSettings = modSettings;
+        _netClient = netClient;
         MmsClient = new MmsClient(modSettings.MmsSettings.MmsUrl, modSettings.MmsSettings.UdpDiscoveryPort);
 
         SubscribeToSteamEvents();
@@ -963,6 +981,25 @@ internal class ConnectInterface {
                 // ready
                 ShowFeedback(Color.yellow, Lang.Pick("You left the lobby.", "已离开房间。"));
                 LeaveJoinedRoomEvent?.Invoke();
+            }
+        );
+
+        _lastRoomPanel = new LastRoomPanel(
+            _backgroundGroup,
+            new Vector2(InitialX, panelY),
+            new Vector2(ContentWidth, LastRoomPanel.Height)
+        );
+        _lastRoomPanel.SetOnGoBack(() => {
+                _lastRoomShown = false;
+                Rejoin(_modSettings.LastRoom!);
+            }
+        );
+        _lastRoomPanel.SetOnForget(() => {
+                Logger.Info("The last room is forgotten");
+                _lastRoomShown = false;
+                _modSettings.LastRoom = null;
+                _modSettings.Save();
+                ShowRoomTab();
             }
         );
 
@@ -1622,9 +1659,13 @@ internal class ConnectInterface {
         // A player who is still waiting gets their waiting room on every tab but the settings page, rather than the
         // buttons that would connect, or open a second lobby, while they are already in one
         _waitingRoomPanel.Hide();
+        _lastRoomPanel.Hide();
         if (_waitingRoomActive && tab != Tab.Settings) {
             GroupOf(tab)?.SetActive(false);
             _waitingRoomPanel.Show();
+        } else if (_lastRoomShown && tab != Tab.Settings) {
+            GroupOf(tab)?.SetActive(false);
+            _lastRoomPanel.Show();
         }
 
         RefreshMatchmakingStatusFeedback();
@@ -1695,9 +1736,9 @@ internal class ConnectInterface {
 
     /// <summary>
     /// Goes back into the game that this player lost the connection to, the way they came into it before: the button
-    /// of the main menu (USER 12-09 "乙吧": "回到刚才的房间"), whose one press stands for every step of a join. Its
-    /// waiting room says ready for them (<see cref="ShowJoinWaitingRoom"/>), and its save menu chooses the save that
-    /// played there (<see cref="TakeRejoinSlot"/>).
+    /// "回到房间" of the last room (USER 12-09 "乙吧", then "改吧" to its place in this menu), whose one press stands for
+    /// every step of a join. Its waiting room says ready for them (<see cref="ShowJoinWaitingRoom"/>), and its save
+    /// menu chooses the save that played there (<see cref="TakeRejoinSlot"/>).
     /// </summary>
     /// <param name="room">The last room.</param>
     public void Rejoin(LastRoom room) {
@@ -1945,8 +1986,82 @@ internal class ConnectInterface {
         _backgroundPanel.SetActive(active);
         _glowingNotch.SetActive(active);
 
+        if (active) {
+            OfferLastRoom();
+        }
+
         if (active && !_isMatchmakingVersionBlocked && !_isCheckingMatchmakingVersion) {
             BeginMatchmakingVersionCheck();
+        }
+    }
+
+    /// <summary>
+    /// Shows the last room in the place of the tabs as the menu opens, while it can be gone back to, with a gamepad on
+    /// its button that goes back: not while this player waits in a room, or joins one, as one left on its way when the
+    /// menu was left. A room of a Steam friend shows while their Steam says that it is open, as their friends list
+    /// does; a closed one shows again once they open it anew. Nothing tells whether any other room is open short of
+    /// joining it, so that one shows always, and going back says so if it is closed.
+    /// </summary>
+    private void OfferLastRoom() {
+        var wasShown = _lastRoomShown;
+        var joining = _netClient.ConnectionStatus != ClientConnectionStatus.NotConnected || _isLobbyJoinInProgress ||
+                      _rejoinLobby != 0;
+        _lastRoomShown = !_waitingRoomActive && !joining && _modSettings.LastRoom is { } room && PutLastRoom(room);
+        if (!_lastRoomShown) {
+            // Shown when the menu was left, and closed since
+            if (wasShown) {
+                SwitchTab(_activeTab);
+            }
+
+            return;
+        }
+
+        // Off the settings page, as for a waiting room: the room is what there is to look at now
+        ShowRoomTab();
+
+        var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+        if (eventSystem != null) {
+            eventSystem.SetSelectedGameObject(_lastRoomPanel.GoBackButton);
+        }
+    }
+
+    /// <summary>
+    /// Puts the last room into its panel, if it can be gone back to now (see <see cref="OfferLastRoom"/>).
+    /// </summary>
+    /// <param name="room">The last room.</param>
+    /// <returns>Whether it can be.</returns>
+    private bool PutLastRoom(LastRoom room) {
+        var lost = Lang.Pick("You lost the connection to your last room.", "你在刚才的房间里掉线了。");
+        switch (room.Way) {
+            case LastRoomWay.Steam:
+                if (!SteamManager.IsInitialized) {
+                    return false;
+                }
+
+                // A friend's Steam tells whether their room is open: the lobby that it is in, or that it is a private
+                // one, which gives no lobby (SteamManager.SetLobbyReady) and is gone back to by the one joined before
+                var host = new CSteamID(room.SteamHost);
+                var relationship = SteamFriends.GetFriendRelationship(host);
+                var friend = relationship == EFriendRelationship.k_EFriendRelationshipFriend;
+                if (friend && !ulong.TryParse(SteamFriends.GetFriendRichPresence(host, "connect"), out _) &&
+                    SteamFriends.GetFriendRichPresence(host, "status") != SteamManager.PrivateLobbyStatus) {
+                    return false;
+                }
+
+                var name = room.HostName;
+                _lastRoomPanel.SetRoom(
+                    Lang.Pick($"You lost the connection to {name}'s room.", $"你在 {name} 的房间里掉线了。"),
+                    friend ? Lang.Pick("The room is still open.", "房间现在还开着。") : ""
+                );
+                return true;
+            case LastRoomWay.LobbyId:
+                _lastRoomPanel.SetRoom(lost, Lang.Pick($"Lobby ID: {room.LobbyId}", $"房间 ID：{room.LobbyId}"));
+                return true;
+            default:
+                _lastRoomPanel.SetRoom(
+                    lost, Lang.Pick($"Address: {room.Address}:{room.Port}", $"地址：{room.Address}:{room.Port}")
+                );
+                return true;
         }
     }
 
@@ -2524,9 +2639,16 @@ internal class ConnectInterface {
     private void OnLobbyJoined(CSteamID lobbyId) {
         Logger.Info($"Joined lobby: {lobbyId}");
 
-        // Whether this is the lobby that the button of the main menu asked for, which Steam answers now
+        // Whether this is the lobby that going back to the last room asked for, which Steam answers now
         var byRejoin = lobbyId.m_SteamID == _rejoinLobby;
         _rejoinLobby = 0;
+
+        // A join is under way, from an invite or a friends list too, which the last room doesn't show over: its button
+        // would start a second one
+        if (_lastRoomShown) {
+            _lastRoomShown = false;
+            SwitchTab(_activeTab);
+        }
 
         // Both games have to be the same build. Picking a lobby out of the list already filters on this, but an
         // invite and joining through a friends list never go near that filter, which is how two people actually play
@@ -2567,7 +2689,8 @@ internal class ConnectInterface {
         }
 
         JoinWay = new LastRoom {
-            Way = LastRoomWay.Steam, SteamLobby = lobbyId.m_SteamID, SteamHost = hostId.m_SteamID
+            Way = LastRoomWay.Steam, SteamLobby = lobbyId.m_SteamID, SteamHost = hostId.m_SteamID,
+            HostName = SteamFriends.GetFriendPersonaName(hostId)
         };
         if (byRejoin) {
             _rejoinJoin = JoinWay;
@@ -2877,8 +3000,8 @@ internal class ConnectInterface {
     /// </summary>
     private void RefreshMatchmakingStatusFeedback() {
         // Not under a waiting room either: whoever is in one is connected already, and matchmaking's state says
-        // nothing about that room
-        if (_activeTab != Tab.Matchmaking || _waitingRoomActive) {
+        // nothing about that room; nor under the last room, which is gone back to the way it was joined
+        if (_activeTab != Tab.Matchmaking || _waitingRoomActive || _lastRoomShown) {
             if (_isMatchmakingFeedbackActive) {
                 _feedbackText.SetActive(false);
                 _isMatchmakingFeedbackActive = false;

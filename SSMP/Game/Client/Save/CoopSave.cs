@@ -2088,7 +2088,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Chooses the save that played in the last room for the player going back to it, as their own press on it does:
-    /// the one press of the button of the main menu stands for this one too (USER 12-09 "乙吧"). A save of the last act
+    /// the one press of "回到房间" stands for this one too (USER 12-09 "乙吧"). A save of the last act
     /// has its black threads broken first, one press at a time as the game takes them (SaveSlotButton.TryEnterSave). A
     /// player who leaves the save menu meanwhile, and the game with it, has nothing chosen for them.
     /// </summary>

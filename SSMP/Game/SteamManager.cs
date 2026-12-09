@@ -27,6 +27,12 @@ public static class SteamManager {
     private const ELobbyType DefaultLobbyType = ELobbyType.k_ELobbyTypeFriendsOnly;
 
     /// <summary>
+    /// What the Steam of a player who hosts a private lobby tells their friends, which says that it is open without
+    /// telling which lobby it is: a private lobby gives no "connect" to join it by.
+    /// </summary>
+    public const string PrivateLobbyStatus = "In Private Lobby";
+
+    /// <summary>
     /// Whether Steam API has been successfully initialized.
     /// </summary>
     public static bool IsInitialized { get; private set; }
@@ -549,7 +555,7 @@ public static class SteamManager {
             SteamFriends.SetRichPresence("status", "In Lobby");
             Logger.Info($"Steam lobby {CurrentLobbyId} marked ready with connect={CurrentLobbyId.m_SteamID}");
         } else {
-            SteamFriends.SetRichPresence("status", "In Private Lobby");
+            SteamFriends.SetRichPresence("status", PrivateLobbyStatus);
             Logger.Info($"Steam private lobby {CurrentLobbyId} marked ready");
         }
     }
