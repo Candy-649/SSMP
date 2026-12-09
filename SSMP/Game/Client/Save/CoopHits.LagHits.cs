@@ -128,13 +128,12 @@ internal partial class CoopHits {
 
         update.Blocked = response.response == IHitResponder.Response.Invincible;
         update.Immune = !update.Blocked && nailGuarded;
-        update.FromSceneHost = update.Blocked && OwnCreatures.RunsHere(health.gameObject);
         update.ExtraDamage = extra;
         update.Tag = tag;
         loss.WriteTo(update);
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
         update.Strike = LocalStrikeNumber;
-        SendToRoomMembers(update);
+        SendBlow(update, health.gameObject);
         NoteTraffic(
             update.Scene, update.Path,
             tag.Length > 0

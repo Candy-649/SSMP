@@ -1217,14 +1217,41 @@ internal abstract class ServerManager : IServerManager {
     /// <param name="id">The ID of the player.</param>
     /// <param name="update">The CoopHitUpdate packet data.</param>
     private void OnCoopHitUpdate(ushort id, CoopHitUpdate update) {
-        if (!_playerData.ContainsKey(id)) {
+        if (!_playerData.TryGetValue(id, out var playerData)) {
             Logger.Warn($"Received CoopHitUpdate data, but player with ID {id} is not in mapping");
             return;
         }
 
         update.PlayerId = id;
+        if (update.TargetId == CoopTargets.SceneHost) {
+            SendToSceneHost(playerData, update);
+            return;
+        }
+
         foreach (var target in GetCoopTargets(id, update.TargetId)) {
             _netServer.GetUpdateManagerForClient(target)?.AddCoopHitUpdateData(update);
+        }
+    }
+
+    /// <summary>
+    /// Sends a blow on a creature that every game runs by itself to the scene host of the room where it struck, whose
+    /// game passes it on to the others as it takes it (CoopHits.PassOnBlow). Where the player who struck is the scene
+    /// host there, which their game did not know yet, or nobody else there is, it goes to every other player in the
+    /// room, as a blow of the scene host's player, each copy naming the player it goes to.
+    /// </summary>
+    /// <param name="sender">The player who struck.</param>
+    /// <param name="update">The blow.</param>
+    private void SendToSceneHost(ServerPlayerData sender, CoopHitUpdate update) {
+        var room = RoomOf(sender, update.Scene);
+        var others = _playerData.Values.Where(other => other.Id != sender.Id && other.CurrentScene == room).ToList();
+        if (others.Find(other => other.IsSceneHost) is { } host) {
+            _netServer.GetUpdateManagerForClient(host.Id)?.AddCoopHitUpdateData(update);
+            return;
+        }
+
+        foreach (var other in others) {
+            update.TargetId = other.Id;
+            _netServer.GetUpdateManagerForClient(other.Id)?.AddCoopHitUpdateData(update);
         }
     }
 

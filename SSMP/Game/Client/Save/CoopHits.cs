@@ -554,10 +554,24 @@ internal partial class CoopHits {
     }
 
     /// <summary>
+    /// Sends a blow of the local player: one on a creature that every game runs by itself, from a game that is not the
+    /// scene host's, to the scene host's game alone, which the server finds (see CoopTargets.SceneHost) and which
+    /// passes it on to the others as it takes it (see PassOnBlow); anything else to every member in the room.
+    /// </summary>
+    /// <param name="update">The blow.</param>
+    /// <param name="struck">What it struck.</param>
+    private void SendBlow(CoopHitUpdate update, GameObject struck) {
+        if (OwnCreatures.Owning(struck) == null || OwnCreatures.SceneRole?.Invoke() == true) {
+            SendToRoomMembers(update);
+        } else if (GetRoomMembers().Count > 0) {
+            update.TargetId = CoopTargets.SceneHost;
+            _netClient.UpdateManager.SetCoopHitUpdate(update);
+        }
+    }
+
+    /// <summary>
     /// Sends a hit to every checked member in this room: the first of them gets the update itself and every other one
-    /// a copy of its own, since an update is queued as it is and goes to the one player it names. A block, which only
-    /// the scene host's game takes from another (see <see cref="CoopHitUpdate.FromSceneHost"/>), goes to all of them
-    /// too, because nothing here knows which of them is the scene host; the others leave it be.
+    /// a copy of its own, since an update is queued as it is and goes to the one player it names.
     /// </summary>
     /// <param name="update">The update.</param>
     /// <param name="except">A member who is not sent it, like the player whose hit it is.</param>
@@ -829,6 +843,11 @@ internal partial class CoopHits {
             return;
         }
 
+        // A blow that the scene host's game passes on is of the player who struck (see PassOnBlow)
+        if (update.PassedOn) {
+            update.PlayerId = update.Striker;
+        }
+
         // A strike on a thing that a creature here has not thrown yet, as this game is a moment behind, waits for it
         if (WaitsForItsThing(update)) {
             return;
@@ -894,20 +913,32 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Replays a hit of the partner's attack on the local copy of the object of the room that it hit, through the same
-    /// part that took it in their game.
+    /// part that took it in their game. A blow on a creature that every game runs by itself that came to this game as
+    /// the scene host's (see SendBlow) goes on to the others once this game is through with it, replayed or with
+    /// nothing here to take it, but not while it waits (see PassOnBlow).
     /// </summary>
     /// <param name="update">The hit.</param>
     /// <param name="waited">For a replay that waited for its thing to wait for hits again, how long it waited, in
     /// seconds; null for one that has just come (see <see cref="HoldReplay"/>).</param>
     private void ReplayHit(CoopHitUpdate update, float? waited = null) {
+        if (TakeHit(update, waited) && update.TargetId == CoopTargets.SceneHost) {
+            PassOnBlow(update);
+        }
+    }
+
+    /// <summary>
+    /// Replays a hit of the partner's attack here (see <see cref="ReplayHit"/>), returning whether this game is through
+    /// with it: false for one that waits (see <see cref="HoldReplay"/>).
+    /// </summary>
+    private bool TakeHit(CoopHitUpdate update, float? waited) {
         var type = typeof(IHitResponder).Assembly.GetType(update.Responder);
         if (type == null || !typeof(IHitResponder).IsAssignableFrom(type)) {
             NotReplayed(update, "hit", "that kind of object is unknown here");
-            return;
+            return true;
         }
 
         if (IsPersonal(type)) {
-            return;
+            return true;
         }
 
         var target = FindPlace(update);
@@ -918,18 +949,18 @@ internal partial class CoopHits {
             }
 
             NotReplayed(update, "hit", "the object is not here");
-            return;
+            return true;
         }
 
         var components = target.GetComponents(type);
         if (update.Index >= components.Length) {
             NotReplayed(update, "hit", $"the object has only {components.Length} parts of that kind here");
-            return;
+            return true;
         }
 
         var component = components[update.Index];
         if (component is not IHitResponder responder) {
-            return;
+            return true;
         }
 
         // One that is not out here yet loses what it lost there all the same
@@ -939,29 +970,28 @@ internal partial class CoopHits {
             }
 
             NotReplayed(update, "hit", "the object is switched off here");
-            return;
+            return true;
         }
 
         if (!IsRoomObject(component)) {
             NotReplayed(update, "hit", "the object is not a part of the room here");
-            return;
+            return true;
         }
 
         // The blow that a creature died of there, whose death came before it and is played here
-        if (component is HealthManager dead && !update.FromSceneHost &&
-            DiedOfBlow?.Invoke(dead, update.PlayerId, update.Strike) == true) {
+        if (component is HealthManager dead && DiedOfBlow?.Invoke(dead, update.PlayerId, update.Strike) == true) {
             NotReplayed(update, "hit", "the creature died of it there, and as told here");
             ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
-            return;
+            return true;
         }
 
         if (waited == null && HoldReplay(update, target)) {
-            return;
+            return false;
         }
 
         if (!TryReadHit(update.Hit, out var hit, out var source)) {
             Logger.Warn($"Could not read a hit of the partner on {update.Path}");
-            return;
+            return true;
         }
 
         TurnThrownToStriker(target, update);
@@ -972,17 +1002,10 @@ internal partial class CoopHits {
         // struck, which says whether the creature blocked it there or kept the nail off itself there, and is not judged
         // again by what the creature does here as it comes (USER 11-17 "这一刀有没有让怪物掉血本来就要让房主知道的吧", "不
         // 需要重放啊", "就让客机说有没有被挡住"). One that it took there it takes here as the wound that it was (see
-        // TakeAsWound), and one that it kept off so there it takes nothing of here either (see TakeAsImmune). One
-        // that it blocked there takes no health anywhere, and is the scene host's game's to tell (USER 11-17 "我觉得应该
-        // 是房主跟其他人说boss的这一招格挡挡到了"): that game blocks it as the game does and tells the others (see
-        // RelayBlock), who block it so too as they are told (see TakeAsBlock), and leave be the word of the player who
-        // struck
-        if (component is HealthManager guard && update.Blocked && !update.FromSceneHost &&
-            OwnCreatures.FollowsSceneHost(guard.gameObject)) {
-            NotReplayed(update, "hit", "the creature blocked it there, which the scene host's game tells");
-            return;
-        }
-
+        // TakeAsWound), one that it kept off so there it takes nothing of here either (see TakeAsImmune), and one that
+        // it blocked there takes no health anywhere and is blocked here as the game does (see TakeAsBlock). A blow of a
+        // player whose game is not the scene host's comes to the others from the scene host's game as that game takes
+        // it (see SendBlow; USER 11-17 "我觉得应该是房主跟其他人说boss的这一招格挡挡到了")
         // A blow of the partner on a creature that every game runs by itself counts for this player's journal too, as a
         // blow of the player does (see OwnCreatures.AwardJournalKill)
         if (component is HealthManager ownHealth && OwnCreatures.OwningHealth(ownHealth) != null) {
@@ -1020,7 +1043,7 @@ internal partial class CoopHits {
         } catch (Exception e) {
             Logger.Warn($"Could not replay a hit of the partner on {update.Path}:\n{e}");
             NoteTraffic(update.Scene, update.Path, $"got a hit on {update.Responder}, whose replay failed");
-            return;
+            return true;
         } finally {
             _isReplaying = false;
             _struck = null;
@@ -1037,29 +1060,27 @@ internal partial class CoopHits {
             waited
         );
 
-        // The scene host's game tells the others of a block of another member's player that it took (see above). One
-        // that it told of names no blow of the scene host's player: the number is the striker's (review of 1655e30: a
-        // third game counted the scene host's word of no health at once, by the number of a block of a partner's blow)
-        if (update.Blocked && !update.FromSceneHost && OwnCreatures.RunsHere(component.gameObject)) {
-            RelayBlock(update);
-        }
-
-        if (!update.FromSceneHost) {
-            ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
-        }
+        ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
+        return true;
     }
 
     /// <summary>
-    /// Tells the members in the room but the player who struck that a creature that every game runs by itself blocked a
-    /// blow of that player's, as the scene host's game, which took the block from them (see ReplayHit): each of them
-    /// blocks it as the game does (see TakeAsBlock).
+    /// Passes on to the others in the room a blow of another member's player on a creature that every game runs by
+    /// itself, which came to this game as the scene host's (see SendBlow), as this game is through with it, naming
+    /// whose it is: it comes to them after the steps that the creature took here before it and with those that it set
+    /// off, as a blow of the scene host's player does. Sent to every game at once, a third player's blow came to a
+    /// game that follows a while before the scene host's step into the hurt, and the creature there, a moment behind,
+    /// could get through the hurt meanwhile to the state of a step from before the blow that it was to get to by
+    /// itself, and take its new state for that step (review of 8c03028; USER 12-09 "不能总是房主来转发吗", "我的意思是照
+    /// 这个改").
     /// </summary>
-    private void RelayBlock(CoopHitUpdate update) {
+    private void PassOnBlow(CoopHitUpdate update) {
         var told = update.Copy();
-        told.FromSceneHost = true;
+        told.PassedOn = true;
+        told.Striker = update.PlayerId;
         if (SendToRoomMembers(told, update.PlayerId)) {
             NoteTraffic(
-                update.Scene, update.Path, $"told the others that the creature blocked a hit on {update.Responder}"
+                update.Scene, update.Path, $"passed on a hit of player {update.PlayerId} on {update.Responder}"
             );
         }
     }
@@ -2094,11 +2115,10 @@ internal partial class CoopHits {
                 update.Blocked = responder is HealthManager &&
                                  response.response == IHitResponder.Response.Invincible;
                 update.Immune = !update.Blocked && nailGuarded;
-                update.FromSceneHost = update.Blocked && OwnCreatures.RunsHere(component.gameObject);
                 loss.WriteTo(update);
                 update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
                 update.Strike = LocalStrikeNumber;
-                SendToRoomMembers(update);
+                SendBlow(update, component.gameObject);
                 NoteTraffic(
                     update.Scene, update.Path,
                     $"sent a hit on {update.Responder} {DescribeStriker(damager)}" +

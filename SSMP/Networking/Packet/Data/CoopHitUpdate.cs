@@ -71,11 +71,16 @@ internal class CoopHitUpdate : IPacketData {
     public bool Immune { get; set; }
 
     /// <summary>
-    /// For a blocked blow on a creature that every game runs by itself: that the scene host's game sends it, which
-    /// tells the others of the blocks of the creature, of a blow of its own player or of another's that it took from
-    /// them. A block that another game sends is the scene host's game's alone to take (see CoopHits).
+    /// For a blow on a creature that every game runs by itself, of a player whose game is not the scene host's: that
+    /// the scene host's game passes it on to the others as it takes it, which the server names as the sender (see
+    /// CoopHits.PassOnBlow).
     /// </summary>
-    public bool FromSceneHost { get; set; }
+    public bool PassedOn { get; set; }
+
+    /// <summary>
+    /// For a blow that the scene host's game passes on (see <see cref="PassedOn"/>): the player who struck it.
+    /// </summary>
+    public ushort Striker { get; set; }
 
     /// <summary>
     /// For a blow on a creature that every game runs by itself: that it is damage which the game dealt by itself after
@@ -138,7 +143,8 @@ internal class CoopHitUpdate : IPacketData {
             Uncounted = Uncounted,
             Blocked = Blocked,
             Immune = Immune,
-            FromSceneHost = FromSceneHost,
+            PassedOn = PassedOn,
+            Striker = Striker,
             ExtraDamage = ExtraDamage,
             Took = Took,
             Sets = Sets,
@@ -161,7 +167,8 @@ internal class CoopHitUpdate : IPacketData {
         packet.Write(Uncounted);
         packet.Write(Blocked);
         packet.Write(Immune);
-        packet.Write(FromSceneHost);
+        packet.Write(PassedOn);
+        packet.Write(Striker);
         packet.Write(ExtraDamage);
         packet.Write(Took);
         packet.Write(Sets);
@@ -184,7 +191,8 @@ internal class CoopHitUpdate : IPacketData {
         Uncounted = packet.ReadBool();
         Blocked = packet.ReadBool();
         Immune = packet.ReadBool();
-        FromSceneHost = packet.ReadBool();
+        PassedOn = packet.ReadBool();
+        Striker = packet.ReadUShort();
         ExtraDamage = packet.ReadBool();
         Took = packet.ReadInt();
         Sets = packet.ReadUShort();
@@ -202,7 +210,9 @@ internal class CoopHitUpdate : IPacketData {
 /// </summary>
 internal enum CoopHitKind : byte {
     /// <summary>
-    /// A shared object of the world, found by its path, on which the other game replays the hit.
+    /// A shared object of the world, found by its path, on which the other game replays the hit. A blow on a creature
+    /// that every game runs by itself, of a player whose game is not the scene host's, goes to the scene host's game,
+    /// which passes it on to the others (see <see cref="CoopHitUpdate.PassedOn"/>).
     /// </summary>
     Object,
 

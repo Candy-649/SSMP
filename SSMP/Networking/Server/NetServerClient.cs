@@ -134,8 +134,8 @@ internal class NetServerClient : IDisposable {
     }
 
     /// <summary>
-    /// Get a new ID that is not in use by another client. The largest ID is never given out, because it is the target of
-    /// a co-op update that goes to every player (<see cref="SSMP.Networking.Packet.Data.CoopTargets.Everyone"/>).
+    /// Get a new ID that is not in use by another client. The two largest IDs are never given out, because they are
+    /// targets of co-op updates (<see cref="SSMP.Networking.Packet.Data.CoopTargets"/>).
     /// </summary>
     /// <returns>An unused ID.</returns>
     private static ushort GetId() {
@@ -143,7 +143,8 @@ internal class NetServerClient : IDisposable {
             ushort newId;
             do {
                 newId = _lastId++;
-            } while (UsedIds.ContainsKey(newId) || newId == SSMP.Networking.Packet.Data.CoopTargets.Everyone);
+            } while (UsedIds.ContainsKey(newId) || newId == SSMP.Networking.Packet.Data.CoopTargets.Everyone ||
+                     newId == SSMP.Networking.Packet.Data.CoopTargets.SceneHost);
 
             UsedIds[newId] = 0;
             return newId;
