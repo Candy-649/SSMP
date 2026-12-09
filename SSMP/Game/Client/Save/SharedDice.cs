@@ -651,6 +651,34 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
+    /// Roll counts of the object of a state machine (see <see cref="RollCounts"/>) with what is that state machine's
+    /// own as some say (see <see cref="OwnRollersOf"/>) and the rest as others say: what a member who has just come in
+    /// is told with the state that the state machine is in, its own as it went into the state there, which their game
+    /// rolls on from as it goes into it, and the rest as it is now, as no step sets it (see
+    /// <see cref="SetRollCountsAtJoin"/>; review of 8c03028: the counts of a state machine of a part that looks at no
+    /// player, told as they were as another state machine of it went into its state seconds before, would have stayed
+    /// behind in that game for good).
+    /// </summary>
+    public static List<int> WithOwnFrom(HutongGames.PlayMaker.Fsm fsm, List<int> own, List<int> rest) {
+        if (OwnRollersOf(fsm) is not { } rollers) {
+            return rest;
+        }
+
+        var times = TimesOf(rest);
+        foreach (var roller in rollers) {
+            times.Remove(roller);
+        }
+
+        for (var i = 0; i + 1 < own.Count; i += 2) {
+            if (rollers.Contains(own[i])) {
+                times[own[i]] = own[i + 1];
+            }
+        }
+
+        return CountsOf(times);
+    }
+
+    /// <summary>
     /// How many things a state machine whose object rolls under a name told under it (see <see cref="NextTellName"/>),
     /// or none for one that rolls with the game's own dice.
     /// </summary>
