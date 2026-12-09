@@ -235,19 +235,17 @@ internal partial class CoopHits {
         }
 
         if (update.Kind == CoopHitKind.ObjectEvents) {
-            var fsms = Array.FindAll(target.GetComponents<PlayMakerFSM>(), fsm => fsm.FsmName == update.Responder);
-            if (update.Index >= fsms.Length) {
+            if (MachineKeys.Find(target, update.Responder) is not { } told) {
                 return false;
             }
 
             var (events, fromThere) = ReadEvents(update);
-            var told = fsms[update.Index];
             return ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events));
         }
 
         if (update.Kind == CoopHitKind.ThrownCatch) {
             var (_, catcherPath, fromThere) = ReadCatch(update);
-            return PlayMakerFSM.FindFsmOnGameObject(target, update.Responder) is { } machine && machine != null &&
+            return MachineKeys.FindOn(target, update.Responder) is { } machine &&
                    CatchWaits(machine, update.Tag, catcherPath, fromThere);
         }
 

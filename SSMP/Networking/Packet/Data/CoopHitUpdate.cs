@@ -214,10 +214,10 @@ internal enum CoopHitKind : byte {
 
     /// <summary>
     /// A state machine of a shared object of the world that a tink told of an attack of the sender, like a bell struck
-    /// upwards. It is found by its path, its name in <see cref="CoopHitUpdate.Responder"/> and its place among those
-    /// of that name in <see cref="CoopHitUpdate.Index"/>. <see cref="CoopHitUpdate.Hit"/> holds the events it was told
-    /// in order, each with the dice of the sender's game as it was told; the other game tells it the same events with
-    /// the same dice.
+    /// upwards. It is found by its path and the name by which every game knows it (see MachineKeys) in
+    /// <see cref="CoopHitUpdate.Responder"/>. <see cref="CoopHitUpdate.Hit"/> holds the events it was told in order,
+    /// each with the dice of the sender's game as it was told; the other game tells it the same events with the same
+    /// dice.
     /// </summary>
     ObjectEvents,
 
@@ -241,10 +241,11 @@ internal enum CoopHitKind : byte {
 
     /// <summary>
     /// The state machines of the room that a sign of the sender's player moved in their game in the same breath as it
-    /// was given - a taunt, a sprint into something - each found by its path, its name and its place among those of
-    /// that name, with the state it waited in and the states it went to in turn. <see cref="CoopHitUpdate.Responder"/>
-    /// names the sign, and <see cref="CoopHitUpdate.Hit"/> holds them all and then the dice of the sender's game; the
-    /// other game takes each of its own that waits in the same state the same way (see CoopHits.WalkSignHere).
+    /// was given - a taunt, a sprint into something - each found by its path and the name by which every game knows
+    /// it (see MachineKeys), with the state it waited in and the states it went to in turn.
+    /// <see cref="CoopHitUpdate.Responder"/> names the sign, and <see cref="CoopHitUpdate.Hit"/> holds them all and
+    /// then the dice of the sender's game; the other game takes each of its own that waits in the same state the same
+    /// way (see CoopHits.WalkSignHere).
     /// </summary>
     ObjectSignWalk,
 

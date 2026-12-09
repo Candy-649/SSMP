@@ -5,6 +5,7 @@ using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
+using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using SSMP.Util;
@@ -245,7 +246,7 @@ internal partial class BossRoomCoop {
 
         return new BossRoomUpdate {
             Path = GetPath(fsm),
-            FsmName = fsm.Name,
+            FsmName = MachineKeys.Of(fsm),
             FromState = stateName,
             DialogueSheet = sheet,
             DialogueKey = key,

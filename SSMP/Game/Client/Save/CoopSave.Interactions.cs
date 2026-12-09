@@ -735,7 +735,7 @@ internal partial class CoopSave {
                 PartCount = afterPartner ? InteractionAfterPartner : InteractionFirst,
                 Scene = gameObject.scene.name,
                 ObjectPath = ScenePath.Get(gameObject.transform),
-                FsmName = fsm.Name ?? "",
+                FsmName = MachineKeys.Of(fsm),
                 StateName = start
             };
 
@@ -937,9 +937,7 @@ internal partial class CoopSave {
     /// otherwise once it can. A prompt that the local hero has open closes first if nothing was paid in it yet.
     /// </summary>
     private void OnMechanismUsed(ClientPlayerData player, CoopSaveUpdate update, GameObject target) {
-        var component = target.GetComponents<PlayMakerFSM>()
-            .FirstOrDefault(fsmComponent => fsmComponent != null && fsmComponent.FsmName == update.FsmName);
-        var fsm = component == null ? null : component.Fsm;
+        var fsm = MachineKeys.Find(target, update.FsmName)?.Fsm;
         if (fsm == null || GetMechanism(fsm) is not { } mechanism ||
             !mechanism.WorldStarts.TryGetValue(update.StateName, out var states)) {
             ApplyInteractionFlags(update);

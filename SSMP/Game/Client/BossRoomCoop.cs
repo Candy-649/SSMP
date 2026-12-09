@@ -6,6 +6,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
+using SSMP.Game.Client.Save;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
@@ -1441,7 +1442,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void Send(BossRoomUpdateKind kind, Fsm fsm, string fromState, string toState, string eventName) {
         if (fsm.GameObject != null) {
-            Send(kind, ScenePath.Get(fsm.GameObject.transform), fsm.Name, fromState, toState, eventName);
+            Send(kind, ScenePath.Get(fsm.GameObject.transform), MachineKeys.Of(fsm), fromState, toState, eventName);
         }
     }
 
@@ -1940,21 +1941,11 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Finds the FSM with the given name on the object with the given path.
+    /// Finds the FSM that every game knows by a name (see MachineKeys) on the object with the given path.
     /// </summary>
-    private static Fsm? FindFsm(string path, string fsmName) {
+    private static Fsm? FindFsm(string path, string key) {
         var gameObject = ScenePath.Find(path);
-        if (gameObject == null) {
-            return null;
-        }
-
-        foreach (var playMakerFsm in gameObject.GetComponents<PlayMakerFSM>()) {
-            if (playMakerFsm.FsmName == fsmName) {
-                return playMakerFsm.Fsm;
-            }
-        }
-
-        return null;
+        return gameObject == null ? null : MachineKeys.Find(gameObject, key)?.Fsm;
     }
 
     /// <summary>

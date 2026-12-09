@@ -118,7 +118,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         if (!HoldsLocalPlayer(fsm)) {
             Logger.Info(
                 $"[Own creatures] {told}, and no longer holds the local player here, in '{fsm.ActiveStateName}'"

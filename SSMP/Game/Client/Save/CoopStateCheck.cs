@@ -677,7 +677,7 @@ internal class CoopStateCheck {
             case PlayMakerFSM fsm:
                 if (IsCompared(fsm)) {
                     var path = GetPath(fsm.transform);
-                    var key = $"fsm {scene.name}|{path}|{fsm.FsmName}{GetFsmIndex(fsm)}";
+                    var key = $"fsm {scene.name}|{path}|{MachineKeys.Of(fsm)}";
                     if (TryAddEntry(key, scene.name, path, fsm, out var entry)) {
                         _fsms.Add((fsm, entry));
                     }
@@ -760,26 +760,6 @@ internal class CoopStateCheck {
         _nameCounts.TryGetValue(name, out var index);
         _nameCounts[name] = index + 1;
         return index == 0 ? name : $"{name} [{index}]";
-    }
-
-    /// <summary>
-    /// The number that tells a state machine apart from earlier ones of the same name on its object, like "#1", or
-    /// nothing for the first.
-    /// </summary>
-    private string GetFsmIndex(PlayMakerFSM fsm) {
-        var index = 0;
-        fsm.GetComponents(typeof(PlayMakerFSM), _components);
-        foreach (var other in _components) {
-            if (other == fsm) {
-                break;
-            }
-
-            if (other is PlayMakerFSM { } same && same.FsmName == fsm.FsmName) {
-                index++;
-            }
-        }
-
-        return index == 0 ? "" : $"#{index}";
     }
 
     /// <summary>

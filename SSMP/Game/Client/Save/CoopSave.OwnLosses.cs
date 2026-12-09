@@ -149,7 +149,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var (fsmName, stateName) = (by?.Name ?? "", by?.ActiveStateName ?? how);
+        var (fsmName, stateName) = (by != null ? MachineKeys.Of(by) : "", by?.ActiveStateName ?? how);
         var leads = OwnCreatures.SceneRole?.Invoke() == true;
         if (OwnLosses.SetAnew(health, StepName(fsmName, stateName), leads) is { } given) {
             TellOfHealth(health, OwnSetPart, OwnLosses.SetsOf(health), given, fsmName, stateName);

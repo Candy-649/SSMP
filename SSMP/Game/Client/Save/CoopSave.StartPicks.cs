@@ -107,7 +107,7 @@ internal partial class CoopSave {
         }
 
         (string Scene, string ObjectPath, string FsmName) place =
-            (gameObject.scene.name, ScenePath.Get(gameObject.transform), fsm.Name);
+            (gameObject.scene.name, ScenePath.Get(gameObject.transform), MachineKeys.Of(fsm));
         var key = StartPickKey(place.Scene, place.ObjectPath, place.FsmName);
 
         // A person of the room picks only as it starts: where it comes back to pick again, it goes as it picks
@@ -182,7 +182,7 @@ internal partial class CoopSave {
         }
 
         (string Scene, string ObjectPath, string FsmName) place =
-            (gameObject.scene.name, ScenePath.Get(gameObject.transform), fsm.Name);
+            (gameObject.scene.name, ScenePath.Get(gameObject.transform), MachineKeys.Of(fsm));
         NoteStartPick(
             StartPickKey(place.Scene, place.ObjectPath, place.FsmName), place, start,
             $"as it went to '{toState.Name}' for the local player, before the saves were checked with a member", true
@@ -274,7 +274,7 @@ internal partial class CoopSave {
     /// </summary>
     private static (PlayMakerFSM Machine, string Event)? SleepingHere(CoopSaveUpdate update) {
         if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } thing ||
-            PlayMakerFSM.FindFsmOnGameObject(thing, update.FsmName) is not { } machine || machine == null ||
+            MachineKeys.FindOn(thing, update.FsmName) is not { } machine ||
             StartPickKinds.FirstOrDefault(kind => kind.ObjectName == thing.name && kind.FsmName == machine.FsmName)
                 ?.Wake is not { } wake || machine.ActiveStateName != wake.Asleep) {
             return null;

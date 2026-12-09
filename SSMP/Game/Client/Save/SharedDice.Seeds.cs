@@ -88,7 +88,7 @@ internal static partial class SharedDice {
     private static void AddRollers(PlayMakerFSM machine, List<int> rollers) {
         var fsm = machine.FsmTemplate != null && !machine.Fsm.Started ? machine.FsmTemplate.fsm : machine.Fsm;
         var objectName = WithoutClone(machine.gameObject.name);
-        var fsmName = machine.FsmName;
+        var fsmName = MachineKeys.Of(machine);
         foreach (var state in fsm.States) {
             if (HasActions(state)) {
                 var actions = state.Actions;

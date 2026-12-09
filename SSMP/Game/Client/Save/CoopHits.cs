@@ -3223,12 +3223,6 @@ internal partial class CoopHits {
             return null;
         }
 
-        var sameName = Array.FindAll(target.GetComponents<PlayMakerFSM>(), other => other.FsmName == fsm.FsmName);
-        var index = Array.IndexOf(sameName, fsm);
-        if (index is < 0 or > byte.MaxValue) {
-            return null;
-        }
-
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write((byte) events.Count);
@@ -3244,8 +3238,7 @@ internal partial class CoopHits {
             Kind = CoopHitKind.ObjectEvents,
             Scene = scene,
             Path = path,
-            Responder = fsm.FsmName,
-            Index = (byte) index,
+            Responder = MachineKeys.Of(fsm),
             Hit = stream.ToArray()
         };
     }
@@ -3264,13 +3257,12 @@ internal partial class CoopHits {
             return;
         }
 
-        var fsms = Array.FindAll(target.GetComponents<PlayMakerFSM>(), fsm => fsm.FsmName == update.Responder);
-        if (update.Index >= fsms.Length) {
-            NotReplayed(update, "events", $"the object has only {fsms.Length} state machines of that name here");
+        var told = MachineKeys.Find(target, update.Responder);
+        if (told == null) {
+            NotReplayed(update, "events", "the object has no such state machine here");
             return;
         }
 
-        var told = fsms[update.Index];
         if (!told.isActiveAndEnabled || !IsRoomObject(told)) {
             NotReplayed(update, "events", "the state machine is switched off or not a part of the room here");
             return;

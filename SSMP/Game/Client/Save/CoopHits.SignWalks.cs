@@ -225,7 +225,7 @@ internal partial class CoopHits {
     /// <param name="recording">What the sign moved.</param>
     /// <param name="dice">The dice.</param>
     private void SendSignWalk(string sign, SignRecording recording, int[] dice) {
-        var ways = new List<(SignWay Way, string Scene, string Path, byte Index)>();
+        var ways = new List<(SignWay Way, string Scene, string Path, string Key)>();
         var size = 0;
         foreach (var way in recording.InOrder) {
             if (way.States.Count == 0 || way.States.Count > MaxSignWaySteps ||
@@ -235,16 +235,9 @@ internal partial class CoopHits {
                 continue;
             }
 
-            var sameName = Array.FindAll(
-                machine.GetComponents<PlayMakerFSM>(), other => other.FsmName == machine.FsmName
-            );
-            var index = Array.IndexOf(sameName, machine);
-            if (index is < 0 or > byte.MaxValue) {
-                continue;
-            }
-
+            var key = MachineKeys.Of(way.Fsm);
             var bytes = 16 + Encoding.UTF8.GetByteCount(scene) + Encoding.UTF8.GetByteCount(path) +
-                        Encoding.UTF8.GetByteCount(way.Fsm.Name) + Encoding.UTF8.GetByteCount(way.From.Name);
+                        Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(way.From.Name);
             foreach (var state in way.States) {
                 bytes += 6 + Encoding.UTF8.GetByteCount(state.Name);
             }
@@ -255,7 +248,7 @@ internal partial class CoopHits {
             }
 
             size += bytes;
-            ways.Add((way, scene, path, (byte) index));
+            ways.Add((way, scene, path, key));
             if (ways.Count == MaxSignWays) {
                 break;
             }
@@ -268,11 +261,10 @@ internal partial class CoopHits {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write((byte) ways.Count);
-        foreach (var (way, scene, path, index) in ways) {
+        foreach (var (way, scene, path, key) in ways) {
             writer.Write(scene);
             writer.Write(path);
-            writer.Write(way.Fsm.Name);
-            writer.Write(index);
+            writer.Write(key);
             writer.Write(way.From.Name);
             writer.Write((byte) way.States.Count);
             for (var i = 0; i < way.States.Count; i++) {
@@ -322,8 +314,7 @@ internal partial class CoopHits {
             for (var i = 0; i < count; i++) {
                 var scene = reader.ReadString();
                 var path = reader.ReadString();
-                var fsmName = reader.ReadString();
-                var index = reader.ReadByte();
+                var key = reader.ReadString();
                 var from = reader.ReadString();
                 var states = new string[reader.ReadByte()];
                 var leftAt = new int[states.Length];
@@ -333,7 +324,7 @@ internal partial class CoopHits {
                     leftAt[j] = at == LeftByTelling ? -1 : at;
                 }
 
-                if (FindSignWalk(scene, path, fsmName, index, from, states, leftAt, update.Responder) is { } walk &&
+                if (FindSignWalk(scene, path, key, from, states, leftAt, update.Responder) is { } walk &&
                     !walks.Exists(other => other.Fsm == walk.Fsm)) {
                     walks.Add(walk);
                 }
@@ -389,8 +380,7 @@ internal partial class CoopHits {
     private SignWalk? FindSignWalk(
         string scene,
         string path,
-        string fsmName,
-        byte index,
+        string key,
         string from,
         string[] stateNames,
         int[] leftAt,
@@ -401,15 +391,14 @@ internal partial class CoopHits {
             return null;
         }
 
-        var sameName = Array.FindAll(target.GetComponents<PlayMakerFSM>(), fsm => fsm.FsmName == fsmName);
-        if (index >= sameName.Length || sameName[index] is not { isActiveAndEnabled: true } machine ||
-            machine.Fsm is not { } fsm || _signWalks.ContainsKey(fsm) || !TakesSignWalks(fsm)) {
+        if (MachineKeys.FindOn(target, key) is not { } machine || machine.Fsm is not { } fsm ||
+            _signWalks.ContainsKey(fsm) || !TakesSignWalks(fsm)) {
             return null;
         }
 
         if (fsm.ActiveStateName != from) {
             Logger.Info(
-                $"'{path}' '{fsmName}' is in '{fsm.ActiveStateName}' here rather than in '{from}', where the " +
+                $"'{path}' '{key}' is in '{fsm.ActiveStateName}' here rather than in '{from}', where the " +
                 $"partner's '{sign}' found it, so it goes its own way"
             );
             return null;
