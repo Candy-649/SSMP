@@ -149,7 +149,8 @@ internal partial class BossRoomCoop {
             // The game lets a player talk only from within its trigger, and moves them to where they talk from
             if (MayTalkStoryWake(visit, true)) {
                 Logger.Info($"Playing the story scene '{GetPath(fsm)}' from '{story.SceneState}', as all are there");
-                Send(BossRoomUpdateKind.TalkStoryPlayed, fsm, story.WaitState, story.SceneState, eventName);
+                Send(BossRoomUpdateKind.TalkStoryPlayed, story.Path, story.FsmName, story.WaitState, story.SceneState,
+                    eventName);
                 fsm.SetStateAsItRuns(story.SceneState);
                 return true;
             }
@@ -172,11 +173,12 @@ internal partial class BossRoomCoop {
 
         _paidTalkStories.Add(story.Key);
         MarkTalkStoryPaidInSave?.Invoke(story.Key);
-        Send(BossRoomUpdateKind.TalkStoryPaid, fsm, story.HandState, "", eventName);
+        Send(BossRoomUpdateKind.TalkStoryPaid, story.Path, story.FsmName, story.HandState, "", eventName);
 
         if (MayTalkStoryWake(visit, true)) {
             Logger.Info($"The local player handed over the last share for the story scene '{GetPath(fsm)}'");
-            Send(BossRoomUpdateKind.TalkStoryPlayed, fsm, story.HandState, story.SceneState, eventName);
+            Send(BossRoomUpdateKind.TalkStoryPlayed, story.Path, story.FsmName, story.HandState, story.SceneState,
+                eventName);
             return false;
         }
 
