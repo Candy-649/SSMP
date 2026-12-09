@@ -55,6 +55,16 @@ internal class UiManager : IUiManager {
     /// Localization key for the multiplayer button text.
     /// </summary>
     private const string MultiplayerButtonKey = "StartMultiplayerBtn";
+
+    /// <summary>
+    /// Button name for the button of the main menu that goes back to the last room.
+    /// </summary>
+    private const string RejoinButtonName = "RejoinLastRoomButton";
+
+    /// <summary>
+    /// Localization key for the text of the button that goes back to the last room.
+    /// </summary>
+    private const string RejoinButtonKey = "RejoinLastRoomBtn";
     
     /// <summary>
     /// Localization sheet name for main menu text.
@@ -172,6 +182,12 @@ internal class UiManager : IUiManager {
     /// held back.
     /// </summary>
     public event Action? BothReadyEvent;
+
+    /// <summary>
+    /// Event raised when the save menu of a player going back to the last room is ready for a choice, with the save
+    /// slot that played there, which is chosen for them (CoopSave).
+    /// </summary>
+    public event Action<int>? RejoinSaveMenuOpenedEvent;
 
     /// <inheritdoc />
     public event Action? MultiplayerButtonPressed;
@@ -573,19 +589,26 @@ internal class UiManager : IUiManager {
     /// Handles language system queries for custom text keys.
     /// </summary>
     private bool? OnLanguageHas(string key, string sheet) =>
-        IsMultiplayerButtonKey(key, sheet) ? true : null;
+        IsMultiplayerButtonKey(key, sheet) || IsRejoinButtonKey(key, sheet) ? true : null;
 
     /// <summary>
     /// Provides localized text for custom UI elements.
     /// </summary>
     private string? OnLanguageGet(string key, string sheet) =>
-        IsMultiplayerButtonKey(key, sheet) ? "Start Multiplayer" : null;
+        IsMultiplayerButtonKey(key, sheet) ? "Start Multiplayer" :
+        IsRejoinButtonKey(key, sheet) ? Lang.Pick("Back to the Last Room", "回到刚才的房间") : null;
 
     /// <summary>
     /// Checks if the provided key and sheet match the multiplayer button localization.
     /// </summary>
     private static bool IsMultiplayerButtonKey(string key, string sheet) =>
         key == MultiplayerButtonKey && sheet == MainMenuSheet;
+
+    /// <summary>
+    /// Checks if the provided key and sheet match the text of the button that goes back to the last room.
+    /// </summary>
+    private static bool IsRejoinButtonKey(string key, string sheet) =>
+        key == RejoinButtonKey && sheet == MainMenuSheet;
 
     /// <summary>
     /// Leaves the game with the others, and stops hosting it, as the game goes back to the main menu: by every way
@@ -1068,11 +1091,61 @@ internal class UiManager : IUiManager {
 
         var existingButton = FindMultiplayerButton();
         if (existingButton != null) {
+            ShowRejoinButton();
             FixMultiplayerButtonNavigation(existingButton);
             return;
         }
 
         CreateMultiplayerButton();
+    }
+
+    /// <summary>
+    /// Puts the button that goes back to the last room under the multiplayer button while there is a last room
+    /// (<see cref="ModSettings.LastRoom"/>), and takes it away while there is none. Made after the multiplayer button,
+    /// which goes in above it.
+    /// </summary>
+    private void ShowRejoinButton() {
+        var button = UM.mainMenuButtons.gameObject.FindGameObjectInChildren(RejoinButtonName);
+        if (button == null) {
+            if (_modSettings.LastRoom == null) {
+                return;
+            }
+
+            var startGameBtn = UM.mainMenuButtons.startButton.gameObject;
+            button = Object.Instantiate(startGameBtn, startGameBtn.transform.parent);
+            button.name = RejoinButtonName;
+            button.transform.SetSiblingIndex(2);
+
+            var autoLocalize = button.GetComponent<AutoLocalizeTextUI>();
+            autoLocalize.textKey = RejoinButtonKey;
+            autoLocalize.sheetTitle = MainMenuSheet;
+            autoLocalize.OnValidate();
+            autoLocalize.RefreshTextFromLocalization();
+
+            var eventTrigger = button.GetComponent<EventTrigger>();
+            eventTrigger.triggers.Clear();
+            AddButtonTriggers(eventTrigger, OnRejoinRequested);
+        }
+
+        button.SetActive(_modSettings.LastRoom != null);
+    }
+
+    /// <summary>
+    /// Goes back to the last room: the multiplayer menu opens as from its own button, and the join starts in it, which
+    /// tells there how it goes.
+    /// </summary>
+    private void OnRejoinRequested() {
+        PadNavigation.StartOver();
+        UM.StartCoroutine(RejoinFromMainMenu(_modSettings.LastRoom!));
+    }
+
+    /// <summary>
+    /// Opens the multiplayer menu, then goes back into the last room from it.
+    /// </summary>
+    /// <param name="room">The last room.</param>
+    private IEnumerator RejoinFromMainMenu(LastRoom room) {
+        yield return GoToMultiplayerMenu();
+        _connectInterface.Rejoin(room);
     }
 
     /// <summary>
@@ -1108,6 +1181,7 @@ internal class UiManager : IUiManager {
 
         var multiplayerBtn = Object.Instantiate(startGameBtn, startGameBtn.transform.parent);
         ConfigureMultiplayerButton(multiplayerBtn);
+        ShowRejoinButton();
         FixMultiplayerButtonNavigation(multiplayerBtn);
         
         UM.StartCoroutine(FixNavigationAfterInput(multiplayerBtn));
@@ -1167,9 +1241,19 @@ internal class UiManager : IUiManager {
         var startBtn = UM.mainMenuButtons.startButton;
         var optionsBtn = UM.mainMenuButtons.optionsButton;
 
+        // The button that goes back to the last room sits between this one and the options while it is shown
+        var rejoinObject = UM.mainMenuButtons.gameObject.FindGameObjectInChildren(RejoinButtonName);
+        var rejoinBtn = rejoinObject != null && rejoinObject.activeSelf
+            ? rejoinObject.GetComponent<MenuButton>()
+            : null;
+        MenuButton belowBtn = rejoinBtn != null ? rejoinBtn : optionsBtn;
+
         SetNavigation(startBtn, selectOnDown: multiplayerBtn);
-        SetNavigation(optionsBtn, selectOnUp: multiplayerBtn);
-        SetNavigation(multiplayerBtn, selectOnUp: startBtn);
+        SetNavigation(optionsBtn, selectOnUp: belowBtn);
+        SetNavigation(multiplayerBtn, selectOnUp: startBtn, selectOnDown: belowBtn);
+        if (rejoinBtn != null) {
+            SetNavigation(rejoinBtn, selectOnUp: multiplayerBtn, selectOnDown: optionsBtn);
+        }
     }
 
     /// <summary>
@@ -1254,6 +1338,8 @@ internal class UiManager : IUiManager {
     /// Coroutine to transition from multiplayer menu to save selection screen.
     /// </summary>
     private IEnumerator GoToSaveMenu() {
+        // The save that played in the last room, for a player who goes back to it: not for a host, whose game is open
+        var rejoinSlot = IsSelectingHostSave ? -1 : _connectInterface.TakeRejoinSlot();
         HideMultiplayerMenu();
 
         // No HideCurrentMenu first - that was why a gamepad could move between the saves and never open one. It only
@@ -1296,6 +1382,10 @@ internal class UiManager : IUiManager {
                  $"MenuSubmit is {(submit == null ? "unreadable" : submit.Enabled ? "enabled" : "disabled")}, " +
                  $"menus marked as fading: {UM.IsFadingMenu}"
              );
+
+             if (rejoinSlot >= 0) {
+                 RejoinSaveMenuOpenedEvent?.Invoke(rejoinSlot);
+             }
         } else {
              Logger.Error("UIManager instance is null, cannot go to profile menu");
              _isSlotSelectionActive = false;

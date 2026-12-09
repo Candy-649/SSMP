@@ -216,7 +216,12 @@ internal class ModSettings : IModSettings {
     /// The settings for the MatchMaking Server (MMS).
     /// </summary>
     public MmsSettings MmsSettings { get; set; } = new();
-    
+
+    /// <summary>
+    /// The game that this player joined and lost the connection to, which the main menu offers to go back to, or null.
+    /// </summary>
+    public LastRoom? LastRoom { get; set; }
+
     /// <summary>
     /// Load the mod settings from file or create a new instance.
     /// </summary>

@@ -717,6 +717,36 @@ internal class ConnectInterface {
     private bool _waitingForHost;
 
     /// <summary>
+    /// How this player last went into a game that someone else hosts, which is kept as the last room once the save of
+    /// that game loads (ClientManager), or null.
+    /// </summary>
+    public LastRoom? JoinWay { get; private set; }
+
+    /// <summary>
+    /// The last room that this player is going back to with the button of the main menu (<see cref="Rejoin"/>), until
+    /// the save menu of that join chooses its save, or null.
+    /// </summary>
+    private LastRoom? _rejoin;
+
+    /// <summary>
+    /// The way in of the join that the button of the main menu started, as that join set <see cref="JoinWay"/>. Only
+    /// that join goes back to the last room: one that the player starts by hand afterwards, into the same room too, has
+    /// a way in of its own, and its steps are theirs.
+    /// </summary>
+    private LastRoom? _rejoinJoin;
+
+    /// <summary>
+    /// The Steam lobby that the button of the main menu asked to join, until Steam answers, or 0.
+    /// </summary>
+    private ulong _rejoinLobby;
+
+    /// <summary>
+    /// Whether this player goes back to the last room, which says ready in its waiting room and chooses its save for
+    /// them: the join of the button of the main menu, into the room of the same host.
+    /// </summary>
+    private bool IsRejoining => _rejoinJoin != null && _rejoinJoin == JoinWay && _rejoin!.IsWayOf(JoinWay);
+
+    /// <summary>
     /// Whether MMS has reported that this client is too old for matchmaking.
     /// </summary>
     private bool _isMatchmakingVersionBlocked;
@@ -1654,6 +1684,75 @@ internal class ConnectInterface {
         var players = new List<string> { _usernameInput.GetInput() };
         players.AddRange(others);
         OpenWaitingRoom(WaitingRoomEntry.Joined, "", players);
+
+        // Going back to the last room says ready at once, as the one press of its button stands for every step
+        if (IsRejoining) {
+            _waitingRoomLocalReady = true;
+            WaitingRoomReadyToggled?.Invoke(true);
+            RefreshWaitingRoom();
+        }
+    }
+
+    /// <summary>
+    /// Goes back into the game that this player lost the connection to, the way they came into it before: the button
+    /// of the main menu (USER 12-09 "乙吧": "回到刚才的房间"), whose one press stands for every step of a join. Its
+    /// waiting room says ready for them (<see cref="ShowJoinWaitingRoom"/>), and its save menu chooses the save that
+    /// played there (<see cref="TakeRejoinSlot"/>).
+    /// </summary>
+    /// <param name="room">The last room.</param>
+    public void Rejoin(LastRoom room) {
+        _rejoin = room;
+        _rejoinJoin = null;
+        Logger.Info($"Going back to the last room, joined by {room.Way}, with save slot {room.Slot}");
+
+        var joinBefore = JoinWay;
+        switch (room.Way) {
+            case LastRoomWay.Steam:
+                SwitchTab(Tab.Steam);
+
+                // The lobby that the host is in now, which is another one once their game was closed and opened anew:
+                // their Steam tells it to their friends. The lobby that was joined, for a host who isn't a friend.
+                var connect = SteamFriends.GetFriendRichPresence(new CSteamID(room.SteamHost), "connect");
+                var lobby = ulong.TryParse(connect, out var lobbyNow) ? lobbyNow : room.SteamLobby;
+                ShowFeedback(
+                    Color.yellow, Lang.Pick("Going back to the last room...", "正在回到刚才的房间……"), stays: true
+                );
+                _rejoinLobby = lobby;
+                SteamManager.JoinLobby(new CSteamID(lobby));
+                break;
+            case LastRoomWay.LobbyId:
+                SwitchTab(Tab.Matchmaking);
+                _lobbyIdInput.SetInput(room.LobbyId);
+                OnLobbyConnectButtonPressed();
+                break;
+            default:
+                SwitchTab(Tab.DirectIp);
+                _addressInput.SetInput(room.Address);
+                _portInput.SetInput(room.Port.ToString());
+                OnDirectConnectButtonPressed();
+                break;
+        }
+
+        // A lobby ID or an address sets the way in at once, unless the press went nowhere; a Steam lobby sets it once
+        // Steam has let the player in (OnLobbyJoined)
+        if (JoinWay != joinBefore) {
+            _rejoinJoin = JoinWay;
+        }
+    }
+
+    /// <summary>
+    /// The save slot that the save menu of this join chooses, once, as this player goes back to the last room; -1 for
+    /// a join that doesn't.
+    /// </summary>
+    public int TakeRejoinSlot() {
+        if (!IsRejoining) {
+            return -1;
+        }
+
+        var slot = _rejoin!.Slot;
+        _rejoin = null;
+        _rejoinJoin = null;
+        return slot;
     }
 
     /// <summary>
@@ -1878,6 +1977,8 @@ internal class ConnectInterface {
             ShowFeedback(Color.red, Lang.Pick("Enter a lobby ID", "请输入房间 ID"));
             return;
         }
+
+        JoinWay = new LastRoom { Way = LastRoomWay.LobbyId, LobbyId = lobbyId };
 
         // Arm the one-time retry for a hole-punch failure
         _pendingHolePunchRetryLobbyId = lobbyId;
@@ -2361,6 +2462,7 @@ internal class ConnectInterface {
         }
 
         SaveConnectionSettings(address, port, username);
+        JoinWay = new LastRoom { Way = LastRoomWay.Address, Address = address, Port = port };
 
         _directConnectButton.SetText(ConnectingText);
         _directConnectButton.SetInteractable(false);
@@ -2422,6 +2524,10 @@ internal class ConnectInterface {
     private void OnLobbyJoined(CSteamID lobbyId) {
         Logger.Info($"Joined lobby: {lobbyId}");
 
+        // Whether this is the lobby that the button of the main menu asked for, which Steam answers now
+        var byRejoin = lobbyId.m_SteamID == _rejoinLobby;
+        _rejoinLobby = 0;
+
         // Both games have to be the same build. Picking a lobby out of the list already filters on this, but an
         // invite and joining through a friends list never go near that filter, which is how two people actually play
         // together. Until now a mismatch was silent: nothing refused it, the two saves simply behaved differently and
@@ -2460,6 +2566,13 @@ internal class ConnectInterface {
             return;
         }
 
+        JoinWay = new LastRoom {
+            Way = LastRoomWay.Steam, SteamLobby = lobbyId.m_SteamID, SteamHost = hostId.m_SteamID
+        };
+        if (byRejoin) {
+            _rejoinJoin = JoinWay;
+        }
+
         // Connect using Steam ID as address, over the relay network
         _waitingForHost = true;
         ConnectButtonPressed?.Invoke(hostId.ToString(), 0, username, TransportType.SteamRelay, null);
@@ -2493,6 +2606,7 @@ internal class ConnectInterface {
     /// </summary>
     private void OnLobbyJoinFailed(EChatRoomEnterResponse? response) {
         _waitingForHost = false;
+        _rejoinLobby = 0;
         ResetConnectionButtons();
         ShowFeedback(Color.red, response switch {
             null => Lang.Pick("Failed to join the lobby:\nSteam did not answer.", "加入房间失败：\nSteam 没有回应。"),

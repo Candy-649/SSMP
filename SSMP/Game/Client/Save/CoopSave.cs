@@ -62,6 +62,12 @@ internal partial class CoopSave {
     private const string EmptyStateName = "Empty";
 
     /// <summary>
+    /// The time between two presses that break the black threads of a save for a player going back to the last room
+    /// (<see cref="ChooseRejoinSave"/>): the game takes one press each half second.
+    /// </summary>
+    private const float BlackThreadPressGap = 0.55f;
+
+    /// <summary>
     /// The name of the scene of the main menu.
     /// </summary>
     private const string MenuSceneName = "Menu_Title";
@@ -326,6 +332,7 @@ internal partial class CoopSave {
         SceneManager.sceneUnloaded += OnWorldSceneUnloaded;
         _uiManager.HostBeforeSaveStoppedEvent += OnHostBeforeSaveStopped;
         _uiManager.HostSaveSelectionClosedEvent += OnHostSaveSelectionClosed;
+        _uiManager.RejoinSaveMenuOpenedEvent += OnRejoinSaveMenuOpened;
     }
 
     /// <summary>
@@ -2068,6 +2075,41 @@ internal partial class CoopSave {
     /// </summary>
     private bool IsEmptySlot(UnityEngine.UI.SaveSlotButton button) {
         return _saveFileStateField?.GetValue(button)?.ToString() == EmptyStateName;
+    }
+
+    /// <summary>
+    /// The save menu of a player going back to the last room is ready for a choice
+    /// (UiManager.RejoinSaveMenuOpenedEvent).
+    /// </summary>
+    /// <param name="slot">The save slot that played in the last room.</param>
+    private void OnRejoinSaveMenuOpened(int slot) {
+        MonoBehaviourUtil.Instance.StartCoroutine(ChooseRejoinSave(slot));
+    }
+
+    /// <summary>
+    /// Chooses the save that played in the last room for the player going back to it, as their own press on it does:
+    /// the one press of the button of the main menu stands for this one too (USER 12-09 "乙吧"). A save of the last act
+    /// has its black threads broken first, one press at a time as the game takes them (SaveSlotButton.TryEnterSave). A
+    /// player who leaves the save menu meanwhile, and the game with it, has nothing chosen for them.
+    /// </summary>
+    /// <param name="slot">The save slot that played in the last room.</param>
+    private IEnumerator ChooseRejoinSave(int slot) {
+        var ui = global::UIManager.instance;
+        UnityEngine.UI.SaveSlotButton[] buttons = [ui.slotOne, ui.slotTwo, ui.slotThree, ui.slotFour];
+        var button = buttons.First(each => each.SaveSlotIndex == slot);
+        var eventData = new BaseEventData(EventSystem.current);
+        Logger.Info($"Choosing save slot {slot} for going back to the last room");
+
+        while (button.saveStats?.IsBlackThreadInfected == true && button.blackThreadImpactsLeft > 0) {
+            button.OnSubmit(eventData);
+            yield return new WaitForSeconds(BlackThreadPressGap);
+
+            if (ui.menuState != MainMenuState.SAVE_PROFILES || !IsJoiningHost()) {
+                yield break;
+            }
+        }
+
+        button.OnSubmit(eventData);
     }
 
     /// <summary>
