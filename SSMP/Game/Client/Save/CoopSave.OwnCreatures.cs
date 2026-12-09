@@ -1469,6 +1469,19 @@ internal partial class CoopSave {
         var kept = ReachKeptStep(self, toState.Name);
         if (kept != null) {
             steps.Clear();
+
+            // Got there after other rolls and tells of its own than the scene host's had there, it goes on from theirs
+            // (USER 12-09 "这个骰子是要和我下一招的骰子对的"): taken by its state alone, the hunter of the bone town
+            // here called its spikes as its eighth call, which was the seventh there, and they came up elsewhere (the
+            // user's log of 12-06, 21:31:03.930)
+            if (!SharedDice.SameRollsOf(self, step.Counts, kept.Amounts)) {
+                Logger.Info(
+                    $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' " +
+                    "by itself after other rolls or tells of its own than the scene host's, and goes on from theirs"
+                );
+                SharedDice.SetRollCountsOf(creature, self, kept.Amounts);
+            }
+
             TakeLooksAsTold(self, kept);
             if (MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) &&
                 !Mathf.Approximately(creature.transform.localScale.x, kept.Values[2])) {
@@ -3599,7 +3612,15 @@ internal partial class CoopSave {
             transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
         }
 
-        SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
+        // The rolls and tells of its own state machine alone, the rest of the creature's going on from here as the
+        // steps of their own state machines set them, but for a member who has just come in, whose creature takes all
+        // that no other word sets too (USER 12-09 "到底为啥有一部分被放到房主的状态，其他东西就也要抄房主的")
+        if (update.PartCount == OwnToldPart) {
+            SharedDice.SetRollCountsAtJoin(creature, fsm, update.Amounts);
+        } else {
+            SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
+        }
+
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
     }
@@ -6379,9 +6400,10 @@ internal partial class CoopSave {
     /// (see <see cref="EarlierKeptStep"/>), until that one gets there, or until it is taken half a second after it came
     /// (see <see cref="UpdateKeptSteps"/>): the steps of a creature go in the order that the scene host's game took
     /// them, whichever of its state machines took each (USER 12-09 "房主那边每一步传过来校对，就像房主那边的轨迹", "好吧，改吧").
-    /// Taken as it came, ahead of the creature here, a step took the counts of the rolls of the object there with it
-    /// (see SharedDice.SetRollCountsOf), among them how many things it told, which the steps that it was yet to take
-    /// here counted once more: the counter of the hunter of the bone town, held by a blow of the user for the scene
+    /// Taken as it came, ahead of the creature here, a step took the counts of the rolls of the object there with it,
+    /// among them how many things it told, which the steps that it was yet to take here counted once more (until a
+    /// step set those of its own state machine alone, see SharedDice.SetRollCountsOf): the counter of the hunter of the
+    /// bone town, held by a blow of the user for the scene
     /// host's answer, was told there to stop by the dive of the hunter, which the hunter here was still on its way to,
     /// and was set there at once, with the count of the call of the spikes there; the hunter here called them 0.03 s
     /// later, as its eighth, and its spikes went up elsewhere than the seventh there (the user's log of 12-06,
@@ -6951,10 +6973,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Where among the steps of a state machine here that no step of the scene host's answered yet the one is that a
-    /// step of the scene host's is (see <see cref="TakeOwnStep"/>), or -1: of the same state, after as many rolls of
-    /// the actions of the state machine (see SharedDice.SameRollsOf). What a member who has just come in is told is
-    /// where it is there now, which is the step that it is at here, if it is that one: the others it took by itself
-    /// from where the room started it, which no step of the scene host's is. Taken for the first of them, the word of
+    /// step of the scene host's is (see <see cref="TakeOwnStep"/>), or -1: of the same state, after as many rolls and
+    /// tells of the state machine's own (see SharedDice.SameRollsOf). What a member who has just come in is told is
+    /// where it is there now, which is the step that it is at here, if it is that one, after as many rolls of what no
+    /// other word sets (see SharedDice.SameRollsAtJoin): the others it took by itself from where the room started it,
+    /// which no step of the scene host's is. Taken for the first of them, the word of
     /// the flyer of the bone town that patrols up high, which goes round by two states and no rolls, would leave the
     /// rest to be taken for the scene host's next steps, as those of the user's game were after a join, which held it
     /// 6.0 s for a step that it had not taken, and put it 19.0 to where the scene host's was (the user's log of 12-01,
@@ -6963,7 +6986,7 @@ internal partial class CoopSave {
     private static int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
         if (update.PartCount == OwnToldPart) {
             return steps.Count > 0 && steps[^1].State == update.StateName &&
-                   SharedDice.SameRollsOf(fsm, steps[^1].Counts, update.Amounts)
+                   SharedDice.SameRollsAtJoin(fsm, steps[^1].Counts, update.Amounts)
                 ? steps.Count - 1
                 : -1;
         }

@@ -89,8 +89,8 @@ internal partial class CoopSave {
     ];
 
     /// <summary>
-    /// A step of a machine by its beat: the state it went to, how many times its actions had rolled as it went there
-    /// (SharedDice.MachineRollCounts), and, of the scene host's, what it held as it went there (see
+    /// A step of a machine by its beat: the state it went to, how many times its actions had rolled, and it had told,
+    /// as it went there (SharedDice.OwnRollCounts), and, of the scene host's, what it held as it went there (see
     /// <see cref="HeldBy"/>).
     /// </summary>
     private sealed record BeatStep(string State, List<int> Counts, byte[] Held) {
@@ -293,7 +293,7 @@ internal partial class CoopSave {
             return toState;
         }
 
-        var step = new BeatStep(toState.Name, SharedDice.MachineRollCounts(fsm), host ? HeldBy(fsm) : []);
+        var step = new BeatStep(toState.Name, SharedDice.OwnRollCounts(fsm), host ? HeldBy(fsm) : []);
         var starts = track.Out;
         track.Out = false;
         track.BeatFrame = Time.frameCount;
@@ -452,7 +452,7 @@ internal partial class CoopSave {
         }
 
         RollBeatByName(machine, beat);
-        SharedDice.SetMachineRollCounts(machine.Fsm, step.Counts);
+        SharedDice.SetRollCountsOf(machine.gameObject, machine.Fsm, step.Counts);
     }
 
     /// <summary>

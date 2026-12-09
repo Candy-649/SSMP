@@ -165,7 +165,7 @@ internal static class ToldParts {
 
             // What the sender tells itself rolls under its own name already
             told.Machines.RemoveAll(machine => machine.gameObject == senderObject);
-            if (!NamesAny(told.Machines) || SharedDice.NextTellName(senderObject) is not { } name) {
+            if (!NamesAny(told.Machines) || SharedDice.NextTellName(sender) is not { } name) {
                 return;
             }
 

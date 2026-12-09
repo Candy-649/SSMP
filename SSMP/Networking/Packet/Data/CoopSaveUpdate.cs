@@ -993,8 +993,9 @@ internal enum CoopSaveUpdateKind : byte {
     /// A machine of the room that every game runs to a beat of its own went into a state by its beat in the scene host's
     /// game (see CoopSave.BeatMachines): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/>
     /// name it, <see cref="CoopSaveUpdate.FsmName"/> and <see cref="CoopSaveUpdate.StateName"/> its state machine and
-    /// the state, <see cref="CoopSaveUpdate.Amounts"/> holds how many times its actions had rolled as it went there
-    /// (SharedDice.MachineRollCounts), and <see cref="CoopSaveUpdate.Sequence"/> counts the steps that game told.
+    /// the state, <see cref="CoopSaveUpdate.Amounts"/> holds how many times its actions had rolled, and it had told, as
+    /// it went there (SharedDice.OwnRollCounts), and <see cref="CoopSaveUpdate.Sequence"/> counts the steps that game
+    /// told.
     /// </summary>
     MachineBeat,
 
