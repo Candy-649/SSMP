@@ -133,7 +133,7 @@ internal partial class CoopHits {
         loss.WriteTo(update);
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
         update.Strike = LocalStrikeNumber;
-        SendBlow(update, health.gameObject);
+        SendBlow(update, health);
         NoteTraffic(
             update.Scene, update.Path,
             tag.Length > 0

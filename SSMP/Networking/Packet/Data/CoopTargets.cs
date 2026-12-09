@@ -14,8 +14,8 @@ internal static class CoopTargets {
 
     /// <summary>
     /// The target of a blow on a creature that every game runs by itself, from a game that is not the scene host's
-    /// (CoopHits.SendBlow): the server sends it to the scene host of the room where it struck, whose game passes it on
-    /// to the others as it takes it (CoopHits.PassOnBlow). Where the sender is the scene host there, which their game
+    /// (CoopHits.SendBlow): the server sends it to the scene host of the sender's room, whose game passes it on to the
+    /// others as it takes it (CoopHits.PassOnBlow). Where the sender is the scene host there, which their game
     /// did not know yet, or nobody else there is, it goes to every other player in the room, as a blow of the scene
     /// host's player. No player ever gets this ID (see NetServerClient.GetId).
     /// </summary>

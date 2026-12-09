@@ -1234,16 +1234,20 @@ internal abstract class ServerManager : IServerManager {
     }
 
     /// <summary>
-    /// Sends a blow on a creature that every game runs by itself to the scene host of the room where it struck, whose
-    /// game passes it on to the others as it takes it (CoopHits.PassOnBlow). Where the player who struck is the scene
-    /// host there, which their game did not know yet, or nobody else there is, it goes to every other player in the
-    /// room, as a blow of the scene host's player, each copy naming the player it goes to.
+    /// Sends a blow on a creature that every game runs by itself to the scene host of the room of the player who
+    /// struck, whose game passes it on to the others as it takes it (CoopHits.PassOnBlow). Where that player is the
+    /// scene host there, which their game did not know yet, or nobody else there is, it goes to every other player in
+    /// the room, as a blow of the scene host's player, each copy naming the player it goes to. The room is the
+    /// player's, not that of the scene of the blow: a creature of a part of the room that loads on its own, like the
+    /// boss's of a room whose fight does (Bone_05_boss), is of that scene, in which no player is (review of d77d784:
+    /// every blow on the boss of such a room by a player who was not the scene host came to no other game).
     /// </summary>
     /// <param name="sender">The player who struck.</param>
     /// <param name="update">The blow.</param>
     private void SendToSceneHost(ServerPlayerData sender, CoopHitUpdate update) {
-        var room = RoomOf(sender, update.Scene);
-        var others = _playerData.Values.Where(other => other.Id != sender.Id && other.CurrentScene == room).ToList();
+        var others = _playerData.Values
+            .Where(other => other.Id != sender.Id && other.CurrentScene == sender.CurrentScene)
+            .ToList();
         if (others.Find(other => other.IsSceneHost) is { } host) {
             _netServer.GetUpdateManagerForClient(host.Id)?.AddCoopHitUpdateData(update);
             return;

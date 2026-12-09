@@ -303,8 +303,8 @@ internal partial class CoopHits {
     /// <summary>
     /// What this game does once it is through with replaying a blow or touch of another player on an object of the
     /// room, whatever it set off here, with the object, that player and the number of the strike in their game (see
-    /// CoopSave.TookOthersBlow). Not for a block that the scene host's game tells of (see RelayBlock), which comes as
-    /// that game's, with the number that the blow has in the game of the player who struck.
+    /// CoopSave.TookOthersBlow); for one that the scene host's game passed on, the player who struck it (see
+    /// PassOnBlow).
     /// </summary>
     public static Action<GameObject, ushort, uint>? ReplayedStrike { get; set; }
 
@@ -559,9 +559,13 @@ internal partial class CoopHits {
     /// passes it on to the others as it takes it (see PassOnBlow); anything else to every member in the room.
     /// </summary>
     /// <param name="update">The blow.</param>
-    /// <param name="struck">What it struck.</param>
-    private void SendBlow(CoopHitUpdate update, GameObject struck) {
-        if (OwnCreatures.Owning(struck) == null || OwnCreatures.SceneRole?.Invoke() == true) {
+    /// <param name="struck">What it struck: the creature's, a part's or one that passes what it takes on to it (see
+    /// OwnCreatures.OwningHealth), or anything else.</param>
+    private void SendBlow(CoopHitUpdate update, Component struck) {
+        var onCreature = struck is HealthManager health
+            ? OwnCreatures.OwningHealth(health) != null
+            : OwnCreatures.Owning(struck.gameObject) != null;
+        if (!onCreature || OwnCreatures.SceneRole?.Invoke() == true) {
             SendToRoomMembers(update);
         } else if (GetRoomMembers().Count > 0) {
             update.TargetId = CoopTargets.SceneHost;
@@ -2118,7 +2122,7 @@ internal partial class CoopHits {
                 loss.WriteTo(update);
                 update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
                 update.Strike = LocalStrikeNumber;
-                SendBlow(update, component.gameObject);
+                SendBlow(update, component);
                 NoteTraffic(
                     update.Scene, update.Path,
                     $"sent a hit on {update.Responder} {DescribeStriker(damager)}" +
@@ -2307,7 +2311,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Has a creature that every game runs by itself block a blow of another player as it blocked it in their game: the
     /// game's own block, without the check of its guard here (see CoopHitUpdate.Blocked). The scene host's game takes
-    /// it from the game of the player who struck, and every other game from the scene host's (see RelayBlock). The
+    /// it from the game of the player who struck, and every other game from the scene host's (see SendBlow). The
     /// state machines hear of it as they do of a block; what they do at it, like the turn of the knight's bow into the
     /// fight, is the scene host's, and comes to the others with its steps as well. A strike back that the block took
     /// the creature into in the game of the player who struck the scene host's game was told of before, and plays
