@@ -117,7 +117,7 @@ internal partial class CoopSave {
             $"[Own creatures] '{word.ObjectPath}' struck back at a blow of the local player from " +
             $"'{word.StateName}' into '{into}' of '{word.FsmName}', as the scene host's game is told"
         );
-        SendToRoomMembers(word);
+        SendToSceneHost(word);
     }
 
     /// <summary>
@@ -132,14 +132,6 @@ internal partial class CoopSave {
     private void TakeOwnStrikeBack(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;
         var into = update.Names[0];
-        if (IsSceneHost?.Invoke() != true) {
-            Logger.Info(
-                $"[Own creatures] '{place}' struck back at a blow of {player.Username} in their game, from " +
-                $"'{update.StateName}' into '{into}', which comes here with the scene host's steps"
-            );
-            return;
-        }
-
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
 
         // Not while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; USER 12-06 "总之写成

@@ -1205,6 +1205,14 @@ internal abstract class ServerManager : IServerManager {
         }
 
         update.PlayerId = id;
+        if (update.TargetId == CoopTargets.SceneHost) {
+            if (OtherSceneHost(playerData) is { } host) {
+                _netServer.GetUpdateManagerForClient(host.Id)?.AddCoopSaveUpdateData(update);
+            }
+
+            return;
+        }
+
         foreach (var target in GetCoopTargets(id, update.TargetId)) {
             _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update);
         }
@@ -1245,18 +1253,27 @@ internal abstract class ServerManager : IServerManager {
     /// <param name="sender">The player who struck.</param>
     /// <param name="update">The blow.</param>
     private void SendToSceneHost(ServerPlayerData sender, CoopHitUpdate update) {
-        var others = _playerData.Values
-            .Where(other => other.Id != sender.Id && other.CurrentScene == sender.CurrentScene)
-            .ToList();
-        if (others.Find(other => other.IsSceneHost) is { } host) {
+        if (OtherSceneHost(sender) is { } host) {
             _netServer.GetUpdateManagerForClient(host.Id)?.AddCoopHitUpdateData(update);
             return;
         }
 
-        foreach (var other in others) {
-            update.TargetId = other.Id;
-            _netServer.GetUpdateManagerForClient(other.Id)?.AddCoopHitUpdateData(update);
+        foreach (var other in _playerData.Values) {
+            if (other.Id != sender.Id && other.CurrentScene == sender.CurrentScene) {
+                update.TargetId = other.Id;
+                _netServer.GetUpdateManagerForClient(other.Id)?.AddCoopHitUpdateData(update);
+            }
         }
+    }
+
+    /// <summary>
+    /// The scene host of the room of a player, other than that player (see CoopTargets.SceneHost): null where they
+    /// are the scene host there themselves, or nobody else is.
+    /// </summary>
+    private ServerPlayerData? OtherSceneHost(ServerPlayerData player) {
+        return _playerData.Values.FirstOrDefault(
+            other => other.Id != player.Id && other.IsSceneHost && other.CurrentScene == player.CurrentScene
+        );
     }
 
     /// <summary>

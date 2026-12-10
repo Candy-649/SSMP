@@ -395,7 +395,7 @@ internal partial class CoopSave {
             $"[Own creatures] '{word.ObjectPath}' goes from '{word.StateName}' to '{toState.Name}' of " +
             $"'{word.FsmName}', step {step} of move {number}, which this game leads, as the scene host's game is told"
         );
-        SendToRoomMembers(word);
+        SendToSceneHost(word);
     }
 
     /// <summary>
@@ -413,11 +413,6 @@ internal partial class CoopSave {
         var (number, step) = (update.Sequence, update.Key);
         var told = $"'{place}' went from '{update.StateName}' to '{into}' of '{update.FsmName}', step {step} of " +
                    $"move {number} that {player.Username}'s game leads";
-        if (IsSceneHost?.Invoke() != true) {
-            Logger.Info($"[Own creatures] {told}, which comes here with the scene host's step");
-            return;
-        }
-
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         if (_ledMoves.TryGetValue(fsm, out var move) && move.Leader == player.Id && move.Number == number) {
             move.Pending[step] = update;

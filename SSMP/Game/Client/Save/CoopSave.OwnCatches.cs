@@ -1255,7 +1255,7 @@ internal partial class CoopSave {
             $"[Own creatures] '{word.ObjectPath}' caught the local player from '{word.StateName}' into " +
             $"'{into.Name}' of '{word.FsmName}' and plays the catch here by itself, as the scene host's game is told"
         );
-        SendToRoomMembers(word);
+        SendToSceneHost(word);
     }
 
     /// <summary>
@@ -1279,14 +1279,6 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeOwnCatch(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;
-        if (IsSceneHost?.Invoke() != true) {
-            Logger.Info(
-                $"[Own creatures] '{place}' caught {player.Username} in their game, which plays the catch, and so " +
-                "does the scene host's game if its creature is still in the leap"
-            );
-            return;
-        }
-
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         var into = CatchInto(update);
         var way = CatchWay(fsm.ActiveState, into);

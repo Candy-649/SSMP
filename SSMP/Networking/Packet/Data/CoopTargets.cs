@@ -13,11 +13,12 @@ internal static class CoopTargets {
     public const ushort Everyone = ushort.MaxValue;
 
     /// <summary>
-    /// The target of a blow on a creature that every game runs by itself, from a game that is not the scene host's
-    /// (CoopHits.SendBlow): the server sends it to the scene host of the sender's room, whose game passes it on to the
-    /// others as it takes it (CoopHits.PassOnBlow). Where the sender is the scene host there, which their game
-    /// did not know yet, or nobody else there is, it goes to every other player in the room, as a blow of the scene
-    /// host's player. No player ever gets this ID (see NetServerClient.GetId).
+    /// The target of an update that only the scene host's game takes (CoopSave.SendToSceneHost), and of a blow on a
+    /// creature that every game runs by itself from a game that is not the scene host's (CoopHits.SendBlow): the
+    /// server sends it to the scene host of the sender's room, whose game passes a blow on to the others as it takes it
+    /// (CoopHits.PassOnBlow). Where the sender is the scene host there, which their game did not know yet, or nobody
+    /// else there is, a blow goes to every other player in the room, as a blow of the scene host's player, and any
+    /// other update to nobody. No player ever gets this ID (see NetServerClient.GetId).
     /// </summary>
     public const ushort SceneHost = ushort.MaxValue - 1;
 }

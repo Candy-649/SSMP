@@ -2531,6 +2531,23 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Sends an update that only the scene host's game takes to that game alone, which the server finds (see
+    /// CoopTargets.SceneHost); nothing from the scene host's game itself, or with no member in the room, or on the
+    /// debug trip out of it (see <see cref="SendToRoomMembers"/>). No game knew which player is the scene host, and
+    /// such a word went to every member in the room, the others leaving it be: the catch of a player, the strike back
+    /// at their blow and the steps of a move that their game leads (USER 12-10 "之前顶的散装规则不用删吗").
+    /// </summary>
+    private void SendToSceneHost(CoopSaveUpdate update) {
+        if (IsSceneHost?.Invoke() == true || IsLeavingOnDebugTrip?.Invoke() == true ||
+            !GetCheckedMembers().Any(member => member.IsInLocalScene)) {
+            return;
+        }
+
+        update.TargetId = CoopTargets.SceneHost;
+        Send(update);
+    }
+
+    /// <summary>
     /// TEMPORARY debug (see BossRoomCoop.DebugCommands): whether the local player is on the trip of /1 or /2 and still
     /// in the room it was asked for in, of which the members are told nothing: from the room of the fight itself, the
     /// trip leads into a load of the same room anew, where a member who came in before them has the fight fresh.
