@@ -28,9 +28,12 @@ namespace SSMP.Game.Client;
 /// this game has it, if at all, and their hits started no fight ("道具命中怪没有成功唤出高亮").
 ///
 /// The fight is over as the creatures that were hit are all dead or gone, or the room changes. A boss keeps it going for
-/// as long as it lives, told apart the way its bar of health is (EnemyHealthBars.IsBoss), until its duel ends with
-/// nobody beaten, as its bar goes away (EnemyHealthBars.FightOver): the map seller, who lives on after a spar, kept it
-/// lit until the players left the room (USER 11-22 "战斗结束身上高光不会掉"). Every other creature stops
+/// as long as it lives, told apart the way its bar of health is (EnemyHealthBars.IsBoss), until its fight is over as
+/// its bar goes away (EnemyHealthBars.FightOver): its duel ended with nobody beaten - the map seller, who lives on
+/// after a spar, kept it lit until the players left the room (USER 11-22 "战斗结束身上高光不会掉") - or the game wrote
+/// the record of the defeat of a boss - a boss that plays its own death is never dead to the game, and the one of the
+/// two drillers that is left as the other dies goes underground for good, alive: each kept it lit after the win until
+/// the room changed (the user's log of 12-06, 21:44:06 and 22:05:37; USER 12-10 "修"). Every other creature stops
 /// keeping it going once <see cref="QuietTime"/> seconds went by in which no player's attack reached a creature and no
 /// creature's attack hurt this player (USER 11-06 "那个高光改回小怪或者精英怪5秒没有攻击或者被攻击就按掉"): with deaths
 /// alone, a creature of the room that a player hit once and left alive kept it lit after the boss of the fight was
@@ -208,7 +211,7 @@ internal class FightOutline {
             } else if (!creature.gameObject.activeInHierarchy) {
                 why = "was switched off";
             } else if (hit.IsBoss && EnemyHealthBars.FightOver) {
-                why = "ended its duel with nobody beaten";
+                why = "is a boss, and the fight of the bosses here is over";
             } else if (!hit.IsBoss && quiet) {
                 why = $"is no boss, and {QuietTime:0} s went by without an attack either way";
             }

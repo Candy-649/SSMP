@@ -801,8 +801,24 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
+    /// Takes the fight of a boss in the room as over as a fight of the room writes the record of a defeat, in this game
+    /// or in that of another player in the room (see <see cref="ShareRecord"/>, <see cref="OnRecordSet"/>), which the
+    /// bars of the bosses and the outline of the player's own hero go by (see EnemyHealthBars.NoteFightOver): a boss
+    /// that plays its own death is never dead to the game, and the one of the two drillers that is left as the other
+    /// dies goes underground for good, alive, and each kept the outline lit after the win until the room changed (see
+    /// FightOutline; the user's log of 12-06, 21:44:06 and 22:05:37; USER 12-10 "修"). Not a record that the co-op save
+    /// writes as it takes in what a member has, which is of a fight elsewhere, at any time.
+    /// </summary>
+    private static void NoteDefeat(string name) {
+        if (IsDefeatRecordName(name)) {
+            EnemyHealthBars.NoteFightOver($"the game wrote the record of a defeat, '{name}'");
+        }
+    }
+
+    /// <summary>
     /// Shares a record that an FSM of a room or a boss wrote with the other players in the scene, and any other progress
-    /// that a boss writes, like an ability it gives.
+    /// that a boss writes, like an ability it gives. A defeat ends the fight of the boss here (see
+    /// <see cref="NoteDefeat"/>).
     /// </summary>
     private void ShareRecord(string name, Fsm? fsm) {
         if (fsm == null || TryShareHeartEnd(name, fsm) || !IsCoopActive()) {
@@ -818,10 +834,12 @@ internal partial class BossRoomCoop {
 
         Logger.Info($"Sharing record '{name}' with the other players in the scene");
         Send(BossRoomUpdateKind.RecordSet, "", "", "", "", "", name);
+        NoteDefeat(name);
     }
 
     /// <summary>
-    /// Writes a record or other progress that another player in the scene shared.
+    /// Writes a record or other progress that another player in the scene shared, a defeat ending the fight of the boss
+    /// here (see <see cref="NoteDefeat"/>).
     /// </summary>
     private void OnRecordSet(BossRoomUpdate update) {
         var playerData = PlayerData.instance;
@@ -836,16 +854,24 @@ internal partial class BossRoomCoop {
         } finally {
             _applyingRecord = false;
         }
+
+        NoteDefeat(update.VariableName);
     }
 
     /// <summary>
     /// Whether a record of the player data is a defeat or encounter record, which all players in a room share.
     /// </summary>
     internal static bool IsSharedRecordName(string name) {
-        return name.StartsWith("defeated", StringComparison.OrdinalIgnoreCase) ||
-               name.StartsWith("encountered", StringComparison.OrdinalIgnoreCase) ||
-               name.EndsWith("Defeated", StringComparison.Ordinal) ||
+        return IsDefeatRecordName(name) || name.StartsWith("encountered", StringComparison.OrdinalIgnoreCase) ||
                name.EndsWith("Encountered", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether a record of the player data is a defeat record (see <see cref="IsSharedRecordName"/>).
+    /// </summary>
+    private static bool IsDefeatRecordName(string name) {
+        return name.StartsWith("defeated", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith("Defeated", StringComparison.Ordinal);
     }
 
     /// <summary>

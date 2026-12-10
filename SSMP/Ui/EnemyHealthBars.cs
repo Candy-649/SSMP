@@ -151,14 +151,17 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     private static bool _fightStarted;
 
     /// <summary>
-    /// Whether the fight of a boss that started in the room ended with nobody beaten, a duel that the player walked
-    /// away from (see <see cref="UntitledBosses"/>), until a fight starts again: the bars of the bosses are away.
+    /// Whether the fight of a boss in the room is over, until a fight starts again: a duel ended with nobody beaten,
+    /// which the player walked away from (see <see cref="UntitledBosses"/>), or the game wrote the record of the defeat
+    /// of a boss (BossRoomCoop.NoteDefeat). The bars of the bosses are away: the one of the two drillers that is left
+    /// as the other dies goes underground for good, alive, whose empty bar (see GoesOnSpent) stayed up until the room
+    /// changed.
     /// </summary>
     private static bool _fightOver;
 
     /// <summary>
-    /// Whether the fight of a boss in the room ended with nobody beaten (see <see cref="_fightOver"/>): the duelist
-    /// lives on, and keeps no fight going (see FightOutline).
+    /// Whether the fight of a boss in the room is over (see <see cref="_fightOver"/>): a boss that lives on keeps no
+    /// fight going, and neither does one that plays its own death, which is never dead to the game (see FightOutline).
     /// </summary>
     internal static bool FightOver => _fightOver;
 
@@ -343,10 +346,11 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     }
 
     /// <summary>
-    /// Takes it that the fight of a boss in the room ended with nobody beaten (see <see cref="_fightOver"/>).
+    /// Takes it that the fight of a boss in the room is over (see <see cref="_fightOver"/>): a duel ended with nobody
+    /// beaten, or the game wrote the record of the defeat of a boss.
     /// </summary>
     /// <param name="what">What ended it, for the log.</param>
-    private static void NoteFightOver(string what) {
+    internal static void NoteFightOver(string what) {
         if (_fightOver) {
             return;
         }
