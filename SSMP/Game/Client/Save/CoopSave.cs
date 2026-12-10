@@ -2531,15 +2531,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends an update that only the scene host's game takes to that game alone, which the server finds (see
-    /// CoopTargets.SceneHost); nothing from the scene host's game itself, or with no member in the room, or on the
-    /// debug trip out of it (see <see cref="SendToRoomMembers"/>). No game knew which player is the scene host, and
-    /// such a word went to every member in the room, the others leaving it be: the catch of a player, the strike back
-    /// at their blow and the steps of a move that their game leads (USER 12-10 "之前顶的散装规则不用删吗").
+    /// Sends an update that only the scene host's game takes, from a game that follows it, to that game alone, which
+    /// the server finds (see CoopTargets.SceneHost), but not on the debug trip out of the room (see
+    /// <see cref="SendToRoomMembers"/>). No game knew which player is the scene host, and such a word went to every
+    /// member in the room, the others leaving it be: the catch of a player, the strike back at their blow and the steps
+    /// of a move that their game leads (USER 12-10 "之前顶的散装规则不用删吗").
     /// </summary>
     private void SendToSceneHost(CoopSaveUpdate update) {
-        if (IsSceneHost?.Invoke() == true || IsLeavingOnDebugTrip?.Invoke() == true ||
-            !GetCheckedMembers().Any(member => member.IsInLocalScene)) {
+        if (IsLeavingOnDebugTrip?.Invoke() == true) {
             return;
         }
 
