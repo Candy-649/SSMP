@@ -29,13 +29,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// dancers runs to its own beat (see CoopSave.BeatMachines; USER 12-10 "为什么不能两边游戏自己跑着，然后让房主同步过来拍子用于
 /// 校准", "这样的好处是没有房主的消息也不会停下", "改吧"). Each round rolls under a name that every game gives it, from the
 /// machine, the visit of the room and the number of the round, so what it rolls, later in the round too, comes out the
-/// same in every game, and so does what the parts it tells roll (USER 10-13). The scene host's game tells each round
-/// it starts, with its number, and a game that follows numbers its own rounds after the nearest of the scene host's
-/// and puts its clock right between two rounds where the same round started more than a tenth of a second apart here:
-/// a round that started later than the scene host's has the timers that it waits on until its next round end sooner,
-/// by a quarter of each at most, and one that started sooner has its next round wait that much before it starts (see
-/// <see cref="MachineClock"/>). A round that something else in the room told the machine into is the teller's to put
-/// right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a box that its controller drops, a
+/// same in every game, and so does what the parts it tells roll (USER 10-13). A game counts the rounds with nobody else
+/// in the room too, and goes on from there as someone comes in (USER 12-10 "要数的吧"). The scene host's game tells each
+/// round it starts, with its number, and a game that follows numbers its own rounds after the nearest of the scene
+/// host's and puts its clock right between two rounds where the same round started more than a tenth of a second apart
+/// here: a round that started later than the scene host's has the timers that it waits on until its next round end
+/// sooner, by a quarter of each at most, and one that started sooner has its next round wait that much before it starts
+/// (see <see cref="MachineClock"/>). A round that something else in the room told the machine into is the teller's to
+/// put right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a box that its controller drops, a
 /// grinder that the one it goes with sends on, a floor that the creature of a fight spikes. Where the same round of the
 /// scene host's came already and started in another state, this one starts there. A grinder takes the way of its list
 /// that the number of the round gives, in every game alike (see <see cref="TakeWayOfRound"/>). Before, a game that
@@ -522,8 +523,11 @@ internal partial class CoopSave {
             return MachineStep.None;
         }
 
-        // A round with nobody else in the room is none of the scene host's, and what it throws is named after none
-        if (!IsMemberInRoom()) {
+        // A round with nobody else in the room is none of the scene host's, and what it throws is named after none. One
+        // of a machine that every game runs by itself is counted all the same, so that the rounds go on from where they
+        // were as someone comes in: a grinder that went through its list by itself while nobody was counting took the
+        // way of a number that had stopped, once out of its order (USER 12-10 "要数的吧")
+        if (!kind.RunsOwnClock && !IsMemberInRoom()) {
             _roundThrows.Remove(fsm);
             return MachineStep.None;
         }
@@ -707,12 +711,12 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a machine that every game runs by itself start a round here, numbered and named as every game numbers and
-    /// names it, a grinder on the way that the number gives (see <see cref="TakeWayOfRound"/>), and, in the scene
-    /// host's game, tells the members in the room, with the number of the round. In a game that follows the scene
-    /// host's, a round of the machine's own that it was not told into waits first where its last started sooner than
-    /// the scene host's (see <see cref="WaitsBeforeRound"/>); where the same round of the scene host's came already, it
-    /// starts in the state that the scene host's did, and the two are looked at for how far apart they started (see
-    /// <see cref="NoteRoundApart"/>).
+    /// names it, with nobody else in the room too, a grinder on the way that the number gives (see
+    /// <see cref="TakeWayOfRound"/>), and, in the scene host's game, tells the members in the room, if any are, with
+    /// the number of the round. In a game that follows the scene host's, a round of the machine's own that it was not
+    /// told into waits first where its last started sooner than the scene host's (see <see cref="WaitsBeforeRound"/>);
+    /// where the same round of the scene host's came already, it starts in the state that the scene host's did, and the
+    /// two are looked at for how far apart they started (see <see cref="NoteRoundApart"/>).
     /// </summary>
     private void TakeOwnRound(MachineKind kind, Fsm fsm, FsmState toState, Action<Fsm, FsmState> orig) {
         var clock = ClockOf(fsm);
@@ -740,7 +744,7 @@ internal partial class CoopSave {
         }
 
         CoopSaveUpdate? word = null;
-        if (host) {
+        if (host && IsMemberInRoom()) {
             word = MachineRoundWord(fsm, toState);
             word.Key = (ulong) number;
         }
