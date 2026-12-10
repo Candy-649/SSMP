@@ -56,7 +56,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// another. The scene host's game tells its states all the same, and a game whose controller is in its fight and has
 /// not gone into the state of a word yet in this fight goes into it as the word comes, so that it is never behind the
 /// scene host's: the own arenas count their dead so too, and one whose count was off by one never let out its next
-/// wave (see ArenaCoop.TakeOwnArenaWord).
+/// wave (see ArenaCoop.TakeOwnArenaWord). What it tells its creatures it tells alike in every game, as each game's
+/// wave of an own arena calls its creatures out (see TellsInEveryGame).
 ///
 /// The parts that a state of a controller switches on start their own state machines, which may roll as they start.
 /// One switched on again starts again at once, in the middle of the state, so its rolls go with the dice of the state;

@@ -171,10 +171,11 @@ internal partial class CoopSave {
     /// for the first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
     /// 20:07:32.838). And so do the words for one that the room just let out here, whose state machines start in the
     /// next frame and would start over what the word set them to, like the creatures of a part of the room that comes
-    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there. And so do the
-    /// words for one that waits under the summoner of the fights with the giant bone flyer here, until this game's
-    /// summoner sends it out, or for <see cref="SummonWait"/> at most (see CoopSave.OwnSummoners): taken at once, they
-    /// sent it out of the summoner here, which then picked another of those left under it.
+    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there. And so does the
+    /// word of the step by which the summoner of the fights with the giant bone flyer sent out one of its creatures
+    /// there, and those after it, until this game's summoner sends it out, or for <see cref="SummonWait"/> at most (see
+    /// CoopSave.OwnSummoners): taken at once, it sent the creature out of the summoner here, which then picked another
+    /// of those left under it.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         // A part is of its creature also once the creature is gone (see OwnCreatures.Owning), and the gone creature,
@@ -200,7 +201,7 @@ internal partial class CoopSave {
             return true;
         }
 
-        if (WaitsForOwnSummoner(whole) && !_deathsOwed.ContainsKey(whole)) {
+        if (WaitsForOwnSummoner(creature, whole, update) && !_deathsOwed.ContainsKey(whole)) {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
                 "where its summoner sent it out, and goes on as there once the summoner here does"
@@ -300,7 +301,6 @@ internal partial class CoopSave {
     /// </summary>
     public void OnBecomeSceneHost() {
         _wordsAsItComesOut.Clear();
-        _summonWaits.Clear();
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ internal partial class CoopSave {
             var creature = pair.Key;
             if (creature != null &&
                 (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || IsStarting(creature) ||
-                 WaitsForOwnSummoner(creature))) {
+                 WaitsUnderOwnSummoner(creature) && Time.unscaledTime - pair.Value[0].Word.CameAt < SummonWait)) {
                 continue;
             }
 

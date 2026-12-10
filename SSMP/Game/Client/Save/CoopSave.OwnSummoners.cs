@@ -1,5 +1,6 @@
-using System.Collections.Generic;
+using System;
 using System.Linq;
+using SSMP.Networking.Packet.Data;
 using UnityEngine;
 
 namespace SSMP.Game.Client.Save;
@@ -17,9 +18,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// its creature waited for the scene host's step: the step could come before this game's cage landed, which sent the
 /// creature out of the summoner here, and the summoner, one creature short, picked another, which waited for good.
 ///
-/// The scene host's words for a creature that still waits under its summoner here wait for this game's summoner to
-/// send it out, a moment after the scene host's did, as the flyer or its cage came a moment later here (see
-/// ComesOutAsThere), for <see cref="SummonWait"/> at most.
+/// The scene host's word of the step by which a creature is sent out there, and those after it, wait for this game's
+/// summoner to send the creature out, a moment after the scene host's did, as the flyer or its cage came a moment later
+/// here (see ComesOutAsThere), for <see cref="SummonWait"/> at most from when the first of them came.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -33,17 +34,16 @@ internal partial class CoopSave {
     private const string OwnSummonerFsmName = "Control";
 
     /// <summary>
-    /// How long the scene host's words for a creature that waits under its summoner here wait for this game's summoner
-    /// to send it out, in seconds, from the first of them: one that sends out another, as the creatures under it were
-    /// otherwise here for a moment, never sends this one out, which then goes on as the scene host's.
+    /// The event by which the summoner, or the flyer itself, sends out a creature that waits under the summoner.
     /// </summary>
-    private const float SummonWait = 2f;
+    private const string OwnSummonEventName = "SUMMON";
 
     /// <summary>
-    /// Since when the scene host's words for each creature that waits under the summoner here have waited for it to be
-    /// sent out here, by Time.unscaledTime (see <see cref="WaitsForOwnSummoner"/>).
+    /// How long the scene host's words for a creature that waits under the summoner here wait for this game's summoner
+    /// to send it out, in seconds, from when the first of them came: one that sends out another, as the creatures under
+    /// it were otherwise here for a moment, never sends this one out, which then goes on as the scene host's.
     /// </summary>
-    private readonly Dictionary<GameObject, float> _summonWaits = new();
+    private const float SummonWait = 2f;
 
     /// <summary>
     /// Whether a state machine is that of the summoner.
@@ -54,22 +54,29 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the scene host's words for a creature wait for the summoner here to send it out: it waits under it, and
-    /// has not for <see cref="SummonWait"/> since the first of them. One that is out is forgotten, so that its words
-    /// wait again once it is back under the summoner.
+    /// Whether a creature waits under the summoner here.
     /// </summary>
-    private bool WaitsForOwnSummoner(GameObject creature) {
-        if (creature.transform.parent is not { } folder || folder.name != OwnSummonerName ||
-            !folder.GetComponents<PlayMakerFSM>().Any(machine => machine.FsmName == OwnSummonerFsmName)) {
-            _summonWaits.Remove(creature);
-            return false;
-        }
+    private static bool WaitsUnderOwnSummoner(GameObject creature) {
+        return creature.transform.parent is { } folder && folder.name == OwnSummonerName &&
+               folder.GetComponents<PlayMakerFSM>().Any(machine => machine.FsmName == OwnSummonerFsmName);
+    }
 
-        if (!_summonWaits.TryGetValue(creature, out var since)) {
-            since = Time.unscaledTime;
-            _summonWaits[creature] = since;
-        }
-
-        return Time.unscaledTime - since < SummonWait;
+    /// <summary>
+    /// Whether the scene host's word of a step of a creature waits for the summoner here to send the creature out: the
+    /// creature waits under it, the word came less than <see cref="SummonWait"/> ago, and the step is the one by which
+    /// the creature is sent out from where it waits here. Steps that it takes as it comes back under the summoner, like
+    /// the end of its death, go as they come: kept, they were taken later, as a summoner here sent it out once more
+    /// (review of 78abd6ef).
+    /// </summary>
+    /// <param name="creature">The creature, or the part of it, whose state machine the word is of.</param>
+    /// <param name="whole">The creature.</param>
+    /// <param name="update">The word.</param>
+    private static bool WaitsForOwnSummoner(GameObject creature, GameObject whole, CoopSaveUpdate update) {
+        return WaitsUnderOwnSummoner(whole) && Time.unscaledTime - update.CameAt < SummonWait &&
+               MachineKeys.FindOn(creature, update.FsmName) is { Fsm.ActiveState: { } waiting } &&
+               Array.Exists(
+                   waiting.Transitions,
+                   way => way.EventName == OwnSummonEventName && way.ToState == update.StateName
+               );
     }
 }

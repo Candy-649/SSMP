@@ -250,10 +250,10 @@ internal partial class CoopSave {
         // on to the next wave as its own count of the dead says, which comes out the same in every game, as a death is
         // told to every game; the scene host's words of its states take one that is behind on (USER 12-10 "改吧", of
         // "两边各数各的死"). Before, the other game followed it in every state from the first husk on, and waited for the
-        // scene host's word of each next wave. What it tells the husks and the conductor is the scene host's step of
-        // them all the same. The start, with the title of the boss, and the end after the conductor bursts, the heart
-        // that each player takes in their own game and the gate that opens for them once they took it, are its own
-        // states, which the scene host's game tells nobody.
+        // scene host's word of each next wave. What it tells the husks and the conductor it tells alike in every game
+        // (see TellsInEveryGame), but for a husk that comes out where a player is. The start, with the title of the
+        // boss, and the end after the conductor bursts, the heart that each player takes in their own game and the
+        // gate that opens for them once they took it, are its own states, which the scene host's game tells nobody.
         new(
             ["Boss Scene"], "Control", [], sceneName: "Ward_02_boss", wholeNames: true,
             ownStateNames: [

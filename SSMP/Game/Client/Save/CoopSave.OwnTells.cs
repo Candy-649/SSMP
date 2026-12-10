@@ -177,13 +177,19 @@ internal partial class CoopSave {
     /// which a tell sent with a wait carries (Fsm.EventData.SentByState): the one that the teller is in as the tell
     /// comes may be another in each game (review of the tells of every game). So does the summoner of the fights with
     /// the giant bone flyer, which every game runs by itself as the flyer or its cage tells it (see
-    /// CoopSave.OwnSummoners).
+    /// CoopSave.OwnSummoners), and the controller of a fight that counts its own dead, which every game runs by itself
+    /// too (see MachineKind.CountsOwnDead), as each game's wave of an own arena calls its creatures out: the husks that
+    /// it sends out leave it, and the dead come back to it, as it counts them in each game. Held for the scene host's
+    /// step, a husk left it here a trip later than the controller here sent it out, and a count half a second after
+    /// that, as the controller of the ward fight makes, could take the wave on early (review of 78abd6ef).
     /// </summary>
     private bool TellsInEveryGame(Fsm teller) {
         return IsOwnSummoner(teller) || teller.GameObject is { } tellerObject && tellerObject != null &&
-               OwnCreatures.Owning(tellerObject) != null && teller.FsmComponent is { } machine &&
-               !OwnCreatures.RunsInEachGame(machine) && (Fsm.EventData?.SentByState ?? teller.ActiveState) is { } at &&
-               !GoesByPlayers(at) && !ChoosesByOwnValue(at);
+               teller.FsmComponent is { } machine &&
+               (OwnCreatures.Owning(tellerObject) != null && !OwnCreatures.RunsInEachGame(machine) ||
+                FindDirector(teller) is { CountsOwnDead: true }) &&
+               (Fsm.EventData?.SentByState ?? teller.ActiveState) is { } at && !GoesByPlayers(at) &&
+               !ChoosesByOwnValue(at);
     }
 
     /// <summary>
