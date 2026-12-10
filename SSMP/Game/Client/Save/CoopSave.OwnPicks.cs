@@ -33,7 +33,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// hive takes out of those that lie in it to send it out, or goes to, like the place of the maze where the ghost cut
 /// down comes back (see <see cref="ChildPicksIn"/>), every game picks by itself, by the same dice from all the
 /// children of the object in the order of their numbers, as from a line (see <see cref="PickFromLine"/>; USER 12-08
-/// "试试吧，改一下", of picking such a child by the same dice in every game, as the barbs of D152).
+/// "试试吧，改一下", of picking such a child by the same dice in every game, as the barbs of D152). So does the summoner of
+/// the fights with the giant bone flyer, which every game runs by itself (see CoopSave.OwnSummoners).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -272,13 +273,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The line that an action of a creature that every game runs by itself, or of a part of it, picks a child of by a
-    /// roll (see <see cref="Lines"/>), or the object that it picks a child of to tell it something or go to it (see
-    /// <see cref="ChildPicksIn"/>), which it picks from as from a line, or null for any other pick.
+    /// The line that an action of a creature that every game runs by itself, or of a part of it, or of the summoner of
+    /// the fights with the giant bone flyer, picks a child of by a roll (see <see cref="Lines"/>), or the object that
+    /// it picks a child of to tell it something or go to it (see <see cref="ChildPicksIn"/>), which it picks from as
+    /// from a line, or null for any other pick.
     /// </summary>
     private static GameObject? LineOf(GetRandomChild pick) {
         if (OwnCreatures.Count == 0 || pick.Fsm is not { } fsm || fsm.GameObject is not { } picker || picker == null ||
-            !OwnCreatures.Has(picker) && !OwnCreatures.IsPart(picker) ||
+            !OwnCreatures.Has(picker) && !OwnCreatures.IsPart(picker) && !IsOwnSummoner(fsm) ||
             fsm.GetOwnerDefaultTarget(pick.gameObject) is not { } line || line == null ||
             !IsLine(line) && !ChildPicksIn(pick.State).Contains(Array.IndexOf(pick.State.Actions, pick))) {
             return null;
@@ -300,11 +302,13 @@ internal partial class CoopSave {
     /// those that the rolls came to that were out, in every game.
     /// </summary>
     private static void PickFromLine(GetRandomChild pick, GameObject line) {
+        var picker = pick.Fsm.GameObject;
+        var pickerName = IsOwnSummoner(pick.Fsm) ? ScenePath.Get(picker.transform) : OwnCreatures.PlaceOf(picker);
         var folder = line.transform;
         if (folder.childCount == 0) {
             Logger.Info(
-                $"[Own creatures] '{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks nothing at '{pick.State.Name}' " +
-                $"of '{pick.Fsm.Name}' by a roll, as all of '{line.name}' are out"
+                $"[Own creatures] '{pickerName}' picks nothing at '{pick.State.Name}' of '{pick.Fsm.Name}' by a " +
+                $"roll, as all of '{line.name}' are out"
             );
             return;
         }
@@ -341,7 +345,7 @@ internal partial class CoopSave {
         }
 
         Logger.Info(
-            $"[Own creatures] '{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks '{all[drawn].Whole}' at " +
+            $"[Own creatures] '{pickerName}' picks '{all[drawn].Whole}' at " +
             $"'{pick.State.Name}' of '{pick.Fsm.Name}' by a roll, number {drawn + 1} of all {all.Count} of " +
             $"'{line.name}', {folder.childCount} of them in it" +
             (passed != null ? $", after {string.Join(", ", passed)}, which were out" : "")

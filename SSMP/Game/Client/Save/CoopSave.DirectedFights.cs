@@ -50,6 +50,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// the boss beaten for them and opens the gate as they take it. Followed, it went on as the scene host's player took
 /// theirs.
 ///
+/// A controller that goes on to its next wave as its own count of the dead says, like the one of that same fight,
+/// every game runs by itself in every state (see MachineKind.CountsOwnDead; USER 12-10 "改吧", of "两边各数各的死"):
+/// the count comes out the same in every game, as a death is told to every game, a moment later in one than in
+/// another. The scene host's game tells its states all the same, and a game whose controller is in its fight and has
+/// not gone into the state of a word yet in this fight goes into it as the word comes, so that it is never behind the
+/// scene host's: the own arenas count their dead so too, and one whose count was off by one never let out its next
+/// wave (see ArenaCoop.TakeOwnArenaWord).
+///
 /// The parts that a state of a controller switches on start their own state machines, which may roll as they start.
 /// One switched on again starts again at once, in the middle of the state, so its rolls go with the dice of the state;
 /// but the game starts one that was never on a moment later, after the state, so the first time, each game rolled its
@@ -97,6 +105,12 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, (string Name, int[] Counts)> _directedStates = new();
 
     /// <summary>
+    /// The states that each controller of a fight here that counts its own dead went into in the room, by itself or at
+    /// the scene host's word (see <see cref="TakeOwnFightWord"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, HashSet<string>> _fightStatesHere = new();
+
+    /// <summary>
     /// The list that the state machines under a controller of a fight are gathered in to be started, kept to be used
     /// again for each state.
     /// </summary>
@@ -133,10 +147,19 @@ internal partial class CoopSave {
     /// Decides what a change of state of the controller of a fight does. One into the start of the fight, or into an
     /// end that is each player's own, goes on as usual, as does any while the partner isn't in the room. Any other is
     /// told to the partner by the scene host's, and held back by the other game's until the host's word comes, or
-    /// traded for a word that came already. The other game's, still in its start, goes into the fight only by the way
-    /// out of its start.
+    /// traded for a word that came already, but for one of a controller that counts its own dead, which goes on. The
+    /// other game's, still in its start, goes into the fight only by the way out of its start.
     /// </summary>
     private MachineStep DecideDirectorSwitch(Fsm fsm, FsmState toState, MachineKind director) {
+        if (director.CountsOwnDead) {
+            if (!_fightStatesHere.TryGetValue(fsm, out var states)) {
+                states = new HashSet<string>(StringComparer.Ordinal);
+                _fightStatesHere[fsm] = states;
+            }
+
+            states.Add(toState.Name);
+        }
+
         // The state of the scene host's word that it is going into here
         if (fsm == _startingMachineRound && toState == _startingMachineState) {
             return MachineStep.None;
@@ -152,11 +175,34 @@ internal partial class CoopSave {
             return director.ShowsParts ? MachineStep.None : MachineStep.Tell;
         }
 
+        if (director.CountsOwnDead) {
+            return MachineStep.None;
+        }
+
         if (fsm.ActiveState is { } from && ownStateNames.Contains(from.Name) && !GoesStraightTo(from, toState.Name)) {
             return MachineStep.StayInStart;
         }
 
         return _pendingMachineRounds.ContainsKey(fsm) ? MachineStep.TakePending : MachineStep.Hold;
+    }
+
+    /// <summary>
+    /// Takes the scene host's word of a state of a controller of a fight that counts its own dead (see
+    /// MachineKind.CountsOwnDead): one here that is in its fight and has not gone into that state yet in the room goes
+    /// into it now, with the scene host's dice, as it is behind the scene host's, and one that went into it already, or
+    /// is still in its start, lets the word go.
+    /// </summary>
+    private void TakeOwnFightWord(MachineKind kind, Fsm fsm, CoopSaveUpdate update) {
+        if (_fightStatesHere.TryGetValue(fsm, out var states) && states.Contains(update.StateName) ||
+            !IsInDirectedPart(kind, fsm) || fsm.GetState(update.StateName) == null) {
+            return;
+        }
+
+        Logger.Info(
+            $"The fight controller '{update.ObjectPath}' goes from '{fsm.ActiveStateName}' into " +
+            $"'{update.StateName}' as the scene host's did, before its own count took it there"
+        );
+        StartMachineRound(kind, fsm, update, () => fsm.SetState(update.StateName));
     }
 
     /// <summary>

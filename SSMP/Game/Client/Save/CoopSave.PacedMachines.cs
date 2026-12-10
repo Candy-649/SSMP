@@ -50,11 +50,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// on as they go down, the way enemies go on while a player lies waiting to be stood up (USER 10-06): they can't hurt a
 /// player who lies there.
 ///
-/// The machines that send creatures out or fireballs at the players are still the scene host's to pace (see
-/// <see cref="MachineKind.WaitsForHost"/>): a game that follows holds each at the end of its round until the scene
-/// host's word comes, for as long as it takes, and plays that round with the scene host's dice, as two games that
-/// picked otherwise would send out a creature more. So does the controller of a fight, in every state rather than at
-/// the starts of rounds (see CoopSave.DirectedFights).
+/// The machines that send creatures out as a player comes near, or fireballs at the players, are still the scene host's
+/// to pace (see <see cref="MachineKind.WaitsForHost"/>): a game that follows holds each at the end of its round until
+/// the scene host's word comes, for as long as it takes, and plays that round with the scene host's dice, as a round
+/// that one game started by itself would send out a creature or a fireball that the scene host's game never sent.
+/// So does the controller of a fight, in every state rather than at the starts of rounds, but for one that counts its
+/// own dead (see CoopSave.DirectedFights). The summoner of the fights with the giant bone flyer, which sends a
+/// creature out where the flyer or its cage tells it, every game runs by itself (see CoopSave.OwnSummoners).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -229,13 +231,6 @@ internal partial class CoopSave {
         // host's, at times of its own; a round starts as it picks.
         new(["Respawn Scene"], "Control", ["Spawn Choice"], sceneName: "Ward_02", wholeNames: true, waitsForHost: true),
 
-        // The summoner of the fights with the giant bone flyer, which sends one of its creatures, picked at random,
-        // where a summoning cage landed or the flyer called them. The creatures run in every game (D109), so the
-        // summoner of each game would pick one of its own, and the scene host's game would play the others' picks
-        // too; a round starts as it picks. The host's word can come before this game's own cage lands, so one here
-        // never summons by itself.
-        new(["Summon Enemies"], "Control", ["Summon"], wholeNames: true, waitsForHost: true),
-
         // The controller of the fight with the great centipede, which tells its head and its tail when to come and
         // go, raises the walls of its body and sends its coils through the ground, and goes from one part of the fight
         // to the next by the health of head and tail, which each game has a little otherwise. The other game follows
@@ -250,18 +245,22 @@ internal partial class CoopSave {
         ),
 
         // The controller of the fight with the conductor of the ward, which sends its husks in, wave after wave, goes
-        // on to the next wave as they are all back under it, dead, which each game has a moment otherwise, wakes the
-        // conductor and holds back the next wave until the conductor tells it that it was struck down to its next
-        // part. The other game follows it in every state from the first husk on. The start before that, with the title
-        // of the boss, each game has by itself as its player walks in, and so the end after the conductor bursts: the
-        // heart that each player takes in their own game, which marks the boss beaten for them, and the gate that
-        // opens for them once they took it.
+        // on to the next wave as they are all back under it, dead, wakes the conductor and holds back the next wave
+        // until the conductor tells it that it was struck down to its next part. Every game runs it by itself, and goes
+        // on to the next wave as its own count of the dead says, which comes out the same in every game, as a death is
+        // told to every game; the scene host's words of its states take one that is behind on (USER 12-10 "改吧", of
+        // "两边各数各的死"). Before, the other game followed it in every state from the first husk on, and waited for the
+        // scene host's word of each next wave. What it tells the husks and the conductor is the scene host's step of
+        // them all the same. The start, with the title of the boss, and the end after the conductor bursts, the heart
+        // that each player takes in their own game and the gate that opens for them once they took it, are its own
+        // states, which the scene host's game tells nobody.
         new(
             ["Boss Scene"], "Control", [], sceneName: "Ward_02_boss", wholeNames: true,
             ownStateNames: [
                 "Init", "Idle", "Arena Start", "Shuffle R", "Boss Title", "Encountered Pause", "Encountered Start",
                 "Silk Heart", "Battle End", "Open Gate"
-            ]
+            ],
+            countsOwnDead: true
         ),
 
         // The state machine of the fight with the two drillers of the coral that picks their moves by the dice as both
@@ -337,12 +336,6 @@ internal partial class CoopSave {
     /// and until when it waits, in unscaled time.
     /// </summary>
     private readonly Dictionary<Fsm, (FsmState From, FsmState To, float Until)> _clockHolds = new();
-
-    /// <summary>
-    /// How many rounds the scene host's word started on each machine here that waits for the word, before anything
-    /// here told it into them (see <see cref="HoldMachineRound"/>).
-    /// </summary>
-    private readonly Dictionary<Fsm, int> _roundsBeforeTells = new();
 
     /// <summary>
     /// The scene host's words that came while their machine here was in the middle of a round, the newest for each,
@@ -1012,21 +1005,6 @@ internal partial class CoopSave {
     /// </summary>
     private void HoldMachineRound(Fsm fsm, FsmState toState) {
         MachineSwitchToStateField?.SetValue(fsm, null);
-
-        // A round that something outside the machine tells it into here after the scene host's word started it ran
-        // already: held, it waited for a word that never came, and set off a round more as this game came to run the
-        // room (review of 81641bc: a cage of the giant bone flyer that landed here after the scene host's word told
-        // the summoner to summon, which, held, summoned once more at its old spot)
-        if (Fsm.EventData?.SentByFsm is { } teller && teller != fsm &&
-            _roundsBeforeTells.TryGetValue(fsm, out var before) && before > 0) {
-            _roundsBeforeTells[fsm] = before - 1;
-            Logger.Info(
-                $"The machine '{fsm.GameObject.name}' is told into '{toState.Name}' by '{teller.Name}' here, a round " +
-                "that the scene host's word started already"
-            );
-            return;
-        }
-
         if (!_heldMachines.TryGetValue(fsm, out var held) || held.From != fsm.ActiveState) {
             _heldMachines[fsm] = (fsm.ActiveState, toState);
         }
@@ -1063,6 +1041,8 @@ internal partial class CoopSave {
             _takenMachineRounds[(fsm, player.Id)] = update.Sequence;
             if (kind.RunsOwnClock) {
                 TakeHostsRound(fsm, update);
+            } else if (kind.CountsOwnDead) {
+                TakeOwnFightWord(kind, fsm, update);
             } else if (!TryStartMachineRoundNow(kind, fsm, update)) {
                 _pendingMachineRounds[fsm] = update;
                 if (kind.IsDirector) {
@@ -1097,11 +1077,6 @@ internal partial class CoopSave {
             return true;
         }
 
-        // A round of one that waits for the word, which nothing here told it into yet
-        if (!isHeld && kind.WaitsForHost) {
-            _roundsBeforeTells[fsm] = _roundsBeforeTells.GetValueOrDefault(fsm) + 1;
-        }
-
         _heldMachines.Remove(fsm);
         StartMachineRound(kind, fsm, update, () => fsm.SetState(update.StateName));
         return true;
@@ -1129,7 +1104,7 @@ internal partial class CoopSave {
     /// letting the change of state through the hook.
     /// </summary>
     private void StartMachineRound(MachineKind kind, Fsm fsm, CoopSaveUpdate update, Action start) {
-        if (_machinesSaid.Add(fsm)) {
+        if (_machinesSaid.Add(fsm) && !kind.CountsOwnDead) {
             Logger.Info(
                 kind.IsDirector
                     ? $"The fight controller '{update.ObjectPath}' follows the scene host's in every state"
@@ -1437,7 +1412,6 @@ internal partial class CoopSave {
         _heldMachines.Clear();
         _machineClocks.Clear();
         _clockHolds.Clear();
-        _roundsBeforeTells.Clear();
         _pendingMachineRounds.Clear();
         _wordsInStart.Clear();
         _takenMachineRounds.Clear();
@@ -1449,6 +1423,7 @@ internal partial class CoopSave {
         _cogsStoppedForMembers.Clear();
         _grindersStoppedForPartner.Clear();
         _directors.Clear();
+        _fightStatesHere.Clear();
         ResetShownParts();
         LogDirectedStates();
     }
@@ -1688,7 +1663,8 @@ internal partial class CoopSave {
             bool partsTold = false,
             bool waitsForHost = false,
             string[]? againFromStateNames = null,
-            bool namesThrows = false
+            bool namesThrows = false,
+            bool countsOwnDead = false
         ) {
             NamePrefixes = namePrefixes;
             FsmName = fsmName;
@@ -1702,7 +1678,16 @@ internal partial class CoopSave {
             WaitsForHost = waitsForHost;
             AgainFromStateNames = againFromStateNames;
             NamesThrows = namesThrows;
+            CountsOwnDead = countsOwnDead;
         }
+
+        /// <summary>
+        /// For the controller of a fight, whether every game runs it by itself, from state to state as the game has
+        /// it, and the scene host's words of its states only take one that is behind on into them (see
+        /// CoopSave.DirectedFights): one that goes on to its next wave as its own count of the dead says (USER 12-10
+        /// "改吧", of "两边各数各的死").
+        /// </summary>
+        public bool CountsOwnDead { get; }
 
         /// <summary>
         /// Whether what a machine of this kind throws in a round is named after the round in every game (see
@@ -1720,9 +1705,10 @@ internal partial class CoopSave {
         public string[]? AgainFromStateNames { get; }
 
         /// <summary>
-        /// Whether a machine of this kind sends creatures out, or fireballs at the players, so that a game that follows
-        /// the scene host's holds it at the end of each round until the scene host's word comes, and plays that round
-        /// with the scene host's dice: one that started its rounds by itself would send out others at other moments.
+        /// Whether a machine of this kind sends creatures out as a player comes near, or fireballs at the players, so
+        /// that a game that follows the scene host's holds it at the end of each round until the scene host's word
+        /// comes, and plays that round with the scene host's dice: one that started its rounds by itself would send
+        /// out others at other moments.
         /// </summary>
         public bool WaitsForHost { get; }
 

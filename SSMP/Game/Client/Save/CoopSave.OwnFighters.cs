@@ -171,7 +171,10 @@ internal partial class CoopSave {
     /// for the first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
     /// 20:07:32.838). And so do the words for one that the room just let out here, whose state machines start in the
     /// next frame and would start over what the word set them to, like the creatures of a part of the room that comes
-    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there.
+    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there. And so do the
+    /// words for one that waits under the summoner of the fights with the giant bone flyer here, until this game's
+    /// summoner sends it out, or for <see cref="SummonWait"/> at most (see CoopSave.OwnSummoners): taken at once, they
+    /// sent it out of the summoner here, which then picked another of those left under it.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         // A part is of its creature also once the creature is gone (see OwnCreatures.Owning), and the gone creature,
@@ -192,6 +195,15 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
                 "where its wave has called it out, and goes on as there once its wave does here"
+            );
+            _wordsAsItComesOut[whole] = [(player, update)];
+            return true;
+        }
+
+        if (WaitsForOwnSummoner(whole) && !_deathsOwed.ContainsKey(whole)) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
+                "where its summoner sent it out, and goes on as there once the summoner here does"
             );
             _wordsAsItComesOut[whole] = [(player, update)];
             return true;
@@ -288,12 +300,13 @@ internal partial class CoopSave {
     /// </summary>
     public void OnBecomeSceneHost() {
         _wordsAsItComesOut.Clear();
+        _summonWaits.Clear();
     }
 
     /// <summary>
-    /// Takes the words that came for a creature that came out here at them, or that its wave or the room had not let
-    /// out here yet (see <see cref="ComesOutAsThere"/>), once it is out and its state machines run, or lets go of them
-    /// if the room switched it off again.
+    /// Takes the words that came for a creature that came out here at them, or that its wave, the room or its summoner
+    /// had not let out here yet (see <see cref="ComesOutAsThere"/>), once it is out and its state machines run, or lets
+    /// go of them if the room switched it off again.
     /// </summary>
     private void UpdateComingOut() {
         if (_wordsAsItComesOut.Count == 0) {
@@ -303,7 +316,8 @@ internal partial class CoopSave {
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
             if (creature != null &&
-                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || IsStarting(creature))) {
+                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || IsStarting(creature) ||
+                 WaitsForOwnSummoner(creature))) {
                 continue;
             }
 

@@ -175,10 +175,12 @@ internal partial class CoopSave {
     /// a summon of it told it waited for the scene host's step, and what another creature told it went to the scene
     /// host's game as a tell from outside (see <see cref="ToldFromOutside"/>). The state is the one that sent the tell,
     /// which a tell sent with a wait carries (Fsm.EventData.SentByState): the one that the teller is in as the tell
-    /// comes may be another in each game (review of the tells of every game).
+    /// comes may be another in each game (review of the tells of every game). So does the summoner of the fights with
+    /// the giant bone flyer, which every game runs by itself as the flyer or its cage tells it (see
+    /// CoopSave.OwnSummoners).
     /// </summary>
     private bool TellsInEveryGame(Fsm teller) {
-        return teller.GameObject is { } tellerObject && tellerObject != null &&
+        return IsOwnSummoner(teller) || teller.GameObject is { } tellerObject && tellerObject != null &&
                OwnCreatures.Owning(tellerObject) != null && teller.FsmComponent is { } machine &&
                !OwnCreatures.RunsInEachGame(machine) && (Fsm.EventData?.SentByState ?? teller.ActiveState) is { } at &&
                !GoesByPlayers(at) && !ChoosesByOwnValue(at);
@@ -191,11 +193,11 @@ internal partial class CoopSave {
     private static readonly ConditionalWeakTable<Fsm, string[]> RandomPicks = new();
 
     /// <summary>
-    /// Whether a machine of the room told a creature that it picked at random, like the one that calls the creatures
-    /// of a beastfly's fight out at its summon points: each game's picks another, as the creatures that lie under it
-    /// come and go at other moments in each. Not one that sends creatures at the player of each game (see
-    /// GamePatcher.SendsAtPlayers), each of which is that player's, nor a creature, which picks by the same dice in
-    /// every game (see CoopSave.OwnPicks).
+    /// Whether a machine of the room told a creature that it picked at random, like one that sends out one of the
+    /// creatures that lie under it: each game's picks another, as they come and go at other moments in each. Not one
+    /// that sends creatures at the player of each game (see GamePatcher.SendsAtPlayers), each of which is that
+    /// player's, nor a creature, which picks by the same dice in every game (see CoopSave.OwnPicks), nor the summoner
+    /// of the fights with the giant bone flyer, which tells in every game (see <see cref="TellsInEveryGame"/>).
     /// </summary>
     private static bool PicksWhomItTells(Fsm teller, GameObject creature) {
         if (teller.GameObject is not { } thing || OwnCreatures.Owning(thing) != null) {
