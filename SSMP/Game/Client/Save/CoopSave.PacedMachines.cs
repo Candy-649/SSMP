@@ -35,7 +35,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// a round that started later than the scene host's has the timers that it waits on until its next round end sooner,
 /// by a quarter of each at most, and one that started sooner has its next round wait that much before it starts (see
 /// <see cref="MachineClock"/>). A round that something else in the room told the machine into is the teller's to put
-/// right: a box that its controller drops, a grinder that the one it goes with sends on. Where the same round of the
+/// right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a box that its controller drops, a
+/// grinder that the one it goes with sends on, a floor that the creature of a fight spikes. Where the same round of the
 /// scene host's came already and started in another state, this one starts there, and a grinder is put where the
 /// scene host's was as that round started and takes its next way, since a grinder stopped by a catch in one game, or
 /// one that came into the room later, would go on from somewhere else: a grinder keeps a little behind the scene
@@ -732,7 +733,7 @@ internal partial class CoopSave {
         var clock = ClockOf(fsm);
         var host = IsSceneHost?.Invoke() == true;
         var told = Fsm.EventData?.SentByFsm is { } teller && teller != fsm && fsm.LastTransition is { } way &&
-                   way.ToState == toState.Name;
+                   way.ToState == toState.Name && KeepsInStep(teller);
         if (!host && !told && WaitsBeforeRound(fsm, clock, toState)) {
             return;
         }
@@ -821,6 +822,21 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a state machine that tells a machine that every game runs by itself into a round keeps in step with the
+    /// scene host's itself, so that the machine it tells does too, and is not put right by itself: a machine of the
+    /// room that has rounds of its own here (see <see cref="MachineClock"/>), one that follows the scene host's rounds
+    /// or states, or a creature that every game runs by itself, which goes by the scene host's steps. The timer of a
+    /// room that zaps a row of bolts one after another goes by nothing of the scene host's, and the bolts that it told
+    /// went apart from the scene host's for good (12-10, after 8e400219).
+    /// </summary>
+    private bool KeepsInStep(Fsm teller) {
+        return _machineClocks.ContainsKey(teller) ||
+               teller.GameObject is { } tellerObject && tellerObject != null &&
+               (FindMachineKind(tellerObject, teller.Name) is { RunsOwnClock: false } ||
+                Entity.OwnCreatures.Owning(tellerObject) != null);
+    }
+
+    /// <summary>
     /// The number of the round that a machine that every game runs by itself starts here, in a game that follows the
     /// scene host's: that of the scene host's round nearest in time, the latest that came or the one after it, by how
     /// long ago the latest came against how long a round lasts; the next of its own where no word of the scene host's
@@ -854,8 +870,8 @@ internal partial class CoopSave {
     /// started its rounds as the word came, a little sooner each time, was never put where the scene host's was, nor
     /// on the scene host's way, which it was not on as it came into the room (review of 8e400219). Farther apart, the
     /// next round is numbered after the other round of the scene host's that it is nearer to (see
-    /// <see cref="NextRoundNumber"/>). A round that something else in the room told the machine into is the teller's
-    /// to put right.
+    /// <see cref="NextRoundNumber"/>). A round that something that keeps in step itself told the machine into is the
+    /// teller's to put right (see <see cref="KeepsInStep"/>).
     /// </summary>
     private static void NoteRoundApart(MachineKind kind, Fsm fsm, MachineClock clock, float behind) {
         clock.Behind = 0f;
@@ -1875,8 +1891,8 @@ internal partial class CoopSave {
         public float Length;
 
         /// <summary>
-        /// Whether something else in the room told it into its latest round, like a controller that drops its boxes,
-        /// whose rounds are put right instead.
+        /// Whether something else in the room that keeps in step itself told it into its latest round, like a
+        /// controller that drops its boxes, whose rounds are put right instead (see <see cref="KeepsInStep"/>).
         /// </summary>
         public bool Told;
 
