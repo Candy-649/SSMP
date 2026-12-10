@@ -820,8 +820,13 @@ internal partial class CoopSave {
     /// <summary>
     /// The number of the round that a machine that every game runs by itself starts here, in a game that follows the
     /// scene host's: that of the scene host's round nearest in time, the latest that came or the one after it, by how
-    /// long ago the latest came against how long a round lasts; the next of its own where no word of the scene host's
-    /// came since its last round, or where that nearest is the number of its last.
+    /// long ago the latest came against how long a round lasts, or the one after it as well where its own last round
+    /// started near the latest of the scene host's; the next of its own where no word of the scene host's came since
+    /// its last round. The number that its own last round took is not looked at: a round of its own that the scene
+    /// host's never had, as a player left the range of a machine just as the round came, or as a grinder went on into
+    /// a round before the word that its group stopped came, took the number of the scene host's next, and every round
+    /// after it took one more for good, rolling the dice of the scene host's next round, never put right, a grinder on
+    /// the way after the scene host's (USER 12-10 "那如果客机多放了怎么办呢").
     /// </summary>
     private static int NextRoundNumber(MachineClock clock) {
         if (clock.LatestHost is not { } latest || latest.CameAt < clock.StartedAt) {
@@ -829,8 +834,9 @@ internal partial class CoopSave {
         }
 
         var length = clock.HostLength > 0f ? clock.HostLength : clock.Length;
-        var number = (int) latest.Key + (length > 0f && Time.unscaledTime - latest.CameAt > length / 2f ? 1 : 0);
-        return number == clock.Number ? number + 1 : number;
+        var afterLatest = Time.unscaledTime - latest.CameAt > length / 2f ||
+                          Mathf.Abs(clock.StartedAt - latest.CameAt) <= length / 2f;
+        return (int) latest.Key + (length > 0f && afterLatest ? 1 : 0);
     }
 
     /// <summary>
