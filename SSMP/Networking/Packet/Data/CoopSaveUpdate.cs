@@ -172,8 +172,8 @@ internal class CoopSaveUpdate : IPacketData {
     public byte[] Bytes { get; set; } = [];
 
     /// <summary>
-    /// For a step of a creature that every game runs by itself, when this game got it, in seconds of real time. It is
-    /// not sent.
+    /// For a step of a creature that every game runs by itself, or a round of a machine of the room, when this game got
+    /// it, in seconds of real time. It is not sent.
     /// </summary>
     public float CameAt { get; set; }
 
@@ -664,14 +664,15 @@ internal enum CoopSaveUpdateKind : byte {
 
     /// <summary>
     /// A machine of the room that runs by itself, like a box that drops or a grinder, started a round in the game of
-    /// the sender, who is the scene host, so the other game starts the same round. <see cref="CoopSaveUpdate.Scene"/>,
-    /// <see cref="CoopSaveUpdate.ObjectPath"/>, <see cref="CoopSaveUpdate.FsmName"/> and
-    /// <see cref="CoopSaveUpdate.StateName"/> name it and the state the round starts with,
-    /// <see cref="CoopSaveUpdate.Amounts"/> holds the dice of the round and <see cref="CoopSaveUpdate.Sequence"/> grows
-    /// with every round the sender says. A grinder adds where it is in <see cref="CoopSaveUpdate.Values"/>, which of
-    /// its ways comes next in <see cref="CoopSaveUpdate.Part"/>, and 1 in <see cref="CoopSaveUpdate.PartCount"/> if
-    /// its ways start over. The controller of a fight says every state it goes into after the start of the fight, each
-    /// as a round of its own.
+    /// the sender, who is the scene host. <see cref="CoopSaveUpdate.Scene"/>, <see cref="CoopSaveUpdate.ObjectPath"/>,
+    /// <see cref="CoopSaveUpdate.FsmName"/> and <see cref="CoopSaveUpdate.StateName"/> name it and the state the round
+    /// starts with, and <see cref="CoopSaveUpdate.Sequence"/> grows with every round the sender says. Of one that every
+    /// game runs by itself, which the other games put their own rounds right to, <see cref="CoopSaveUpdate.Key"/> holds
+    /// the number of the round, and a grinder adds where it is in <see cref="CoopSaveUpdate.Values"/>, which of its
+    /// ways comes next in <see cref="CoopSaveUpdate.Part"/>, and 1 in <see cref="CoopSaveUpdate.PartCount"/> if its
+    /// ways start over. Of one that the other games follow, which starts the same round there,
+    /// <see cref="CoopSaveUpdate.Amounts"/> holds the dice of the round: one that sends creatures out, and the
+    /// controller of a fight, which says every state it goes into after the start of the fight, each as a round.
     /// </summary>
     MachineRound,
 

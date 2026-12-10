@@ -29,9 +29,10 @@ namespace SSMP.Game.Client;
 /// went by the player among the boxes, and when it went by where the players stood it kept to a player who had crossed
 /// already and waited on the far side (USER 10-25, "不存在你说的正在过状态"). With one player in the room, a player at
 /// an end, or on a side, turns it again, as in the game, and so does their being put back, which only ever sets it for
-/// the side they wait on: the partner may have left the room with it set for theirs. The game that runs the room
-/// decides, and the other follows its rounds (see CoopSave.PacedMachines); every game hears of every put-back in the
-/// room, so the one that takes the room over knows the order as well.
+/// the side they wait on: the partner may have left the room with it set for theirs. Every game hears of every put-back
+/// in the room, so every game's controller, which runs by itself, keeps to the same side, and a game that follows the
+/// scene host's starts a round the way the scene host's started it where it knows that and the two differ (see
+/// CoopSave.PacedMachines).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

@@ -16,14 +16,14 @@ namespace SSMP.Game.Client.Save;
 /// players in one room never shook together: the screen of one shook and faded while the other's stood still, and the
 /// other's did a minute later (USER 10-31 "时不时演出一段褪色动画加震动").
 ///
-/// Now it goes by the scene host's game, the way the machines of a room go by the host's rounds (see
-/// CoopSave.PacedMachines): the host's game shakes when its own wait is over and tells the members in the room, with
-/// the dice it rolled for the shaking, so that their games shake with the same sound and for as long. A game whose
-/// scene host is a member in the room doesn't shake by itself. The tendrils of each game come up as its world shakes,
-/// so they come up with the shaking in every game. A shaking that a moment of the story sets off - the waking at the
-/// start of that part, a character, a cutscene - is left to each game, since each game plays that moment by itself. A
-/// game that holds the world still for a while, in a game of the festival or a cutscene, doesn't shake with the host
-/// either, as it wouldn't shake by itself.
+/// Now it goes by the scene host's game, the way the machines of a room that send creatures out go by the host's
+/// rounds (see CoopSave.PacedMachines): the host's game shakes when its own wait is over and tells the members in the
+/// room, with the dice it rolled for the shaking, so that their games shake with the same sound and for as long. A
+/// game whose scene host is a member in the room doesn't shake by itself. The tendrils of each game come up as its
+/// world shakes, so they come up with the shaking in every game. A shaking that a moment of the story sets off - the
+/// waking at the start of that part, a character, a cutscene - is left to each game, since each game plays that moment
+/// by itself. A game that holds the world still for a while, in a game of the festival or a cutscene, doesn't shake
+/// with the host either, as it wouldn't shake by itself.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

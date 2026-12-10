@@ -22,8 +22,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// What something that rolls under a name tells - a creature that every game runs by itself (see OwnCreatures), a
 /// machine of the room - rolls under a name made from its own, the same in every game with no word between them (see
 /// SharedDice.NextTellName), and so on: a holder that tells its spikes to come up passes the name on. Whom a part looks
-/// at is the player that the creature which set it off goes after (GamePatcher.NoteWhatAnEnemySetsOff). A machine that
-/// goes by the scene host's rounds is not named: its rounds roll under names of their own (see CoopSave.PacedMachines).
+/// at is the player that the creature which set it off goes after (GamePatcher.NoteWhatAnEnemySetsOff). A machine of
+/// the room that goes round by itself is not named: its rounds roll under names of their own (see
+/// CoopSave.PacedMachines).
 ///
 /// Which part a creature tells that it picks by where a player is, the scene host's game says (see
 /// <see cref="OwnPick"/>).
@@ -59,9 +60,9 @@ internal static class ToldParts {
     public static Func<PlayMakerFSM, bool>? KeepsOwnName { get; set; }
 
     /// <summary>
-    /// Whether a state machine of the room goes by the rounds of the scene host's (see CoopSave.PacedMachines): each of
-    /// its rounds rolls under a name of its own and waits for the host's word, which also brings one that is behind
-    /// through the rest of its round, so it is not named here (set by CoopSave).
+    /// Whether a state machine of the room goes round by itself, with rounds that every game numbers alike (see
+    /// CoopSave.PacedMachines): each of its rounds rolls under a name of its own, so it is not named here (set by
+    /// CoopSave).
     /// </summary>
     public static Func<PlayMakerFSM, bool>? IsPaced { get; set; }
 
@@ -240,13 +241,14 @@ internal static class ToldParts {
     }
 
     /// <summary>
-    /// Whether a state machine of the room goes by the rounds of the scene host's (see <see cref="IsPaced"/>).
+    /// Whether a state machine of the room goes round by itself with rounds that every game numbers alike (see
+    /// <see cref="IsPaced"/>).
     /// </summary>
     private static bool IsPacedMachine(PlayMakerFSM machine) => IsPaced?.Invoke(machine) == true;
 
     /// <summary>
     /// Has the objects of the state machines that were told something roll under names made from a name and where each
-    /// is under what was told, but for those that go by the scene host's rounds. Each name is logged, so that the logs
+    /// is under what was told, but for those that go round by themselves. Each name is logged, so that the logs
     /// of two games show whether a part picked under the same name in both (USER 12-05 "你这个日志怎么总是有东西记不下
     /// 来": the pins that a boss had its machine cast came out otherwise in 5 of 27 casts on 12-03, with no name logged).
     /// </summary>
