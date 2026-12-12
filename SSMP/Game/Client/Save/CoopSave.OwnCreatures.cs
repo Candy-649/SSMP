@@ -1269,13 +1269,18 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Hook for the death of a creature, which tells the members in the room that a creature that every game runs by
-    /// itself died here, and where, unless it died as another game told, or by a blow of another player that is played
-    /// here as it came: that player's game took the blow too, and plays the death of it or tells it. The map seller,
-    /// beaten in the scene host's game, where she fell and came back by herself, was told dead there by a member's game
-    /// that took the blow late after a stall of the network, and fell once more (the user's log of 11-21, 21:41:49).
-    /// It is dead here all the same, which a word of its death from there finds, and the scene host's game tells that
-    /// its health came to none at such a blow, which only that game tells (review of a0d1558: no game told it where a
-    /// member's blow emptied it, and in theirs the boss at the end of the second act went on in its phase for good).
+    /// itself died here, and where, unless it died as another game told. At a blow of another player that is played
+    /// here as it came, whose game lived on with it, as it tells a death before the blow, it dies in the scene host's
+    /// game alone, which tells it, and keeps 1 health in a game that follows that one, until the word of its death comes
+    /// (USER 11-17 "我说白了血条听房主的"). Each game counts what else hurts it, like the blast of a thrown rock, by itself:
+    /// a dockworker that such a blast hurt in the user's game alone died there of a blow of Luminary's that it lived
+    /// through in hers, and fought on there for 1.9 s, by which the next wave came earlier here; a flyer of the coral
+    /// tower did so for 1.5 s (both logs of 11-29, 20:20:06.920 and 19:58:26.107). The map seller, beaten in the scene
+    /// host's game, where she fell and came back by herself, was told dead there by a member's game that took the blow
+    /// late after a stall of the network, and fell once more (the user's log of 11-21, 21:41:49). One that looks at its
+    /// health by itself takes all of the blow, and the scene host's game tells that its health came to none (review of
+    /// a0d1558: no game told it where a member's blow emptied it, and in theirs the boss at the end of the second act
+    /// went on in its phase for good).
     ///
     /// The word of the death alone has it die in the other games: what the game hands its state machines as it has it
     /// die (see DeathEvents), it hands them there too, as it dies there, and no step of it is told (USER 11-30
@@ -1304,11 +1309,25 @@ internal partial class CoopSave {
         var own = !self.isDead && OwnCreatures.RollsUnderPlace(self.gameObject);
         var tells = own && !_dyingAsTold;
 
-        // A death at a blow of another player that is played here is theirs to tell, as their game plays it too, but
-        // for one that a state machine outside the creature deals as it hears of the blow, which their game may hold
-        // for this game's word: the controller of the fight with the two drillers of the coral, which follows the
-        // scene host's (see CoopSave.DirectedFights), kills the last of them as it is struck with no health left
-        var othersToTell = CoopHits.IsReplayingPartnersStrike && !DealtFromOutside(self);
+        // A death at a blow of another player that is played here is the scene host's game's to tell, but for one that
+        // a state machine outside the creature deals as it hears of the blow, which that game may hold for this game's
+        // word: the controller of the fight with the two drillers of the coral, which follows the scene host's (see
+        // CoopSave.DirectedFights), kills the last of them as it is struck with no health left
+        var othersToTell = CoopHits.IsReplayingPartnersStrike && IsSceneHost?.Invoke() != true &&
+                           !DealtFromOutside(self);
+        if (tells && othersToTell && OwnCreatures.FollowsSceneHost(self.gameObject) &&
+            !OwnCreatures.IsMarkedDead(self.gameObject) &&
+            HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm == null &&
+            (!self.hasSpecialDeath || HearsNoHealth(self))) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(self.gameObject)}' would die here of a blow of another player, " +
+                $"with {self.hp} health, and lives on with 1 until the scene host's game or theirs tells that it died"
+            );
+            self.hp = 1;
+            self.NonFatalHit(ignoreEvasion);
+            return;
+        }
+
         var steps = tells && !othersToTell ? new List<(CoopSaveUpdate Word, bool Handed)>() : null;
         var starts = own && _dying.TryAdd(self, steps);
         CoopSaveUpdate? told;
