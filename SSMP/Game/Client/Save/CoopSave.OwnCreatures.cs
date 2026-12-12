@@ -880,6 +880,15 @@ internal partial class CoopSave {
         // UpdateKeptSteps)
         var otherwise = GoesOtherwiseThere(self, toState.Name);
 
+        // Its wave calls it out here, as each game's wave does its own: it comes out at once, in every game as that
+        // game's wave calls it. It waited for the scene host's step, which had mostly come already and was let go of,
+        // as the creature was not out here yet (see ComesOutAsThere): the sentry that drops in hung at the top, seen
+        // by nobody, until the scene host's had long landed (USER 11-29 "比较大一只的二伤精英怪是从天而降的，我看不到
+        // 降下来的过程，直接到地上了": 37 of the 395 calls of that log waited longer than 0.2 s, up to 2 s)
+        var byWave = ArenaCoop.IsCallingWaveOut &&
+                     self.LastTransition is { EventName: ArenaCoop.WaveStartEvent } called &&
+                     called.ToState == toState.Name;
+
         // A touch of this game's player that the state machine felt itself (see CoopSave.OwnTells): a strike of theirs
         // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0)
         var felt = FeltByLocalPlayer(self, toState, creature);
@@ -921,7 +930,7 @@ internal partial class CoopSave {
 
         if (OwnCreatures.FollowsSceneHost(creature) && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
-            (WaitsAfterOwnTalk(self) || (waitedFor && !endsRun && !byItself || otherwise || places) &&
+            (WaitsAfterOwnTalk(self) || (waitedFor && !endsRun && !byItself && !byWave || otherwise || places) &&
                 !setOffByStrike && !setOffHere || picks)) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
@@ -945,6 +954,11 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}' by '{way}' here by itself, by what it does itself"
+            );
+        } else if (waitedFor && byWave && OwnCreatures.FollowsSceneHost(creature)) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
+                $"'{toState.Name}' of '{self.Name}', as its wave calls it out here"
             );
         }
 
@@ -1559,6 +1573,7 @@ internal partial class CoopSave {
         if (update.PartCount is 1 or 2 && hasHealth && !health.isDead &&
             (!creature.activeInHierarchy || ArenaCoop.WaitsForItsWave(creature) || CagesLocalPlayer(creature))) {
             if (_deathsOwed.TryAdd(creature, (player, update))) {
+                _wordsAsItComesOut.Remove(creature);
                 var told = update.PartCount == 1 ? "is dead" : "died";
                 Logger.Info(
                     $"[Own creatures] '{place}' {told} in {player.Username}'s game, and " +
@@ -1573,7 +1588,8 @@ internal partial class CoopSave {
 
         // A creature that fights the room's creatures beside the players, or another that comes out so, like the flea
         // whose cage a member who came in later still has whole, is out where it is out in another game (see
-        // CoopSave.OwnFighters), and goes on as there once it runs
+        // CoopSave.OwnFighters), and goes on as there once it runs. So does one that its wave has called out there and
+        // not here yet, once its wave here has
         if (update.PartCount is not (1 or 2) && ComesOutAsThere(player, update, creature)) {
             return;
         }

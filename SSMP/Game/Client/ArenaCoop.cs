@@ -113,7 +113,13 @@ internal partial class ArenaCoop {
     /// <summary>
     /// The event a wave sends its enemies to call them out at the players.
     /// </summary>
-    private const string WaveStartEvent = "BATTLE START";
+    internal const string WaveStartEvent = "BATTLE START";
+
+    /// <summary>
+    /// Whether a wave of an arena calls its enemies out here at this moment, or an enemy is handed the call that it
+    /// could not hear (see <see cref="PayTheWaveStartsThatAreOwed"/>).
+    /// </summary>
+    internal static bool IsCallingWaveOut { get; private set; }
 
     /// <summary>
     /// Reflected field with the camera locks that an arena turns on when it locks in the local player.
@@ -824,11 +830,16 @@ internal partial class ArenaCoop {
         NoteTheEnemiesThatCannotHearTheirWave(self);
 
         var arena = self.GetComponentInParent<BattleScene>(true);
-        if (!(arena != null ? FollowsHostIn(arena) : IsFollower())) {
-            orig(self, activateEnemies, ref currentEnemies);
-        } else {
-            var ignoredEnemies = currentEnemies;
-            orig(self, activateEnemies, ref ignoredEnemies);
+        IsCallingWaveOut = true;
+        try {
+            if (!(arena != null ? FollowsHostIn(arena) : IsFollower())) {
+                orig(self, activateEnemies, ref currentEnemies);
+            } else {
+                var ignoredEnemies = currentEnemies;
+                orig(self, activateEnemies, ref ignoredEnemies);
+            }
+        } finally {
+            IsCallingWaveOut = false;
         }
 
         NoteCalledOut(self);
@@ -911,8 +922,13 @@ internal partial class ArenaCoop {
                 "switched on again"
             );
 
-            foreach (var fsm in enemy.GetComponents<PlayMakerFSM>()) {
-                fsm.Fsm.Event(WaveStartEvent);
+            IsCallingWaveOut = true;
+            try {
+                foreach (var fsm in enemy.GetComponents<PlayMakerFSM>()) {
+                    fsm.Fsm.Event(WaveStartEvent);
+                }
+            } finally {
+                IsCallingWaveOut = false;
             }
         }
 
