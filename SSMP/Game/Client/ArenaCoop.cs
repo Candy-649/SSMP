@@ -363,11 +363,6 @@ internal partial class ArenaCoop {
         }
 
         AddHook(typeof(BattleScene), "WaveEnd", new Action<Action<BattleScene>, BattleScene>(OnWaveEnd));
-        AddHook(
-            typeof(BattleScene),
-            "DoDecrementBigEnemy",
-            new Func<Func<BattleScene, IEnumerator>, BattleScene, IEnumerator>(OnDoDecrementBigEnemy)
-        );
         AddHook(typeof(BattleScene), "Update", new Action<Action<BattleScene>, BattleScene>(OnUpdate));
         AddHook(typeof(BattleWave), "WaveStarted", new WaveStartedHook(OnWaveStarted));
         RegisterBossArenaHooks();
@@ -722,13 +717,21 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Starts a wave of an arena. A player who follows the scene host only starts the waves that the scene host sent,
-    /// and no wave starts twice. The scene host tells the other players about each wave.
+    /// Starts a wave of an arena. A player who follows the scene host only starts the waves that the scene host sent.
+    /// The scene host's game starts its waves as the game does, a wave twice where the game does: where a big creature
+    /// was the last of its wave, the wave ends as its body goes, by what the waves still hold, the next one is called,
+    /// and its death, counted a second later as the game counts that of a big creature, calls the next one a second
+    /// time, whose creatures are then counted twice, which makes up for it. A count one too high is set right by what
+    /// the waves still hold as its creatures die; one too low by nothing. Called only once, the next wave counted one
+    /// creature fewer than it held, and the battle was won with one of them alive (USER 11-29 "27遭遇战的打赢判定有问题，
+    /// 出胜利慢放的时候场上还有一只怪", 12-03 "第27场还是倒数第二个怪死了就慢放了，你到底修了啥", 12-04 "这个计数不是
+    /// 按照游戏自己的方式算的吗": two big creatures there, the last of their waves, one of which falls through the floor
+    /// it breaks onto a spiked cog). The scene host tells the other players about each wave.
     /// </summary>
     private IEnumerator OnStartWave(Func<BattleScene, int, IEnumerator> orig, BattleScene self, int waveNumber) {
         var state = GetState(self);
         var isRemote = IsRemoteTarget(self);
-        if ((!isRemote && FollowsHostIn(self)) || waveNumber <= state.Wave) {
+        if (!isRemote && FollowsHostIn(self)) {
             return NoRoutine();
         }
 
@@ -829,37 +832,6 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Counts the death of a big enemy, which the game does a second after it, unless it was counted already. The enemy
-    /// itself is gone before that, and where it was the last one of its wave, the wave ends by what it still holds and
-    /// the next one starts, counted on from that: the game then counts the death on top of it, and starts the same wave
-    /// a second time, which counts its enemies twice and so makes up for it. No wave starts twice here (see
-    /// <see cref="OnStartWave"/>), which left the next wave with one enemy fewer than it has: its battle was won with
-    /// one of them alive (USER 11-29 "27遭遇战的打赢判定有问题，出胜利慢放的时候场上还有一只怪"). Whether another wave was
-    /// started by then is told from the one that was called out as the enemy died: the scene host's word of the next
-    /// wave comes to another game before the death does, which was counted there as one of the next wave, so that from
-    /// then on each wave of that game ended, and its battle was won, with one enemy alive (USER 12-01
-    /// "又还差一个怪没打完就结算了", "第27场还是还剩一个怪的时候就放慢动作结算"). Whether the death was counted is told
-    /// from those that live.
-    /// </summary>
-    private IEnumerator OnDoDecrementBigEnemy(Func<BattleScene, IEnumerator> orig, BattleScene self) {
-        var state = GetState(self);
-        var wave = self.currentWave;
-        var routine = orig(self);
-        while (routine.MoveNext()) {
-            yield return routine.Current;
-
-            if (state.Wave != wave && CountLiving(state) >= GetCurrentEnemies(self)) {
-                Logger.Info(
-                    $"Arena '{state.Path}' started wave {state.Wave} after wave {wave}, within a second of the death " +
-                    $"of a big enemy of it, and counts {GetCurrentEnemies(self)} with {CountLiving(state)} alive, so " +
-                    "that the death is not counted again"
-                );
-                yield break;
-            }
-        }
-    }
-
-    /// <summary>
     /// How many of the creatures that the waves of an arena counted as they called them out are alive here.
     /// </summary>
     private static int CountLiving(ArenaState state) {
@@ -878,7 +850,7 @@ internal partial class ArenaCoop {
         try {
             if (!(arena != null ? FollowsHostIn(arena) : IsFollower())) {
                 if (arena != null) {
-                    GetState(arena).Counted.AddRange(GetHealthManagersOf(self));
+                    GetState(arena).Counted.UnionWith(GetHealthManagersOf(self));
                 }
 
                 orig(self, activateEnemies, ref currentEnemies);
@@ -1907,10 +1879,10 @@ internal partial class ArenaCoop {
         public int Wave = -1;
 
         /// <summary>
-        /// The creatures that its waves counted as this game called them out (see
-        /// <see cref="ArenaCoop.CountLiving"/>).
+        /// The creatures that its waves counted as this game called them out, once each, as a wave may be called out
+        /// twice (see <see cref="ArenaCoop.CountLiving"/>).
         /// </summary>
-        public readonly List<HealthManager> Counted = [];
+        public readonly HashSet<HealthManager> Counted = [];
 
         /// <summary>
         /// Whether this game won the battle.
