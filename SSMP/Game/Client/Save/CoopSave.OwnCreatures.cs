@@ -652,6 +652,13 @@ internal partial class CoopSave {
     private readonly List<string> _wayInStates = [];
 
     /// <summary>
+    /// Whether a creature that had not got up yet gets up on its way into a step of the scene host's (see WalkInto):
+    /// until it comes to the step, the states on the way, and what they set off, play no sound and shake no camera (see
+    /// <see cref="EnterQuietOnTheWay"/>).
+    /// </summary>
+    private bool _gettingUp;
+
+    /// <summary>
     /// While a state machine goes on in a frame through what is left of a way of its own (see PlayOnInAFrame): that
     /// state machine, the state that it started from, the state of the step of the scene host's, and the states that it
     /// gets to only through the one it started from; and the states that it went through.
@@ -944,6 +951,9 @@ internal partial class CoopSave {
             var isTheStep = toState.Name == hostsStep;
             if (isTheStep) {
                 OwnCreatures.SceneHostsStep = null;
+
+                // The step itself, which a creature got up into, plays as the game has it (see WalkInto)
+                _gettingUp = false;
                 if (_wayInStep != null) {
                     PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep));
 
@@ -3114,12 +3124,24 @@ internal partial class CoopSave {
     /// that lead to the step, as they bring it out. A bug of the maggot water that a member who came in found in its
     /// pool, set straight into its fall as the round goes by way of the pool, hung in the air there, out of touch
     /// (review of 2b56b7d). Into a catch, which takes it from wherever it is, it comes out first as well.
+    ///
+    /// A creature that has not got up yet (see <see cref="WayUp"/>) gets up as the game has it, in this frame (USER
+    /// 12-03 "房主说现在出A，那就直接一帧里从休息按照游戏逻辑起身做A得了"): the part that the step goes round in is taken
+    /// without the state that it rests in, so that it goes through the rest, where what the rest does as it is entered
+    /// may get it up, and on through the states that get it up, every one doing what it does as it is entered, with no
+    /// sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where they come into that part, never
+    /// through a move before it. Where the rest does not get it up here by itself, a word from outside does, as a blow
+    /// would, by the shortest way that one takes to the step: a way that the rest takes by what it finds itself, like
+    /// the one of a great reed that a boss calls in with a target of its own, is for those that find it. Set straight
+    /// from its rest into the step, such a reed kept the box that it rests on, which getting up takes away, and its
+    /// stomps slid along the floor instead of landing, put back by up to 38.4 (the user's log of 12-01, 21:25:47.026).
     /// </summary>
     private void WalkInto(Fsm fsm, CoopSaveUpdate update) {
         var step = update.StateName;
         var lies = LiesSoon(fsm.ActiveState);
-        _wayInLoop = LoopOf(fsm, step, false);
-        if (lies || !_wayInLoop.Contains(fsm.ActiveStateName)) {
+        var up = lies ? null : WayUp(fsm, step);
+        _wayInLoop = up?.Loop ?? LoopOf(fsm, step, false);
+        if (up == null && (lies || !_wayInLoop.Contains(fsm.ActiveStateName))) {
             _wayInLoop = LoopOf(fsm, step, true);
         }
 
@@ -3127,10 +3149,32 @@ internal partial class CoopSave {
         _wayInStep = update;
         _wayInFrom = fsm.ActiveStateName;
         _wayInStates.Clear();
+        _gettingUp = up != null;
+        var place = OwnCreatures.PlaceOf(fsm.GameObject);
+        if (up is { Rest: var rest }) {
+            Logger.Info(
+                $"[Own creatures] '{place}' has not got up in '{fsm.Name}' here, and gets up from '{rest.Name}' as " +
+                $"the game has it, with no sound and no shake, into '{step}'"
+            );
+        }
+
         try {
             for (var i = 0; i < MaxWayInSteps && OwnCreatures.PlaysSceneHostsStep(fsm) &&
                  !_wayInLoop.Contains(fsm.ActiveStateName); i++) {
-                var next = FirstStepOfWay(fsm, step) ?? (comesOut ? FirstStepOut(fsm.ActiveState) : null);
+                var at = fsm.ActiveState;
+                var wake = at == up?.Rest
+                    ? FirstStepOfWay(
+                        fsm, step, way => Array.TrueForAll(at.Actions, action => SendsIn(action, way.EventName) == null)
+                    )
+                    : null;
+                if (wake != null) {
+                    Logger.Info(
+                        $"[Own creatures] '{place}' does not get up from '{at.Name}' of '{fsm.Name}' here by itself, " +
+                        $"and is got up by '{wake.Name}', a word from outside"
+                    );
+                }
+
+                var next = wake ?? FirstStepOfWay(fsm, step) ?? (comesOut ? FirstStepOut(at) : null);
                 if (next == null) {
                     break;
                 }
@@ -3144,8 +3188,43 @@ internal partial class CoopSave {
         } finally {
             _wayInLoop = null;
             _wayInStep = null;
+            _gettingUp = false;
         }
     }
+
+    /// <summary>
+    /// Where a creature that has not got up yet rests, and the part of its state machine that a step of the scene
+    /// host's goes round in without it, or null for one that is up. It has not got up in one of the states that its
+    /// state machine starts with and goes on through by itself, from state to state as each one finishes, up to the
+    /// first that does not: the rest, where it waits for something to get it up, like a great reed in its web. The
+    /// step is not one of those, it goes round without the rest, and no way out of the rest leads into that part
+    /// straight away, but only through the states that get it up.
+    /// </summary>
+    private static WayUpFrom? WayUp(Fsm fsm, string step) {
+        var start = new HashSet<string>();
+        var rest = fsm.GetState(fsm.StartState);
+        while (rest != null && start.Add(rest.Name) &&
+               Array.Find(rest.Transitions, way => way.EventName == FsmEvent.Finished.Name) is { } finished) {
+            rest = fsm.GetState(finished.ToState);
+        }
+
+        // Its start goes round or leads nowhere, it is up, or the step is on its way to the rest
+        if (rest == null || Array.Exists(rest.Transitions, way => way.EventName == FsmEvent.Finished.Name) ||
+            !start.Contains(fsm.ActiveStateName) || start.Contains(step)) {
+            return null;
+        }
+
+        var loop = LoopOf(fsm, step, true, rest.Name);
+        return loop.Count > 1 && !Array.Exists(rest.Transitions, way => loop.Contains(way.ToState))
+            ? new WayUpFrom(rest, loop)
+            : null;
+    }
+
+    /// <summary>
+    /// Where a creature that has not got up yet rests, and the part of its state machine that a step goes round in
+    /// without it (see <see cref="WayUp"/>).
+    /// </summary>
+    private readonly record struct WayUpFrom(FsmState Rest, HashSet<string> Loop);
 
     /// <summary>
     /// Goes on in this frame through what is left here of a way that the scene host's creature did not go, before the
@@ -3301,11 +3380,17 @@ internal partial class CoopSave {
     /// <param name="stateName">The state.</param>
     /// <param name="inOneRound">Whether not by way of where the creature lies away until it is told on, at which the next
     /// round begins (see <see cref="LiesUntilTold"/>).</param>
-    private static HashSet<string> LoopOf(Fsm fsm, string stateName, bool inOneRound) {
+    /// <param name="restingIn">A state that it is not by way of either: where the creature rests until it gets up (see
+    /// <see cref="WayUp"/>).</param>
+    private static HashSet<string> LoopOf(Fsm fsm, string stateName, bool inOneRound, string? restingIn = null) {
         var lying = inOneRound
             ? fsm.States.Where(state => state.Name != stateName && LiesUntilTold(state))
                 .Select(state => state.Name).ToHashSet()
             : [];
+        if (restingIn != null) {
+            lying.Add(restingIn);
+        }
+
         var sources = new Dictionary<string, List<string>>();
         foreach (var state in fsm.States) {
             if (lying.Contains(state.Name)) {
@@ -3361,7 +3446,10 @@ internal partial class CoopSave {
     /// the ways out of the states, or null if none leads there. An event that a global transition of the state machine
     /// takes too leads no way: the game goes by the global transition first, wherever the state machine is.
     /// </summary>
-    private static FsmEvent? FirstStepOfWay(Fsm fsm, string target) {
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="target">The given state.</param>
+    /// <param name="firstStep">Which ways out of the state that it is in a way may start with, or null for any.</param>
+    private static FsmEvent? FirstStepOfWay(Fsm fsm, string target, Predicate<FsmTransition>? firstStep = null) {
         var globalEvents = fsm.GlobalTransitions.Select(transition => transition.EventName).ToHashSet();
         var start = fsm.ActiveStateName;
         var firstSteps = new Dictionary<string, FsmEvent>();
@@ -3371,7 +3459,8 @@ internal partial class CoopSave {
             var name = queue.Dequeue();
             foreach (var transition in fsm.GetState(name).Transitions) {
                 if (globalEvents.Contains(transition.EventName) || fsm.GetState(transition.ToState) is not { } next ||
-                    next.Name == start || firstSteps.ContainsKey(next.Name)) {
+                    next.Name == start || firstSteps.ContainsKey(next.Name) ||
+                    name == start && firstStep?.Invoke(transition) == false) {
                     continue;
                 }
 
@@ -5729,19 +5818,20 @@ internal partial class CoopSave {
     /// (see <see cref="PlaysOwnMove"/>), a step that a state machine kept and waits for now, or that a blow there cut
     /// its state short for (see <see cref="UpdateKeptSteps"/>), and what such a state sets off in other state machines
     /// as it starts. What a state on the way sets off in a part stays as quiet as it. So does a state that a state
-    /// machine goes through in a frame on what is left of a way of its own (see <see cref="PlayOnInAFrame"/>).
+    /// machine goes through in a frame on what is left of a way of its own (see <see cref="PlayOnInAFrame"/>), and one
+    /// that a creature that had not got up yet goes through as it gets up on its way into a step (see WalkInto).
     /// </summary>
     private void EnterQuietOnTheWay(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
         if (_playOn?.Fsm == fsm) {
             _playedOn.Add(toState.Name);
         }
 
-        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null) {
+        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null && !_gettingUp) {
             orig(fsm, toState);
             return;
         }
 
-        if (_playOn == null && (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm))) {
+        if (_playOn == null && !_gettingUp && (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm))) {
             _playingAsIs++;
             try {
                 orig(fsm, toState);
