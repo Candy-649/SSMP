@@ -2556,7 +2556,12 @@ internal partial class CoopSave {
 
         var thing = machine.gameObject;
         var last = _ownSteps.TryGetValue(fsm, out var steps) && steps.Count > 0 ? steps[^1] : (OwnStep?) null;
-        var counts = last is { } step && step.State == state.Name ? step.Counts : SharedDice.RollCounts(thing);
+        // Its own rolls as it went into the state, which their game rolls the state from, and the rest as they are now,
+        // which no step of the scene host's sets for them (see SharedDice.WithOwnFrom)
+        var now = SharedDice.RollCounts(thing);
+        var counts = last is { } step && step.State == state.Name
+            ? SharedDice.WithOwnFrom(fsm, step.Counts, now)
+            : now;
         var update = OwnCreatureUpdate(
             machine,
             new OwnStep(state.Name, counts, thing.transform.position, thing.transform.localScale.x)
