@@ -192,6 +192,24 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, bool> _makesMoves = new();
 
     /// <summary>
+    /// The kinds of actions that look where the players are and move nothing, and those that do nothing to the body of
+    /// their creature: they keep counts and times of their state machine and test them, wait, tell events, show
+    /// effects or set what blows do to it. A state machine of these alone watches the players and makes no move (see
+    /// <see cref="MakesMoves"/>).
+    /// </summary>
+    private static readonly HashSet<string> WatchingActionTypes = [
+        "CheckAlertRange", "CheckAlertRangeByName", "CheckTargetDirection", "CheckTrackTriggerCount",
+        "CheckTrackTriggerCountV2", "CheckHeroPerformanceRegion", "CheckHeroPerformanceRegionV2", "CheckOutOfCamera",
+        "GameObjectIsVisible", "Trigger2dEvent", "GetDistance", "GetDistanceV2",
+        "SetFloatValue", "SetIntValue", "SetBoolValue", "SetStringValue", "FloatAdd", "IntAdd", "FloatClamp",
+        "IntClamp", "FloatMultiply", "FloatOperator", "IntOperator", "BoolFlip", "BoolOperator", "FloatCompare",
+        "IntCompare", "BoolTest", "BoolAllTrue", "BoolNoneTrue", "FloatTestToBool", "IntSwitch", "FloatSwitch",
+        "RandomFloat", "RandomInt", "RandomBool", "Wait", "WaitRandom", "NextFrameEvent", "SendEvent",
+        "SendEventByName", "SendEventByNameV2", "AddEventRegister", "PlayParticleEmitterInState",
+        "PreventInvincibleEffect", "SetInvincible"
+    ];
+
+    /// <summary>
     /// Whether a step of the scene host's into each state of each state machine of a creature that every game runs by
     /// itself, whose steps this game has taken, leads it on a way that puts it at a place of its own (see
     /// PutsItselfOnItsWay).
@@ -2172,11 +2190,17 @@ internal partial class CoopSave {
     /// none, like the count of the knight's stun, took a step of the scene host's at each blow, which put the creature
     /// where the scene host's was as it counted the blow there, a moment on in its move and before the knockback of a
     /// blow of this game's player there (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部
-    /// 分位移"; the user's log: 33 of the 67 puts of a unit or more were the count's).
+    /// 分位移"; the user's log: 33 of the 67 puts of a unit or more were the count's). Nor does one that only watches
+    /// the players for the moves of another, like how long a player stands above a roach, whose own state machine reads
+    /// it as it makes its moves (see <see cref="WatchingActionTypes"/>): it went in and out as a player came over and
+    /// left, and put the roach where the scene host's was each time, in the middle of its moves, once 29.1 away
+    /// (Luminary's log of 11-28, 16:39:43.675).
     /// </summary>
     private bool MakesMoves(Fsm fsm) {
         if (!_makesMoves.TryGetValue(fsm, out var makes)) {
-            makes = fsm.States.Any(GoesByPlayers);
+            makes = fsm.States.Any(GoesByPlayers) && !fsm.States.All(
+                state => state.Actions.All(action => WatchingActionTypes.Contains(action.GetType().Name))
+            );
             _makesMoves[fsm] = makes;
         }
 
