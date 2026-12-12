@@ -1279,9 +1279,16 @@ internal abstract class ServerManager : IServerManager {
     /// <see cref="EndRoom"/>): those lying in their cocoons die as well, as nobody is coming for them. That is known
     /// here as soon as it is in the game of the player who said it, which heard of every member going down and
     /// standing up from here, so a member whose own word is held up on the way does not leave the room going on.
+    /// <para>
+    /// One who gave up their wait goes to their bench alone. The room goes to one on their feet in it as well: run on
+    /// by the game of the one who gave up for the seconds until it left, its creatures all went to what they do as the
+    /// player is dead, which the others take as steps. With none on their feet it is not over, as those lying in it
+    /// may wait for the one who gave up to come back for them.
+    /// </para>
     /// </summary>
     /// <param name="playerData">The player.</param>
-    private void MarkDiedForGood(ServerPlayerData playerData) {
+    /// <param name="nobodyIsComing">Whether nobody is coming for anyone lying in the room.</param>
+    private void MarkDiedForGood(ServerPlayerData playerData, bool nobodyIsComing) {
         if (playerData.DiedForGood) {
             return;
         }
@@ -1309,12 +1316,21 @@ internal abstract class ServerManager : IServerManager {
         );
 
         if (alive == null) {
-            EndRoom(room);
+            if (nobodyIsComing) {
+                EndRoom(room);
+            }
         } else if (playerData.IsSceneHost) {
             inTheRoom.Add(playerData);
             HandOverSceneHost(playerData, alive, room, inTheRoom, "died for good");
         }
     }
+
+    /// <summary>
+    /// Whether what a player says of the room they are in is of the one they are in now, by its scene and the count of
+    /// the rooms their game came into: held up on the way, it can come along with their coming into the next.
+    /// </summary>
+    private static bool IsOfTheirRoom(CoopSaveUpdate update, ServerPlayerData playerData) =>
+        update.Sequence == playerData.RoomsEntered && update.Scene == SceneOf(playerData.CurrentScene);
 
     /// <summary>
     /// Ends the room of a scene that nobody alive is in any more, as each game's own death ends it, which brings its
@@ -1696,6 +1712,12 @@ internal abstract class ServerManager : IServerManager {
                 break;
             case CoopSaveUpdateKind.RescueStoodUp or CoopSaveUpdateKind.RescueEnd:
                 playerData.Down = false;
+
+                // One who gave up their wait dies for good, while another may fight on in the room
+                if (update is { Kind: CoopSaveUpdateKind.RescueEnd, Part: 0 } && IsOfTheirRoom(update, playerData)) {
+                    MarkDiedForGood(playerData, false);
+                }
+
                 break;
 
             // A player who says that nobody is coming has died for good, with nobody left standing who could pull
@@ -1703,8 +1725,8 @@ internal abstract class ServerManager : IServerManager {
             // (CoopSave.TellNobodyIsComing). Only of the room they said it in: held up on the way, it can come along
             // with their coming into the next, which a packet has taken in first, and that room goes on
             case CoopSaveUpdateKind.RescueLost:
-                if (update.Sequence == playerData.RoomsEntered && update.Scene == SceneOf(playerData.CurrentScene)) {
-                    MarkDiedForGood(playerData);
+                if (IsOfTheirRoom(update, playerData)) {
+                    MarkDiedForGood(playerData, true);
                 } else {
                     Logger.Info(
                         $"({id}, {playerData.Username}) said that nobody is coming in '{update.Scene}' (room " +

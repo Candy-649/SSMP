@@ -670,12 +670,14 @@ internal partial class CoopSave {
 
     /// <summary>
     /// A player left the room: a ring that they held here is let go for them, as nothing comes of it from their game
-    /// any more, and their character stops showing their maggots and the looks of their deliveries.
+    /// any more, and their character stops showing their maggots and the looks of their deliveries, and lies here no
+    /// more.
     /// </summary>
     /// <param name="player">The player.</param>
     internal void OnPlayerLeaveScene(ClientPlayerData player) {
         HideMaggotsOf(player);
         HideDeliveryLooksOf(player);
+        ForgetLyingBody(player.Id);
 
         // What they held in the room lets go, should their letting go never have come (D48)
         try {
