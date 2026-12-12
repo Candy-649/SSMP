@@ -59,6 +59,12 @@ internal partial class GamePatcher {
     private static readonly Dictionary<int, WoundAnswer> WoundAnswers = new();
 
     /// <summary>
+    /// Where the player who dealt the last wound of each creature stood as it landed, until the creature starts its
+    /// next move, by the instance ID of the creature (see <see cref="WoundLookOf"/>).
+    /// </summary>
+    private static readonly Dictionary<int, Vector3> WoundPlaces = new();
+
+    /// <summary>
     /// The creature that a wound is played on now (see <see cref="AnswerWound"/>), or null.
     /// </summary>
     private static GameObject? _woundedNow;
@@ -89,6 +95,7 @@ internal partial class GamePatcher {
         }
 
         var id = owner.GetInstanceID();
+        WoundPlaces[id] = striker.transform.position;
         WoundAnswers.TryGetValue(id, out var answer);
         if (answer == null && (GetFsmActionTarget(owner) ?? LocalPlayerObject()) == striker) {
             play();
@@ -171,6 +178,20 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Where the player who dealt the last wound of a creature stood as it landed, before the creature starts its next
+    /// move (see <see cref="AnswerWound"/>), or null: what the creature does later out of that wound, and what it tells
+    /// another to do, looks there, as what it did at the wound did (USER 11-29 "被打晕的时候顺带发来打晕boss的那个人那时候的
+    /// 位置，然后根据这个位置晕或者死掉或者被吓到").
+    /// </summary>
+    /// <param name="creature">The creature, or one of its parts.</param>
+    internal static Vector3? WoundLookOf(GameObject creature) {
+        return WoundPlaces.Count > 0 && GetEnemyTargetOwner(creature) is { } owner &&
+               WoundPlaces.TryGetValue(owner.GetInstanceID(), out var place)
+            ? place
+            : null;
+    }
+
+    /// <summary>
     /// Notes a state that an FSM of the creature that a wound is played on goes into as it plays (see
     /// <see cref="AnswerWound"/>): where the wound takes the FSM, and whether it starts a move.
     /// </summary>
@@ -194,6 +215,7 @@ internal partial class GamePatcher {
     /// <param name="id">Its instance ID.</param>
     /// <param name="why">What it does that ends the answer, for the log, or null to say nothing.</param>
     private static void EndWoundAnswer(GameObject owner, int id, string? why) {
+        WoundPlaces.Remove(id);
         if (!WoundAnswers.Remove(id, out var answer)) {
             return;
         }

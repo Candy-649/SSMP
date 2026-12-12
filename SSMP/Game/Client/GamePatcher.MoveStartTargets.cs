@@ -336,6 +336,7 @@ internal partial class GamePatcher {
         AimLooks.Clear();
         IdleWatches.Clear();
         WoundAnswers.Clear();
+        WoundPlaces.Clear();
         MovesAtPlayers.Clear();
     }
 
@@ -349,6 +350,7 @@ internal partial class GamePatcher {
         AimLooks.Remove(instanceId);
         IdleWatches.Remove(instanceId);
         WoundAnswers.Remove(instanceId);
+        WoundPlaces.Remove(instanceId);
         MovesAtPlayers.RemoveAll(move => move.Owner == instanceId);
     }
 

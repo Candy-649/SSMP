@@ -1168,7 +1168,26 @@ internal partial class CoopSave {
             _atLastStep.Add(self);
         }
 
-        EnterOwnState(orig, self, toState);
+        // What another creature tells it out of a blow on that one, like the surprise of the other dancer, looks where
+        // the one who struck stood as the blow landed, in every game where it plays at once (see
+        // GamePatcher.WoundLookOf; USER 11-29 "被打晕的时候顺带发来打晕boss的那个人那时候的位置，然后根据这个位置晕或者死掉或者被
+        // 吓到")
+        var lookAt = setOffHere && teller?.GameObject is { } tellerObject &&
+                     OwnCreatures.Owning(tellerObject) is { } telling && telling != creature
+            ? GamePatcher.WoundLookOf(telling)
+            : null;
+        if (lookAt is { } there) {
+            OwnCreatures.SeeTargetThere(creature, there);
+        }
+
+        try {
+            EnterOwnState(orig, self, toState);
+        } finally {
+            if (lookAt != null) {
+                OwnCreatures.SeeTargetHere();
+            }
+        }
+
         TakeEarlyCatch(self, toState);
         TakeEarlyHit(self, toState);
     }
