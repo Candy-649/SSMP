@@ -12,22 +12,6 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// The most hurts that are written down in one minute, so that something hurting the player over and over cannot
-    /// fill the log.
-    /// </summary>
-    private const int HurtLinesPerMinute = 30;
-
-    /// <summary>
-    /// When the current minute of written-down hurts began, in unscaled seconds.
-    /// </summary>
-    private static float _hurtMinuteStart;
-
-    /// <summary>
-    /// How many hurts were written down in the current minute.
-    /// </summary>
-    private static int _hurtLinesThisMinute;
-
-    /// <summary>
     /// Raised as an attack of a creature, or an explosion, takes health from the local player: the kinds of harm that
     /// the game does not answer by putting the player back at a safe place (see IsTheRoomsHarm). It keeps the fight of
     /// the outline of the player's own hero going (Game.Client.FightOutline).
@@ -70,16 +54,6 @@ internal partial class CoopSave {
             HurtByCreature?.Invoke();
         }
 
-        var now = Time.unscaledTime;
-        if (now - _hurtMinuteStart >= 60f) {
-            _hurtMinuteStart = now;
-            _hurtLinesThisMinute = 0;
-        }
-
-        if (_hurtLinesThisMinute++ >= HurtLinesPerMinute) {
-            return;
-        }
-
         var line = new StringBuilder();
         line.Append($"[Hurts] {healthBefore} -> {healthAfter}/{playerData.maxHealth} from {damageAmount} damage");
         line.Append($" ({hazardType}{(((int) flags & 2) != 0 ? ", not lethal" : "")})");
@@ -88,6 +62,58 @@ internal partial class CoopSave {
         var heroPosition = hero.transform.position;
         line.Append($"; the player at ({heroPosition.x:0.00}, {heroPosition.y:0.00})");
         Logger.Info(line.ToString());
+    }
+
+    /// <summary>
+    /// Writes down health that the game takes from the local player around their defences, with no hit of its own
+    /// (HeroController.DoSpecialDamage): frost, and the first half of a catch that wounds the player over and over. Such
+    /// a catch - a big drilling shell, a grabbing claw - takes 1 as it catches ('Roar and Wound States', 'Multihit',
+    /// TakeQuickDamage) and 1 more at its end with a hit of the creature. Only that second one came by
+    /// <see cref="NoteHurt"/>, so a catch that took 2 read as taking 1 (USER 12-05, "那个吐超大三角块的小怪真的是1伤？").
+    /// </summary>
+    /// <param name="hero">The hero controller.</param>
+    /// <param name="damageAmount">The damage the game was asked to deal.</param>
+    /// <param name="damageEvent">The event the game plays the hero's damage effects with.</param>
+    /// <param name="frost">Whether it is the damage of frost.</param>
+    /// <param name="healthBefore">The health of the player before it.</param>
+    private static void NoteSpecialHurt(
+        HeroController hero,
+        int damageAmount,
+        string damageEvent,
+        bool frost,
+        int healthBefore
+    ) {
+        var playerData = PlayerData.instance;
+        if (playerData == null || playerData.health >= healthBefore) {
+            return;
+        }
+
+        var line = new StringBuilder();
+        line.Append($"[Hurts] {healthBefore} -> {playerData.health}/{playerData.maxHealth} from {damageAmount} damage");
+        line.Append($" around the defences ({(frost ? "frost" : damageEvent)})");
+        line.Append(
+            CatcherOf(hero) is { } catcher
+                ? $" as '{PathOf(catcher.transform)}' caught them"
+                : ", with no hit to go with it"
+        );
+
+        var heroPosition = hero.transform.position;
+        line.Append($"; the player at ({heroPosition.x:0.00}, {heroPosition.y:0.00})");
+        Logger.Info(line.ToString());
+    }
+
+    /// <summary>
+    /// What holds the local player in a catch for a combo of blows now (see Catches.CatchEvents): the part of a creature,
+    /// or of a thing that it threw, that the player's own wound FSM plays the catch out with, as its 'Multi Wounder', to
+    /// the hit at its end; or null when nothing does.
+    /// </summary>
+    /// <param name="hero">The hero controller.</param>
+    internal static GameObject? CatcherOf(HeroController hero) {
+        var wound = hero.gameObject.LocateMyFSM("Roar and Wound States");
+        return wound != null && wound.ActiveStateName != "Idle" &&
+               wound.FsmVariables.FindFsmGameObject("Multi Wounder")?.Value is { } wounder && wounder != null
+            ? wounder
+            : null;
     }
 
     /// <summary>

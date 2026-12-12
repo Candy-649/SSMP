@@ -924,6 +924,8 @@ internal partial class CoopSave {
     /// building for a dead player - and a player lying down is not dead. So a player lying in the cold lost health they
     /// did not have, broke what they were carrying, and asked for a death again every time the frost came round, each
     /// of which showed the partner a death of theirs.
+    ///
+    /// What it takes from a player standing is written down (<see cref="NoteSpecialHurt"/>).
     /// </summary>
     private static void OnSpecialDamage(
         Action<HeroController, int, bool, string, bool, bool, bool, bool> orig,
@@ -940,9 +942,11 @@ internal partial class CoopSave {
             return;
         }
 
+        var healthBefore = PlayerData.instance == null ? 0 : PlayerData.instance.health;
         orig(
             self, damageAmount, playEffects, damageEvent, canDie, allowFracturedMaskBreak, justTakeHealth, isFrostDamage
         );
+        NoteSpecialHurt(self, damageAmount, damageEvent, isFrostDamage, healthBefore);
     }
 
     /// <summary>
