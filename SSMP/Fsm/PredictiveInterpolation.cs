@@ -8,7 +8,8 @@ namespace SSMP.Fsm;
 /// Moves a copy smoothly between the positions its sender sends: on from the last one at the speed they show it
 /// going, until either the packets that keep coming show that it stopped or the connection has been quiet for too
 /// long, with how far the next position puts it from there smoothed away rather than jumped, over a time that follows
-/// the round trip.
+/// the round trip. The character of a player who stands on a floor that carries them along stands on that floor as it
+/// is here now (see <see cref="FloorUnder"/>).
 /// </summary>
 internal class PredictiveInterpolation : MonoBehaviour {
     #region Settings
@@ -133,6 +134,27 @@ internal class PredictiveInterpolation : MonoBehaviour {
 
     #endregion
 
+    #region Standing On A Floor That Moves
+
+    /// <summary>
+    /// How far above the floor a character that stands on it is placed, in units.
+    /// </summary>
+    private const float StandingHeight = 1.57f;
+
+    /// <summary>
+    /// How far from <see cref="StandingHeight"/> above the floor here a position may be of a player who stands on it
+    /// in their game, in units: the floor went on moving while the position was on its way. A player who jumps is
+    /// further off it within a position or two.
+    /// </summary>
+    private const float StandingSlack = 0.25f;
+
+    /// <summary>
+    /// How far below a character a floor is looked for, in units.
+    /// </summary>
+    private const float FloorReach = 4f;
+
+    #endregion
+
     #region RTT Tier Definitions
 
     // RTT thresholds (in milliseconds)
@@ -201,6 +223,12 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Whether the object went on by itself through a quiet stretch since its last position, for the log.
     /// </summary>
     private bool _coasted;
+
+    /// <summary>
+    /// Whether the last position is of a player who stands on a floor that carries them along (see
+    /// <see cref="FloorUnder"/>).
+    /// </summary>
+    private bool _standsOnMovingFloor;
 
     // Visual Offsets
     private Vector3 _visualOffset;
@@ -326,6 +354,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
             _logicalPosition.y + _visualOffset.y + _carried.y,
             _logicalPosition.z + _visualOffset.z + _carried.z
         );
+        if (_standsOnMovingFloor && FloorUnder(applied) is { } floor) {
+            applied.y = floor + StandingHeight;
+        }
 
         // As far as its own speed takes it in this frame is no jump, however long the frame was
         SayItMovedALongWay(
@@ -472,9 +503,25 @@ internal class PredictiveInterpolation : MonoBehaviour {
     }
 
     /// <summary>
+    /// The height of the floor under a place, if it is one that carries a player who stands on it along (see the
+    /// game's HeroPlatformStick), or null. A position is of where such a floor was a moment ago, also where it moves
+    /// alike in every game (see CoopSave.RoomClocks): on the raft of game 1.1, which bobs on the water, a character
+    /// sank into the deck and rose off it by up to 0.32 at each turn of it, and 0.76 through it while the connection
+    /// was quiet for 2 s (both logs of 12-12, 20:22:40 to 20:24:30; USER "56场的场地会上下浮动，两边不同步").
+    /// </summary>
+    private static float? FloorUnder(Vector3 place) {
+        return Helper.Raycast2DHit(place, Vector2.down, FloorReach, TerrainMask, out var hit) &&
+               hit.collider.TryGetComponent<HeroPlatformStick>(out _)
+            ? hit.point.y
+            : null;
+    }
+
+    /// <summary>
     /// Starts the reckoning of how far the object goes on afresh, from a position that was just taken.
     /// </summary>
     private void TookPosition() {
+        _standsOnMovingFloor = Moves != null && FloorUnder(_lastServerPosition) is { } floor &&
+                               Mathf.Abs(_lastServerPosition.y - floor - StandingHeight) < StandingSlack;
         _heardAtPosition = LinkWatch.Heard;
         _reckoned = 0f;
         _reckonedDistance = 0f;
