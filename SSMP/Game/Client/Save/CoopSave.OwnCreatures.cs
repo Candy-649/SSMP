@@ -487,6 +487,12 @@ internal partial class CoopSave {
     private readonly HashSet<Fsm> _ownWays = new();
 
     /// <summary>
+    /// The states that each state machine of a creature that every game runs by itself went through here since it last
+    /// started (see <see cref="IsPast"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, HashSet<string>> _statesBehind = new();
+
+    /// <summary>
     /// The steps of the scene host's, with whose game they came from, that a state machine of a creature that every
     /// game runs by itself gets to here by itself from where it is, or is told to go to once another one of its
     /// creature gets to a step of its own (see <see cref="ToldOnTheWay"/>), the first first, as long as it has not got
@@ -970,6 +976,7 @@ internal partial class CoopSave {
         // flight, and the boss, which comes out where the shield is, 16.4 from where it came out there (the user's log
         // of 11-29, 20:44:12.880)
         if (self.LastTransition == null && self.ActiveState == toState) {
+            _statesBehind.Remove(self);
             SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
             EnterOwnState(orig, self, toState);
             return;
@@ -2507,6 +2514,20 @@ internal partial class CoopSave {
             return;
         }
 
+        // One into a state that the creature here is past for good, like its coming out, which a game that called its
+        // wave out a moment sooner has it through already, is let go of, and the creature goes on from where it is
+        // (USER 12-01 "我出场了凭啥房主可以再放回去": the ones of the last two waves came out twice, one of them put 13.0
+        // back to where it came in, as the steps here that would have answered the scene host's had gone out of its
+        // last ones, at the blows of this game's player)
+        if (!toTalk && update.PartCount != OwnToldPart && IsPast(fsm, update)) {
+            TakeWhomItGoesAfter(player, creature, update);
+            Logger.Info(
+                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
+                $"game, which it is past here, in '{fsm.ActiveStateName}', where it goes on"
+            );
+            return;
+        }
+
         // One that the scene host's game took before it had a blow of this game's player that set it off on a way of
         // its own here is let go of (see AwaitsLocalBlow), and leaves the steps that it took here as they are, among
         // which the answer finds the one that the blow set off, as the blow turns the creature there into that way as
@@ -2575,11 +2596,7 @@ internal partial class CoopSave {
         // is looked at for it after (see CoopSave.OwnTalks)
         var intoFight = !keeps && !toTalk && _fightsOn.Add(fsm);
 
-        // Whom it goes after there, which nothing here chooses for it
-        if (update.Part != ThrownThings.NoPlayer && ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is
-                { } target && target != null) {
-            GamePatcher.TakeSceneHostsTarget(creature, target);
-        }
+        TakeWhomItGoesAfter(player, creature, update);
 
         // The health that it has there, for a member who has just come in
         if (update.Values.Count > OwnHealthValue && hasHealth) {
@@ -5621,6 +5638,60 @@ internal partial class CoopSave {
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Has a creature that every game runs by itself go after whom it goes after in the scene host's game, which
+    /// nothing here chooses for it.
+    /// </summary>
+    private static void TakeWhomItGoesAfter(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
+        if (update.Part != ThrownThings.NoPlayer && ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is
+                { } target && target != null) {
+            GamePatcher.TakeSceneHostsTarget(creature, target);
+        }
+    }
+
+    /// <summary>
+    /// Whether a step of the scene host's, which is none that a state machine here took a moment ago, goes into a state
+    /// that the state machine here is past: it went through it since it last started, and nothing takes it there any
+    /// more from where it is now, which it got to from there.
+    /// </summary>
+    private bool IsPast(Fsm fsm, CoopSaveUpdate update) {
+        var name = update.StateName;
+        return fsm.ActiveStateName != name && _statesBehind.TryGetValue(fsm, out var behind) &&
+               behind.Contains(name) && !HasOwnStep(fsm, update) && !IsDead(fsm.GameObject) &&
+               !GetsTo(fsm, fsm.ActiveState, name) && GetsTo(fsm, fsm.GetState(name), fsm.ActiveStateName);
+
+        static bool IsDead(GameObject creature) {
+            return OwnCreatures.IsMarkedDead(creature) ||
+                   creature.TryGetComponent<HealthManager>(out var health) && health.isDead;
+        }
+
+        // Whether anything takes the state machine from one of its states to another, over as many as it takes
+        static bool GetsTo(Fsm fsm, FsmState? from, string to) {
+            if (from == null) {
+                return false;
+            }
+
+            var ahead = new Stack<FsmTransition>(from.Transitions.Concat(fsm.GlobalTransitions));
+            var seen = new HashSet<string>();
+            while (ahead.Count > 0) {
+                var next = ahead.Pop().ToState;
+                if (next == to) {
+                    return true;
+                }
+
+                if (!seen.Add(next) || fsm.GetState(next) is not { } state) {
+                    continue;
+                }
+
+                foreach (var transition in state.Transitions) {
+                    ahead.Push(transition);
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
