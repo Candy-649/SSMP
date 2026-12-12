@@ -925,6 +925,7 @@ internal partial class CoopSave {
         ChildPicks.Clear();
         LinesThere.Clear();
         Lines.Clear();
+        LinePickers.Clear();
         LeftLines.Clear();
         _earlyHits.Clear();
         _tellsTaken.Clear();

@@ -126,24 +126,32 @@ internal static class LetGoParts {
 
     private static void OnSetParent(Action<SetParent> orig, SetParent self) {
         Note(self.Fsm, self.gameObject, self.parent);
-        orig(self);
-        ForgetTargetOwners(self.Fsm, self.gameObject);
+        Move(self.Fsm, self.gameObject, () => orig(self));
     }
 
     private static void OnSetTransformParent(Action<SetTransformParent> orig, SetTransformParent self) {
         Note(self.Fsm, self.gameObject, self.parent);
-        orig(self);
-        ForgetTargetOwners(self.Fsm, self.gameObject);
+        Move(self.Fsm, self.gameObject, () => orig(self));
     }
 
     /// <summary>
-    /// Has whose targeting the object of an action keeps found again from where it is now that it has another parent
-    /// (GamePatcher.ForgetTargetOwnersUnder).
+    /// Notes a child that an action put under another parent, which leaves a line of children that a creature picks
+    /// from by a roll, or comes back to it (see CoopSave.NoteLineMove): the child, and its parent before.
     /// </summary>
-    private static void ForgetTargetOwners(Fsm? fsm, FsmOwnerDefault? target) {
+    internal static Action<GameObject, Transform?>? LineMoved { get; set; }
+
+    /// <summary>
+    /// Has an action give its object another parent, and then has whose targeting the object keeps found again from
+    /// where it is now (GamePatcher.ForgetTargetOwnersUnder), and notes one that leaves a line of children that a
+    /// creature picks from, or comes back to it (see <see cref="LineMoved"/>).
+    /// </summary>
+    private static void Move(Fsm? fsm, FsmOwnerDefault? target, Action setParent) {
         var moved = fsm == null || target == null ? null : fsm.GetOwnerDefaultTarget(target);
+        var before = moved != null ? moved.transform.parent : null;
+        setParent();
         if (moved != null) {
             GamePatcher.ForgetTargetOwnersUnder(moved);
+            LineMoved?.Invoke(moved, before);
         }
     }
 

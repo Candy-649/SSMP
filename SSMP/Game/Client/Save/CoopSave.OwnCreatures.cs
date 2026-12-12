@@ -736,6 +736,7 @@ internal partial class CoopSave {
         OwnCreatures.TellsRoomMade = (scene, place, maker) => TellOwnMade(null, scene, place, maker);
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.SceneHostsMotion = MotionBySceneHost;
+        LetGoParts.LineMoved = NoteLineMove;
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
         EntityManager.PicksOwnGroup = PickOwnGroup;
@@ -1166,11 +1167,6 @@ internal partial class CoopSave {
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
-        // A state that only picks from a line by a roll (see CoopSave.OwnPicks) waits for the scene host's step unless
-        // something of this game sets the creature off into it, which this game then tells as it plays it: held, it
-        // would wait for a step that never comes (review of bf533e2)
-        var waitsForPick = picks && (!setOffHere || PicksByWord(toState));
-
         // A blow of another player whose steps there it took as they came does not set it off (see
         // CoopSave.OwnBlowSteps)
         if (follows && !dies && TookBlowAsThere(self)) {
@@ -1217,7 +1213,7 @@ internal partial class CoopSave {
         if (follows && !dies && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
             (WaitsAfterOwnTalk(self) || (waitedFor && !endsRun && !byItself && !byWave || otherwise || places) &&
-                !setOffByStrike && !setOffHere || waitsForPick)) {
+                !setOffByStrike && !setOffHere || picks)) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
             if (!_heldOwnSteps.TryGetValue(self, out var waits) || waits != self.ActiveStateName) {
@@ -2405,6 +2401,13 @@ internal partial class CoopSave {
         // its own in the scene host's game, which the part here may wait for (see CoopSave.PartLooks)
         if (update.PartCount == OwnPartLookPart) {
             OnPartLook(update);
+            return;
+        }
+
+        // The order of a line that a creature picks from by a roll, as a child came back to it in the scene host's game
+        // (see CoopSave.OwnPicks), which nothing waits for
+        if (update.PartCount == OwnLinePart) {
+            TakeLine(player, update);
             return;
         }
 
