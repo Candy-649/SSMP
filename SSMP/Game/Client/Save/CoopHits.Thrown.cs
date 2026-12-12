@@ -269,7 +269,9 @@ internal partial class CoopHits {
             return;
         }
 
-        if (Entity.OwnCreatures.Owning(self.gameObject) is { } creature) {
+        // A piece that flew off its creature can bounce on once the creature is gone, which nothing names it by any
+        // more: its bounces were lost with an error, 31 of them in the user's game of 12-12
+        if (Entity.OwnCreatures.Owning(self.gameObject) is { } creature && creature != null) {
             SharedDice.RollForBounce(creature, () => orig(self, collision));
             return;
         }
@@ -467,8 +469,10 @@ internal partial class CoopHits {
     /// state is about the player it touched or hurt, the partner, who has no character here: a catcher grabbed, a glob
     /// stuck to, a blob made sick this game's player, wherever they stood, for something the partner did. The thing
     /// stays as it is here, as it did before the partner's touches and hurts were sent at all: a catch of theirs plays
-    /// here at the word of their game instead (see <see cref="WatchThrownCatches"/>). A thing that goes after a player
-    /// by itself has its chase picked and paced by the scene host's game (see <see cref="ChaserTransition"/>).
+    /// here at the word of their game instead (see <see cref="WatchThrownCatches"/>, <see cref="WatchThrownHolds"/>).
+    /// One that carries this game's player goes on as the game has it: what it does to the player in it is theirs,
+    /// whoever strikes it. A thing that goes after a player by itself has its chase picked and paced by the scene
+    /// host's game (see <see cref="ChaserTransition"/>).
     /// </summary>
     private bool OnThrownTransition(
         Func<Fsm, FsmTransition, bool, bool> orig,
@@ -480,14 +484,15 @@ internal partial class CoopHits {
         ChaserKind? chaserKind = null;
         try {
             if ((_isReplaying || _replayingDirection) && ThrownThings.Count > 0 && transition?.ToFsmState is { } to &&
-                self.FsmComponent is { } fsm && fsm != null && ThrownThings.TryGetMark(fsm.gameObject, out _) &&
-                WorksOnThePlayerFrom(to) is { } acting) {
+                self.FsmComponent is { } fsm && fsm != null && ThrownThings.TryGetMark(fsm.gameObject, out var hit) &&
+                hit != _carriedBy?.Thing && WorksOnThePlayerFrom(to, self.ActiveState) is { } acting) {
                 SayKeptOutOfState(fsm, to, acting);
                 return false;
             }
 
             if (ThrownThings.Count > 0 && transition != null) {
                 WatchThrownCatches(self, transition);
+                WatchThrownHolds(self, transition, isGlobal);
             }
 
             if (ThrownThings.Count > 0 && transition != null && IsChaserTransition(self, out var mark, out var kind)) {
@@ -508,18 +513,32 @@ internal partial class CoopHits {
 
     /// <summary>
     /// The first action that works on this game's player in a state, or in the states it goes on to by itself once
-    /// it is finished, or null.
+    /// it is finished, or null. The state that the thing is in already counts for nothing as it comes back to it, nor
+    /// does what comes after a test that sends it on at once: the spit of a gull flies in a state that also puts the
+    /// player it carries at it, and bursts by way of one that lets that player go if it carries one, so that a
+    /// partner's needle turned it aside in their game alone (the user's log of 12-12, 20:15:28.442).
     /// </summary>
-    private static FsmStateAction? WorksOnThePlayerFrom(FsmState state) {
+    private static FsmStateAction? WorksOnThePlayerFrom(FsmState state, FsmState? now) {
         var current = state;
-        for (var i = 0; current != null && i < MaxStatesLookedThrough; i++) {
+        for (var i = 0; current != null && current != now && i < MaxStatesLookedThrough; i++) {
+            var goesOnBy = "FINISHED";
             foreach (var action in current.Actions) {
-                if (action != null && action.Enabled && WorksOnThePlayer(action)) {
+                if (action is not { Enabled: true }) {
+                    continue;
+                }
+
+                if (WorksOnThePlayer(action)) {
                     return action;
+                }
+
+                if (action is BoolTest test &&
+                    (test.boolVariable.Value ? test.isTrue : test.isFalse) is { Name: { Length: > 0 } sent }) {
+                    goesOnBy = sent;
+                    break;
                 }
             }
 
-            current = Array.Find(current.Transitions, next => next.EventName == "FINISHED")?.ToFsmState;
+            current = Array.Find(current.Transitions, next => next.EventName == goesOnBy)?.ToFsmState;
         }
 
         return null;
@@ -729,6 +748,7 @@ internal partial class CoopHits {
                     CoopHitKind.ObjectHurtPlayer => "hurt",
                     CoopHitKind.ObjectBreak => "break",
                     CoopHitKind.ThrownCatch => "catch",
+                    CoopHitKind.ThrownHold => "hold",
                     _ => "hit"
                 };
                 NotReplayed(update, what, $"the thing was not here for {EarlyThingTime:0.#} s");

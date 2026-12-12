@@ -900,6 +900,11 @@ internal partial class CoopHits {
             return;
         }
 
+        if (update.Kind == CoopHitKind.ThrownHold) {
+            ShowThrownHold(update);
+            return;
+        }
+
         ReplayHit(update);
     }
 

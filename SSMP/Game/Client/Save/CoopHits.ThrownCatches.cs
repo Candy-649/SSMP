@@ -213,9 +213,13 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Lets this game's player back into every catch of another player that a thrown thing played here, as the thing
-    /// goes back into the pool or is gone (see ThrownThings.Forgetting).
+    /// goes back into the pool or is gone (see ThrownThings.Forgetting), and it carries this game's player no more.
     /// </summary>
     private void LetThrownCatchesGoOf(ThrownMark mark) {
+        if (_carriedBy?.Thing == mark) {
+            _carriedBy = null;
+        }
+
         foreach (var pair in _thrownCatchesShown.Where(pair => pair.Value.Mark == mark).ToList()) {
             LetThrownCatchGo(pair.Key, "is switched off");
         }

@@ -369,5 +369,14 @@ internal enum CoopHitKind : byte {
     /// where the thing was from that player and the name of its part that caught them. The other game plays the catch
     /// on the figure of that player, unless its own player was caught by it first (see CoopHits.ThrownCatches).
     /// </summary>
-    ThrownCatch
+    ThrownCatch,
+
+    /// <summary>
+    /// A thing that a creature threw, found by its name in <see cref="CoopHitUpdate.Path"/>, that took the sender's
+    /// player into itself or let go of them, in the state in <see cref="CoopHitUpdate.Tag"/> of its state machine
+    /// named in <see cref="CoopHitUpdate.Responder"/>. <see cref="CoopHitUpdate.Hit"/> holds where the thing was from
+    /// that player. The thing in the other game goes into the same state at the figure of that player (see
+    /// CoopHits.ThrownHolds).
+    /// </summary>
+    ThrownHold
 }
