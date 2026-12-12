@@ -177,7 +177,7 @@ internal partial class CoopSave {
 
         var from = fsm.GetState(update.StateName);
         SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
-        var atRolls = SharedDice.RollCounts(creature).SequenceEqual(update.Amounts);
+        var atRolls = SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(creature), update.Amounts);
         var way = fsm.ActiveState.Transitions.FirstOrDefault(each => each.EventName == by && each.ToState == into);
         if (fsm.ActiveState == from && way != null && atRolls) {
             var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
@@ -248,7 +248,7 @@ internal partial class CoopSave {
         }
 
         var outside = steps.FindLastIndex(step => !move.Contains(fsm.GetState(step.State)));
-        return steps.Skip(outside + 1).Any(step => step.Counts.SequenceEqual(word.Amounts));
+        return steps.Skip(outside + 1).Any(step => SharedDice.SameRollsOf(fsm, step.Counts, word.Amounts));
     }
 
     /// <summary>
