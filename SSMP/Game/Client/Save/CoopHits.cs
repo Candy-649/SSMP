@@ -2683,9 +2683,9 @@ internal partial class CoopHits {
     /// positions alone until shortly after (<see cref="Entity.Entity.NotePulledHere"/>). A copy that it can't move,
     /// because the enemy doesn't take knockback or something is in the way, goes on following the scene host. The
     /// scene host's game moves the enemies themselves with its copy of the same skill or thing. Every other pull - the
-    /// copy of the partner's skill, the machines of a room - leaves the copies to the scene host's positions, which
-    /// have it in already and in step with what pulls; copies of the partner's tools pull only in the scene host's
-    /// game (<see cref="ToolCopies.PrepareCopy"/>).
+    /// copy of the partner's skill or tool, the machines of a room - leaves the copies to the scene host's positions,
+    /// which have it in already and in step with what pulls. A creature that every game runs by itself is no copy: each
+    /// pull moves it in every game (see ToolCopies.PrepareCopy).
     ///
     /// An enemy that is gone while it is held, destroyed without ever leaving the reach, is let go of first. The game's
     /// own step stops at the first one that is gone, so every enemy after it went unmoved for as long as the pull
