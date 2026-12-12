@@ -1625,7 +1625,6 @@ internal class PlayerManager : IPlayerManager {
         nameObject.transform.SetParent(playerContainer.transform);
         nameObject.transform.localScale = new Vector3(0.25f, 0.25f, nameObject.transform.localScale.z);
 
-        nameObject.AddComponent<KeepWorldScalePositive>();
         nameObject.AddComponent<NameWhileHidden>();
 
         // Add a TextMeshPro component to it, so we can render text
@@ -1636,6 +1635,12 @@ internal class PlayerManager : IPlayerManager {
         textMeshObject.fontSize = 22;
         textMeshObject.outlineWidth = 0.2f;
         textMeshObject.outlineColor = Color.black;
+
+        // Only after the text, which puts a transform of its own kind in place of the object's: game 1.1 keeps the
+        // transform that it finds as this comes on, and one kept from before the text was gone, so that this kept
+        // nothing the right way round and each player's own name was mirrored as they faced right (USER 12-12 "我朋友的
+        // 名字是反的")
+        nameObject.AddComponent<KeepWorldScalePositive>();
 
         nameObject.transform.SetParent(playerContainer.transform);
 
