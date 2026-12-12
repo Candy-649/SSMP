@@ -146,6 +146,11 @@ internal partial class CoopSave {
     private const string ReturnCurrencyStateName = "Return Currency";
 
     /// <summary>
+    /// The first state of that FSM, which goes on a frame later.
+    /// </summary>
+    private const string FirstFrameStateName = "Next Frame";
+
+    /// <summary>
     /// The state of that FSM which picks how the cocoon looks, and the variable it picks it from.
     /// </summary>
     private const string AppearanceStateName = "Appearance?";
@@ -166,7 +171,8 @@ internal partial class CoopSave {
     /// <summary>
     /// The players whose body is kept off the screen (<see cref="SetPartnerBodyHidden"/>), with how many of the
     /// animations held back from it were written down. None of their animations is played on it until it is shown
-    /// again, since the first one would put their body back beside their cocoon.
+    /// again, since the first one would put their body back beside their cocoon. One who goes to their bench from there
+    /// is kept off it until their figure is out of the room (<see cref="ForgetLyingBody"/>).
     /// </summary>
     private static readonly Dictionary<ushort, int> BodiesKeptHidden = new();
 
@@ -1469,7 +1475,7 @@ internal partial class CoopSave {
         // No longer down before being put back on their feet, since giving the body back asks whether anything still
         // holds it (IsHeroTakenByGame)
         if (lying.Outcome == RescueOutcome.Rescued) {
-            EndRescueWait();
+            EndRescueWait(true);
 
             if (TryRevive(HeroController.instance, lying)) {
                 yield break;
@@ -1525,7 +1531,7 @@ internal partial class CoopSave {
         var more = death.MoveNext();
 
         // That first step has marked the player dead, which is where lying down ends
-        EndRescueWait();
+        EndRescueWait(false);
 
         if (!more) {
             yield break;
@@ -1743,6 +1749,9 @@ internal partial class CoopSave {
         }
 
         var away = marker.Position - (Vector2) hero.transform.position;
+        // The game works the size of the view out only as something asks for it, which nothing does in most rooms, and
+        // every place was out of sight there
+        CameraInfoCache.UpdateCache();
         var inSight = Mathf.Abs(away.x) <= CameraInfoCache.HalfWidth && Mathf.Abs(away.y) <= CameraInfoCache.HalfHeight;
         var reached = inSight && !IsShutOffByArena(place, marker.Position);
         Logger.Info(
@@ -1953,7 +1962,10 @@ internal partial class CoopSave {
     /// Stops waiting to be pulled back up, so the player is no longer down, and tells the members so that the cocoon
     /// stops being shown to them.
     /// </summary>
-    private void EndRescueWait() {
+    /// <param name="onFeet">Whether the player is on their feet again here, rather than on their way to their bench,
+    /// which takes the game a few seconds: they were shown standing in the open where they had died for as long (USER
+    /// 12-12 "我朋友死了之后点回椅子，我这边她人直接在死的原地露出来了").</param>
+    private void EndRescueWait(bool onFeet) {
         // Marked as over on the way out, not just dropped. What is watching the death play out so it can give the
         // screen back holds on to this and asks it whether the wait is still on before it touches anything, and one
         // way out of a wait - the room being loaded again underneath it - ends it from here without going anywhere
@@ -1969,7 +1981,10 @@ internal partial class CoopSave {
 
         if (GetCheckedMembers().Count > 0) {
             SendToMembers(new CoopSaveUpdate {
-                Kind = CoopSaveUpdateKind.RescueEnd
+                Kind = CoopSaveUpdateKind.RescueEnd,
+                Part = (ushort) (onFeet ? 1 : 0),
+                Scene = SceneUtil.GetCurrentSceneName(),
+                Sequence = ClientManager.RoomsEntered
             });
         }
     }
@@ -2824,7 +2839,7 @@ internal partial class CoopSave {
             // Nothing else can end the wait once that has happened, so it ends here, which also takes the cocoon of
             // someone who is walking around again off the screens of the others.
             if (_rescue is { } held && Time.frameCount - held.HeldFrame > 2) {
-                EndRescueWait();
+                EndRescueWait(true);
 
                 return;
             }
@@ -3058,9 +3073,10 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update.</param>
     private void OnRescueEnd(ClientPlayerData player, CoopSaveUpdate update) {
+        var onFeet = update.Part > 0;
         _waitingMembers.Remove(player.Id);
-        ForgetChaseDeath(player.Id);
-        RemoveRescueTarget(player.Id);
+        ForgetChaseDeath(player.Id, onFeet);
+        RemoveRescueTarget(player.Id, onFeet);
     }
 
     /// <summary>
@@ -3120,8 +3136,18 @@ internal partial class CoopSave {
         // even if something later finds another way into that state.
         RemoveCocoonPayout(cocoon);
 
-        // In place of the read of the save, the look of the one lying in it
         var appearance = cocoon.LocateMyFSM(BreakFsmName);
+
+        // Game 1.1 asks on the way there whether this save has a cocoon lying in any room ("Still Active?"), and puts
+        // the cocoon away if it has none. No save knows of this one, so it went a frame after it was put down in every
+        // game whose own player had left none, and nobody could open it (USER 12-12 "我死了，茧不见了", "47我能看到我自己的
+        // 茧，我朋友看不到我的")
+        foreach (var transition in appearance.GetState(FirstFrameStateName).Transitions) {
+            transition.ToState = AppearanceStateName;
+            transition.ToFsmState = appearance.GetState(AppearanceStateName);
+        }
+
+        // In place of the read of the save, the look of the one lying in it
         var read = Array.FindIndex(
             appearance.GetState(AppearanceStateName).Actions, action => action is GetPlayerDataVariable
         );
@@ -3603,6 +3629,13 @@ internal partial class CoopSave {
                 }
             }
 
+            // Those of members who were on their way to their bench, whose figures are gone with the room before
+            foreach (var playerId in BodiesKeptHidden.Keys.Concat(BodiesLyingKnockedOut).ToList()) {
+                if (!_rescueTargets.ContainsKey(playerId) && !_chaseHiddenMembers.Contains(playerId)) {
+                    ForgetLyingBody(playerId);
+                }
+            }
+
             ShowMemberCocoons();
         } catch (Exception e) {
             LogRescueError(e);
@@ -3644,7 +3677,17 @@ internal partial class CoopSave {
         ForgetChaseDeath(playerId);
         _waitingMembers.Remove(playerId);
         _membersBeingPulledUp.Remove(playerId);
+        ForgetLyingBody(playerId);
+    }
+
+    /// <summary>
+    /// Lets go of the body of a member that was held lying here, hidden or knocked out, as their figure goes out of the
+    /// room: the next one put in a room for them is shown as they are then.
+    /// </summary>
+    /// <param name="playerId">The member.</param>
+    private static void ForgetLyingBody(ushort playerId) {
         BodiesKeptHidden.Remove(playerId);
+        BodiesLyingKnockedOut.Remove(playerId);
     }
 
     /// <summary>
@@ -3665,22 +3708,18 @@ internal partial class CoopSave {
             UnityEngine.Object.Destroy(target.Cocoon);
         }
 
-        if (target.KnockedOut) {
+        // One on their way to their bench is held as they lie until their figure is out of the room (ForgetLyingBody)
+        if (standUp && target.KnockedOut) {
             // Never taken off the screen, so only back among the players that creatures go after once they stand,
             // as their own game shows them getting up
             BodiesLyingKnockedOut.Remove(target.PlayerId);
-            if (standUp && _playerData.TryGetValue(target.PlayerId, out var player) && player.PlayerObject != null) {
+            if (_playerData.TryGetValue(target.PlayerId, out var player) && player.PlayerObject != null) {
                 PlayerTargetRegistry.RegisterRemotePlayer(player.PlayerObject);
             }
         } else if (standUp) {
-            // Whatever else took the cocoon away - they were pulled up, the fall of a boss stood them up, they gave
-            // up, or this player walked out of the room - their body belongs back on the screen
+            // Whatever else took the cocoon away - they were pulled up, the fall of a boss stood them up, or this
+            // player walked out of the room - their body belongs back on the screen
             SetPartnerBodyHidden(target.PlayerId, false);
-        } else {
-            // Still off the screen, but no longer held there: their game shows nothing more of them on the way to
-            // their bench (HeroController.Die plays nothing on the hero), and what it shows once they are back
-            // is shown again
-            BodiesKeptHidden.Remove(target.PlayerId);
         }
 
         _rescueTargets.Remove(playerId);

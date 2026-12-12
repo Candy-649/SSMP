@@ -535,6 +535,9 @@ internal enum CoopSaveUpdateKind : byte {
     /// <summary>
     /// The sender is no longer waiting to be pulled back up, because they went to their bench, they were pulled up, or
     /// nobody could reach them any more. The cocoon that the other games showed for them goes away again.
+    /// <see cref="CoopSaveUpdate.Part"/> is 1 for one who is on their feet again in that room, and 0 for one on their
+    /// way to their bench, of whom nothing is shown there any more and whose game runs nothing of it any more, by the
+    /// room and the count of the rooms that game came into (ServerManager.MarkDiedForGood).
     /// </summary>
     RescueEnd,
 

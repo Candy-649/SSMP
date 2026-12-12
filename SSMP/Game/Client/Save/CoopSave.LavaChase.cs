@@ -1835,12 +1835,13 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Forgets a member who was lying down in the chase, and puts their body back on the screen.
+    /// Forgets a member who was lying down in the chase, and puts their body back on the screen if they are on their
+    /// feet again.
     /// </summary>
-    private void ForgetChaseDeath(ushort playerId) {
+    private void ForgetChaseDeath(ushort playerId, bool onFeet = true) {
         _chaseStandUps.Remove(playerId);
 
-        if (_chaseHiddenMembers.Remove(playerId)) {
+        if (_chaseHiddenMembers.Remove(playerId) && onFeet) {
             SetPartnerBodyHidden(playerId, false);
         }
     }
