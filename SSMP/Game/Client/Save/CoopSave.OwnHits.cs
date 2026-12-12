@@ -19,7 +19,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// hurts. That game plays it at once, as a game of one does, and tells the scene host's game, which plays it too where
 /// its own creature is and tells every other game, which plays it so as well: that the creature hurt a player is
 /// shared, not where (USER 11-22 "可以同步撞到了的状态，但是不同步撞到哪了，因为本地先演有可能多个人被撞倒，而在本地几乎都
-/// 是自己先被撞到", "只要收到撞到了，就在当前位置停下出拳，然后消失，等主机下一招"), as a catch is played whenever a player is
+/// 是自己先被撞到", "只要收到撞到了，就在当前位置停下出拳，然后消失，等主机下一招"), but for a thing that flies by itself, like a
+/// rock, which goes off where it hurt the player (USER 12-08 "挪到那个位置炸"), as a catch is played whenever a player is
 /// caught (USER 11-22 "这个机制其实在丝母的丝线抓人里用过差不多的"; see CoopSave.OwnCatches). Before, no other game heard
 /// of it, and one whose player the scene host's creature charged past was put where that one punched, up to 12 units
 /// off, to throw its ring back there (the user's log of 11-21, 21:30:21.510).
@@ -148,8 +149,9 @@ internal partial class CoopSave {
     /// <see cref="TellOwnHit"/>): in the scene host's game the word of a game that follows it, which it tells every
     /// other game in its turn as it takes the way, and in every other game the scene host's word (USER 11-22 "只要收到撞到
     /// 了，就在当前位置停下出拳"). A creature that is in the state that the hurt took theirs from, at the same rolls, takes
-    /// the same way where it is, and one still on its way there, a moment behind, as it gets there. One that went on
-    /// from there otherwise is given the marks that the way sets for later, while it has yet to look at them, and one
+    /// the same way where it is, a thing that flies by itself where it was there (see CoopSave.IsFlyingThing), and one
+    /// still on its way there, a moment behind, as it gets there. One that went on from there otherwise is given the
+    /// marks that the way sets for later, while it has yet to look at them, and one
     /// past that, or in another move, plays what it plays. One that plays the rest of a move after a hurt here, of its
     /// own player or at an earlier word, goes on with that.
     /// </summary>
@@ -187,8 +189,18 @@ internal partial class CoopSave {
         var atRolls = SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(creature), update.Amounts);
         var way = fsm.ActiveState.Transitions.FirstOrDefault(each => each.EventName == by && each.ToState == into);
         if (fsm.ActiveState == from && way != null && atRolls) {
+            // A thing that flies by itself, like a rock, goes off where it hurt the player there (USER 12-08 "如果这块石头还
+            // 在就挪到那个位置炸就行了"); a creature that makes moves plays it where it is (see CoopSave.IsFlyingThing)
             var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
-            Logger.Info($"[Own creatures] {told}, and goes there by '{by}' here too, where it is, {away:F1} away");
+            var put = IsFlyingThing(creature);
+            Logger.Info(
+                $"[Own creatures] {told}, and goes there by '{by}' here too, where it " +
+                $"{(put ? "was there" : "is here")}, {away:F1} away"
+            );
+            if (put) {
+                var transform = creature.transform;
+                transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
+            }
 
             // The move is this game's own before the way is taken: where the word is played as the state machine gets
             // to the state, it takes the way only after this, as a step of its own (see TakeEarlyHit)

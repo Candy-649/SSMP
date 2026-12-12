@@ -8,6 +8,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -79,6 +80,32 @@ internal partial class CoopSave {
     /// creature felt itself (see <see cref="OwnTellPart"/>).
     /// </summary>
     private const ulong FeltTellKey = 2;
+
+    /// <summary>
+    /// The <see cref="CoopSaveUpdate.Key"/> of a step of the scene host's (<see cref="CoopSaveUpdate.PartCount"/> 0)
+    /// that a thing that is no player touched the creature into there, like the ground that it fell on (see
+    /// <see cref="TouchedByAThing"/>): every other game's creature touches it by itself, and a thing that flies by
+    /// itself lets the step go where nothing takes it into that state any more, as it touched something else here
+    /// already (USER 12-08 "无论是碰到墙还是碰到我了都没有任何关系"; see <see cref="IsFlyingThing"/>).
+    /// </summary>
+    private const ulong ThingTouchKey = 1;
+
+    /// <summary>
+    /// The <see cref="CoopSaveUpdate.Key"/> of a step of the scene host's (<see cref="CoopSaveUpdate.PartCount"/> 0)
+    /// that a player touched the creature into there, the scene host's player or, at the word of their game, another
+    /// player, whichever touch that game had first (see <see cref="TakeOwnTell"/>): every other game takes it as it
+    /// comes, a thing that flies by itself put where it was there (see <see cref="IsFlyingThing"/>), which lets it go
+    /// where nothing takes it into that state any more, as it touched something else here already (USER 12-08 "我这边收到
+    /// 如果这块石头还在就挪到那个位置炸就行了，如果不在，无论是碰到墙还是碰到我了都没有任何关系", "房主直接处理，转发第一个就可以了").
+    /// </summary>
+    private const ulong PlayerTouchKey = 2;
+
+    /// <summary>
+    /// The state machine of a creature that every game runs by itself that a touch of a player of another game takes
+    /// into a state now, in the scene host's game, at the word of that game (see <see cref="TakeOwnTell"/>), with the
+    /// state: its step goes to the others as of a player's touch (see <see cref="PlayerTouchKey"/>). Null otherwise.
+    /// </summary>
+    private (Fsm Fsm, string State)? _feltOnWord;
 
     /// <summary>
     /// How long, in seconds, the scene host's game takes the same tell of a state machine as played already, by itself
@@ -206,6 +233,15 @@ internal partial class CoopSave {
     /// for the scene host's step, as its drift goes by where the players are, while its player stood on it unbitten.
     /// </summary>
     private bool FeltByLocalPlayer(Fsm fsm, FsmState toState, GameObject creature) {
+        return OwnCreatures.FollowsSceneHost(creature) && IsTouchOfLocalPlayer(fsm, toState);
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself goes to a state as it feels this game's
+    /// player touch what it watches itself, in any game (see <see cref="FeltByLocalPlayer"/>): in the scene host's
+    /// game, its step goes to the others as of a player's touch (see <see cref="PlayerTouchKey"/>).
+    /// </summary>
+    private bool IsTouchOfLocalPlayer(Fsm fsm, FsmState toState) {
         var sender = Fsm.EventData?.SentByFsm;
         if (sender != null && sender != fsm || fsm.LastTransition is not { } way || way.ToState != toState.Name ||
             fsm.ActiveState is not { } from || HeroController.SilentInstance is not { } hero ||
@@ -215,12 +251,128 @@ internal partial class CoopSave {
             return false;
         }
 
-        return OwnCreatures.FollowsSceneHost(creature) &&
-               (!toState.Actions.Any(action => FeelsTouch(action, out _) && FeelsLeaving(action)) ||
+        return (!toState.Actions.Any(action => FeelsTouch(action, out _) && FeelsLeaving(action)) ||
                 GoesOnAtOnce(toState)) &&
                !Entity.Action.EntityFsmActions.DealsWithThePlayerIn(toState) &&
                StartsBossFight?.Invoke(fsm, from, way.EventName) != true &&
                (sender == fsm || Entity.Entity.TouchesTheLocalPlayer(fsm.GameObject));
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself goes to a state as a thing that is no
+    /// player touches what it watches itself, like the ground that a falling creature lands on or the wall that a
+    /// charge runs into: each game's creature touches it by itself, and waits for no word of it (USER 12-08 "无论是碰到墙
+    /// 还是碰到我了都没有任何关系"; see <see cref="ThingTouchKey"/>). Every action of the state that it leaves that can
+    /// send the event feels something come in or stay (see <see cref="SentByTouchAlone"/>). What such an action of its
+    /// own object felt last is no part of this game's player, no strike of a player and no copy of another player's
+    /// strike; one that hears of it through a component feels it on a layer that no player is on. Before, a creature in
+    /// a state that goes by where the players are held such a step here for the scene host's, and one whose step of
+    /// the scene host's came first went into it where it was, short of the ground or the wall.
+    /// </summary>
+    private static bool TouchedByAThing(Fsm fsm, FsmState toState) {
+        var sender = Fsm.EventData?.SentByFsm;
+        if (sender != null && sender != fsm || fsm.LastTransition is not { } way || way.ToState != toState.Name ||
+            fsm.ActiveState is not { } from || HeroController.SilentInstance is not { } hero ||
+            !SentByTouchAlone(from, way.EventName)) {
+            return false;
+        }
+
+        foreach (var action in from.Actions) {
+            if (!action.Enabled || !Sends(action, way.EventName) || !FeelsTouch(action, out var trigger)) {
+                continue;
+            }
+
+            if (sender == fsm) {
+                var toucher = trigger ? fsm.TriggerCollider2D : fsm.Collision2DInfo?.collider;
+                if (!FeelsOnOwner(action) || toucher == null || toucher.transform.IsChildOf(hero.transform) ||
+                    toucher.gameObject.layer is (int) GlobalEnums.PhysLayers.PLAYER or
+                        (int) GlobalEnums.PhysLayers.HERO_BOX or (int) GlobalEnums.PhysLayers.HERO_ATTACK ||
+                    RemoteAttackComponent.IsRemoteAttack(toucher.gameObject)) {
+                    return false;
+                }
+            } else if (TouchObjectOf(action) != null ||
+                       TouchLayerOf(action) is not { } layer ||
+                       layer is (int) GlobalEnums.PhysLayers.PLAYER or (int) GlobalEnums.PhysLayers.HERO_BOX or
+                           (int) GlobalEnums.PhysLayers.HERO_ATTACK) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// What the scene host's game tells a step of a creature that every game runs by itself with as its
+    /// <see cref="CoopSaveUpdate.Key"/>, as a touch took it into the state: a touch of a player, its own player's or
+    /// one of another game that that game told (see <see cref="PlayerTouchKey"/>), or of a thing that is no player (see
+    /// <see cref="ThingTouchKey"/>), or 0 for a step that no touch took it into.
+    /// </summary>
+    private ulong TouchKeyOf(Fsm fsm, FsmState toState) {
+        if (_feltOnWord is { } felt && felt.Fsm == fsm && felt.State == toState.Name) {
+            return PlayerTouchKey;
+        }
+
+        // What another game told it of, which this game tells it now, is no touch here (see TakeOwnTell, TakeOwnHit)
+        if (_toldOnWord != null || _takingHit == fsm) {
+            return 0UL;
+        }
+
+        return IsTouchOfLocalPlayer(fsm, toState) ? PlayerTouchKey
+            : TouchedByAThing(fsm, toState) ? ThingTouchKey : 0UL;
+    }
+
+    /// <summary>
+    /// Whether every action of a state that can send an event feels something touch what it watches come in or stay,
+    /// by a trigger or a collision, and at least one does: not one that feels a thing leave, which says nothing of what
+    /// is there, nor one of another kind, which may have sent it (see <see cref="TouchedByAThing"/>).
+    /// </summary>
+    private static bool SentByTouchAlone(FsmState state, string eventName) {
+        var sent = false;
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || !Sends(action, eventName)) {
+                continue;
+            }
+
+            if (!FeelsTouch(action, out _) || FeelsLeaving(action)) {
+                return false;
+            }
+
+            sent = true;
+        }
+
+        return sent;
+    }
+
+    /// <summary>
+    /// Whether a step of the scene host's, or the word of a game that follows it of a touch that it felt, is of a
+    /// touch of a player (see <see cref="PlayerTouchKey"/>, <see cref="FeltTellKey"/>).
+    /// </summary>
+    private static bool IsPlayersTouch(CoopSaveUpdate update) {
+        return update.PartCount == 0 && update.Key == PlayerTouchKey ||
+               update.PartCount == OwnTellPart && update.Key == FeltTellKey;
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself is a thing that flies by itself, like a rock or a spit (USER
+    /// 12-08 "这些落石本来就在游戏里自己飞"): it has no health to be fought with, none of its state machines makes its
+    /// moves by where the players are (see MakesMoves), and it is no part of another. A touch or a hurt of a player of
+    /// another game puts it where it was there (USER 12-08 "挪到那个位置炸"), as it goes off there. A creature plays a
+    /// hurt of a player of another game where it is (USER 11-22 "只要收到撞到了，就在当前位置停下出拳"; see
+    /// CoopSave.OwnHits), as does a crawler that walks on after it hurt someone.
+    /// </summary>
+    private bool IsFlyingThing(GameObject creature) {
+        return !OwnCreatures.IsPart(creature) && !creature.TryGetComponent<HealthManager>(out _) &&
+               Array.TrueForAll(creature.GetComponents<PlayMakerFSM>(), machine => !MakesMoves(machine.Fsm));
+    }
+
+    /// <summary>
+    /// Whether a step of the scene host's, or the word of a game that follows it of something that told the creature,
+    /// puts the creature where it was there: one whose state machine makes its moves (see MovesAt), and a thing that
+    /// makes no move at a touch of a player (see <see cref="IsPlayersTouch"/>, <see cref="IsFlyingThing"/>), but where
+    /// it stays where it is (see StaysAtPut, StaysNear).
+    /// </summary>
+    private bool PutsThere(Fsm fsm, CoopSaveUpdate update, bool stays) {
+        return !stays && (MovesAt(fsm, update) || IsPlayersTouch(update) && IsFlyingThing(fsm.GameObject));
     }
 
     /// <summary>
@@ -477,10 +629,13 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes the word of a game that follows the scene host's that something outside a creature that every game runs by
     /// itself told it to go on there (see <see cref="TellOwnTell"/>): in the scene host's game, the creature is turned
-    /// and goes as it was there as it was told, put where it was there if it is far from there, with what told it set
-    /// on it there (see PutAtSceneHostsStep), and is told the same, as if what told it there told it here now, and goes
-    /// on as the game has it, which every other game takes as a step of the scene host's: what that game's player did,
-    /// it answers at them. Not where it took the same tell a moment before, but for one of that game's player (see
+    /// and goes as it was there as it was told, put where it was there if it is far from there, or however near, a
+    /// thing that flies by itself that that game's player touched (see <see cref="IsFlyingThing"/>), with what told it
+    /// set on it there (see PutAtSceneHostsStep), and is told the same, as if what told it there told it here now, and
+    /// goes on as the game has it, which every other game takes as a step of the scene host's: what that game's player
+    /// did, it answers at them. The first touch of a player that comes goes so, and one after it finds the creature in
+    /// a state that it takes nowhere (USER 12-08 "如果同时有两个人说这块石头砸到我了，听第一个收到的"). Not where it took the
+    /// same tell a moment before, but for one of that game's player (see
     /// <see cref="ToldByLocalPlayer"/>), or a touch that the state machine felt there, which are of that game's player
     /// alone: two players who came into the dormant creature one after the other, the second one's touch went nowhere
     /// (review of fab59c0). Nor where it holds a player or plays a move that another player's game leads, which goes on
@@ -541,11 +696,14 @@ internal partial class CoopSave {
             return;
         }
 
+        // A thing that flies by itself, which that game's player touched, is put where it was there, however near (see
+        // IsFlyingThing)
         var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
-        var stays = move == 0 && StaysNear(creature, update);
+        var stays = move == 0 && !(update.Key == FeltTellKey && IsFlyingThing(creature)) &&
+                    StaysNear(creature, update);
         Logger.Info(
             $"[Own creatures] {told}, and is told the same here, from '{fsm.ActiveStateName}' into '{way.ToState}', " +
-            $"where it {(stays || !MovesAt(fsm, update) ? "is here" : "was there")}, {away:F1} away" +
+            $"where it {(PutsThere(fsm, update, stays) ? "was there" : "is here")}, {away:F1} away" +
             (move > 0 ? $", move {move}, which goes on as their game leads" : "")
         );
         PutAtSceneHostsStep(fsm, update, stays);
@@ -561,16 +719,19 @@ internal partial class CoopSave {
         }
 
         // It turns to whom it goes after there where that game had them, as at a blow (see SeeTargetAsTold), as every
-        // other game then does from here
+        // other game then does from here. The step of a touch that that game's player felt goes to them as of a
+        // player's touch (see PlayerTouchKey)
         SeeTargetAsTold(fsm, update);
         try {
             if (update.Key == PlayersTellKey && player.PlayerObject is { } figure) {
                 GamePatcher.AnswerWound(creature, figure, () => fsm.Event(way.FsmEvent));
             } else {
+                _feltOnWord = update.Key == FeltTellKey ? (fsm, way.ToState) : null;
                 fsm.Event(way.FsmEvent);
             }
         } finally {
             _toldOnWord = null;
+            _feltOnWord = null;
             OwnCreatures.SeeTargetHere();
         }
 

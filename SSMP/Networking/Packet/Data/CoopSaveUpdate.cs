@@ -955,8 +955,10 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.StateName"/> the state that it went to, <see cref="CoopSaveUpdate.Amounts"/> how many
     /// times its actions had rolled before (SharedDice.RollCounts), <see cref="CoopSaveUpdate.Values"/> where it was,
     /// as x and y, the x of its scale, how far it was turned, which song it was at (SharedDice.SongOf) and how fast it
-    /// went, as x and y, then for a member who comes in its health, and <see cref="CoopSaveUpdate.Bytes"/> what the
-    /// state that its state machine left worked with (ToldValues).
+    /// went, as x and y, then for a member who comes in its health, <see cref="CoopSaveUpdate.Bytes"/> what the
+    /// state that its state machine left worked with (ToldValues), and, for a step that a touch took it into,
+    /// <see cref="CoopSaveUpdate.Key"/> 1 if a thing that is no player touched it there and 2 if a player did (see
+    /// CoopSave.ThingTouchKey, PlayerTouchKey).
     /// </summary>
     OwnCreature,
 
