@@ -574,9 +574,18 @@ internal partial class CoopSave {
     /// on a way of its own are taken for steps from before the blow there, at the most (see
     /// <see cref="AwaitsLocalBlow"/>): the scene host's game has the blow a round trip later, and answers it with a
     /// step of its own, unless the blow sets nothing off there, and then tells that it is through with it (see
-    /// TellStrikeDone). This is for a word that never comes.
+    /// TellStrikeDone). This is for a word that never comes, and none can come while the link is held up, which is not
+    /// counted: the boss of the stage, killed by the user as the link broke for 11.7 s, was set back by the steps from
+    /// before, which came in a lump as it was back, into the whirlwind that it was killed in, 25.1 away, and flew and
+    /// died once more (the user's log of 11-29, 21:09:50.822).
     /// </summary>
     private const float LocalBlowAnswerWait = 1f;
+
+    /// <summary>
+    /// How long, in seconds, nothing has come from the other side, or what was sent to it has not been taken in there,
+    /// for the link to count as held up for <see cref="LocalBlowAnswerWait"/>.
+    /// </summary>
+    private const double LinkHeldUpAfter = 0.5;
 
     /// <summary>
     /// While a state machine goes through the states between into a step of the scene host's (see WalkInto): the
@@ -4802,7 +4811,14 @@ internal partial class CoopSave {
         }
 
         var now = Time.unscaledTime;
+        var link = _netClient.UpdateManager;
+        var heldUp = link.QuietSeconds > LinkHeldUpAfter || link.UntakenSeconds > LinkHeldUpAfter;
         foreach (var pair in _awaitedBlows.ToList()) {
+            if (heldUp) {
+                _awaitedBlows[pair.Key] = pair.Value with { Until = now + LocalBlowAnswerWait };
+                continue;
+            }
+
             if (now < pair.Value.Until) {
                 continue;
             }
