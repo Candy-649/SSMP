@@ -875,6 +875,7 @@ internal partial class CoopSave {
         _ownWays.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
+        _stepsCame.Clear();
         _stepsForBlows.Clear();
         _waysThrough.Clear();
         _awaitedBlows.Clear();
@@ -1374,6 +1375,7 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.OwnCreature:
                 update.CameAt = Time.unscaledTime;
+                NoteStay(player, update);
                 OnOwnCreature(player, update);
                 break;
             case CoopSaveUpdateKind.QuestShopPicks:
