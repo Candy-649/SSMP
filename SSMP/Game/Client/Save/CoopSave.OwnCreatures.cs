@@ -963,8 +963,11 @@ internal partial class CoopSave {
                 if (_wayInStep != null) {
                     PutAtSceneHostsStep(self, _wayInStep, StaysAtPut(self, _wayInStep));
 
-                    // What the states that it is set past switched there (see CoopSave.OwnSwitches)
-                    if (_wayInLoop != null || _wayInStep.PartCount == OwnToldPart) {
+                    // What the states that it is set past switched there, for a member who has just come in (see
+                    // CoopSave.OwnSwitches). A creature that this game runs already has what it switches as its own
+                    // states switched it, on a way into a step as well (USER 12-06 "改吧", of "一帧过渡里'抄房主开关'那套
+                    // 删掉，开关全交给游戏自己的状态去开关")
+                    if (_wayInStep.PartCount == OwnToldPart) {
                         keptOn = PutSwitches(self, _switchesThere, hostsStep);
                     }
                 }
@@ -2964,6 +2967,21 @@ internal partial class CoopSave {
         // CoopSave.OwnBlowSteps)
         if (IsAtOthersBlow(player, update)) {
             _blowsAsThere[fsm] = BlowOf(player, update);
+        }
+
+        // One into a state that the creature here is past on its way, as the way on from it leads to where it is (see
+        // PassedOnItsWay), is let go of, and it goes on from where it is. Set back from the end of its stab into the
+        // second half of it, where the scene host's went as its stab missed there, while the one here caught the user,
+        // the boss with the shield went on with the box of the first half switched on, as the state that switches it
+        // off never ran here, and struck the user with it four times, their first death among them (the user's log of
+        // 12-06, 21:35:26.577)
+        if (PassedOnItsWay(fsm, update)) {
+            Logger.Info(
+                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
+                $"game, which goes on by itself to '{fsm.ActiveStateName}', where it is here already, and goes on " +
+                "from here"
+            );
+            return;
         }
 
         // Put where the scene host's was as it makes a move, however near; a state machine that makes no move of it
@@ -5098,10 +5116,22 @@ internal partial class CoopSave {
     /// whatever its state goes by.
     /// </summary>
     private bool Reaches(Fsm fsm, string stateName, HashSet<string> told) {
-        if (fsm.ActiveState is not { } from || _heldOwnSteps.ContainsKey(fsm)) {
-            return false;
-        }
+        return fsm.ActiveState is { } from && !_heldOwnSteps.ContainsKey(fsm) &&
+               WayOnLeadsTo(fsm, from, stateName, told, true);
+    }
 
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself goes on from a state to another by the ways
+    /// that its states take by what they do themselves (see <see cref="ReachesByItself"/>), with the events that it is
+    /// told on the way: from the state that it is in, whose run at the player it goes after it ends by itself (see
+    /// EndsRun), or from the state of a step of the scene host's (see <see cref="PassedOnItsWay"/>).
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="from">The state that it goes on from.</param>
+    /// <param name="stateName">The state that it goes on to.</param>
+    /// <param name="told">The events that it is told on the way.</param>
+    /// <param name="isIn">Whether it is in the state that it goes on from.</param>
+    private bool WayOnLeadsTo(Fsm fsm, FsmState from, string stateName, HashSet<string> told, bool isIn) {
         var seen = new HashSet<FsmState> { from };
         var next = new Queue<FsmState>();
         next.Enqueue(from);
@@ -5119,7 +5149,7 @@ internal partial class CoopSave {
             foreach (var transition in ways) {
                 if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to ||
                     !told.Contains(transition.EventName) &&
-                    (byValue || byPlayers && !(state == from && EndsRun(fsm, transition.EventName)) &&
+                    (byValue || byPlayers && !(isIn && state == from && EndsRun(fsm, transition.EventName)) &&
                      !GoesOnByItself(state, transition.EventName) || !TakenByItself(state, transition) ||
                      state == from && TestsOnlyAtStart(state, transition.EventName) || PicksAPart(to) ||
                      PlacesByPlayer(to))) {
@@ -6242,6 +6272,22 @@ internal partial class CoopSave {
                 { } target && target != null) {
             GamePatcher.TakeSceneHostsTarget(creature, target);
         }
+    }
+
+    /// <summary>
+    /// Whether a step of the scene host's, which none that this game took by itself answers (see TakeOwnStep), goes into
+    /// a state that the state machine here is past on its way: from that state, its way on by what the states do
+    /// themselves leads to the state that it is in here (see <see cref="WayOnLeadsTo"/>), as it went on there by
+    /// another branch of the same move, or was set there (USER 12-06 "改吧", of "房主那一步如果在本机这一招已经走过的地方
+    /// （顺着这一招往下走能走到本机现在的位置），就丢掉，不往回拉"). Not one that a way out of the state here leads
+    /// into, which is its next step, as a walk that the scene host's took out of the stand that the walk ends in (see
+    /// <see cref="WayInto"/>), nor one for a member who has just come in, whose creature is put into the step from
+    /// where the room started it.
+    /// </summary>
+    private bool PassedOnItsWay(Fsm fsm, CoopSaveUpdate update) {
+        return update.PartCount != OwnToldPart && fsm.ActiveState is { } at && at.Name != update.StateName &&
+               fsm.GetState(update.StateName) is { } state && WayInto(fsm, update.StateName) == null &&
+               WayOnLeadsTo(fsm, state, at.Name, [], false);
     }
 
     /// <summary>
