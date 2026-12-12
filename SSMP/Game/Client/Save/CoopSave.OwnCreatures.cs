@@ -2764,7 +2764,7 @@ internal partial class CoopSave {
             if (newest && update.PartCount != OwnToldPart && update.Part != ThrownThings.NoPlayer &&
                 took.Side * update.Values[OwnBesideValue] < 0f && MovesAt(fsm, update) &&
                 TurnsToThePlayerOnce(fsm.ActiveState)) {
-                TurnRound(creature, fsm.ActiveState);
+                TurnTo(creature, fsm.ActiveState, -transform.localScale.x);
                 Logger.Info(
                     $"[Own creatures] '{place}' turned in '{update.StateName}' of '{fsm.Name}' to the player " +
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
@@ -2775,11 +2775,12 @@ internal partial class CoopSave {
                 // Facing the way it faced there as it took the step, when that is the step it is at and the state has
                 // not turned it here since: it faced the player it went after where this game has them. A state that
                 // turns it as it starts, toward the player it goes after, was turned back to the facing it had before,
-                // which the word tells, and turned again at the next step that came (review)
+                // which the word tells, and turned again at the next step that came (review). The speed that the state
+                // gave it the way it faced turns with it: turned alone, a flying pilgrim charged on backwards the way
+                // it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left, and died 18.9 from
+                // where it died there (the user's log of 12-01, 21:23:25.720)
                 Logger.Info($"[Own creatures] '{place}' faces the way it does in {player.Username}'s game");
-                var turned = transform.localScale;
-                turned.x = update.Values[2];
-                transform.localScale = turned;
+                TurnTo(creature, fsm.ActiveState, update.Values[2]);
             }
 
             return;
@@ -3060,13 +3061,15 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Turns a creature round, with the speed that a state of it gave it the way it faced, if the state did.
+    /// Turns a creature to a facing (its scale across), and if that turns it round, the speed with it that a state of
+    /// it gave it the way it faced, if the state did.
     /// </summary>
-    private static void TurnRound(GameObject creature, FsmState state) {
+    private static void TurnTo(GameObject creature, FsmState state, float facing) {
         var scale = creature.transform.localScale;
-        scale.x = -scale.x;
+        var turnsRound = Mathf.Sign(scale.x) != Mathf.Sign(facing);
+        scale.x = facing;
         creature.transform.localScale = scale;
-        if (Array.Exists(
+        if (turnsRound && Array.Exists(
                 state.Actions,
                 action => action is HutongGames.PlayMaker.Actions.SetVelocityByScale { Enabled: true }
             ) && creature.TryGetComponent<Rigidbody2D>(out var body)) {
