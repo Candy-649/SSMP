@@ -676,6 +676,10 @@ internal partial class CoopSave {
             new Action<Action<HeroController, int, bool, string, bool, bool, bool, HeroController.DeathTypes>,
                 HeroController, int, bool, string, bool, bool, bool, HeroController.DeathTypes>(OnSpecialDamage)
         );
+        _willKillHook = CreateHook(
+            typeof(HeroController).GetMethod(nameof(HeroController.WillDamageCauseDeath), InstanceFlags),
+            new Func<Func<HeroController, int, bool>, HeroController, int, bool>(OnWillDamageCauseDeath)
+        );
         _deathSoundHook = CreateHook(
             typeof(AudioPlayerOneShotSingle).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<AudioPlayerOneShotSingle>, AudioPlayerOneShotSingle>(OnDeathSound)
@@ -961,6 +965,22 @@ internal partial class CoopSave {
         }
 
         orig(self);
+    }
+
+    /// <summary>
+    /// The hook on the game asking whether a hurt is going to kill the player.
+    /// </summary>
+    private Hook? _willKillHook;
+
+    /// <summary>
+    /// Has a boss that takes the player off the screen in its grip let go of one whom the grip kills as of one who
+    /// lives through it, where a death is lying down to be pulled up. It asks first whether its hurt is going to kill,
+    /// which nothing else in the game asks, and then kills the player far off the screen, by a death of its own, and
+    /// never lets go, as the fight of a game of one is over: the boss was gone for the teammate from then on. Let go
+    /// of, the player has no health left, and dies of the hurt where the boss puts them down.
+    /// </summary>
+    private bool OnWillDamageCauseDeath(Func<HeroController, int, bool> orig, HeroController self, int damageAmount) {
+        return orig(self, damageAmount) && GetCheckedMembers().Count == 0;
     }
 
     /// <summary>
