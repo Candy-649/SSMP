@@ -63,11 +63,12 @@ internal partial class CoopHits {
 
     /// <summary>
     /// The strikes of other players on things that creatures threw, which came before the creature here threw the
-    /// thing, in the order they came, with when each came: in a game a moment behind, the bubbles that her tool popped
-    /// as they came out were still to come, the strikes on all 15 were dropped, and they stayed whole there (12-01
-    /// 22:11:29; USER 12-04 "123去修", to "这一下先留 1 秒左右，泡泡出来了再算到它身上").
+    /// thing, in the order they came, with when each came and the frame in which its thing was first seen out here, or
+    /// -1: in a game a moment behind, the bubbles that her tool popped as they came out were still to come, the strikes
+    /// on all 15 were dropped, and they stayed whole there (12-01 22:11:29; USER 12-04 "123去修", to "这一下先留 1 秒左
+    /// 右，泡泡出来了再算到它身上").
     /// </summary>
-    private readonly List<(CoopHitUpdate Update, float Since)> _earlyThingStrikes = [];
+    private readonly List<(CoopHitUpdate Update, float Since, int OutAt)> _earlyThingStrikes = [];
 
     /// <summary>
     /// The spawn method of the pool that all others end in.
@@ -616,7 +617,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Puts the twin here of a thing that a creature threw where it was in the partner's game as they struck,
     /// touched or were hurt by it, moving as it moved there, and has it go after their figure from now on, as it goes
-    /// after them there.
+    /// after them there. One that a creature threw which every game runs by itself goes on from where it is.
     /// </summary>
     /// <param name="target">The object of the thing that the update is for.</param>
     /// <param name="update">The update of the partner.</param>
@@ -625,7 +626,13 @@ internal partial class CoopHits {
             return;
         }
 
-        ThrownThings.PutAt(mark, update.Path);
+        // What a creature that every game runs by itself threw takes it where it is here: put where it was in the
+        // partner's game first, a word on the network late, it jumped there (USER 12-01 "很多不一定要精准到一定要挪到当时房主
+        // 的角度之类的程度，比如说受击，比如说怪物扔出去的东西砸到人之类的")
+        if (!ThrownThings.IsOwnThrow(mark)) {
+            ThrownThings.PutAt(mark, update.Path);
+        }
+
         ThrownThings.TurnTo(mark, FigureOf(update.PlayerId));
     }
 
@@ -670,19 +677,26 @@ internal partial class CoopHits {
     /// <returns>Whether it waits.</returns>
     private bool WaitsForItsThing(CoopHitUpdate update) {
         if (update.Kind is CoopHitKind.EnemyTag or CoopHitKind.ObjectSignWalk or CoopHitKind.ThrownChase ||
-            !ThrownThings.IsPath(update.Path) ||
-            ThrownThings.Find(update.Path) != null &&
-            !_earlyThingStrikes.Exists(waiting => waiting.Update.Path == update.Path)) {
+            !ThrownThings.IsPath(update.Path)) {
             return false;
         }
 
-        _earlyThingStrikes.Add((update, Time.unscaledTime));
+        // Behind another on any object of the same thing (review of 3b9d621)
+        var thing = ThrownThings.ThingOf(update.Path);
+        if (ThrownThings.Find(update.Path) != null &&
+            !_earlyThingStrikes.Exists(waiting => ThrownThings.ThingOf(waiting.Update.Path) == thing)) {
+            return false;
+        }
+
+        _earlyThingStrikes.Add((update, Time.unscaledTime, -1));
         return true;
     }
 
     /// <summary>
     /// Every frame: takes the strikes that waited for their things (see <see cref="WaitsForItsThing"/>), in the order
-    /// they came, each as its thing is here, or lets it go once it waited for <see cref="EarlyThingTime"/>.
+    /// they came, each in the frame after the one in which its thing came out here. A thing made anew starts its state
+    /// machines before the Update of the next frame, and until then drops what it is told (review of 3b9d621). Lets a
+    /// strike go once it waited for <see cref="EarlyThingTime"/> with its thing not here.
     /// </summary>
     private void UpdateEarlyThingStrikes() {
         if (_earlyThingStrikes.Count == 0) {
@@ -692,15 +706,21 @@ internal partial class CoopHits {
         var waiting = _earlyThingStrikes.ToArray();
         _earlyThingStrikes.Clear();
         var now = Time.unscaledTime;
-        foreach (var (update, since) in waiting) {
+        var frame = Time.frameCount;
+        foreach (var (update, since, outAt) in waiting) {
             if (ThrownThings.Find(update.Path) != null) {
+                if (outAt < 0 || outAt == frame) {
+                    _earlyThingStrikes.Add((update, since, outAt < 0 ? frame : outAt));
+                    continue;
+                }
+
                 NoteTraffic(
                     update.Scene, update.Path,
                     $"came out here {now - since:F2}s after a strike of another player on it, which it takes now"
                 );
                 OnCoopHitUpdate(update);
             } else if (now - since < EarlyThingTime) {
-                _earlyThingStrikes.Add((update, since));
+                _earlyThingStrikes.Add((update, since, -1));
             } else {
                 var what = update.Kind switch {
                     CoopHitKind.ObjectTouch => "touch",
@@ -711,7 +731,7 @@ internal partial class CoopHits {
                     CoopHitKind.ThrownCatch => "catch",
                     _ => "hit"
                 };
-                NotReplayed(update, what, $"the thing did not come out here in {EarlyThingTime:0.#} s");
+                NotReplayed(update, what, $"the thing was not here for {EarlyThingTime:0.#} s");
             }
         }
     }

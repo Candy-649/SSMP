@@ -1533,7 +1533,7 @@ internal static partial class SharedDice {
     /// </summary>
     public static string? NextOwnThrowKey(FsmStateAction action) {
         return NextOwnThrow(action) is { } thrown
-            ? "o." + thrown.Name.ToString("x8", CultureInfo.InvariantCulture) + "." +
+            ? ThrownThings.OwnStart + thrown.Name.ToString("x8", CultureInfo.InvariantCulture) + "." +
               thrown.Roller.ToString("x8", CultureInfo.InvariantCulture) + "." +
               thrown.Counts.ToString("x8", CultureInfo.InvariantCulture) + "." +
               thrown.Times.ToString(CultureInfo.InvariantCulture)

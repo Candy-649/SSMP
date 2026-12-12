@@ -65,6 +65,11 @@ internal static class ThrownThings {
     private const char PartStart = '|';
 
     /// <summary>
+    /// What the names of the things begin with that a creature which every game runs by itself throws.
+    /// </summary>
+    public const string OwnStart = "o.";
+
+    /// <summary>
     /// What stands between the path of a part of a thrown thing and where the thing was (see <see cref="PathOf(string,
     /// ThrownMark, GameObject, ThrownPlace)"/>).
     /// </summary>
@@ -209,6 +214,23 @@ internal static class ThrownThings {
     public static string PathOf(string key, ThrownMark mark, GameObject part, ThrownPlace place) {
         return $"{PathStart}{key}{PartStart}{PartsComponent.GetPath(mark.transform, part.transform)}{PlaceStart}" +
                $"{Hex(place.Position.x)}{Hex(place.Position.y)}{Hex(place.Velocity.x)}{Hex(place.Velocity.y)}";
+    }
+
+    /// <summary>
+    /// The part of a path that names a thrown thing, without the object under it and where it was (see
+    /// <see cref="PathOf(string, ThrownMark, GameObject, ThrownPlace)"/>).
+    /// </summary>
+    public static string ThingOf(string path) {
+        var partStart = path.IndexOf(PartStart);
+        return partStart < 0 ? path : path.Substring(0, partStart);
+    }
+
+    /// <summary>
+    /// Whether a thrown thing is one that a creature which every game runs by itself threw, or that such a thing threw
+    /// in turn, by its name (see SharedDice.NextOwnThrowKey).
+    /// </summary>
+    public static bool IsOwnThrow(ThrownMark mark) {
+        return mark.Key?.StartsWith(OwnStart, StringComparison.Ordinal) == true;
     }
 
     /// <summary>

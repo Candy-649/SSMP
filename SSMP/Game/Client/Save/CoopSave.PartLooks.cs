@@ -226,7 +226,7 @@ internal partial class CoopSave {
     private void LookOnInRun(Fsm self, FsmState toState, GameObject creature, GameObject player) {
         var part = self.GameObject;
         var partPath = ScenePath.Get(part.transform);
-        var key = PartLookKey(part.scene.name, partPath, self.Name, toState.Name);
+        var key = PartLookKey(part.scene.name, partPath, MachineKeys.Of(self), toState.Name);
         if (TakePartLookWord(key) is { } word) {
             Logger.Info(
                 $"[Own creatures] '{partPath}' goes on into '{toState.Name}' of '{self.Name}' in the same run, where " +

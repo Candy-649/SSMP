@@ -236,7 +236,8 @@ internal static partial class EntityFsmActions {
             var creature = OwnCreatures.Owning(action.Fsm.GameObject);
             var target = creature != null ? GamePatcher.TargetOf(creature) : null;
             var names = new ThrownThings.Series(
-                "o." + ownSeed.ToString("x8", System.Globalization.CultureInfo.InvariantCulture), 0,
+                ThrownThings.OwnStart +
+                ownSeed.ToString("x8", System.Globalization.CultureInfo.InvariantCulture), 0,
                 ThrownThings.CodeOf?.Invoke(target) ?? ThrownThings.NoPlayer, target
             );
             SetTimedRun(action, new TimedRun(ownSeed, names, false) { ByName = true, Visit = visit });
