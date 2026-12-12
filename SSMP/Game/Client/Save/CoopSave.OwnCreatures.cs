@@ -465,9 +465,10 @@ internal partial class CoopSave {
     /// The steps of the scene host's, with whose game they came from, that a state machine of a creature that every
     /// game runs by itself gets to here by itself from where it is, or is told to go to once another one of its
     /// creature gets to a step of its own (see <see cref="ToldOnTheWay"/>), the first first, as long as it has not got
-    /// to them (see <see cref="KeepOwnStep"/>).
+    /// to them (see <see cref="KeepOwnStep"/>), with whether it got to each by itself from where it was as it came.
     /// </summary>
-    private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step)>> _keptOwnSteps = new();
+    private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step, bool ByItself)>>
+        _keptOwnSteps = new();
 
     /// <summary>
     /// Whether this game takes the steps of the scene host's that a state machine kept (see
@@ -4424,15 +4425,24 @@ internal partial class CoopSave {
     /// TestsOnlyAtStart). It is a moment behind, and goes the same way as fast. Kept to get to by itself, a step into a
     /// state that puts something where the player is would stand where its way in was held, as a state finishes only
     /// once, until the scene host's next step or a second later, and then jump on through it (review of eac9c4f).
-    /// And by a way that another state machine of the creature is on its way here to tell it, whatever its own state
-    /// goes by (see <see cref="ToldOnTheWay"/>).
+    /// Or it gets there by a way that another state machine of the creature is on its way here to tell it (see
+    /// <see cref="ToldOnTheWay"/>).
     /// </summary>
     private bool ReachesByItself(Fsm fsm, string stateName) {
+        return Reaches(fsm, stateName, []) ||
+               ToldOnTheWay(fsm) is { Count: > 0 } told && Reaches(fsm, stateName, told);
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself gets from the state it is in to another
+    /// (see <see cref="ReachesByItself"/>), with the events that it is told on the way, each of which takes it on
+    /// whatever its state goes by.
+    /// </summary>
+    private bool Reaches(Fsm fsm, string stateName, HashSet<string> told) {
         if (fsm.ActiveState is not { } from || _heldOwnSteps.ContainsKey(fsm)) {
             return false;
         }
 
-        var told = ToldOnTheWay(fsm);
         var seen = new HashSet<FsmState> { from };
         var next = new Queue<FsmState>();
         next.Enqueue(from);
@@ -4473,18 +4483,20 @@ internal partial class CoopSave {
     /// <summary>
     /// The events that other state machines of a creature that every game runs by itself, or of its maker or a summon
     /// of it (see OwnCreatures.AreKin), tell a state machine of it in the steps of the scene host's that they kept (see
-    /// <see cref="KeepOwnStep"/>): it is told once they get there, and waits for the scene host's step then, which it
-    /// keeps until it does (see <see cref="UpdateKeptSteps"/>). Taken as it came, such a step was ahead of the
-    /// creature: the brawler of the coral, 0.7 s behind, was told there to break the spikes in its way as it still drew
-    /// itself up for its jump here, and to stop it again as it had just left the ground, and broke none of them in the
-    /// jump (Luminary's log of 11-29, 19:46:30.845 to 19:46:32.212). So were 74 steps of that evening more than 0.05 s
-    /// ahead of what told them.
+    /// <see cref="KeepOwnStep"/>), but for those on a way or in a move of their own, or in one that another player's
+    /// game leads, whose kept steps may be past (review of 410e06d): it is told once they get there, and waits for the
+    /// scene host's step then, which it keeps until it does, or until they are past that here (see
+    /// <see cref="UpdateKeptSteps"/>). Taken as it came, such a step was ahead of the creature: the brawler of the
+    /// coral, 0.7 s behind, was told there to break the spikes in its way as it still drew itself up for its jump here,
+    /// and to stop it again as it had just left the ground, and broke none of them in the jump (Luminary's log of
+    /// 11-29, 19:46:30.845 to 19:46:32.212). So were 74 steps of that evening more than 0.05 s ahead of what told them.
     /// </summary>
     private HashSet<string> ToldOnTheWay(Fsm fsm) {
         var events = new HashSet<string>();
         foreach (var pair in _keptOwnSteps) {
             var teller = pair.Key;
-            if (teller == fsm || teller.FsmComponent == null || !OwnCreatures.AreKin(
+            if (teller == fsm || teller.FsmComponent == null || _ownWays.Contains(teller) ||
+                _ledMoves.ContainsKey(teller) || PlaysOwnMove(teller) || !OwnCreatures.AreKin(
                     OwnCreatures.Owning(teller.GameObject), OwnCreatures.Owning(fsm.GameObject)
                 )) {
                 continue;
@@ -4990,7 +5002,7 @@ internal partial class CoopSave {
             _keptOwnSteps[fsm] = kept;
         }
 
-        kept.Add((player, update));
+        kept.Add((player, update, Reaches(fsm, update.StateName, [])));
     }
 
     /// <summary>
@@ -5048,7 +5060,7 @@ internal partial class CoopSave {
             // One that is taken may take the state machine on by itself into the state of the next, which then goes
             // (see ReachKeptStep; review of a0d1558: it was taken again)
             while (_keptOwnSteps.TryGetValue(fsm, out kept) && takes?.Invoke(kept[0].Step) != false) {
-                var (player, step) = kept[0];
+                var (player, step, _) = kept[0];
                 kept.RemoveAt(0);
                 if (kept.Count == 0) {
                     _keptOwnSteps.Remove(fsm);
@@ -5094,6 +5106,25 @@ internal partial class CoopSave {
             return false;
         }
 
+        // Behind one that another state machine of the creature is on its way to tell it (see ToldOnTheWay), only the
+        // steps of this one wait, and the creature goes on: the whole brawler of the coral would have waited, and the
+        // blows on it, up to 0.3 s, for its breaking of the spikes to be told (review of 410e06d). Not one at a blow,
+        // whose replay comes here right after it, and would set this one off as well (see CoopSave.OwnBlowSteps): those
+        // before it go with it, as they came
+        if (!Reaches(fsm, kept[0].Step.StateName, [])) {
+            if (update.PartCount is OwnStruckPart or OwnHostStruckPart) {
+                return false;
+            }
+
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
+                $"{player.Username}'s game, which waits here until it is told to go to '{kept[0].Step.StateName}', a " +
+                "step there before it"
+            );
+            KeepOwnStep(fsm, player, update);
+            return true;
+        }
+
         _stepsAfterMove[fsm] = [(player, update)];
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
@@ -5125,21 +5156,24 @@ internal partial class CoopSave {
 
         var now = Time.unscaledTime;
         foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
+            if (fsm.FsmComponent == null) {
+                _keptOwnSteps.Remove(fsm);
+                continue;
+            }
+
             // Set onto the latest, another state machine of the creature may have got to its own as well
             if (!_keptOwnSteps.TryGetValue(fsm, out var kept)) {
                 continue;
             }
 
             // One that waits here for the scene host's step out of where it is gets to none of them by itself (see
-            // ReachesByItself)
+            // ReachesByItself). Nor does one that another one was to tell the first of them, which is past that here
+            // and told it where it did not hear it, or was taken elsewhere, nor one whose next step came behind one
+            // that it was told (see KeepsForAfterMove)
             var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn);
             var cutShort = CutShortThere(fsm, kept[0].Step);
-            if (!holds && !cutShort && now - kept[0].Step.CameAt < MoveThroughWait) {
-                continue;
-            }
-
-            if (fsm.FsmComponent == null) {
-                _keptOwnSteps.Remove(fsm);
+            var toldNoMore = !kept[0].ByItself && !holds && !ReachesByItself(fsm, kept[0].Step.StateName);
+            if (!holds && !cutShort && !toldNoMore && now - kept[0].Step.CameAt < MoveThroughWait) {
                 continue;
             }
 
@@ -5156,13 +5190,15 @@ internal partial class CoopSave {
             // (see ToldOnTheWay). It takes the step, before those that wait for a move of the creature (review of
             // 510bb37: it went behind them, and was taken after them), as the game has it, and gets to the rest of them
             // by itself as before, where it does
-            if (holds || cutShort) {
+            if (holds || cutShort || toldNoMore) {
                 Logger.Info(
                     $"[Own creatures] '{kept[0].Step.ObjectPath}' " + (holds
                         ? $"waits in '{heldIn}' of '{fsm.Name}' for the scene host's step, which came already as one " +
                           $"that it was to get to by itself, and goes to '{kept[0].Step.StateName}'"
                         : $"goes to '{kept[0].Step.StateName}' of '{fsm.Name}', a step of the scene host's that it " +
-                          $"was to get to by itself, as a blow cut '{fsm.ActiveStateName}' short there")
+                          "was to get to by itself, as " + (cutShort
+                              ? $"a blow cut '{fsm.ActiveStateName}' short there"
+                              : $"nothing is on its way to tell it so in '{fsm.ActiveStateName}'"))
                 );
                 _takingStepsAfterMove = true;
                 _playingAsIs++;
@@ -5170,7 +5206,7 @@ internal partial class CoopSave {
                     TakeKeptSteps(
                         fsm,
                         step => _heldOwnSteps.ContainsKey(fsm) || CutShortThere(fsm, step) ||
-                                holds && !ReachesByItself(fsm, step.StateName)
+                                (holds || toldNoMore) && !ReachesByItself(fsm, step.StateName)
                     );
                 } finally {
                     _takingStepsAfterMove = false;
@@ -5193,7 +5229,7 @@ internal partial class CoopSave {
             // which tells a part of the room and takes the state machine nowhere (review of 4362d0d: the step into
             // the state that picks, which the creature stayed in, made no sound, as the pick was the last word)
             var lastOf = new Dictionary<(string, string, bool), CoopSaveUpdate>();
-            foreach (var (_, step) in kept.Concat(after)) {
+            foreach (var step in kept.Select(each => each.Step).Concat(after.Select(each => each.Step))) {
                 lastOf[(step.ObjectPath, step.FsmName, step.PartCount == OwnPickPart)] = step;
             }
 
