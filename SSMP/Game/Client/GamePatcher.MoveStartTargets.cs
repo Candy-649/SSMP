@@ -1167,9 +1167,10 @@ internal partial class GamePatcher {
     /// than <see cref="AimLookSpacing"/>: one that picks no moves rolls there whether to turn; one that no longer keeps
     /// the player it went after goes after the nearest player within its reach that it notices (see
     /// <see cref="AcquireNearestNoticed"/>), and so does one that notices players by no range of its own and goes after
-    /// no one yet. Such a creature - no range, no sight, no move it picks - aimed at the player of the game that runs
-    /// it before, whoever stood nearer, and never turned; one that fights by its aim alone after a range woke it went
-    /// on after the player it woke for wherever they went.
+    /// no one yet, and any that goes after no one while this game's player, at whom it aims then, lies down. Such a
+    /// creature - no range, no sight, no move it picks - aimed at the player of the game that runs it before, whoever
+    /// stood nearer, and never turned; one that fights by its aim alone after a range woke it went on after the player
+    /// it woke for wherever they went.
     /// </summary>
     /// <param name="machine">The FSM, or null.</param>
     private static void LookAsItAims(PlayMakerFSM? machine) {
@@ -1200,7 +1201,9 @@ internal partial class GamePatcher {
             return;
         }
 
-        if (KeptTarget(owner) == null && (GetApprovedEnemyTarget(owner) != null || !HasAwarenessRanges(owner))) {
+        if (KeptTarget(owner) == null &&
+            (GetApprovedEnemyTarget(owner) != null || !HasAwarenessRanges(owner) ||
+             LocalPlayerObject() is { } hero && PlayerTargetRegistry.IsPlayerDown(hero))) {
             AcquireNearestNoticed(owner, "as it aimed at a player");
         }
     }

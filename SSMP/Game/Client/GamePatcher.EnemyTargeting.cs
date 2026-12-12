@@ -557,6 +557,7 @@ internal partial class GamePatcher {
 
         ForgetWoundAnswersBackTo(player);
         MovesAtPlayers.RemoveAll(move => move.Player == player);
+        TurnOwnCreaturesAwayFrom(player);
         List<int>? owners = null;
         foreach (var pair in EnemyApprovedTargets) {
             if (pair.Value == player) {
@@ -578,6 +579,51 @@ internal partial class GamePatcher {
             $"{owners.Count} enemy(s) were going after a player who is now down, and have been let go; " +
             $"{turned} aim(s) were turned to who still stands"
         );
+    }
+
+    /// <summary>
+    /// Has the creatures that every game runs by itself which went after a player who went down, or, while that is this
+    /// game's player, after no one in particular (see CoopSave.AimedAtHere), go after whoever still stands nearest to
+    /// each of them, in every game as it comes to know of it, also with what they aim at in the midst of a state. Let
+    /// go of in the one game, as one that went after the figure of Luminary, and not in hers, where it went after no
+    /// one in particular, the boss with the splinters struck at the user in the user's game, and on at Luminary, who
+    /// lay there, in hers, 9.8 apart (both logs of 11-29, 21:21:02.8).
+    /// </summary>
+    /// <param name="player">The player who went down.</param>
+    private static void TurnOwnCreaturesAwayFrom(GameObject player) {
+        var hero = LocalPlayerObject();
+        var turned = new HashSet<GameObject>();
+        foreach (var creature in Entity.OwnCreatures.All.Select(each => each.Key)) {
+            if (creature == null || !creature.activeInHierarchy ||
+                (GetApprovedEnemyTarget(creature) ?? hero) != player ||
+                PlayerTargetRegistry.GetNearestPlayer(creature) is not { } standing) {
+                continue;
+            }
+
+            turned.Add(creature);
+            _takingSceneHostsTarget = true;
+            try {
+                ApproveEnemyTarget(creature, standing);
+            } finally {
+                _takingSceneHostsTarget = false;
+            }
+        }
+
+        if (turned.Count == 0) {
+            return;
+        }
+
+        foreach (var part in Entity.OwnCreatures.AllWithMachines()) {
+            if (part == null || GetEnemyTargetOwner(part) is not { } owner || !turned.Contains(owner)) {
+                continue;
+            }
+
+            foreach (var machine in part.GetComponents<PlayMakerFSM>()) {
+                if (!Entity.OwnCreatures.RunsInEachGame(machine)) {
+                    RetargetActiveTargetedFsmActions(machine);
+                }
+            }
+        }
     }
 
     /// <summary>
