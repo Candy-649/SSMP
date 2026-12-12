@@ -188,16 +188,23 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Whether an action is of the kinds that move an object after another at every frame.
+    /// </summary>
+    internal static bool IsFollowMover(FsmStateAction action) {
+        return FollowMovers.ContainsKey(action.GetType());
+    }
+
+    /// <summary>
     /// Whether an action moves the object of its state machine after a player at every frame: a follow mover of its
     /// own object that is given a player, this game's or the figure of another (see
     /// Entity.Action.EntityFsmActions.IsAPlayer), as the creature's target is put in its fields.
     /// </summary>
     internal static bool MovesAfterAPlayer(FsmStateAction action) {
-        var type = action.GetType();
-        if (!FollowMovers.ContainsKey(type)) {
+        if (!IsFollowMover(action)) {
             return false;
         }
 
+        var type = action.GetType();
         if (!FollowMoverObjectFields.TryGetValue(type, out var fields)) {
             fields = Array.FindAll(
                 type.GetFields(BindingFlags.Instance | BindingFlags.Public),
