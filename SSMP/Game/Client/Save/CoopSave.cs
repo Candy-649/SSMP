@@ -850,6 +850,7 @@ internal partial class CoopSave {
         _layoutPickingStates.Clear();
         _ownSteps.Clear();
         _statesBehind.Clear();
+        _ownSwitches.Clear();
         _heldOwnSteps.Clear();
         ForgetOwnFollows();
         _playerWayValues.Clear();
