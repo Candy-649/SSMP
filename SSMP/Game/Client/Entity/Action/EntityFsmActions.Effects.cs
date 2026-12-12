@@ -1021,8 +1021,11 @@ internal static partial class EntityFsmActions {
 
     /// <summary>
     /// The actions with which a creature puts one of its own things at the player character, turns it the way the
-    /// player faces, or takes where the player is, by the name of their type: the field that names the player, and the
-    /// field that names the thing that goes there or turns, if any.
+    /// player faces, or takes where the player is, or the angle and the distance of one of its things to them, by the
+    /// name of their type: the field that names the player, and the field that names the thing that goes there or
+    /// turns, if any. The silk sucker turns and stretches its threads to the player whose silk it sucks by the angle
+    /// and the distance: switched off in the game of another player than the one sucked, they reached nobody there,
+    /// and Luminary saw it suck the air (her log of 11-29, 14:48:05.374; USER "我朋友说它那边这个怪在吸空气").
     /// </summary>
     private static readonly Dictionary<string, (string Player, string? Thing)> PlayerReferences = new() {
         ["SetPositionToObject"] = ("targetObject", "gameObject"),
@@ -1030,7 +1033,9 @@ internal static partial class EntityFsmActions {
         ["MatchScaleSign"] = ("MatchTo", "Target"),
         ["GetPosition"] = ("gameObject", null),
         ["GetPosition2D"] = ("gameObject", null),
-        ["GetPosition2d"] = ("gameObject", null)
+        ["GetPosition2d"] = ("gameObject", null),
+        ["GetAngleToTarget2D"] = ("target", "gameObject"),
+        ["GetDistanceV2"] = ("target", "gameObject")
     };
 
     /// <summary>
