@@ -43,18 +43,18 @@ internal partial class GamePatcher {
     private static readonly string[] WalkLooks = ["UpdateWalking", "Update"];
 
     /// <summary>
-    /// The Walkers of creatures that every game runs by itself whose creature sees a player in its range in the scene
-    /// host's game, as that game told this one, which follows it (see <see cref="TakeWalkWord"/>).
+    /// The Walkers and WalkerV2s of creatures that every game runs by itself whose creature sees a player in its range
+    /// in the scene host's game, as that game told this one, which follows it (see <see cref="TakeWalkWord"/>).
     /// </summary>
-    private static readonly HashSet<Walker> SeenThere = [];
+    private static readonly HashSet<Component> SeenThere = [];
 
     /// <summary>
-    /// What the Walker of each creature that every game runs by itself saw when this game, the scene host's, last told
-    /// the members in the room, a player in its range and its sight or none (see <see cref="NoteSight"/>). One that is
-    /// not here is told at its next look, whatever it sees then: one never told, or told by another game before this
-    /// one came to run the room (see <see cref="RetellOwnWalks"/>).
+    /// What the Walker or WalkerV2 of each creature that every game runs by itself saw when this game, the scene
+    /// host's, last told the members in the room, a player in its range and its sight or none (see
+    /// <see cref="NoteSight"/>). One that is not here is told at its next look, whatever it sees then: one never told,
+    /// or told by another game before this one came to run the room (see <see cref="RetellOwnWalks"/>).
     /// </summary>
-    private static readonly Dictionary<Walker, bool> SightTold = [];
+    private static readonly Dictionary<Component, bool> SightTold = [];
 
     /// <summary>
     /// Tells the members in the room where the walk of a creature that every game runs by itself is in the scene host's
@@ -80,6 +80,8 @@ internal partial class GamePatcher {
                 _ownWalkHooks.Add(hook);
             }
         }
+
+        RegisterOwnWalkV2Hooks();
     }
 
     /// <summary>
@@ -275,7 +277,7 @@ internal partial class GamePatcher {
     /// whatever it sees at its first look since they were last told (see <see cref="SightTold"/>), but for a creature
     /// that walks for no other game, whose sight is told to the first who comes in as it looks next.
     /// </summary>
-    private static void NoteSight(Walker walker, bool seen) {
+    private static void NoteSight(Component walker, bool seen) {
         if (TellsWalk == null || SightTold.TryGetValue(walker, out var told) && told == seen ||
             Entity.OwnCreatures.Owning(walker.gameObject) is not { } creature || !TellsWalk(creature, seen, false)) {
             return;
@@ -317,6 +319,10 @@ internal partial class GamePatcher {
     /// <param name="from">Whose game told it, for the log.</param>
     internal static void TakeWalkWord(GameObject creature, bool sees, bool turned, BinaryReader reader, string from) {
         if (!creature.TryGetComponent<Walker>(out var walker)) {
+            if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
+                TakeWalkV2Word(walkerV2, creature, sees, turned, reader, from);
+            }
+
             return;
         }
 
@@ -351,6 +357,7 @@ internal partial class GamePatcher {
     /// </summary>
     internal static void RetellOwnWalks() {
         SightTold.Clear();
+        FacingsTold.Clear();
     }
 
     /// <summary>
@@ -360,14 +367,20 @@ internal partial class GamePatcher {
     internal static void ForgetOwnWalks() {
         SeenThere.Clear();
         SightTold.Clear();
+        FacingsTold.Clear();
     }
 
     /// <summary>
     /// Writes where the walk of a creature that every game runs by itself is, for a step of the scene host's: whether
     /// it walks, stands a while or turns, which way it faces, how long each goes on yet, and how many numbers of its
-    /// walk it rolled. Nothing for a creature with no Walker.
+    /// walk it rolled; for a WalkerV2, see <see cref="WriteWalkV2"/>. Nothing for a creature with neither.
     /// </summary>
     internal static void WriteWalk(BinaryWriter writer, GameObject creature) {
+        if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
+            WriteWalkV2(writer, walkerV2, creature);
+            return;
+        }
+
         if (!creature.TryGetComponent<Walker>(out var walker)) {
             return;
         }
@@ -392,6 +405,11 @@ internal partial class GamePatcher {
     /// they take it at the step that their own took already too (see CoopSave.OnOwnCreature).
     /// </summary>
     internal static void PutWalk(BinaryReader reader, GameObject creature) {
+        if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
+            PutWalkV2(reader, walkerV2, creature);
+            return;
+        }
+
         if (!creature.TryGetComponent<Walker>(out var walker)) {
             return;
         }
