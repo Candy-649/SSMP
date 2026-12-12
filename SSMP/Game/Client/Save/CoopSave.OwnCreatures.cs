@@ -1886,26 +1886,53 @@ internal partial class CoopSave {
             // as it was there
             GamePatcher.PutWalk(reader, creature);
             var transform = creature.transform;
-            if (!keepsPlace) {
-                transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
-                transform.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
-            }
+            if (TurnsByItself(creature, update)) {
+                Logger.Info(
+                    $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' crawls on here, turned otherwise than the " +
+                    "scene host's, and turns where its ground ends by itself"
+                );
+            } else {
+                if (!keepsPlace) {
+                    transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
+                    transform.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
+                }
 
-            var scale = transform.localScale;
-            scale.x = update.Values[2];
-            transform.localScale = scale;
-            // Its fall too, which a state that the way here left out may have switched off: the knight's choice of a
-            // slash of wind in the air did, and the jump that it was then set into never came down (Luminary's log of
-            // 11-19, 20:39:34.777)
-            if (creature.TryGetComponent<Rigidbody2D>(out var body)) {
-                body.linearVelocity = new Vector2(update.Values[5], update.Values[6]);
-                body.gravityScale = update.Values[7];
+                var scale = transform.localScale;
+                scale.x = update.Values[2];
+                transform.localScale = scale;
+                // Its fall too, which a state that the way here left out may have switched off: the knight's choice of
+                // a slash of wind in the air did, and the jump that it was then set into never came down (Luminary's
+                // log of 11-19, 20:39:34.777)
+                if (creature.TryGetComponent<Rigidbody2D>(out var body)) {
+                    body.linearVelocity = new Vector2(update.Values[5], update.Values[6]);
+                    body.gravityScale = update.Values[7];
+                }
             }
         }
 
         SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself crawls here (see Crawler) turned otherwise than the scene
+    /// host's was as it took a step, or turns now: a crawler turns where its ground ends and goes round its corners by
+    /// itself, as the game has it, which it does here a moment before or after the scene host's. Turned as that one
+    /// was, which had turned at the top of its wall there, it went on the way that it had set off, up the wall
+    /// backwards, its rays looking down the wall behind it, past the top and into the air, and was put back 3.4 at its
+    /// next step (the little blade spider, the user's log of 11-29, 14:43:33.569; USER "这个小蜘蛛感觉有问题",
+    /// "小蜘蛛你就让它自己按照游戏本身的设定到墙头转身呢").
+    /// </summary>
+    private static bool TurnsByItself(GameObject creature, CoopSaveUpdate update) {
+        if (!creature.TryGetComponent<Crawler>(out var crawler)) {
+            return false;
+        }
+
+        var transform = creature.transform;
+        return crawler.IsTurning || crawler.IsCrawling &&
+            (Mathf.Sign(transform.localScale.x) != Mathf.Sign(update.Values[2]) ||
+             Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.z, update.Values[3])) > 1f);
     }
 
     /// <summary>
