@@ -69,10 +69,16 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// How many of its last steps are kept of a state machine of a creature that every game runs by itself, to tell
-    /// whether it took a step of the scene host's creature before the word of it came.
+    /// How long a state machine of a creature that every game runs by itself keeps a step that it took, in seconds, to
+    /// tell whether it took a step of the scene host's creature before the word of it came; the step that it is at stays
+    /// kept as long as it is there (see <see cref="KeptOwnSteps"/>). Its last 8 steps were kept, however old, and one
+    /// step of the scene host's not found among them dropped them all: the muckman of the swamp, under the water, went
+    /// through 13 states in 0.03 s as it looked for where to come up, and the word of the step that began the look, which
+    /// came 0.4 s after it took it, was taken for one that it had yet to take. It was pulled back under the water, 26.9,
+    /// from where it was about to come up, twice (Luminary's log of 12-03, 21:56:59.000 and 21:56:59.098; USER 12-05
+    /// "1秒就差不多了吧").
     /// </summary>
-    private const int OwnStepsKept = 8;
+    private const float OwnStepsKeptFor = 1f;
 
     /// <summary>
     /// How far a creature that every game runs by itself may have stood from where the scene host's stood as both took
@@ -1325,17 +1331,15 @@ internal partial class CoopSave {
             : AimedAtHere(creature);
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), creature.transform.position, creature.transform.localScale.x,
-            target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self)
+            target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self),
+            Time.unscaledTime
         );
-        if (!_ownSteps.TryGetValue(self, out var steps)) {
+        if (KeptOwnSteps(self) is not { } steps) {
             steps = [];
             _ownSteps[self] = steps;
         }
 
         steps.Add(step);
-        if (steps.Count > OwnStepsKept) {
-            steps.RemoveAt(0);
-        }
 
         // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
         // answers this one and the steps before it, which a later step of the scene host's to the same state is not
@@ -6206,20 +6210,21 @@ internal partial class CoopSave {
     /// It is answered, and so are the steps before it, which the scene host's did not take: a later step of the scene
     /// host's that goes to the same state after as many rolls, like the next of two that a state machine with no
     /// rolls goes between, is not taken for it. One that it took on a way of its own from a blow is found by its state
-    /// alone (see _ownWays). With none found, none of them is on the way of the scene host's.
+    /// alone (see _ownWays). With none found, the steps stay kept for the scene host's next ones, as long as they are
+    /// kept (see <see cref="OwnStepsKeptFor"/>): dropped, the steps that it took before the word of the next came were
+    /// taken for steps yet to take, and it was set back onto them (both logs of 12-03).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="update">The step of the scene host's.</param>
     /// <param name="newest">Whether the step is the last that it took, the one it is at.</param>
     private OwnStep? TakeOwnStep(Fsm fsm, CoopSaveUpdate update, out bool newest) {
         newest = false;
-        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+        if (KeptOwnSteps(fsm) is not { } steps) {
             return null;
         }
 
         var index = OwnStepIndex(fsm, steps, update);
         if (index < 0) {
-            steps.Clear();
             return null;
         }
 
@@ -6263,7 +6268,25 @@ internal partial class CoopSave {
     /// host's answered yet (see <see cref="TakeOwnStep"/>), leaving the steps as they are.
     /// </summary>
     private bool HasOwnStep(Fsm fsm, CoopSaveUpdate update) {
-        return _ownSteps.TryGetValue(fsm, out var steps) && OwnStepIndex(fsm, steps, update) >= 0;
+        return KeptOwnSteps(fsm) is { } steps && OwnStepIndex(fsm, steps, update) >= 0;
+    }
+
+    /// <summary>
+    /// The steps that a state machine of a creature that every game runs by itself keeps, the last one last, those
+    /// taken longer ago than they are kept let go of but for the step that it is at (see
+    /// <see cref="OwnStepsKeptFor"/>), or null for one that took none.
+    /// </summary>
+    private List<OwnStep>? KeptOwnSteps(Fsm fsm) {
+        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+            return null;
+        }
+
+        var old = steps.FindLastIndex(step => Time.unscaledTime - step.At > OwnStepsKeptFor);
+        if (old >= 0) {
+            steps.RemoveRange(0, Mathf.Min(old + 1, steps.Count - 1));
+        }
+
+        return steps;
     }
 
     /// <summary>
@@ -6304,10 +6327,16 @@ internal partial class CoopSave {
     /// <summary>
     /// A step of a state machine of a creature that every game runs by itself: the state it went to, how many times
     /// its actions had rolled before (see SharedDice.RollCounts), where the creature was, the way it faced, how far
-    /// across from it the player was that it looked at, and whether it took it on a way of its own from a blow (see
-    /// TakeOwnStep).
+    /// across from it the player was that it looked at, whether it took it on a way of its own from a blow (see
+    /// TakeOwnStep), and when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>).
     /// </summary>
     private readonly record struct OwnStep(
-        string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false
+        string State,
+        List<int> Counts,
+        Vector3 Place,
+        float Facing,
+        float Side = 0f,
+        bool OwnWay = false,
+        float At = 0f
     );
 }

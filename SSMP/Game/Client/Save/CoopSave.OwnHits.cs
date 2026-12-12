@@ -243,7 +243,7 @@ internal partial class CoopSave {
     /// and not those of an earlier time through it (review).
     /// </summary>
     private bool LeftAtRollsOf(Fsm fsm, HashSet<FsmState> move, CoopSaveUpdate word) {
-        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+        if (KeptOwnSteps(fsm) is not { } steps) {
             return false;
         }
 
