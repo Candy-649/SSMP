@@ -998,6 +998,17 @@ internal partial class CoopSave {
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
+        // A blow of another player whose steps there it took as they came does not set it off (see CoopSave.OwnBlowSteps)
+        if (follows && !dies && TookBlowAsThere(self)) {
+            MachineSwitchToStateField?.SetValue(self, null);
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' is not set off from '{self.ActiveStateName}' to " +
+                $"'{toState.Name}' of '{self.Name}' by blow {CoopHits.ReplayedStrikeNumber} of the player " +
+                $"{CoopHits.ReplayedStriker}, whose steps in the scene host's game it took already"
+            );
+            return;
+        }
+
         // A move that a thing of this game's player sets off, which a state machine of theirs, or one that each game
         // runs by itself for its own player, tells it of, finds what they have on here, which every other game is told
         // (see CoopSave.OwnToolChecks)
@@ -2551,6 +2562,12 @@ internal partial class CoopSave {
             );
             KeepOwnStep(fsm, player, update);
             return;
+        }
+
+        // At a blow of another player, whose replay here comes after it, and sets this state machine off no more (see
+        // CoopSave.OwnBlowSteps)
+        if (IsAtOthersBlow(player, update)) {
+            _blowsAsThere[fsm] = BlowOf(player, update);
         }
 
         // Put where the scene host's was as it makes a move; a state machine that makes no move of it leaves it where
