@@ -653,11 +653,17 @@ internal partial class CoopSave {
 
     /// <summary>
     /// While a state machine goes on in a frame through what is left of a way of its own (see PlayOnInAFrame): that
-    /// state machine, and the states that it went through.
+    /// state machine, the state that it started from, the state of the step of the scene host's, and the states that it
+    /// gets to only through the one it started from; and the states that it went through.
     /// </summary>
-    private Fsm? _playingOn;
+    private PlayOn? _playOn;
 
     private readonly List<string> _playedOn = [];
+
+    /// <summary>
+    /// A state machine that goes on in a frame through what is left of a way of its own (see <see cref="_playOn"/>).
+    /// </summary>
+    private readonly record struct PlayOn(Fsm Fsm, FsmState From, string Step, HashSet<FsmState> Only);
 
     /// <summary>
     /// The player whose game's step of a creature that every game runs by itself this game took last, as the scene
@@ -853,6 +859,16 @@ internal partial class CoopSave {
             }
         }
 
+        // On what is left of a way of its own that it goes through in a frame, it goes on only as a state finishes,
+        // into a state that it gets to only through the one it started from and that it was not in yet, and stays in
+        // a state with a way into the step of the scene host's, which takes it on from there (see PlayOnInAFrame;
+        // review of e1c2f4c: a state that went on at once could take it into the step itself, which it would then be
+        // set into once more, or round a way that comes back to where it started)
+        if (_playOn is { } playOn && playOn.Fsm == self && !PlaysOnInto(playOn, toState)) {
+            MachineSwitchToStateField?.SetValue(self, null);
+            return;
+        }
+
         // The creature, or the part of it that takes its steps as it does
         var creature = machine.gameObject;
 
@@ -943,15 +959,19 @@ internal partial class CoopSave {
             _heldOwnSteps.Remove(self);
             _ownWays.Remove(self);
 
-            // The step itself may be a leap at this game's player, which this game plays from there, or a look at the
-            // silk of a player, whose game leads the move from it (see CoopSave.OwnSilkLooks), and never a talk,
-            // which each game's player has with the creature by themselves (see CoopSave.OwnTalks). A state on the way
-            // into it does what it does as it is entered, but on the way into the creature's fight, which may go
-            // through its talk, and to where it waits to be talked to, for a line of the talk or a prompt, which
-            // would take this game's player into a talk that the way leaves at once (review: a member who came in
-            // after the talk went through it on the way, and played every step after it by itself)
+            // The step itself may be a leap at this game's player, which this game plays from there, but for one before
+            // the last of the steps that it goes through in a frame (see CatchesUpInAFrame), or a look at the silk of a
+            // player, whose game leads the move from it (see CoopSave.OwnSilkLooks), and never a talk, which each
+            // game's player has with the creature by themselves (see CoopSave.OwnTalks). A state on the way into it
+            // does what it does as it is entered, but on the way into the creature's fight, which may go through its
+            // talk, and to where it waits to be talked to, for a line of the talk or a prompt, which would take this
+            // game's player into a talk that the way leaves at once (review: a member who came in after the talk went
+            // through it on the way, and played every step after it by itself)
             if (isTheStep) {
-                StartsOwnLeap(machine, toState);
+                if (!CatchesUpInAFrame(self, toState)) {
+                    StartsOwnLeap(machine, toState);
+                }
+
                 FollowsSilkLookAsTold(machine, toState, _wayInStep!, _stepsHost);
                 EnterOwnState(orig, self, toState);
                 return;
@@ -1231,6 +1251,16 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeStepHere(Action<Fsm, FsmState> orig, PlayMakerFSM machine, FsmState toState, StepKind kind) {
         var self = machine.Fsm;
+
+        // A state on what is left of a way of its own that it goes through in a frame is on a way that the scene
+        // host's did not go: it is kept as no step of its own for a step of that game to find later, nor does it reach
+        // a step kept or the last step that it is set onto (see PlayOnInAFrame; review of e1c2f4c: a later step of the
+        // scene host's into the same state would be taken for it and go by, with the rolls counted twice)
+        if (_playOn?.Fsm == self) {
+            EnterOwnState(orig, self, toState);
+            return;
+        }
+
         var creature = machine.gameObject;
         var teller = Fsm.EventData?.SentByFsm;
         var (waitedFor, hit, picks, places, byBeat, setOffHere, byLocalThing) = kind;
@@ -3106,31 +3136,53 @@ internal partial class CoopSave {
             return [];
         }
 
-        var only = Entity.Action.FsmReader.StatesOnlyThrough(fsm, from);
-        _playingOn = fsm;
+        _playOn = new PlayOn(fsm, from, step, Entity.Action.FsmReader.StatesOnlyThrough(fsm, from));
         try {
-            for (var i = 0; i < MaxWayInSteps && fsm.ActiveState is { } at && at.Name != step &&
-                            WayInto(fsm, step) == null; i++) {
-                var on = Array.Find(
-                    at.Transitions,
-                    way => way.EventName == FsmEvent.Finished.Name && way.ToFsmState is { } to && only.Contains(to)
-                );
+            for (var i = 0; i < MaxWayInSteps && fsm.ActiveState is { } at; i++) {
+                var on = Array.Find(at.Transitions, way => way.EventName == FsmEvent.Finished.Name);
                 if (on == null) {
                     break;
                 }
 
                 fsm.Event(on.FsmEvent);
 
-                // Its way on waits for the scene host's step there
+                // It goes on no further (see PlaysOnInto), or its way on waits for the scene host's step there
                 if (fsm.ActiveState == at) {
                     break;
                 }
             }
         } finally {
-            _playingOn = null;
+            _playOn = null;
         }
 
         return [.._playedOn];
+    }
+
+    /// <summary>
+    /// Whether a state machine that goes on in a frame through what is left of a way of its own goes on into a state
+    /// (see <see cref="PlayOnInAFrame"/>): as the state that it is in finishes, into one that it gets to only through
+    /// the state that it started from, and that it was not in yet on the way, out of a state from which no way leads
+    /// into the step of the scene host's (see <see cref="WayInto"/>), and so into the step itself neither.
+    /// </summary>
+    private bool PlaysOnInto(PlayOn playOn, FsmState toState) {
+        var fsm = playOn.Fsm;
+        return fsm.LastTransition is { } way && way.EventName == FsmEvent.Finished.Name &&
+               way.ToState == toState.Name && playOn.Only.Contains(toState) && toState != playOn.From &&
+               !_playedOn.Contains(toState.Name) && WayInto(fsm, playOn.Step) == null;
+    }
+
+    /// <summary>
+    /// Whether a state machine goes in this frame through steps that it is behind on, where nothing of its own starts
+    /// that plays over a while, like a leap at this game's player (see PlaysOwnLeap): on what is left of a way of its
+    /// own (see <see cref="PlayOnInAFrame"/>), and on the way to the scene host's latest steps, but at the last of
+    /// them, where it gets to by itself too, and in what that sets off (see <see cref="_lastSteps"/>,
+    /// <see cref="EnterQuietOnTheWay"/>). Review of e1c2f4c: a leap from a step in the middle of those would play here
+    /// at this game's player a whole leap that the scene host's made long before, and the steps after it would wait for
+    /// that leap.
+    /// </summary>
+    private bool CatchesUpInAFrame(Fsm fsm, FsmState toState) {
+        return _playOn != null || _settingOntoLatest && _playingAsIs == 0 && !_atLastStep.Contains(fsm) &&
+               !IsLastStepState(fsm, toState);
     }
 
     /// <summary>
@@ -5648,16 +5700,16 @@ internal partial class CoopSave {
     /// machine goes through in a frame on what is left of a way of its own (see <see cref="PlayOnInAFrame"/>).
     /// </summary>
     private void EnterQuietOnTheWay(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
-        if (_playingOn == fsm) {
+        if (_playOn?.Fsm == fsm) {
             _playedOn.Add(toState.Name);
         }
 
-        if (!_takingKeptSteps && !_settingOntoLatest && _playingOn == null) {
+        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null) {
             orig(fsm, toState);
             return;
         }
 
-        if (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm)) {
+        if (_playOn == null && (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm))) {
             _playingAsIs++;
             try {
                 orig(fsm, toState);
