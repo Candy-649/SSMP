@@ -35,7 +35,7 @@ internal static partial class FsmReader {
     private static readonly HashSet<string> ReadsWithoutActing = [
         "FindChild", "FindNamedChild", "GetChild", "GetParent", "GetRandomChild", "GetOwner", "GetHero",
         "FindGameObject", "FindAlertRange", "GetPosition", "GetScale", "GetRotation", "SetGameObject",
-        "SpawnObjectFromGlobalPool", "FireAtTarget"
+        "SetGameObjectDelay", "SpawnObjectFromGlobalPool", "FireAtTarget"
     ];
 
     /// <summary>

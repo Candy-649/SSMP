@@ -232,6 +232,22 @@ internal class EntityManager {
     }
 
     /// <summary>
+    /// Takes the creatures on something that the room made while the player is in it, like a ship that comes out with a
+    /// part of the room or comes back (see CoopSave.BroughtBack), as those of a room are taken as it loads.
+    /// </summary>
+    /// <param name="made">What it made.</param>
+    public static void FindCreaturesUnder(GameObject made) {
+        foreach (var deathEffects in made.GetComponentsInChildren<EnemyDeathEffects>(true)) {
+            var creature = PreInstantiated(deathEffects);
+            foreach (var thing in creature.GetChildren().Prepend(creature)) {
+                if (!IsCorpseObject(thing)) {
+                    Take(thing);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Takes an object of the room as a creature that every game runs by itself, if it is one.
     /// </summary>
     /// <param name="gameObject">The object.</param>

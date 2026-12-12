@@ -22,7 +22,8 @@ namespace SSMP.Game.Client.Save;
 /// own: following the host's, the partner's held still on their screen while the host looked elsewhere.
 ///
 /// The time of the room goes with that word, by which the games of players near each other start the rounds of a thing
-/// that sends creatures at them together (see GamePatcher.Senders).
+/// that sends creatures at them together (see GamePatcher.Senders), and by which the flying ships and the flame vents
+/// of a corridor go (see GamePatcher.RoomTimed).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -112,7 +113,7 @@ internal partial class CoopSave {
             word.Values.Add(clock.elapsed);
         }
 
-        if (word.Amounts.Count > 0 || GamePatcher.SendsCreatures) {
+        if (word.Amounts.Count > 0 || GamePatcher.SendsCreatures || GamePatcher.HasRoomTimed) {
             SendToRoomMembers(word);
         }
     }

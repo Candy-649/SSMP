@@ -1710,6 +1710,12 @@ internal partial class CoopSave {
                     $"{player.Username} wants to start the pin contest. Say yes there too, and you start together.",
                     $"{player.Username} 想开始扔飞镖的比赛。你也去那里选「是」，就一起开始。"
                 )
+                : IsSeaGameWish(asked.Wish)
+                ? Lang.Pick(
+                    $"{player.Username} wants to start a game that a character runs. Talk to the same character and " +
+                    "say yes too, and you start together.",
+                    $"{player.Username} 想开始一个小游戏。你也去找同一个角色、选「是」，就一起开始。"
+                )
                 : Lang.Pick(
                     $"{player.Username} wants to start a game of the festival. Say yes at the same game too, and you " +
                     "start together.",

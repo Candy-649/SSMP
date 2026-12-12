@@ -276,9 +276,9 @@ internal static class CoopHostSync {
     /// The version of the game that the merged save is marked with when the caller doesn't give the version of the game
     /// that runs: the version of the game this was written against (GameManager.PreparePlayerDataForSave).
     /// </summary>
-    public const string GameVersion = "1.0.30000";
+    public const string GameVersion = "1.1.33339";
 
-    public const int RevisionBreak = 28104;
+    public const int RevisionBreak = 32850;
 
     /// <summary>
     /// The kind of the place where a save wakes that is a bench (PlayerData.respawnType): 0 is a marker of a room,

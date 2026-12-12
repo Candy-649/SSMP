@@ -80,6 +80,11 @@ internal partial class CoopSave {
         Invincible,
 
         /// <summary>
+        /// Whether a blow that does not hurt it pushes it.
+        /// </summary>
+        InvincibleRecoil,
+
+        /// <summary>
         /// Which ways no blow pushes it.
         /// </summary>
         Recoil
@@ -127,6 +132,7 @@ internal partial class CoopSave {
             SetLayer set => (SwitchKind.Layer, set.gameObject, false),
             SetDamageHeroAmount set => (SwitchKind.Damage, set.target, false),
             SetInvincible set => (SwitchKind.Invincible, set.target, false),
+            SetInvincibleRecoil set => (SwitchKind.InvincibleRecoil, set.target, false),
             SetRecoilBlocked set => (SwitchKind.Recoil, set.Target, false),
             SetRecoilFreeze set => (SwitchKind.Recoil, set.target, false),
             _ => null
@@ -206,6 +212,8 @@ internal partial class CoopSave {
                 (byte) Mathf.Clamp(damager.damageDealt, 0, NotTold - 1),
             SwitchKind.Invincible when thing.TryGetComponent<HealthManager>(out var health) =>
                 (byte) Mathf.Clamp(health.InvincibleFromDirection * 2 + Of(health.IsInvincible), 0, NotTold - 1),
+            SwitchKind.InvincibleRecoil when thing.TryGetComponent<HealthManager>(out var health) =>
+                Of(health.invincibleRecoil),
             SwitchKind.Recoil when thing.TryGetComponent<Recoil>(out var recoil) => Bits([
                 recoil.IsUpBlocked, recoil.IsDownBlocked, recoil.IsLeftBlocked, recoil.IsRightBlocked,
                 recoil.FreezeInPlace
@@ -261,6 +269,9 @@ internal partial class CoopSave {
                 var health = thing.GetComponent<HealthManager>();
                 health.IsInvincible = (value & 1) != 0;
                 health.InvincibleFromDirection = value >> 1;
+                break;
+            case SwitchKind.InvincibleRecoil:
+                thing.GetComponent<HealthManager>().invincibleRecoil = on;
                 break;
             case SwitchKind.Recoil:
                 var recoil = thing.GetComponent<Recoil>();

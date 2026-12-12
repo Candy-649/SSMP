@@ -207,6 +207,13 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Whether a place is on the screen of another player in the room.
+    /// </summary>
+    public static bool IsOnAPartnersScreen(Vector2 position) {
+        return IsOnAPartnersScreen(position, CameraHalfWidth, CameraHalfHeight);
+    }
+
+    /// <summary>
     /// Whether a place is on the screen of another player in the room, standing and not between two rooms
     /// (PlayerTargetRegistry), worked out from where their figure is: no further from its middle than the given
     /// distances across and up.

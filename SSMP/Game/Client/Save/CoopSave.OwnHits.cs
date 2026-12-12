@@ -129,8 +129,8 @@ internal partial class CoopSave {
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(
-                fsm.ActiveStateName, SharedDice.RollCounts(creature), creature.transform.position,
-                creature.transform.localScale.x
+                fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
+                OwnCreatures.BodyOf(creature).localScale.x
             )
         );
         word.PartCount = part;
@@ -191,7 +191,9 @@ internal partial class CoopSave {
         if (fsm.ActiveState == from && way != null && atRolls) {
             // A thing that flies by itself, like a rock, goes off where it hurt the player there (USER 12-08 "如果这块石头还
             // 在就挪到那个位置炸就行了"); a creature that makes moves plays it where it is (see CoopSave.IsFlyingThing)
-            var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
+            var away = Vector2.Distance(
+                OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
+            );
             var put = IsFlyingThing(creature);
             Logger.Info(
                 $"[Own creatures] {told}, and goes there by '{by}' here too, where it " +

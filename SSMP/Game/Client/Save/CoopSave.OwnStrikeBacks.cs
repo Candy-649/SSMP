@@ -106,8 +106,8 @@ internal partial class CoopSave {
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(
-                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), creature.transform.position,
-                creature.transform.localScale.x
+                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
+                OwnCreatures.BodyOf(creature).localScale.x
             )
         );
         word.PartCount = OwnStrikeBackPart;

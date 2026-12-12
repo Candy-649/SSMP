@@ -95,7 +95,7 @@ public static class EventHooks {
     private static Hook? _heroControllerUseLavaBellHook;
 
     /// <summary>
-    /// Hook for GameMap.PositionCompassAndCorpse.
+    /// Hook for GameMap.PositionCompassAndCorpseNoUpdate, which the quick map and the inventory both show the map by.
     /// </summary>
     private static Hook? _gameMapPositionCompassAndCorpseHook;
     /// <summary>
@@ -237,7 +237,7 @@ public static class EventHooks {
     /// This is deliberately not an event: only one thing can decide how a death plays out, and everyone who only wants
     /// to know that a death happened uses <see cref="HeroControllerDie"/> instead and is left alone by this.
     /// </summary>
-    public static Func<IEnumerator, bool, bool, IEnumerator>? HeroControllerDieWrapper;
+    public static Func<IEnumerator, bool, HeroController.DeathTypes, IEnumerator>? HeroControllerDieWrapper;
 
     /// <summary>
     /// Event that is called when HeroController.UseLavaBell is called.
@@ -245,7 +245,7 @@ public static class EventHooks {
     public static event Action? UseLavaBell;
 
     /// <summary>
-    /// Event that is called when GameMap.PositionCompassAndCorpse is called.
+    /// Event that is called when GameMap.PositionCompassAndCorpseNoUpdate is called, as the map is shown.
     /// </summary>
     public static event Action<GameMap>? GameMapPositionCompassAndCorpse;
     /// <summary>
@@ -390,7 +390,7 @@ public static class EventHooks {
         );
 
         _gameMapPositionCompassAndCorpseHook = new Hook(
-            typeof(GameMap).GetMethod(nameof(GameMap.PositionCompassAndCorpse)),
+            typeof(GameMap).GetMethod(nameof(GameMap.PositionCompassAndCorpseNoUpdate), BindingFlags),
             OnGameMapPositionCompassAndCorpse
         );
         _gameMapCloseQuickMapHook = new Hook(
@@ -602,17 +602,17 @@ public static class EventHooks {
     }
 
     private static IEnumerator OnHeroControllerDie(
-        Func<HeroController, bool, bool, IEnumerator> orig,
+        Func<HeroController, bool, HeroController.DeathTypes, IEnumerator> orig,
         HeroController self,
         bool nonLethal,
-        bool frostDeath
+        HeroController.DeathTypes deathType
         ) {
-        HeroControllerDie?.Invoke(nonLethal, frostDeath);
+        HeroControllerDie?.Invoke(nonLethal, deathType == HeroController.DeathTypes.Frost);
 
-        var death = orig(self, nonLethal, frostDeath);
+        var death = orig(self, nonLethal, deathType);
         var wrapper = HeroControllerDieWrapper;
 
-        return wrapper == null ? death : wrapper(death, nonLethal, frostDeath);
+        return wrapper == null ? death : wrapper(death, nonLethal, deathType);
     }
 
     private static void OnUseLavaBell(Action<HeroController> orig, HeroController self) {

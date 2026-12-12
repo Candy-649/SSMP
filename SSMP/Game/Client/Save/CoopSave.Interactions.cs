@@ -483,6 +483,8 @@ internal partial class CoopSave {
             return;
         }
 
+        StandUpAsTheRoomTakesThemAlong(self, toState);
+
         // The chain of a pull switch, or a pole that bends, whose ring the local player let go of while a member still
         // holds it here stays held, and a pole that bent as far as it goes for members alone throws nobody off here
         // (see CoopSave.PullRings)
@@ -1479,6 +1481,11 @@ internal partial class CoopSave {
             } else if (field?.FieldType == typeof(int)) {
                 if (playerData.GetInt(name) != value) {
                     playerData.SetInt(name, value);
+                    changed++;
+                }
+            } else if (field?.FieldType == typeof(float)) {
+                if ((int) playerData.GetFloat(name) != value) {
+                    playerData.SetFloat(name, value);
                     changed++;
                 }
             } else if (field != null && field.FieldType.IsEnum && Convert.ToInt32(field.GetValue(playerData)) != value) {

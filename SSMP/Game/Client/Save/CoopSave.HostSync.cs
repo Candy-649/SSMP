@@ -552,10 +552,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a scene is no room of the world, like an opening or the cinematic of a ride: the game's own cinematic
-    /// scenes, which SSMP's list of scenes without play lacks two of.
+    /// scenes, which SSMP's list of scenes without play lacks one of.
     /// </summary>
     private static bool IsSceneWithoutRoom(string scene) {
-        return SceneUtil.IsNonGameplayScene(scene) || scene is "Opening_Sequence_Act3" or "Cinematic_Submarine_travel";
+        return SceneUtil.IsNonGameplayScene(scene) || scene == "Opening_Sequence_Act3";
     }
 
     /// <summary>

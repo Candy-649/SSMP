@@ -44,6 +44,10 @@
     "targeted_where_player": true
   },
   {
+    "type": "SetGameObjectDelay",
+    "targeted_where_player": true
+  },
+  {
     "type": "FaceDirection",
     "targeted_fsm": true
   },
@@ -124,6 +128,10 @@
     "targeted_fsm": true
   },
   {
+    "type": "DistanceWalkV2",
+    "targeted_fsm": true
+  },
+  {
     "type": "DistanceWalkServitor",
     "targeted_fsm": true
   },
@@ -149,6 +157,18 @@
   },
   {
     "type": "FindClosest",
+    "targeted_where_player": true
+  },
+  {
+    "type": "GetClosestGameObject",
+    "targeted_where_player": true
+  },
+  {
+    "type": "GetHorizontallyClosestGameObject",
+    "targeted_where_player": true
+  },
+  {
+    "type": "GetTrackTriggerClosestObject",
     "targeted_where_player": true
   },
   {

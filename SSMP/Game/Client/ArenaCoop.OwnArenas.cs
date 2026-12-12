@@ -125,6 +125,7 @@ internal partial class ArenaCoop {
             FlingObjectsFromGlobalPool fling => fling.gameObject,
             FlingObjectsFromGlobalPoolVel fling => fling.gameObject,
             FlingObjectsFromGlobalPoolTime fling => fling.gameObject,
+            FlingObjectsFromGlobalPoolTimeActive fling => fling.gameObject,
             _ => null
         };
         return made?.Value is { } prefab && prefab != null && prefab.GetComponent<HealthManager>() != null;

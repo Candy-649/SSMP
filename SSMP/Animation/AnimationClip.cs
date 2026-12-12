@@ -887,5 +887,57 @@ internal enum AnimationClip {
     /// Down slash with Beast crest, as the spin grinds on ("SpinBall Grind"): unsent, the character of the player
     /// kept the pose of the clip before it on the screens of the others
     /// </summary>
-    SpinBallGrind
+    SpinBallGrind,
+
+    /// <summary>
+    /// The moves of the Seafarer crest: the hold on what its slashes hook, the tear out of it, its stab down, its
+    /// charged slash, and the other look of its heal, which every second round of it plays
+    /// </summary>
+    SlashHook,
+    SlashAltHook,
+    SlashTearAntic,
+    SlashTear,
+    SlashAltTearAntic,
+    SlashAltTear,
+    HookCancel,
+    DownstabAntic,
+    Downstab,
+    DownstabHook,
+    DownstabTear,
+    UpSlashHook,
+    UpSlashTear,
+    DashAttackHook,
+    DashAttackTearAntic,
+    DashAttackTear,
+    NeedleArtAntic,
+    NeedleArtAttack,
+    BindChargeGroundAlt,
+    BindChargeAirAlt,
+    BindChargeTwirlGroundAlt,
+    BindChargeTwirlAirAlt,
+    BindBurstGroundAlt,
+    BindBurstAirAlt,
+
+    /// <summary>
+    /// Poses that the game gave the hero with version 1.1
+    /// </summary>
+    SprintmasterLandToStart,
+    SprintmasterToIdle,
+    SprintmasterToIdleSmooth,
+    BayShipEscape,
+    BayShipEscapeLand,
+    KneelFront,
+    KneelFrontTalk,
+    KneelFrontEnd,
+    KneelFrontHurt,
+    KneelFrontEndHurt,
+    LookUpHalfEndToIdle,
+    SitLookLeftIdle,
+    SurfaceCurrentInTumbleLoop,
+    TurnBackThreeQuarterEnd,
+    SitImpact,
+    KneelToChallengeIdle,
+    SurfaceRoarLock,
+    AbyssKneelTurnToIdle,
+    HurtLookDownEnd
 }

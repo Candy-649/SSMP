@@ -30,6 +30,7 @@ internal static class TimedThrows {
     /// </summary>
     private static readonly Type[] Kinds = [
         typeof(FlingObjectsFromGlobalPoolTime),
+        typeof(FlingObjectsFromGlobalPoolTimeActive),
         typeof(FlingObjectsFromGlobalPoolVelTime),
         typeof(SpawnObjectFromGlobalPoolOverTime),
         typeof(SpawnObjectFromGlobalPoolOverTimeV2)

@@ -305,7 +305,9 @@ internal partial class CoopSave {
         "RandomlyFlipFloat", "ClampAngleByScale", "BoolTestMulti", "BoolTestToGameObject", "CheckXPosition",
         "CheckYPosition", "CheckIfToolEquipped", "CheckIsBlackThreaded", "RayCast2dV2", "SendRandomEvent",
         "SendRandomEventV4", "SendEventToRegister", "SetFsmBool", "SetFsmFloat", "SetFsmGameObject", "SetFsmVector2",
-        "SpawnObjectFromGlobalPool", "Tk2dWatchAnimationEvents", "TransitionToAudioSnapshot"
+        "SpawnObjectFromGlobalPool", "Tk2dWatchAnimationEvents", "TransitionToAudioSnapshot", "BoolCompare",
+        "BoolFlipEveryFrame", "CheckYPositionV2", "FloatAddV3", "FloatInRangeV2", "FloatOperatorConditional",
+        "SetBoolByXScale", "SetFloatValueV2"
     ];
 
     /// <summary>
@@ -409,8 +411,9 @@ internal partial class CoopSave {
         "GetVelocity2d", "GetSpeed2d", "GetScale", "GetAngleToTarget2D", "SetFloatValue", "SetFloatValueV2",
         "SetIntValue", "SetBoolValue", "SetBoolValueAtTime", "FloatAdd", "FloatAddV2", "FloatSubtract", "FloatMultiply",
         "FloatMultiplyV2", "FloatDivide", "FloatOperator", "FloatAbs", "FloatClamp", "FloatMinClamp", "FloatInRange",
-        "FloatSignToBool", "IntAdd", "IntOperator", "IntClamp", "IntTestToBool", "IntCompareToBool", "BoolFlip",
-        "BoolOperator", "ConvertIntToFloat", "ConvertFloatToInt", "ConvertBoolToFloat", "ConvertBoolToInt"
+        "FloatAddV3", "FloatInRangeV2", "FloatOperatorConditional", "FloatSignToBool", "IntAdd", "IntOperator",
+        "IntClamp", "IntTestToBool", "IntCompareToBool", "BoolFlip", "BoolOperator", "BoolCompare", "SetBoolByXScale",
+        "ConvertIntToFloat", "ConvertFloatToInt", "ConvertBoolToFloat", "ConvertBoolToInt"
     ];
 
     /// <summary>
@@ -754,6 +757,7 @@ internal partial class CoopSave {
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
         EntityManager.PicksOwnGroup = PickOwnGroup;
+        RegisterBroughtBackHooks();
         _ownCreatureHooks.Add(CreateHook(
             typeof(Fsm).GetMethod("SwitchState", flags, null, [typeof(FsmState)], null),
             new Action<Action<Fsm, FsmState>, Fsm, FsmState>(OnOwnCreatureStep)
@@ -1447,9 +1451,10 @@ internal partial class CoopSave {
             ? told.There
             : AimedAtHere(creature);
         var looks = LooksAtPlayersAt(self.ActiveState, toState);
+        var body = OwnCreatures.BodyOf(creature);
         var step = new OwnStep(
-            toState.Name, SharedDice.RollCounts(creature), creature.transform.position, creature.transform.localScale.x,
-            target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self),
+            toState.Name, SharedDice.RollCounts(creature), body.position, body.localScale.x,
+            target != null ? target.transform.position.x - body.position.x : 0f, _ownWays.Contains(self),
             Time.unscaledTime, looks
         );
         if (KeptOwnSteps(self) is not { } steps) {
@@ -1484,14 +1489,14 @@ internal partial class CoopSave {
 
             TakeLooksAsTold(self, kept);
             if (MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) &&
-                !Mathf.Approximately(creature.transform.localScale.x, kept.Values[2])) {
+                !Mathf.Approximately(body.localScale.x, kept.Values[2])) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' by " +
                     "itself and faces as the scene host's did"
                 );
-                var turned = creature.transform.localScale;
+                var turned = body.localScale;
                 turned.x = kept.Values[2];
-                creature.transform.localScale = turned;
+                body.localScale = turned;
             }
         }
 
@@ -2009,7 +2014,7 @@ internal partial class CoopSave {
     ) {
         // Where it is and how it is turned as the blow kills it, where every other game has it die too, and where its
         // death looks, which its death here looks at too, as every other game's does (see DeathLookHere)
-        var transform = self.transform;
+        var transform = OwnCreatures.BodyOf(self.gameObject);
         var where = transform.position;
         var facing = transform.localScale.x;
         var turned = transform.eulerAngles.z;
@@ -2023,7 +2028,7 @@ internal partial class CoopSave {
 
         // How fast it goes and falls, which a death that its state machines play goes on with, and, in the scene host's
         // game, how many times it rolled, from which that death rolls on
-        var body = self.GetComponent<Rigidbody2D>();
+        var body = transform.GetComponent<Rigidbody2D>();
         var speed = body != null ? body.linearVelocity : Vector2.zero;
         var fall = body != null ? body.gravityScale : 0f;
         List<int> counts = [(int) (CoopHits.IsMakingLocalStrike ? CoopHits.LocalStrikeNumber : 0)];
@@ -2196,8 +2201,8 @@ internal partial class CoopSave {
         IEnumerable<string>? setOnIt = null,
         bool waitedFor = false
     ) {
-        var transform = machine.transform;
-        var speed = machine.TryGetComponent<Rigidbody2D>(out var body) ? body.linearVelocity : Vector2.zero;
+        var transform = OwnCreatures.BodyOf(machine.gameObject);
+        var speed = transform.TryGetComponent<Rigidbody2D>(out var body) ? body.linearVelocity : Vector2.zero;
         var fall = body != null ? body.gravityScale : 0f;
         var fsm = machine.Fsm;
 
@@ -2572,7 +2577,7 @@ internal partial class CoopSave {
     /// those of the players who were here as it died (see <see cref="OwnLyingDeadKey"/>).
     /// </summary>
     private void TellLyingDead(ClientPlayerData player, string scene, string place, GameObject creature) {
-        var lying = creature.transform;
+        var lying = OwnCreatures.BodyOf(creature);
         var at = lying.position;
         Logger.Info($"[Own creatures] {player.Username} is told that '{place}' lies dead here, and dies there too");
         Send(new CoopSaveUpdate {
@@ -2658,7 +2663,9 @@ internal partial class CoopSave {
             : now;
         var update = OwnCreatureUpdate(
             machine,
-            new OwnStep(state.Name, counts, thing.transform.position, thing.transform.localScale.x)
+            new OwnStep(
+                state.Name, counts, OwnCreatures.BodyOf(thing).position, OwnCreatures.BodyOf(thing).localScale.x
+            )
         );
         update.TargetId = player.Id;
         update.PartCount = OwnToldPart;
@@ -2844,7 +2851,7 @@ internal partial class CoopSave {
             // 反的方向弹出去了"; USER 12-01 "但是11-20号那次不一致不是因为boss没有正确的朝着玩家命中它时候的方向倒吗"). One out of sight here, like a driller
             // under the ground, dies where it died there, as its corpse comes out where it is, and one that lies dead,
             // for a member who came in, where it lies
-            var dying = creature.transform;
+            var dying = OwnCreatures.BodyOf(creature);
             var diedAt = new Vector3(update.Values[0], update.Values[1], dying.position.z);
             var lay = update.Key == OwnLyingDeadKey;
             var isPut = lay || IsUnseen(creature);
@@ -2898,7 +2905,7 @@ internal partial class CoopSave {
             // A death that its state machines play goes on as fast as it went there, and from as many rolls as the
             // scene host's, and the blow that it died of there, which comes after this word, kills it no more
             if (update.Key == 0) {
-                if (creature.TryGetComponent<Rigidbody2D>(out var body)) {
+                if (OwnCreatures.BodyOf(creature).TryGetComponent<Rigidbody2D>(out var body)) {
                     body.linearVelocity = new Vector2(update.Values[7], update.Values[8]);
                     body.gravityScale = update.Values[9];
                 }
@@ -3169,7 +3176,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var transform = creature.transform;
+        var transform = OwnCreatures.BodyOf(creature);
         var there = new Vector3(update.Values[0], update.Values[1], transform.position.z);
         var found = TakeOwnStep(fsm, update, out var newest);
 
@@ -3525,7 +3532,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var here = fsm.GameObject.transform.position;
+        var here = OwnCreatures.BodyOf(fsm.GameObject).position;
         var beside = new Vector3(step.Values[OwnBesideValue], step.Values[OwnBesideValue + 1], 0f);
         var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
         var seen = here + beside;
@@ -3570,6 +3577,7 @@ internal partial class CoopSave {
     private void PutAtSceneHostsStep(Fsm fsm, CoopSaveUpdate update, bool stays) {
         GoOnFromCheck(fsm);
         var creature = fsm.GameObject;
+        var transform = OwnCreatures.BodyOf(creature);
         using var reader = new BinaryReader(new MemoryStream(update.Bytes));
         var worked = ToldValues.Read(reader);
         SharedDice.PutPastPicks(reader, fsm);
@@ -3580,7 +3588,6 @@ internal partial class CoopSave {
             // The walk first: the game's own steps of it turn the creature and set it going, which the rest then puts
             // as it was there
             GamePatcher.PutWalk(reader, creature);
-            var transform = creature.transform;
             if (TurnsByItself(creature, update)) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' crawls on here, turned otherwise than the " +
@@ -3599,7 +3606,7 @@ internal partial class CoopSave {
                 // Its fall too, which a state that the way here left out may have switched off: the knight's choice of
                 // a slash of wind in the air did, and the jump that it was then set into never came down (Luminary's
                 // log of 11-19, 20:39:34.777)
-                if (creature.TryGetComponent<Rigidbody2D>(out var body)) {
+                if (transform.TryGetComponent<Rigidbody2D>(out var body)) {
                     body.linearVelocity = new Vector2(update.Values[5], update.Values[6]);
                     body.gravityScale = update.Values[7];
                 }
@@ -3608,15 +3615,14 @@ internal partial class CoopSave {
             }
         } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&
                    !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update)) {
-            var scale = creature.transform.localScale;
+            var scale = transform.localScale;
             NoteTurnAsThere(creature, fsm, update, scale.x);
             scale.x = update.Values[2];
-            creature.transform.localScale = scale;
+            transform.localScale = scale;
             ClimbOnFromPut(creature);
         } else if (PutsThere(fsm, update, stays)) {
             // A thing that flies by itself, which a player touched there, goes off where it was there (see
             // IsFlyingThing)
-            var transform = creature.transform;
             transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
         }
 
@@ -3720,14 +3726,15 @@ internal partial class CoopSave {
     /// it gave it the way it faced, if the state did.
     /// </summary>
     private static void TurnTo(GameObject creature, FsmState state, float facing) {
-        var scale = creature.transform.localScale;
+        var transform = OwnCreatures.BodyOf(creature);
+        var scale = transform.localScale;
         var turnsRound = Mathf.Sign(scale.x) != Mathf.Sign(facing);
         scale.x = facing;
-        creature.transform.localScale = scale;
+        transform.localScale = scale;
         if (turnsRound && Array.Exists(
                 state.Actions,
                 action => action is HutongGames.PlayMaker.Actions.SetVelocityByScale { Enabled: true }
-            ) && creature.TryGetComponent<Rigidbody2D>(out var body)) {
+            ) && transform.TryGetComponent<Rigidbody2D>(out var body)) {
             body.linearVelocity = new Vector2(-body.linearVelocity.x, body.linearVelocity.y);
         }
     }
@@ -4674,8 +4681,9 @@ internal partial class CoopSave {
         }
 
         var ends = RunEndOf(state, eventName);
+        var creature = OwnCreatures.BodyOf(OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject);
         if (ends == RunEnd.None || KeepsAfterAPlayer(state) ||
-            !(OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body)) {
+            !creature.TryGetComponent<Rigidbody2D>(out var body)) {
             return false;
         }
 
@@ -5374,7 +5382,7 @@ internal partial class CoopSave {
         }
 
         var creature = fsm.GameObject;
-        var by = new Vector2(update.Values[0], update.Values[1]) - (Vector2) creature.transform.position;
+        var by = new Vector2(update.Values[0], update.Values[1]) - (Vector2) OwnCreatures.BodyOf(creature).position;
         if (by.sqrMagnitude < 0.0001f || !Catches.WouldTouchTheLocalPlayer(creature, by)) {
             return false;
         }
@@ -5404,8 +5412,9 @@ internal partial class CoopSave {
     /// </summary>
     private static bool StaysNear(GameObject creature, CoopSaveUpdate update) {
         return update.PartCount != OwnToldPart &&
-               Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1])) <=
-               OwnCreatureNear && !IsUnseen(creature);
+               Vector2.Distance(
+                   OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
+               ) <= OwnCreatureNear && !IsUnseen(creature);
     }
 
     /// <summary>
@@ -5999,7 +6008,8 @@ internal partial class CoopSave {
         var check = fsm.ActiveState;
         if (!_cameInFrame.TryGetValue(fsm, out var frame) || frame != Time.frameCount || !MakesMoves(fsm) ||
             check.ActiveActions.Exists(action => !action.Finished) ||
-            !fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body) || body.linearVelocity == Vector2.zero) {
+            !OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) ||
+            body.linearVelocity == Vector2.zero) {
             return false;
         }
 
@@ -6507,11 +6517,11 @@ internal partial class CoopSave {
             TimeIn(state) >= step.StayedThere || Time.unscaledTime - step.CameAt >= MoveThroughWait ||
             _heldOwnSteps.ContainsKey(fsm) || OwnCreatures.IsPart(fsm.GameObject) || KeepsAfterAPlayer(state) ||
             !MovesAt(fsm, step) || StaysWhereItIs(fsm, step) || IsOfACatch(fsm, step) || IsUnseen(fsm.GameObject) ||
-            !fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body)) {
+            !OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body)) {
             return false;
         }
 
-        var way = new Vector2(step.Values[0], step.Values[1]) - (Vector2) fsm.GameObject.transform.position;
+        var way = new Vector2(step.Values[0], step.Values[1]) - (Vector2) body.transform.position;
         return body.linearVelocity.magnitude >= RunsPastSpeed && Vector2.Dot(body.linearVelocity, way) > 0f;
     }
 

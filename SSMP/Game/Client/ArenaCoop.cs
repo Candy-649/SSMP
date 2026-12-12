@@ -186,7 +186,7 @@ internal partial class ArenaCoop {
     /// </summary>
     internal static readonly HashSet<string> BossArenaScenes = new(StringComparer.OrdinalIgnoreCase) {
         "tut_03", "room_crowcourt_02", "shadow_18", "coral_27", "dust_chef", "bone_steel_servant", "song_04",
-        "weave_03", "slab_16b"
+        "weave_03", "slab_16b", "bay_01_boss", "bay_cave_11"
     };
 
     /// <summary>

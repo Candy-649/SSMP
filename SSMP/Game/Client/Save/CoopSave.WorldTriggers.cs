@@ -123,6 +123,9 @@ internal partial class CoopSave {
         new(["Chain Drop Platform"], "Control", "LAND", "Break Antic", ["Idle"], ["Idle"]),
         new(["drop pillar_chunk"], "Control", "TOUCH", "Break Antic 1", ["Idle"], ["Idle"]),
 
+        // A boat that fires a volley of flares as a player passes it, once
+        new(["Pirate_Flare_Volley"], "Control", "ENTER", "Fire Flares", ["Idle"], ["Idle"]),
+
         // A roof that bursts open as a player walks under it, letting in the creatures that wait above, once
         new(["Dock Bomber Ambush"], "Control", "ENTER", "Explode", ["Idle"], ["Idle"]),
 

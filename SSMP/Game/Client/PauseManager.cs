@@ -158,23 +158,29 @@ internal sealed class PauseManager {
     /// (<c>GameManager.SetIsInventoryOpen</c>, after it marks the backpack open), which while connected left the local
     /// character frozen in the middle of a move, such as putting away the map to open the backpack's map, and stopped
     /// the creatures of a room this game runs for every player in it. Like the pause menu while connected, the backpack
-    /// leaves world time running: the pause is the game's own but for stopping the time.
+    /// leaves world time running: the pause is the game's own but for stopping the time. Neither of them puts the body
+    /// of the character back where it stood as the pause began either, as the game does once a pause ends: with the
+    /// time going on it has moved since.
     /// </summary>
     /// <param name="orig">The original vanilla method.</param>
     /// <param name="self">The game manager instance.</param>
     /// <param name="isPaused">Whether the game is paused or unpaused.</param>
     private void GameManagerOnSetPausedState(OrigSetPausedState orig, global::GameManager self, bool isPaused) {
-        if (!isPaused || !_netClient.IsConnected || PlayerData.instance is not { isInventoryOpen: true }) {
+        if (!_netClient.IsConnected) {
             orig(self, isPaused);
             return;
         }
 
-        _keepTimeRunning = true;
+        // Before too, for a pause that began before this game connected
+        self.pauseCapturedHeroBody = false;
+        _keepTimeRunning = isPaused && PlayerData.instance is { isInventoryOpen: true };
         try {
             orig(self, isPaused);
         } finally {
             _keepTimeRunning = false;
         }
+
+        self.pauseCapturedHeroBody = false;
     }
 
     /// <summary>

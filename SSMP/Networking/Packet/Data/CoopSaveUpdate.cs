@@ -1013,5 +1013,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// the range, and <see cref="CoopSaveUpdate.Amounts"/> holds the round and 1 if a player is in the range there, so
     /// that the larvae have not rolled for it yet, or else 0.
     /// </summary>
-    LarvaRound
+    LarvaRound,
+
+    /// <summary>
+    /// What came back in the room that <see cref="CoopSaveUpdate.Scene"/> names, as the player of the sender rested or
+    /// was put back after a fall, or before the player it is for came in (see CoopSave.BroughtBack):
+    /// <see cref="CoopSaveUpdate.Names"/> holds the creatures by their places and the ships and pods by their paths,
+    /// and <see cref="CoopSaveUpdate.Amounts"/> two numbers for each, how often it came back and, of a ship, whether
+    /// something was done to it since (1) or it was shot down (2).
+    /// </summary>
+    BroughtBack
 }

@@ -145,7 +145,9 @@ internal partial class CoopHits {
         var from = _heroNoiseFrom;
         _heroNoiseFrom = null;
         orig(worldPosition, radius, intensity, allowOffScreen);
-        if (from != null) {
+
+        // The game makes none right after a room loads
+        if (from != null && NoiseMaker.CanCreateNoise) {
             TellNoise(from, worldPosition, false, new Vector2(radius, 0f), intensity, allowOffScreen);
         }
     }
@@ -164,7 +166,7 @@ internal partial class CoopHits {
         var from = _heroNoiseFrom;
         _heroNoiseFrom = null;
         orig(worldPosition, size, intensity, allowOffScreen);
-        if (from != null) {
+        if (from != null && NoiseMaker.CanCreateNoise) {
             TellNoise(from, worldPosition, true, size, intensity, allowOffScreen);
         }
     }

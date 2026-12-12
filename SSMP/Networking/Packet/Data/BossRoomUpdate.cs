@@ -229,5 +229,12 @@ internal enum BossRoomUpdateKind : byte {
     /// handed over their share then play too once they are next to its character (see BossRoomCoop.TalkStories):
     /// <see cref="BossRoomUpdate.Path"/> is the character, and <see cref="BossRoomUpdate.FsmName"/> its FSM.
     /// </summary>
-    TalkStoryPlayed
+    TalkStoryPlayed,
+
+    /// <summary>
+    /// The sender called the boss of a room with something of their own, as every player was there, and the intro of
+    /// the fight plays in the games of the others too (see BossRoomCoop.FightCalls): the machine of the room that plays
+    /// it goes from <see cref="BossRoomUpdate.FromState"/> into <see cref="BossRoomUpdate.ToState"/> there.
+    /// </summary>
+    FightCalled
 }

@@ -48,6 +48,11 @@ internal class NeedleStrike : DamageAnimationEffect {
     private static GameObject? _chargeSlashShaman;
 
     /// <summary>
+    /// Cached game object for the charge slash for Seafarer crest.
+    /// </summary>
+    private static GameObject? _chargeSlashSeafarer;
+
+    /// <summary>
     /// Cached game object for the charge slash for Beast crest.
     /// </summary>
     private static GameObject? _chargeSlashBeast;
@@ -129,6 +134,7 @@ internal class NeedleStrike : DamageAnimationEffect {
             _chargeSlashWanderer = null;
             _chargeSlashArchitect = null;
             _chargeSlashShaman = null;
+            _chargeSlashSeafarer = null;
             _chargeSlashBeast = null;
             _chargeSlashBeastRage = null;
         }
@@ -345,6 +351,29 @@ internal class NeedleStrike : DamageAnimationEffect {
             return;
         }
 
+        if (crestType.IsSeafarer()) {
+            _chargeSlashSeafarer ??= _localAttacks.FindGameObjectInChildren("Charge Slash Seafarer");
+            if (_chargeSlashSeafarer == null) {
+                Logger.Warn("Could not find Charge Slash Seafarer in local attacks");
+                return;
+            }
+
+            var strikeObj = HeroCopies.Make(_chargeSlashSeafarer, playerAttacks.transform);
+            strikeObj.layer = AttackLayer;
+            strikeObj.name = "Needle Strike (Seafarer)";
+
+            // The shake of the screen that its animation makes is for the player whose slash it is
+            strikeObj.GetComponent<CameraControlAnimationEvents>().IsActive = false;
+
+            ModifyDamagingSlashObject(strikeObj.FindGameObjectInChildren("slash 01"), damage);
+
+            // The game switches it on as the clip that brings it starts
+            strikeObj.SetActive(true);
+
+            strikeObj.DestroyAfterTime(5f);
+            return;
+        }
+
         if (crestType is CrestType.Shaman) {
             _chargeSlashShaman ??= _localAttacks.FindGameObjectInChildren("Charge Slash Shaman");
             if (_chargeSlashShaman == null) {
@@ -370,7 +399,7 @@ internal class NeedleStrike : DamageAnimationEffect {
 
     /// <inheritdoc/>
     public override byte[] GetEffectInfo() {
-        return SlashBase.GetSlashEffectInfo();
+        return SlashBase.GetSlashEffectInfo(true);
     }
 
     /// <summary>

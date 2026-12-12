@@ -17,10 +17,11 @@ internal static partial class FsmReader {
     /// </summary>
     private static readonly HashSet<string> PlayerActionNames = [
         "SetHeroCState", "SetHeroCStateDelay", "HeroControllerMethods", "ClearHeroEffects", "ClearHeroEffectsInstant",
-        "ClearHeroEffectsLite", "DamageHeroDirectly", "DamageHeroDirectlyV2", "CanHeroTakeDamage",
-        "CanHeroTakeDamageIgnoreInvul", "CanHeroBeGrabbed", "CanHeroBeGrabbedV2", "SetHeroParent", "SetHeroStunned",
-        "SetHeroMaggoted", "HeroRelinquishControlDynamic", "HeroInvulnerability", "HeroLockState", "HeroBoxControl",
-        "DoHeroRecoil", "AddHeroInputBlocker", "SetHeroAffectedByGravity", "AddUsingSilk", "RemoveUsingSilk"
+        "ClearHeroEffectsLite", "DamageHeroDirectly", "DamageHeroDirectlyV2", "DamageHeroDirectlyV3",
+        "CanHeroTakeDamage", "CanHeroTakeDamageIgnoreInvul", "CanHeroBeGrabbed", "CanHeroBeGrabbedV2", "SetHeroParent",
+        "SetHeroStunned", "SetHeroMaggoted", "HeroRelinquishControlDynamic", "HeroInvulnerability", "HeroLockState",
+        "HeroBoxControl", "HeroBoxForceAir", "SetHeroBlockDamage", "SetHeroSceneTransitionBlock", "DoHeroRecoil",
+        "AddHeroInputBlocker", "SetHeroAffectedByGravity", "AddUsingSilk", "RemoveUsingSilk"
     ];
 
     /// <summary>
@@ -30,8 +31,8 @@ internal static partial class FsmReader {
         "WOUND START", "WOUND END", "HERO GRAB", "HERO GRAB BREAK", "HERO GRAB END", "HERO GRAB RELEASE",
         "HERO GRAB RELEASE FORCED", "HERO GRAB RELEASE SOFT", "HERO GRAB VULNERABLE", "HERO SPIT", "BONK BACK",
         "MULTI WOUND 3", "MULTI WOUND FORCED", "MULTI WOUND HAZARD", "MULTI WOUND HAZARD WEAK", "MULTI WOUND STEAM",
-        "MULTI WOUND WEAK", "MULTI LAG HIT", "MULTI ZAP HIT", "MULTI DOUBLE STRIKE", "MULTI POLLEN HIT",
-        "MULTI HIT NO EFFECT", "MULTI HIT RELEASE"
+        "MULTI WOUND WEAK", "MULTI LAG HIT", "MULTI ZAP HIT", "MULTI ZAP HIT BLUE", "MULTI DOUBLE STRIKE",
+        "MULTI POLLEN HIT", "MULTI SALT HIT", "MULTI HIT NO EFFECT", "MULTI HIT RELEASE"
     ];
 
     /// <summary>

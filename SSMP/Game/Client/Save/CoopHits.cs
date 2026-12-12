@@ -686,12 +686,12 @@ internal partial class CoopHits {
                 null,
                 [
                     typeof(GameObject), typeof(CollisionSide), typeof(int), typeof(HazardType),
-                    typeof(DamagePropertyFlags)
+                    typeof(DamagePropertyFlags), typeof(bool)
                 ],
                 null
             ),
-            new Action<Action<HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags>,
-                HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags>(OnHeroTakeDamage)
+            new Action<Action<HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags, bool>,
+                HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags, bool>(OnHeroTakeDamage)
         );
         AddHook(
             typeof(WitchBindEffects).GetMethod(
@@ -784,6 +784,7 @@ internal partial class CoopHits {
         RegisterOwnTagHooks();
         RegisterBreakHooks();
         RegisterNoiseHooks();
+        RegisterCannonHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
@@ -1831,17 +1832,18 @@ internal partial class CoopHits {
     /// stops the creature of what hurt them alone (see <see cref="StoppedBy"/>).
     /// </summary>
     private static void OnHeroTakeDamage(
-        Action<HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags> orig,
+        Action<HeroController, GameObject, CollisionSide, int, HazardType, DamagePropertyFlags, bool> orig,
         HeroController self,
         GameObject go,
         CollisionSide damageSide,
         int damageAmount,
         HazardType hazardType,
-        DamagePropertyFlags damagePropertyFlags
+        DamagePropertyFlags damagePropertyFlags,
+        bool playWoundAudio
     ) {
         _parried = go;
         try {
-            orig(self, go, damageSide, damageAmount, hazardType, damagePropertyFlags);
+            orig(self, go, damageSide, damageAmount, hazardType, damagePropertyFlags, playWoundAudio);
         } finally {
             _parried = null;
         }
@@ -4055,6 +4057,7 @@ internal partial class CoopHits {
         writer.Write(hit.IsNailTag);
         writer.Write(hit.IgnoreNailPosition);
         writer.Write(hit.IsHarpoon);
+        writer.Write(hit.IgnoreBlock);
 
         var hero = creature != null ? HeroController.SilentInstance : null;
         writer.Write(hero != null);
@@ -4132,6 +4135,7 @@ internal partial class CoopHits {
             hit.IsNailTag = reader.ReadBoolean();
             hit.IgnoreNailPosition = reader.ReadBoolean();
             hit.IsHarpoon = reader.ReadBoolean();
+            hit.IgnoreBlock = reader.ReadBoolean();
             source.Beside = reader.ReadBoolean() ? new Vector2(reader.ReadSingle(), reader.ReadSingle()) : null;
             source.Ranges = ReadRanges(reader);
 

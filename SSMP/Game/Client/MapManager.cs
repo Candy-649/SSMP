@@ -199,14 +199,19 @@ internal class MapManager : IMapManager {
             mapZone = gameMap.currentSceneMapZone;
         }
 
+        // One room moves about and is on the map where it stands, in an area that may be another, as the game's own
+        // head is put there (GameMap.UpdateCurrentScene)
+        var mapName = gameMap.GetSceneName(sceneName);
+
         // The room on the map is looked up only when the map, the room or the area is another than last time:
         // GameMap.GetSceneInfo reads the name of every room of the area on the map until it finds it, a new string
         // each, and this is every frame. Where it is on the map is worked out each time, as GetSceneInfo does.
-        if (gameMap != _sceneInfoMap || sceneName != _sceneInfoName || mapZone != _sceneInfoZone ||
+        if (gameMap != _sceneInfoMap || mapName != _sceneInfoName || mapZone != _sceneInfoZone ||
             (_sceneInfoObject is not null && _sceneInfoObject == null)) {
-            gameMap.GetSceneInfo(sceneName, mapZone, out var scene, out var sceneObj, out _);
+            var zone = mapName == sceneName ? mapZone : gameMap.GetMapZoneFromSceneName(mapName);
+            gameMap.GetSceneInfo(mapName, zone, out var scene, out var sceneObj, out _);
             _sceneInfoMap = gameMap;
-            _sceneInfoName = sceneName;
+            _sceneInfoName = mapName;
             _sceneInfoZone = mapZone;
             _sceneInfoScene = scene;
             _sceneInfoObject = sceneObj;
@@ -219,11 +224,14 @@ internal class MapManager : IMapManager {
             var sceneTransform = currentSceneObj.transform;
             var parent = sceneTransform.parent;
             if (parent == null) {
-                gameMap.GetSceneInfo(sceneName, mapZone, out currentScene, out currentSceneObj, out currentScenePos);
+                gameMap.GetSceneInfo(mapName, mapZone, out currentScene, out currentSceneObj, out currentScenePos);
             } else {
-                var local = sceneTransform.localPosition;
-                var parentLocal = parent.localPosition;
-                currentScenePos = new Vector2(local.x + parentLocal.x, local.y + parentLocal.y);
+                currentScenePos = sceneTransform.localPosition + parent.localPosition;
+
+                // The rooms of a part of an area that has a map of its own are one further down
+                if (parent.TryGetComponent<GameMapIsolatedSceneGroup>(out _)) {
+                    currentScenePos += (Vector2) parent.parent.localPosition;
+                }
             }
         }
 
@@ -244,12 +252,12 @@ internal class MapManager : IMapManager {
     private GameMap? _sceneInfoMap;
 
     /// <summary>
-    /// The name of the room that <see cref="_sceneInfoObject"/> was looked up for.
+    /// The name on the map of the room that <see cref="_sceneInfoObject"/> was looked up for.
     /// </summary>
     private string? _sceneInfoName;
 
     /// <summary>
-    /// The area that <see cref="_sceneInfoObject"/> was looked up in.
+    /// The area that the room was said to be in as <see cref="_sceneInfoObject"/> was looked up.
     /// </summary>
     private MapZone _sceneInfoZone;
 

@@ -1,3 +1,4 @@
+using System.Linq;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Internals;
 using SSMP.Util;
@@ -37,8 +38,10 @@ internal class DashSlashAntic : DamageAnimationEffect {
                 AudioUtil.PlayAudio(playRandomAudioClipAction, playerObject);
                 break;
             case CrestType.Beast:
-                playAudioAction = sprintFsm.GetFirstAction<PlayAudioEvent>("Warrior Antic");
-                AudioUtil.PlayAudio(playAudioAction, playerObject);
+                foreach (var sound in sprintFsm.GetState("Warrior Antic").Actions.OfType<PlayAudioEvent>()) {
+                    AudioUtil.PlayAudio(sound, playerObject);
+                }
+
                 break;
             case CrestType.Architect:
                 playAudioAction = sprintFsm.GetFirstAction<PlayAudioEvent>("Drill Charge Start");
@@ -46,6 +49,11 @@ internal class DashSlashAntic : DamageAnimationEffect {
                 break;
             case CrestType.Shaman:
                 playAudioAction = sprintFsm.GetFirstAction<PlayAudioEvent>("Shaman Antic");
+                AudioUtil.PlayAudio(playAudioAction, playerObject);
+                break;
+            case CrestType.Seafarer:
+            case CrestType.SeafarerV2:
+                playAudioAction = sprintFsm.GetFirstAction<PlayAudioEvent>("SF Antic");
                 AudioUtil.PlayAudio(playAudioAction, playerObject);
                 break;
             default:

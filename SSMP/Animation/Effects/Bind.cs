@@ -26,6 +26,7 @@ internal class Bind : DamageAnimationEffect {
     private const string CursedMidClip = "Bind Cursed Mid";
     private const string CursedEndClip = "Bind Cursed End";
     private const string WitchBindObjectName = "Whip_Bind_silk_antic";
+    private const string SeafarerSilkObjectName = "seafarer_bind_silk";
 
     /// <summary>
     /// Keeps track of special bind scenarios, mostly to do with Shaman Crest.
@@ -50,6 +51,17 @@ internal class Bind : DamageAnimationEffect {
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
+        var flags = new Flags(effectInfo);
+
+        // A clip that only goes on with a bind that another clip began, but for the rounds of the bind after its first
+        if (BindState == State.Round || BindState == State.Air && crestType.IsSeafarer()) {
+            if (flags.IsLaterRound && crestType is not (CrestType.Beast or CrestType.Witch or CrestType.Shaman)) {
+                PlayLaterRound(playerObject, crestType, flags);
+            }
+
+            return;
+        }
+
         // Every bind in the air goes on to this clip after "BindCharge Ground" began it with its effect, a bind under
         // the curse plays it alone: the Bind FSM goes from "Do Bind" straight to "Cursed Bind Start" (USER 11-12
         // "那个我朋友在畸芽状态下尝试敷丝的时候会有一个特效，那个特效也没同步", "只要敷丝的时候得到畸芽状态就可以了"), and the
@@ -58,19 +70,20 @@ internal class Bind : DamageAnimationEffect {
             if (crestType == CrestType.Cursed && CreateObjects(playerObject, out var cursedEffects)) {
                 PlayCursedFail(playerObject, cursedEffects);
             } else if (crestType is not (CrestType.Beast or CrestType.Witch or CrestType.Shaman)) {
-                PlayAirBindAgain(playerObject, new Flags(effectInfo));
+                PlayAirBindAgain(playerObject, flags);
             }
 
             return;
         }
 
-        var flags = new Flags(effectInfo);
-
         var randomClipAction = GetOrFindBindFsm().GetFirstAction<GetRandomAudioClipFromTable>("Bind Start");
         var playAudioAction = GetOrFindBindFsm().GetFirstAction<PlayAudioEvent>("Bind Start");
 
         if (BindState == State.Normal) {
-            AudioUtil.PlayAudio(playAudioAction, randomClipAction, playerObject);
+            // The voice comes with the first round alone
+            if (!flags.IsLaterRound) {
+                AudioUtil.PlayAudio(playAudioAction, randomClipAction, playerObject);
+            }
 
             var oneShotSingleAction = GetOrFindBindFsm().GetFirstAction<AudioPlayerOneShotSingle>("Check Grounded");
             AudioUtil.PlayAudio(oneShotSingleAction, playerObject);
@@ -93,6 +106,10 @@ internal class Bind : DamageAnimationEffect {
                 if (!shouldContinue) {
                     return;
                 }
+                break;
+            case CrestType.Seafarer:
+            case CrestType.SeafarerV2:
+                PlaySeafarerSilk(bindEffects);
                 break;
             default:
                 PlayNormalStart(bindEffects, flags);
@@ -187,6 +204,40 @@ internal class Bind : DamageAnimationEffect {
         var oneShotSingleAction = GetOrFindBindFsm().GetFirstAction<AudioPlayerOneShotSingle>("Check Grounded");
         AudioUtil.PlayAudio(oneShotSingleAction, playerObject);
         PlayNormalStart(bindEffects, flags);
+    }
+
+    /// <summary>
+    /// Plays the start of a round of a bind after its first: the Bind FSM goes from the burst of the round before
+    /// ('Bind Loop?', 'Loop Bind Start') through 'Seafarer Silk?', which shows the silk of that crest anew, and 'Check
+    /// Grounded', whose sound it plays again, to the clip of the round, which shows the plain silk of the others from
+    /// its first frame.
+    /// </summary>
+    private void PlayLaterRound(GameObject playerObject, CrestType crestType, Flags flags) {
+        if (!CreateObjects(playerObject, out var bindEffects)) {
+            return;
+        }
+
+        var sound = GetOrFindBindFsm().GetFirstAction<AudioPlayerOneShotSingle>("Check Grounded");
+        AudioUtil.PlayAudio(sound, playerObject);
+
+        if (crestType.IsSeafarer()) {
+            PlaySeafarerSilk(bindEffects);
+        } else {
+            PlayNormalStart(bindEffects, flags);
+        }
+    }
+
+    /// <summary>
+    /// Plays the silk of a bind of the Seafarer crest, which shows in place of the plain silk, anew with each round.
+    /// </summary>
+    private void PlaySeafarerSilk(GameObject bindEffects) {
+        var silk = CreateEffectIfNotExists(bindEffects, SeafarerSilkObjectName);
+        if (silk == null) {
+            return;
+        }
+
+        silk.SetActive(false);
+        silk.SetActive(true);
     }
 
     /// <summary>
@@ -374,9 +425,21 @@ internal class Bind : DamageAnimationEffect {
             (byte) (ToolItemManager.GetToolByName("Quickbind").IsEquipped ? 1 : 0),
             (byte) ((ToolItemManager.GetToolByName("Reserve Bind").IsEquipped && !ToolItemManager.GetToolByName("Reserve Bind").IsEmpty) ? 1 : 0),
             (byte) (ShookOffMaggots() ? 1 : 0),
-            (byte) (ToolItemManager.GetToolByName("Multibind").IsEquipped ? 1 : 0)
+            (byte) (ToolItemManager.GetToolByName("Multibind").IsEquipped ? 1 : 0),
+            (byte) (IsInLaterRound() ? 1 : 0)
         ];
         return effectInfo;
+    }
+
+    /// <summary>
+    /// Whether the local player's bind is past its first round, for one that heals in rounds: the game's "Bind Start"
+    /// and "Loop Bind Start" keep it as "Is First Loop". The clip that the hero takes up as the bind begins ("Take
+    /// Control") comes before either, with the answer of the bind before it.
+    /// </summary>
+    private bool IsInLaterRound() {
+        var fsm = GetOrFindBindFsm();
+        return fsm.ActiveStateName != "Take Control" &&
+               fsm.FsmVariables.FindFsmBool("Is First Loop") is { Value: false };
     }
 
     /// <summary>
@@ -506,6 +569,11 @@ internal class Bind : DamageAnimationEffect {
         if (bindSilkObj != null) {
             bindSilkObj.SetActive(false);
         }
+
+        var seafarerSilk = bindEffects.FindGameObjectInChildren(SeafarerSilkObjectName);
+        if (seafarerSilk != null) {
+            seafarerSilk.SetActive(false);
+        }
     }
 
     /// <summary>
@@ -521,7 +589,13 @@ internal class Bind : DamageAnimationEffect {
         /// "BindCharge Air", which is the curse when the player binds under it, and the start of the second bind of the
         /// multibinder in the air (see <see cref="Play"/>).
         /// </summary>
-        Air
+        Air,
+
+        /// <summary>
+        /// The clips of the rounds of a bind that no bind begins with: those of a bind with the mirror, and those that
+        /// every second round of the Seafarer crest's plays (see <see cref="PlayLaterRound"/>).
+        /// </summary>
+        Round
     }
 
     /// <summary>
@@ -545,6 +619,11 @@ internal class Bind : DamageAnimationEffect {
         /// </summary>
         public readonly bool MultiBind;
 
+        /// <summary>
+        /// Whether the clip starts a round of the bind after its first (see <see cref="IsInLaterRound"/>).
+        /// </summary>
+        public readonly bool IsLaterRound;
+
         public Flags(byte[]? info) {
             if (info == null) return;
             BindBell = info[0] == 1;
@@ -554,6 +633,7 @@ internal class Bind : DamageAnimationEffect {
             ReserveBind = info[4] == 1;
             Maggoted = info[5] == 1;
             MultiBind = info[6] == 1;
+            IsLaterRound = info[7] == 1;
         }
     }
 }

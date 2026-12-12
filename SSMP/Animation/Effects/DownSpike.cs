@@ -74,7 +74,7 @@ internal class DownSpike : SlashBase {
     /// <inheritdoc/>
     protected override void HandleSlashSpriteAnimation(
         tk2dSpriteAnimator anim, 
-        PolygonCollider2D poly, 
+        PolygonCollider2D? poly,
         MeshRenderer mesh, 
         CrestType crestType,
         GameObject slashParent, 
@@ -85,7 +85,7 @@ internal class DownSpike : SlashBase {
             return;
         }
         
-        poly.enabled = true;
+        poly!.enabled = true;
 
         // When the animation completes we are disabling the components and destroying the slash parent
         // Not sure if this is the moment this should happen

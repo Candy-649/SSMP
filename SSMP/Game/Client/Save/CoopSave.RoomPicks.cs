@@ -127,6 +127,7 @@ internal partial class CoopSave {
             return;
         }
 
+        SendBroughtBackTo(player);
         SendRoomPicksTo(player);
         SendOwnCreaturesTo(player);
     }
@@ -173,6 +174,7 @@ internal partial class CoopSave {
                 $"[Own creatures] {member.Username} came in before this game knew that it runs the room, and is told " +
                 "now what a member who comes in is told"
             );
+            SendBroughtBackTo(member);
             SendRoomPicksTo(member);
             SendOwnCreaturesTo(member);
         }

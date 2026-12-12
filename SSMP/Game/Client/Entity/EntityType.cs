@@ -332,5 +332,32 @@ internal enum EntityType {
     /// each game's pad drifted its own way and was bumped by its own player, and the boss on it stood apart in each
     /// (review of 556ca6e).
     /// </summary>
-    BossLilypad
+    BossLilypad,
+
+    // The creatures of game 1.1, by the names of their objects
+    BayGullSmall,
+    BayGullLarge,
+    BayGullHuge,
+    BayJellyTiny,
+    BayJellyGiant,
+    BayPirateCannon,
+    BayPirateHookFly,
+    BayPirateHookshot,
+    BayPirateBomber,
+    BayPirateCrab,
+    BayPirateHulk,
+    BayPirateBoss,
+    BayPrawn,
+    BaySquid,
+    ClamGoomba,
+    ClamAir,
+    ClamGround,
+    WoodtockAdult,
+    WoodtockChild,
+    BayFisherTall,
+    BayFisherFly,
+    BayFisherLong,
+    BlueAngel,
+    BlueAngelBubble,
+    BlueWhale
 }

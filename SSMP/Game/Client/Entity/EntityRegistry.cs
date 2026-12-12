@@ -41,6 +41,12 @@ internal static class EntityRegistry {
     private static readonly HashSet<EntityType> ComingOutTypes = [];
 
     /// <summary>
+    /// For each type of creature whose entry names one, the object above it that its state machines move (see
+    /// <see cref="EntityRegistryEntry.CarriedBy"/>).
+    /// </summary>
+    private static readonly Dictionary<EntityType, string> Carriers = new();
+
+    /// <summary>
     /// For each type of creature whose entry names any, the FSMs that each game runs by itself (see
     /// <see cref="EntityRegistryEntry.EachGameFsms"/>).
     /// </summary>
@@ -94,6 +100,14 @@ internal static class EntityRegistry {
     /// <see cref="EntityRegistryEntry.ComesOutAsThere"/>).
     /// </summary>
     public static bool ComesOutAsThere(EntityType type) => ComingOutTypes.Contains(type);
+
+    /// <summary>
+    /// The name of the object above a creature of the given type that its state machines move, if its entry names one
+    /// (see <see cref="EntityRegistryEntry.CarriedBy"/>).
+    /// </summary>
+    public static bool TryGetCarrier(EntityType type, [NotNullWhen(true)] out string? carrier) {
+        return Carriers.TryGetValue(type, out carrier);
+    }
 
     /// <summary>
     /// Whether an FSM of a creature of the given type is one that each game runs by itself (see
@@ -186,6 +200,10 @@ internal static class EntityRegistry {
 
             if (entry.FightsCreatures || entry.ComesOutAsThere) {
                 ComingOutTypes.Add(entry.Type);
+            }
+
+            if (entry.CarriedBy != null) {
+                Carriers[entry.Type] = entry.CarriedBy;
             }
 
             if (entry.EachGameFsms is { Count: > 0 } eachGameFsms) {
@@ -467,6 +485,15 @@ internal class EntityRegistryEntry {
     /// </summary>
     [JsonProperty("parent_name")]
     public string? ParentName { get; set; }
+
+    /// <summary>
+    /// The name of the object above the creature that its state machines move through the room, whose place, turn and
+    /// speed are the creature's, or null where they move the creature itself: the health and the state machines of one
+    /// boss are on its head, which hangs on the body that they move. Put where the scene host's head was, the head
+    /// would come off the body.
+    /// </summary>
+    [JsonProperty("carried_by")]
+    public string? CarriedBy { get; set; }
 
     /// <summary>
     /// Events with which an FSM of the creature catches the player who touches what the FSM itself watches for them,

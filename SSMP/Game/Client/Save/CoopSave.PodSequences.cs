@@ -97,8 +97,10 @@ internal partial class CoopSave {
             new Action<Action<BouncePod>, BouncePod>(OnPodBounceHit)
         );
         _podInertHitHook = CreateHook(
-            typeof(BouncePod).GetMethod(nameof(BouncePod.SendInertHit), InstanceFlags, null, [typeof(float)], null),
-            new Action<Action<BouncePod, float>, BouncePod, float>(OnPodInertHit)
+            typeof(BouncePod).GetMethod(
+                nameof(BouncePod.SendInertHit), InstanceFlags, null, [typeof(float), typeof(AttackTypes)], null
+            ),
+            new Action<Action<BouncePod, float, AttackTypes>, BouncePod, float, AttackTypes>(OnPodInertHit)
         );
         _podSequenceUpdateHook = CreateHook(
             typeof(BouncePodSequence).GetMethod(
@@ -139,8 +141,13 @@ internal partial class CoopSave {
     /// A bell telling that it was struck from the side, which goes to the other games in the room if it is a bell of a
     /// music box (see <see cref="TellPodStrike"/>).
     /// </summary>
-    private void OnPodInertHit(Action<BouncePod, float> orig, BouncePod self, float direction) {
-        orig(self, direction);
+    private void OnPodInertHit(
+        Action<BouncePod, float, AttackTypes> orig,
+        BouncePod self,
+        float direction,
+        AttackTypes attackType
+    ) {
+        orig(self, direction, attackType);
         TellPodStrike(self, direction < 0f ? -1 : 1);
     }
 
@@ -223,7 +230,7 @@ internal partial class CoopSave {
     private void TakePartnerStrike(BouncePod pod, int side) {
         _ringingPartnerStrike = true;
         try {
-            pod.SendInertHit(side < 0 ? -1f : 1f);
+            pod.SendInertHit(side < 0 ? -1f : 1f, AttackTypes.Nail);
         } finally {
             _ringingPartnerStrike = false;
         }

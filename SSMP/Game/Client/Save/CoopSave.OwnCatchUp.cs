@@ -170,7 +170,7 @@ internal partial class CoopSave {
         }
 
         // What no tween moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段")
-        if (tweened.Count == 0 && fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body) &&
+        if (tweened.Count == 0 && OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) &&
             MoveOn(body, since) is { } moved) {
             ran.Add(moved);
         }
@@ -445,7 +445,7 @@ internal partial class CoopSave {
     /// next move starts.
     /// </summary>
     private static bool StandsStill(Fsm fsm) {
-        var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
+        var creature = OwnCreatures.BodyOf(OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject);
         return !creature.TryGetComponent<Rigidbody2D>(out var body) || body.linearVelocity.magnitude < RunsPastSpeed;
     }
 }

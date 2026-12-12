@@ -134,8 +134,8 @@ internal static class PartsByClips {
         // The flash of a charged slash, of the needle art of the beast crest and of the silk storm in the air, and of a
         // quick craft as it bursts, at the second frame of its clip that the game waits for
         new() {
-            Path = "Special Attacks/Sphere Flash", On = ["Slash_Charged", "NeedleArt Dash", "AirSphere Attack"],
-            CutAt = Hurt
+            Path = "Special Attacks/Sphere Flash",
+            On = ["Slash_Charged", "NeedleArt Dash", "Needle Art Antic", "AirSphere Attack"], CutAt = Hurt
         },
         new() {
             Path = "Special Attacks/Sphere Flash", On = ["Quick Craft Ground", "Quick Craft Air"], AtTrigger = 1,
