@@ -853,6 +853,12 @@ internal partial class CoopSave {
                 return;
             }
 
+            // A part of the room that a creature set off, as it goes by itself into a state where it looks at the
+            // player, looks where the scene host's game had them as it went into it there (see CoopSave.PartLooks)
+            if (HoldsPartLook(orig, self, toState)) {
+                return;
+            }
+
             if (!TakesOwnSteps(machine)) {
                 EnterQuietOnTheWay(orig, self, toState);
                 return;
@@ -2237,10 +2243,10 @@ internal partial class CoopSave {
             return;
         }
 
-        // Where the player that it goes after was as a tell of it with a delay reached a part of the room in the scene
-        // host's game, which the tell here may wait for (see CoopSave.DelayedLooks)
-        if (update.PartCount == OwnDelayedLookPart) {
-            OnDelayedLook(update);
+        // Where the player that a creature goes after was as a part of the room that it set off went into a look of
+        // its own in the scene host's game, which the part here may wait for (see CoopSave.PartLooks)
+        if (update.PartCount == OwnPartLookPart) {
+            OnPartLook(update);
             return;
         }
 

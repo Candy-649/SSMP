@@ -572,10 +572,10 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // A tell with a delay that waited here for where the scene host's game had the player, and words of it that
-        // came for no tell here (see CoopSave.DelayedLooks)
+        // A part of the room that waited here for where the scene host's game had the player as it looked, and words
+        // of it that came for no look here (see CoopSave.PartLooks)
         try {
-            UpdateHeldTells();
+            UpdateHeldLooks();
         } catch (Exception e) {
             LogInteractionError(e);
         }
@@ -899,7 +899,7 @@ internal partial class CoopSave {
         _waysThrough.Clear();
         _awaitedBlows.Clear();
         _stepsBeforeBlow.Clear();
-        ForgetDelayedTells();
+        ForgetPartLooks();
         _diedOfBlows.Clear();
         _emptiedTold.Clear();
         _emptiedWords.Clear();

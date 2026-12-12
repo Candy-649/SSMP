@@ -614,7 +614,14 @@ internal partial class CoopSave {
             FollowGrab(fsm, catchState);
         }
 
-        EnterQuietOnTheWay(orig, fsm, toState);
+        // What it tells the parts of the room as the state starts is of the step (see CoopSave.PartLooks)
+        var outer = _stepOf;
+        _stepOf = OwnCreatures.Owning(fsm.GameObject);
+        try {
+            EnterQuietOnTheWay(orig, fsm, toState);
+        } finally {
+            _stepOf = outer;
+        }
     }
 
     /// <summary>

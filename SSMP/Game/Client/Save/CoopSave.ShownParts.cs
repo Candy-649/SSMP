@@ -316,14 +316,8 @@ internal partial class CoopSave {
         // What an object of the room that rolls under a name tells rolls under a name made from it (see ToldParts)
         ToldParts.PassOn(self, eventTarget);
 
-        // A tell with a delay of a creature that every game runs by itself to a part of the room that looks at a
-        // player, whose time is up, goes where the scene host's game had the player, or waits for that word here (see
-        // CoopSave.DelayedLooks)
         if (_shownControllers.Count == 0 || !_shownControllers.TryGetValue(self, out var shown)) {
-            if (!TakesDelayedTell(orig, self, eventTarget, fsmEvent)) {
-                orig(self, eventTarget, fsmEvent);
-            }
-
+            orig(self, eventTarget, fsmEvent);
             return;
         }
 
