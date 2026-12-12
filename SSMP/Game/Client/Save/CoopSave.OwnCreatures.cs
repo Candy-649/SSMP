@@ -213,6 +213,12 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, HashSet<string>> _playerWayValues = new();
 
     /// <summary>
+    /// The variables in which each state of a creature that every game runs by itself that was left by itself at a step
+    /// of the scene host's keeps what its looks at the players find (see <see cref="LookedUpBy"/>).
+    /// </summary>
+    private readonly Dictionary<FsmState, HashSet<string>> _lookedUpBy = new();
+
+    /// <summary>
     /// The variables that hold a value that each game has for itself, for each state machine of a creature that every
     /// game runs by itself whose steps this game has looked at (see ChoosesByOwnValue).
     /// </summary>
@@ -998,7 +1004,8 @@ internal partial class CoopSave {
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
-        // A blow of another player whose steps there it took as they came does not set it off (see CoopSave.OwnBlowSteps)
+        // A blow of another player whose steps there it took as they came does not set it off (see
+        // CoopSave.OwnBlowSteps)
         if (follows && !dies && TookBlowAsThere(self)) {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
@@ -1185,6 +1192,7 @@ internal partial class CoopSave {
         var kept = ReachKeptStep(self, toState.Name);
         if (kept != null) {
             steps.Clear();
+            TakeLooksAsTold(self, kept);
             if (MovesAt(self, kept) && !TurnsByItself(creature, kept) &&
                 !Mathf.Approximately(creature.transform.localScale.x, kept.Values[2])) {
                 Logger.Info(
@@ -1721,6 +1729,56 @@ internal partial class CoopSave {
             ],
             Bytes = stream.ToArray()
         };
+    }
+
+    /// <summary>
+    /// Has a state machine that gets by itself to a step of the scene host's go on with what the looks at the players
+    /// of the state that it leaves found there. A state that aims some time after it starts and ends after a while by
+    /// itself aimed where each game had the player: the great jellyfish of the coral tower charged up to 29° apart in
+    /// the two games, and ended its charge up to 5.0 apart (both logs of 11-29, 19:52:36.697 and 20:25:41.415), though
+    /// the scene host's step had come before its own in all 18 of those logs.
+    /// </summary>
+    /// <param name="fsm">The state machine, in the state that it leaves.</param>
+    /// <param name="step">The step, which holds what that state worked with there.</param>
+    private void TakeLooksAsTold(Fsm fsm, CoopSaveUpdate step) {
+        if (fsm.ActiveState is not { } left || LookedUpBy(left) is not { Count: > 0 } names) {
+            return;
+        }
+
+        var before = names.ToDictionary(name => name, name => fsm.Variables.GetVariable(name)?.ToString());
+        using var reader = new BinaryReader(new MemoryStream(step.Bytes));
+        ToldValues.Read(reader).ApplyTo(fsm, names);
+        var changed = names.Where(name => fsm.Variables.GetVariable(name)?.ToString() != before[name])
+            .Select(name => $"'{name}' {fsm.Variables.GetVariable(name)} rather than {before[name]}").ToList();
+        if (changed.Count > 0) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes on from '{left.Name}' of " +
+                $"'{fsm.Name}' with what that state's looks at the players found in the scene host's game: " +
+                string.Join(", ", changed)
+            );
+        }
+    }
+
+    /// <summary>
+    /// The variables in which a state keeps what its looks at the players find, and what it works out from that, found
+    /// once for each state. None of one that does something to a player, whose looks are about that player.
+    /// </summary>
+    private HashSet<string> LookedUpBy(FsmState state) {
+        if (!_lookedUpBy.TryGetValue(state, out var names)) {
+            names = [];
+            if (!Entity.Action.EntityFsmActions.DealsWithThePlayerIn(state)) {
+                foreach (var action in state.Actions) {
+                    if (action.Enabled && (IsPlayerLook(action) || WorksOutItself(action) &&
+                            Entity.Action.EntityFsmActions.ValueVariablesOf(action).Any(names.Contains))) {
+                        names.UnionWith(Entity.Action.EntityFsmActions.ValueVariablesStoredBy(action));
+                    }
+                }
+            }
+
+            _lookedUpBy[state] = names;
+        }
+
+        return names;
     }
 
     /// <summary>

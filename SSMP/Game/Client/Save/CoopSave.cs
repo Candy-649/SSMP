@@ -845,6 +845,7 @@ internal partial class CoopSave {
         _heldOwnSteps.Clear();
         ForgetOwnFollows();
         _playerWayValues.Clear();
+        _lookedUpBy.Clear();
         _ownValues.Clear();
         _givenValues.Clear();
         _lookedOrGivenValues.Clear();
