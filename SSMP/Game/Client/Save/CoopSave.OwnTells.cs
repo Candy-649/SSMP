@@ -560,6 +560,9 @@ internal partial class CoopSave {
             _toldOnWord = ToldValues.Read(reader).Names;
         }
 
+        // It turns to whom it goes after there where that game had them, as at a blow (see SeeTargetAsTold), as every
+        // other game then does from here
+        SeeTargetAsTold(fsm, update);
         try {
             if (update.Key == PlayersTellKey && player.PlayerObject is { } figure) {
                 GamePatcher.AnswerWound(creature, figure, () => fsm.Event(way.FsmEvent));
@@ -568,6 +571,7 @@ internal partial class CoopSave {
             }
         } finally {
             _toldOnWord = null;
+            OwnCreatures.SeeTargetHere();
         }
 
         if (move > 0) {

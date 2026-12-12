@@ -190,10 +190,38 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// Has the creature that looked at a place for the player that it goes after look at that player again (see
-    /// <see cref="SeeTargetThere"/>).
+    /// <see cref="SeeTargetThere"/>), or one look at the place again that it looked at before that (see
+    /// <see cref="TargetSeen"/>).
     /// </summary>
-    public static void SeeTargetHere() {
+    /// <param name="outer">The creature that looked at a place before, and the place, or null for none.</param>
+    public static void SeeTargetHere((GameObject Creature, Vector3 Place)? outer = null) {
         TargetThere = null;
+        if (outer is { } seen) {
+            SeeTargetThere(seen.Creature, seen.Place);
+        }
+    }
+
+    /// <summary>
+    /// The creature that looks at a place now for the player that it goes after, with the place (see
+    /// <see cref="TargetThere"/>), to look there again after another has looked (see <see cref="SeeTargetHere"/>).
+    /// </summary>
+    public static (GameObject Creature, Vector3 Place)? TargetSeen =>
+        TargetThere is { } there ? (there.Creature, there.There.transform.position) : null;
+
+    /// <summary>
+    /// Where a creature looks here for a player whom another game had beside its own: where they stood, on each way of
+    /// the two on which that is on the same side of the creature here as there, so that what it does comes at them,
+    /// else as far beside it as there, so that what it does goes the way that it went there.
+    /// </summary>
+    /// <param name="here">Where the creature is here.</param>
+    /// <param name="stood">Where the player stood.</param>
+    /// <param name="beside">Where the other game had the player, from its creature.</param>
+    public static Vector3 OnTheSideTold(Vector3 here, Vector3 stood, Vector2 beside) {
+        return new Vector3(
+            (stood.x - here.x) * beside.x > 0f ? stood.x : here.x + beside.x,
+            (stood.y - here.y) * beside.y > 0f ? stood.y : here.y + beside.y,
+            here.z
+        );
     }
 
     /// <summary>

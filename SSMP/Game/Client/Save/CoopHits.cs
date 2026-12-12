@@ -1006,7 +1006,9 @@ internal partial class CoopHits {
                                 ? () => TakeAsExtract(creature, striker, update.PlayerId, update.Strike)
                                 : () => TakeAsWound(creature, hit);
             answered = AnswersAttack(() => _gamePatcher.RunAsRemoteHit(
-                () => SharedDice.Throw(source.Dice, () => response = HitRoomObject(strike, component, striker))
+                () => SharedDice.Throw(
+                    source.Dice, () => response = HitRoomObject(strike, component, striker, source.Beside)
+                )
             ), source.HitName);
         } catch (Exception e) {
             Logger.Warn($"Could not replay a hit of the partner on {update.Path}:\n{e}");
@@ -1739,15 +1741,36 @@ internal partial class CoopHits {
     /// as it went after Luminary looked at her figure in its stun in the user's game, and at the user in hers (the
     /// user's log of 11-29, 21:26:03.593; USER "被打晕的时候顺带发来打晕boss的那个人那时候的位置，然后根据这个位置晕或者死掉或者被
     /// 吓到").
+    ///
+    /// As another player's blow comes, what it looks at that player for as it answers, its turn to them above all,
+    /// looks on the side of it that they were on in their game (see OwnCreatures.OnTheSideTold): the creatures of two
+    /// games stand a little apart, up to a needle's reach, and the player's figure comes a moment later here, so that
+    /// they can stand on its other side here, and it fell the other way (USER 12-01 "但是11-20号那次不一致不是因为boss没有正确的朝着玩家命中它时
+    /// 候的方向倒吗").
     /// </summary>
     /// <param name="strike">The blow on what it struck.</param>
     /// <param name="struck">The object of the room.</param>
     /// <param name="striker">Who struck: this game's player, the figure of another, or null.</param>
+    /// <param name="beside">For a blow of another player on a creature that every game runs by itself, where they stood
+    /// from it in their game, else null.</param>
     private static IHitResponder.HitResponse HitRoomObject(
         Func<IHitResponder.HitResponse> strike,
         Component struck,
-        GameObject? striker
+        GameObject? striker,
+        Vector2? beside = null
     ) {
+        if (beside is { } told && striker != null && OwnCreatures.Owning(struck.gameObject) is { } creature) {
+            OwnCreatures.SeeTargetThere(
+                creature,
+                OwnCreatures.OnTheSideTold(creature.transform.position, striker.transform.position, told)
+            );
+            try {
+                return HitRoomObject(strike, struck, striker);
+            } finally {
+                OwnCreatures.SeeTargetHere();
+            }
+        }
+
         if (striker == null || !OwnCreatures.RunsHere(struck.gameObject) &&
             !(OwnCreatures.FollowsSceneHost(struck.gameObject) && HeroController.SilentInstance is { } hero &&
               striker == hero.gameObject)) {
@@ -4273,7 +4296,7 @@ internal partial class CoopHits {
             Path = path,
             Responder = type.FullName,
             Index = (byte) index,
-            Hit = WriteHit(hit, null, target)
+            Hit = WriteHit(hit, null, component)
         };
     }
 
@@ -4806,15 +4829,27 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Writes a hit to bytes, with the state of the object that it came from.
+    /// Writes a hit to bytes, with the state of the object that it came from, with the ranges of the object of the room
+    /// that it struck, and, for a creature that every game runs by itself, where this game's player is from it. A hit
+    /// that spreads out from its source goes on such a creature as a hit the way that it goes here, which the game
+    /// works out from where the two are (HitInstance.GetActualDirection): a creature a little off from here, with the
+    /// source almost in it, was knocked the other way there, further off.
     /// </summary>
     /// <param name="hit">The hit.</param>
     /// <param name="enemyPosition">For a hit that goes the way from its source to the enemy, where the enemy stood.
     /// </param>
-    /// <param name="rangesOf">For a hit on an object of the room, the object, whose ranges go with the hit.</param>
-    private static byte[] WriteHit(HitInstance hit, Vector3? enemyPosition = null, GameObject? rangesOf = null) {
+    /// <param name="struck">For a hit on an object of the room, what it struck.</param>
+    private static byte[] WriteHit(HitInstance hit, Vector3? enemyPosition = null, Component? struck = null) {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
+
+        var creature = struck != null ? OwnCreatures.Owning(struck.gameObject) : null;
+        if (hit.CircleDirection && creature != null && struck is HealthManager) {
+            hit.Direction = hit.GetActualDirection(struck.transform, HitInstance.TargetType.Regular);
+            hit.CorpseDirection = hit.Direction;
+            hit.CircleDirection = false;
+            hit.MoveDirection = false;
+        }
 
         var source = hit.Source;
         var position = source != null ? source.transform.position : Vector3.zero;
@@ -4875,7 +4910,16 @@ internal partial class CoopHits {
         writer.Write(enemyPosition?.x ?? 0f);
         writer.Write(enemyPosition?.y ?? 0f);
         writer.Write(enemyPosition?.z ?? 0f);
-        WriteRanges(writer, rangesOf);
+
+        var hero = creature != null ? HeroController.SilentInstance : null;
+        writer.Write(hero != null);
+        if (hero != null) {
+            var beside = hero.transform.position - creature!.transform.position;
+            writer.Write(beside.x);
+            writer.Write(beside.y);
+        }
+
+        WriteRanges(writer, struck != null ? struck.gameObject : null);
 
         writer.Flush();
         return stream.ToArray();
@@ -4961,6 +5005,7 @@ internal partial class CoopHits {
             var hasEnemyPosition = reader.ReadBoolean();
             var enemyPosition = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             source.EnemyPosition = hasEnemyPosition ? enemyPosition : null;
+            source.Beside = reader.ReadBoolean() ? new Vector2(reader.ReadSingle(), reader.ReadSingle()) : null;
             source.Ranges = ReadRanges(reader);
 
             // What a hit on an object of the room rolled in the game of the player who struck, after the hit, and the
@@ -5029,6 +5074,12 @@ internal partial class CoopHits {
         /// who struck, or null.
         /// </summary>
         public Vector3? EnemyPosition;
+
+        /// <summary>
+        /// For a hit on a creature that every game runs by itself, where the player who struck was from it in their
+        /// game, else null.
+        /// </summary>
+        public Vector2? Beside;
 
         /// <summary>
         /// For a hit on an object of the room, what its ranges had inside them in the game of the player who struck.
