@@ -177,8 +177,38 @@ internal partial class CoopSave {
     /// what a part that grabs feels is.
     /// </summary>
     private static bool IsFeltGrab(FsmState from, string eventName, FsmState? to) {
-        if (eventName == FsmEvent.Finished.Name || to == null || !Entity.Entity.GrabsThePlayerIn(to) ||
-            Entity.Entity.GrabsThePlayerIn(from)) {
+        return to != null && Entity.Entity.GrabsThePlayerIn(to) && !Entity.Entity.GrabsThePlayerIn(from) &&
+               Feels(from, eventName);
+    }
+
+    /// <summary>
+    /// Whether a way of a state machine of a creature out of a state into another is the start of a combo of blows on
+    /// the player that it feels itself, rather than one that a part of it tells it of (see Entity.CatchEvents): at an
+    /// event that an action of the state sends as it feels what touches it, into a state that looks whether the player
+    /// can be hurt and then goes on into the one that a catch leads to, as the charge of the lace fights goes into the
+    /// combo as it runs into the player. No part told it, so that it was taken for a step as any other: every game
+    /// played it on its own player (USER 12-01 "这个蕾丝真的抓房主抓到我！").
+    /// </summary>
+    private static bool IsFeltCombo(FsmState from, string eventName, FsmState? to) {
+        return to != null && Array.Exists(to.Actions, action => action is CanHeroTakeDamage) &&
+               Array.Exists(
+                   to.Transitions,
+                   way => way.EventName == FsmEvent.Finished.Name && Array.Exists(
+                       to.Fsm.States,
+                       state => Array.Exists(
+                           state.Transitions,
+                           caught => caught.ToState == way.ToState && IsCatchEvent(to.Fsm, caught.EventName)
+                       )
+                   )
+               ) && Feels(from, eventName);
+    }
+
+    /// <summary>
+    /// Whether an action of a state sends an event as it feels what touches it, a trigger, a collision or a count of
+    /// what is in a zone.
+    /// </summary>
+    private static bool Feels(FsmState from, string eventName) {
+        if (eventName == FsmEvent.Finished.Name) {
             return false;
         }
 
@@ -205,12 +235,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a way out of a state of a state machine of a creature takes it into a catch of the player: at an event
-    /// by which a part of the creature tells it (see <see cref="IsCatchEvent"/>), or into a grab that it feels itself
-    /// (see <see cref="IsFeltGrab"/>).
+    /// by which a part of the creature tells it (see <see cref="IsCatchEvent"/>), or into a grab or a combo that it
+    /// feels itself (see <see cref="IsFeltGrab"/>, <see cref="IsFeltCombo"/>).
     /// </summary>
     private static bool IsCatchWay(FsmState from, FsmTransition transition) {
-        return IsCatchEvent(from.Fsm, transition.EventName) ||
-               IsFeltGrab(from, transition.EventName, transition.ToFsmState ?? from.Fsm.GetState(transition.ToState));
+        var to = transition.ToFsmState ?? from.Fsm.GetState(transition.ToState);
+        return IsCatchEvent(from.Fsm, transition.EventName) || IsFeltGrab(from, transition.EventName, to) ||
+               IsFeltCombo(from, transition.EventName, to);
     }
 
     /// <summary>
@@ -299,12 +330,17 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Lets go of the step of a part of a creature that every game runs by itself into a catch of this game's player,
-    /// which the creature does not go after: it catches whom it goes after (USER 11-16 "也不是人能主动被抓的"). The part
-    /// stays where it was, as if it felt nothing, until the player comes into it again. One that feels the player in a
-    /// zone every frame, like the scissors that snap at the player, tries again every frame while they stay there,
-    /// which the log tells once (see <see cref="_refusedCatches"/>).
+    /// which the creature does not go after: it catches whom it goes after (USER 11-16 "也不是人能主动被抓的"). So is the
+    /// start of a combo on a player who cannot be hurt just now, which the game goes into and out of again (see
+    /// <see cref="IsFeltCombo"/>). The part stays where it was, as if it felt nothing, until the player comes into it
+    /// again. One that feels the player in a zone every frame, like the scissors that snap at the player, tries again
+    /// every frame while they stay there, which the log tells once (see <see cref="_refusedCatches"/>).
     /// </summary>
-    private void RefuseCatch(Fsm part, GameObject creature, FsmState toState) {
+    /// <param name="part">The state machine that felt them.</param>
+    /// <param name="creature">The creature.</param>
+    /// <param name="toState">The state of the catch.</param>
+    /// <param name="whom">Why the player is not caught, for the log.</param>
+    private void RefuseCatch(Fsm part, GameObject creature, FsmState toState, string whom) {
         MachineSwitchToStateField?.SetValue(part, null);
         var frame = Time.frameCount;
         var again = _refusedCatches.TryGetValue(part, out var last) && last.Into == toState.Name &&
@@ -313,8 +349,7 @@ internal partial class CoopSave {
         if (!again) {
             Logger.Info(
                 $"[Own creatures] '{part.Name}' of '{OwnCreatures.PlaceOf(creature)}' would go to " +
-                $"'{toState.Name}' as it touched the local player, whom the creature does not go after, and " +
-                "catches nobody"
+                $"'{toState.Name}' as it touched the local player, {whom}, and catches nobody"
             );
         }
     }
@@ -326,13 +361,13 @@ internal partial class CoopSave {
     /// Entity.SetsOffRoomPartCatch). So does a grab that it tells itself of, by what a thing of its own that grabbed
     /// the player set, which only this game's player sets off here: the catcher of the lost one of the cocoon, which
     /// grabs whoever touches it, has the game of the player it caught tell the creature so (see
-    /// <see cref="GrabEvents"/>), and so does a grab that it feels itself (see <see cref="IsFeltGrab"/>). What sent the
-    /// event is the state machine that was running as it was sent: none as this game plays a step that another game
-    /// took, which it does from outside every state machine, as it does a catch of another player's (see
-    /// <see cref="_othersCatchWay"/>), and a step of the scene host's that it plays from within the state machine
-    /// itself is no feel of its own either. So is a catch that the state machine felt through an object of its own that
-    /// it watches, which comes from no state machine (see <see cref="FeltThroughWatched"/>), but for one that this game
-    /// plays from outside.
+    /// <see cref="GrabEvents"/>), and so does a grab or a combo that it feels itself (see <see cref="IsFeltGrab"/>,
+    /// <see cref="IsFeltCombo"/>). What sent the event is the state machine that was running as it was sent: none as
+    /// this game plays a step that another game took, which it does from outside every state machine, as it does a
+    /// catch of another player's (see <see cref="_othersCatchWay"/>), and a step of the scene host's that it plays from
+    /// within the state machine itself is no feel of its own either. So is a catch that the state machine felt through
+    /// an object of its own that it watches, which comes from no state machine (see <see cref="FeltThroughWatched"/>),
+    /// but for one that this game plays from outside.
     /// </summary>
     private bool CatchesLocalPlayer(Fsm fsm, FsmState toState, GameObject creature) {
         if (fsm.LastTransition is not { } transition || transition.ToState != toState.Name ||
@@ -346,7 +381,8 @@ internal partial class CoopSave {
         }
 
         return part == fsm
-            ? IsGrabWay(from, transition) && !OwnCreatures.PlaysSceneHostsStep(fsm)
+            ? (IsGrabWay(from, transition) || IsFeltCombo(from, transition.EventName, toState)) &&
+              !OwnCreatures.PlaysSceneHostsStep(fsm)
             : part.GameObject is { } catcher && catcher != null &&
               (OwnCreatures.Owning(catcher) is { } owner
                   ? owner == creature
@@ -813,11 +849,12 @@ internal partial class CoopSave {
     /// takes a step by itself as a part of a leap at this game's player, which this game plays to its end: from the
     /// first state that a catch can come from, through the catch, the combo and what the creature does after it by
     /// itself, or through the landing, until it comes to a state that goes by where the players are, whose way on is
-    /// the scene host's. The steps of the scene host's that come meanwhile wait, and it goes on from the latest of
-    /// them once it is through (see <see cref="UpdateOwnLeaps"/>). A catch of this game's player is told to the scene
-    /// host's game by the state machine that leapt (see <see cref="TellOwnCatch"/>), and the steps that the others of
-    /// the creature are told meanwhile are this game's too (see <see cref="ToldInOwnLeap"/>). A talk is played so too,
-    /// to its end (see CoopSave.OwnTalks).
+    /// the scene host's, or to one that is of no such move (see <see cref="IsOfLeap"/>). The steps of the scene host's
+    /// that come meanwhile wait, and it goes on from the latest of them once it is through (see
+    /// <see cref="UpdateOwnLeaps"/>). A catch of this game's player is told to the scene host's game by the state
+    /// machine that leapt (see <see cref="TellOwnCatch"/>), and the steps that the others of the creature are told
+    /// meanwhile are this game's too (see <see cref="ToldInOwnLeap"/>). A talk is played so too, to its end (see
+    /// CoopSave.OwnTalks).
     /// </summary>
     private bool PlaysOwnLeap(PlayMakerFSM machine, FsmState toState) {
         var fsm = machine.Fsm;
@@ -827,6 +864,7 @@ internal partial class CoopSave {
         // that this one did not, and waited for good for steps of it)
         _ownLeaps.TryGetValue(fsm, out var leap);
         if (leap is { Talk: false, Through: false, Led: false } && CatchesLocalPlayer(fsm, toState, creature)) {
+            leap.Caught = true;
             TellOwnCatch(machine, toState);
         }
 
@@ -854,7 +892,7 @@ internal partial class CoopSave {
         }
 
         if (leap.Talk ? !Entity.Entity.EndsTalk(fsm, toState)
-            : leap.Catch?.Contains(toState) ?? !GoesByPlayers(toState)) {
+            : leap.Catch?.Contains(toState) ?? (!GoesByPlayers(toState) && IsOfLeap(leap, fsm, toState))) {
             return true;
         }
 
@@ -864,6 +902,27 @@ internal partial class CoopSave {
             $"'{toState.Name}'"
         );
         return leap.Led;
+    }
+
+    /// <summary>
+    /// Whether a step of a state machine in a leap at this game's player is of the leap still: into a state that a
+    /// catch can come from or that a catch leads to, or one of the move from one of those that it came to in the leap
+    /// (see <see cref="MoveOf"/>). Past these, the creature is in a move of its own again, whose steps are found among
+    /// the scene host's: the showman of the great stage, whose whirl is such a leap, went out of it by a blow, picked
+    /// its next move and made that as of the leap, and the whirl in it, for 5 s in all, while the scene host's, which
+    /// the player there struck a little later, was in another (both logs of 12-01, 20:53:27.021 to 31.935; USER
+    /// "第16个boss似乎有骰子不一致"). Any other, like a strike back, goes on until a state that goes by where the players are.
+    /// </summary>
+    private static bool IsOfLeap(OwnLeap leap, Fsm fsm, FsmState toState) {
+        if (leap.Moves == null) {
+            return true;
+        }
+
+        if (IsLeapState(toState) || CatchFirstsOf(fsm).Contains(toState)) {
+            leap.Moves.UnionWith(MoveOf(fsm, toState));
+        }
+
+        return leap.Moves.Contains(toState);
     }
 
     /// <summary>
@@ -959,7 +1018,9 @@ internal partial class CoopSave {
             return false;
         }
 
-        var leap = new OwnLeap(OwnCreatures.PlaceOf(machine.gameObject), false);
+        var leap = new OwnLeap(OwnCreatures.PlaceOf(machine.gameObject), false) {
+            Moves = MoveOf(machine.Fsm, toState)
+        };
         _ownLeaps[machine.Fsm] = leap;
         Logger.Info(
             $"[Own creatures] '{leap.Place}' leaps at the local player in '{toState.Name}' of '{machine.FsmName}', " +
@@ -1003,6 +1064,22 @@ internal partial class CoopSave {
         // of (see CoopSave.OwnTalks)
         if (leap is { Talk: true, Through: true }) {
             EndsOwnTalkWait(player, fsm, leap, update);
+            return false;
+        }
+
+        // It caught another player there meanwhile, and nobody here, where it plays that catch: a player is caught or
+        // not, wherever the other stands (USER 11-16 "要么抓到了，要么没抓到"). The whirl of the showman of the great stage
+        // went on here for a second past the player whom it had caught there (the user's log of 12-01, 20:53:27.706)
+        if (leap is { Moves: not null, Caught: false, Through: false } && update.PartCount == 0 &&
+            CatchFirstsOf(fsm).Contains(fsm.GetState(update.StateName)) &&
+            ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } caught &&
+            caught != HeroController.SilentInstance?.gameObject) {
+            _ownLeaps.Remove(fsm);
+            Logger.Info(
+                $"[Own creatures] '{leap.Place}' caught another player into '{update.StateName}' of '{fsm.Name}' in " +
+                $"{player.Username}'s game, and gives up its leap at the local player here, which caught nobody"
+            );
+            TakePartStepsAfter(fsm.GameObject);
             return false;
         }
 
@@ -1316,23 +1393,36 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the creature of a state machine in the scene host's game took its latest step at the rolls that a catch
-    /// of another player's came with: it is in the leap that the catch came from, not in a later one.
+    /// Whether the creature of a state machine in the scene host's game is in its latest step at the rolls that a catch
+    /// of another player's came with: it is in the leap that the catch came from, not in a later one. A catch comes
+    /// with the rolls of the state that it came from too, as it was in it there: held against the rolls before it, as
+    /// many a leap rolls as it starts, like for its sound, it was of another leap always, and the scene host's game
+    /// played no catch of another player's (8 of 8 in both logs of 12-01; USER "这个二见蕾丝，我这边蕾丝老是冲出去").
     /// </summary>
-    private bool AtRollsOf(Fsm fsm, CoopSaveUpdate catchWord) {
-        return _ownSteps.TryGetValue(fsm, out var steps) && steps.Count > 0 &&
-               SharedDice.SameRollsOf(fsm, steps[^1].Counts, catchWord.Amounts);
+    private static bool AtRollsOf(Fsm fsm, CoopSaveUpdate catchWord) {
+        return SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(fsm.GameObject), catchWord.Amounts);
     }
 
     /// <summary>
     /// Whether the creature of a state machine in the scene host's game went into the state that a catch of another
-    /// player's came from, at the rolls that the catch came with, so that it is through that state or in it (see
-    /// <see cref="TakeOwnCatch"/>).
+    /// player's came from, at the rolls that the catch came with (see <see cref="AtRollsOf"/>), so that it is through
+    /// that state or in it (see <see cref="TakeOwnCatch"/>).
     /// </summary>
     private bool WasAt(Fsm fsm, CoopSaveUpdate catchWord) {
-        return _ownSteps.TryGetValue(fsm, out var steps) && steps.Any(
-            step => step.State == catchWord.StateName && SharedDice.SameRollsOf(fsm, step.Counts, catchWord.Amounts)
-        );
+        if (!_ownSteps.TryGetValue(fsm, out var steps)) {
+            return false;
+        }
+
+        for (var i = 0; i < steps.Count; i++) {
+            if (steps[i].State == catchWord.StateName &&
+                (i + 1 < steps.Count
+                    ? SharedDice.SameRollsOf(fsm, steps[i + 1].Counts, catchWord.Amounts)
+                    : AtRollsOf(fsm, catchWord))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1386,6 +1476,16 @@ internal partial class CoopSave {
         /// Whether the creature here is through the leap.
         /// </summary>
         public bool Through;
+
+        /// <summary>
+        /// Whether the leap caught this game's player.
+        /// </summary>
+        public bool Caught;
+
+        /// <summary>
+        /// For a plain leap, the states of the moves that it is of (see <see cref="IsOfLeap"/>), or null for any other.
+        /// </summary>
+        public HashSet<FsmState>? Moves;
 
         /// <summary>
         /// For a catch that no leap led to, the states of its move, through which it goes on (see
