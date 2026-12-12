@@ -2346,8 +2346,11 @@ internal partial class CoopSave {
     /// state that its state machine left worked with there, and with its walk where it was there (see
     /// GamePatcher.PutWalk). A state machine that makes no move of it, like the count of the knight's stun, takes
     /// the step where the creature is here, and so does a step that a blow of another player than the scene host's set
-    /// off there (see <see cref="MovesAt"/>); one whose move puts it at a place of its own is left where it is, and
-    /// turned as it is (see <see cref="KeepsItsPlace"/>).
+    /// off there (see <see cref="MovesAt"/>), but turned as there, as its move goes the way it faces: the conductor
+    /// that a slash of the user's from below set off into its call drew back to the right here and to the left there,
+    /// 5.1 apart, as each game had the user on another side of it before (both logs of 11-29, 20:31:44.168). Not one
+    /// that walks by itself, which goes on the way it walks. One whose move puts it at a place of its own is left where
+    /// it is, and turned as it is (see <see cref="KeepsItsPlace"/>).
     /// </summary>
     private void PutAtSceneHostsStep(Fsm fsm, CoopSaveUpdate update, bool keepsPlace = false) {
         var creature = fsm.GameObject;
@@ -2384,6 +2387,11 @@ internal partial class CoopSave {
                     body.gravityScale = update.Values[7];
                 }
             }
+        } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&
+                   !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update)) {
+            var scale = creature.transform.localScale;
+            scale.x = update.Values[2];
+            creature.transform.localScale = scale;
         }
 
         SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
