@@ -812,6 +812,11 @@ internal partial class CoopSave {
         // that this one did not, and waited for good for steps of it)
         _ownLeaps.TryGetValue(fsm, out var leap);
         if (leap is { Talk: false, Through: false, Led: false } && CatchesLocalPlayer(fsm, toState, creature)) {
+            // It goes after the player it caught through the catch, as one that no leap led to does (see
+            // StartsOwnRoomCatch): turned to another player in the move, as by the wound of their blow, or in the rest
+            // of a move after a hurt of theirs, it kept the catch of this game's player off them (see KeepOut; review
+            // of 5b1c183)
+            GamePatcher.GoAfterGrabbed(creature, HeroController.instance.gameObject, fsm, MoveOf(fsm, toState));
             leap.Caught = true;
             TellOwnCatch(machine, toState);
         }
