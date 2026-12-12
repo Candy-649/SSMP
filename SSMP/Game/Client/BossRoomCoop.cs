@@ -1159,6 +1159,12 @@ internal partial class BossRoomCoop {
             return;
         }
 
+        // An FSM whose object never woke is looked at as it wakes, when the game makes it (see OnFsmMade): taken as
+        // looked at now, with nothing of its actions read, it never was (see IsReadable)
+        if (!IsReadable(fsm)) {
+            return;
+        }
+
         // Only rooms start fights. What is kept from room to room - the hero, the menus, the inventory - was looked at
         // again in every room, and much of it was never switched on: PlayMaker complains about every state of such an
         // FSM that it is asked for, so every room that loaded wrote a few hundred errors, each with an exception, to the
@@ -1560,21 +1566,38 @@ internal partial class BossRoomCoop {
             return info;
         }
 
+        // What its actions say is found out once they can be read, as its object wakes
+        var readable = IsReadable(fsm);
         try {
-            info = BuildInfo(fsm);
+            info = BuildInfo(fsm, readable);
         } catch (Exception e) {
             Logger.Warn($"Could not read FSM '{fsm.Name}' for boss room co-op:\n{e}");
             info = new FsmInfo();
         }
 
-        _fsmInfos[fsm] = info;
+        if (readable) {
+            _fsmInfos[fsm] = info;
+        }
+
         return info;
     }
 
     /// <summary>
-    /// Finds out whether an FSM is a gate or controls a room, and which of its triggers start the room.
+    /// Whether the actions of the states of an FSM can be read. An FSM whose object never woke has states that it has
+    /// not taken as its own yet (Fsm.InitData): reading the actions of such a state loads them broken, their events
+    /// missing, and writes an error, and one with an exception for each action, into the game's log every time it is
+    /// read. The game loads them afresh as the object wakes. Read anyway, they left what starts a room unknown for
+    /// good, and were read again at each reading of the room: 22 readings of the room of the dancers of the clover,
+    /// each 150 to 340 ms of a frame in the user's game, whose log held 12947 such errors that evening (USER 11-29
+    /// "还有打翠庭双子的时候我特别卡，很奇怪呢").
     /// </summary>
-    private static FsmInfo BuildInfo(Fsm fsm) {
+    private static bool IsReadable(Fsm fsm) => fsm.States is not { Length: > 0 } states || states[0].IsInitialized;
+
+    /// <summary>
+    /// Finds out whether an FSM is a gate or controls a room, and which of its triggers start the room: of an FSM whose
+    /// actions can't be read yet (see <see cref="IsReadable"/>), only what its steps say.
+    /// </summary>
+    private static FsmInfo BuildInfo(Fsm fsm, bool readActions) {
         var info = new FsmInfo();
         var gameObject = fsm.GameObject;
         if (gameObject == null) {
@@ -1595,6 +1618,10 @@ internal partial class BossRoomCoop {
         var closingStates = new HashSet<string>();
         foreach (var state in states) {
             statesByName[state.Name] = state;
+            if (!readActions) {
+                continue;
+            }
+
             foreach (var action in state.Actions ?? []) {
                 var sentEvent = GetSentEventName(action);
                 if (sentEvent != null && CloseEventNames.Contains(sentEvent)) {
@@ -1611,7 +1638,7 @@ internal partial class BossRoomCoop {
         info.ClosesGates = closingStates.Count > 0;
         info.IsGate = !isInArena && hasCloseTransition && hasOpenTransition;
         info.IsController = !isInArena && !info.IsEntity && (info.ClosesGates || isBossScene);
-        if (isInArena) {
+        if (isInArena || !readActions) {
             return info;
         }
 
