@@ -853,6 +853,7 @@ internal partial class CoopSave {
         _beforeTalkEnd.Clear();
         _picks.Clear();
         _placesByPlayer.Clear();
+        _endsAsItGetsPast.Clear();
         _ownWays.Clear();
         _keptOwnSteps.Clear();
         _stepsAfterMove.Clear();
