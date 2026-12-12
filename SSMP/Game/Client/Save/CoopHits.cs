@@ -268,6 +268,22 @@ internal partial class CoopHits {
     private static readonly Dictionary<GameObject, float> StillUntil = new();
 
     /// <summary>
+    /// When each creature that stood still alone for a moment was let go of last (see <see cref="StandStill"/>), in
+    /// real time.
+    /// </summary>
+    private static readonly Dictionary<GameObject, float> LetGoAt = new();
+
+    /// <summary>
+    /// How long after a creature was let go of from a moment that it stood still alone for a clash of a needle with its
+    /// attack stops it no more, in seconds (see <see cref="RestsFromStop"/>). In a game of one the player stands still
+    /// at a clash with everything else. While others play the save only the creature does, and the player strikes on at
+    /// once, at the same attack, which is still out as it stands still: each strike clashed and stopped the creature
+    /// anew, 12 times within 2.5 s in the middle of one charge (the user's log of 12-12, 20:25:19.368; USER "这些怪的格
+    /// 挡会卡住").
+    /// </summary>
+    private const float ClashRest = 1f;
+
+    /// <summary>
     /// Whether the moment that the game stands still for now goes half as long as the game has it (see
     /// <see cref="HurtMoment"/>).
     /// </summary>
@@ -1462,6 +1478,15 @@ internal partial class CoopHits {
     ) {
         // One that another game told of stops its creature already (see FreezeAsTold)
         if (_stopping == null) {
+            if (HasMembers && _clashWith != null && CreatureOf(_clashWith) is var clashed && RestsFromStop(clashed)) {
+                Logger.Info(
+                    $"[Strikes] A clash of the local player's needle does not stand '{clashed.name}' still again " +
+                    $"({type})"
+                );
+                onFinish?.Invoke();
+                return;
+            }
+
             if (StoppedBy(type) is var (creature, why)) {
                 Logger.Info($"[Strikes] {why} stands '{creature.name}' still alone ({type})");
                 _stopping = creature;
@@ -1535,7 +1560,8 @@ internal partial class CoopHits {
     /// of the attack, which the others are told of, as no other game plays the needle or the parry (see
     /// <see cref="TellStill"/>). They stood every game still from 12-04 (USER "我倾向于拼刀和弹反还有暴击可以真的停"), as
     /// Luminary's game, which stood still at the knight's parry of the user's blow, looked as if she had struck it
-    /// (her log of 11-19, 20:39:42.224).</item>
+    /// (her log of 11-19, 20:39:42.224). A clash with a creature that stood still a moment ago stops nothing (see
+    /// <see cref="ClashRest"/>).</item>
     /// <item>A blow of the bind of this game's player with the Witch crest: the creature that it struck, told too, as
     /// the others replay the blow but not the bind (WitchBindEffects). It stood only the binder's game still, half as
     /// long, from 12-06, as binds come often (USER "敷丝极端条件下可以很常见").</item>
@@ -1628,8 +1654,21 @@ internal partial class CoopHits {
 
         StillUntil.Remove(creature);
         still.LetGo();
+        if (LetGoAt.Count > 256) {
+            LetGoAt.Clear();
+        }
 
+        LetGoAt[creature] = Time.unscaledTime;
         onFinish?.Invoke();
+    }
+
+    /// <summary>
+    /// Whether a creature stands still alone for a moment now, or did until a moment ago (see
+    /// <see cref="ClashRest"/>).
+    /// </summary>
+    private static bool RestsFromStop(GameObject creature) {
+        return StillUntil.ContainsKey(creature) ||
+               LetGoAt.TryGetValue(creature, out var at) && Time.unscaledTime < at + ClashRest;
     }
 
     /// <summary>
