@@ -4424,13 +4424,17 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a state takes a way only by tests that it makes once as it starts (see TestActionTypes), not as its
-    /// actions finish too.
+    /// Whether a state takes a way only by tests that it makes once as it starts (see TestActionTypes), or by rays that
+    /// it casts once as it starts, not as its actions finish too. Such a ray hit the ground in one game and not in the
+    /// other: the sentry that scuttles off before a leap leapt at once there, scuttled on here, and was put back 5.1
+    /// once it was through (the user's log of 11-29, 20:33:34.579).
     /// </summary>
     private static bool TestsOnlyAtStart(FsmState state, string eventName) {
         var sends = Array.FindAll(state.Actions, action => SendsIn(action, eventName) != null);
         return eventName != FsmEvent.Finished.Name && sends.Length > 0 && Array.TrueForAll(
-            sends, action => TestActionTypes.Contains(action.GetType().Name) && GamePatcher.LooksOnce(action)
+            sends, action => (TestActionTypes.Contains(action.GetType().Name) ||
+                              action is HutongGames.PlayMaker.Actions.RayCast2d
+                                  or HutongGames.PlayMaker.Actions.RayCast2dV2) && GamePatcher.LooksOnce(action)
         );
     }
 
