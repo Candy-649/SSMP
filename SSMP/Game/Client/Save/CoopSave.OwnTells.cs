@@ -39,7 +39,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// to a harpoon in the direction that the player faces, and in the scene host's game, which read its own player's
 /// facing, the one that the harpoon of another killed flew the other way and burst 24.9 from there (USER 11-30
 /// "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显不一样"). What its own state machines and parts tell one another stays as
-/// before, the scene host's step: what one of them tells another there may go by where the players are.
+/// before, the scene host's step, taken once what tells it is as far here (see ToldOnTheWay): what one of them tells
+/// another there may go by where the players are.
 ///
 /// A machine of the room that picks at random which creature it tells picks in each game by itself, another than in the
 /// next one, as the creatures that lie there differ: what it tells is the scene host's step too (see

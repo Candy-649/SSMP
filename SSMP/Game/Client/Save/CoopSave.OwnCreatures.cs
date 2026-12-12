@@ -463,8 +463,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The steps of the scene host's, with whose game they came from, that a state machine of a creature that every
-    /// game runs by itself gets to here by itself from where it is, the first first, as long as it has not got to
-    /// them (see <see cref="KeepOwnStep"/>).
+    /// game runs by itself gets to here by itself from where it is, or is told to go to once another one of its
+    /// creature gets to a step of its own (see <see cref="ToldOnTheWay"/>), the first first, as long as it has not got
+    /// to them (see <see cref="KeepOwnStep"/>).
     /// </summary>
     private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step)>> _keptOwnSteps = new();
 
@@ -4423,31 +4424,36 @@ internal partial class CoopSave {
     /// TestsOnlyAtStart). It is a moment behind, and goes the same way as fast. Kept to get to by itself, a step into a
     /// state that puts something where the player is would stand where its way in was held, as a state finishes only
     /// once, until the scene host's next step or a second later, and then jump on through it (review of eac9c4f).
+    /// And by a way that another state machine of the creature is on its way here to tell it, whatever its own state
+    /// goes by (see <see cref="ToldOnTheWay"/>).
     /// </summary>
     private bool ReachesByItself(Fsm fsm, string stateName) {
         if (fsm.ActiveState is not { } from || _heldOwnSteps.ContainsKey(fsm)) {
             return false;
         }
 
+        var told = ToldOnTheWay(fsm);
         var seen = new HashSet<FsmState> { from };
         var next = new Queue<FsmState>();
         next.Enqueue(from);
         while (next.Count > 0) {
             var state = next.Dequeue();
-            if (ChoosesByOwnValue(state)) {
-                continue;
-            }
 
             // Out of a state that goes by where the players are, only by the end of the run at the player it goes after
             // that it is in now, or by a way that the state takes by what the creature does itself, which each game
             // takes by itself (see EndsRun, GoesOnByItself)
+            var byValue = ChoosesByOwnValue(state);
             var byPlayers = GoesByPlayers(state);
-            foreach (var transition in state.Transitions) {
-                if (byPlayers && !(state == from && EndsRun(fsm, transition.EventName)) &&
-                    !GoesOnByItself(state, transition.EventName) ||
-                    state == from && TestsOnlyAtStart(state, transition.EventName) ||
-                    (transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to || PicksAPart(to) ||
-                    PlacesByPlayer(to) || !TakenByItself(state, transition)) {
+            IEnumerable<FsmTransition> ways = told.Count == 0
+                ? state.Transitions
+                : state.Transitions.Concat(fsm.GlobalTransitions.Where(each => told.Contains(each.EventName)));
+            foreach (var transition in ways) {
+                if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is not { } to ||
+                    !told.Contains(transition.EventName) &&
+                    (byValue || byPlayers && !(state == from && EndsRun(fsm, transition.EventName)) &&
+                     !GoesOnByItself(state, transition.EventName) || !TakenByItself(state, transition) ||
+                     state == from && TestsOnlyAtStart(state, transition.EventName) || PicksAPart(to) ||
+                     PlacesByPlayer(to))) {
                     continue;
                 }
 
@@ -4462,6 +4468,49 @@ internal partial class CoopSave {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The events that other state machines of a creature that every game runs by itself, or of its maker or a summon
+    /// of it (see OwnCreatures.AreKin), tell a state machine of it in the steps of the scene host's that they kept (see
+    /// <see cref="KeepOwnStep"/>): it is told once they get there, and waits for the scene host's step then, which it
+    /// keeps until it does (see <see cref="UpdateKeptSteps"/>). Taken as it came, such a step was ahead of the
+    /// creature: the brawler of the coral, 0.7 s behind, was told there to break the spikes in its way as it still drew
+    /// itself up for its jump here, and to stop it again as it had just left the ground, and broke none of them in the
+    /// jump (Luminary's log of 11-29, 19:46:30.845 to 19:46:32.212). So were 74 steps of that evening more than 0.05 s
+    /// ahead of what told them.
+    /// </summary>
+    private HashSet<string> ToldOnTheWay(Fsm fsm) {
+        var events = new HashSet<string>();
+        foreach (var pair in _keptOwnSteps) {
+            var teller = pair.Key;
+            if (teller == fsm || teller.FsmComponent == null || !OwnCreatures.AreKin(
+                    OwnCreatures.Owning(teller.GameObject), OwnCreatures.Owning(fsm.GameObject)
+                )) {
+                continue;
+            }
+
+            foreach (var action in pair.Value.SelectMany(kept => teller.GetState(kept.Step.StateName).Actions)) {
+                if (action.Enabled && TellOf(action) is ({ } target, { Length: > 0 } sent, _) &&
+                    sent != FsmEvent.Finished.Name && GoesTo(teller, target, fsm)) {
+                    events.Add(sent);
+                }
+            }
+        }
+
+        return events;
+    }
+
+    /// <summary>
+    /// Whether what a state machine sends somewhere goes to another state machine, as it goes to the object of that
+    /// one, or to it there by name.
+    /// </summary>
+    private static bool GoesTo(Fsm sender, FsmEventTarget target, Fsm fsm) {
+        return target.target switch {
+            FsmEventTarget.EventTarget.GameObject => true,
+            FsmEventTarget.EventTarget.GameObjectFSM => target.fsmName?.Value == fsm.Name,
+            _ => false
+        } && sender.GetOwnerDefaultTarget(target.gameObject) == fsm.GameObject;
     }
 
     /// <summary>
@@ -4980,27 +5029,25 @@ internal partial class CoopSave {
     /// <see cref="EnterQuietOnTheWay"/>).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
-    /// <param name="cutShort">Whether to take only the first of them, as long as a blow there cut short the state for
-    /// it that the state machine is in here (see <see cref="CutShortThere"/>).</param>
-    private void TakeKeptSteps(Fsm fsm, bool cutShort = false) {
+    /// <param name="takes">Which of them to take, up to the first that it does not, or null for all of them.</param>
+    private void TakeKeptSteps(Fsm fsm, Func<CoopSaveUpdate, bool>? takes = null) {
         if (_takingKeptSteps || !_keptOwnSteps.TryGetValue(fsm, out var kept)) {
             return;
         }
 
-        Logger.Info(
-            cutShort
-                ? $"[Own creatures] '{fsm.GameObject.name}' goes to '{kept[0].Step.StateName}' of '{fsm.Name}', a " +
-                  $"step of the scene host's that it was to get to by itself, as a blow cut '{fsm.ActiveStateName}' " +
-                  "short there"
-                : $"[Own creatures] '{fsm.GameObject.name}' takes {kept.Count} step(s) of '{fsm.Name}' of the scene " +
-                  "host's that it was to get to by itself, as they came: " +
-                  string.Join(", ", kept.Select(each => $"'{each.Step.StateName}'"))
-        );
+        if (takes == null) {
+            Logger.Info(
+                $"[Own creatures] '{fsm.GameObject.name}' takes {kept.Count} step(s) of '{fsm.Name}' of the scene " +
+                "host's that it was to get to by itself, as they came: " +
+                string.Join(", ", kept.Select(each => $"'{each.Step.StateName}'"))
+            );
+        }
+
         _takingKeptSteps = true;
         try {
             // One that is taken may take the state machine on by itself into the state of the next, which then goes
             // (see ReachKeptStep; review of a0d1558: it was taken again)
-            while (_keptOwnSteps.TryGetValue(fsm, out kept) && (!cutShort || CutShortThere(fsm, kept[0].Step))) {
+            while (_keptOwnSteps.TryGetValue(fsm, out kept) && takes?.Invoke(kept[0].Step) != false) {
                 var (player, step) = kept[0];
                 kept.RemoveAt(0);
                 if (kept.Count == 0) {
@@ -5078,16 +5125,14 @@ internal partial class CoopSave {
 
         var now = Time.unscaledTime;
         foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
-            // Set onto the latest, another state machine of the creature may have got to its own as well. One that
-            // waits here for the scene host's step out of where it is gets to none of them by itself (see
-            // ReachesByItself), and takes them at once, but while later steps wait for a move of the creature here,
-            // behind which they would go (review of 347cb44): those are taken as they came, these first (see
-            // UpdateStepsAfterMove), or with these as it is set onto the latest
-            var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn) && PlaysMoveThrough(fsm.GameObject) == null;
+            // Set onto the latest, another state machine of the creature may have got to its own as well
             if (!_keptOwnSteps.TryGetValue(fsm, out var kept)) {
                 continue;
             }
 
+            // One that waits here for the scene host's step out of where it is gets to none of them by itself (see
+            // ReachesByItself)
+            var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn);
             var cutShort = CutShortThere(fsm, kept[0].Step);
             if (!holds && !cutShort && now - kept[0].Step.CameAt < MoveThroughWait) {
                 continue;
@@ -5102,30 +5147,36 @@ internal partial class CoopSave {
                 continue;
             }
 
-            // It has got to the state here that a blow there cut short for the first of them, which goes before the
-            // steps that wait for its move (review of 510bb37: it went behind them, and was taken after them)
-            if (cutShort) {
+            // It has got to the state here that a blow there cut short for the first of them. Or the step out came
+            // while it was still on its way to where it waits, and was kept, as another way leads there that it takes
+            // by itself: the scene host's skater turned at the end of its skim, which the skater here, still skimming,
+            // would get to by itself through a bump at a wall; at the end of its skim it waited for the scene host's
+            // step out for a second, in 30 of the 45 times in four minutes that it was set onto the scene host's latest
+            // (Luminary's log of 11-28, 16:26:40.200). Or another state machine of the creature told it to go there now
+            // (see ToldOnTheWay). It takes the step, before those that wait for a move of the creature (review of
+            // 510bb37: it went behind them, and was taken after them), as the game has it, and gets to the rest of them
+            // by itself as before, where it does
+            if (holds || cutShort) {
+                Logger.Info(
+                    $"[Own creatures] '{kept[0].Step.ObjectPath}' " + (holds
+                        ? $"waits in '{heldIn}' of '{fsm.Name}' for the scene host's step, which came already as one " +
+                          $"that it was to get to by itself, and goes to '{kept[0].Step.StateName}'"
+                        : $"goes to '{kept[0].Step.StateName}' of '{fsm.Name}', a step of the scene host's that it " +
+                          $"was to get to by itself, as a blow cut '{fsm.ActiveStateName}' short there")
+                );
                 _takingStepsAfterMove = true;
+                _playingAsIs++;
                 try {
-                    TakeKeptSteps(fsm, true);
+                    TakeKeptSteps(
+                        fsm,
+                        step => _heldOwnSteps.ContainsKey(fsm) || CutShortThere(fsm, step) ||
+                                holds && !ReachesByItself(fsm, step.StateName)
+                    );
                 } finally {
                     _takingStepsAfterMove = false;
+                    _playingAsIs--;
                 }
 
-                continue;
-            }
-
-            // The step out came while it was still on its way to where it waits, and was kept, as another way leads
-            // there that it takes by itself: the scene host's skater turned at the end of its skim, which the skater
-            // here, still skimming, would get to by itself through a bump at a wall; at the end of its skim it waited
-            // for the scene host's step out for a second, in 30 of the 45 times in four minutes that it was set onto
-            // the scene host's latest (Luminary's log of 11-28, 16:26:40.200)
-            if (holds) {
-                Logger.Info(
-                    $"[Own creatures] '{kept[0].Step.ObjectPath}' waits in '{heldIn}' of '{fsm.Name}' for the scene " +
-                    "host's step, which came already as one that it was to get to by itself, and takes it"
-                );
-                TakeKeptSteps(fsm);
                 continue;
             }
 
@@ -5218,8 +5269,9 @@ internal partial class CoopSave {
     /// plays as the game has it, from the way into it on, or from where it gets to its state by itself (see
     /// <see cref="_atLastStep"/>), and so do a word of what a step did there that is the last (see
     /// <see cref="TakeWhatStepDid"/>), a move that this game plays by itself, the steps after which wait for its end
-    /// (see <see cref="PlaysOwnMove"/>), and what such a state sets off in other state machines as it starts. What a
-    /// state on the way sets off in a part stays as quiet as it.
+    /// (see <see cref="PlaysOwnMove"/>), a step that a state machine kept and waits for now, or that a blow there cut
+    /// its state short for (see <see cref="UpdateKeptSteps"/>), and what such a state sets off in other state machines
+    /// as it starts. What a state on the way sets off in a part stays as quiet as it.
     /// </summary>
     private void EnterQuietOnTheWay(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
         if (!_takingKeptSteps && !_settingOntoLatest) {
