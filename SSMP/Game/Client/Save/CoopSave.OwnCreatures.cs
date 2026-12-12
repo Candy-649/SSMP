@@ -652,11 +652,11 @@ internal partial class CoopSave {
     private readonly List<string> _wayInStates = [];
 
     /// <summary>
-    /// Whether a creature that had not got up yet gets up on its way into a step of the scene host's (see WalkInto):
-    /// until it comes to the step, the states on the way, and what they set off, play no sound and shake no camera (see
-    /// <see cref="EnterQuietOnTheWay"/>).
+    /// Where a creature that had not got up yet rests, while it gets up on its way into a step of the scene host's (see
+    /// WalkInto): until it comes to the step, the states on the way, and what they set off, play no sound and shake no
+    /// camera (see <see cref="EnterQuietOnTheWay"/>), and the rest looks at no player.
     /// </summary>
-    private bool _gettingUp;
+    private FsmState? _gettingUpFrom;
 
     /// <summary>
     /// While a state machine goes on in a frame through what is left of a way of its own (see PlayOnInAFrame): that
@@ -953,7 +953,7 @@ internal partial class CoopSave {
                 OwnCreatures.SceneHostsStep = null;
 
                 // The step itself, which a creature got up into, plays as the game has it (see WalkInto)
-                _gettingUp = false;
+                _gettingUpFrom = null;
                 if (_wayInStep != null) {
                     PutAtSceneHostsStep(self, _wayInStep, StaysWhereItIs(self, _wayInStep));
 
@@ -994,6 +994,19 @@ internal partial class CoopSave {
             }
 
             var muted = _waySkipsTalk && Entity.Entity.RunsTalk(toState) ? MuteTalk(toState) : null;
+
+            // The rest of a creature that gets up on the way looks at no player as it is entered: it gets up there by
+            // what it finds itself or by a word from outside, never by where this game has the players (see WalkInto)
+            if (toState == _gettingUpFrom) {
+                muted ??= [];
+                foreach (var action in toState.Actions) {
+                    if (action.Enabled && IsPlayerLook(action)) {
+                        action.Enabled = false;
+                        muted.Add(action);
+                    }
+                }
+            }
+
             try {
                 EnterOwnState(orig, self, toState);
             } finally {
@@ -3128,13 +3141,16 @@ internal partial class CoopSave {
     /// A creature that has not got up yet (see <see cref="WayUp"/>) gets up as the game has it, in this frame (USER
     /// 12-03 "房主说现在出A，那就直接一帧里从休息按照游戏逻辑起身做A得了"): the part that the step goes round in is taken
     /// without the state that it rests in, so that it goes through the rest, where what the rest does as it is entered
-    /// may get it up, and on through the states that get it up, every one doing what it does as it is entered, with no
-    /// sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where they come into that part, never
-    /// through a move before it. Where the rest does not get it up here by itself, a word from outside does, as a blow
-    /// would, by the shortest way that one takes to the step: a way that the rest takes by what it finds itself, like
-    /// the one of a great reed that a boss calls in with a target of its own, is for those that find it. Set straight
-    /// from its rest into the step, such a reed kept the box that it rests on, which getting up takes away, and its
-    /// stomps slid along the floor instead of landing, put back by up to 38.4 (the user's log of 12-01, 21:25:47.026).
+    /// may get it up, but for its looks at the players, and on through the states that get it up, every one doing what
+    /// it does as it is entered, with no sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where
+    /// they come into that part, never through a move before it. That it gets up is the scene host's, and the way that
+    /// it gets up by is never by where this game has the players: by its range here, a great reed that a boss calls in
+    /// with a target of its own would have woken and roared, where the scene host's got up by its target (review of
+    /// 8217605). Where the rest does not get it up here by itself, a word from outside does, as a blow would, by the
+    /// shortest way that one takes to the step: a way that the rest takes by what it finds itself, like the one by that
+    /// target, is for those that find it. Set straight from its rest into the step, such a reed kept the box that it
+    /// rests on, which getting up takes away, and its stomps slid along the floor instead of landing, put back by up to
+    /// 38.4 (the user's log of 12-01, 21:25:47.026).
     /// </summary>
     private void WalkInto(Fsm fsm, CoopSaveUpdate update) {
         var step = update.StateName;
@@ -3149,7 +3165,7 @@ internal partial class CoopSave {
         _wayInStep = update;
         _wayInFrom = fsm.ActiveStateName;
         _wayInStates.Clear();
-        _gettingUp = up != null;
+        _gettingUpFrom = up?.Rest;
         var place = OwnCreatures.PlaceOf(fsm.GameObject);
         if (up is { Rest: var rest }) {
             Logger.Info(
@@ -3188,7 +3204,7 @@ internal partial class CoopSave {
         } finally {
             _wayInLoop = null;
             _wayInStep = null;
-            _gettingUp = false;
+            _gettingUpFrom = null;
         }
     }
 
@@ -3197,8 +3213,12 @@ internal partial class CoopSave {
     /// host's goes round in without it, or null for one that is up. It has not got up in one of the states that its
     /// state machine starts with and goes on through by itself, from state to state as each one finishes, up to the
     /// first that does not: the rest, where it waits for something to get it up, like a great reed in its web. The
-    /// step is not one of those, it goes round without the rest, and no way out of the rest leads into that part
-    /// straight away, but only through the states that get it up.
+    /// step is not one of those, it goes round without the rest, and every way out of the rest goes into that part
+    /// through states that get it up (see <see cref="GetsUpInto"/>). A state that a creature waits in as it is up,
+    /// out of which a way goes into a check or a pick, is no rest: on a way out of it, the stun watch of a boss would
+    /// have checked its hits by this game's own count and set it stunned, and a pilgrim that charges, which sits in its
+    /// idle as it is up, would have played the start of a charge, with the noise that it makes, by this game's own look
+    /// (review of 8217605).
     /// </summary>
     private static WayUpFrom? WayUp(Fsm fsm, string step) {
         var start = new HashSet<string>();
@@ -3215,9 +3235,28 @@ internal partial class CoopSave {
         }
 
         var loop = LoopOf(fsm, step, true, rest.Name);
-        return loop.Count > 1 && !Array.Exists(rest.Transitions, way => loop.Contains(way.ToState))
+        return loop.Count > 1 && Array.TrueForAll(rest.Transitions, way => GetsUpInto(fsm, way.ToState, loop))
             ? new WayUpFrom(rest, loop)
             : null;
+    }
+
+    /// <summary>
+    /// Whether a way out of where a creature rests goes into a part of its state machine through states that get it
+    /// up: at least one, and each with no way out but the one that it finishes by, like the wake and the roar of a
+    /// great reed (see <see cref="WayUp"/>).
+    /// </summary>
+    private static bool GetsUpInto(Fsm fsm, string first, HashSet<string> loop) {
+        var through = new HashSet<string>();
+        var at = fsm.GetState(first);
+        while (at != null && !loop.Contains(at.Name)) {
+            if (!through.Add(at.Name) || at.Transitions is not [var only] || only.EventName != FsmEvent.Finished.Name) {
+                return false;
+            }
+
+            at = fsm.GetState(only.ToState);
+        }
+
+        return at != null && through.Count > 0;
     }
 
     /// <summary>
@@ -5826,12 +5865,13 @@ internal partial class CoopSave {
             _playedOn.Add(toState.Name);
         }
 
-        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null && !_gettingUp) {
+        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null && _gettingUpFrom == null) {
             orig(fsm, toState);
             return;
         }
 
-        if (_playOn == null && !_gettingUp && (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm))) {
+        if (_playOn == null && _gettingUpFrom == null &&
+            (_playingAsIs > 0 || _atLastStep.Contains(fsm) || PlaysOwnMove(fsm))) {
             _playingAsIs++;
             try {
                 orig(fsm, toState);
