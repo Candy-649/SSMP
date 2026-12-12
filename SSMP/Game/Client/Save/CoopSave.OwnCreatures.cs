@@ -707,8 +707,10 @@ internal partial class CoopSave {
                 HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool>(OnOwnCreatureDie)
         ));
 
-        // Its look at its health (see CoopSave.OwnHealth)
+        // Its look at its health (see CoopSave.OwnHealth), and its health given anew and healed (see
+        // CoopSave.OwnLosses)
         _ownCreatureHooks.Add(OwnHealthHook());
+        RegisterOwnLossHooks();
     }
 
     /// <summary>
@@ -1442,18 +1444,20 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Hook for the death of a creature, which tells the members in the room that a creature that every game runs by
-    /// itself died here, and where, unless it died as another game told. At a blow of another player that is played
-    /// here as it came, whose game lived on with it, as it tells a death before the blow, it dies in the scene host's
-    /// game alone, which tells it, and keeps 1 health in a game that follows that one, until the word of its death comes
-    /// (USER 11-17 "我说白了血条听房主的"). Each game counts what else hurts it, like the blast of a thrown rock, by itself:
-    /// a dockworker that such a blast hurt in the user's game alone died there of a blow of Luminary's that it lived
-    /// through in hers, and fought on there for 1.9 s, by which the next wave came earlier here; a flyer of the coral
-    /// tower did so for 1.5 s (both logs of 11-29, 20:20:06.920 and 19:58:26.107). The map seller, beaten in the scene
-    /// host's game, where she fell and came back by herself, was told dead there by a member's game that took the blow
-    /// late after a stall of the network, and fell once more (the user's log of 11-21, 21:41:49). One that looks at its
-    /// health by itself takes all of the blow, and the scene host's game tells that its health came to none (review of
-    /// a0d1558: no game told it where a member's blow emptied it, and in theirs the boss at the end of the second act
-    /// went on in its phase for good).
+    /// itself died here, and where, unless it died as another game told. Its health goes the same way in every game (see
+    /// CoopHits.Losses), so that the last blow kills it in each as it comes there, which the game of the player who
+    /// struck it tells, or the scene host's, and this one not, as it plays a blow of another player. Where the blows of
+    /// two players cross on their way, it may die here of one of theirs that it lived through there, and their game has
+    /// it die of this player's as that comes.
+    ///
+    /// One whose own state machines play its death, like a boss, that has no health left here by what another game told,
+    /// in a game that follows the scene host's, plays it as that game does, at the word of it, like its stuns and falls
+    /// (USER 11-30 "包括倒地，眩晕之类的根据当时那个玩家位置倒的也还是让房主传过来"): the steps that it took there before are still
+    /// on their way here, and would take it out of its death again. The map seller, beaten in the scene host's game,
+    /// where she fell and came back by herself, was told dead there by a member's game that took the blow late after a
+    /// stall of the network, and fell once more (the user's log of 11-21, 21:41:49). One that looks at its health by
+    /// itself goes by the scene host's word that its health came to none (review of a0d1558: no game told it where a
+    /// member's blow emptied it, and in theirs the boss at the end of the second act went on in its phase for good).
     ///
     /// The word of the death alone has it die in the other games: what the game hands its state machines as it has it
     /// die (see DeathEvents), it hands them there too, as it dies there, and no step of it is told (USER 11-30
@@ -1482,21 +1486,20 @@ internal partial class CoopSave {
         var own = !self.isDead && OwnCreatures.RollsUnderPlace(self.gameObject);
         var tells = own && !_dyingAsTold;
 
-        // A death at a blow of another player that is played here is the scene host's game's to tell, but for one that
-        // a state machine outside the creature deals as it hears of the blow, which that game may hold for this game's
-        // word: the controller of the fight with the two drillers of the coral, which follows the scene host's (see
-        // CoopSave.DirectedFights), kills the last of them as it is struck with no health left
-        var othersToTell = CoopHits.IsReplayingPartnersStrike && IsSceneHost?.Invoke() != true &&
-                           !DealtFromOutside(self);
-        if (tells && othersToTell && OwnCreatures.FollowsSceneHost(self.gameObject) &&
-            !OwnCreatures.IsMarkedDead(self.gameObject) &&
-            HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm == null &&
-            (!self.hasSpecialDeath || HearsNoHealth(self))) {
+        // A death at a blow of another player that is played here, or by what it lost in the scene host's game, is the
+        // scene host's game's to tell, but for one that a state machine outside the creature deals as it hears of the
+        // blow, which that game may hold for this game's word: the controller of the fight with the two drillers of the
+        // coral, which follows the scene host's (see CoopSave.DirectedFights), kills the last of them as it is struck
+        // with no health left
+        var othersToTell = (CoopHits.IsReplayingPartnersStrike || _takingToldLoss) &&
+                           IsSceneHost?.Invoke() != true && !DealtFromOutside(self);
+        if (tells && othersToTell && self.hasSpecialDeath && !overrideSpecialDeath &&
+            OwnCreatures.FollowsSceneHost(self.gameObject) && !OwnCreatures.IsMarkedDead(self.gameObject) &&
+            HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm == null && HearsNoHealth(self)) {
             Logger.Info(
-                $"[Own creatures] '{OwnCreatures.PlaceOf(self.gameObject)}' would die here of a blow of another player, " +
-                $"with {self.hp} health, and lives on with 1 until the scene host's game or theirs tells that it died"
+                $"[Own creatures] '{OwnCreatures.PlaceOf(self.gameObject)}' has no health left here, {self.hp}, at a " +
+                "blow of another player, and plays its death as the scene host's game or theirs tells it"
             );
-            self.hp = 1;
             self.NonFatalHit(ignoreEvasion);
             return;
         }
@@ -1680,7 +1683,7 @@ internal partial class CoopSave {
     /// Whether a state machine of a creature goes on as the game tells it that it has no health left (ZERO HP), by
     /// which it plays its death, like the boss whose fight lets rocks fall.
     /// </summary>
-    private static bool HearsNoHealth(HealthManager health) {
+    internal static bool HearsNoHealth(HealthManager health) {
         foreach (var machine in health.GetComponents<PlayMakerFSM>()) {
             var fsm = machine.Fsm;
             if (fsm.GlobalTransitions.Concat(fsm.States.SelectMany(state => state.Transitions))
@@ -1893,6 +1896,10 @@ internal partial class CoopSave {
                 Send(thread);
             }
 
+            if (health != null) {
+                TellHealthTo(player, health);
+            }
+
             // One that has not come out of where the room keeps it, as the save has it, does nothing yet, and a summon
             // that is gone here, like a fly that flies off once the conductor is dead, is taken away there: their game
             // had made it, and it flew about there, as nothing told it what it does (review of 3653911). One that has
@@ -1933,8 +1940,13 @@ internal partial class CoopSave {
             }
         }
 
-        // The parts that take their steps as their creatures do, of those that are alive and out here
+        // The health of the parts with one of their own, and the parts that take their steps as their creatures do, of
+        // those that are alive and out here
         foreach (var (part, creature) in OwnCreatures.AllParts()) {
+            if (part != null && part.TryGetComponent<HealthManager>(out var partsHealth)) {
+                TellHealthTo(player, partsHealth);
+            }
+
             if (part == null || creature == null || !creature.activeInHierarchy || !part.activeInHierarchy ||
                 creature.TryGetComponent<HealthManager>(out var health) && health.isDead) {
                 continue;
@@ -2136,6 +2148,13 @@ internal partial class CoopSave {
 
         // A summon that is not made or started here yet waits for it (see CoopSave.OwnSummons)
         if (OwnCreatures.IsSummonPlace(place) && KeepsSummonWord(player, update)) {
+            return;
+        }
+
+        // Its health there, or that of a part of it with health of its own, whether it is out here or not (see
+        // CoopSave.OwnLosses)
+        if (update.PartCount is OwnLossPart or OwnSetPart or OwnHealPart) {
+            TakeWordOfHealth(player, update);
             return;
         }
 
@@ -2539,14 +2558,7 @@ internal partial class CoopSave {
 
         // The health that it has there, for a member who has just come in
         if (update.Values.Count > OwnHealthValue && hasHealth) {
-            var healthThere = (int) update.Values[OwnHealthValue];
-            if (health.hp != healthThere) {
-                Logger.Info(
-                    $"[Own creatures] '{place}' has {healthThere} health as in {player.Username}'s game, " +
-                    $"rather than {health.hp}"
-                );
-                health.hp = healthThere;
-            }
+            OwnLosses.PutBack(health, (int) update.Values[OwnHealthValue]);
 
             // And the deaths that it came back from there, from which the next is counted here as there: a death of
             // it by the blow of this game's player was told by a number that the scene host's game played already
@@ -2731,7 +2743,7 @@ internal partial class CoopSave {
         // A creature that came out on the way here may have been given its health anew by it, like a crawler that a boss
         // calls out
         if (hasHealth && update.Values.Count > OwnHealthValue) {
-            health.hp = (int) update.Values[OwnHealthValue];
+            OwnLosses.PutBack(health, (int) update.Values[OwnHealthValue]);
         }
 
         // A state between that does its part over a while finishes into the step after this, as the step of the scene

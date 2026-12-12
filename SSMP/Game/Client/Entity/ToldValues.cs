@@ -365,8 +365,8 @@ internal sealed class ToldValues {
 
     /// <summary>
     /// The creature that a creature that fights the room's creatures beside the players picked to fight (see
-    /// CoopSave.OwnFighters), by its scene and a name that finds it in every game: its path in the room, or the place
-    /// of a summon that every game makes by itself (see OwnCreatures.SummonPathOf); an empty one for no creature.
+    /// CoopSave.OwnFighters), by its scene and a name that finds it in every game: that of a creature that every game
+    /// runs by itself (see OwnCreatures.PathOf), or its path in the room; an empty one for no creature.
     /// </summary>
     private sealed record FoughtCreature(string Scene, string Place) {
         /// <summary>
@@ -378,8 +378,8 @@ internal sealed class ToldValues {
                 return new FoughtCreature("", "");
             }
 
-            if (OwnCreatures.SummonPathOf(thing) is { } summon) {
-                return new FoughtCreature(thing.scene.name, summon);
+            if (OwnCreatures.PathOf(thing) is { } own) {
+                return new FoughtCreature(own.Scene, own.Path);
             }
 
             return RoomObject.Of(thing) is { } placed ? new FoughtCreature(placed.Scene, placed.Path) : null;
@@ -390,8 +390,7 @@ internal sealed class ToldValues {
         /// </summary>
         public GameObject? Find() {
             return Place.Length == 0 ? null
-                : OwnCreatures.IsSummonPlace(Place) ? OwnCreatures.FindSummonPath(Scene, Place)
-                : ScenePath.Find(Place, Scene);
+                : OwnCreatures.FindPath(Scene, Place) ?? ScenePath.Find(Place, Scene);
         }
     }
 

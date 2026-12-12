@@ -90,6 +90,24 @@ internal class CoopHitUpdate : IPacketData {
     public bool ExtraDamage { get; set; }
 
     /// <summary>
+    /// For a blow on a creature that every game runs by itself: what it took off the creature in the game it comes from,
+    /// which it takes in every game (see CoopHits.Losses).
+    /// </summary>
+    public int Took { get; set; }
+
+    /// <summary>
+    /// For a blow on a creature that every game runs by itself: how many times the creature had been given its health
+    /// anew in the game it comes from as the blow took that off it (see OwnLosses).
+    /// </summary>
+    public ushort Sets { get; set; }
+
+    /// <summary>
+    /// For damage without a hit that is a tick of what a player left on a creature that every game runs by itself, the
+    /// poison of a tool or the zap of a rod: its name (see CoopHits.OwnTags). "" for any other.
+    /// </summary>
+    public string Tag { get; set; } = "";
+
+    /// <summary>
     /// For a hit, a touch or the events of a tink that a strike of the sender's player made on an object of the room:
     /// the number of the strike in the sender's game, which the scene host's game names back with what a creature that
     /// every game runs by itself did at it there (see CoopSave.TellStrikeDone). 0 for anything else.
@@ -129,6 +147,9 @@ internal class CoopHitUpdate : IPacketData {
             Immune = Immune,
             FromSceneHost = FromSceneHost,
             ExtraDamage = ExtraDamage,
+            Took = Took,
+            Sets = Sets,
+            Tag = Tag,
             Strike = Strike,
             Hit = Hit,
             Order = Order
@@ -150,6 +171,9 @@ internal class CoopHitUpdate : IPacketData {
         packet.Write(Immune);
         packet.Write(FromSceneHost);
         packet.Write(ExtraDamage);
+        packet.Write(Took);
+        packet.Write(Sets);
+        packet.Write(Tag);
         packet.Write(Strike);
         packet.Write((ushort) Hit.Length);
         packet.Write(Hit);
@@ -171,6 +195,9 @@ internal class CoopHitUpdate : IPacketData {
         Immune = packet.ReadBool();
         FromSceneHost = packet.ReadBool();
         ExtraDamage = packet.ReadBool();
+        Took = packet.ReadInt();
+        Sets = packet.ReadUShort();
+        Tag = packet.ReadString();
         Strike = packet.ReadUInt();
         Hit = packet.ReadBytes(packet.ReadUShort());
         Order = packet.ReadUInt();
@@ -300,11 +327,12 @@ internal enum CoopHitKind : byte {
     ObjectSignWalk,
 
     /// <summary>
-    /// An enemy, found by the ID of its entity, on which the sender's player put a tag of damage - the poison of a
-    /// tool, the zap of a rod, the dust of a bomb - or put it on again. <see cref="CoopHitUpdate.Responder"/> names the
-    /// tag, and <see cref="CoopHitUpdate.Hit"/> holds the number of ticks it was put on with, 0 for as many as the tag
-    /// has. The other game shows the tag on its own of the enemy - its cloud, and the flash and spark of each tick -
-    /// with ticks that take no health there: the sender's game counts them.
+    /// An enemy, found by the ID of its entity, or by its place where every game runs it by itself (see
+    /// CoopHits.OwnTags), on which the sender's player put a tag of damage - the poison of a tool, the zap of a rod, the
+    /// dust of a bomb - or put it on again. <see cref="CoopHitUpdate.Responder"/> names the tag, and
+    /// <see cref="CoopHitUpdate.Hit"/> holds the number of ticks it was put on with, 0 for as many as the tag has. The
+    /// other game shows the tag on its own of the enemy - its cloud, and the flash and spark of each tick - with ticks
+    /// that take no health there: the sender's game counts them.
     /// </summary>
     EnemyTag,
 

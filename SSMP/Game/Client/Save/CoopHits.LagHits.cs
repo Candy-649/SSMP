@@ -85,7 +85,7 @@ internal partial class CoopHits {
     /// their character, the needle that a throw of theirs left in the room, or a tool of theirs.
     /// </summary>
     private bool SendsLagHit(HealthManager health, HitInstance hit) {
-        return HasMembers && OwnCreatures.Has(health.gameObject) &&
+        return HasMembers && OwnCreatures.OwningHealth(health) != null &&
                (hit.IsHeroDamage || hit.Source != null && HeroHarpoon.IsLocalNeedlePart(hit.Source.transform) ||
                 LocalToolComponent.IsLocalTool(hit.Source));
     }
@@ -100,13 +100,17 @@ internal partial class CoopHits {
     /// <param name="hit">The hit.</param>
     /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
     /// <param name="deal">Deals it as the game does.</param>
+    /// <param name="tag">For a tick of what the local player left on the creature, its name (see CoopHits.OwnTags).
+    /// </param>
     private IHitResponder.HitResponse StrikeAgain(
         HealthManager health,
         HitInstance hit,
         bool extra,
-        Func<IHitResponder.HitResponse> deal
+        Func<IHitResponder.HitResponse> deal,
+        string tag = ""
     ) {
         using var strike = new LocalStrike(true);
+        using var loss = new Loss(health);
         var update = CreateUpdate(health, hit);
         var response = default(IHitResponder.HitResponse);
         int[] dice = [];
@@ -126,13 +130,17 @@ internal partial class CoopHits {
         update.Immune = !update.Blocked && nailGuarded;
         update.FromSceneHost = update.Blocked && OwnCreatures.RunsHere(health.gameObject);
         update.ExtraDamage = extra;
+        update.Tag = tag;
+        loss.WriteTo(update);
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
         update.Strike = LocalStrikeNumber;
         SendToRoomMembers(update);
         NoteTraffic(
             update.Scene, update.Path,
-            $"sent {(extra ? "damage without a hit" : "a hit")} that the game dealt by itself after a blow on " +
-            $"{update.Responder} ({DescribeMoves(health)})"
+            tag.Length > 0
+                ? $"sent a tick of '{tag}' on {update.Responder} ({DescribeMoves(health)})"
+                : $"sent {(extra ? "damage without a hit" : "a hit")} that the game dealt by itself after a blow on " +
+                  $"{update.Responder} ({DescribeMoves(health)})"
         );
         return response;
     }

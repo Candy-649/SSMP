@@ -5,6 +5,7 @@ using System.Text;
 using MonoMod.RuntimeDetour;
 using SSMP.Api.Server;
 using SSMP.Game.Client.Entity.Component;
+using SSMP.Game.Client.Save;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -65,6 +66,12 @@ internal class EnemyHealthCoop {
     /// The settings of the server this game is connected to, which say how enemy health grows with the players.
     /// </summary>
     private readonly IServerSettings _serverSettings;
+
+    /// <summary>
+    /// Whether this game works out what a creature loses by the blow that is dealt to it now (see
+    /// CoopHits.WorksOutLoss).
+    /// </summary>
+    private readonly Func<HealthManager, bool> _worksOutLoss;
 
     /// <summary>
     /// The multiplier last written to the log, so that it is written down once each time it changes.
@@ -142,9 +149,14 @@ internal class EnemyHealthCoop {
     /// </summary>
     private int _damageLinesLeftOut;
 
-    public EnemyHealthCoop(Dictionary<ushort, ClientPlayerData> playerData, IServerSettings serverSettings) {
+    public EnemyHealthCoop(
+        Dictionary<ushort, ClientPlayerData> playerData,
+        IServerSettings serverSettings,
+        Func<HealthManager, bool> worksOutLoss
+    ) {
         _playerData = playerData;
         _serverSettings = serverSettings;
+        _worksOutLoss = worksOutLoss;
     }
 
     /// <summary>
@@ -362,6 +374,10 @@ internal class EnemyHealthCoop {
             line.Append($"; stance: {stance.From:0.##} / {stance.By:0.###} = {stance.To:0.##}");
         }
 
+        if (CoopHits.TakeLossNote() is { } note) {
+            line.Append($"; {note}");
+        }
+
         Logger.Info(line.ToString());
     }
 
@@ -418,13 +434,17 @@ internal class EnemyHealthCoop {
             return damage;
         }
 
-        _damageRemainders.TryGetValue(id, out var remainder);
-
+        // A blow whose loss another game works out leaves nothing over here (see CoopHits.Losses)
+        var worksOut = _worksOutLoss(healthManager);
+        var remainder = worksOut && _damageRemainders.TryGetValue(id, out var left) ? left : 0f;
         var scaled = damage / multiplier + remainder;
         var result = Mathf.Max(1, Mathf.RoundToInt(scaled));
 
         // Keep the remainder small, so that hits raised to 1 damage don't pile up a debt for later hits
-        _damageRemainders[id] = Mathf.Clamp(scaled - result, -0.5f, 0.5f);
+        if (worksOut) {
+            _damageRemainders[id] = Mathf.Clamp(scaled - result, -0.5f, 0.5f);
+        }
+
         _scaled[id] = (damage, multiplier, result, false);
         return result;
     }

@@ -11,9 +11,10 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// The health of a creature that every game runs by itself, which each game takes down by the blows of every player,
-/// its own player's at once and the others' as they come, so that it comes to none at another blow in each game. When
-/// it has none goes by the scene host's game (USER 11-17 "我说白了血条听房主的", "房主说血条归零了"): the boss at the end of
+/// When a creature that every game runs by itself, and that looks at its health by itself, has none. Its health goes
+/// the same way in every game (see CoopHits.Losses), by each player's blows at once in their own game and as they come
+/// in the others, so that it may come to none at another blow in each. When it has none goes by the scene host's game
+/// (USER 11-17 "我说白了血条听房主的", "房主说血条归零了"): the boss at the end of
 /// the second act turns to the next part of its fight, or dies, at the next blow after its health came to none, and
 /// the scene host's game tells the others when it came to none there. A game that follows it looks at the health of
 /// its creature as some until it is told so, and then the next blow, of any player, turns it in the game that it comes
@@ -159,8 +160,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether the health of a creature that every game runs by itself came to none in the scene host's game, as it
-    /// told this game, and was given no more here since: its bar shows none then, as the scene host's does, whatever
-    /// this game's own count of the blows left it (USER 11-24 "丝母假死在我这里血条没有到0", "死了就死了不行吗").
+    /// told this game, and was given no more here since: its bar shows none then, as the scene host's does, also while
+    /// the blow that emptied it there is still on its way (USER 11-24 "丝母假死在我这里血条没有到0", "死了就死了不行吗").
     /// </summary>
     private bool HasNoHealthAsTold(HealthManager health) {
         return _emptiedWords.TryGetValue(health, out var hadThen) && health.hp <= Mathf.Max(hadThen, 1);
