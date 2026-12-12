@@ -14,7 +14,8 @@ namespace SSMP.Game.Client;
 /// (USER 11-25 "这个是不是理论上可以两边自己出怪，只要骰子是一样的就行", "做吧"). What a wave lets out is the same in
 /// every game, the arena's code rolls no dice, and its next wave goes by how many of the last one died, which comes out
 /// the same in every game, as a death is told to every game, also to one where the creature has not come out yet (see
-/// CoopSave.OnOwnCreature). Whoever walks in starts the battle in their own game at once and tells the others, whose
+/// CoopSave.OnOwnCreature). It comes at the latest as the scene host's game has started it, and so does the win (see
+/// TakeOwnArenaWord). Whoever walks in starts the battle in their own game at once and tells the others, whose
 /// games start it too, with their gates left open until they walk in (USER 11-25 "就本地先演"). A member who comes
 /// into the room while the battle runs follows the scene host's waves, count and win for this battle, as they do in
 /// an arena of copies, and their creatures are their own all the same. One who walks into an arena that the scene
@@ -139,10 +140,14 @@ internal partial class ArenaCoop {
 
     /// <summary>
     /// Takes the word of another player's game that the battle of an arena that every game runs by itself started
-    /// there, or how it goes on there, which the game of a player who is in its battle already leaves be, and so does
-    /// the game of one who follows the scene host there, which takes it as the scene host's. A battle that has just
-    /// started there starts here too, by itself; one at a wave already is followed in the scene host's game. Whether it
-    /// was the word of such an arena.
+    /// there, or how it goes on there. The game of a player who is in its battle already goes on by itself, but starts
+    /// the wave that the scene host's game has started, or wins as it has, if it has not yet: the game looks how many
+    /// are left a second after a wave came out, so that a wave whose last one died a moment before that there, and a
+    /// moment after it here, came out up to 1.9 s later here (both logs of 11-29: 16 of 162 waves by more than 0.3 s),
+    /// and one whose count was off by one never let out the next (the user's log of that day, 20:21:18). The game of
+    /// one who follows the scene host there takes it as the scene host's. A battle that has just started there starts
+    /// here too, by itself; one at a wave already is followed in the scene host's game. Whether it was the word of such
+    /// an arena.
     /// </summary>
     private bool TakeOwnArenaWord(BattleScene? battleScene, BattleSceneUpdate update) {
         if (battleScene == null || update.Status is not (BattleSceneStatus.Running or BattleSceneStatus.Won) ||
@@ -153,6 +158,24 @@ internal partial class ArenaCoop {
         var state = GetState(battleScene);
         if (state.FollowsTheHost) {
             return false;
+        }
+
+        if (state.Started && !state.Ended) {
+            if (update.Status == BattleSceneStatus.Won) {
+                Logger.Info(
+                    $"Arena '{state.Path}' is won in the scene host's game, and so here too, at wave {state.Wave} with " +
+                    $"{GetCurrentEnemies(battleScene)} left here"
+                );
+                EndForOtherPlayer(battleScene);
+            } else if (update.Wave > state.Wave) {
+                Logger.Info(
+                    $"Arena '{state.Path}' is at wave {update.Wave} in the scene host's game, which starts here too, " +
+                    $"after wave {state.Wave} with {GetCurrentEnemies(battleScene)} left here"
+                );
+                StartWaveForOtherPlayer(battleScene, state, update.Wave);
+            }
+
+            return true;
         }
 
         if (update.Status != BattleSceneStatus.Running || state.Started || state.OwnStartPending ||

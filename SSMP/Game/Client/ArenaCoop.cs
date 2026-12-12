@@ -1052,11 +1052,7 @@ internal partial class ArenaCoop {
                 break;
             case BattleSceneStatus.Won:
                 if (!state.Ended && !IsCompleted(battleScene)) {
-                    ApplyRemote(battleScene, () => {
-                        if (CallArenaMethod(EndBattleMethod!, battleScene, false) is IEnumerator routine) {
-                            battleScene.StartCoroutine(routine);
-                        }
-                    });
+                    EndForOtherPlayer(battleScene);
                 } else if (!state.Ended) {
                     // An arena that the local player won before in their own save stays as it is here, while the fight
                     // that the scene host's game had them in is over all the same
@@ -1214,6 +1210,17 @@ internal partial class ArenaCoop {
 
         ApplyRemote(battleScene, () => {
             if (CallArenaMethod(StartWaveMethod!, battleScene, waveNumber) is IEnumerator routine) {
+                battleScene.StartCoroutine(routine);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Wins the battle of an arena as the scene host's game has won it.
+    /// </summary>
+    private void EndForOtherPlayer(BattleScene battleScene) {
+        ApplyRemote(battleScene, () => {
+            if (CallArenaMethod(EndBattleMethod!, battleScene, false) is IEnumerator routine) {
                 battleScene.StartCoroutine(routine);
             }
         });
