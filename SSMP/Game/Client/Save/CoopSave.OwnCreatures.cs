@@ -202,6 +202,18 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, string> _heldOwnSteps = new();
 
     /// <summary>
+    /// The frame in which each state machine of a creature that every game runs by itself came to the state that it is
+    /// in (see <see cref="HoldStillAtCheck"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, int> _cameInFrame = new();
+
+    /// <summary>
+    /// The creatures held still at a check as they wait for the scene host's step (see
+    /// <see cref="HoldStillAtCheck"/>), by the state machine that waits: the check, the body and how fast it went.
+    /// </summary>
+    private readonly Dictionary<Fsm, (FsmState Check, Rigidbody2D Body, Vector2 Speed)> _heldStill = new();
+
+    /// <summary>
     /// The actions by which a state goes by where the players are: those that look at where the player whom the
     /// creature goes after is, how far, whether it passed them, whether a player stands in one of its ranges, or
     /// whether this game's player has come into place, and those that look at whether a player sees the creature or
@@ -1130,9 +1142,12 @@ internal partial class CoopSave {
             _ownWays.Remove(self);
             if (!_heldOwnSteps.TryGetValue(self, out var waits) || waits != self.ActiveStateName) {
                 _heldOwnSteps[self] = self.ActiveStateName;
+                var still = HoldStillAtCheck(self)
+                    ? $", held still at a speed of {_heldStill[self].Speed.x:F1}, {_heldStill[self].Speed.y:F1}"
+                    : "";
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' would go from '{self.ActiveStateName}' to " +
-                    $"'{toState.Name}' of '{self.Name}' here, and waits for the scene host's step"
+                    $"'{toState.Name}' of '{self.Name}' here, and waits for the scene host's step{still}"
                 );
             }
 
@@ -2915,6 +2930,7 @@ internal partial class CoopSave {
     /// <param name="update">The step.</param>
     /// <param name="stays">Whether the creature stays where it is.</param>
     private void PutAtSceneHostsStep(Fsm fsm, CoopSaveUpdate update, bool stays) {
+        GoOnFromCheck(fsm);
         var creature = fsm.GameObject;
         using var reader = new BinaryReader(new MemoryStream(update.Bytes));
         var worked = ToldValues.Read(reader);
@@ -4925,6 +4941,55 @@ internal partial class CoopSave {
     /// </summary>
     private static bool TakesOwnSteps(PlayMakerFSM machine) {
         return OwnCreatures.IsPart(machine.gameObject) && SharedDice.Aims(machine);
+    }
+
+    /// <summary>
+    /// Holds a creature that every game runs by itself still as a state machine of it waits for the scene host's step
+    /// in a check, which the game goes on from as it comes to it, with nothing of it running that would move the
+    /// creature: the body went on as fast as the state before had it, out of the dash of the phantom of the organ 9.8
+    /// in a quarter of a second, and was put back by the scene host's step (the user's log of 12-01, 21:17:12.605;
+    /// USER "还有幽影也有会冲出去的bug？"). The next step starts as fast as the creature went (see
+    /// <see cref="GoOnFromCheck"/>). A state that moves it, like one that goes after a player, goes on with that.
+    /// Whether it holds it.
+    /// </summary>
+    private bool HoldStillAtCheck(Fsm fsm) {
+        var check = fsm.ActiveState;
+        if (!_cameInFrame.TryGetValue(fsm, out var frame) || frame != Time.frameCount || !MakesMoves(fsm) ||
+            check.ActiveActions.Exists(action => !action.Finished) ||
+            !fsm.GameObject.TryGetComponent<Rigidbody2D>(out var body) || body.linearVelocity == Vector2.zero) {
+            return false;
+        }
+
+        _heldStill[fsm] = (check, body, body.linearVelocity);
+        body.linearVelocity = Vector2.zero;
+        return true;
+    }
+
+    /// <summary>
+    /// Has a creature that was held still at a check go on as fast as it went there (see
+    /// <see cref="HoldStillAtCheck"/>), as its state machine goes on.
+    /// </summary>
+    private void GoOnFromCheck(Fsm fsm) {
+        if (_heldStill.Remove(fsm, out var held) && held.Body != null) {
+            held.Body.linearVelocity = held.Speed;
+        }
+    }
+
+    /// <summary>
+    /// Keeps the creatures held still at a check so (see <see cref="HoldStillAtCheck"/>), which fall meanwhile.
+    /// </summary>
+    private void UpdateHeldStill() {
+        if (_heldStill.Count == 0) {
+            return;
+        }
+
+        foreach (var pair in _heldStill.ToList()) {
+            if (pair.Value.Body == null || pair.Key.ActiveState != pair.Value.Check) {
+                _heldStill.Remove(pair.Key);
+            } else {
+                pair.Value.Body.linearVelocity = Vector2.zero;
+            }
+        }
     }
 
     /// <summary>

@@ -595,6 +595,13 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // The creatures that wait in a check for the scene host's step, which are held still there
+        try {
+            UpdateHeldStill();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // Where the creatures in moves after a player are: told, in the game that runs the room, and let go of as the
         // words grow old, in the others; also once the partner is gone, so that one here moves by itself again (see
         // CoopSave.OwnFollows)
@@ -852,6 +859,8 @@ internal partial class CoopSave {
         _statesBehind.Clear();
         _ownSwitches.Clear();
         _heldOwnSteps.Clear();
+        _cameInFrame.Clear();
+        _heldStill.Clear();
         ForgetOwnFollows();
         _playerWayValues.Clear();
         _lookedUpBy.Clear();
