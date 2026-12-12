@@ -2235,6 +2235,53 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Has a state machine that took the scene host's step by itself, before the word of it came, go on in it with the
+    /// objects that the looks at the players of the state before found there (see <see cref="FoundByLooksIn"/>), but
+    /// for those that it finds anew in this one. The boss that slams down floor by floor goes for the one nearest the
+    /// player between two slams: each game went for the one of its own, and slammed down up to 19 from where it did
+    /// there (both logs of 12-01, 21:01:45 to 21:01:52; USER "还有就是闪现了很多次"). A look for one blow alone waits for no
+    /// word (USER 11-30 "虽然看人，但是只影响那一下，主机的“继续砸/收招”过来如果错位也可以矫正的…这种就不要等房主挑了"), and is
+    /// put right by it.
+    /// </summary>
+    /// <param name="fsm">The state machine, in the state of the step.</param>
+    /// <param name="step">The step, which holds what the state before worked with there.</param>
+    private void TakeFoundAsTold(Fsm fsm, CoopSaveUpdate step) {
+        if (fsm.PreviousActiveState is not { } left) {
+            return;
+        }
+
+        var names = FoundByLooksIn(left);
+        names.ExceptWith(fsm.ActiveState.Actions.SelectMany(ToldValues.ObjectsStoredBy));
+        if (names.Count > 0) {
+            using var reader = new BinaryReader(new MemoryStream(step.Bytes));
+            ToldValues.Read(reader).ApplyTo(fsm, names);
+        }
+    }
+
+    /// <summary>
+    /// The variables of the objects that a state finds by where a player is (see <see cref="LooksAtPlayersAtTimes"/>),
+    /// and those that it then sets to one of them, like the floor that a boss goes for next.
+    /// </summary>
+    private static HashSet<string> FoundByLooksIn(FsmState state) {
+        var found = new HashSet<string>();
+        foreach (var action in state.Actions) {
+            if (!action.Enabled) {
+                continue;
+            }
+
+            if (LooksAtPlayersAtTimes(action)) {
+                found.UnionWith(ToldValues.ObjectsStoredBy(action));
+            } else if (action is HutongGames.PlayMaker.Actions.SetGameObject {
+                           variable: { UseVariable: true, Name.Length: > 0 } kept, gameObject: { UseVariable: true } set
+                       } && found.Contains(set.Name)) {
+                found.Add(kept.Name);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// The variables in which a state keeps what its looks at the players find, and what it works out from that, found
     /// once for each state. None of one that does something to a player, whose looks are about that player.
     /// </summary>
@@ -2248,6 +2295,8 @@ internal partial class CoopSave {
                         names.UnionWith(Entity.Action.EntityFsmActions.ValueVariablesStoredBy(action));
                     }
                 }
+
+                names.UnionWith(FoundByLooksIn(state));
             }
 
             _lookedUpBy[state] = names;
@@ -2318,15 +2367,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The names of the variables of what a state worked with, which go with the step out of it: what it worked out,
-    /// the objects that it found by where a player is (see LooksAtPlayersAtTimes), and what of the creature it holds,
-    /// like the point of its round that it makes for (see ToldValues.OwnPiecesHeldBy).
+    /// the objects that it found by where a player is (see <see cref="FoundByLooksIn"/>), and what of the creature it
+    /// holds, like the point of its round that it makes for (see ToldValues.OwnPiecesHeldBy).
     /// </summary>
     private static IEnumerable<string> WorkedWith(FsmState state) {
         return state.Actions.Where(action => action.Enabled).SelectMany(
-            action => Entity.Action.EntityFsmActions.ValueVariablesOf(action).Concat(
-                LooksAtPlayersAtTimes(action) ? ToldValues.ObjectsStoredBy(action) : []
-            ).Concat(ToldValues.OwnPiecesHeldBy(action))
-        );
+            action => Entity.Action.EntityFsmActions.ValueVariablesOf(action).Concat(ToldValues.OwnPiecesHeldBy(action))
+        ).Concat(FoundByLooksIn(state));
     }
 
     /// <summary>
@@ -3208,6 +3255,10 @@ internal partial class CoopSave {
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 ReadSwitches(reader);
                 GamePatcher.PutWalk(reader, creature);
+            }
+
+            if (newest && update.PartCount != OwnToldPart) {
+                TakeFoundAsTold(fsm, update);
             }
 
             // Turned to the player as the state started, by itself here a moment before the word of it came, and they
