@@ -40,10 +40,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells the partner of a creature that the game brings back after a rest and that died just now in this game: its
-    /// item saves it as dead, and the save did not have it so yet. Only the game that runs the creature saves its item
-    /// (Entity.KeepBoolSavesOfTheCopy), and only a creature that both games show as one is told of: one that each game
-    /// runs by itself is the partner's own to kill. A thing that breaks and counts as a creature is one in every game,
-    /// which counts the hits of all players on it (CoopHits).
+    /// item saves it as dead, and the save did not have it so yet. Of a creature that one game runs for all, only that
+    /// game saves its item (Entity.KeepBoolSavesOfTheCopy). One that every game runs by itself dies in all of them at
+    /// the word of its death (see Entity.OwnCreatures), and a member in another room hears of it here; one that each
+    /// player has to themselves is theirs alone to kill. A thing that breaks and counts as a creature is one in every
+    /// game, which counts the hits of all players on it (CoopHits).
     /// </summary>
     private void OnBoolItemSaveValue(
         Action<PersistentBoolItem, PersistentItemData<bool>> orig,
@@ -56,7 +57,8 @@ internal partial class CoopSave {
                    SceneData.instance is { } sceneData &&
                    !(sceneData.PersistentBools.TryGetValue(data.SceneName, data.ID, out var saved) && saved.Value) &&
                    (self.TryGetComponent<HealthManager>(out _) &&
-                    SSMP.Game.Client.Entity.Entity.IsRoomObjectOfAnEntity(self.gameObject) || CountsAsAKill(self));
+                    (SSMP.Game.Client.Entity.Entity.IsRoomObjectOfAnEntity(self.gameObject) ||
+                     Entity.OwnCreatures.Has(self.gameObject)) || CountsAsAKill(self));
         } catch (Exception e) {
             if (!_creatureDeathFailed) {
                 _creatureDeathFailed = true;
