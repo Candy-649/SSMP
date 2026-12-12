@@ -929,6 +929,7 @@ internal partial class CoopSave {
                          (ToldFromOutside(self, toState, creature) &&
                           !(CoopHits.IsMakingLocalStrike && CoopHits.IsLocalPlayers(teller)) ||
                           felt && !CoopHits.IsMakingLocalStrike);
+        var follows = OwnCreatures.FollowsSceneHost(creature);
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
@@ -941,9 +942,11 @@ internal partial class CoopSave {
         }
 
         // A tell from outside that the scene host's game played at the word of another game a moment before, which
-        // every game had, is played once, but one that only this game has of its player (see ToldByLocalPlayer)
-        if (setOffHere && IsSceneHost?.Invoke() == true && !byLocalThing &&
-            TellTakenAlready(self, self.LastTransition!.EventName, false)) {
+        // every game had, is played once, but one that only this game has of its player (see ToldByLocalPlayer). So is
+        // one whose step of the scene host's came here a moment before
+        if (setOffHere && !byLocalThing &&
+            (IsSceneHost?.Invoke() == true && TellTakenAlready(self, self.LastTransition!.EventName, false) ||
+             follows && !felt && ToldAsThereAlready(self, self.LastTransition!.EventName))) {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' is told to go from '{self.ActiveStateName}' to " +
@@ -956,12 +959,12 @@ internal partial class CoopSave {
         // that game of a hurt of its own player, and plays the rest of the move by itself, as it does at the word of
         // another game (see CoopSave.OwnHits)
         var hit = IsHitWay(self, toState, creature);
-        if (hit && _takingHit != self && OwnCreatures.FollowsSceneHost(creature)) {
+        if (hit && _takingHit != self && follows) {
             TellOwnHit(machine, toState, OwnHitPart);
             StartOwnHit(self, self.ActiveState);
         }
 
-        if (OwnCreatures.FollowsSceneHost(creature) && !PlaysOwnLeap(machine, toState) &&
+        if (follows && !PlaysOwnLeap(machine, toState) &&
             !GoesByItselfBeforeFight(self, toState) &&
             (WaitsAfterOwnTalk(self) || (waitedFor && !endsRun && !byItself && !byWave || otherwise || places) &&
                 !setOffByStrike && !setOffHere || picks)) {
@@ -978,17 +981,17 @@ internal partial class CoopSave {
             return;
         }
 
-        if (endsRun && OwnCreatures.FollowsSceneHost(creature)) {
+        if (endsRun && follows) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' ends its run at the player it goes after here, " +
                 $"and goes from '{self.ActiveStateName}' to '{toState.Name}' of '{self.Name}' by '{way}' by itself"
             );
-        } else if (byItself && OwnCreatures.FollowsSceneHost(creature)) {
+        } else if (byItself && follows) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}' by '{way}' here by itself, by what it does itself"
             );
-        } else if (waitedFor && byWave && OwnCreatures.FollowsSceneHost(creature)) {
+        } else if (waitedFor && byWave && follows) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}', as its wave calls it out here"
@@ -2247,6 +2250,10 @@ internal partial class CoopSave {
         if (way != null && LiesSoon(fsm.ActiveState) && IsGrabState(fsm, fsm.GetState(update.StateName)) &&
             !Array.Exists(fsm.ActiveState.Transitions, each => each.EventName == way.Name)) {
             way = null;
+        }
+
+        if (way != null) {
+            _tellsTaken[fsm] = (way.Name, Time.unscaledTime, true);
         }
 
         var moves = MovesAt(fsm, update);

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
+using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -38,6 +40,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// facing, the one that the harpoon of another killed flew the other way and burst 24.9 from there (USER 11-30
 /// "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显不一样"). What its own state machines and parts tell one another stays as
 /// before, the scene host's step: what one of them tells another there may go by where the players are.
+///
+/// A machine of the room that picks at random which creature it tells picks in each game by itself, another than in the
+/// next one, as the creatures that lie there differ: what it tells is the scene host's step too (see
+/// <see cref="PicksWhomItTells"/>). Taken as told, the rocks and boulders that some fights let fall fell twice over in
+/// every game, those that this game picked and those that the scene host's did (46 of the 56 that fell so in the game
+/// that followed on 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的").
 ///
 /// Nor is a blow of that game's player told so, though a state machine of theirs makes it, as their harpoon does in a
 /// step of its own: it goes to the others as the strike that it is, which they replay. Told besides, each blow of a
@@ -79,7 +87,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The latest tell from outside a creature that every game runs by itself that each of its state machines took in
-    /// the scene host's game: the event, when, by Time.unscaledTime, and whether at the word of another game.
+    /// the scene host's game: the event, when, by Time.unscaledTime, and whether at the word of another game. In a game
+    /// that follows, the event by which each took a step of the scene host's last (see
+    /// <see cref="ToldAsThereAlready"/>).
     /// </summary>
     private readonly Dictionary<Fsm, (string Event, float At, bool Worded)> _tellsTaken = new();
 
@@ -105,15 +115,49 @@ internal partial class CoopSave {
     /// CoopSave.PacedMachines): the scene host's tells the scene host's creature, whose step every other game takes. A
     /// game that follows has the start of a fight by itself, as its player walks in, and its controller told the great
     /// centipede to strike at the end of it, which went at once, and went to the scene host's game, whose centipede was
-    /// in the fight long since and was sent into a strike out of turn (review of e499a84).
+    /// in the fight long since and was sent into a strike out of turn (review of e499a84). Nor one that picks at random
+    /// which creature it tells (see <see cref="PicksWhomItTells"/>).
     /// </summary>
     private static bool ToldFromOutside(Fsm fsm, FsmState toState, GameObject creature) {
         return Fsm.EventData?.SentByFsm is { } teller && teller != fsm && fsm.LastTransition is { } way &&
                way.ToState == toState.Name &&
                (teller.GameObject is not { } tellerObject ||
-                FindMachineKind(tellerObject, teller.Name) == null &&
+                FindMachineKind(tellerObject, teller.Name) == null && !PicksWhomItTells(teller, creature) &&
                 (!OwnCreatures.AreKin(OwnCreatures.Owning(tellerObject), OwnCreatures.Owning(creature)) ||
                  teller.FsmComponent is { } heard && OwnCreatures.RunsInEachGame(heard)));
+    }
+
+    /// <summary>
+    /// The variables in which a state machine keeps the children that it picks at random (see
+    /// <see cref="PicksWhomItTells"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<Fsm, string[]> RandomPicks = new();
+
+    /// <summary>
+    /// Whether a machine of the room told a creature that it picked at random, like the one that lets a boulder of its
+    /// own fall near the player that the boss goes after, or a rock at one of its places: each game's picks another, as
+    /// the creatures that lie under it come and go at other moments in each. Not a creature, whose pick comes with the
+    /// scene host's step that makes it (see CoopSave.OwnPicks).
+    /// </summary>
+    private static bool PicksWhomItTells(Fsm teller, GameObject creature) {
+        if (teller.GameObject is not { } thing || OwnCreatures.Owning(thing) != null) {
+            return false;
+        }
+
+        if (!RandomPicks.TryGetValue(teller, out var kept)) {
+            kept = teller.States.SelectMany(state => state.Actions).OfType<GetRandomChild>()
+                .Where(pick => pick.Enabled && pick.storeResult is { UseVariable: true, Name.Length: > 0 })
+                .Select(pick => pick.storeResult.Name).Distinct().ToArray();
+            RandomPicks.Add(teller, kept);
+        }
+
+        foreach (var name in kept) {
+            if (teller.Variables.GetFsmGameObject(name).Value == creature) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -415,6 +459,18 @@ internal partial class CoopSave {
 
         _tellsTaken[fsm] = (by, now, worded);
         return false;
+    }
+
+    /// <summary>
+    /// Whether a game that follows the scene host's took a step of that game's that an event took it to a moment before
+    /// something outside the creature tells it the same here, like a trapdoor that lets it out a moment later than the
+    /// scene host's: that tell is the step, which plays once. Told once more, the creature that had come out began to
+    /// come out again, from in the middle of its first moves, and the scene host's game was told so (the user's log of
+    /// 11-29, 20:12:44.879). The step is taken for one tell alone.
+    /// </summary>
+    private bool ToldAsThereAlready(Fsm fsm, string by) {
+        return _tellsTaken.Remove(fsm, out var taken) && taken.Event == by && taken.Worded &&
+               Time.unscaledTime - taken.At < OwnTellWindow;
     }
 
     /// <summary>
