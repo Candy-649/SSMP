@@ -1280,10 +1280,10 @@ internal abstract class ServerManager : IServerManager {
     /// here as soon as it is in the game of the player who said it, which heard of every member going down and
     /// standing up from here, so a member whose own word is held up on the way does not leave the room going on.
     /// <para>
-    /// One who gave up their wait goes to their bench alone. The room goes to one on their feet in it as well: run on
-    /// by the game of the one who gave up for the seconds until it left, its creatures all went to what they do as the
-    /// player is dead, which the others take as steps. With none on their feet it is not over, as those lying in it
-    /// may wait for the one who gave up to come back for them.
+    /// One who gave up their wait goes to their bench alone. The room goes to one on their feet in it as well, or else
+    /// to one who lies in it, whom someone may still come for, and with neither in it, it is over: run on by the game
+    /// of the one who gave up for the seconds until it left, its creatures all went to what they do as the player is
+    /// dead, which the others take as steps, and so did whoever came into it meanwhile.
     /// </para>
     /// </summary>
     /// <param name="playerData">The player.</param>
@@ -1307,21 +1307,23 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        var alive = inTheRoom.Find(other => !other.DiedForGood && !other.Down);
+        var next = inTheRoom.Find(other => !other.DiedForGood && !other.Down);
+        if (next == null && !nobodyIsComing) {
+            next = inTheRoom.Find(other => !other.DiedForGood);
+        }
+
         Logger.Info(
             $"({playerData.Id}, {playerData.Username}) died for good in '{room}', " +
-            (alive == null
-                ? "with nobody on their feet left in it"
-                : $"with ({alive.Id}, {alive.Username}) on their feet in it")
+            (next == null
+                ? "with nobody left in it who goes on there"
+                : $"with ({next.Id}, {next.Username}) {(next.Down ? "lying" : "on their feet")} in it")
         );
 
-        if (alive == null) {
-            if (nobodyIsComing) {
-                EndRoom(room);
-            }
+        if (next == null) {
+            EndRoom(room);
         } else if (playerData.IsSceneHost) {
             inTheRoom.Add(playerData);
-            HandOverSceneHost(playerData, alive, room, inTheRoom, "died for good");
+            HandOverSceneHost(playerData, next, room, inTheRoom, "died for good");
         }
     }
 

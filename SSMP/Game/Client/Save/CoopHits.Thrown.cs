@@ -514,14 +514,14 @@ internal partial class CoopHits {
     /// <summary>
     /// The first action that works on this game's player in a state, or in the states it goes on to by itself once
     /// it is finished, or null. The state that the thing is in already counts for nothing as it comes back to it, nor
-    /// does what comes after a test that sends it on at once: the spit of a gull flies in a state that also puts the
-    /// player it carries at it, and bursts by way of one that lets that player go if it carries one, so that a
+    /// does what comes after a test there that sends it on at once: the spit of a gull flies in a state that also puts
+    /// the player it carries at it, and bursts by way of one that lets that player go if it carries one, so that a
     /// partner's needle turned it aside in their game alone (the user's log of 12-12, 20:15:28.442).
     /// </summary>
     private static FsmStateAction? WorksOnThePlayerFrom(FsmState state, FsmState? now) {
         var current = state;
         for (var i = 0; current != null && current != now && i < MaxStatesLookedThrough; i++) {
-            var goesOnBy = "FINISHED";
+            FsmTransition? on = null;
             foreach (var action in current.Actions) {
                 if (action is not { Enabled: true }) {
                     continue;
@@ -531,14 +531,15 @@ internal partial class CoopHits {
                     return action;
                 }
 
-                if (action is BoolTest test &&
-                    (test.boolVariable.Value ? test.isTrue : test.isFalse) is { Name: { Length: > 0 } sent }) {
-                    goesOnBy = sent;
-                    break;
+                if (action is BoolTest test && (test.boolVariable.Value ? test.isTrue : test.isFalse) is { } sent) {
+                    on = Array.Find(current.Transitions, way => way.FsmEvent == sent);
+                    if (on != null) {
+                        break;
+                    }
                 }
             }
 
-            current = Array.Find(current.Transitions, next => next.EventName == goesOnBy)?.ToFsmState;
+            current = (on ?? Array.Find(current.Transitions, next => next.EventName == "FINISHED"))?.ToFsmState;
         }
 
         return null;

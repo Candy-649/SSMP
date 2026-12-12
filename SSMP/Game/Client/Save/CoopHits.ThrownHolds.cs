@@ -8,6 +8,7 @@ using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
 
@@ -105,8 +106,11 @@ internal partial class CoopHits {
     /// <see cref="TellThrownHold"/>): it is put where it was from that player there, at their figure, and goes into
     /// the same state, with whatever any of its states does to the player it carries, asks of them or tells the room
     /// of them, kept off this game's player until it is back in its pool, as it goes on through its own states with
-    /// them. What that state tells the other state machine of the thing itself is left out too: by it, the thing
-    /// bursts as the player it carries is hurt, which is this game's player here.
+    /// them. Left out too is what the state that takes them tests first, as it took them there, and would go by what
+    /// it asked of this game's player last, who may have been swimming then; and what it tells the other state machine
+    /// of the thing itself, by which the thing bursts as the player it carries is hurt, which is this game's player
+    /// here. Where the state that the thing is in here has a way to one that goes on into that state, it goes by that
+    /// one: it takes a thing that lies on the ground or a wall off it again, which would hang in the air with them.
     /// Not where it carries this game's player, who was taken by it first, nor where it is past that state already, as
     /// one that burst here before the word came (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了").
     /// </summary>
@@ -132,7 +136,8 @@ internal partial class CoopHits {
             var actions = CoopSave.PlayersOwnIn(fsm, states).Union(
                 states.SelectMany(state => state.Actions).Where(action => action.Enabled && WorksOnThePlayer(action))
             ).Union(
-                into.Actions.Where(action => action is SendEventByName { Enabled: true } tell &&
+                into.Actions.Where(action => action is BoolTest { Enabled: true } ||
+                                             action is SendEventByName { Enabled: true } tell &&
                                              fsm.GetOwnerDefaultTarget(tell.eventTarget.gameObject) == part)
             ).ToList();
             var kept = new List<(FsmStateAction Action, FieldInfo? Field, object? Before)>();
@@ -157,9 +162,15 @@ internal partial class CoopHits {
         }
 
         Logger.Info($"{told}, and so it does here, from '{fsm.ActiveStateName}'");
+        var by = Array.Find(
+            fsm.ActiveState!.Transitions,
+            way => way.ToFsmState is { } first && Array.Exists(
+                first.Transitions, next => next.EventName == FsmEvent.Finished.Name && next.ToFsmState == into
+            )
+        );
         _showingThrownCatch = true;
         try {
-            fsm.SetState(into.Name);
+            fsm.SetStateAsItRuns((by?.ToFsmState ?? into).Name);
         } finally {
             _showingThrownCatch = false;
         }
