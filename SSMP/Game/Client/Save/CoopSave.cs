@@ -868,6 +868,7 @@ internal partial class CoopSave {
         _waysThrough.Clear();
         _awaitedBlows.Clear();
         _stepsBeforeBlow.Clear();
+        _diedOfBlows.Clear();
         _emptiedTold.Clear();
         _emptiedWords.Clear();
         _emptiedAtBlows.Clear();
