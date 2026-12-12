@@ -22,12 +22,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// picked by where it has that player, a little behind where they are in another game, and would lift another floor
 /// where the player stood between two. What looks at a player is the scene host's move (USER 11-16 "看人的就房主传过来
 /// 招式"; USER 11-17 "我现在很怀疑你丝线和手之类的怎么写的（"): the scene host's game picks the part and tells it, and
-/// tells the others which part it told, with how many things the creature had told before, so that the part rolls
-/// under the same name there (see SharedDice.NextTellName). A game that follows it goes into the state that picks as
-/// the scene host's step comes, right before which part comes (see CoopSave.OnOwnCreatureStep), tells none of the
-/// parts it picks so itself, and tells the one that the scene host's game picked as it is told (review: it went into
-/// the second pick of a move by itself, before or after the word came, and what it told until the word came was
-/// named by one less).
+/// tells the others which part it told, with how many things its state machine had told before, so that the part
+/// rolls under the same name there (see SharedDice.NextTellName). A game that follows it goes into the state that
+/// picks as the scene host's step comes, right before which part comes (see CoopSave.OnOwnCreatureStep), tells none
+/// of the parts it picks so itself, and tells the one that the scene host's game picked as it is told (review: it
+/// went into the second pick of a move by itself, before or after the word came, and what it told until the word
+/// came was named by one less).
 ///
 /// A child of an object of the room that a creature picks at random and then tells something, like the wasp that the
 /// hive takes out of those that lie in it to send it out, or goes to, like the place of the maze where the ghost cut
@@ -56,8 +56,8 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmStateAction, string?> _picks = new();
 
     /// <summary>
-    /// How many things the creature had told before the action that tells a part that it picked, in the scene host's
-    /// game, from just before the action tells it to just after (see <see cref="OwnPickOf"/>).
+    /// How many things the state machine of the action that tells a part that its creature picked had told before it,
+    /// in the scene host's game, from just before the action tells it to just after (see <see cref="OwnPickOf"/>).
     /// </summary>
     private int _pickTells;
 
@@ -112,14 +112,14 @@ internal partial class CoopSave {
         }
 
         SharedDice.NameOwn(teller);
-        _pickTells = SharedDice.TellsOf(teller);
+        _pickTells = SharedDice.TellsOf(fsm);
         return true;
     }
 
     /// <summary>
     /// Tells the members in the room which part of the room a creature that every game runs by itself told just now in
-    /// the scene host's game, which it picked by where a player is, and how many things it had told before (see
-    /// <see cref="OwnPickOf"/>), for theirs to tell the same part (see <see cref="TakeOwnPick"/>).
+    /// the scene host's game, which it picked by where a player is, and how many things its state machine had told
+    /// before (see <see cref="OwnPickOf"/>), for theirs to tell the same part (see <see cref="TakeOwnPick"/>).
     /// </summary>
     private void TellOwnPick(FsmStateAction action) {
         var fsm = action.Fsm;
@@ -167,7 +167,7 @@ internal partial class CoopSave {
 
         fsm.Variables.GetFsmGameObject(update.Names[1]).Value = told;
         SharedDice.NameOwn(teller);
-        SharedDice.SetTells(teller, update.Amounts[0]);
+        SharedDice.SetTells(fsm, update.Amounts[0]);
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' tells '{update.Names[0]}' from '{update.StateName}' of " +
             $"'{fsm.Name}' here, the part that it picked by where a player is in {player.Username}'s game"
