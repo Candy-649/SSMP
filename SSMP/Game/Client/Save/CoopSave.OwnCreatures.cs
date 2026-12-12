@@ -2969,17 +2969,17 @@ internal partial class CoopSave {
             _blowsAsThere[fsm] = BlowOf(player, update);
         }
 
-        // One into a state that the creature here is past on its way, as the way on from it leads to where it is (see
-        // PassedOnItsWay), is let go of, and it goes on from where it is. Set back from the end of its stab into the
-        // second half of it, where the scene host's went as its stab missed there, while the one here caught the user,
-        // the boss with the shield went on with the box of the first half switched on, as the state that switches it
-        // off never ran here, and struck the user with it four times, their first death among them (the user's log of
-        // 12-06, 21:35:26.577)
+        // One into a state that the creature here is past on its way, as the two games went on from the same state by
+        // two of its ways, and the way on from the scene host's leads to where it is here (see PassedOnItsWay), is let
+        // go of, and it goes on from where it is. Set back from the end of its stab into the second half of it, where
+        // the scene host's went as its stab missed there, while the one here caught the user, the boss with the shield
+        // went on with the box of the first half switched on, as the state that switches it off never ran here, and
+        // struck the user with it four times, their first death among them (the user's log of 12-06, 21:35:26.577)
         if (PassedOnItsWay(fsm, update)) {
             Logger.Info(
-                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
-                $"game, which goes on by itself to '{fsm.ActiveStateName}', where it is here already, and goes on " +
-                "from here"
+                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' out of " +
+                $"'{update.LeftThere}' in {player.Username}'s game, which it left here by another way, and which goes " +
+                $"on by itself to '{fsm.ActiveStateName}', where it is here already, and goes on from here"
             );
             return;
         }
@@ -6276,18 +6276,30 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a step of the scene host's, which none that this game took by itself answers (see TakeOwnStep), goes into
-    /// a state that the state machine here is past on its way: from that state, its way on by what the states do
-    /// themselves leads to the state that it is in here (see <see cref="WayOnLeadsTo"/>), as it went on there by
-    /// another branch of the same move, or was set there (USER 12-06 "改吧", of "房主那一步如果在本机这一招已经走过的地方
-    /// （顺着这一招往下走能走到本机现在的位置），就丢掉，不往回拉"). Not one that a way out of the state here leads
-    /// into, which is its next step, as a walk that the scene host's took out of the stand that the walk ends in (see
-    /// <see cref="WayInto"/>), nor one for a member who has just come in, whose creature is put into the step from
-    /// where the room started it.
+    /// a state that the state machine here is past on its way, as the two games went on from the same state by two of
+    /// its ways (USER 12-06 "改吧", of "房主那一步如果在本机这一招已经走过的地方（顺着这一招往下走能走到本机现在的位置），
+    /// 就丢掉，不往回拉"): the state that the scene host's left for the step, which its step before went to there (see
+    /// NoteStay), leads straight into the state of the step, and into another one, that of the first step here that no
+    /// step of that game answered yet, and from the state of the step, its way on by what the states do themselves
+    /// leads to the state that it is in here (see <see cref="WayOnLeadsTo"/>). The way on alone let go of steps that
+    /// the state machine here was behind on (review of d961962): the next swing of a part, which tells only the steps
+    /// that the others wait for, back in the stand that the swing ends in here, and the next stab of the boss with the
+    /// shield, still at the end of its stab here after its catch, as the stab leads on there. Not one that a way out of
+    /// the state here leads into, which is its next step, as a walk that the scene host's took out of the stand that
+    /// the walk ends in (see <see cref="WayInto"/>), nor one for a member who has just come in, whose creature is put
+    /// into the step from where the room started it.
     /// </summary>
     private bool PassedOnItsWay(Fsm fsm, CoopSaveUpdate update) {
-        return update.PartCount != OwnToldPart && fsm.ActiveState is { } at && at.Name != update.StateName &&
-               fsm.GetState(update.StateName) is { } state && WayInto(fsm, update.StateName) == null &&
+        return update.PartCount != OwnToldPart && update.LeftThere is { } left && fsm.ActiveState is { } at &&
+               at.Name != update.StateName && fsm.GetState(update.StateName) is { } state &&
+               fsm.GetState(left) is { } split && KeptOwnSteps(fsm) is [var first, ..] &&
+               first.State != update.StateName && LeadsStraightInto(split, update.StateName) &&
+               LeadsStraightInto(split, first.State) && WayInto(fsm, update.StateName) == null &&
                WayOnLeadsTo(fsm, state, at.Name, [], false);
+
+        static bool LeadsStraightInto(FsmState from, string to) {
+            return Array.Exists(from.Transitions, way => way.ToState == to);
+        }
     }
 
     /// <summary>
