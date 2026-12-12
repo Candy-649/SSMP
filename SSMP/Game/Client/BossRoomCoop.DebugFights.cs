@@ -39,7 +39,10 @@ namespace SSMP.Game.Client;
 /// found by the colliders there (local/scripts/ground_under.py). The islands have no door but those of the boats, and
 /// the players come in out of the submersible, as in the game: it is there only once a save has it, so the trip gives
 /// it to the save, and without it they would fall into the sea, where the game never ends an entry from below. Its
-/// other door, the one for a fast travel, leaves the screen black without one.
+/// other door, the one for a fast travel, leaves the screen black without one. After the trips of 12-12, the players
+/// are put over the water of the boss room of Bay_Island_Basement, which has no ground in it, and on the airship before
+/// the first deck of Bay_Armada, which comes up only as a player is there: the ground that was looked for under the
+/// points of both was that far below the room, which killed them (USER 12-12 "第48场不在boss房里").
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -48,9 +51,15 @@ internal partial class BossRoomCoop {
     private enum DebugPlace {
         /// <summary>
         /// On the ground under the point of the fight, in the range that starts it, or at what a player reaches for
-        /// to start it (Bay_Raft, Bay_Island_Test). Over water with no ground in it, at the point itself.
+        /// to start it (Bay_Raft, Bay_Island_Test, the first deck of Bay_Armada).
         /// </summary>
         Point,
+
+        /// <summary>
+        /// At the point of the fight itself, over the water of a room that the game lets a player fall into through
+        /// floors that give way, and that has no ground in it.
+        /// </summary>
+        Over,
 
         /// <summary>
         /// On the ground under the point of the fight, which the trip starts itself a moment later (see
@@ -76,7 +85,8 @@ internal partial class BossRoomCoop {
     /// scene itself or one that it loads into itself), the path of its object there (the encounter, the outermost
     /// object of the boss's room, or the creature), the switches of the save that it goes by, which are set to false
     /// as it is to be met and won anew, and to true with a '+' before them, as it is met for the first time, as
-    /// another one is fought before it, or as what the players come in by is there only with it, where the player is
+    /// another one is fought before it, or as what the players come in by is there only with it (the first that is set
+    /// to false and is no meeting tells that the fight is won, see IsDebugFightWon), where the player is
     /// put, and the point over the ground there. And where a state machine of the scene chooses what of it there is,
     /// the one that is to choose the fight, and where a hatch of the scene around the fight's room is shut until the
     /// fight is won, that hatch, whose save is to hold it as shut too (USER 11-30 "还有失敷怨魂也没关门"). And what of that
@@ -216,8 +226,8 @@ internal partial class BossRoomCoop {
             new Vector2(54.1f, 40.1f)
         ),
         new(
-            "Library_13", "right2", "Library_13", "Grand Stage Scene/Boss Scene Trobbio", ["defeatedTormentedTrobbio",
-            "defeatedTrobbio", "encounteredTormentedTrobbio", "encounteredTrobbio"], DebugPlace.Point,
+            "Library_13", "right2", "Library_13", "Grand Stage Scene/Boss Scene Trobbio", ["defeatedTrobbio",
+            "defeatedTormentedTrobbio", "encounteredTormentedTrobbio", "encounteredTrobbio"], DebugPlace.Point,
             new Vector2(74.0f, 17.2f), new("Grand Stage Scene", "Control", "Act Check", "Act 2")
         ),
         new(
@@ -315,7 +325,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bay_Island_Basement", "left2", "Bay_Island_Basement_boss", "Boss Scene", ["blueWhale_encountered"],
-            DebugPlace.Point, new Vector2(303.0f, 13.0f)
+            DebugPlace.Over, new Vector2(303.0f, 13.0f)
         ),
         new(
             "Bay_Treasure_Island", "bot_sub", "Bay_Treasure_Island", "Boss Scene Control/Boss Scene",
@@ -536,7 +546,7 @@ internal partial class BossRoomCoop {
         ),
         new(
             "Bay_Armada", "bot_sub", "Bay_Armada", "Battle Scene A", ["+UnlockedBaySubmersible"], DebugPlace.Point,
-            new Vector2(175.0f, 19.0f)
+            new Vector2(143.0f, 19.5f)
         ),
         new(
             "Bay_Armada", "bot_sub", "Bay_Armada", "Battle Scene B", ["+UnlockedBaySubmersible"], DebugPlace.Point,

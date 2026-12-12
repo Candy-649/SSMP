@@ -185,7 +185,8 @@ internal partial class BossRoomCoop {
     private readonly int[] _debugNext = new int[3];
 
     /// <summary>
-    /// The fight that the local player is on their way to, or at.
+    /// The fight that the local player is on their way to or was taken to last, whose room is made ready for it each
+    /// time they come in (see SetUpDebugFight), or null where the last trip never began.
     /// </summary>
     private DebugFight? _debugFight;
 
@@ -271,6 +272,7 @@ internal partial class BossRoomCoop {
             ),
             new Func<Func<BlackThreadState, bool>, BlackThreadState, bool>(OnThreadStart)
         );
+        SceneManager.sceneLoaded += SetUpDebugFight;
     }
 
     /// <summary>
@@ -283,6 +285,10 @@ internal partial class BossRoomCoop {
         _debugThreadHook?.Dispose();
         _debugThreadHook = null;
 
+        SceneManager.sceneLoaded -= SetUpDebugFight;
+        _debugFight = null;
+        _debugTravelling = false;
+        _debugPlacing = false;
         _debugOn = false;
         _wentOnDebugTrip = false;
         _debugSilkEaters = 0;
@@ -513,6 +519,7 @@ internal partial class BossRoomCoop {
                     "调试：你先去了别的房间，这次就不传送了，要去的话再输一次命令。"
                 ));
                 _debugTravelling = false;
+                _debugFight = null;
             } else if (Time.unscaledTime > _debugTravelUntil) {
                 Logger.Info("Debug: the local player could not go to the fight in time: " + DescribeWhyNotFree());
                 UiManager.InternalChatBox.AddMessage(Lang.Pick(
@@ -520,6 +527,7 @@ internal partial class BossRoomCoop {
                     "调试：你一直在忙，没能传送过去，再输一次命令。"
                 ));
                 _debugTravelling = false;
+                _debugFight = null;
             } else if (IsLocalHeroFree(true)) {
                 _debugTravelling = false;
                 DebugTravelNow();
@@ -532,7 +540,6 @@ internal partial class BossRoomCoop {
 
         if (Time.unscaledTime > _debugPlaceUntil) {
             Logger.Info("Debug: the local player never came into the room of the fight");
-            SceneManager.sceneLoaded -= ClearDebugFight;
             _debugPlacing = false;
             return;
         }
@@ -548,7 +555,6 @@ internal partial class BossRoomCoop {
                 "Debug: you left the room of the fight before you were put at it. Type the command again.",
                 "调试：还没放到战斗位置你就离开了那个房间，可以再输一次命令。"
             ));
-            SceneManager.sceneLoaded -= ClearDebugFight;
             _debugPlacing = false;
             return;
         }
@@ -558,7 +564,6 @@ internal partial class BossRoomCoop {
         }
 
         _debugPlacing = false;
-        SceneManager.sceneLoaded -= ClearDebugFight;
         var thing = FindDebugFight(fight);
         if (thing == null) {
             Logger.Info($"Debug: '{fight.Path}' of '{fight.Room}' is not there");
@@ -572,6 +577,8 @@ internal partial class BossRoomCoop {
         SwitchDebugFightOn(thing);
         if (fight.Place is DebugPlace.Point or DebugPlace.Start) {
             PlaceOnGround(HeroController.instance, fight.StandOver, StartRangeOf(thing));
+        } else if (fight.Place == DebugPlace.Over) {
+            PutAt(HeroController.instance, fight.StandOver);
         } else if (fight.Place == DebugPlace.Beside && thing.GetComponentInChildren<HealthManager>() is { } creature) {
             PlaceBeside(HeroController.instance, creature);
         }
@@ -728,30 +735,37 @@ internal partial class BossRoomCoop {
                 "Debug: the game didn't let you go. Type the command again.",
                 "调试：游戏没让你过去，再输一次命令。"
             ));
+            _debugFight = null;
             return;
         }
 
         Logger.Info($"Debug: sending the local player to door '{fight.Gate}' of '{fight.Scene}', for the fight");
-        SceneManager.sceneLoaded += ClearDebugFight;
         _debugPlacing = true;
         _debugPlaceUntil = Time.unscaledTime + DebugPlaceWaitTime;
     }
 
     /// <summary>
-    /// Has the save hold what the room of the fight saves of it as never done, as that room loads for the trip, before
-    /// its objects read what the save holds of them (in Start): its win, the creatures of its waves that stay dead
-    /// until a rest, a floor that gives way as it starts. Not before the trip: a game that leaves that room has its
-    /// objects write into the save what they are as it goes (GameManager.SaveLevelState). So has it the hatch of the
-    /// scene around that room hold as shut, as that scene loads before the room, and what of that scene the game has
-    /// off for the fight is switched off, and the state machine of it that chooses the fight is made to (that of Bay_01
-    /// is in the scene around its room).
+    /// Makes the room of the fight ready for it as it loads, on the trip and each time that the local player comes in
+    /// again after it, until the fight is won: what of the scene around that room the game has off for the fight is
+    /// switched off, the state machine of it that chooses the fight is made to (that of Bay_01 is in the scene around
+    /// its room), and the fight is let through what would keep it off (see <see cref="OpenDebugGates"/>). Made ready
+    /// for the trip alone, the room of Bay_Island_Tavern had no boss any more for players who fell out of it and came
+    /// back in by its door (USER 12-12 "打着打着掉到下面去之后进门…上去出来怪不见了").
+    /// <para>
+    /// On the trip itself, the save is also to hold what the room saves of the fight as never done, before its objects
+    /// read what the save holds of them (in Start): its win, the creatures of its waves that stay dead until a rest, a
+    /// floor that gives way as it starts. Not before the trip: a game that leaves that room has its objects write into
+    /// the save what they are as it goes (GameManager.SaveLevelState). So has it the hatch of the scene around that
+    /// room hold as shut, as that scene loads before the room.
+    /// </para>
     /// </summary>
-    private void ClearDebugFight(Scene scene, LoadSceneMode mode) {
-        if (_debugFight is not { } fight) {
+    private void SetUpDebugFight(Scene scene, LoadSceneMode mode) {
+        if (_debugFight is not { } fight || IsDebugFightWon(fight)) {
             return;
         }
 
-        if (fight.Hatch is { } path && IsScene(scene.name, fight.Scene) && FindIn(scene, path) is { } hatch) {
+        if (_debugPlacing && fight.Hatch is { } path && IsScene(scene.name, fight.Scene) &&
+            FindIn(scene, path) is { } hatch) {
             ForgetDebugSaves(hatch);
         }
 
@@ -768,15 +782,26 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        SceneManager.sceneLoaded -= ClearDebugFight;
         if (FindIn(scene, fight.Path) is not { } thing) {
             Logger.Info($"Debug: '{fight.Path}' is not in '{scene.name}' as it loads");
             return;
         }
 
-        ForgetDebugSaves(thing);
+        if (_debugPlacing) {
+            ForgetDebugSaves(thing);
+        }
+
         OpenDebugGates(scene, thing);
     }
+
+    /// <summary>
+    /// Whether the save has the fight as won since the trip to it, by the first of its records that the trip takes back
+    /// and that tells of more than a meeting. The fights without such a record are made ready after their win too, of
+    /// which an encounter is won by what the room saves of it.
+    /// </summary>
+    private static bool IsDebugFightWon(DebugFight fight) =>
+        Array.Find(fight.Records, record => record[0] != '+' && !record.Contains("ncountered")) is { } win &&
+        PlayerData.instance.GetBool(win);
 
     /// <summary>
     /// Has the save hold an object of the room and everything under it as never done, and an encounter among them as
@@ -812,13 +837,14 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in. On the
-    /// trip to a fight of such a room, the loader of that room loads it, and one that it does not load next to loads
-    /// nothing: by the save, the scene loaded another room or none (USER 11-29 "连着有挺多场打不了的": a boss in whose
-    /// place the mapper was, one that comes with its wish, one that comes to the town).
+    /// trip to a fight of such a room, and after it until the fight is won (see <see cref="SetUpDebugFight"/>), the
+    /// loader of that room loads it, and one that it does not load next to loads nothing: by the save, the scene loaded
+    /// another room or none (USER 11-29 "连着有挺多场打不了的": a boss in whose place the mapper was, one that comes with
+    /// its wish, one that comes to the town).
     /// </summary>
     private bool OnTryTestLoad(Func<SceneAdditiveLoadConditional, bool> orig, SceneAdditiveLoadConditional self) {
-        if (!_debugPlacing || _debugFight is not { } fight || IsScene(fight.Scene, fight.Room) ||
-            !IsScene(self.gameObject.scene.name, fight.Scene)) {
+        if (_debugFight is not { } fight || IsScene(fight.Scene, fight.Room) ||
+            !IsScene(self.gameObject.scene.name, fight.Scene) || IsDebugFightWon(fight)) {
             return orig(self);
         }
 
@@ -845,12 +871,13 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Has a state machine of the scene that chooses what of it there is choose the fight, as the scene loads for the
-    /// trip and before the machine starts (USER 11-29 "连着有挺多场打不了的"): the actions of its choosing state
+    /// Has a state machine of the scene that chooses what of it there is choose the fight, as the scene loads for it
+    /// and before the machine starts (USER 11-29 "连着有挺多场打不了的"): the actions of its choosing state
     /// that send an event by what they find are switched off, and every way on from that state leads to the one for
-    /// the fight. What starts the fight may be in another part of the machine's object, whose saves go as the fight's.
+    /// the fight. What starts the fight may be in another part of the machine's object, whose saves go as the fight's
+    /// (see <see cref="SetUpDebugFight"/>).
     /// </summary>
-    private static void DirectDebugRoom(Scene scene, DebugDirector director) {
+    private void DirectDebugRoom(Scene scene, DebugDirector director) {
         if (FindIn(scene, director.Path) is not { } owner ||
             Array.Find(owner.GetComponents<PlayMakerFSM>(), each => each.FsmName == director.Fsm) is not { } machine ||
             machine.Fsm.GetState(director.State) is not { } state ||
@@ -859,7 +886,10 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        ForgetDebugSaves(owner);
+        if (_debugPlacing) {
+            ForgetDebugSaves(owner);
+        }
+
         foreach (var action in state.Actions) {
             action.Enabled &= !Array.Exists(
                 action.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public),
@@ -882,7 +912,7 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Lets the fight through what its room would keep it off by in this save, as the room loads for the trip and
+    /// Lets the fight through what its room would keep it off by in this save, as the room loads for the fight and
     /// before the room's switches look at the save in their Start (USER 11-29 "把挡着的都当已满足": a creature that comes
     /// out only while its wish is taken, a boss whose room shuts once its gift is had, a fight of the third act in a
     /// save of the second, whose room then has the third act's look). Every switch of the game in the room that
@@ -1110,9 +1140,16 @@ internal partial class BossRoomCoop {
             }
         }
 
+        PutAt(hero, ground);
+    }
+
+    /// <summary>
+    /// Puts the hero at a place of the room, with the camera on them.
+    /// </summary>
+    private static void PutAt(HeroController hero, Vector2 place) {
         var position = hero.transform.position;
-        position.x = ground.x;
-        position.y = ground.y;
+        position.x = place.x;
+        position.y = place.y;
         hero.transform.position = position;
 
         var body = hero.GetComponent<Rigidbody2D>();
