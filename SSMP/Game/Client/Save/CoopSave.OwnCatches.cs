@@ -101,6 +101,13 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, (HashSet<FsmState> States, List<FsmStateAction> Muted)> _keptOutTold = new();
 
     /// <summary>
+    /// The actions of a catch of another player that go by the figure of the player caught meanwhile, with the field
+    /// that named this game's player and what it held (see <see cref="KeepOffLocalPlayer"/>).
+    /// </summary>
+    private readonly Dictionary<FsmStateAction, (System.Reflection.FieldInfo Field, object? Before)> _pointedAtCaught =
+        new();
+
+    /// <summary>
     /// The state machines of creatures that every game runs by itself, each with the first state of a catch of each of
     /// its states that are of the move of a catch (see <see cref="CatchStateOf"/>).
     /// </summary>
@@ -527,7 +534,7 @@ internal partial class CoopSave {
         if (_keptOutTold.TryGetValue(fsm, out var told) &&
             (!told.States.Contains(toState) || GoesAfterLocalPlayer(fsm.GameObject))) {
             foreach (var action in told.Muted) {
-                action.Enabled = true;
+                LetLocalPlayerBackIn(action);
             }
 
             _keptOutTold.Remove(fsm);
@@ -541,7 +548,7 @@ internal partial class CoopSave {
             (CatchesLocalPlayer(fsm, toState, fsm.GameObject) ||
              !kept.States.Contains(toState) && !KeepOutOfTheAftermath(fsm, toState, kept))) {
             foreach (var action in kept.Muted) {
-                action.Enabled = true;
+                LetLocalPlayerBackIn(action);
             }
 
             _keptOut.Remove(fsm);
@@ -576,7 +583,7 @@ internal partial class CoopSave {
         var notes = GrabNotesPutOutIn(fsm, states);
         muted.AddRange(notes);
         foreach (var action in muted) {
-            action.Enabled = false;
+            KeepOffLocalPlayer(action);
         }
 
         _keptOut[fsm] = (states, muted, fsm.ActiveState);
@@ -601,6 +608,38 @@ internal partial class CoopSave {
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Keeps an action that is this game's player's own off them while a creature that every game runs by itself plays
+    /// a catch of another player: one with which it takes where the player is, or puts its own things at them, goes by
+    /// the figure of the player it goes after, the one caught (see Entity.Action.EntityFsmActions.PointAtFigure), as for
+    /// the copies of a room (see Entity.KeepOff), and any other is switched off. The conch fly that drills along the
+    /// player it caught took where the player was with an action that was switched off, drilled to the corner of the
+    /// world and flew back from there, 92 away (Luminary's log of 11-29, 15:18:02.168; USER "这个小螺蝇好像有bug").
+    /// </summary>
+    private void KeepOffLocalPlayer(FsmStateAction action) {
+        if (action.Fsm?.GameObject is { } creature && GamePatcher.TargetOf(creature) is { } caught &&
+            !(HeroController.SilentInstance is { } hero && caught == hero.gameObject) &&
+            Entity.Action.EntityFsmActions.PointAtFigure(action, caught) is { } pointed) {
+            _pointedAtCaught[action] = pointed;
+            return;
+        }
+
+        action.Enabled = false;
+    }
+
+    /// <summary>
+    /// Lets an action that was kept off this game's player in a catch of another player (see
+    /// <see cref="KeepOffLocalPlayer"/>) back at them.
+    /// </summary>
+    private void LetLocalPlayerBackIn(FsmStateAction action) {
+        if (_pointedAtCaught.Remove(action, out var pointed)) {
+            Entity.Action.EntityFsmActions.PointBack(action, pointed.Field, pointed.Before);
+            return;
+        }
+
+        action.Enabled = true;
     }
 
     /// <summary>
@@ -707,7 +746,7 @@ internal partial class CoopSave {
         }
 
         foreach (var action in muted) {
-            action.Enabled = false;
+            KeepOffLocalPlayer(action);
         }
 
         if (_keptOutTold.TryGetValue(fsm, out var told)) {
@@ -750,7 +789,7 @@ internal partial class CoopSave {
 
         var muted = PlayersOwnIn(fsm, after);
         foreach (var action in muted) {
-            action.Enabled = false;
+            KeepOffLocalPlayer(action);
         }
 
         kept.States.UnionWith(after);
