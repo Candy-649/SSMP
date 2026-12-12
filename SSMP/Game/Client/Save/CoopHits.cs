@@ -121,14 +121,17 @@ internal partial class CoopHits {
     /// The components through which the state machines of an object hear of something touching it: coming into it,
     /// staying in it or leaving it. Unity tells each of them, and each passes it on to the state machines of its object
     /// and to the actions elsewhere that listen to it. Many objects of the room notice an attack this way rather than
-    /// by its hit, and then only where the attack touched them.
+    /// by its hit, and then only where the attack touched them. The scripts of the projectiles that burst as a player's
+    /// hit box goes into them hear of it the same way (see <see cref="FliesOn"/>).
     /// </summary>
     private static readonly Type[] TouchReceiverTypes = [
         typeof(PlayMakerTriggerEnter2D),
         typeof(PlayMakerTriggerStay2D),
         typeof(PlayMakerTriggerExit2D),
         typeof(CustomPlayMakerTriggerStay2D),
-        typeof(PlayMakerUnity2DProxy)
+        typeof(PlayMakerUnity2DProxy),
+        typeof(EnemyBullet),
+        typeof(FireballProjectile)
     ];
 
     /// <summary>
@@ -4425,6 +4428,7 @@ internal partial class CoopHits {
         var attack = GetTouchSource(touch);
         PutThrownWhereItWas(target, update);
 
+        var flew = FliesOn(receiver);
         bool answered;
         _isReplaying = true;
         ReplayedStriker = update.PlayerId;
@@ -4433,7 +4437,7 @@ internal partial class CoopHits {
             SetReplayedRanges(target, touch.Ranges);
             answered = AnswersAttack(() => _gamePatcher.RunAsRemoteHit(
                 () => SharedDice.Throw(touch.Dice, () => TellOfTouch(receiver, attack, callback))
-            ), touch.HitName);
+            ), touch.HitName) || flew && !FliesOn(receiver);
         } catch (Exception e) {
             Logger.Warn($"Could not replay a touch of the partner on {update.Path}:\n{e}");
             NoteTraffic(update.Scene, update.Path, $"got a touch through {update.Responder}, whose replay failed");
@@ -4563,6 +4567,12 @@ internal partial class CoopHits {
                 break;
             case CustomPlayMakerTriggerStay2D customStay:
                 customStay.OnTriggerStay2D(attack);
+                break;
+            case EnemyBullet bullet:
+                bullet.OnTriggerEnter2D(attack);
+                break;
+            case FireballProjectile rock:
+                rock.OnTriggerEnter2D(attack);
                 break;
         }
     }
