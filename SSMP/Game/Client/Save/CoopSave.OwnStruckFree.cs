@@ -31,12 +31,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// striker's game, still in the start of the grab, where the event leads nowhere, told nothing of a strike that the
 /// game of the player held, past it, would have taken).
 ///
-/// The scene host's game has the game of another player let them go so too where it takes no grab of theirs, as it
-/// plays a grab of its own player's already, or as its creature went on from where the grab came from (see
-/// <see cref="TellLetGo"/>; review of 5284dca: two players touched the tendril within the time a word takes, and the
-/// second played the whole grab by itself, the chewing too, while every other game showed the first held). Only by
-/// the event that a strike frees them by: the other grabbers, which no strike frees the player held of, play such a
-/// grab to its end in that game, as before, as the gloom fly, which dies as the player it holds is hurt.
+/// A grab that the scene host's game takes no part in, as it plays a grab of its own player's already, or as its
+/// creature went on from where the grab came from, goes on in the game of the player held to its end, as any catch
+/// there (see CoopSave.OwnCatches; USER 12-04 "如果有两个人被抓，就都由游戏自己表演抓，mod不用去干涉这个"): no strike of
+/// another game frees them of it, which no other game shows. Before, the scene host's game had their game let them go
+/// at once, where a strike would free them.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -46,14 +45,6 @@ internal partial class CoopSave {
     /// lets them go in <see cref="CoopSaveUpdate.Names"/>.
     /// </summary>
     private const ushort OwnStruckFreePart = 19;
-
-    /// <summary>
-    /// What an update of a creature that every game runs by itself is when the scene host's game tells the game of the
-    /// player that it grabbed there that it takes no grab of theirs (see <see cref="TellLetGo"/>): the state that it
-    /// grabbed them from there, the player in <see cref="CoopSaveUpdate.Part"/>, and the event that lets them go in
-    /// <see cref="CoopSaveUpdate.Names"/>.
-    /// </summary>
-    private const ushort OwnLetGoPart = 20;
 
     /// <summary>
     /// The state machines of creatures that every game runs by itself that hold this game's player here and are to let
@@ -111,53 +102,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the game of another player that a creature that every game runs by itself grabbed there, whose grab the
-    /// scene host's game takes no part in (see CoopSave.OwnCatches), to let them go, if a strike would free them, by
-    /// the event that it frees them by (see EntityRegistry.FreeingOf): their game, which plays the grab by itself,
-    /// leads the way out of it too, which no other game takes, and goes on from the scene host's latest step after it
-    /// (see CoopSave.OwnLedMoves).
-    /// </summary>
-    private void TellLetGo(ClientPlayerData player, Fsm fsm, CoopSaveUpdate catchWord) {
-        var machine = fsm.FsmComponent;
-        var creature = machine.gameObject;
-        if (!EntityRegistry.TryGetEntry(creature, out var entry) ||
-            EntityRegistry.FreeingOf(entry.Type) is not { } freeing) {
-            return;
-        }
-
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
-        var word = OwnCreatureUpdate(
-            machine,
-            new OwnStep(
-                catchWord.StateName, SharedDice.RollCounts(creature), creature.transform.position,
-                creature.transform.localScale.x
-            )
-        );
-        word.PartCount = OwnLetGoPart;
-        word.Part = player.Id;
-        word.Names = [freeing];
-        Logger.Info(
-            $"[Own creatures] '{word.ObjectPath}' grabbed {player.Username} from '{catchWord.StateName}' of " +
-            $"'{fsm.Name}' in their game, which lets them go by '{freeing}', as it is told"
-        );
-        SendToRoomMembers(word);
-    }
-
-    /// <summary>
     /// Takes the word of another game that its player struck a creature that every game runs by itself free of the
-    /// player it holds (see <see cref="TellStruckFree"/>), or the word of the scene host's game that it takes no grab
-    /// of that player's (see <see cref="TellLetGo"/>): in the game of that player, the state machine that holds them
-    /// takes the event that lets them go, now or at the first state of the hold that it leads anywhere from (see
+    /// player it holds (see <see cref="TellStruckFree"/>): in the game of that player, the state machine that holds
+    /// them takes the event that lets them go, now or at the first state of the hold that it leads anywhere from (see
     /// <see cref="UpdateFreesOwed"/>), and goes on from there as it leads it, a game that follows the scene host's
     /// telling every step of it (see CoopSave.OwnLedMoves).
     /// </summary>
     private void TakeStruckFree(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var freeing = update.Names[0];
-        var told = update.PartCount == OwnLetGoPart
-            ? $"'{update.ObjectPath}' grabbed the player {update.Part} from '{update.StateName}' of " +
-              $"'{update.FsmName}' in their game, and {player.Username}'s game, the scene host's, took no grab"
-            : $"'{update.ObjectPath}' held the player {update.Part} in '{update.StateName}' of " +
-              $"'{update.FsmName}' in {player.Username}'s game, whose player struck it free of them";
+        var told = $"'{update.ObjectPath}' held the player {update.Part} in '{update.StateName}' of " +
+                   $"'{update.FsmName}' in {player.Username}'s game, whose player struck it free of them";
         if (ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is not { } held ||
             HeroController.SilentInstance is not { } hero || held != hero.gameObject) {
             Logger.Info($"[Own creatures] {told}, which their game lets go of");
