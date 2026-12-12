@@ -74,6 +74,20 @@ internal partial class CoopHits {
     private bool _thrownFailed;
 
     /// <summary>
+    /// How long a strike of another player on a thing that a creature threw waits here at most for the thing, which the
+    /// creature here has not thrown yet, in seconds (see <see cref="_earlyThingStrikes"/>).
+    /// </summary>
+    private const float EarlyThingTime = 1f;
+
+    /// <summary>
+    /// The strikes of other players on things that creatures threw, which came before the creature here threw the
+    /// thing, in the order they came, with when each came: in a game a moment behind, the bubbles that her tool popped
+    /// as they came out were still to come, the strikes on all 15 were dropped, and they stayed whole there (12-01
+    /// 22:11:29; USER 12-04 "123去修", to "这一下先留 1 秒左右，泡泡出来了再算到它身上").
+    /// </summary>
+    private readonly List<(CoopHitUpdate Update, float Since)> _earlyThingStrikes = [];
+
+    /// <summary>
     /// The spawn method of the pool that all others end in.
     /// </summary>
     private delegate GameObject PoolSpawn(
@@ -633,6 +647,61 @@ internal partial class CoopHits {
 
         path = ScenePath.Get(target.transform);
         return true;
+    }
+
+    /// <summary>
+    /// Has a strike of another player on a thing that a creature threw wait for the thing, where the creature here has
+    /// not thrown it yet, and one that comes while another on the same thing waits, behind it (see
+    /// <see cref="_earlyThingStrikes"/>). A word of whom a thing goes after waits by itself (see
+    /// <see cref="ApplyThrownChase"/>).
+    /// </summary>
+    /// <returns>Whether it waits.</returns>
+    private bool WaitsForItsThing(CoopHitUpdate update) {
+        if (update.Kind is CoopHitKind.EnemyTag or CoopHitKind.ObjectSignWalk or CoopHitKind.ThrownChase or
+                CoopHitKind.Freeze ||
+            !ThrownThings.IsPath(update.Path) ||
+            ThrownThings.Find(update.Path) != null &&
+            !_earlyThingStrikes.Exists(waiting => waiting.Update.Path == update.Path)) {
+            return false;
+        }
+
+        _earlyThingStrikes.Add((update, Time.unscaledTime));
+        return true;
+    }
+
+    /// <summary>
+    /// Every frame: takes the strikes that waited for their things (see <see cref="WaitsForItsThing"/>), in the order
+    /// they came, each as its thing is here, or lets it go once it waited for <see cref="EarlyThingTime"/>.
+    /// </summary>
+    private void UpdateEarlyThingStrikes() {
+        if (_earlyThingStrikes.Count == 0) {
+            return;
+        }
+
+        var waiting = _earlyThingStrikes.ToArray();
+        _earlyThingStrikes.Clear();
+        var now = Time.unscaledTime;
+        foreach (var (update, since) in waiting) {
+            if (ThrownThings.Find(update.Path) != null) {
+                NoteTraffic(
+                    update.Scene, update.Path,
+                    $"came out here {now - since:F2}s after a strike of another player on it, which it takes now"
+                );
+                OnCoopHitUpdate(update);
+            } else if (now - since < EarlyThingTime) {
+                _earlyThingStrikes.Add((update, since));
+            } else {
+                var what = update.Kind switch {
+                    CoopHitKind.ObjectTouch => "touch",
+                    CoopHitKind.ObjectEvents => "events",
+                    CoopHitKind.ObjectDirection => "direction",
+                    CoopHitKind.ObjectHurtPlayer => "hurt",
+                    CoopHitKind.ObjectBreak => "break",
+                    _ => "hit"
+                };
+                NotReplayed(update, what, $"the thing did not come out here in {EarlyThingTime:0.#} s");
+            }
+        }
     }
 
     /// <summary>

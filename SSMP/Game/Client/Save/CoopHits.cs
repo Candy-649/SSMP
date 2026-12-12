@@ -733,6 +733,7 @@ internal partial class CoopHits {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
     }
 
     /// <summary>
@@ -759,8 +760,10 @@ internal partial class CoopHits {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateEarlyThingStrikes;
         _heldReplays.Clear();
         _earlyChases.Clear();
+        _earlyThingStrikes.Clear();
         _heldChasers.Clear();
         _releasingReplays.Clear();
         _knockWatches.Clear();
@@ -815,6 +818,11 @@ internal partial class CoopHits {
 
         if (update.Kind == CoopHitKind.EnemyBlockEffect) {
             ApplyBlockEffect(update);
+            return;
+        }
+
+        // A strike on a thing that a creature here has not thrown yet, as this game is a moment behind, waits for it
+        if (WaitsForItsThing(update)) {
             return;
         }
 
