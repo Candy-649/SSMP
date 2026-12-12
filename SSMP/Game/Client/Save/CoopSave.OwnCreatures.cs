@@ -878,7 +878,7 @@ internal partial class CoopSave {
         var where = transform.position;
         var facing = transform.localScale.x;
         var turned = transform.eulerAngles.z;
-        var target = tells ? GamePatcher.TargetOf(self.gameObject) : null;
+        var target = tells ? AimedAtHere(self.gameObject) : null;
         var beside = target != null ? target.transform.position - where : Vector3.zero;
         orig(
             self, attackDirection, attackType, nailElements, source, ignoreEvasion, corpseFlingMultiplier,
@@ -965,6 +965,24 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The player whom the actions of a creature that every game runs by itself aim at here, for the word of its step
+    /// or death: the player it goes after, or, while it goes after no one in particular, this game's own, at whom the
+    /// game's actions aim then. Told as no one, it went after no one in particular in the other games too, where it
+    /// aimed at each game's own player: the bone flyers of the arena that came out in the last wave charged at the user
+    /// in the user's game and at Luminary in Luminary's, which ran the room; one flew on into another in the user's game
+    /// and was put back 5.1 to where Luminary's had stopped (USER 11-29 "那个飞虫刚出场表演撞的时候就闪现过了").
+    /// </summary>
+    /// <param name="creature">The creature.</param>
+    private static GameObject? AimedAtHere(GameObject creature) {
+        if (GamePatcher.TargetOf(creature) is { } target) {
+            return target;
+        }
+
+        var hero = HeroController.SilentInstance;
+        return hero != null ? hero.gameObject : null;
+    }
+
+    /// <summary>
     /// The word of a step that a creature that every game runs by itself took here, with how fast it went and fell,
     /// what the state that it leaves worked with, what its picks at random kept of their past picks (see
     /// SharedDice.WritePastPicks) and where its walk is (see GamePatcher.WriteWalk), which a game that
@@ -988,7 +1006,7 @@ internal partial class CoopSave {
         // had them (see OwnCreatures.TargetThere)
         var target = OwnCreatures.TargetThere is { } there && there.Creature == machine.gameObject
             ? there.There
-            : GamePatcher.TargetOf(machine.gameObject);
+            : AimedAtHere(machine.gameObject);
         var beside = target != null ? target.transform.position - step.Place : Vector3.zero;
 
         // The first step of a state machine leaves no state. What it worked out goes, and the objects that it found by
@@ -1023,7 +1041,7 @@ internal partial class CoopSave {
             FsmName = machine.FsmName,
             StateName = step.State,
             Amounts = step.Counts,
-            Part = ThrownThings.CodeOf?.Invoke(GamePatcher.TargetOf(machine.gameObject)) ?? ThrownThings.NoPlayer,
+            Part = ThrownThings.CodeOf?.Invoke(AimedAtHere(machine.gameObject)) ?? ThrownThings.NoPlayer,
             Values = [
                 step.Place.x, step.Place.y, transform.localScale.x, transform.eulerAngles.z,
                 SharedDice.SongOf(machine.gameObject), speed.x, speed.y, fall, beside.x, beside.y
