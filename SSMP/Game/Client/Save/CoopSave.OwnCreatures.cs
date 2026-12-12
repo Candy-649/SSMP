@@ -1070,9 +1070,12 @@ internal partial class CoopSave {
         }
 
         SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        var target = OwnCreatures.TargetThere is { } told && told.Creature == creature
+            ? told.There
+            : AimedAtHere(creature);
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), creature.transform.position, creature.transform.localScale.x,
-            _ownWays.Contains(self)
+            target != null ? target.transform.position.x - creature.transform.position.x : 0f, _ownWays.Contains(self)
         );
         if (!_ownSteps.TryGetValue(self, out var steps)) {
             steps = [];
@@ -1086,9 +1089,23 @@ internal partial class CoopSave {
 
         // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
         // answers this one and the steps before it, which a later step of the scene host's to the same state is not
-        // to be taken for (see TakeOwnStep; review of 26d9231)
-        if (ReachKeptStep(self, toState.Name)) {
+        // to be taken for (see TakeOwnStep; review of 26d9231). It starts facing as there, and looks at the player that
+        // it goes after where that game had them, as at a step that it takes as it comes (see SeeTargetAsTold): the fat
+        // fly, at whose feet the player stood, turned to one side of itself in each game and rolled off that way, and
+        // was put back 11.1 at its next move (the user's log of 11-29, 20:15:36.375; USER 11-25 "看人的部分听房主")
+        var kept = ReachKeptStep(self, toState.Name);
+        if (kept != null) {
             steps.Clear();
+            if (MovesAt(self, kept) && !TurnsByItself(creature, kept) &&
+                !Mathf.Approximately(creature.transform.localScale.x, kept.Values[2])) {
+                Logger.Info(
+                    $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' by " +
+                    "itself and faces as the scene host's did"
+                );
+                var turned = creature.transform.localScale;
+                turned.x = kept.Values[2];
+                creature.transform.localScale = turned;
+            }
         }
 
         // Where this game decides whom it goes after, it goes after the player it caught through the catch (see
@@ -1178,12 +1195,14 @@ internal partial class CoopSave {
             : null;
         if (lookAt is { } there) {
             OwnCreatures.SeeTargetThere(creature, there);
+        } else if (kept != null) {
+            SeeTargetAsTold(creature, kept);
         }
 
         try {
             EnterOwnState(orig, self, toState);
         } finally {
-            if (lookAt != null) {
+            if (lookAt != null || kept != null) {
                 OwnCreatures.SeeTargetHere();
             }
         }
@@ -2165,6 +2184,23 @@ internal partial class CoopSave {
                 transform.localScale = turned;
             }
 
+            // Turned to the player as the state started, by itself here a moment before the word of it came, and they
+            // were on its other side there: it turns round, and goes the other way with it. A step of the scene host's
+            // that it takes as it comes may take it on at once through states that do nothing, before the words of
+            // those come, the choice of whom its next move goes after among them: the boss with the whirl, which went
+            // after Luminary here for that moment, whirled off away from the user, and was 16 from where it was in her
+            // game as it caught them (the user's log of 11-29, 21:08:52.617)
+            if (newest && update.PartCount != OwnToldPart && update.Part != ThrownThings.NoPlayer &&
+                took.Side * update.Values[OwnBesideValue] < 0f && MovesAt(fsm, update) &&
+                TurnsToThePlayerOnce(fsm.ActiveState)) {
+                TurnRound(creature, fsm.ActiveState);
+                Logger.Info(
+                    $"[Own creatures] '{place}' turned in '{update.StateName}' of '{fsm.Name}' to the player " +
+                    $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
+                    $"{player.Username}'s game, and turns round"
+                );
+            }
+
             return;
         }
 
@@ -2352,6 +2388,32 @@ internal partial class CoopSave {
         SharedDice.SetRollCountsOf(creature, fsm, update.Amounts);
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
+    }
+
+    /// <summary>
+    /// Whether a state turns its creature to the player that it goes after as it starts, and not all along.
+    /// </summary>
+    private static bool TurnsToThePlayerOnce(FsmState state) {
+        return Array.Exists(
+            state.Actions,
+            action => action.Enabled && action.GetType().Name.StartsWith("Face", StringComparison.Ordinal) &&
+                      GamePatcher.LooksOnce(action) && GivenAPlayer(action)
+        );
+    }
+
+    /// <summary>
+    /// Turns a creature round, with the speed that a state of it gave it the way it faced, if the state did.
+    /// </summary>
+    private static void TurnRound(GameObject creature, FsmState state) {
+        var scale = creature.transform.localScale;
+        scale.x = -scale.x;
+        creature.transform.localScale = scale;
+        if (Array.Exists(
+                state.Actions,
+                action => action is HutongGames.PlayMaker.Actions.SetVelocityByScale { Enabled: true }
+            ) && creature.TryGetComponent<Rigidbody2D>(out var body)) {
+            body.linearVelocity = new Vector2(-body.linearVelocity.x, body.linearVelocity.y);
+        }
     }
 
     /// <summary>
@@ -4235,24 +4297,25 @@ internal partial class CoopSave {
 
     /// <summary>
     /// A state machine got by itself to the state of a step of the scene host's that it kept, which goes, with those
-    /// before it: whether it kept one.
+    /// before it: the step, or null if it kept none.
     /// </summary>
-    private bool ReachKeptStep(Fsm fsm, string stateName) {
+    private CoopSaveUpdate? ReachKeptStep(Fsm fsm, string stateName) {
         if (!_keptOwnSteps.TryGetValue(fsm, out var kept)) {
-            return false;
+            return null;
         }
 
         var index = kept.FindIndex(each => each.Step.StateName == stateName);
         if (index < 0) {
-            return false;
+            return null;
         }
 
+        var step = kept[index].Step;
         kept.RemoveRange(0, index + 1);
         if (kept.Count == 0) {
             _keptOwnSteps.Remove(fsm);
         }
 
-        return true;
+        return step;
     }
 
     /// <summary>
@@ -4699,10 +4762,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// A step of a state machine of a creature that every game runs by itself: the state it went to, how many times
-    /// its actions had rolled before (see SharedDice.RollCounts), where the creature was, the way it faced, and whether
-    /// it took it on a way of its own from a blow (see TakeOwnStep).
+    /// its actions had rolled before (see SharedDice.RollCounts), where the creature was, the way it faced, how far
+    /// across from it the player was that it looked at, and whether it took it on a way of its own from a blow (see
+    /// TakeOwnStep).
     /// </summary>
     private readonly record struct OwnStep(
-        string State, List<int> Counts, Vector3 Place, float Facing, bool OwnWay = false
+        string State, List<int> Counts, Vector3 Place, float Facing, float Side = 0f, bool OwnWay = false
     );
 }
