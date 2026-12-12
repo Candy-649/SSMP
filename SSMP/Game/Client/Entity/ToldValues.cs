@@ -252,21 +252,30 @@ internal sealed class ToldValues {
     /// for the other at each end of it (see OwnCreatures.PieceOf). A step of the scene host's that set a member's
     /// creature where that one was, at the far end of its round, left its point as it was: the two flew to opposite
     /// ends, and swapped at each end, the member's put 8 units back at each (the user's log of 11-28, 16:40:28 to
-    /// 16:40:34, the flying feeders of Dust_02).
+    /// 16:40:34, the flying feeders of Dust_02). So are those given it through a slot of any kind, by which an action
+    /// hands out what it picked, like the next point of the round that ArrayGetNext picks by a count that it keeps
+    /// inside itself, which each game counts by itself: the flyer of the bone town that patrols up high flew to its
+    /// own next point in a game that had come in on it at another point of its round, and was put back 18.0 at its next
+    /// point (the user's log of 12-01, 20:10:40.937 and 20:10:43.582).
     /// </summary>
     public static IEnumerable<string> OwnPiecesHeldBy(FsmStateAction action) {
         var type = action.GetType();
         if (!ObjectFields.TryGetValue(type, out var fields)) {
             fields = Array.FindAll(
                 type.GetFields(BindingFlags.Instance | BindingFlags.Public),
-                field => field.FieldType == typeof(FsmGameObject)
+                field => field.FieldType == typeof(FsmGameObject) || field.FieldType == typeof(FsmVar)
             );
             ObjectFields[type] = fields;
         }
 
         foreach (var field in fields) {
-            if (field.GetValue(action) is FsmGameObject { UseVariable: true, Name.Length: > 0, Value: { } thing } held
-                && thing != null && OwnCreatures.PieceOf(thing) != null) {
+            var held = field.GetValue(action) switch {
+                FsmGameObject { UseVariable: true, Name.Length: > 0 } variable => variable,
+                FsmVar { useVariable: true, variableName.Length: > 0 } slot =>
+                    action.Fsm.Variables.FindFsmGameObject(slot.variableName),
+                _ => null
+            };
+            if (held is { Value: { } thing } && thing != null && OwnCreatures.PieceOf(thing) != null) {
                 yield return held.Name;
             }
         }

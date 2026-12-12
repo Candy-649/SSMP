@@ -538,6 +538,7 @@ internal partial class CoopSave {
         AskAboutWishesRead(members);
         TellRoomLayoutAfterCheck(members);
         TellQuestShopPicksAfterCheck(members);
+        TellComersBeforeCheck(members);
 
         foreach (var member in members) {
             if (FindMarkerMember(marker, member) is { } entry) {

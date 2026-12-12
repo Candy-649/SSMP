@@ -2838,10 +2838,12 @@ internal partial class CoopSave {
             // A member who has just come in: its walk goes on where the scene host's walks now, rather than from the
             // fresh start that the room gave it as it came in, which took it to the same step within a few frames
             // (review), and so do its picks at random from what the scene host's kept, where it has none, and so does
-            // the creature it fights, if it fights the room's creatures (see CoopSave.OwnFighters)
+            // what the state works with there, as at a step that it takes as it comes (see PutAtSceneHostsStep): the
+            // creature it fights, if it fights the room's creatures (see CoopSave.OwnFighters), and the point of its
+            // round that a flyer makes for, which its own picked anew from the start of the round
             if (newest && update.Values.Count > OwnHealthValue) {
                 using var reader = new BinaryReader(new MemoryStream(update.Bytes));
-                ToldValues.Read(reader).ApplyTo(fsm, FoughtBy(fsm));
+                ToldValues.Read(reader).ApplyTo(fsm);
                 SharedDice.PutPastPicks(reader, fsm);
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 SkipChildPicks(reader);
@@ -6188,9 +6190,22 @@ internal partial class CoopSave {
     /// <summary>
     /// Where among the steps of a state machine here that no step of the scene host's answered yet the one is that a
     /// step of the scene host's is (see <see cref="TakeOwnStep"/>), or -1: of the same state, after as many rolls of
-    /// the actions of the state machine (see SharedDice.SameRollsOf).
+    /// the actions of the state machine (see SharedDice.SameRollsOf). What a member who has just come in is told is
+    /// where it is there now, which is the step that it is at here, if it is that one: the others it took by itself
+    /// from where the room started it, which no step of the scene host's is. Taken for the first of them, the word of
+    /// the flyer of the bone town that patrols up high, which goes round by two states and no rolls, would leave the
+    /// rest to be taken for the scene host's next steps, as those of the user's game were after a join, which held it
+    /// 6.0 s for a step that it had not taken, and put it 19.0 to where the scene host's was (the user's log of 12-01,
+    /// 20:10:32.898 to 38.949).
     /// </summary>
     private static int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
+        if (update.PartCount == OwnToldPart) {
+            return steps.Count > 0 && steps[^1].State == update.StateName &&
+                   SharedDice.SameRollsOf(fsm, steps[^1].Counts, update.Amounts)
+                ? steps.Count - 1
+                : -1;
+        }
+
         var index = steps.FindIndex(
             step => step.State == update.StateName && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts)
         );
