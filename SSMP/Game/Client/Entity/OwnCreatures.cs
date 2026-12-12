@@ -707,7 +707,7 @@ internal static class OwnCreatures {
     /// <returns>The summon, or null where its maker or the action is not here.</returns>
     public static GameObject? MakeSummonAsTold(string place, SummonMaker maker) {
         var own = Find(null, maker.Place);
-        if ((own ?? ScenePath.Find(maker.Place)) is not { } by ||
+        if ((own ?? (NamesOwn(null, maker.Place) ? null : ScenePath.Find(maker.Place))) is not { } by ||
             (maker.Under.Length == 0 ? by.transform : by.transform.Find(maker.Under)) is not { } on ||
             PlayMakerFSM.FindFsmOnGameObject(on.gameObject, maker.Fsm) is not { } machine || machine == null ||
             machine.Fsm.GetState(maker.State) is not { } state || maker.Action >= state.Actions.Length) {
@@ -961,6 +961,51 @@ internal static class OwnCreatures {
 
         var under = above.transform.Find(path.Substring(start + 1));
         return under != null ? under.gameObject : null;
+    }
+
+    /// <summary>
+    /// The object that a scene and path from another game name: a creature that every game runs by itself, a part or a
+    /// piece of one, or what is under those, by its place (see <see cref="FindPath"/>), and anything else by its path in
+    /// the scene as it is now. One that this game took at that place and that is gone here, as the game took a dead
+    /// creature away, is not here (see <see cref="NamesOwn"/>).
+    /// </summary>
+    public static GameObject? FindTold(string scene, string path) {
+        return FindPath(scene, path) ?? (NamesOwn(scene, path) ? null : ScenePath.Find(path, scene));
+    }
+
+    /// <summary>
+    /// Whether a path names a creature that every game runs by itself, a part or a piece of one, or what is under those
+    /// (see <see cref="PathOf"/>), as this game took it, here still or gone. One gone is not looked for by its path in
+    /// the scene as it is now, which names the next of its name then: the user's game had taken away the first of two
+    /// of one name, dead, as a blow of Luminary's on it came 0.19 s later, and the second took it, 20 health to 2, and
+    /// kept 20 there (both logs of 12-06, 21:51:25.741; USER 12-08 "修吧" to "名单里有这个名字、但怪已经没了，就直接算'不在这里'，
+    /// 不再去场景里找").
+    /// </summary>
+    public static bool NamesOwn(string? scene, string path) {
+        if (Creatures.Count == 0) {
+            return false;
+        }
+
+        foreach (var at in Creatures.Values) {
+            if ((scene == null || at.Scene == scene) && at.Place == path) {
+                return true;
+            }
+        }
+
+        foreach (var at in Parts.Values) {
+            if ((scene == null || at.Scene == scene) && at.Place == path) {
+                return true;
+            }
+        }
+
+        foreach (var at in PiecesAt.Keys) {
+            if ((scene == null || at.Scene == scene) && at.Place == path) {
+                return true;
+            }
+        }
+
+        var start = path.LastIndexOf(SummonPartStart);
+        return start >= 0 && NamesOwn(scene, path.Substring(0, start));
     }
 
     /// <summary>

@@ -724,12 +724,11 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Finds the object that a scene and path from another game name (see <see cref="TryGetPlace"/>).
+    /// Finds the object that a scene and path from another game name (see <see cref="TryGetPlace"/>,
+    /// Entity.OwnCreatures.FindTold).
     /// </summary>
     private static GameObject? FindPlace(string scene, string path) {
-        return ThrownThings.IsPath(path)
-            ? ThrownThings.Find(path)
-            : Entity.OwnCreatures.FindPath(scene, path) ?? ScenePath.Find(path, scene);
+        return ThrownThings.IsPath(path) ? ThrownThings.Find(path) : Entity.OwnCreatures.FindTold(scene, path);
     }
 
     /// <summary>
