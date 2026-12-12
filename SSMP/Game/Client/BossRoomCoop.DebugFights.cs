@@ -36,8 +36,10 @@ namespace SSMP.Game.Client;
 /// talk in it, and none of its creatures came out on its trip (USER 12-06 "15场遭遇战没有怪，这个要么删了吧，那个好像是钢魂特有的").
 /// The fights that game 1.1 added (USER 12-12 "还有那个调试模式能不能把海悲丝的boss和遭遇战也放进去") stand at the end of both lists,
 /// so that the numbers that the lists had keep their fights; each was read in its room, and the ground under its point
-/// found by the colliders there (local/scripts/ground_under.py). The islands have no door but those of the boats: the
-/// players come in by the one for a fast travel, which does nothing by itself without one.
+/// found by the colliders there (local/scripts/ground_under.py). The islands have no door but those of the boats, and
+/// the players come in out of the submersible, as in the game: it is there only once a save has it, so the trip gives
+/// it to the save, and without it they would fall into the sea, where the game never ends an entry from below. Its
+/// other door, the one for a fast travel, leaves the screen black without one.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -73,14 +75,14 @@ internal partial class BossRoomCoop {
     /// A fight to go to: the scene to load and the door of it to come in through, the room that holds the fight (the
     /// scene itself or one that it loads into itself), the path of its object there (the encounter, the outermost
     /// object of the boss's room, or the creature), the switches of the save that it goes by, which are set to false
-    /// as it is to be met and won anew, and to true with a '+' before them, as it is met for the first time, or as
-    /// another one is fought before it, where the player is put, and the point over the ground there. And where a
-    /// state machine of the scene chooses what of it there is, the one that is to choose the fight, and where a hatch
-    /// of the scene around the fight's room is shut until the fight is won, that hatch, whose save is to hold it as
-    /// shut too (USER 11-30 "还有失敷怨魂也没关门"). And what of that scene the game has off for the fight, which this save has
-    /// on: the husks that come to the ward once its boss is dead (USER 12-01 "场上一直出小怪"), and the floor of the
-    /// room's other fight, in the same place as this one's, of which one stayed as the other broke (USER 12-01
-    /// "地板不会没掉").
+    /// as it is to be met and won anew, and to true with a '+' before them, as it is met for the first time, as
+    /// another one is fought before it, or as what the players come in by is there only with it, where the player is
+    /// put, and the point over the ground there. And where a state machine of the scene chooses what of it there is,
+    /// the one that is to choose the fight, and where a hatch of the scene around the fight's room is shut until the
+    /// fight is won, that hatch, whose save is to hold it as shut too (USER 11-30 "还有失敷怨魂也没关门"). And what of that
+    /// scene the game has off for the fight, which this save has on: the husks that come to the ward once its boss is
+    /// dead (USER 12-01 "场上一直出小怪"), and the floor of the room's other fight, in the same place as this one's, of
+    /// which one stayed as the other broke (USER 12-01 "地板不会没掉").
     /// </summary>
     private sealed record DebugFight(
         string Scene,
@@ -304,8 +306,8 @@ internal partial class BossRoomCoop {
             new("Gull Attack Control", "Control", "Check", "Attack Start")
         ),
         new(
-            "Bay_Island_Pillars", "door_fastTravelExit", "Bay_Island_Pillars", "Boss Scene", ["defeatedBayGull"],
-            DebugPlace.Point, new Vector2(102.0f, 178.0f)
+            "Bay_Island_Pillars", "bot_sub", "Bay_Island_Pillars", "Boss Scene",
+            ["defeatedBayGull", "+UnlockedBaySubmersible"], DebugPlace.Point, new Vector2(102.0f, 178.0f)
         ),
         new(
             "Bay_Cave_10", "right1", "Bay_Cave_10", "Boss Scene", ["defeatedBlueAngel", "+encounteredBlueAngel"],
@@ -316,7 +318,7 @@ internal partial class BossRoomCoop {
             DebugPlace.Point, new Vector2(303.0f, 13.0f)
         ),
         new(
-            "Bay_Treasure_Island", "door_fastTravelExit", "Bay_Treasure_Island", "Boss Scene Control/Boss Scene",
+            "Bay_Treasure_Island", "bot_sub", "Bay_Treasure_Island", "Boss Scene Control/Boss Scene",
             ["bayPirateBossFinalEncountered", "upgradedSeafarerCrest"], DebugPlace.Point, new Vector2(304.5f, 30.0f)
         ),
     ];
@@ -504,12 +506,13 @@ internal partial class BossRoomCoop {
         ),
         new("Bone_East_25", "door1", "Bone_East_25", "Battle Scene", [], DebugPlace.Point, new Vector2(137.6f, 9.8f)),
         new(
-            "Bay_Raft", "door_fastTravelExit", "Bay_Raft", "Quest Folder/Battle Scene", [], DebugPlace.Point,
-            new Vector2(370.5f, 10.0f)
+            "Bay_Raft", "bot_sub", "Bay_Raft", "Quest Folder/Battle Scene", ["+UnlockedBaySubmersible"],
+            DebugPlace.Point, new Vector2(370.5f, 10.0f)
         ),
         new(
-            "Bay_Island_Test", "door_fastTravelExit", "Bay_Island_Test", "airship states/present/Battle Scene",
-            ["bayCrashedAirshipBattleCompleted"], DebugPlace.Point, new Vector2(703.5f, 11.0f)
+            "Bay_Island_Test", "bot_sub", "Bay_Island_Test", "airship states/present/Battle Scene",
+            ["bayCrashedAirshipBattleCompleted", "+UnlockedBaySubmersible"], DebugPlace.Point,
+            new Vector2(703.5f, 11.0f)
         ),
         new(
             "Bay_Cave_11", "left1", "Bay_Cave_11", "Battle Scene", ["defeatedKelpPirateCrew",
@@ -532,11 +535,11 @@ internal partial class BossRoomCoop {
             new Vector2(120.0f, 13.0f), new("pirate states", "FSM", "Check", "Invasion")
         ),
         new(
-            "Bay_Armada", "door_fastTravelExit", "Bay_Armada", "Battle Scene A", [], DebugPlace.Point,
+            "Bay_Armada", "bot_sub", "Bay_Armada", "Battle Scene A", ["+UnlockedBaySubmersible"], DebugPlace.Point,
             new Vector2(175.0f, 19.0f)
         ),
         new(
-            "Bay_Armada", "door_fastTravelExit", "Bay_Armada", "Battle Scene B", [], DebugPlace.Point,
+            "Bay_Armada", "bot_sub", "Bay_Armada", "Battle Scene B", ["+UnlockedBaySubmersible"], DebugPlace.Point,
             new Vector2(458.5f, 23.0f)
         ),
         new("Bay_Ship_06", "right1", "Bay_Ship_06", "Battle Scene", [], DebugPlace.Point, new Vector2(284.0f, 80.0f)),
