@@ -532,6 +532,9 @@
     "fsm_names": [
       "Control",
       "Death Control"
+    ],
+    "each_game_fsms": [
+      "Seafarer Control"
     ]
   },
   {
@@ -557,6 +560,9 @@
     "fsm_names": [
       "Control",
       "Death Control"
+    ],
+    "each_game_fsms": [
+      "Seafarer Control"
     ]
   },
   {
@@ -2993,6 +2999,9 @@
     "internal_name": "Crypt Worm",
     "fsm_names": [
       "Control"
+    ],
+    "each_game_fsms": [
+      "Seafarer Control"
     ]
   },
   {

@@ -45,6 +45,20 @@ internal static partial class EntityFsmActions {
 
     #endregion
 
+    #region SetSeafarerHookCondition
+
+    /// <summary>Builds network data from the FSM action.</summary>
+    private static bool GetNetworkDataFromAction(EntityNetworkData _, SetSeafarerHookCondition __) => true;
+
+    /// <summary>
+    /// Applies network data to the FSM action. Whether the slashes of the Seafarer crest can hook a creature, which some
+    /// keep from it while they roll or punch: the hero here asks the copy.
+    /// </summary>
+    private static void ApplyNetworkDataFromAction(EntityNetworkData _, SetSeafarerHookCondition action) =>
+        action.OnEnter();
+
+    #endregion
+
     #region SetTag
 
     /// <summary>Builds network data from the FSM action.</summary>

@@ -37,6 +37,7 @@ internal static partial class EntityFsmActions {
     /// </summary>
     private static readonly Type[] TimedTypes = [
         typeof(FlingObjectsFromGlobalPoolTime),
+        typeof(FlingObjectsFromGlobalPoolTimeActive),
         typeof(FlingObjectsFromGlobalPoolVelTime),
         typeof(SpawnObjectFromGlobalPoolOverTime),
         typeof(SpawnObjectFromGlobalPoolOverTimeV2)

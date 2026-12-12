@@ -255,6 +255,18 @@ internal static class EntityInitializer {
         if (gameObject.TryGetComponent<AmbientSway>(out var sway)) {
             sway.enabled = false;
         }
+
+        // The hero whom a slash of the Seafarer crest hooked to a creature goes along at the speed of its body, or, with
+        // a creature that the game moves by its place alone, at the speed worked out from that (SeafarerHookFollow). A
+        // copy is moved so, and its body stands still: the hero hung in the air where the copy had been
+        if (gameObject.TryGetComponent<HealthManager>(out var health)) {
+            var held = health.GetHookTarget();
+            if (!held.TryGetComponent<HookByTransform>(out var follow)) {
+                follow = held.AddComponent<HookByTransform>();
+            }
+
+            follow.SetActive(true);
+        }
     }
 
     /// <summary>

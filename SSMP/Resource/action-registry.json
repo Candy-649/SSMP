@@ -793,7 +793,16 @@
   },
   {
     "type": "GetClosestGameObject",
-    "update_field": "EveryFrame"
+    "update_field": "EveryFrame",
+    "targeted_where_player": true
+  },
+  {
+    "type": "GetHorizontallyClosestGameObject",
+    "targeted_where_player": true
+  },
+  {
+    "type": "GetTrackTriggerClosestObject",
+    "targeted_where_player": true
   },
   {
     "type": "GetColliderRange",
