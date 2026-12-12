@@ -2863,6 +2863,9 @@ internal partial class CoopSave {
                 _wayInStep = update;
                 fsm.Event(way);
             } else if (inItAlready) {
+                // What the states before it switched there, as on a way into it (see CoopSave.OwnSwitches), with what
+                // the state here puts back as it ends left as it is (review of 0ee718b)
+                LetPutBack(PutSwitches(fsm, _switchesThere, update.StateName), true);
                 Logger.Info(
                     $"[Own creatures] '{place}' is in '{update.StateName}' of '{fsm.Name}' as in " +
                     $"{player.Username}'s game, which this member has just come into, and stays in it"

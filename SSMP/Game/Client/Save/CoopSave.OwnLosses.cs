@@ -55,10 +55,12 @@ internal partial class CoopSave {
                                                                System.Reflection.BindingFlags.NonPublic;
 
     /// <summary>
-    /// How deep the game is in waking the health of a creature up (HealthManager.OnAwake), which heals it to its full
-    /// health as the game sets it up, in every game alike: no step gives it its health anew then.
+    /// How deep the game is in a heal of a creature to its full health (HealthManager.HealToMax) that the hook on it
+    /// leaves alone: as it wakes the health of a creature up (HealthManager.OnAwake), which sets it up in every game
+    /// alike, as no step gives it its health anew then, and as it heals a creature that stays as it is as a player is
+    /// put back, which tells of that itself, by a name that is the same in every game (see HealHeld).
     /// </summary>
-    private static int _wakingHealth;
+    private static int _healsLeftAlone;
 
     /// <summary>
     /// Watches the creatures that every game runs by itself be given their health anew, and heal.
@@ -83,11 +85,11 @@ internal partial class CoopSave {
         _ownCreatureHooks.Add(CreateHook(
             typeof(HealthManager).GetMethod("OnAwake", HealthFlags),
             new Func<Func<HealthManager, bool>, HealthManager, bool>((orig, self) => {
-                _wakingHealth++;
+                _healsLeftAlone++;
                 try {
                     return orig(self);
                 } finally {
-                    _wakingHealth--;
+                    _healsLeftAlone--;
                 }
             })
         ));
@@ -95,7 +97,7 @@ internal partial class CoopSave {
             typeof(HealthManager).GetMethod(nameof(HealthManager.HealToMax), HealthFlags),
             new Action<Action<HealthManager>, HealthManager>((orig, self) => {
                 orig(self);
-                if (_wakingHealth == 0) {
+                if (_healsLeftAlone == 0) {
                     GivenHealthAnew(self, FsmExecutionStack.ExecutingFsm, nameof(HealthManager.HealToMax));
                 }
             })
