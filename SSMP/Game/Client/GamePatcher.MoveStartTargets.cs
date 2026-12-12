@@ -1435,7 +1435,7 @@ internal partial class GamePatcher {
     /// Names a player for the log as the local player or as the partner.
     /// </summary>
     /// <param name="player">The player.</param>
-    private static string DescribePlayer(GameObject player) {
+    internal static string DescribePlayer(GameObject player) {
         return player == LocalPlayerObject() ? "the local player" : $"the partner ({player.name})";
     }
 

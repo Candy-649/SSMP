@@ -572,6 +572,14 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // A tell with a delay that waited here for where the scene host's game had the player, and words of it that
+        // came for no tell here (see CoopSave.DelayedLooks)
+        try {
+            UpdateHeldTells();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // Also once the partner is gone, so that a creature through a leap at the local player goes on from the latest
         // step of the scene host's
         try {
@@ -891,6 +899,7 @@ internal partial class CoopSave {
         _waysThrough.Clear();
         _awaitedBlows.Clear();
         _stepsBeforeBlow.Clear();
+        ForgetDelayedTells();
         _diedOfBlows.Clear();
         _emptiedTold.Clear();
         _emptiedWords.Clear();

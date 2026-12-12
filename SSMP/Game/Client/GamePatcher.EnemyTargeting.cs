@@ -49,6 +49,13 @@ internal partial class GamePatcher {
     private static readonly Dictionary<int, GameObject> SetOffForPlayer = new();
 
     /// <summary>
+    /// The tells with a delay of a creature that every game runs by itself, or of what it set off, to a part of the room
+    /// that looks at a player, by where each goes, with the creature and the part, until it goes (see
+    /// <see cref="NoteDelayedTell"/>).
+    /// </summary>
+    private static readonly Dictionary<FsmEventTarget, (GameObject Creature, GameObject Told)> DelayedTells = new();
+
+    /// <summary>
     /// Searches active assemblies to find a PlayMaker FSM action type matching the given class name.
     /// </summary>
     /// <param name="name">The name of the action class.</param>
@@ -561,6 +568,7 @@ internal partial class GamePatcher {
         SetOffByEnemy.Clear();
         SetOffForPlayer.Clear();
         LookedWhereStood.Clear();
+        DelayedTells.Clear();
         ClearNeedolinTargets();
         ClearMoveStartTargets();
         ClearSenders();
@@ -846,7 +854,7 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Notes what an enemy sets off by sending it an event, before the event goes.
+    /// Notes what an enemy sets off by sending it an event, before the event goes, and a tell of it with a delay.
     /// </summary>
     /// <param name="orig">The original action enter method.</param>
     /// <param name="self">The FSM action instance.</param>
@@ -858,7 +866,7 @@ internal partial class GamePatcher {
         };
 
         if (eventTarget != null && self.Fsm != null) {
-            NoteWhatAnEnemySetsOff(self.Fsm, eventTarget);
+            NoteDelayedTell(self, eventTarget, NoteWhatAnEnemySetsOff(self.Fsm, eventTarget));
         }
 
         orig(self);
@@ -876,16 +884,20 @@ internal partial class GamePatcher {
     /// </summary>
     /// <param name="fsm">The FSM that sends the event.</param>
     /// <param name="eventTarget">Where the event goes.</param>
-    private static void NoteWhatAnEnemySetsOff(HutongGames.PlayMaker.Fsm fsm, FsmEventTarget eventTarget) {
+    /// <returns>The enemy that set something of the room off, and what it set off, or null if none did.</returns>
+    private static (GameObject Enemy, GameObject Told)? NoteWhatAnEnemySetsOff(
+        HutongGames.PlayMaker.Fsm fsm,
+        FsmEventTarget eventTarget
+    ) {
         if (eventTarget.target is not (FsmEventTarget.EventTarget.GameObject or
             FsmEventTarget.EventTarget.GameObjectFSM)) {
-            return;
+            return null;
         }
 
         var sender = fsm.GameObject;
         var senderOwner = sender == null ? null : GetEnemyTargetOwner(sender);
         if (senderOwner == null) {
-            return;
+            return null;
         }
 
         // The enemy behind the event: the sender itself, or the enemy that set the sender off. Or the player that the
@@ -896,7 +908,7 @@ internal partial class GamePatcher {
             enemy = senderOwner;
         } else if ((!SetOffForPlayer.TryGetValue(senderOwner.GetInstanceID(), out player) || player == null) &&
                    (!SetOffByEnemy.TryGetValue(senderOwner.GetInstanceID(), out enemy) || enemy == null)) {
-            return;
+            return null;
         }
 
         // Only something that is on and runs an FSM of its own is set off by an event. One that is off may be an enemy
@@ -905,17 +917,17 @@ internal partial class GamePatcher {
         var target = fsm.GetOwnerDefaultTarget(eventTarget.gameObject);
         if (target == null || !target.activeInHierarchy || target.GetComponent<PlayMakerFSM>() == null ||
             target.GetComponentInParent<HealthManager>() != null) {
-            return;
+            return null;
         }
 
         // Enemies send the player events too, and the player's own actions look at what the player aims at
         if (PlayerTargetRegistry.IsHeroLikeObject(target)) {
-            return;
+            return null;
         }
 
         var setOff = GetEnemyTargetOwner(target);
         if (setOff == null || setOff == senderOwner) {
-            return;
+            return null;
         }
 
         // A player the other game named before is forgotten once an enemy of this game sets it off: that game ran the
@@ -923,10 +935,73 @@ internal partial class GamePatcher {
         var id = setOff.GetInstanceID();
         if (player != null) {
             SetOffForPlayer[id] = player;
-        } else {
-            SetOffByEnemy[id] = enemy!;
-            SetOffForPlayer.Remove(id);
+            return null;
         }
+
+        SetOffByEnemy[id] = enemy!;
+        SetOffForPlayer.Remove(id);
+        return (enemy!, target);
+    }
+
+    /// <summary>
+    /// Notes a tell with a delay of a creature that every game runs by itself, or of what it set off, to a part of the
+    /// room that looks at a player, which goes when its time is up (see <see cref="TakeDelayedTell"/>): the pin cast of
+    /// the weaver tells the needles a quarter of a second after it starts, and the needles look where the player is as
+    /// they take it. A tell at once, or one every frame, is none.
+    /// </summary>
+    /// <param name="action">The action that tells.</param>
+    /// <param name="eventTarget">Where the tell goes.</param>
+    /// <param name="setOff">The enemy that set the part off by it and the part, if an enemy did (see
+    /// <see cref="NoteWhatAnEnemySetsOff"/>).</param>
+    private static void NoteDelayedTell(
+        FsmStateAction action,
+        FsmEventTarget eventTarget,
+        (GameObject Enemy, GameObject Told)? setOff
+    ) {
+        var (delay, everyFrame) = action switch {
+            SendEventByName send => (send.delay.Value, send.everyFrame),
+            SendEventByNameV2 send => (send.delay.Value, send.everyFrame),
+            _ => (0f, false)
+        };
+        if (delay < 0.001f || everyFrame || setOff is not { } off ||
+            Entity.OwnCreatures.Owning(off.Enemy) is not { } creature || !LooksAtAPlayer(off.Told, eventTarget)) {
+            DelayedTells.Remove(eventTarget);
+            return;
+        }
+
+        DelayedTells[eventTarget] = (creature, off.Told);
+    }
+
+    /// <summary>
+    /// Whether a part of the room that a tell goes to has a state machine there that looks at a player (see
+    /// Save.SharedDice.Aims).
+    /// </summary>
+    /// <param name="told">The part.</param>
+    /// <param name="eventTarget">Where the tell goes.</param>
+    private static bool LooksAtAPlayer(GameObject told, FsmEventTarget eventTarget) {
+        var fsmName = eventTarget.target == FsmEventTarget.EventTarget.GameObjectFSM
+            ? eventTarget.fsmName?.Value
+            : null;
+        var machines = eventTarget.target == FsmEventTarget.EventTarget.GameObject &&
+                       eventTarget.sendToChildren?.Value == true
+            ? told.GetComponentsInChildren<PlayMakerFSM>()
+            : told.GetComponents<PlayMakerFSM>();
+        foreach (var machine in machines) {
+            if (machine != null && (fsmName == null || machine.FsmName == fsmName) && Save.SharedDice.Aims(machine)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The creature and the part of the room of a tell with a delay whose time is up, as it goes now (see
+    /// <see cref="NoteDelayedTell"/>), or null if the event that goes is none.
+    /// </summary>
+    /// <param name="eventTarget">Where the event goes, which the action that told it with a delay goes to.</param>
+    public static (GameObject Creature, GameObject Told)? TakeDelayedTell(FsmEventTarget eventTarget) {
+        return DelayedTells.Count > 0 && DelayedTells.Remove(eventTarget, out var tell) ? tell : null;
     }
 
     /// <summary>
@@ -1018,10 +1093,12 @@ internal partial class GamePatcher {
     /// that the creature starts here now (see Entity.OwnCreatures.TargetStood), for an action of a part of the room
     /// that the creature sets off as it starts it (see <see cref="NoteWhatAnEnemySetsOff"/>), which looks once at
     /// where the player is: what that part lays out round the player goes where it went there, as the creature's own
-    /// looks do (see <see cref="LooksThere"/>). The needles that the weaver's step sets off went round where each game
-    /// had the player, a little apart, and the spears of the conductor, the wall spikes of the queen of the flowers and
-    /// the bells that the widow throws as well (USER 12-02 "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置",
-    /// "做吧").
+    /// looks do (see <see cref="LooksThere"/>). The spears of the conductor went round where each game had the player,
+    /// a little apart, and the wall spikes of the queen of the flowers and the bells that the widow throws as well (USER
+    /// 12-02 "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置", "做吧"). So does a part that a tell of the
+    /// creature with a delay reaches, like the needles of the weaver, where the scene host's game had the player as the
+    /// tell reached it there, or where this game had them as the time of the tell was up, if no word came (see
+    /// CoopSave.DelayedLooks).
     /// </summary>
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksWhereStood(FsmStateAction action) {
@@ -1038,8 +1115,9 @@ internal partial class GamePatcher {
             LookedWhereStood[id] = stood.transform.position;
             var player = GetTargetOfWhoSetItOff(looker);
             Logger.Info(
-                $"[Own creatures] '{ScenePath.Get(looker.transform)}', set off by '{enemy.name}' as it starts a " +
-                "step of another game, looks at the player that it goes after where that game had them stand, " +
+                $"[Own creatures] '{ScenePath.Get(looker.transform)}', set off by '{enemy.name}' at a step of " +
+                "another game or as a tell of it with a delay reaches it, looks at the player that it goes after " +
+                "where it was told they stood, " +
                 $"({stood.transform.position.x:F1}, {stood.transform.position.y:F1})" + (player != null
                     ? $", {Vector2.Distance(player.transform.position, stood.transform.position):F1} from where " +
                       $"{DescribePlayer(player)} is here"
