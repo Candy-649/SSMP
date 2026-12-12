@@ -2817,7 +2817,14 @@ internal partial class CoopSave {
         // What is left of a way of its own here goes on in this frame first, as it would, and then it is put where the
         // scene host's is (see PlayOnInAFrame), but for a member who has just come in
         var playedOn = update.PartCount == OwnToldPart ? [] : PlayOnInAFrame(fsm, update.StateName);
-        var way = WayInto(fsm, update.StateName);
+
+        // A member who has just come in finds it in the state that it is in there already: it stays in it, rather than
+        // go out of it and back by a way round. The automatons of the understore, asleep, each went through the push
+        // of a blow and back ('Hit Right' of 'Recoil Bounce', which sets it going at 5 to the right), as Luminary's
+        // game was told for the user, who had come in, and slid 65 to 190 away until their wave called them out
+        // (the user's log of 12-01, 22:19:59.402)
+        var inItAlready = update.PartCount == OwnToldPart && fsm.ActiveStateName == update.StateName;
+        var way = inItAlready ? null : WayInto(fsm, update.StateName);
 
         // A grab takes it from wherever it is, but for where it lies away, which it comes out of first (see WalkInto)
         if (way != null && LiesSoon(fsm.ActiveState) && IsGrabState(fsm, fsm.GetState(update.StateName)) &&
@@ -2854,6 +2861,11 @@ internal partial class CoopSave {
                 // of a boss worked out there again where to strike by where this game has the player
                 _wayInStep = update;
                 fsm.Event(way);
+            } else if (inItAlready) {
+                Logger.Info(
+                    $"[Own creatures] '{place}' is in '{update.StateName}' of '{fsm.Name}' as in " +
+                    $"{player.Username}'s game, which this member has just come into, and stays in it"
+                );
             } else {
                 WalkInto(fsm, update);
             }
