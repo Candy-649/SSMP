@@ -327,8 +327,11 @@ internal partial class CoopHits {
     /// <summary>
     /// Tells the twin here of a thing that a creature threw that it hurt the partner's player, as their game told it:
     /// the same event to its state machine, the same that a script of it hears, put where it was in their game as it
-    /// hurt them. A projectile bursts there, as it burst on them (see <see cref="BurstWhereItHurt"/>). What it does
-    /// on it to the player it hurt does not happen here (see <see cref="OnThrownTransition"/>).
+    /// hurt them. A projectile bursts there, as it burst on them (see <see cref="BurstWhereItHurt"/>), and so does a
+    /// rock whose blast hurt them, which flies on here: the lava rock of a flyer of the docks burst in the air above
+    /// Luminary in her game, and flew on to the ground here, where its blast hurt a creature that it did not there
+    /// (the user's log of 11-29, 20:20:03.601). What it does on it to the player it hurt does not happen here (see
+    /// <see cref="OnThrownTransition"/>).
     /// </summary>
     private void ReplayHurt(CoopHitUpdate update) {
         var target = FindPlace(update);
@@ -344,7 +347,9 @@ internal partial class CoopHits {
         }
 
         var damager = damagers[update.Index];
-        if (!damager.isActiveAndEnabled || !IsRoomObject(damager)) {
+        var rock = damager.isActiveAndEnabled ? null : damager.GetComponentInParent<FireballProjectile>();
+        var fliesOn = rock != null && rock.isActive;
+        if (!damager.isActiveAndEnabled && !fliesOn || !IsRoomObject(damager)) {
             NotReplayed(update, "hurt", "the part that hurt is switched off here");
             return;
         }
@@ -353,8 +358,12 @@ internal partial class CoopHits {
 
         _isReplaying = true;
         try {
-            _gamePatcher.RunAsRemoteHit(damager.SendHeroDamagedEvent);
-            BurstWhereItHurt(damager, update.PlayerId);
+            if (fliesOn) {
+                rock!.Break();
+            } else {
+                _gamePatcher.RunAsRemoteHit(damager.SendHeroDamagedEvent);
+                BurstWhereItHurt(damager, update.PlayerId);
+            }
         } catch (Exception e) {
             Logger.Warn($"Could not replay a hurt of the partner by {update.Path}:\n{e}");
             NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, whose replay failed");
