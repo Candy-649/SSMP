@@ -701,6 +701,12 @@ internal partial class CoopSave {
     private (Fsm Fsm, int Frame, int WordsAfter) _toldInARowOf;
 
     /// <summary>
+    /// The search that a state machine goes round in silently (see <see cref="Search"/>), or that it went out of in
+    /// the frame of its step out, which is yet to take what it worked with, or null.
+    /// </summary>
+    private Search? _search;
+
+    /// <summary>
     /// Whether each state of a creature that every game runs by itself that it went round to does nothing but search
     /// (see <see cref="Searches"/>).
     /// </summary>
@@ -795,6 +801,23 @@ internal partial class CoopSave {
         if (OwnCreatures.Count == 0 || toState == null || self.FsmComponent is not { } machine || machine == null) {
             orig(self, toState!);
             return;
+        }
+
+        // A round of a search that it goes round in within one frame in the scene host's game, past its second, goes
+        // as the game has it, and nothing of it is kept, told or written down: its step out of the search stands for
+        // it (see Search)
+        if (_search is { Over: false } searching && searching.Fsm == self) {
+            if (GoesRoundSilently(searching, toState)) {
+                searching.Leaves(self.ActiveState);
+                if (toState == searching.First) {
+                    searching.Rounds++;
+                }
+
+                EnterOwnState(orig, self, toState);
+                return;
+            }
+
+            EndSearch(searching, toState);
         }
 
         // A state machine that a state of the creature's runs as a part of that state (RunFSM), like the one with which
@@ -1401,9 +1424,11 @@ internal partial class CoopSave {
         // as it was told, or into a state that picks a part of the room or puts something where the player is: the
         // rest of them the others take by themselves, and a part steps on many times in each move. One that a blow set
         // off is told as such, of another player, with whose it was, or of this game's own, and so is one of a strike
-        // back at a blow of another player that this game takes at the word of their game (see MovesAt)
+        // back at a blow of another player that this game takes at the word of their game (see MovesAt). Nor does one
+        // into the third round of a search within a frame, from which on it goes round silently (see Search)
         if (IsSceneHost?.Invoke() == true && !hit &&
-            (!OwnCreatures.IsPart(creature) || waitedFor || picks || places)) {
+            (!OwnCreatures.IsPart(creature) || waitedFor || picks || places) &&
+            !StartsSilentRounds(self, toState, creature, teller, struck)) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}'" + (struck ? " at a blow" : "") +
@@ -1426,6 +1451,12 @@ internal partial class CoopSave {
             var rounds = RoundsBefore(self, toState);
             foreach (var before in rounds) {
                 setOnIt.AddRange(before.SetOnIt.Concat(before.Left is { } left ? WorkedWith(left) : []));
+            }
+
+            // And with what the rounds of a search that it went round silently worked with (see Search)
+            if (_search is { Over: true } searched && searched.Fsm == self && searched.Frame == Time.frameCount) {
+                setOnIt.AddRange(searched.Worked);
+                _search = null;
             }
 
             var update = OwnCreatureUpdate(machine, step, setOnIt, waitedFor);
@@ -1513,8 +1544,10 @@ internal partial class CoopSave {
     /// the first and the one that starts with it. A search does nothing but try one place after another, up to 50 in a
     /// frame, the last of which is the one it goes on with: the grasshoppers of the clover woods that come out of their
     /// leaps told 260 steps at once so, which came to the user's game 0.3 to 0.9 s late, as that much does, and they
-    /// slashed up to 1.5 s later there (both logs of 11-29, 19:55:56). The first round is told as it goes, and so is
-    /// the one that it is in, whose step into the state has as many rolls as there and what the states of the rounds
+    /// slashed up to 1.5 s later there (both logs of 11-29, 19:55:56). The first round is told as it goes, and from the
+    /// third on it goes round silently, its step out of the search standing for the rounds after the first (see
+    /// <see cref="Search"/>). A step into the third that a blow or something else told it is told as ever, and stands
+    /// for the round before, whose step into the state has as many rolls as there and what the states of the rounds
     /// between worked with. Not a loop that does something in each round, like the white stag's, which throws a pair of
     /// sickles in each.
     /// </summary>
@@ -1578,6 +1611,137 @@ internal partial class CoopSave {
         _toldInARow.Add((fsm.ActiveState, state, setOnIt, updates.CoopSaveUpdatesSet));
         SendToRoomMembers(update);
         _toldInARowOf = (fsm, Time.frameCount, updates.CoopSaveUpdatesSet);
+    }
+
+    /// <summary>
+    /// Whether a step of a state machine of a creature that every game runs by itself, in the scene host's game, goes
+    /// round to the state of its search that it went round to twice before in this frame (see
+    /// <see cref="RoundsBefore"/>) by nothing but its own way, as no blow and nothing else told it, and not into its
+    /// death or a look at the silk of a player: if so, the steps of the round before are taken out of the packet again,
+    /// as long as they have not gone out, this step is not told either, and the state machine goes round silently from
+    /// here on (see <see cref="Search"/>).
+    /// </summary>
+    private bool StartsSilentRounds(Fsm fsm, FsmState state, GameObject creature, Fsm? teller, bool struck) {
+        if (struck || CoopHits.TakesAnothersBlow || _dyingOfBlow != null || _toldOnWord != null ||
+            teller != null && teller != fsm || LooksAtSilk(state) || DyingOf(creature) != null) {
+            return false;
+        }
+
+        var rounds = RoundsBefore(fsm, state);
+        if (rounds.Count == 0) {
+            return false;
+        }
+
+        var updates = _netClient.UpdateManager;
+        updates.TakeBackCoopSaveUpdates(updates.CoopSaveUpdatesSet - rounds[0].WordsBefore);
+        _toldInARow.RemoveRange(_toldInARow.Count - rounds.Count, rounds.Count);
+        _toldInARowOf = (fsm, Time.frameCount, updates.CoopSaveUpdatesSet);
+        var search = new Search(fsm, state, Time.frameCount, updates.CoopSaveUpdatesSet);
+        foreach (var before in rounds) {
+            search.Worked.UnionWith(before.SetOnIt);
+            search.Leaves(before.Left);
+        }
+
+        search.Leaves(fsm.ActiveState);
+        _search = search;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a state machine that goes round silently in its search (see <see cref="Search"/>) goes on in it into a
+    /// state: in the frame in which it went round, with nothing told meanwhile, from a state of the search into another
+    /// by a way out of the one, which nothing else told it, and not at a blow.
+    /// </summary>
+    private bool GoesRoundSilently(Search search, FsmState toState) {
+        var fsm = search.Fsm;
+        var teller = Fsm.EventData?.SentByFsm;
+        return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter &&
+               fsm.ActiveState is { } at && Searches(at) && Searches(toState) && fsm.LastTransition is { } way &&
+               way.ToState == toState.Name && Array.IndexOf(at.Transitions, way) >= 0 &&
+               (teller == null || teller == fsm) && !CoopHits.IsMakingLocalStrike &&
+               !CoopHits.IsReplayingPartnersStrike;
+    }
+
+    /// <summary>
+    /// Ends the silent rounds of a search (see <see cref="Search"/>), as its state machine goes into a state otherwise
+    /// than on a round of it: the step into that state, told, stands for them.
+    /// </summary>
+    private static void EndSearch(Search search, FsmState toState) {
+        search.Over = true;
+        search.Frame = Time.frameCount;
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(search.Fsm.GameObject)}' went round to '{search.First.Name}' of " +
+            $"'{search.Fsm.Name}' {search.Rounds} time(s) after its first round as it searched, which the members in " +
+            $"the room are not told: its step to '{toState.Name}' stands for them"
+        );
+    }
+
+    /// <summary>
+    /// A search that a state machine of a creature that every game runs by itself goes round in within one frame in the
+    /// scene host's game, from its third round on (see StartsSilentRounds): each state goes as the game has it, and
+    /// nothing of it is kept, told or written down. The members in the room are told its first round as it goes, and
+    /// the step out of the search stands for the rest, with as many rolls as it rolled and what every state of its
+    /// rounds worked with, as it last did; the second round, told as it went, is taken out of the packet again as the
+    /// third begins, as long as it has not gone out. Told round by round and taken out again, each step with what all
+    /// the rounds before had worked with, which piled up from round to round, a search slowed down as it went on: the
+    /// grasshopper fly of the seventh wave of the arena of the clover woods, which tries up to 990 places in a frame
+    /// before it waits for the next, went round some 990 times in each of two frames of Luminary's game, which took 2.6
+    /// s each, its last rounds up to 4 ms each (her log of 12-06, 21:46:49.720 to 52.338 and 21:46:58.080 to
+    /// 47:00.616). The packets that went out meanwhile took its twin in the user's game through 291 steps of rounds
+    /// that were then taken back, 39 of them through its splash, and the dragonflies of the fight, which flew on in
+    /// the user's game as hers stood still, were out of step with hers for the rest of it (USER 12-07 "甲去做", of
+    /// "遇到这种一帧里反复试的，模组只处理第一圈和最后一圈，中间的既不记日志也不打包"; the last round is not told step by step:
+    /// the step out of the search stands for it, as it does for the rounds before it).
+    /// </summary>
+    private sealed class Search(Fsm fsm, FsmState first, int frame, int wordsAfter) {
+        /// <summary>
+        /// The state machine.
+        /// </summary>
+        public readonly Fsm Fsm = fsm;
+
+        /// <summary>
+        /// The state that each round of it starts with.
+        /// </summary>
+        public readonly FsmState First = first;
+
+        /// <summary>
+        /// How many words there were after the steps told before it (see _toldInARowOf).
+        /// </summary>
+        public readonly int WordsAfter = wordsAfter;
+
+        /// <summary>
+        /// What the states of its rounds worked with, and what was set on it in the round before the third.
+        /// </summary>
+        public readonly HashSet<string> Worked = [];
+
+        /// <summary>
+        /// The states whose work is in <see cref="Worked"/>.
+        /// </summary>
+        private readonly HashSet<FsmState> _left = [];
+
+        /// <summary>
+        /// The frame in which it goes round, or in which it went out of the search.
+        /// </summary>
+        public int Frame = frame;
+
+        /// <summary>
+        /// How many times it went round to its first state after its first round.
+        /// </summary>
+        public int Rounds = 2;
+
+        /// <summary>
+        /// Whether it went out of the search, and its step out of it is yet to take what it worked with.
+        /// </summary>
+        public bool Over;
+
+        /// <summary>
+        /// Notes what a state of the search worked with, as the state machine leaves it.
+        /// </summary>
+        public void Leaves(FsmState? state) {
+            if (state != null && _left.Add(state)) {
+                Worked.UnionWith(WorkedWith(state));
+            }
+        }
     }
 
     /// <summary>
