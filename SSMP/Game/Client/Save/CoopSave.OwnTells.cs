@@ -383,7 +383,7 @@ internal partial class CoopSave {
         // A touch of this game's player that the state machine feels itself, or through a component of its own
         // object, whose tell no state machine sends, sets nothing on it from outside (see FeltByLocalPlayer)
         var felt = teller == null || teller == fsm;
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(

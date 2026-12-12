@@ -1236,7 +1236,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TellOwnCatch(PlayMakerFSM machine, FsmState into, ulong move = 0) {
         var creature = machine.gameObject;
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(

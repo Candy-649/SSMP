@@ -219,7 +219,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TellLedStep(PlayMakerFSM machine, FsmState toState, ulong number, ulong step) {
         var creature = machine.gameObject;
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(

@@ -1061,7 +1061,7 @@ internal partial class CoopSave {
         // of 11-29, 20:44:12.880)
         if (self.LastTransition == null && self.ActiveState == toState) {
             _statesBehind.Remove(self);
-            SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+            SharedDice.NameOwn(creature);
             EnterOwnState(orig, self, toState);
             return;
         }
@@ -1325,7 +1325,7 @@ internal partial class CoopSave {
             _keptOwnSteps.Remove(self);
         }
 
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         var target = OwnCreatures.TargetThere is { } told && told.Creature == creature
             ? told.There
             : AimedAtHere(creature);
@@ -1729,7 +1729,7 @@ internal partial class CoopSave {
         var fall = body != null ? body.gravityScale : 0f;
         List<int> counts = [(int) (CoopHits.IsMakingLocalStrike ? CoopHits.LocalStrikeNumber : 0)];
         if (tells && IsSceneHost?.Invoke() == true) {
-            SharedDice.RollByName(self.gameObject, OwnCreatures.RollName(self.gameObject));
+            SharedDice.NameOwn(self.gameObject);
             counts.AddRange(SharedDice.RollCounts(self.gameObject));
         }
 
@@ -2542,7 +2542,7 @@ internal partial class CoopSave {
                 }
 
                 if (update.Amounts.Count > 1) {
-                    SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+                    SharedDice.NameOwn(creature);
                     SharedDice.SetRollCounts(creature, update.Amounts.GetRange(1, update.Amounts.Count - 1));
                 }
 
@@ -2851,7 +2851,7 @@ internal partial class CoopSave {
             if (took.OwnWay) {
                 var ahead = SharedDice.CountsAheadOf(fsm, update.Amounts, took.Counts);
                 if (ahead.Count > 0) {
-                    SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+                    SharedDice.NameOwn(creature);
                     SharedDice.SetRollCounts(creature, SharedDice.AddCounts(SharedDice.RollCounts(creature), ahead));
                     AddToOwnWays(creature, ahead);
                 }
@@ -3160,7 +3160,7 @@ internal partial class CoopSave {
         using var reader = new BinaryReader(new MemoryStream(update.Bytes));
         var worked = ToldValues.Read(reader);
         SharedDice.PutPastPicks(reader, fsm);
-        SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+        SharedDice.NameOwn(creature);
         SharedDice.SetBounces(creature, reader.ReadInt32());
         ReadChildPicks(reader, fsm, update);
         _switchesThere = ReadSwitches(reader);

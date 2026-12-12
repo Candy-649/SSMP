@@ -80,7 +80,7 @@ internal partial class CoopSave {
                     continue;
                 }
 
-                SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+                SharedDice.NameOwn(creature);
                 var word = OwnCreatureUpdate(
                     holder,
                     new OwnStep(
