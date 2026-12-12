@@ -2929,23 +2929,60 @@ internal partial class CoopSave {
     /// at another place in each game until the scene host's next step put it where the scene host's was. Its step in is
     /// the scene host's, whose first look at the player looks where the scene host's game had them (see
     /// OwnCreatures.TargetThere): what looks at the players goes by the scene host's game (USER 11-25 "看人的部分听房主";
-    /// "客机就不应该挑招"). Not in a state that does something to the player, like a catch that puts a stand-in of the
-    /// caught player where they are, which is about the player caught (see
+    /// "客机就不应该挑招"). So does one that reads once, as it starts, where that player is, and puts something by that,
+    /// at once or over a while, like the strings that fall on them, the cross of slashes, the place that a digger comes
+    /// up at: where this game got to the state before the word of it came, a string fell 5.0 from where it fell there
+    /// (both logs of 11-29, 20:53:50.567). Not in a state that does something to the player, like a catch that puts a
+    /// stand-in of the caught player where they are, which is about the player caught (see
     /// GamePatcher.LooksAtAPlayerByMake), found once for each state.
     /// </summary>
     private bool PlacesByPlayer(FsmState state) {
         if (!_placesByPlayer.TryGetValue(state, out var places)) {
-            places = state.Actions.Any(
-                action => action is { Enabled: true } and (HutongGames.PlayMaker.Actions.SetPositionToObject
-                              or HutongGames.PlayMaker.Actions.SetPositionToObject2D
-                              or HutongGames.PlayMaker.Actions.SetPositionToObject2DV2) &&
-                          GamePatcher.LooksAtAPlayerByMake(action)
-            );
+            places = PutsSomethingByAPlayer(state);
             _placesByPlayer[state] = places;
         }
 
         return places;
     }
+
+    /// <inheritdoc cref="PlacesByPlayer"/>
+    private static bool PutsSomethingByAPlayer(FsmState state) {
+        // What the state keeps of where the player is, and works out from that
+        var found = new HashSet<string>();
+        foreach (var action in state.Actions) {
+            switch (action) {
+                case { Enabled: false }:
+                    break;
+                case HutongGames.PlayMaker.Actions.SetPositionToObject
+                    or HutongGames.PlayMaker.Actions.SetPositionToObject2D
+                    or HutongGames.PlayMaker.Actions.SetPositionToObject2DV2
+                    when GamePatcher.LooksAtAPlayerByMake(action):
+                    return true;
+                case HutongGames.PlayMaker.Actions.GetPosition or HutongGames.PlayMaker.Actions.GetPosition2d
+                    or HutongGames.PlayMaker.Actions.GetPosition2D
+                    when GamePatcher.LooksOnce(action) && GamePatcher.LooksAtAPlayerByMake(action):
+                    found.UnionWith(VariablesOf(action, true));
+                    break;
+                case not null when VariablesOf(action, false).Any(found.Contains):
+                    if (PutActionTypes.Contains(action.GetType().Name)) {
+                        return !Entity.Action.EntityFsmActions.DealsWithThePlayerIn(state);
+                    }
+
+                    found.UnionWith(VariablesOf(action, true));
+                    break;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The kinds of actions that put something at a place that they are given, at once or over a while (see
+    /// PlacesByPlayer).
+    /// </summary>
+    private static readonly HashSet<string> PutActionTypes = [
+        "SetPosition", "SetPosition2d", "SetPosition2D", "AnimatePositionTo", "AnimatePositionToV2"
+    ];
 
     /// <summary>
     /// Whether the others wait for a step that a state machine of a creature that every game runs by itself takes now,
