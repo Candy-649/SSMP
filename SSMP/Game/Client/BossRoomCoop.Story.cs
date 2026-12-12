@@ -350,9 +350,12 @@ internal partial class BossRoomCoop {
     /// Whether the local player could walk into a story scene now: they move by themselves, no menu, map or talk is
     /// open, and they aren't resting, down, dead or changing scenes.
     /// </summary>
-    private static bool IsLocalHeroFree() {
+    /// <param name="orSwimming">Whether one who swims counts as well, whose control the water has.</param>
+    private static bool IsLocalHeroFree(bool orSwimming = false) {
         var heroController = HeroController.instance;
-        return heroController != null && heroController.acceptingInput && !heroController.controlReqlinquished &&
+        return heroController != null &&
+               (heroController.acceptingInput && !heroController.controlReqlinquished ||
+                orSwimming && heroController.cState.swimming) &&
                !heroController.cState.dead && !PlayerTargetRegistry.IsPlayerDown(heroController.gameObject) &&
                PlayerData.instance is { disablePause: false, atBench: false } && IsDialogueRunning() != true &&
                global::GameManager.instance is not { IsInSceneTransition: true };

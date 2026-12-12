@@ -441,11 +441,20 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Takes the local player to a scene the way a door does.
+    /// Takes the local player to a scene the way a door does, out of the water first if they swim. The game has one
+    /// who leaves a room swimming come into the next one swimming too, without their control, which the water behind
+    /// that door then has: a door on land would leave them without it for good. The fight of
+    /// Bay_Island_Basement_boss is in the water all through, out of which the mod takes the players who stay once one
+    /// of them dropped out (see <see cref="LeaveBossFight"/>).
     /// </summary>
     /// <returns>Whether the move started, which it does right away unless the game dropped it.</returns>
-    private static bool BeginMove(HeroController hero, global::GameManager.SceneLoadInfo info) {
+    internal static bool BeginMove(HeroController hero, global::GameManager.SceneLoadInfo info) {
         var gameManager = global::GameManager.instance;
+        if (hero.cState.swimming) {
+            Logger.Info("The local player leaves the water to be taken to another room");
+            hero.GetComponent<HeroWaterController>().ExitWaterRegionIfInside();
+        }
+
         hero.RecordLeaveSceneCState();
         gameManager.BeginSceneTransition(info);
         return gameManager.IsInSceneTransition;

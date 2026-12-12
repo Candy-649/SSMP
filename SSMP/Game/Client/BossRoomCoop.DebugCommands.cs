@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using MonoMod.RuntimeDetour;
+using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using SSMP.Util;
@@ -41,6 +42,12 @@ internal partial class BossRoomCoop {
     /// How long, in seconds, after the move the player is put at the fight once they are in its room.
     /// </summary>
     private const float DebugPlaceWaitTime = 30f;
+
+    /// <summary>
+    /// How long, in seconds, after the player was put at a fight that the trip starts itself (see DebugPlace.Start) it
+    /// starts: an encounter that was off until then readies its waves first.
+    /// </summary>
+    private const float DebugStartTime = 2f;
 
     /// <summary>
     /// How far beside a creature of a fight of one the player is put, in units: in the ranges in which the creatures
@@ -513,7 +520,7 @@ internal partial class BossRoomCoop {
                     "调试：你一直在忙，没能传送过去，再输一次命令。"
                 ));
                 _debugTravelling = false;
-            } else if (IsLocalHeroFree()) {
+            } else if (IsLocalHeroFree(true)) {
                 _debugTravelling = false;
                 DebugTravelNow();
             }
@@ -563,7 +570,7 @@ internal partial class BossRoomCoop {
         }
 
         SwitchDebugFightOn(thing);
-        if (fight.Place == DebugPlace.Point) {
+        if (fight.Place is DebugPlace.Point or DebugPlace.Start) {
             PlaceOnGround(HeroController.instance, fight.StandOver, StartRangeOf(thing));
         } else if (fight.Place == DebugPlace.Beside && thing.GetComponentInChildren<HealthManager>() is { } creature) {
             PlaceBeside(HeroController.instance, creature);
@@ -571,6 +578,11 @@ internal partial class BossRoomCoop {
 
         if (_debugCommand == 2) {
             _debugBattle = thing.GetComponent<BattleScene>();
+        }
+
+        if (fight.Place == DebugPlace.Start) {
+            Logger.Info($"Debug: '{fight.Path}' starts in {DebugStartTime} s by the trip");
+            thing.GetComponent<BattleScene>().Invoke(nameof(BattleScene.StartBattle), DebugStartTime);
         }
     }
 
@@ -705,14 +717,12 @@ internal partial class BossRoomCoop {
             Logger.Info($"Debug: '{name}' of the save is {(wanted ? "true" : "false again")}, for the fight anew");
         }
 
-        var gameManager = global::GameManager.instance;
-        HeroController.instance.RecordLeaveSceneCState();
-        gameManager.BeginSceneTransition(new global::GameManager.SceneLoadInfo {
+        var started = CoopSave.BeginMove(HeroController.instance, new global::GameManager.SceneLoadInfo {
             SceneName = fight.Scene,
             EntryGateName = fight.Gate,
             WaitForSceneTransitionCameraFade = true
         });
-        if (!gameManager.IsInSceneTransition) {
+        if (!started) {
             Logger.Warn($"Debug: the game didn't start the move to '{fight.Scene}'");
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
                 "Debug: the game didn't let you go. Type the command again.",
@@ -733,7 +743,8 @@ internal partial class BossRoomCoop {
     /// until a rest, a floor that gives way as it starts. Not before the trip: a game that leaves that room has its
     /// objects write into the save what they are as it goes (GameManager.SaveLevelState). So has it the hatch of the
     /// scene around that room hold as shut, as that scene loads before the room, and what of that scene the game has
-    /// off for the fight is switched off.
+    /// off for the fight is switched off, and the state machine of it that chooses the fight is made to (that of Bay_01
+    /// is in the scene around its room).
     /// </summary>
     private void ClearDebugFight(Scene scene, LoadSceneMode mode) {
         if (_debugFight is not { } fight) {
@@ -749,6 +760,10 @@ internal partial class BossRoomCoop {
             Logger.Info($"Debug: '{off}' of '{scene.name}' is off for the fight");
         }
 
+        if (fight.Director is { } director && IsScene(scene.name, fight.Scene)) {
+            DirectDebugRoom(scene, director);
+        }
+
         if (!IsScene(scene.name, fight.Room)) {
             return;
         }
@@ -761,9 +776,6 @@ internal partial class BossRoomCoop {
 
         ForgetDebugSaves(thing);
         OpenDebugGates(scene, thing);
-        if (fight.Director is { } director) {
-            DirectDebugRoom(scene, director);
-        }
     }
 
     /// <summary>
@@ -833,8 +845,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Has a state machine of the room that chooses what of the room there is choose the fight, as the room loads for
-    /// the trip and before the machine starts (USER 11-29 "连着有挺多场打不了的"): the actions of its choosing state
+    /// Has a state machine of the scene that chooses what of it there is choose the fight, as the scene loads for the
+    /// trip and before the machine starts (USER 11-29 "连着有挺多场打不了的"): the actions of its choosing state
     /// that send an event by what they find are switched off, and every way on from that state leads to the one for
     /// the fight. What starts the fight may be in another part of the machine's object, whose saves go as the fight's.
     /// </summary>
