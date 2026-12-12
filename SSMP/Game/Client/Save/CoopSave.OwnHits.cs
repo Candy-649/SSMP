@@ -175,6 +175,13 @@ internal partial class CoopSave {
             return;
         }
 
+        // Nor while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; USER 12-06 "总之写成
+        // 通用规则，用蕾丝那套")
+        if (HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
+            Logger.Info($"[Own creatures] {told}, and holds a player in a catch here, which goes on");
+            return;
+        }
+
         var from = fsm.GetState(update.StateName);
         SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
         var atRolls = SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(creature), update.Amounts);

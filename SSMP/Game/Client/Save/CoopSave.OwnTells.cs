@@ -510,13 +510,13 @@ internal partial class CoopSave {
         // LeadsMoveByWhatPlayerHas)
         var move = update.Key == PlayersTellKey ? update.Sequence : 0UL;
 
-        // One that comes as the creature here holds a player, or plays a move that another player's game leads, goes
-        // nowhere, as a catch over a catch that it plays already does (see TakeOwnCatch): the move goes on here to its
-        // end. The shaman of the swamp, holding the scene host's player, would have gone to swallow the bomb of another
-        // player, whose game had it swallow that as it still sucked there, and never come to spit the player out; and
-        // a move of a third player's, set off there as it was in the other's here, would have taken the place of that
-        // one (review of d9dee93)
-        if (_ledMoves.ContainsKey(fsm) || fsm.ActiveState is { } at && CatchStateOf(fsm, at) != null) {
+        // One that comes as the creature here holds a player, in any state machine of its own or of a part of it (see
+        // HoldsAPlayer), or plays a move that another player's game leads, goes nowhere, as a catch over a catch that
+        // it plays already does (see TakeOwnCatch): the move goes on here to its end. The shaman of the swamp, holding
+        // the scene host's player, would have gone to swallow the bomb of another player, whose game had it swallow
+        // that as it still sucked there, and never come to spit the player out; and a move of a third player's, set
+        // off there as it was in the other's here, would have taken the place of that one (review of d9dee93)
+        if (_ledMoves.ContainsKey(fsm) || HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
             Logger.Info($"[Own creatures] {told}, and is in '{fsm.ActiveStateName}' here, in a move that goes on");
             if (move > 0) {
                 MeetLedMove(fsm, player.Id, move);

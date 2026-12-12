@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
+using HutongGames.PlayMaker;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -17,6 +19,16 @@ internal partial class CoopSave {
     /// the outline of the player's own hero going (Game.Client.FightOutline).
     /// </summary>
     internal static event Action? HurtByCreature;
+
+    /// <summary>
+    /// How the name of every event of the hero's wound FSM for a combo of blows starts (see <see cref="CatcherOf"/>).
+    /// </summary>
+    private const string ComboEventStart = "MULTI ";
+
+    /// <summary>
+    /// The states of the hero's wound FSM that play a combo of blows (see <see cref="ComboStatesOf"/>), once found.
+    /// </summary>
+    private static HashSet<string>? _comboStates;
 
     /// <summary>
     /// Writes down a hurt of the local player that took health, once the game is done with it.
@@ -103,17 +115,66 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// What holds the local player in a catch for a combo of blows now (see Catches.CatchEvents): the part of a creature,
+    /// What holds the local player in a catch for a combo of blows now (see Entity.CatchEvents): the part of a creature,
     /// or of a thing that it threw, that the player's own wound FSM plays the catch out with, as its 'Multi Wounder', to
-    /// the hit at its end; or null when nothing does.
+    /// the hit at its end; or null when nothing does. Only while the wound FSM plays a combo: the game never clears the
+    /// 'Multi Wounder', and out of its rest for a roar, a grab or a bonk it named the last that caught the player, as a
+    /// thrown thing taken from the pool again is that same thing.
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     internal static GameObject? CatcherOf(HeroController hero) {
         var wound = hero.gameObject.LocateMyFSM("Roar and Wound States");
-        return wound != null && wound.ActiveStateName != "Idle" &&
-               wound.FsmVariables.FindFsmGameObject("Multi Wounder")?.Value is { } wounder && wounder != null
+        return wound != null && ComboStatesOf(wound.Fsm).Contains(wound.ActiveStateName) ? WounderOf(hero) : null;
+    }
+
+    /// <summary>
+    /// What the local player's own wound FSM names as what wounds them in a combo of blows, its 'Multi Wounder', or
+    /// null: the part that catches them names itself so just before it tells its creature or thing that it caught
+    /// them, and the game never clears it (see <see cref="CatcherOf"/>).
+    /// </summary>
+    /// <param name="hero">The hero controller.</param>
+    internal static GameObject? WounderOf(HeroController hero) {
+        var wound = hero.gameObject.LocateMyFSM("Roar and Wound States");
+        return wound != null && wound.FsmVariables.FindFsmGameObject("Multi Wounder")?.Value is { } wounder &&
+               wounder != null
             ? wounder
             : null;
+    }
+
+    /// <summary>
+    /// The states of the hero's wound FSM, by their names, in which it plays a combo of blows: those that it goes to
+    /// from its rest by an event of a combo (all named "MULTI ..."), and on from there by those and as each finishes,
+    /// back to its rest. Found once: every hero has the same.
+    /// </summary>
+    private static HashSet<string> ComboStatesOf(HutongGames.PlayMaker.Fsm wound) {
+        if (_comboStates != null) {
+            return _comboStates;
+        }
+
+        var rest = wound.GetState("Idle");
+        var found = new HashSet<string>();
+        var next = new Queue<string>();
+        foreach (var way in rest.Transitions) {
+            if (way.EventName.StartsWith(ComboEventStart, StringComparison.Ordinal)) {
+                next.Enqueue(way.ToState);
+            }
+        }
+
+        while (next.Count > 0) {
+            var name = next.Dequeue();
+            if (name == rest.Name || wound.GetState(name) is not { } state || !found.Add(name)) {
+                continue;
+            }
+
+            foreach (var way in state.Transitions) {
+                if (way.EventName == FsmEvent.Finished.Name ||
+                    way.EventName.StartsWith(ComboEventStart, StringComparison.Ordinal)) {
+                    next.Enqueue(way.ToState);
+                }
+            }
+        }
+
+        return _comboStates = found;
     }
 
     /// <summary>

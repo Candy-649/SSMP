@@ -2711,20 +2711,33 @@ internal partial class CoopSave {
             _stepsBeforeBlow.Remove(fsm);
         }
 
+        // A step held while the creature played a move here by itself (see below) is behind one that came after it,
+        // which it goes on from instead, held or not (review: taken after it, the held step would have set it back),
+        // but not behind an older one that something else here kept and takes now
+        if (_stepsHeldInMove.TryGetValue(fsm, out var heldBefore) && heldBefore.Step.CameAt <= update.CameAt) {
+            _stepsHeldInMove.Remove(fsm);
+        }
+
         var toTalk = GoesToTalkAsThere(player, fsm, update);
         if (!toTalk && (LetsGoOfSceneHostsTalk(player, fsm, update) || KeepsForOwnLeap(player, fsm, update))) {
             return;
         }
 
-        // A step of a part while its creature here plays a move by itself: the part goes on as the creature tells it
-        // here, and from the latest of these once the creature is through (see TakePartStepsAfter)
-        if (OwnCreatures.IsPart(creature) && OwnCreatures.Owning(creature) is { } owner && InOwnLeap(owner)) {
-            _partStepsInLeap[fsm] = (player, update);
+        // A step of a part while its creature here plays a move by itself, or of any state machine of a creature that
+        // holds this game's player in a catch here by another (see HoldsAPlayer): it goes on as the creature tells it
+        // here, and from the latest of these once the creature is through (see TakeStepsHeldInMove). Taken, the step
+        // of the charging stick insect's other state machine pulled it 0.4 as it drilled the user, and set off its
+        // check of the ground, which cancels the attack (the user's log of 12-05, 21:42:31.259; USER 12-06 "总之写成通用
+        // 规则，用蕾丝那套")
+        if (OwnCreatures.Owning(creature) is { } owner &&
+            (OwnCreatures.IsPart(creature) && InOwnLeap(owner) || HoldsAPlayer(owner))) {
+            _stepsHeldInMove.TryAdd(fsm, (player, update));
             _waysThrough.Remove(fsm);
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
-                "game, while its creature plays a move here by itself, and goes on as the creature tells it here " +
-                "until it is through"
+                "game, while its creature " +
+                (HoldsAPlayer(owner) ? "holds the local player in a catch here" : "plays a move here by itself") +
+                ", and goes on as the creature tells it here until it is through"
             );
             return;
         }
@@ -5950,14 +5963,15 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself plays a move here by itself, a leap, a
-    /// strike back, a catch, a talk or the rest of a move after a hurt, or is a part of a creature that does: it goes
-    /// on from the latest of the steps of the scene host's that came meanwhile once it is through (see
-    /// KeepsForOwnLeap, TakePartStepsAfter).
+    /// strike back, a catch, a talk or the rest of a move after a hurt, or is a part of a creature that does, or of one
+    /// that holds this game's player in a catch here (see HoldsAPlayer): it goes on from the latest of the steps of the
+    /// scene host's that came meanwhile once it is through (see KeepsForOwnLeap, TakeStepsHeldInMove), and goes by no
+    /// word of where the scene host's is meanwhile (see GoesBy).
     /// </summary>
     private bool PlaysOwnMove(Fsm fsm) {
         return _ownLeaps.ContainsKey(fsm) ||
-               OwnCreatures.IsPart(fsm.GameObject) && OwnCreatures.Owning(fsm.GameObject) is { } owner &&
-               InOwnLeap(owner);
+               OwnCreatures.Owning(fsm.GameObject) is { } owner &&
+               (OwnCreatures.IsPart(fsm.GameObject) && InOwnLeap(owner) || HoldsAPlayer(owner));
     }
 
     /// <summary>

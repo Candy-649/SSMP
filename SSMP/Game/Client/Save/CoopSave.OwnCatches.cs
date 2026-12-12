@@ -43,6 +43,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// what it does to the player it caught (see <see cref="KeepOut"/>): the large mite pulls the player it caught up to
 /// its blows, and played as a step of the scene host's, it would pull the player of every game there.
 ///
+/// Nothing of the mod turns, moves or ends a catch while it holds a player, in whichever state machine of the creature
+/// or of a part of it the catch is: the steps and words of other games for every state machine of it wait or go
+/// nowhere until it is through (see <see cref="HoldsAPlayer"/>; USER 12-06 "类似的其他东西排查一下", "总之写成通用规则，
+/// 用蕾丝那套"), and so for a thing that it threw (see CoopHits.ThrownCatches). Before, only the state machine that caught
+/// waited: the scene host's step of the other state machine of the charging stick insect pulled it 0.4 as it drilled
+/// the user, and set off the check of the ground there that cancels its attack, as its catch bounced it up (the user's
+/// log of 12-05, 21:42:31.259 and 31.503).
+///
 /// A catch that something of the room tells the creature of, in whatever state it is, as the strands of the boss at
 /// the end of the second act tell it, is played so too by the game of the player caught, through the whole move of
 /// the catch, and the scene host's game plays it as well, but over a catch that it plays already: whenever a
@@ -124,10 +132,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The latest step of the scene host's of each part of a creature that every game runs by itself that came while
-    /// the creature played a move here by itself, which the part goes on from once the creature is through (see
-    /// <see cref="TakePartStepsAfter"/>).
+    /// the creature played a move here by itself, and of each other state machine of a creature that held this game's
+    /// player in a catch here meanwhile (see <see cref="HoldsAPlayer"/>), which each goes on from once the creature is
+    /// through (see <see cref="TakeStepsHeldInMove"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, (ClientPlayerData Host, CoopSaveUpdate Step)> _partStepsInLeap = new();
+    private readonly Dictionary<Fsm, (ClientPlayerData Host, CoopSaveUpdate Step)> _stepsHeldInMove = new();
 
     /// <summary>
     /// The catches of other players that came to the scene host's game before its creature got to the state that the
@@ -640,7 +649,7 @@ internal partial class CoopSave {
     /// would have grabbed this game's player too. In a catch of another player where it goes on is the scene host's or
     /// the leading game's, not the end of a template here.
     /// </summary>
-    private static List<FsmStateAction> PlayersOwnIn(Fsm fsm, HashSet<FsmState> states) {
+    internal static List<FsmStateAction> PlayersOwnIn(Fsm fsm, HashSet<FsmState> states) {
         var found = Entity.Action.EntityFsmActions.PlayersOwnActionsOf(fsm).FindAll(
             action => states.Contains(action.State)
         );
@@ -927,6 +936,45 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a creature that every game runs by itself holds a player in a catch here now, which nothing of the mod
+    /// turns, moves or ends meanwhile (USER 12-06 "总之写成通用规则，用蕾丝那套"): a state machine of it, or of a part of it, is in
+    /// the move of a catch (see <see cref="InCatchNow"/>). In the scene host's game, any such, of the scene host's
+    /// player or of another's that it plays on their figure (see <see cref="PlayOthersCatch"/>); in a game that follows
+    /// the scene host's, one that plays a move here by itself (see <see cref="PlaysOwnLeap"/>), in which it caught this
+    /// game's player, as every other catch comes there with the steps of the scene host's. One that died in it holds no
+    /// one any more, as the game lets go of the player then, though nothing here saw it through that move.
+    /// </summary>
+    /// <param name="creature">The creature, not a part of it.</param>
+    private bool HoldsAPlayer(GameObject creature) {
+        if (IsSceneHost?.Invoke() == true) {
+            foreach (var machine in PlayMakerFSM.FsmList) {
+                if (OwnCreatures.Owning(machine.gameObject) == creature && InCatchNow(machine.Fsm)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        foreach (var pair in _ownLeaps) {
+            if (!pair.Value.Through && InCatchNow(pair.Key) && OwnCreatures.Owning(pair.Key.GameObject) == creature) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself, switched on, is in the move of a catch now
+    /// (see <see cref="CatchStateOf"/>).
+    /// </summary>
+    private bool InCatchNow(Fsm fsm) {
+        return fsm.GameObject is { } holder && holder != null && holder.activeInHierarchy &&
+               fsm.ActiveState is { } at && CatchStateOf(fsm, at) != null;
+    }
+
+    /// <summary>
     /// Whether a state machine of a creature that every game runs by itself plays a catch of another player in a state,
     /// with what it does to the player caught kept off this game's player (see <see cref="KeepOut"/>).
     /// </summary>
@@ -1018,7 +1066,7 @@ internal partial class CoopSave {
                 $"[Own creatures] '{leap.Place}' went to '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, out of the move after the hurt, and goes on from there here"
             );
-            TakePartStepsAfter(fsm.GameObject);
+            TakeStepsHeldInMove(fsm.GameObject);
             return false;
         }
 
@@ -1042,7 +1090,7 @@ internal partial class CoopSave {
                 $"[Own creatures] '{leap.Place}' caught another player into '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, and gives up its leap at the local player here, which caught nobody"
             );
-            TakePartStepsAfter(fsm.GameObject);
+            TakeStepsHeldInMove(fsm.GameObject);
             return false;
         }
 
@@ -1115,7 +1163,7 @@ internal partial class CoopSave {
                 GoThroughInAFrame(host, left);
             }
 
-            TakePartStepsAfter(pair.Key.GameObject);
+            TakeStepsHeldInMove(pair.Key.GameObject);
         }
     }
 
@@ -1151,22 +1199,25 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has the parts of a creature that every game runs by itself go on from the latest steps of the scene host's that
-    /// came while it played a move here by itself, once it is through every one of them: they went on as the creature
-    /// told them here meanwhile (review: one that the move told something, like the blades that the boss at the end of
-    /// the second act sends away as it slashes, waited after it for the scene host's next word, at its next move).
+    /// Has the parts of a creature that every game runs by itself, and its other state machines that waited while it
+    /// held this game's player in a catch (see <see cref="HoldsAPlayer"/>), go on from the latest steps of the scene
+    /// host's that came while it played a move here by itself, once it is through every one of them: they went on as
+    /// the creature told them here meanwhile (review: one that the move told something, like the blades that the boss
+    /// at the end of the second act sends away as it slashes, waited after it for the scene host's next word, at its
+    /// next move).
     /// </summary>
-    private void TakePartStepsAfter(GameObject leapt) {
-        if (_partStepsInLeap.Count == 0 || OwnCreatures.Owning(leapt) is not { } creature || InOwnLeap(creature)) {
+    private void TakeStepsHeldInMove(GameObject leapt) {
+        if (_stepsHeldInMove.Count == 0 || OwnCreatures.Owning(leapt) is not { } creature || InOwnLeap(creature) ||
+            HoldsAPlayer(creature)) {
             return;
         }
 
-        foreach (var pair in _partStepsInLeap.ToList()) {
+        foreach (var pair in _stepsHeldInMove.ToList()) {
             if (OwnCreatures.Owning(pair.Key.GameObject) != creature) {
                 continue;
             }
 
-            _partStepsInLeap.Remove(pair.Key);
+            _stepsHeldInMove.Remove(pair.Key);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(pair.Key.GameObject)}' goes on from the latest step of " +
                 $"{pair.Value.Host.Username}'s game, to '{pair.Value.Step.StateName}' of '{pair.Key.Name}', as its " +
@@ -1344,6 +1395,19 @@ internal partial class CoopSave {
         FsmTransition way
     ) {
         var creature = fsm.GameObject;
+
+        // Nor over a catch that another state machine of the creature, or of a part of it, plays here (see
+        // HoldsAPlayer), as over one of its own
+        if (HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' caught {player.Username} from '{update.StateName}' in their " +
+                $"game, but holds a player in a catch here already, in '{fsm.ActiveStateName}' of '{fsm.Name}' or " +
+                "another of its state machines, and plays no other"
+            );
+            MeetOthersGrab(player, fsm, update);
+            return;
+        }
+
         var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' caught {player.Username} from '{update.StateName}' in their " +
