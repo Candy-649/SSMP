@@ -287,9 +287,13 @@ internal partial class BossRoomCoop {
             _dialogueFsms.Add(fsm);
             BeginsNextFight(fsm);
 
-            // The fight after the talk of a part of a creature is the creature's own (see AddTalkHandOvers)
+            // The fight after the talk of a part of a creature is the creature's own (see AddTalkHandOvers). A part is
+            // its creature's also once the creature is gone (OwnCreatures.Owning), which has no fight then: the corpse
+            // of the second sentinel talks after the knight is gone, and reading the knight threw out of the first
+            // line, whose state never took the player, who ran and jumped through the talk in both games (USER 11-29
+            // "次席庶卫打完的对话为啥我这里还没点上他就演了")
             if (fsm.GameObject is { } talker && Entity.OwnCreatures.Owning(talker) is { } creature &&
-                creature != talker) {
+                creature != talker && creature != null) {
                 foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
                     BeginsNextFight(machine.Fsm);
                 }
