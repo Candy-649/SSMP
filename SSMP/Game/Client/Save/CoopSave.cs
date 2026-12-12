@@ -916,6 +916,7 @@ internal partial class CoopSave {
         _lookedOrGivenValues.Clear();
         _machineSetValues.Clear();
         _makesMoves.Clear();
+        _onlyShows.Clear();
         _putsItself.Clear();
         _fightsOn.Clear();
         _beforeTalkEnd.Clear();
