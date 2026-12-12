@@ -4221,19 +4221,13 @@ internal partial class Entity {
     /// <param name="hitBoxOnly">Whether only the hit box counts, for a part that waits for the hit box by its tag, the
     /// way the game's own trigger of it does: the body of the player does not set it off.</param>
     internal static bool TouchesTheLocalPlayer(GameObject part, bool hitBoxOnly = false) {
-        var hero = HeroController.SilentInstance;
-        if (hero == null) {
+        if (HeroController.SilentInstance is not { } hero) {
             return false;
         }
 
-        if (_heroBox is not { } known || known.Hero != hero) {
-            var box = hero.GetComponentInChildren<HeroBox>(true);
-            _heroBox = known = (hero, box != null ? box.GetComponent<Collider2D>() : null);
-        }
-
-        var body = hitBoxOnly ? null : hero.GetComponent<Collider2D>();
+        var (body, box) = CollidersOf(hero);
         foreach (var collider in part.GetComponents<Collider2D>()) {
-            if (collider.isActiveAndEnabled && (Touches(collider, body) || Touches(collider, known.Box))) {
+            if (collider.isActiveAndEnabled && (!hitBoxOnly && Touches(collider, body) || Touches(collider, box))) {
                 return true;
             }
         }
@@ -4244,6 +4238,70 @@ internal partial class Entity {
             return other != null && other.isActiveAndEnabled &&
                    (collider.IsTouching(other) || collider.Distance(other).isOverlapped);
         }
+    }
+
+    /// <summary>
+    /// Whether a part of a creature that hurts the local player would touch their body or their hit box, were the
+    /// creature moved by the given amount: a collider that is on, of an object of it whose damager of the player is
+    /// on, at its place moved by that much.
+    /// </summary>
+    /// <param name="creature">The creature.</param>
+    /// <param name="by">How far it would be moved.</param>
+    public static bool WouldTouchTheLocalPlayer(GameObject creature, Vector2 by) {
+        if (HeroController.SilentInstance is not { } hero) {
+            return false;
+        }
+
+        var (body, box) = CollidersOf(hero);
+        foreach (var damager in creature.GetComponentsInChildren<DamageHero>()) {
+            if (!damager.enabled || damager.damageDealt <= 0) {
+                continue;
+            }
+
+            foreach (var collider in damager.GetComponents<Collider2D>()) {
+                if (collider.isActiveAndEnabled &&
+                    (TouchesMoved(collider, by, body) || TouchesMoved(collider, by, box))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        // Unity places a collider at a given place by the body that it moves with, and can't place one without a body:
+        // the box around such a one, moved, stands for it
+        static bool TouchesMoved(Collider2D collider, Vector2 by, Collider2D? other) {
+            if (other == null || !other.isActiveAndEnabled) {
+                return false;
+            }
+
+            var itsBody = collider.attachedRigidbody;
+            var otherBody = other.attachedRigidbody;
+            if (itsBody == null || otherBody == null) {
+                var moved = collider.bounds;
+                var with = other.bounds;
+                return Mathf.Abs(moved.center.x + by.x - with.center.x) < moved.extents.x + with.extents.x &&
+                       Mathf.Abs(moved.center.y + by.y - with.center.y) < moved.extents.y + with.extents.y;
+            }
+
+            return Physics2D.Distance(
+                collider, (Vector2) itsBody.transform.position + by, itsBody.rotation,
+                other, otherBody.position, otherBody.rotation
+            ).isOverlapped;
+        }
+    }
+
+    /// <summary>
+    /// The collider of the body of the local player's character and that of their hit box, the latter found once for
+    /// each character.
+    /// </summary>
+    private static (Collider2D? Body, Collider2D? Box) CollidersOf(HeroController hero) {
+        if (_heroBox is not { } known || known.Hero != hero) {
+            var box = hero.GetComponentInChildren<HeroBox>(true);
+            _heroBox = known = (hero, box != null ? box.GetComponent<Collider2D>() : null);
+        }
+
+        return (hero.GetComponent<Collider2D>(), known.Box);
     }
 
     /// <summary>
