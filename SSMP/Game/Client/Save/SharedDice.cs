@@ -858,6 +858,24 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
+    /// Rolls the way that the corpse of a creature that every game runs by itself flies up, in the game's code, from
+    /// the creature's name and how many of its corpses rolled one before, the same in every game (see
+    /// GamePatcher.RollCorpseWay).
+    /// </summary>
+    /// <param name="creature">The creature.</param>
+    /// <param name="roll">What rolls the way, with the game's dice.</param>
+    public static float RollForCorpse(GameObject creature, Func<float> roll) {
+        RollByName(creature, Entity.OwnCreatures.RollName(creature));
+        var named = NamedRollers[creature];
+        var way = 0f;
+        ThrownThings.Rolling(
+            ThrownThings.Seed(named.Name, Identify("", nameof(EnemyDeathEffects), "", 0), named.Corpses++),
+            () => way = roll()
+        );
+        return way;
+    }
+
+    /// <summary>
     /// The name an object of the room rolls under now if nothing rolled or was told under it yet, or null: a name
     /// that the object was just given for what it is about to do, like a trap that another one tells to go off.
     /// </summary>
@@ -1504,5 +1522,10 @@ internal static partial class SharedDice {
         /// How many times it bounced off what it hit (see <see cref="RollForBounce"/>).
         /// </summary>
         public int Bounces { get; set; }
+
+        /// <summary>
+        /// How many of its corpses rolled the way that they fly up (see <see cref="RollForCorpse"/>).
+        /// </summary>
+        public int Corpses { get; set; }
     }
 }
