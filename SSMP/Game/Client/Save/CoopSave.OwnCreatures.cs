@@ -284,6 +284,21 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, bool> _makesMoves = new();
 
     /// <summary>
+    /// Whether each state machine of a creature that every game runs by itself whose steps this game has taken only
+    /// shows it (see OnlyShows).
+    /// </summary>
+    private readonly Dictionary<Fsm, bool> _onlyShows = new();
+
+    /// <summary>
+    /// The kinds of actions that show a creature: they turn it to the player it goes after, read how it goes and play
+    /// its clips (see <see cref="OnlyShows"/>).
+    /// </summary>
+    private static readonly HashSet<string> ShowingActionTypes = [
+        "FaceObjectV2", "CheckFacingTarget", "FlipScale", "GetVelocity2d", "FloatTestToBool", "SetBoolByXScale",
+        "SetBoolValue", "SetBoolValueAtTime", "BoolTestMulti", "Tk2dPlayAnimation", "Tk2dPlayAnimationWithEvents"
+    ];
+
+    /// <summary>
     /// The kinds of actions that look where the players are and move nothing, and those that do nothing to the body of
     /// their creature: they keep counts, times and places of their state machine and test them, find things, wait, tell
     /// events, set what other state machines go by, show effects, spawn things or set what blows do to it. A state
@@ -309,6 +324,11 @@ internal partial class CoopSave {
         "BoolFlipEveryFrame", "CheckYPositionV2", "FloatAddV3", "FloatInRangeV2", "FloatOperatorConditional",
         "SetBoolByXScale", "SetFloatValueV2"
     ];
+
+    /// <summary>
+    /// The event by which the state machine of a creature goes to what it does as the player is dead.
+    /// </summary>
+    private const string PlayerDeadEvent = "HORNET DEAD";
 
     /// <summary>
     /// The message that sets whether a creature is struck by nails (see HealthManager).
@@ -872,6 +892,16 @@ internal partial class CoopSave {
             return;
         }
 
+        // The pirate that calls jellies laughs at a player who died in a state that takes no time and leads back to its
+        // choice of a move, which sends it there again: it went round a thousand times within the frame, until the
+        // engine stopped its state machine, which the game does with one player too. The scene host's game told the
+        // others each step of it, 2000 in a frame of 0.3 s (the user's log of 12-12, 20:27:04.075; USER "老毛病也修修
+        // 吧"). Every other creature stays where it goes to as the player is dead, and so does this one
+        if (self.LastTransition is { EventName: PlayerDeadEvent } dead && dead.ToState == toState.Name &&
+            self.ActiveState is { } before) {
+            toState.Transitions = Array.FindAll(toState.Transitions, way => way.ToState != before.Name);
+        }
+
         // A state machine that each game runs by itself for its own player, like the one that feels the player that the
         // creature grabs, goes as the game has it, and no game tells another of its steps: what it tells the rest of
         // the creature is as if something outside it told it (see ToldFromOutside). Taken as the scene host's step, the
@@ -1111,6 +1141,14 @@ internal partial class CoopSave {
         if (self.LastTransition == null && self.ActiveState == toState) {
             _statesBehind.Remove(self);
             SharedDice.NameOwn(creature);
+            EnterOwnState(orig, self, toState);
+            return;
+        }
+
+        // A state machine that only shows the creature goes in each game as the game has it, by how the creature flies
+        // and where the player that it goes after is here, and as the creature's moves start and stop it here: no game
+        // waits for a step of another's, or tells one but to a member who has just come in (see OnlyShows)
+        if (OnlyShows(self)) {
             EnterOwnState(orig, self, toState);
             return;
         }
@@ -5259,6 +5297,26 @@ internal partial class CoopSave {
                           }
             )
         );
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself looks at a player and only shows the
+    /// creature by it (see <see cref="ShowingActionTypes"/>), while the creature's own one makes its moves: the one
+    /// that turns a flyer of the pirates to the player it goes after and plays how it flies. Each game runs it by
+    /// itself, at the player whom the creature goes after in every game. Its steps were the scene host's before and put
+    /// the flyer where that one was at each turn and each change of how it flew, also in the middle of a move that it
+    /// played here by itself: three times within one slash, 1.0, 1.6 and 2.8 away, as its clip of flying began there
+    /// (Luminary's log of 12-12, 20:27:53.955 on; USER "我朋友说怪经常顿住然后乱闪").
+    /// </summary>
+    private bool OnlyShows(Fsm fsm) {
+        if (!_onlyShows.TryGetValue(fsm, out var shows)) {
+            shows = fsm.States.Any(HasLookAtPlayers) && fsm.States.All(
+                state => state.Actions.All(action => ShowingActionTypes.Contains(action.GetType().Name))
+            );
+            _onlyShows[fsm] = shows;
+        }
+
+        return shows;
     }
 
     /// <summary>
