@@ -1424,11 +1424,19 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// The number of the visit of the room that an object is in, the same in every game (see CoopSave.RoomVisits);
+    /// set by the CoopSave.
+    /// </summary>
+    public static Func<GameObject, int>? VisitOf { get; set; }
+
+    /// <summary>
     /// The name that a creature, or a part of one with state machines of its own, rolls under, the same in every game
-    /// (see SharedDice.RollByName).
+    /// (see SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
+    /// place alone, it rolled the same at every visit of the room, from the first roll on (USER 11-30 "为什么会从同一个数
+    /// 开始掷").
     /// </summary>
     public static string RollName(GameObject creature) {
-        return "Own " + PlaceOf(creature);
+        return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature);
     }
 
     /// <summary>

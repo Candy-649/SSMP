@@ -2064,6 +2064,10 @@ internal class ClientManager : IClientManager {
             scale.x > 0,
             animationClipId
         );
+
+        // With the visit of the room that this game started, which the members take with the server's word of the room
+        // the local player is in (see CoopSave.RoomVisits)
+        _coopSave.TellStartedVisit();
     }
 
     /// <summary>

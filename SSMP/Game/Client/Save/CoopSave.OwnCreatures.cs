@@ -746,6 +746,7 @@ internal partial class CoopSave {
         OwnCreatures.KeepsLocalPlayerOut = KeepsLocalPlayerOut;
         OwnCreatures.HasNoHealthAsTold = HasNoHealthAsTold;
         OwnCreatures.MakesAlike = machine => LayoutOf(machine.gameObject) != null;
+        OwnCreatures.VisitOf = VisitOf;
         OwnCreatures.TellsRoomMade = (scene, place, maker) => TellOwnMade(null, scene, place, maker);
         GamePatcher.RoomTime = () => RoomTime;
         GamePatcher.TellsWalk = TellOwnWalk;

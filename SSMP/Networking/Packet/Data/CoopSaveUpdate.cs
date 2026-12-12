@@ -995,5 +995,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// and <see cref="CoopSaveUpdate.Amounts"/> two numbers for each, how often it came back and, of a ship, whether
     /// something was done to it since (1) or it was shot down (2).
     /// </summary>
-    BroughtBack
+    BroughtBack,
+
+    /// <summary>
+    /// The visits of rooms, under which the creatures that every game runs by itself roll alike in every game (see
+    /// CoopSave.RoomVisits): <see cref="CoopSaveUpdate.Names"/> holds the scenes of the rooms and
+    /// <see cref="CoopSaveUpdate.Amounts"/> the number of each one's visit. With <see cref="CoopSaveUpdate.Key"/> 0,
+    /// the sender's player came into the room with nobody else in it and started that visit; with 1, they are how many
+    /// visits each room had in the sender's game, of which every member keeps the higher.
+    /// </summary>
+    RoomVisit
 }

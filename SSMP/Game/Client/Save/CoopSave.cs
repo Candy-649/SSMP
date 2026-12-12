@@ -967,6 +967,7 @@ internal partial class CoopSave {
         OnClothesGrabSceneChanged();
         OnTollBenchSceneChanged();
         ResetRaces();
+        StartVisitOf(newScene);
     }
 
     /// <summary>
@@ -975,6 +976,8 @@ internal partial class CoopSave {
     /// </summary>
     public void OnLocalConnect() {
         _highestCheckKey = 0;
+        ForgetRoomVisits();
+        TellStartedVisit();
         ForgetJoin();
         if (_waitingMarker != null && GetOthersOnServer().Count > 0) {
             LoadWaitingSave();
@@ -986,6 +989,9 @@ internal partial class CoopSave {
     /// member of the loaded save comes into its next round.
     /// </summary>
     public void OnPlayerConnect(ClientPlayerData player) {
+        // Before their game comes into a room, whose visit it goes by (see CoopSave.RoomVisits)
+        SendRoomVisits(player.Id);
+
         if (_waitingMarker != null) {
             LoadWaitingSave();
             return;
@@ -1185,8 +1191,9 @@ internal partial class CoopSave {
         // Not the ones about joining a host from the menu, which read nothing of the loaded save: a host on a ride who
         // held the first answer to a join kept the joining player waiting, and after ten seconds of that they are told
         // nobody answered and offered their save as it is
+        // Nor the visits of the rooms, which the next room goes by as it loads (see CoopSave.RoomVisits)
         if (IsSaveOutOfRoom() && update.Kind is not (CoopSaveUpdateKind.HostSaveRequest or CoopSaveUpdateKind.HostSave
-                or CoopSaveUpdateKind.WaitingRoomReady)) {
+                or CoopSaveUpdateKind.WaitingRoomReady or CoopSaveUpdateKind.RoomVisit)) {
             if (_updatesOutOfRoom.Count == 0) {
                 var scene = SceneUtil.GetCurrentSceneName();
                 Logger.Info($"Keeping the updates of other players for the next room while '{scene}' plays");
@@ -1427,6 +1434,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.BroughtBack:
                 OnBroughtBack(player, update);
+                break;
+            case CoopSaveUpdateKind.RoomVisit:
+                OnRoomVisit(player, update);
                 break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);
