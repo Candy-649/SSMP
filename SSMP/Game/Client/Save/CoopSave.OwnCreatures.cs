@@ -842,6 +842,19 @@ internal partial class CoopSave {
             return;
         }
 
+        // The start of a state machine, as its object is switched on or made, which what does so does in every game: it
+        // starts here at once, and no game tells another of it. What switched it on runs as it starts, and so it waited
+        // for the scene host's word of the start, as of a step that another state machine told it, and started by
+        // itself the next frame, as the game has it, to be put by that word, a moment after, where it was there and as
+        // fast as it went before it was sent on its way: the shield that a boss throws flew off the way of its last
+        // flight, and the boss, which comes out where the shield is, 16.4 from where it came out there (the user's log
+        // of 11-29, 20:44:12.880)
+        if (self.LastTransition == null && self.ActiveState == toState) {
+            SharedDice.RollByName(creature, OwnCreatures.RollName(creature));
+            EnterOwnState(orig, self, toState);
+            return;
+        }
+
         // A step that goes by where the players are or by a count that each game keeps for itself, or that another
         // state machine told it, is the scene host's, but for one that ends a run at the player it goes after or that
         // the state takes by what the creature does itself (see EndsRun, GoesOnByItself): it waits for that, which has
