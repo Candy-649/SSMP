@@ -326,6 +326,10 @@ internal partial class CoopSave {
     private static void PickFromLine(GetRandomChild pick, GameObject line) {
         var folder = line.transform;
         if (folder.childCount == 0) {
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks nothing at '{pick.State.Name}' " +
+                $"of '{pick.Fsm.Name}' by a roll, as all of '{line.name}' are out"
+            );
             return;
         }
 
@@ -555,8 +559,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Notes a child that an action put under another parent (see LetGoParts.LineMoved): one that left a line (see
     /// <see cref="Lines"/>), and says one that came back to one, where it is in the line and how long after it left, in
-    /// every game: when the barbs came back, by which go the ones back at each roll, was not in the log (USER 12-07
-    /// "加日志，查不到就加日志").
+    /// every game: when the barbs came back, by which a roll that comes to one takes it or rolls again, was not in the
+    /// log (USER 12-07 "加日志，查不到就加日志").
     /// </summary>
     /// <param name="moved">The child.</param>
     /// <param name="before">Its parent before.</param>
