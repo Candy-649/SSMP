@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using MonoMod.RuntimeDetour;
+using UnityEngine;
 using UnityEngine.Audio;
+using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
 
@@ -97,8 +99,19 @@ internal partial class CoopSave {
     private static bool IsAskedByTheDeath() => FsmExecutionStack.ExecutingFsm?.Name == DeathAnimFsmName;
 
     /// <summary>
+    /// Whether what the room asks for now is written down alone: the local player lies in their cocoon, where the
+    /// sound of their death goes on until they are pulled back up, who then gets what was written down meanwhile. A
+    /// boss that came out while one of two players lay there began its music for them too (USER 12-12 "第58场人死了如果
+    /// 这时候boss出来会有音乐（，哪怕人还死着"). Not once nothing holds the wait any more, as a new room came in
+    /// underneath it (see UpdateRescue): that room sets its own sound as it comes in.
+    /// </summary>
+    private bool IsHeardOnceUp() =>
+        _rescue is { Outcome: RescueOutcome.Waiting } waiting && Time.frameCount - waiting.HeldFrame <= 1 &&
+        !IsAskedByTheDeath();
+
+    /// <summary>
     /// Hook for AudioMixer.TransitionToSnapshot, which AudioMixerSnapshot.TransitionTo calls: writes down the setting
-    /// of the mixer.
+    /// of the mixer, which a player in their cocoon hears once they are up (see <see cref="IsHeardOnceUp"/>).
     /// </summary>
     private void OnSnapshotTransition(
         Action<AudioMixer, AudioMixerSnapshot, float> orig,
@@ -106,7 +119,9 @@ internal partial class CoopSave {
         AudioMixerSnapshot snapshot,
         float time
     ) {
-        orig(self, snapshot, time);
+        if (!IsHeardOnceUp()) {
+            orig(self, snapshot, time);
+        }
 
         if (self != null && snapshot != null && !IsAskedByTheDeath()) {
             _roomMix[self] = ([snapshot], [1f]);
@@ -114,7 +129,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for AudioMixer.TransitionToSnapshots: writes down the blend of settings of the mixer.
+    /// Hook for AudioMixer.TransitionToSnapshots: writes down the blend of settings of the mixer (see
+    /// <see cref="OnSnapshotTransition"/>).
     /// </summary>
     private void OnSnapshotBlend(
         Action<AudioMixer, AudioMixerSnapshot[], float[], float> orig,
@@ -123,7 +139,9 @@ internal partial class CoopSave {
         float[] weights,
         float time
     ) {
-        orig(self, snapshots, weights, time);
+        if (!IsHeardOnceUp()) {
+            orig(self, snapshots, weights, time);
+        }
 
         if (self == null || snapshots == null || weights == null || IsAskedByTheDeath()) {
             return;
@@ -141,7 +159,7 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for AudioManager.ApplyMusicCue: writes down the music.
+    /// Hook for AudioManager.ApplyMusicCue: writes down the music (see <see cref="OnSnapshotTransition"/>).
     /// </summary>
     private void OnApplyMusicCue(
         Action<AudioManager, MusicCue, float, float, bool> orig,
@@ -151,7 +169,11 @@ internal partial class CoopSave {
         float transitionTime,
         bool applySnapshot
     ) {
-        orig(self, musicCue, delayTime, transitionTime, applySnapshot);
+        if (IsHeardOnceUp()) {
+            Logger.Info($"The room asks for the music '{musicCue}', which the player in their cocoon hears once up");
+        } else {
+            orig(self, musicCue, delayTime, transitionTime, applySnapshot);
+        }
 
         // Music that the game turned away is not playing
         if (musicCue != null && !AudioManager.BlockAudioChange && !IsAskedByTheDeath()) {
