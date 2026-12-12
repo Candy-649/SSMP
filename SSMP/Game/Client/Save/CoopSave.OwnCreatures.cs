@@ -2873,8 +2873,12 @@ internal partial class CoopSave {
 
         var now = Time.unscaledTime;
         foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
-            // Set onto the latest, another state machine of the creature may have got to its own as well
-            if (!_keptOwnSteps.TryGetValue(fsm, out var kept) || now - kept[0].Step.CameAt < MoveThroughWait) {
+            // Set onto the latest, another state machine of the creature may have got to its own as well. One that
+            // waits here for the scene host's step out of where it is gets to none of them by itself (see
+            // ReachesByItself), and takes them at once
+            var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn);
+            if (!_keptOwnSteps.TryGetValue(fsm, out var kept) ||
+                !holds && now - kept[0].Step.CameAt < MoveThroughWait) {
                 continue;
             }
 
@@ -2884,6 +2888,20 @@ internal partial class CoopSave {
             }
 
             if (PlaysOwnMove(fsm)) {
+                continue;
+            }
+
+            // The step out came while it was still on its way to where it waits, and was kept, as another way leads
+            // there that it takes by itself: the scene host's skater turned at the end of its skim, which the skater
+            // here, still skimming, would get to by itself through a bump at a wall; at the end of its skim it waited
+            // for the scene host's step out for a second, in 30 of the 45 times in four minutes that it was set onto
+            // the scene host's latest (Luminary's log of 11-28, 16:26:40.200)
+            if (holds) {
+                Logger.Info(
+                    $"[Own creatures] '{kept[0].Step.ObjectPath}' waits in '{heldIn}' of '{fsm.Name}' for the scene " +
+                    "host's step, which came already as one that it was to get to by itself, and takes it"
+                );
+                TakeKeptSteps(fsm);
                 continue;
             }
 
