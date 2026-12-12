@@ -919,13 +919,14 @@ internal partial class GamePatcher {
     /// The stand-in for the player that a creature goes after, where another game had them as it took the step that
     /// the creature starts here now (see Entity.OwnCreatures.TargetThere), for an action of that start which looks once
     /// at where the player is: its turn to them, a distance, an aim. Not for one that goes on looking, which looks at
-    /// the player where they are from the next frame on, nor for one that keeps the player in a variable, which is
-    /// about whom it goes after.
+    /// the player where they are from the next frame on, nor for one that keeps the player in a variable or reads
+    /// which way they face, which is about whom it goes after.
     /// </summary>
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksThere(FsmStateAction action) {
         return Entity.OwnCreatures.TargetThere is { } there && action.Fsm?.GameObject == there.Creature &&
-               action is not SetGameObject && LooksOnce(action) && GetFsmActionTarget(there.Creature) != null
+               action is not (SetGameObject or GetScale) && LooksOnce(action) &&
+               GetFsmActionTarget(there.Creature) != null
             ? there.There
             : null;
     }
@@ -938,7 +939,7 @@ internal partial class GamePatcher {
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksAtDeath(FsmStateAction action) {
         return action.Fsm?.GameObject is { } looker && Entity.OwnCreatures.DeathLookOf(looker) is { } there &&
-               action is not SetGameObject && LooksOnce(action) && GetFsmActionTarget(looker) != null
+               action is not (SetGameObject or GetScale) && LooksOnce(action) && GetFsmActionTarget(looker) != null
             ? there
             : null;
     }

@@ -29,11 +29,20 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// What tells it in every game, like another creature that every game runs by itself, comes to the scene host's game
 /// both by itself and at the word of each other game, and is played there once: whichever comes first (see
-/// <see cref="TellTakenAlready"/>). Not what a state machine of its own that each game runs by itself tells it, like
-/// the one that sees the harpoon of that game's player coming, which each game tells it of its own player: one of two
-/// players a moment after another's went nowhere (review of 4aae450; see <see cref="ToldByEachGame"/>). What its own
-/// state machines and parts tell one another stays as before, the scene host's step: what one of them tells another
-/// there may go by where the players are.
+/// <see cref="TellTakenAlready"/>). Not what a state machine of that game's player tells it, like that their harpoon
+/// took it, nor what a state machine of its own that each game runs by itself does, like the one that sees the harpoon
+/// of that game's player coming, which each game tells it of its own player: one of two players a moment after
+/// another's went nowhere (review of 4aae450; see <see cref="ToldByLocalPlayer"/>). Such a tell is answered at that
+/// player in every game, as a blow of theirs is (see GamePatcher.AnswerWound): the flying bomb of the under rooms dies
+/// to a harpoon in the direction that the player faces, and in the scene host's game, which read its own player's
+/// facing, the one that the harpoon of another killed flew the other way and burst 24.9 from there (USER 11-30
+/// "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显不一样"). What its own state machines and parts tell one another stays as
+/// before, the scene host's step: what one of them tells another there may go by where the players are.
+///
+/// Nor is a blow of that game's player told so, though a state machine of theirs makes it, as their harpoon does in a
+/// step of its own: it goes to the others as the strike that it is, which they replay. Told besides, each blow of a
+/// harpoon put the scene host's creature where it was in the game of the player who struck, up to 12.0 away, and
+/// counted twice in its stun (103 such blows of 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的").
 ///
 /// So goes a touch of this game's player that a state machine of the creature feels itself, as what it watches feels
 /// them come in (see <see cref="FeltByLocalPlayer"/>).
@@ -43,11 +52,18 @@ internal partial class CoopSave {
     /// What an update of a creature that every game runs by itself is when a game that follows the scene host's tells
     /// that game that something outside the creature told a state machine of it to go on there, with the event (see
     /// <see cref="TellOwnTell"/>): the scene host's game takes it (see <see cref="TakeOwnTell"/>).
-    /// <see cref="CoopSaveUpdate.Key"/> is 1 for a tell of a state machine that each game runs by itself (see
-    /// <see cref="ToldByEachGame"/>), 2 for a touch of that game's player that the state machine felt itself (see
+    /// <see cref="CoopSaveUpdate.Key"/> is <see cref="PlayersTellKey"/> for a tell that only that game has of its
+    /// player, <see cref="FeltTellKey"/> for a touch of that game's player that the state machine felt itself (see
     /// <see cref="FeltByLocalPlayer"/>), which only that game has, and 0 for any other.
     /// </summary>
     private const ushort OwnTellPart = 16;
+
+    /// <summary>
+    /// The <see cref="CoopSaveUpdate.Key"/> of the word of what a state machine of that game's player, or one that each
+    /// game runs by itself for its own player, tells a creature (see <see cref="OwnTellPart"/>,
+    /// <see cref="ToldByLocalPlayer"/>).
+    /// </summary>
+    private const ulong PlayersTellKey = 1;
 
     /// <summary>
     /// The <see cref="CoopSaveUpdate.Key"/> of the word of a touch of that game's player that a state machine of a
@@ -300,11 +316,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether what tells a state machine to go on now is a state machine that each game runs by itself for its own
-    /// player (see OwnCreatures.RunsInEachGame), whose tell is of that player and comes from no other game.
+    /// Whether what tells a state machine to go on now is a state machine of this game's player, like their harpoon, or
+    /// one that each game runs by itself for its own player (see OwnCreatures.RunsInEachGame), whose tell is of this
+    /// player and comes from no other game.
     /// </summary>
-    private static bool ToldByEachGame() {
-        return Fsm.EventData?.SentByFsm?.FsmComponent is { } teller && OwnCreatures.RunsInEachGame(teller);
+    private static bool ToldByLocalPlayer() {
+        return Fsm.EventData?.SentByFsm is { } teller &&
+               (CoopHits.IsLocalPlayers(teller) ||
+                teller.FsmComponent is { } machine && OwnCreatures.RunsInEachGame(machine));
     }
 
     /// <summary>
@@ -329,7 +348,7 @@ internal partial class CoopSave {
             teller != null && !felt ? ToldValues.SetBy(teller, creature, machine) : null
         );
         word.PartCount = OwnTellPart;
-        word.Key = felt ? FeltTellKey : ToldByEachGame() ? 1UL : 0UL;
+        word.Key = felt ? FeltTellKey : ToldByLocalPlayer() ? PlayersTellKey : 0UL;
         word.Names = [fsm.LastTransition!.EventName, toState.Name];
         var by = felt
             ? "is set off by this game's player"
@@ -338,7 +357,7 @@ internal partial class CoopSave {
             $"[Own creatures] '{word.ObjectPath}' {by} to go from '{word.StateName}' to '{toState.Name}' of " +
             $"'{word.FsmName}' by '{word.Names[0]}', and goes at once, as the scene host's game is told"
         );
-        if (word.Key == 1) {
+        if (word.Key == PlayersTellKey) {
             // The move of this game's player's thing, which this game leads where it goes by what they have, and
             // whose checks of what they have on find in every game what they find here (see CoopSave.OwnToolChecks)
             word.Sequence = LeadsMoveByWhatPlayerHas(machine, toState);
@@ -403,11 +422,12 @@ internal partial class CoopSave {
     /// itself told it to go on there (see <see cref="TellOwnTell"/>): in the scene host's game, the creature is put
     /// where it was there as it was told, turned and going as it was, with what told it set on it there (see
     /// PutAtSceneHostsStep), and is told the same, as if what told it there told it here now, and goes on as the game
-    /// has it, which every other game takes as a step of the scene host's. Not where it took the same tell a moment
-    /// before, but for one of a state machine that each game runs by itself, or a touch that the state machine felt
-    /// there, which are of that game's player alone: two players who came into the dormant creature one after the
-    /// other, the second one's touch went nowhere (review of fab59c0). Nor where it holds a player or plays a move
-    /// that another player's game leads, which goes on to its end.
+    /// has it, which every other game takes as a step of the scene host's: what that game's player did, it answers at
+    /// them. Not where it took the same tell a moment before, but for one of that game's player (see
+    /// <see cref="ToldByLocalPlayer"/>), or a touch that the state machine felt there, which are of that game's player
+    /// alone: two players who came into the dormant creature one after the other, the second one's touch went nowhere
+    /// (review of fab59c0). Nor where it holds a player or plays a move that another player's game leads, which goes on
+    /// to its end.
     /// </summary>
     private void TakeOwnTell(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;
@@ -431,7 +451,7 @@ internal partial class CoopSave {
 
         // The move that it goes into, which goes by what that player has, their game leads (see
         // LeadsMoveByWhatPlayerHas)
-        var move = update.Key == 1 ? update.Sequence : 0UL;
+        var move = update.Key == PlayersTellKey ? update.Sequence : 0UL;
 
         // One that comes as the creature here holds a player, or plays a move that another player's game leads, goes
         // nowhere, as a catch over a catch that it plays already does (see TakeOwnCatch): the move goes on here to its
@@ -483,7 +503,11 @@ internal partial class CoopSave {
         }
 
         try {
-            fsm.Event(way.FsmEvent);
+            if (update.Key == PlayersTellKey && player.PlayerObject is { } figure) {
+                GamePatcher.AnswerWound(creature, figure, () => fsm.Event(way.FsmEvent));
+            } else {
+                fsm.Event(way.FsmEvent);
+            }
         } finally {
             _toldOnWord = null;
         }
