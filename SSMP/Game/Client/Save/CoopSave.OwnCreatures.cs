@@ -652,6 +652,14 @@ internal partial class CoopSave {
     private readonly List<string> _wayInStates = [];
 
     /// <summary>
+    /// While a state machine goes on in a frame through what is left of a way of its own (see PlayOnInAFrame): that
+    /// state machine, and the states that it went through.
+    /// </summary>
+    private Fsm? _playingOn;
+
+    private readonly List<string> _playedOn = [];
+
+    /// <summary>
     /// The player whose game's step of a creature that every game runs by itself this game took last, as the scene
     /// host's (see OnOwnCreature).
     /// </summary>
@@ -2761,8 +2769,12 @@ internal partial class CoopSave {
         // when that player is its own: the knight a moment behind here, still on its way to the guard that parried a
         // blow of this game's player there (review)
         _waysThrough.Remove(fsm);
-        var way = WayInto(fsm, update.StateName);
         var from = fsm.ActiveStateName;
+
+        // What is left of a way of its own here goes on in this frame first, as it would, and then it is put where the
+        // scene host's is (see PlayOnInAFrame), but for a member who has just come in
+        var playedOn = update.PartCount == OwnToldPart ? [] : PlayOnInAFrame(fsm, update.StateName);
+        var way = WayInto(fsm, update.StateName);
 
         // A grab takes it from wherever it is, but for where it lies away, which it comes out of first (see WalkInto)
         if (way != null && LiesSoon(fsm.ActiveState) && IsGrabState(fsm, fsm.GetState(update.StateName)) &&
@@ -2841,9 +2853,11 @@ internal partial class CoopSave {
         var how = way != null ? $"by '{way.Name}'" + (through ? $", on its way through '{fsm.ActiveStateName}'" : "")
             : _wayInStates.Count > 0 ? $"through '{string.Join("', '", _wayInStates)}'"
             : "straight";
+        var on = playedOn.Count > 0 ? $"on through '{string.Join("', '", playedOn)}' in this frame, then " : "";
         Logger.Info(
-            $"[Own creatures] '{place}' goes from '{from}' to '{update.StateName}' {how} as in {player.Username}'s " +
-            $"game{(update.PartCount is OwnStruckPart or OwnHostStruckPart ? " at a blow there" : "")}, where it " +
+            $"[Own creatures] '{place}' goes from '{from}' {on}to '{update.StateName}' {how} as in " +
+            $"{player.Username}'s game" +
+            (update.PartCount is OwnStruckPart or OwnHostStruckPart ? " at a blow there" : "") + ", where it " +
             $"{(moves && !stays ? "was there" : "is here")}, {away:F1} away" +
             (KeepsItsPlace(fsm, update) ? ", as its move puts it at a place of its own" : "") + BesideAsTold(update)
         );
@@ -3069,6 +3083,54 @@ internal partial class CoopSave {
             _wayInLoop = null;
             _wayInStep = null;
         }
+    }
+
+    /// <summary>
+    /// Goes on in this frame through what is left here of a way that the scene host's creature did not go, before the
+    /// state machine is put where the scene host's is and set into a step of the scene host's that no way out of its
+    /// state leads to (USER 12-02 "如果非要一招内瞬移到另一个位置，你原本的做法会把后续步骤丢掉，这样不好，就换成一帧内把剩余
+    /// 函数做完，然后再拉到那个位置"): from state to state as each finishes, into states that it gets to only through the
+    /// state that it is in, every one doing what it does as it is entered, with no sound and no shake (see
+    /// <see cref="EnterQuietOnTheWay"/>), until it comes to one whose way on waits for the scene host's step, or that
+    /// finishes into no such state, or from which a way leads into the step. Set straight past them, the lace of the
+    /// tower, whose dive missed the floor here and flashed her away as the scene host's landed, never came out of the
+    /// flash, where her body takes weight and touch again: her next dives went through the floor, and a bounce took her
+    /// off at 45 degrees for 18.7 s (the user's log of 12-01, 20:35:19.823, 20:35:27.663 and 20:35:35.670).
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="step">The state of the step of the scene host's.</param>
+    /// <returns>The states that it went through.</returns>
+    private List<string> PlayOnInAFrame(Fsm fsm, string step) {
+        _playedOn.Clear();
+        if (fsm.ActiveState is not { } from || from.Name == step || WayInto(fsm, step) != null) {
+            return [];
+        }
+
+        var only = Entity.Action.FsmReader.StatesOnlyThrough(fsm, from);
+        _playingOn = fsm;
+        try {
+            for (var i = 0; i < MaxWayInSteps && fsm.ActiveState is { } at && at.Name != step &&
+                            WayInto(fsm, step) == null; i++) {
+                var on = Array.Find(
+                    at.Transitions,
+                    way => way.EventName == FsmEvent.Finished.Name && way.ToFsmState is { } to && only.Contains(to)
+                );
+                if (on == null) {
+                    break;
+                }
+
+                fsm.Event(on.FsmEvent);
+
+                // Its way on waits for the scene host's step there
+                if (fsm.ActiveState == at) {
+                    break;
+                }
+            }
+        } finally {
+            _playingOn = null;
+        }
+
+        return [.._playedOn];
     }
 
     /// <summary>
@@ -5582,10 +5644,15 @@ internal partial class CoopSave {
     /// <see cref="TakeWhatStepDid"/>), a move that this game plays by itself, the steps after which wait for its end
     /// (see <see cref="PlaysOwnMove"/>), a step that a state machine kept and waits for now, or that a blow there cut
     /// its state short for (see <see cref="UpdateKeptSteps"/>), and what such a state sets off in other state machines
-    /// as it starts. What a state on the way sets off in a part stays as quiet as it.
+    /// as it starts. What a state on the way sets off in a part stays as quiet as it. So does a state that a state
+    /// machine goes through in a frame on what is left of a way of its own (see <see cref="PlayOnInAFrame"/>).
     /// </summary>
     private void EnterQuietOnTheWay(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
-        if (!_takingKeptSteps && !_settingOntoLatest) {
+        if (_playingOn == fsm) {
+            _playedOn.Add(toState.Name);
+        }
+
+        if (!_takingKeptSteps && !_settingOntoLatest && _playingOn == null) {
             orig(fsm, toState);
             return;
         }
