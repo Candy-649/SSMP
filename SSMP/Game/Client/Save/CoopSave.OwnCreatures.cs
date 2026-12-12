@@ -1708,14 +1708,20 @@ internal partial class CoopSave {
         float corpseFlingMultiplier,
         bool overrideSpecialDeath
     ) {
-        // Where it is and how it is turned as the blow kills it, where every other game has it die too, and where the
-        // player that it goes after is beside it, at whom its death looks there too
+        // Where it is and how it is turned as the blow kills it, where every other game has it die too, and where its
+        // death looks, which its death here looks at too, as every other game's does (see DeathLookHere)
         var transform = self.transform;
         var where = transform.position;
         var facing = transform.localScale.x;
         var turned = transform.eulerAngles.z;
-        var target = tells ? AimedAtHere(self.gameObject) : null;
-        var beside = target != null ? target.transform.position - where : Vector3.zero;
+        var (lookedAt, look) = tells && !othersToTell && !OwnCreatures.IsMarkedDead(self.gameObject)
+            ? DeathLookHere(self.gameObject)
+            : (ThrownThings.NoPlayer, where);
+        var beside = lookedAt != ThrownThings.NoPlayer ? look - where : Vector3.zero;
+        if (lookedAt != ThrownThings.NoPlayer) {
+            OwnCreatures.SeeTargetAtDeath(self.gameObject, look);
+        }
+
         // How fast it goes and falls, which a death that its state machines play goes on with, and, in the scene host's
         // game, how many times it rolled, from which that death rolls on
         var body = self.GetComponent<Rigidbody2D>();
@@ -1733,12 +1739,17 @@ internal partial class CoopSave {
         // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
         var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
         die();
+        var died = self.isDead || self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self);
+
+        // No death came of it, like at the end of a phase of a boss (see below): nothing of it looks there
+        if (!died) {
+            OwnCreatures.ForgetDeathLook(self.gameObject);
+        }
 
         // A boss that dies here, at a blow or as told, stands the local player up if they lie in their cocoon, as the
         // death of a copy does (see StandUpAsABossDies): the end of a boss that takes the character found the player
         // lying there, as each game plays it on its own player (see BossRoomCoop.Endings)
-        if (OwnCreatures.Has(self.gameObject) &&
-            (self.isDead || self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self))) {
+        if (OwnCreatures.Has(self.gameObject) && died) {
             StandUpAsABossDies(self);
         }
 
@@ -1755,8 +1766,7 @@ internal partial class CoopSave {
             return null;
         }
 
-        if (!tells || !self.isDead && !(self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self)) ||
-            !OwnCreatures.MarkDead(self.gameObject) || othersToTell) {
+        if (!tells || !died || !OwnCreatures.MarkDead(self.gameObject) || othersToTell) {
             return null;
         }
 
@@ -1765,8 +1775,9 @@ internal partial class CoopSave {
         var death = OwnCreatures.CountDeath(creature);
         Logger.Info(
             $"[Own creatures] '{place}' died here at ({where.x:F1}, {where.y:F1}), its death {death} here, as the " +
-            "members in the room are told" +
-            (target != null ? $", the player it goes after {beside.x:F1}, {beside.y:F1} from it" : "")
+            "members in the room are told" + (lookedAt != ThrownThings.NoPlayer
+                ? $", its death looking at the player {beside.x:F1}, {beside.y:F1} from it"
+                : "")
         );
         var word = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.OwnCreature,
@@ -1775,7 +1786,7 @@ internal partial class CoopSave {
             PartCount = 2,
             Sequence = death,
             Key = self.isDead && !playsItsDeath ? 1UL : 0UL,
-            Part = ThrownThings.CodeOf?.Invoke(target) ?? ThrownThings.NoPlayer,
+            Part = lookedAt,
             Amounts = counts,
             Values = [
                 where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall
@@ -1831,6 +1842,37 @@ internal partial class CoopSave {
 
         var hero = HeroController.SilentInstance;
         return hero != null ? hero.gameObject : null;
+    }
+
+    /// <summary>
+    /// The player at whom the death of a creature that every game runs by itself looks as it dies here, as the word of
+    /// a player names them (see ThrownThings.CodeOf), and where, which the word of its death tells every other game,
+    /// whose death looks there, as it does here (see OwnCreatures.SeeTargetAtDeath): the player whose blow kills it,
+    /// where they stood from it as the blow landed, whomever it goes after; this game's player where they stand, and
+    /// another where their game had them beside it, on that side of it (see CoopHits.HitRoomObject). One that no blow
+    /// of a player kills looks at the player it goes after, as the game has its death look. The game's own death of a
+    /// creature looks at the player that it goes after, who in a game of one is the one who strikes: the stick insect
+    /// of a boss's fight, which a blow of the user's killed in Luminary's game as it flew over them, looked there to
+    /// where the user stood a hair to its left and flung its body to the right, while the word told the user's game
+    /// that the player it went after stood 3.6 to its right, where it had flown on to by then, and the body flew off the
+    /// other way there, 15.7 apart (both logs of 12-01, 21:34:00.085 and 21:34:00.617; USER 12-03 "死了就是死了啊，谁打的，
+    /// 它就往哪边死啊", "修吧").
+    /// </summary>
+    /// <param name="creature">The creature, or a part of one with health of its own.</param>
+    private static (ushort Player, Vector3 Place) DeathLookHere(GameObject creature) {
+        if (CoopHits.IsMakingLocalStrike && HeroController.SilentInstance is { } hero) {
+            return (ThrownThings.ThrowersPlayer, hero.transform.position);
+        }
+
+        if (CoopHits.IsReplayingPartnersStrike && OwnCreatures.TargetSeen is { } seen &&
+            seen.Creature == OwnCreatures.Owning(creature)) {
+            return (CoopHits.ReplayedStriker, seen.Place);
+        }
+
+        var target = AimedAtHere(creature);
+        return target != null
+            ? (ThrownThings.CodeOf?.Invoke(target) ?? ThrownThings.NoPlayer, target.transform.position)
+            : (ThrownThings.NoPlayer, creature.transform.position);
     }
 
     /// <summary>
@@ -2449,7 +2491,7 @@ internal partial class CoopSave {
                 $"[Own creatures] '{place}' died in {player.Username}'s game, its death {update.Sequence} there, and " +
                 $"dies here too, where it {(isPut ? "did there" : "is here")}, " +
                 $"{Vector2.Distance(dying.position, diedAt):F1} away, with {health.hp} health here" + (lookedAt
-                    ? $", the player it goes after {update.Values[4]:F1}, {update.Values[5]:F1} from it there"
+                    ? $", its death looking at the player {update.Values[4]:F1}, {update.Values[5]:F1} from it there"
                     : "")
             );
             if (isPut) {
@@ -2457,8 +2499,9 @@ internal partial class CoopSave {
                 dying.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
             }
 
-            // Its death looks at the player that it went after where that game had them beside it, and falls the way
-            // it fell there
+            // Its death looks where that game's looked, at the player whose blow killed it there, where they stood from
+            // it as the blow landed, or at the player that it went after (see DeathLookHere), and falls the way it fell
+            // there
             var scale = dying.localScale;
             scale.x = update.Values[2];
             dying.localScale = scale;

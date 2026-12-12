@@ -967,8 +967,8 @@ internal partial class GamePatcher {
             RetargetFsmActionGameObjectFields(self, stood, onlyWherePlayer: true);
         }
 
-        // So does the first look at the player of a death that another game told of (see
-        // Entity.OwnCreatures.SeeTargetAtDeath)
+        // So does the first look at the player of a death, where the word of it says, in the game that tells it as
+        // in every other (see Entity.OwnCreatures.SeeTargetAtDeath)
         var atDeath = LooksAtDeath(self);
         if (atDeath != null) {
             RetargetFsmActionGameObjectFields(
@@ -1100,8 +1100,8 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// The stand-in for the player that the death of a creature that every game runs by itself looks at first, where
-    /// the game that told of the death had them (see Entity.OwnCreatures.SeeTargetAtDeath), for an action of the
-    /// creature or of a part of it that looks once at where the player is, while it goes after one.
+    /// the word of the death says (see Entity.OwnCreatures.SeeTargetAtDeath), for an action of the creature or of a
+    /// part of it that looks once at where the player is, while it goes after one.
     /// </summary>
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksAtDeath(FsmStateAction action) {
