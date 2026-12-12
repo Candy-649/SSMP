@@ -2187,7 +2187,7 @@ internal partial class CoopSave {
             Kind = CoopSaveUpdateKind.OwnCreature,
             Scene = machine.gameObject.scene.name,
             ObjectPath = OwnCreatures.PlaceOf(machine.gameObject),
-            FsmName = machine.FsmName,
+            FsmName = MachineKeys.Of(machine),
             StateName = step.State,
             Amounts = step.Counts,
             Part = ThrownThings.CodeOf?.Invoke(AimedAtHere(machine.gameObject)) ?? ThrownThings.NoPlayer,
@@ -2866,7 +2866,7 @@ internal partial class CoopSave {
         if (!_takingStepsAfterMove &&
             update.PartCount is not (OwnEmptiedPart or OwnStrikeDonePart or OwnStruckFreePart) &&
             PlaysMoveThrough(creature) is { } waiting &&
-            (PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName) is not { } its || !AwaitsLocalBlow(its.Fsm))) {
+            (MachineKeys.FindOn(creature, update.FsmName) is not { } its || !AwaitsLocalBlow(its.Fsm))) {
             var afterMove = _stepsAfterMove[waiting];
             afterMove.Add((player, update));
             Logger.Info(
@@ -3383,14 +3383,12 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The state machine of a creature that every game runs by itself, or of a part of one, that a step of another
-    /// game's is of: the one of its name that has the state, as a child of the hunters has two of one name, and the
-    /// step of one, taken for the other's, threw (the user's log of 11-29, 20:28:44.516).
+    /// game's is of, by the name by which every game knows it (see MachineKeys), in place of the one of its name that
+    /// has the state (ae5d86e): a child of the hunters has two of one name, and the step of one, taken for the
+    /// other's, threw (the user's log of 11-29, 20:28:44.516).
     /// </summary>
     private static PlayMakerFSM? MachineOfStep(GameObject creature, CoopSaveUpdate step) {
-        return PlayMakerFSM.FsmList.Find(
-            machine => machine.gameObject == creature && machine.FsmName == step.FsmName &&
-                       machine.Fsm.GetState(step.StateName) != null
-        );
+        return MachineKeys.FindOn(creature, step.FsmName);
     }
 
     /// <summary>
@@ -6524,8 +6522,9 @@ internal partial class CoopSave {
                     : [];
             // The latest step of this state machine, which may be one of those that waited for its move (review of
             // 188c2fb: the last that it kept stood for it, and was older)
+            var key = MachineKeys.Of(fsm);
             var latest = kept.Select(each => each.Step).Concat(after.Select(each => each.Step)).Last(step =>
-                step.ObjectPath == kept[0].Step.ObjectPath && step.FsmName == fsm.Name && step.PartCount != OwnPickPart
+                step.ObjectPath == kept[0].Step.ObjectPath && step.FsmName == key && step.PartCount != OwnPickPart
             );
             var setAt = FsmTime.RealtimeSinceStartup;
             // The last word of each state machine of the creature and of its parts, and apart from it its last pick,
@@ -6576,8 +6575,9 @@ internal partial class CoopSave {
     /// </summary>
     private bool IsLastStepState(Fsm fsm, FsmState state) {
         var place = OwnCreatures.PlaceOf(fsm.GameObject);
+        var key = MachineKeys.Of(fsm);
         return _lastSteps.Any(
-            last => last.PartCount != OwnPickPart && last.ObjectPath == place && last.FsmName == fsm.Name &&
+            last => last.PartCount != OwnPickPart && last.ObjectPath == place && last.FsmName == key &&
                     last.StateName == state.Name
         );
     }

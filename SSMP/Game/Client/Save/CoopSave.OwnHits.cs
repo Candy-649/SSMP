@@ -166,7 +166,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         var (by, into) = (update.Names[0], update.Names[1]);
         var told = $"'{place}' hurt a player in {player.Username}'s game, from '{update.StateName}' into '{into}'";
 

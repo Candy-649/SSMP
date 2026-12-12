@@ -152,7 +152,7 @@ internal partial class CoopSave {
                     Scene = moving.scene.name,
                     ObjectPath = OwnCreatures.PlaceOf(moving),
                     PartCount = OwnFollowPart,
-                    FsmName = machine.FsmName,
+                    FsmName = MachineKeys.Of(machine),
                     StateName = state.Name,
                     Part = ThrownThings.CodeOf?.Invoke(AimedAtHere(moving)) ?? ThrownThings.NoPlayer,
                     Values = [at.x, at.y, speed.x, speed.y],
@@ -179,7 +179,7 @@ internal partial class CoopSave {
             new Vector2(update.Values[0], update.Values[1]), new Vector2(update.Values[2], update.Values[3]),
             Time.unscaledTime
         );
-        if (PlayMakerFSM.FindFsmOnGameObject(moving, update.FsmName) is { } machine &&
+        if (MachineKeys.FindOn(moving, update.FsmName) is { } machine &&
             GoesBy(_ownFollows[moving], machine.Fsm) &&
             ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } target && target != null) {
             GamePatcher.TakeSceneHostsTarget(moving, target);
@@ -225,9 +225,9 @@ internal partial class CoopSave {
     /// here by itself.
     /// </summary>
     private bool GoesBy(OwnFollow word, Fsm fsm) {
-        return !word.Over && Time.unscaledTime - word.CameAt < OwnFollowLifetime && word.FsmName == fsm.Name &&
-               word.StateName == fsm.ActiveStateName && OwnCreatures.FollowsSceneHost(fsm.GameObject) &&
-               !PlaysOwnMove(fsm);
+        return !word.Over && Time.unscaledTime - word.CameAt < OwnFollowLifetime &&
+               word.FsmName == MachineKeys.Of(fsm) && word.StateName == fsm.ActiveStateName &&
+               OwnCreatures.FollowsSceneHost(fsm.GameObject) && !PlaysOwnMove(fsm);
     }
 
     /// <summary>
@@ -238,7 +238,7 @@ internal partial class CoopSave {
     /// (the user's log of 11-29, 21:04:52.435, 21:05:01.654 and 21:05:13.860).
     /// </summary>
     private void LetGoOfOwnFollow(Fsm fsm) {
-        if (_ownFollows.TryGetValue(fsm.GameObject, out var word) && word.FsmName == fsm.Name) {
+        if (_ownFollows.TryGetValue(fsm.GameObject, out var word) && word.FsmName == MachineKeys.Of(fsm)) {
             _ownFollows[fsm.GameObject] = word with { Over = true };
             EndFollowingHost(fsm.GameObject);
         }
@@ -275,7 +275,7 @@ internal partial class CoopSave {
             if (moving == null || Time.unscaledTime - word.CameAt >= OwnFollowLifetime) {
                 _ownFollows.Remove(moving!);
                 EndFollowingHost(moving);
-            } else if (PlayMakerFSM.FindFsmOnGameObject(moving, word.FsmName) is not { } machine ||
+            } else if (MachineKeys.FindOn(moving, word.FsmName) is not { } machine ||
                        !GoesBy(word, machine.Fsm)) {
                 EndFollowingHost(moving);
             }

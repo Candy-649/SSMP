@@ -418,7 +418,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         if (_ledMoves.TryGetValue(fsm, out var move) && move.Leader == player.Id && move.Number == number) {
             move.Pending[step] = update;
             if (step != move.Next) {

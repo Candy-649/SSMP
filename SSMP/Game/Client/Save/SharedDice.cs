@@ -517,15 +517,15 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// The number under which how many things a state machine told is counted among the roll counts of its object (see
-    /// <see cref="NextTellName"/>), as a roll of none of its actions: each state machine counts its own, which its own
-    /// steps set and match, as they do its rolls. One count for the whole object went with a step of any of its state
-    /// machines: the counter of the hunter of the bone town, put to the scene host's step a moment before the hunter
-    /// here called its spikes, took that game's count with the call there in it, and the spikes here came up under the
-    /// count after (the user's log of 12-06, 21:31:03.894).
+    /// The number under which how many things a state machine told is counted among the roll counts of its object, by
+    /// the name by which every game knows it (see MachineKeys, <see cref="NextTellName"/>), as a roll of none of its
+    /// actions: each state machine counts its own, which its own steps set and match, as they do its rolls. One count
+    /// for the whole object went with a step of any of its state machines: the counter of the hunter of the bone town,
+    /// put to the scene host's step a moment before the hunter here called its spikes, took that game's count with the
+    /// call there in it, and the spikes here came up under the count after (the user's log of 12-06, 21:31:03.894).
     /// </summary>
     private static int TellRoller(PlayMakerFSM machine) {
-        return Identify(WithoutClone(machine.gameObject.name), machine.FsmName, TellsState, -1);
+        return Identify(WithoutClone(machine.gameObject.name), MachineKeys.Of(machine), TellsState, -1);
     }
 
     /// <summary>
@@ -985,10 +985,11 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// The name that what a state machine of an object rolling under a name tells next rolls under, made from the name
-    /// of the object, the name of the state machine and how many things that state machine told under it before (see
-    /// <see cref="TellRoller"/>), so that every game that gave the object the same name makes the same one, whichever
-    /// of its state machines told first there (see ToldParts); or null if the object rolls with the game's own dice.
-    /// What a state machine that a state runs (RunFSM) tells, the state machine that runs it tells.
+    /// of the object, the name by which every game knows the state machine (see MachineKeys) and how many things that
+    /// state machine told under it before (see <see cref="TellRoller"/>), so that every game that gave the object the
+    /// same name makes the same one, whichever of its state machines told first there (see ToldParts); or null if the
+    /// object rolls with the game's own dice. What a state machine that a state runs (RunFSM) tells, the state machine
+    /// that runs it tells.
     /// </summary>
     /// <param name="sender">The state machine that tells something.</param>
     public static string? NextTellName(HutongGames.PlayMaker.Fsm sender) {
@@ -1000,7 +1001,7 @@ internal static partial class SharedDice {
         var roller = TellRoller(machine);
         named.Times.TryGetValue(roller, out var tells);
         named.Times[roller] = ++tells;
-        return named.Name + ">" + machine.FsmName + ">" + tells.ToString(CultureInfo.InvariantCulture);
+        return named.Name + ">" + MachineKeys.Of(machine) + ">" + tells.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -1428,14 +1429,15 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// A number for an action that is the same in both games: from the name of its object, of its state machine, of its
-    /// state and its place in the state. The copy of an entity is named after the entity with "(Clone)" on the end,
-    /// which is left out, as many times as it is there: the copy of something spawned has it twice.
+    /// A number for an action that is the same in both games: from the name of its object, the name by which every game
+    /// knows its state machine (see MachineKeys), the name of its state and its place in the state. The copy of an
+    /// entity is named after the entity with "(Clone)" on the end, which is left out, as many times as it is there: the
+    /// copy of something spawned has it twice.
     /// </summary>
     private static int Identify(FsmStateAction action, PlayMakerFSM fsm) {
         var state = action.State;
         var place = state == null ? -1 : Array.IndexOf(state.Actions, action);
-        return Identify(WithoutClone(fsm.gameObject.name), fsm.FsmName, state?.Name ?? "", place);
+        return Identify(WithoutClone(fsm.gameObject.name), MachineKeys.Of(fsm), state?.Name ?? "", place);
     }
 
     /// <summary>

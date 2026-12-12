@@ -98,7 +98,7 @@ internal partial class CoopHits {
             Kind = CoopHitKind.ThrownCatch,
             Scene = SceneManager.GetActiveScene().name,
             Path = ThrownThings.PathOf(key, mark, fsm.GameObject),
-            Responder = fsm.Name,
+            Responder = MachineKeys.Of(fsm),
             Tag = transition.EventName,
             Hit = stream.ToArray()
         };
@@ -122,7 +122,7 @@ internal partial class CoopHits {
     /// </summary>
     private void ShowThrownCatch(CoopHitUpdate update) {
         if (FindPlace(update) is not { } part || !ThrownThings.TryGetMark(part, out var mark) ||
-            PlayMakerFSM.FindFsmOnGameObject(part, update.Responder) is not { } machine || machine == null) {
+            MachineKeys.FindOn(part, update.Responder) is not { } machine) {
             NotReplayed(update, "catch", "the thing is not here");
             return;
         }

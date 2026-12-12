@@ -140,7 +140,7 @@ internal partial class CoopSave {
         var place = OwnCreatures.PlaceOf(creature);
         var who = GamePatcher.DescribePlayer(player);
         if (OwnCreatures.RunsHere(creature)) {
-            TellPartLook(part, partPath, self.Name, toState.Name, place, player, who);
+            TellPartLook(part, partPath, MachineKeys.Of(self), toState.Name, place, player, who);
             _lookRun = (self, Time.frameCount);
             EnterQuietOnTheWay(orig, self, toState);
             return true;
@@ -150,7 +150,7 @@ internal partial class CoopSave {
             return false;
         }
 
-        var key = PartLookKey(part.scene.name, partPath, self.Name, toState.Name);
+        var key = PartLookKey(part.scene.name, partPath, MachineKeys.Of(self), toState.Name);
         var own = player.transform.position;
         MachineSwitchToStateField?.SetValue(self, null);
         if (TakePartLookWord(key) is { } word) {
@@ -183,7 +183,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="part">The part.</param>
     /// <param name="partPath">Where the part is.</param>
-    /// <param name="fsmName">Its state machine.</param>
+    /// <param name="fsmName">The name by which every game knows its state machine (see MachineKeys).</param>
     /// <param name="stateName">The state of the look.</param>
     /// <param name="place">The creature's name in every game (see OwnCreatures.PlaceOf).</param>
     /// <param name="player">The player.</param>

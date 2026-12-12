@@ -170,7 +170,7 @@ internal partial class CoopSave {
             Kind = CoopSaveUpdateKind.OwnCreature,
             Scene = creature.scene.name,
             ObjectPath = OwnCreatures.PlaceOf(creature),
-            FsmName = machine.FsmName,
+            FsmName = MachineKeys.Of(machine),
             StateName = at.Name,
             PartCount = OwnTryPart,
             Key = won ? 1UL : 0UL
@@ -182,7 +182,7 @@ internal partial class CoopSave {
     /// the creature comes to the try, and a miss counts in the scene host's game, which waits for every player's.
     /// </summary>
     private void TakeTry(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
-        var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         if (!_ownTries.TryGetValue(fsm, out var tried)) {
             tried = new OwnTry();
             _ownTries[fsm] = tried;

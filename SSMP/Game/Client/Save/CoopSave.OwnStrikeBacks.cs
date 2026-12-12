@@ -127,7 +127,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var fsm = PlayMakerFSM.FindFsmOnGameObject(creature, update.FsmName).Fsm;
+        var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
 
         // Not while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; USER 12-06 "总之写成
         // 通用规则，用蕾丝那套")
