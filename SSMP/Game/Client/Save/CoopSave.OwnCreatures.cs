@@ -2923,7 +2923,8 @@ internal partial class CoopSave {
     /// side of that place here, as far beside it as there, as its move goes the way that it went there. One whose move
     /// takes it to a place of its own, or that puts something where they are, looks where they stood all the same (see
     /// KeepsItsPlace, PlacesByPlayer). At a blow, a catch, a strike back or what something outside it told it, which
-    /// plays where it is or where it was put, beside it, so that it falls the way that it fell there.
+    /// plays where it is or where it was put, beside it, so that it falls the way that it fell there. What it sets off
+    /// of the room as it starts the step looks where they stood there (see OwnCreatures.TargetStood).
     /// </summary>
     /// <param name="fsm">The state machine of the creature that starts the step.</param>
     /// <param name="step">The step.</param>
@@ -2934,15 +2935,15 @@ internal partial class CoopSave {
 
         var here = fsm.GameObject.transform.position;
         var beside = new Vector3(step.Values[OwnBesideValue], step.Values[OwnBesideValue + 1], 0f);
+        var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
         var seen = here + beside;
         if (step.PartCount == 0 && MovesAt(fsm, step)) {
-            var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
             seen = KeepsItsPlace(fsm, step) || PlacesByPlayer(fsm.GetState(step.StateName))
                 ? stood
                 : OwnCreatures.OnTheSideTold(here, stood, beside);
         }
 
-        OwnCreatures.SeeTargetThere(fsm.GameObject, seen);
+        OwnCreatures.SeeTargetThere(fsm.GameObject, seen, stood);
     }
 
     /// <summary>

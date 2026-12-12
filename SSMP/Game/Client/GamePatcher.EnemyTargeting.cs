@@ -560,6 +560,7 @@ internal partial class GamePatcher {
         TargetOwnerCache.Clear();
         SetOffByEnemy.Clear();
         SetOffForPlayer.Clear();
+        LookedWhereStood.Clear();
         ClearNeedolinTargets();
         ClearMoveStartTargets();
         ClearSenders();
@@ -959,6 +960,10 @@ internal partial class GamePatcher {
             RetargetFsmActionGameObjectFields(
                 self, there, ActionRegistry.TargetedWherePlayerActionTypes.Contains(self.GetType().Name)
             );
+        } else if (LooksWhereStood(self) is { } stood) {
+            // So does a part of the room that the creature sets off as it starts that step, where that game had the
+            // player stand, by what of its looks looked at a player
+            RetargetFsmActionGameObjectFields(self, stood, onlyWherePlayer: true);
         }
 
         // So does the first look at the player of a death that another game told of (see
@@ -1007,6 +1012,49 @@ internal partial class GamePatcher {
             ? there
             : null;
     }
+
+    /// <summary>
+    /// The stand-in for the player that a creature goes after, where another game had them stand as it took the step
+    /// that the creature starts here now (see Entity.OwnCreatures.TargetStood), for an action of a part of the room
+    /// that the creature sets off as it starts it (see <see cref="NoteWhatAnEnemySetsOff"/>), which looks once at
+    /// where the player is: what that part lays out round the player goes where it went there, as the creature's own
+    /// looks do (see <see cref="LooksThere"/>). The needles that the weaver's step sets off went round where each game
+    /// had the player, a little apart, and the spears of the conductor, the wall spikes of the queen of the flowers and
+    /// the bells that the widow throws as well (USER 12-02 "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置",
+    /// "做吧").
+    /// </summary>
+    /// <param name="action">The action, which starts now.</param>
+    private static GameObject? LooksWhereStood(FsmStateAction action) {
+        if (Entity.OwnCreatures.TargetStood is not { } stood || Entity.OwnCreatures.TargetThere is not { } seen ||
+            action.Fsm?.GameObject is not { } looker || looker == null || action is SetGameObject or GetScale ||
+            !LooksOnce(action) || GetFsmActionTarget(looker) != null || GetEnemyTargetOwner(looker) is not { } owner ||
+            !SetOffByEnemy.TryGetValue(owner.GetInstanceID(), out var enemy) || enemy == null ||
+            Entity.OwnCreatures.Owning(seen.Creature) != enemy) {
+            return null;
+        }
+
+        var id = owner.GetInstanceID();
+        if (!LookedWhereStood.TryGetValue(id, out var looked) || looked != stood.transform.position) {
+            LookedWhereStood[id] = stood.transform.position;
+            var player = GetTargetOfWhoSetItOff(looker);
+            Logger.Info(
+                $"[Own creatures] '{ScenePath.Get(looker.transform)}', set off by '{enemy.name}' as it starts a " +
+                "step of another game, looks at the player that it goes after where that game had them stand, " +
+                $"({stood.transform.position.x:F1}, {stood.transform.position.y:F1})" + (player != null
+                    ? $", {Vector2.Distance(player.transform.position, stood.transform.position):F1} from where " +
+                      $"{DescribePlayer(player)} is here"
+                    : "")
+            );
+        }
+
+        return stood;
+    }
+
+    /// <summary>
+    /// Where each part of the room set off by a creature looked last for the player where another game had them stand
+    /// (see <see cref="LooksWhereStood"/>), by the part, so that the log says it once for each step.
+    /// </summary>
+    private static readonly Dictionary<int, Vector3> LookedWhereStood = new();
 
     /// <summary>
     /// The stand-in for the player that the death of a creature that every game runs by itself looks at first, where
