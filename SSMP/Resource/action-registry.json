@@ -547,7 +547,8 @@
   },
   {
     "type": "CheckYPositionV2",
-    "update_field": "everyFrame"
+    "update_field": "everyFrame",
+    "targeted_where_player": true
   },
   {
     "type": "CheckZPosition",
@@ -963,7 +964,8 @@
     "update_field": "everyFrame"
   },
   {
-    "type": "LineCast2d"
+    "type": "LineCast2d",
+    "targeted_where_player": true
   },
   {
     "type": "ListenForAttack"

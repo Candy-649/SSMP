@@ -122,7 +122,9 @@ internal partial class CoopSave {
     /// the words for one that something else of the room lets out, at a moment of its own in each game, and has not yet
     /// here, like the pilgrim in a sack: it came out 0.2 s after the scene host's, whose attack had begun, lay in wait
     /// for the first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
-    /// 20:07:32.838).
+    /// 20:07:32.838). And so do the words for one that the room just let out here, whose state machines start in the
+    /// next frame and would start over what the word set them to, like the creatures of a part of the room that comes
+    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         // A part is of its creature also once the creature is gone (see OwnCreatures.Owning), and the gone creature,
@@ -144,6 +146,11 @@ internal partial class CoopSave {
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
                 "where its wave has called it out, and goes on as there once its wave does here"
             );
+            _wordsAsItComesOut[whole] = [(player, update)];
+            return true;
+        }
+
+        if (IsStarting(whole) && !_deathsOwed.ContainsKey(whole)) {
             _wordsAsItComesOut[whole] = [(player, update)];
             return true;
         }
@@ -183,6 +190,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a creature is out, with a state machine that has yet to start.
+    /// </summary>
+    private static bool IsStarting(GameObject creature) {
+        return creature.activeInHierarchy &&
+               creature.GetComponents<PlayMakerFSM>().Any(machine => machine.enabled && !machine.Fsm.Started);
+    }
+
+    /// <summary>
     /// Whether a creature has not come out of where the room keeps it yet: off, with no state machine that ever ran.
     /// </summary>
     private static bool HasNotRun(GameObject creature) {
@@ -212,8 +227,7 @@ internal partial class CoopSave {
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
             if (creature != null &&
-                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || creature.activeInHierarchy &&
-                    creature.GetComponents<PlayMakerFSM>().Any(machine => machine.enabled && !machine.Fsm.Started))) {
+                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || IsStarting(creature))) {
                 continue;
             }
 

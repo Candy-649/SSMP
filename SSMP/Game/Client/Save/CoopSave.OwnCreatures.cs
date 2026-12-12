@@ -2791,6 +2791,11 @@ internal partial class CoopSave {
                 return;
             }
 
+            // The words kept for it until it comes out here are of the life that ended there: taken as the wait for the
+            // summoner here ran out, they sent a creature of the summoner out of it alive, which had come back under
+            // it dead (review of 78abd6ef)
+            _wordsAsItComesOut.Remove(creature);
+
             // What it did there before a death that its state machines play, it does before it here
             if (update.Key == 0) {
                 TakeStepsBeforeDeath(creature);
