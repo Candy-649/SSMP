@@ -5854,6 +5854,8 @@ internal partial class CoopSave {
             var cutShort = CutShortThere(fsm, kept[0].Step);
             var toldNoMore = !kept[0].ByItself && !holds && !ReachesByItself(fsm, kept[0].Step.StateName);
             if (!holds && !cutShort && !toldNoMore && now - kept[0].Step.CameAt < MoveThroughWait) {
+                // Behind, it ends where it stands or winds up into that step sooner (see CatchUpBehind)
+                CatchUpBehind(fsm, kept[0].Step);
                 continue;
             }
 
