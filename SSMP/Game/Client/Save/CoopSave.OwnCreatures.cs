@@ -2875,8 +2875,10 @@ internal partial class CoopSave {
         foreach (var fsm in _keptOwnSteps.Keys.ToList()) {
             // Set onto the latest, another state machine of the creature may have got to its own as well. One that
             // waits here for the scene host's step out of where it is gets to none of them by itself (see
-            // ReachesByItself), and takes them at once
-            var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn);
+            // ReachesByItself), and takes them at once, but while later steps wait for a move of the creature here,
+            // behind which they would go (review of 347cb44): those are taken as they came, these first (see
+            // UpdateStepsAfterMove), or with these as it is set onto the latest
+            var holds = _heldOwnSteps.TryGetValue(fsm, out var heldIn) && PlaysMoveThrough(fsm.GameObject) == null;
             if (!_keptOwnSteps.TryGetValue(fsm, out var kept) ||
                 !holds && now - kept[0].Step.CameAt < MoveThroughWait) {
                 continue;
