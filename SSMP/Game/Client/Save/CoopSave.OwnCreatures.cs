@@ -1011,6 +1011,11 @@ internal partial class CoopSave {
         var turned = transform.eulerAngles.z;
         var target = tells ? AimedAtHere(self.gameObject) : null;
         var beside = target != null ? target.transform.position - where : Vector3.zero;
+        // Whether its state machines play this death, as the game hands it to them (ZERO HP) for one with a death of
+        // its own, which one of them may mark as dead at once: the boss of the shrine of the bell town goes into its
+        // death at that word and marks itself dead there, and its end then plays on, with the strike of the player
+        // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
+        var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
         orig(
             self, attackDirection, attackType, nailElements, source, ignoreEvasion, corpseFlingMultiplier,
             overrideSpecialDeath, disallowDropFlying
@@ -1060,7 +1065,7 @@ internal partial class CoopSave {
             ObjectPath = place,
             PartCount = 2,
             Sequence = death,
-            Key = self.isDead ? 1UL : 0UL,
+            Key = self.isDead && !playsItsDeath ? 1UL : 0UL,
             Part = ThrownThings.CodeOf?.Invoke(target) ?? ThrownThings.NoPlayer,
             Values = attackDirection is { } direction
                 ? [where.x, where.y, facing, turned, beside.x, beside.y, direction]
@@ -1535,7 +1540,10 @@ internal partial class CoopSave {
             // the last of the two drillers of the coral, which have such a death, is killed by the controller of
             // their fight, which takes that death off the one struck with no health left and kills it, and the
             // controller here, going into that state at the scene host's word, has no one struck to kill, so that
-            // the driller here only took the blow and fought on
+            // the driller here only took the blow and fought on. One whose state machines played its death there,
+            // which marked it dead, plays it here too as it is told (see OnOwnCreatureDie): the boss of the shrine of
+            // the bell town, killed here for good at that word, was gone at once, its end and its last strike never
+            // played
             if (update.Key == 1 && health.hasSpecialDeath) {
                 health.hasSpecialDeath = false;
                 Logger.Info($"[Own creatures] '{place}' died for good there, and so here too");
