@@ -269,12 +269,14 @@ internal partial class CoopSave {
     /// The kinds of actions that send their state on by what its creature does itself, with what they are given: a
     /// test of a number or a switch of its state machine, where it is against a mark, what a wall or the ground does to
     /// it as it moves, or the end of a while (see GoesOnByItself). The body of a creature touches no player: the body
-    /// of this game's player goes through creatures, and the figures of the others are triggers.
+    /// of this game's player goes through creatures, and the figures of the others are triggers. Not the next frame:
+    /// sent a frame after the state's looks at the players, it is the way that they did not take (review of 26d9231:
+    /// a scout that looked once and went on to dig the next frame dug in every game that follows the scene host's).
     /// </summary>
     private static readonly HashSet<string> OwnWayActionTypes = [
         "FloatCompare", "FloatTestToBool", "FloatSwitch", "IntCompare", "IntSwitch", "BoolTest", "BoolTestMulti",
         "BoolAllTrue", "BoolNoneTrue", "CheckXPosition", "CheckYPosition", "CheckCollisionSide",
-        "CheckCollisionSideEnter", "RayCast2d", "RayCast2dV2", "CheckIsCharacterGrounded", "Wait", "NextFrameEvent"
+        "CheckCollisionSideEnter", "RayCast2d", "RayCast2dV2", "CheckIsCharacterGrounded", "Wait"
     ];
 
     /// <summary>
@@ -762,11 +764,20 @@ internal partial class CoopSave {
 
         // The end of a run at the player it goes after, as it gets past them, and a way on that the state takes by what
         // the creature does itself, as it turns at a point of its own patrol or at a wall, which each game takes by
-        // itself (see GetsPastTarget, GoesOnByItself)
-        var way = (teller == null || teller == self) ? self.LastTransition?.EventName : null;
+        // itself (see GetsPastTarget, GoesOnByItself). Not once a way of the state waits for the scene host's step:
+        // that game may have taken it, as the players stood there (review of 26d9231). The way is the transition that
+        // the state machine takes now, out of its state: one that it is set into goes by none, and the last one that
+        // it took then is of another state (review of 26d9231)
+        var current = self.ActiveState;
+        var way = (teller == null || teller == self) && current != null &&
+                  self.LastTransition is { } last && last.ToState == toState.Name &&
+                  (Array.IndexOf(current.Transitions, last) >= 0 || Array.IndexOf(self.GlobalTransitions, last) >= 0)
+            ? last.EventName
+            : null;
         var getsPast = waitedFor && way != null && GetsPastTarget(self, way);
-        var byItself = waitedFor && !getsPast && way != null && self.ActiveState is { } current &&
-                       GoesOnByItself(current, way);
+        var byItself = waitedFor && !getsPast && way != null &&
+                       !(_heldOwnSteps.TryGetValue(self, out var heldIn) && heldIn == current!.Name) &&
+                       GoesOnByItself(current!, way);
 
         // A touch of this game's player that the state machine felt itself (see CoopSave.OwnTells): a strike of theirs
         // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0)
@@ -879,8 +890,12 @@ internal partial class CoopSave {
             steps.RemoveAt(0);
         }
 
-        // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep)
-        ReachKeptStep(self, toState.Name);
+        // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
+        // answers this one and the steps before it, which a later step of the scene host's to the same state is not
+        // to be taken for (see TakeOwnStep; review of 26d9231)
+        if (ReachKeptStep(self, toState.Name)) {
+            steps.Clear();
+        }
 
         // Where this game decides whom it goes after, it goes after the player it caught through the catch (see
         // GamePatcher.GoAfterGrabbed), and the player whose blow it strikes back at through the strike back (see
@@ -2545,7 +2560,9 @@ internal partial class CoopSave {
                 continue;
             }
 
-            if (held.UseVariable ? GamePatcher.IsTargetVariableName(held.Name) : held.Value == null && retargeted) {
+            // Nothing yet, in a variable or not, is where the game points it at the player as the action starts (see
+            // GamePatcher.ShouldWriteDirectTarget; review of 26d9231)
+            if (held.UseVariable && GamePatcher.IsTargetVariableName(held.Name) || held.Value == null && retargeted) {
                 return true;
             }
 
@@ -2588,7 +2605,7 @@ internal partial class CoopSave {
                     continue;
                 }
 
-                foreach (var each in machine.FsmStates) {
+                foreach (var each in StatesOf(machine)) {
                     foreach (var action in each.Actions) {
                         if (VariableSetOnAnother(action) is { } written) {
                             set.Add(written);
@@ -2615,7 +2632,7 @@ internal partial class CoopSave {
         set = [];
         foreach (var root in room.GetRootGameObjects()) {
             foreach (var machine in root.GetComponentsInChildren<PlayMakerFSM>(true)) {
-                foreach (var each in machine.FsmStates) {
+                foreach (var each in StatesOf(machine)) {
                     foreach (var action in each.Actions) {
                         if (VariableSetOnAnother(action) is { } written) {
                             set.Add(written);
@@ -2627,6 +2644,14 @@ internal partial class CoopSave {
 
         _roomSetValues[room.name] = set;
         return set;
+    }
+
+    /// <summary>
+    /// The states of a state machine of a room, those of its template where it has one: it is built from that only as
+    /// it is first switched on (PlayMakerFSM.Init), and holds a stand-in without them until then (review of 26d9231).
+    /// </summary>
+    private static FsmState[] StatesOf(PlayMakerFSM machine) {
+        return machine.FsmTemplate != null ? machine.FsmTemplate.fsm.States : machine.FsmStates;
     }
 
     /// <summary>
@@ -3352,22 +3377,24 @@ internal partial class CoopSave {
 
     /// <summary>
     /// A state machine got by itself to the state of a step of the scene host's that it kept, which goes, with those
-    /// before it.
+    /// before it: whether it kept one.
     /// </summary>
-    private void ReachKeptStep(Fsm fsm, string stateName) {
+    private bool ReachKeptStep(Fsm fsm, string stateName) {
         if (!_keptOwnSteps.TryGetValue(fsm, out var kept)) {
-            return;
+            return false;
         }
 
         var index = kept.FindIndex(each => each.Step.StateName == stateName);
         if (index < 0) {
-            return;
+            return false;
         }
 
         kept.RemoveRange(0, index + 1);
         if (kept.Count == 0) {
             _keptOwnSteps.Remove(fsm);
         }
+
+        return true;
     }
 
     /// <summary>
