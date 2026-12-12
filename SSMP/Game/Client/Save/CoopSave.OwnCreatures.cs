@@ -3146,11 +3146,11 @@ internal partial class CoopSave {
     /// they come into that part, never through a move before it. That it gets up is the scene host's, and the way that
     /// it gets up by is never by where this game has the players: by its range here, a great reed that a boss calls in
     /// with a target of its own would have woken and roared, where the scene host's got up by its target (review of
-    /// 8217605). Where the rest does not get it up here by itself, a word from outside does, as a blow would, by the
-    /// shortest way that one takes to the step: a way that the rest takes by what it finds itself, like the one by that
-    /// target, is for those that find it. Set straight from its rest into the step, such a reed kept the box that it
-    /// rests on, which getting up takes away, and its stomps slid along the floor instead of landing, put back by up to
-    /// 38.4 (the user's log of 12-01, 21:25:47.026).
+    /// 8217605). Where the rest does not get it up here by itself, it goes by the shortest way to the step of those
+    /// that the rest does not take by what it finds itself (see <see cref="GetsUpBy"/>), by its wake rather than by the
+    /// target that such a reed is given, or a mark of the save of a later round. Set straight from its rest into the
+    /// step, such a reed kept the box that it rests on, which getting up takes away, and its stomps slid along the
+    /// floor instead of landing, put back by up to 38.4 (the user's log of 12-01, 21:25:47.026).
     /// </summary>
     private void WalkInto(Fsm fsm, CoopSaveUpdate update) {
         var step = update.StateName;
@@ -3178,15 +3178,11 @@ internal partial class CoopSave {
             for (var i = 0; i < MaxWayInSteps && OwnCreatures.PlaysSceneHostsStep(fsm) &&
                  !_wayInLoop.Contains(fsm.ActiveStateName); i++) {
                 var at = fsm.ActiveState;
-                var wake = at == up?.Rest
-                    ? FirstStepOfWay(
-                        fsm, step, way => Array.TrueForAll(at.Actions, action => SendsIn(action, way.EventName) == null)
-                    )
-                    : null;
+                var wake = at == up?.Rest ? FirstStepOfWay(fsm, step, way => GetsUpBy(at, way)) : null;
                 if (wake != null) {
                     Logger.Info(
                         $"[Own creatures] '{place}' does not get up from '{at.Name}' of '{fsm.Name}' here by itself, " +
-                        $"and is got up by '{wake.Name}', a word from outside"
+                        $"and is got up by '{wake.Name}', which it does not find itself"
                     );
                 }
 
@@ -3212,13 +3208,16 @@ internal partial class CoopSave {
     /// Where a creature that has not got up yet rests, and the part of its state machine that a step of the scene
     /// host's goes round in without it, or null for one that is up. It has not got up in one of the states that its
     /// state machine starts with and goes on through by itself, from state to state as each one finishes, up to the
-    /// first that does not: the rest, where it waits for something to get it up, like a great reed in its web. The
-    /// step is not one of those, it goes round without the rest, and every way out of the rest goes into that part
-    /// through states that get it up (see <see cref="GetsUpInto"/>). A state that a creature waits in as it is up,
-    /// out of which a way goes into a check or a pick, is no rest: on a way out of it, the stun watch of a boss would
-    /// have checked its hits by this game's own count and set it stunned, and a pilgrim that charges, which sits in its
-    /// idle as it is up, would have played the start of a charge, with the noise that it makes, by this game's own look
-    /// (review of 8217605).
+    /// first that does not: the rest, where it waits for something to get it up, like a great reed in its web or the
+    /// boss of the falling rocks asleep in its cave. The step is not one of those, it goes round without the rest, and
+    /// every way that the rest may be got up by (see <see cref="GetsUpBy"/>), of which there is one at least, goes into
+    /// that part through states that get it up (see <see cref="GetsUpInto"/>). A state that picks a way at random
+    /// waits for nothing, and a state that a creature waits in as it is up, out of which a way goes into a check or a
+    /// pick, is no rest either: on a way out of it, the stun watch of a boss would have checked its hits by this game's
+    /// own count and set it stunned, and a pilgrim that charges, which sits in its idle as it is up, would have played
+    /// the start of a charge, with the noise that it makes, by this game's own look (review of 8217605); a hunter of
+    /// the coral, whose pick of a throw or a leap comes at the end of the states that it starts with, would have been
+    /// put into its cross over, the one way out of the pick that it does not pick.
     /// </summary>
     private static WayUpFrom? WayUp(Fsm fsm, string step) {
         var start = new HashSet<string>();
@@ -3228,28 +3227,45 @@ internal partial class CoopSave {
             rest = fsm.GetState(finished.ToState);
         }
 
-        // Its start goes round or leads nowhere, it is up, or the step is on its way to the rest
+        // Its start goes round or leads nowhere, it is up, the step is on its way to the rest, or the rest is a pick
         if (rest == null || Array.Exists(rest.Transitions, way => way.EventName == FsmEvent.Finished.Name) ||
-            !start.Contains(fsm.ActiveStateName) || start.Contains(step)) {
+            !start.Contains(fsm.ActiveStateName) || start.Contains(step) || Array.Exists(
+                rest.Actions, action => action.GetType().Name.StartsWith("SendRandomEvent", StringComparison.Ordinal)
+            )) {
             return null;
         }
 
         var loop = LoopOf(fsm, step, true, rest.Name);
-        return loop.Count > 1 && Array.TrueForAll(rest.Transitions, way => GetsUpInto(fsm, way.ToState, loop))
+        var ways = Array.FindAll(rest.Transitions, way => GetsUpBy(rest, way));
+        return loop.Count > 1 && ways.Length > 0 && Array.TrueForAll(ways, way => GetsUpInto(fsm, way.ToState, loop))
             ? new WayUpFrom(rest, loop)
             : null;
     }
 
     /// <summary>
+    /// Whether a creature may be got up by a way out of where it rests on a way into a step (see WalkInto): not by one
+    /// that the rest takes by what it finds itself, but for a look at the players, like a target of its own or a mark
+    /// of the save, which it took as it was entered there if it found it, and never by one whose action is off (USER
+    /// 12-03 "改吧", of "不走它自己按存档、按指定目标才会走的路"). Asleep in its cave the first time, the boss of the falling
+    /// rocks takes the ways of its later rounds by marks of the save, and the shortest way from its sleep to its fight,
+    /// a step shorter than its waking, went by one of those, which marks a character of the town as killed by it for a
+    /// player who has not been to the citadel yet (USER "这俩都不在一个地方发生为啥会被你算进去").
+    /// </summary>
+    private static bool GetsUpBy(FsmState rest, FsmTransition way) {
+        return !Array.Exists(rest.Actions, action => SendsIn(action, way.EventName) == false && !IsPlayerLook(action));
+    }
+
+    /// <summary>
     /// Whether a way out of where a creature rests goes into a part of its state machine through states that get it
-    /// up: at least one, and each with no way out but the one that it finishes by, like the wake and the roar of a
-    /// great reed (see <see cref="WayUp"/>).
+    /// up: at least one, and each with one way on alone, whether it goes on as it finishes, after a while or as it
+    /// lands, like the wake and the roar of a great reed, or the leap out of the stones of the boss of the falling
+    /// rocks, its landing and its roar (see <see cref="WayUp"/>).
     /// </summary>
     private static bool GetsUpInto(Fsm fsm, string first, HashSet<string> loop) {
         var through = new HashSet<string>();
         var at = fsm.GetState(first);
         while (at != null && !loop.Contains(at.Name)) {
-            if (!through.Add(at.Name) || at.Transitions is not [var only] || only.EventName != FsmEvent.Finished.Name) {
+            if (!through.Add(at.Name) || at.Transitions is not [var only]) {
                 return false;
             }
 
