@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -41,12 +42,6 @@ internal partial class CoopSave {
     /// told in the scene host's game, which it picked by where a player is (see <see cref="TellOwnPick"/>).
     /// </summary>
     private const ushort OwnPickPart = 7;
-
-    /// <summary>
-    /// What an update of a creature that every game runs by itself is when it tells the order of a line that it picks
-    /// from by a roll, as a child came back to it in the scene host's game (see <see cref="NoteLineMove"/>).
-    /// </summary>
-    private const ushort OwnLinePart = 28;
 
     /// <summary>
     /// How a child that the scene host's game picked is written (see <see cref="WriteChildPicks"/>): none, by its
@@ -98,34 +93,23 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether each object that a creature that every game runs by itself picks a child of by a roll is a line (see
     /// <see cref="IsLine"/>): one whose children leave it and come back, each to the end of it, like the barbs that a
-    /// boss throws out of their folder and takes back as each has burst. Each game has the line in an order of its own
-    /// once two come back in another order than there, and the same roll picks another child: the 27th barb was
+    /// boss throws out of their folder and takes back as each has burst. Each game had the line in an order of its own
+    /// once two came back in another order than there, and the same roll picked another child: the 27th barb was
     /// another in the two games, and so was nearly each one after, which flew elsewhere (both logs of 12-06,
-    /// 21:31:42.722; USER 12-07 "这类把物品收回排序然后抽序号的物品可以额外加一种校对规则，校对序列是否一致"). As a child
-    /// comes back to it in the scene host's game, that game tells the order of it, and a game that follows puts its own
-    /// in that order once the child is back there too (see <see cref="NoteLineMove"/>, <see cref="TakeLine"/>).
+    /// 21:31:42.722). Every game puts the line in the order of the numbers of its children right before each roll (see
+    /// <see cref="PutInNumberOrder"/>), so that the same roll picks the same child wherever the same children are back,
+    /// and a split ends as they are (USER 12-08 "这些收回的先后顺序就不能…固定顺序收回吗（比如按照编号收回之类的",
+    /// "就算有一次两边的总数不一样，这招的物品回来之后不会影响下一招"). In place of the order that the scene host's game told
+    /// at each return there (e0c6954), which a game that followed took only once the word came and the child was back
+    /// there too, and which two that came back in one frame in one game and in two in another split as well.
     /// </summary>
     private static readonly Dictionary<GameObject, bool> Lines = new();
-
-    /// <summary>
-    /// The creature that picks a child of each line by a roll (see <see cref="Lines"/>), whose scene host's game tells
-    /// the order of the line (see <see cref="LineOf"/>).
-    /// </summary>
-    private static readonly Dictionary<GameObject, GameObject> LinePickers = new();
 
     /// <summary>
     /// When each child that left a line did, by the time of the game, to say how long it was out as it comes back (see
     /// <see cref="NoteLineMove"/>).
     /// </summary>
     private static readonly Dictionary<GameObject, float> LeftLines = new();
-
-    /// <summary>
-    /// The order that the scene host's game told last of each line, as a child came back to it there: a game that
-    /// follows puts its own line in that order as the word comes, if that child is back here already, and again as
-    /// each child comes back here (see <see cref="TakeLine"/>). Only the last counts: one kept for a child until it
-    /// came back here put back an order that a later one had put right (review of e0c6954).
-    /// </summary>
-    private static readonly Dictionary<GameObject, string[]> LinesThere = new();
 
     /// <summary>
     /// Whether an action of a creature that every game runs by itself, or of a part of it, tells a part of the room
@@ -308,8 +292,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The line that an action of a creature that every game runs by itself, or of a part of it, picks a child of by a
-    /// roll (see <see cref="Lines"/>), or null for any other pick. It notes the creature that picks from it (see
-    /// <see cref="LinePickers"/>).
+    /// roll (see <see cref="Lines"/>), or null for any other pick.
     /// </summary>
     private static GameObject? LineOf(GetRandomChild pick) {
         if (OwnCreatures.Count == 0 || pick.Fsm is not { } fsm || fsm.GameObject is not { } picker || picker == null ||
@@ -318,8 +301,43 @@ internal partial class CoopSave {
             return null;
         }
 
-        LinePickers[line] = picker;
         return line;
+    }
+
+    /// <summary>
+    /// Puts the children of a line in the order of their numbers, in every game right before a roll picks one of them
+    /// (see <see cref="Lines"/>), and says the order where they were not in it: by the name without the number that
+    /// the editor gives each copy, " (n)" at its end, character by character as every computer has it whatever its
+    /// language, and then by that number, the one without a number first. Two of the same name keep their order.
+    /// </summary>
+    private static void PutInNumberOrder(GameObject line, GetRandomChild pick) {
+        var children = line.transform.Cast<Transform>().ToList();
+        var order = children.OrderBy(child => NumberOf(child.name).Name, StringComparer.Ordinal)
+            .ThenBy(child => NumberOf(child.name).Number)
+            .ToList();
+        if (order.SequenceEqual(children)) {
+            return;
+        }
+
+        for (var i = 0; i < order.Count; i++) {
+            order[i].SetSiblingIndex(i);
+        }
+
+        Logger.Info(
+            $"[Own creatures] The {order.Count} under '{line.name}' are put in the order of their numbers before " +
+            $"'{OwnCreatures.PlaceOf(pick.Fsm.GameObject)}' picks one at '{pick.State.Name}' of '{pick.Fsm.Name}' by " +
+            $"a roll: {string.Join(", ", order.Select(child => $"'{child.name}'"))}"
+        );
+
+        static (string Name, int Number) NumberOf(string name) {
+            var open = name.LastIndexOf(" (", StringComparison.Ordinal);
+            return open >= 0 && name.EndsWith(")", StringComparison.Ordinal) && int.TryParse(
+                name.Substring(open + 2, name.Length - open - 3), NumberStyles.None, CultureInfo.InvariantCulture,
+                out var number
+            )
+                ? (name.Substring(0, open), number)
+                : (name, 0);
+        }
     }
 
     /// <summary>
@@ -466,7 +484,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Hook for an action that picks a child of an object at random, which picks the child that the scene host's game
     /// picked, where it has one for it (see <see cref="ChildPicks"/>), and none where the object had none there, as the
-    /// game picks none then. A pick from a line by a roll goes as the game has it, and is said in the log (see
+    /// game picks none then. A pick from a line by a roll goes as the game has it, from the line put in the order of the
+    /// numbers of its children first (see <see cref="PutInNumberOrder"/>), and is said in the log (see
     /// <see cref="SayRollPick"/>).
     /// </summary>
     private static void OnChildPick(Action<GetRandomChild> orig, GetRandomChild self) {
@@ -474,6 +493,10 @@ internal partial class CoopSave {
             pending.State != self.State.Name ||
             !pending.Picks.Remove(Array.IndexOf(self.State.Actions, self), out var child)) {
             var line = LineOf(self);
+            if (line != null) {
+                PutInNumberOrder(line, self);
+            }
+
             orig(self);
             if (line != null) {
                 SayRollPick(self, line);
@@ -511,17 +534,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Notes a child that an action put under another parent (see LetGoParts.LineMoved): one that left a line (see
     /// <see cref="Lines"/>), and says one that came back to one, where it is in the line and how long after it left, in
-    /// every game: when the barbs came back, by which the order of the line in each game goes, was not in the log (USER
-    /// 12-07 "加日志，查不到就加日志"). As one comes back in the scene host's game, that game tells the members in the
-    /// room the order of the line; a game that follows puts its own in the order that the scene host's game told last
-    /// (see <see cref="TakeLine"/>). Nothing waits for it: a pick from a line
-    /// still in another order goes as the game has it, and the next child that comes back puts the line right (USER
-    /// 12-07 "每次抽出去之后收回来对比一下和房主那边的顺序一不一样就可以了，如果不一样就按照房主那边的转一下，而且不需要等房主发过来",
-    /// in place of a check before each pick, which held the creature until the step of the scene host's came).
+    /// every game: when the barbs came back, by which go the ones back at each roll, was not in the log (USER 12-07
+    /// "加日志，查不到就加日志").
     /// </summary>
     /// <param name="moved">The child.</param>
     /// <param name="before">Its parent before.</param>
-    private void NoteLineMove(GameObject moved, Transform? before) {
+    private static void NoteLineMove(GameObject moved, Transform? before) {
         var now = moved.transform.parent;
         if (Lines.Count == 0 || now == before) {
             return;
@@ -535,99 +553,11 @@ internal partial class CoopSave {
             return;
         }
 
-        var line = now.gameObject;
-        var picker = LinePickers.TryGetValue(line, out var picks) && picks != null ? picks : null;
-        var tells = picker != null && OwnCreatures.RunsHere(picker);
         Logger.Info(
             $"[Own creatures] '{moved.name}' came back under '{now.name}', number " +
             $"{moved.transform.GetSiblingIndex() + 1} of {now.childCount}" +
-            (LeftLines.Remove(moved, out var at) ? $", {Time.time - at:F2} s after it left" : "") +
-            (tells ? ", and the members in the room are told the order of the line" : "")
+            (LeftLines.Remove(moved, out var at) ? $", {Time.time - at:F2} s after it left" : "")
         );
-
-        if (tells) {
-            var names = new List<string>(now.childCount + 2) { ScenePath.Get(now), moved.name };
-            foreach (Transform child in now) {
-                names.Add(child.name);
-            }
-
-            SendToRoomMembers(new CoopSaveUpdate {
-                Kind = CoopSaveUpdateKind.OwnCreature,
-                Scene = line.scene.name,
-                ObjectPath = OwnCreatures.PlaceOf(picker!),
-                PartCount = OwnLinePart,
-                Names = names
-            });
-            return;
-        }
-
-        if (picker != null && OwnCreatures.FollowsSceneHost(picker) && LinesThere.TryGetValue(line, out var there)) {
-            PutLineAsThere(line, there, $"'{moved.name}' came back under '{now.name}' here");
-        }
-    }
-
-    /// <summary>
-    /// Takes the order of a line that the scene host's game told as a child came back to it there (see
-    /// <see cref="NoteLineMove"/>): a game that follows puts its own line in that order if the child is back here
-    /// already, and keeps it as the last order there, which it puts its line in as each child comes back here (see
-    /// <see cref="LinesThere"/>).
-    /// </summary>
-    private void TakeLine(ClientPlayerData player, CoopSaveUpdate update) {
-        if (OwnCreatures.Find(update.Scene, update.ObjectPath) is not { } picker ||
-            !OwnCreatures.FollowsSceneHost(picker) || ScenePath.Find(update.Names[0], update.Scene) is not { } line) {
-            return;
-        }
-
-        Lines[line] = true;
-        LinePickers[line] = picker;
-        var back = update.Names[1];
-        var there = update.Names.GetRange(2, update.Names.Count - 2).ToArray();
-        var came = $"'{back}' came back under '{line.name}' in {player.Username}'s game";
-        LinesThere[line] = there;
-        if (line.transform.Find(back) != null) {
-            PutLineAsThere(line, there, came);
-            return;
-        }
-
-        Logger.Info(
-            $"[Own creatures] {came}, and is not back here yet: the line here is put in that order as each comes back"
-        );
-    }
-
-    /// <summary>
-    /// Puts the children of a line here that the scene host's game had in its line too in the order there, each in the
-    /// place of one of them here, and says whether it was so already (see <see cref="TakeLine"/>). The others, out
-    /// there and back here, stay where they are: there they come back to the end of the line too.
-    /// </summary>
-    private static void PutLineAsThere(GameObject line, string[] there, string came) {
-        var children = line.transform.Cast<Transform>().ToList();
-        var shared = new List<Transform>();
-        var unmatched = new List<Transform>(children);
-        foreach (var name in there) {
-            var child = unmatched.Find(each => each.name == name);
-            if (child != null) {
-                shared.Add(child);
-                unmatched.Remove(child);
-            }
-        }
-
-        var next = 0;
-        var order = children.Select(child => unmatched.Contains(child) ? child : shared[next++]).ToList();
-        if (order.SequenceEqual(children)) {
-            Logger.Info($"[Own creatures] {came}, and the line here is in the order there");
-            return;
-        }
-
-        for (var i = 0; i < order.Count; i++) {
-            order[i].SetSiblingIndex(i);
-        }
-
-        Logger.Info(
-            $"[Own creatures] {came}, and the line here was not in the order there, and is put in it: here " +
-            $"{Say(children.Select(child => child.name))}; there {Say(there)}"
-        );
-
-        static string Say(IEnumerable<string> each) => string.Join(", ", each.Select(name => $"'{name}'"));
     }
 
     /// <summary>
