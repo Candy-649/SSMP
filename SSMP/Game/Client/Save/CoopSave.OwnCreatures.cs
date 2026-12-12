@@ -551,9 +551,11 @@ internal partial class CoopSave {
     /// by itself ends within moments, and one that has not by then waits in a state for what does not come here, like
     /// a place that it never gets to (review of 06e0bad), and a game that stopped for a moment is that much behind
     /// from then on (USER 11-23 "迟了1秒就直接跳到房主传过来最新的状态"). For as long may one be on its way to where the scene
-    /// host's was as it took the step (see <see cref="StillOnItsWay"/>).
+    /// host's was as it took the step (see <see cref="StillOnItsWay"/>). It was a second until 12-07 (USER "1秒太长了"):
+    /// of the steps that the creatures got to by themselves in the logs of 12-06, nine in ten took 0.15 s at most and 99
+    /// in a hundred 0.6 s, and half a second sets the user's game onto the scene host's about once more a minute.
     /// </summary>
-    private const float MoveThroughWait = 1f;
+    private const float MoveThroughWait = 0.5f;
 
     /// <summary>
     /// Whether this game takes the steps of the scene host's that a state machine kept for after its move (see
@@ -6291,9 +6293,10 @@ internal partial class CoopSave {
 
             Logger.Info(
                 $"[Own creatures] '{kept[0].Step.ObjectPath}' did not get to '{kept[0].Step.StateName}' of " +
-                $"'{fsm.Name}' by itself within {MoveThroughWait:F0}s of when it came, and is set onto the scene " +
+                $"'{fsm.Name}' by itself within {MoveThroughWait:F1}s of when it came, and is set onto the scene " +
                 "host's latest"
             );
+            var latest = kept[^1].Step;
             List<(ClientPlayerData Player, CoopSaveUpdate Step)> after =
                 PlaysMoveThrough(fsm.GameObject) is { } waiting && _stepsAfterMove.Remove(waiting, out var queued)
                     ? queued
@@ -6320,6 +6323,9 @@ internal partial class CoopSave {
                 _lastSteps.Clear();
                 _atLastStep.Clear();
             }
+
+            // As far on in the latest as it would have got since that step came (see RunOnFromLatest)
+            RunOnFromLatest(fsm, latest);
         }
     }
 
