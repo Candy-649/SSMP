@@ -779,14 +779,14 @@ internal partial class GamePatcher {
     /// <param name="orig">The original action enter method.</param>
     /// <param name="self">The FSM action instance.</param>
     private static void OnEventSenderEnter(Action<FsmStateAction> orig, FsmStateAction self) {
-        var eventTarget = self switch {
-            SendEventByName action => action.eventTarget,
-            SendEventByNameV2 action => action.eventTarget,
-            _ => null
+        var (eventTarget, eventName) = self switch {
+            SendEventByName action => (action.eventTarget, action.sendEvent?.Value),
+            SendEventByNameV2 action => (action.eventTarget, action.sendEvent?.Value),
+            _ => (null, null)
         };
 
         if (eventTarget != null && self.Fsm != null) {
-            NoteWhatAnEnemySetsOff(self.Fsm, eventTarget);
+            NoteWhatAnEnemySetsOff(self.Fsm, eventTarget, eventName);
         }
 
         orig(self);
@@ -800,11 +800,18 @@ internal partial class GamePatcher {
     /// the players: the pins went at the player whose game ran the boss, whichever of the two the boss was after.
     ///
     /// Passed on down a chain: a boss tells the thing that drops its boulders to drop, and that thing tells a boulder,
-    /// which then drops for whoever the boss goes after too.
+    /// which then drops for whoever the boss goes after too. An event that goes to all that is under an object sets
+    /// off each thing there that takes it: one boss has its beams come out in sets, each told through the folder that
+    /// holds it, and they went at each game's own player.
     /// </summary>
     /// <param name="fsm">The FSM that sends the event.</param>
     /// <param name="eventTarget">Where the event goes.</param>
-    private static void NoteWhatAnEnemySetsOff(HutongGames.PlayMaker.Fsm fsm, FsmEventTarget eventTarget) {
+    /// <param name="eventName">The event.</param>
+    private static void NoteWhatAnEnemySetsOff(
+        HutongGames.PlayMaker.Fsm fsm,
+        FsmEventTarget eventTarget,
+        string? eventName
+    ) {
         if (eventTarget.target is not (FsmEventTarget.EventTarget.GameObject or
             FsmEventTarget.EventTarget.GameObjectFSM)) {
             return;
@@ -831,29 +838,46 @@ internal partial class GamePatcher {
         // still asleep, which would be taken for the room's; one with no FSM would be noted under whatever holds it
         // higher up, which never got the event.
         var target = fsm.GetOwnerDefaultTarget(eventTarget.gameObject);
-        if (target == null || !target.activeInHierarchy || target.GetComponent<PlayMakerFSM>() == null ||
-            target.GetComponentInParent<HealthManager>() != null) {
+        if (target == null || !target.activeInHierarchy) {
             return;
         }
 
-        // Enemies send the player events too, and the player's own actions look at what the player aims at
-        if (PlayerTargetRegistry.IsHeroLikeObject(target)) {
+        if (target.GetComponent<PlayMakerFSM>() != null) {
+            NoteSetOff(target);
+        }
+
+        if (eventTarget.target != FsmEventTarget.EventTarget.GameObject || eventTarget.sendToChildren?.Value != true ||
+            eventName == null) {
             return;
         }
 
-        var setOff = GetEnemyTargetOwner(target);
-        if (setOff == null || setOff == senderOwner) {
-            return;
+        foreach (var machine in target.GetComponentsInChildren<PlayMakerFSM>()) {
+            if (machine.gameObject != target && machine.Fsm.ActiveState is { } state &&
+                FsmReader.FindTransition(machine.Fsm, state, eventName) != null) {
+                NoteSetOff(machine.gameObject);
+            }
         }
 
-        // A player the other game named before is forgotten once an enemy of this game sets it off: that game ran the
-        // creature then, and this one may run it now
-        var id = setOff.GetInstanceID();
-        if (player != null) {
-            SetOffForPlayer[id] = player;
-        } else {
-            SetOffByEnemy[id] = enemy!;
-            SetOffForPlayer.Remove(id);
+        void NoteSetOff(GameObject thing) {
+            // Enemies send the player events too, and the player's own actions look at what the player aims at
+            if (thing.GetComponentInParent<HealthManager>() != null || PlayerTargetRegistry.IsHeroLikeObject(thing)) {
+                return;
+            }
+
+            var setOff = GetEnemyTargetOwner(thing);
+            if (setOff == null || setOff == senderOwner) {
+                return;
+            }
+
+            // A player the other game named before is forgotten once an enemy of this game sets it off: that game ran
+            // the creature then, and this one may run it now
+            var id = setOff.GetInstanceID();
+            if (player != null) {
+                SetOffForPlayer[id] = player;
+            } else {
+                SetOffByEnemy[id] = enemy!;
+                SetOffForPlayer.Remove(id);
+            }
         }
     }
 
@@ -1336,11 +1360,21 @@ internal partial class GamePatcher {
         }
 
         // Something of the room that an enemy set off goes after whoever that enemy goes after, but only where it
-        // looks at a player: a variable named like a target may hold anything else there, like the enemy an ally fights
+        // looks at a player: a variable named like a target may hold anything else there, like the enemy an ally
+        // fights. What it does as it caught a player is about this game's, whom it caught
         var setOffTarget = GetTargetOfWhoSetItOff(requester);
-        if (setOffTarget != null) {
+        if (setOffTarget != null && !IsOfACatch(action.State)) {
             RetargetFsmActionGameObjectFields(action, setOffTarget, onlyWherePlayer: true);
         }
+    }
+
+    /// <summary>
+    /// Whether a state is one that the event of a catch takes its state machine to (see Entity.Catches.CatchEvents).
+    /// </summary>
+    private static bool IsOfACatch(FsmState state) {
+        return state.Fsm.GlobalTransitions.Concat(state.Fsm.States.SelectMany(each => each.Transitions)).Any(
+            way => way.ToState == state.Name && Entity.Catches.CatchEvents.Contains(way.EventName)
+        );
     }
 
     /// <summary>

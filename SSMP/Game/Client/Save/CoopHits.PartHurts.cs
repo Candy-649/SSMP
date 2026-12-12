@@ -28,11 +28,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// Only the state machine that the game tells is told again. What else heeds the hurt is about the player it hurt, like
 /// the chutes of the understore that push them out (DamageHero.OnDamagedHero), and so are the tendrils of the zaps,
-/// which grab the player they hurt until the player is put back: they stay the game's of the player hurt. So do the
-/// parts of a creature that every game runs by itself, whose answer to the hurt is the creature's (see
-/// CoopSave.OwnHits). A machine that the hurt takes on from every state of it, as the floors of the fight, is told in
-/// the state that theirs was in, or where it is on its way somewhere else, but not where it waits at rest for a word,
-/// like a ball that broke already and lies in wait, nor where it is in the state that the hurt takes it to already.
+/// which grab the player they hurt until the player is put back: they stay the game's of the player hurt. So does an
+/// answer that sets where the player hurt is put back next (SetHazardRespawn), as that of the platforms that drop on
+/// the players in one fight: told, a hurt of one player moved that place of every other one. So do the parts of a
+/// creature that every game runs by itself, whose answer to the hurt is the creature's (see CoopSave.OwnHits). A
+/// machine that the hurt takes on from every state of it, as the floors of the fight, is told in the state that theirs
+/// was in, or where it is on its way somewhere else, but not where it waits at rest for a word, like a ball that broke
+/// already and lies in wait, nor where it is in the state that the hurt takes it to already.
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -58,6 +60,10 @@ internal partial class CoopHits {
             !IsRoomObject(self) ||
             Entity.OwnCreatures.Owning(self.gameObject) != null ||
             machine.gameObject.name.StartsWith(ZapTendrilName, StringComparison.Ordinal) ||
+            Array.Exists(
+                machine.Fsm.GetState(way.ToState).Actions,
+                action => action is HutongGames.PlayMaker.Actions.SetHazardRespawn
+            ) ||
             !TryGetPlace(self.gameObject, out var scene, out var path)) {
             orig(self);
             return;

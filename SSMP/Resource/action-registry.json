@@ -116,6 +116,14 @@
     "targeted_where_player": true
   },
   {
+    "type": "CheckYPositionV2",
+    "targeted_where_player": true
+  },
+  {
+    "type": "LineCast2d",
+    "targeted_where_player": true
+  },
+  {
     "type": "DistanceFlyHorizontal",
     "targeted_fsm": true
   },
