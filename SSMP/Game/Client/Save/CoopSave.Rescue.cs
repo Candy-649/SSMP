@@ -3074,6 +3074,13 @@ internal partial class CoopSave {
     /// <param name="update">The update.</param>
     private void OnRescueEnd(ClientPlayerData player, CoopSaveUpdate update) {
         var onFeet = update.Part > 0;
+
+        // Their cocoon opened here by a hit that came too late to their game, which had them on their way to their
+        // bench already: they were put on their feet here, and are kept off the screen again until they are gone
+        if (!onFeet && player.IsInLocalScene && !_rescueTargets.ContainsKey(player.Id)) {
+            SetPartnerBodyHidden(player.Id, true);
+        }
+
         _waitingMembers.Remove(player.Id);
         ForgetChaseDeath(player.Id, onFeet);
         RemoveRescueTarget(player.Id, onFeet);
