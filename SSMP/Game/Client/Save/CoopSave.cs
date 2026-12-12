@@ -856,6 +856,7 @@ internal partial class CoopSave {
         _ownLeaps.Clear();
         _partStepsInLeap.Clear();
         _earlyCatches.Clear();
+        _othersCatchWay = null;
         _earlyHits.Clear();
         _tellsTaken.Clear();
         _toolChecks.Clear();
