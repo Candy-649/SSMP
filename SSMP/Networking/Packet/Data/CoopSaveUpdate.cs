@@ -518,6 +518,8 @@ internal enum CoopSaveUpdateKind : byte {
     /// break the cocoon they left behind. <see cref="CoopSaveUpdate.Scene"/> is the room they died in,
     /// <see cref="CoopSaveUpdate.Values"/> holds the x and y of the cocoon, so that the other games can show one where
     /// there is none of their own, and a third value of 1 for a death in the chase of a lava, which leaves no cocoon.
+    /// <see cref="CoopSaveUpdate.ObjectPath"/> is the GUID of the place that the room keeps for a cocoon which it hangs
+    /// at, or empty for none of them.
     /// <see cref="CoopSaveUpdate.Key"/> names the death, which every hit on the cocoon names in turn.
     /// </summary>
     RescueOffer,

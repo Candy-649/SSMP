@@ -192,7 +192,8 @@ internal partial class CoopSave {
             return true;
         }
 
-        if (!creature.activeInHierarchy && ArenaCoop.WaitsForItsWave(whole) && !_deathsOwed.ContainsKey(whole)) {
+        if (!creature.activeInHierarchy && ArenaCoop.WaitsForItsWave(whole) &&
+            !ArenaCoop.RunsBeforeItsWave(whole) && !_deathsOwed.ContainsKey(whole)) {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
                 "where its wave has called it out, and goes on as there once its wave does here"

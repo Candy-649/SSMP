@@ -417,9 +417,12 @@ internal partial class CoopSave {
     /// Another member who is lying down waiting to be pulled back up, as far as this game has heard.
     /// </summary>
     private sealed class WaitingMember {
-        public WaitingMember(string scene, Vector2 position, ulong key, bool cursed, bool knockedOut) {
+        public WaitingMember(
+            string scene, Vector2 position, Guid hungAt, ulong key, bool cursed, bool knockedOut
+        ) {
             Scene = scene;
             Position = position;
+            HungAt = hungAt;
             Key = key;
             Cursed = cursed;
             KnockedOut = knockedOut;
@@ -439,6 +442,11 @@ internal partial class CoopSave {
         /// Where in that room their cocoon is.
         /// </summary>
         public Vector2 Position { get; }
+
+        /// <summary>
+        /// Which of the places that the room keeps for a cocoon theirs hangs at, or empty for none of them.
+        /// </summary>
+        public Guid HungAt { get; }
 
         /// <summary>
         /// What they called the death their cocoon belongs to, which every hit on it names, so that a hit cannot be
@@ -1387,6 +1395,13 @@ internal partial class CoopSave {
     private static string? _lastGroundScene;
 
     /// <summary>
+    /// The flying ship that <see cref="_lastGround"/> is on, by what the game makes the ship anew from, and where the
+    /// ship was then, or null for any other ground. The place goes along with the ship, which goes up and down by up
+    /// to 6 (see GamePatcher.RoomTimed).
+    /// </summary>
+    private static (HazardRespawnRestore Ship, Vector3 At)? _lastGroundShip;
+
+    /// <summary>
     /// Lays the player down where they are instead of playing the death out, holds them there while the other members
     /// have a chance to open their cocoon, and then either puts them back on their feet or plays the game's own death
     /// after all, from its first step.
@@ -1732,35 +1747,46 @@ internal partial class CoopSave {
     /// place off the screen of where they went down: a room of several floors keeps the places of each floor for a
     /// player who came in on it, which it knows from the way that they went through it, and a player brought into an
     /// arena by a debug trip never went that way, so that their cocoon lay a floor above the battle (USER 12-01
-    /// "第17个遭遇战会找不到队友的茧").
+    /// "第17个遭遇战会找不到队友的茧"). One in sight of where they stand up is as near as that: over the sea between two
+    /// ships, where a player went down, the place that the ship they leapt from keeps was out of sight, and their
+    /// cocoon, which hangs by a thread from a ship there, hung from nothing over its deck (the user's log of 12-12,
+    /// 20:35:41; USER "联机要不然也吊在丝上？").
     /// </summary>
     /// <param name="hero">The hero controller.</param>
-    private static (string Scene, Vector2 Position) WhereTheCocoonLies(HeroController hero) {
+    /// <returns>The room, the place in it, and which of the places that the room keeps it is, or empty for none of
+    /// them.</returns>
+    private static (string Scene, Vector2 Position, Guid HungAt) WhereTheCocoonLies(HeroController hero) {
         var scene = hero.gm.GetSceneNameString();
         var proxy = HeroCorpseMarkerProxy.Instance;
         if (proxy != null && proxy.TargetSceneName == scene) {
-            return (scene, proxy.TargetScenePos);
+            return (scene, proxy.TargetScenePos, Guid.Empty);
         }
 
         var marker = HeroCorpseMarker.GetClosest(hero.transform.position);
         var place = (Vector2) WhereToStandUp(hero).Place;
         if (marker == null) {
-            return (scene, place);
+            return (scene, place, Guid.Empty);
         }
 
         var away = marker.Position - (Vector2) hero.transform.position;
         // The game works the size of the view out only as something asks for it, which nothing does in most rooms, and
         // every place was out of sight there
         CameraInfoCache.UpdateCache();
-        var inSight = Mathf.Abs(away.x) <= CameraInfoCache.HalfWidth && Mathf.Abs(away.y) <= CameraInfoCache.HalfHeight;
+        var inSight = IsInView(away) || IsInView(marker.Position - place);
         var reached = inSight && !IsShutOffByArena(place, marker.Position);
         Logger.Info(
             $"The room keeps {marker.Position} for the cocoon, {away.x:F1}, {away.y:F1} from where the player went " +
             $"down, {(reached ? "where it goes" : $"which is {(inSight ? "shut off by an arena" : "out of sight")}: " +
             $"it goes to {place}, where they stand up")}"
         );
-        return (scene, reached ? marker.Position : place);
+        return reached ? (scene, marker.Position, marker.Guid) : (scene, place, Guid.Empty);
     }
+
+    /// <summary>
+    /// Whether what is this far from the middle of the view is in it, by its size as last worked out.
+    /// </summary>
+    private static bool IsInView(Vector2 away) =>
+        Mathf.Abs(away.x) <= CameraInfoCache.HalfWidth && Mathf.Abs(away.y) <= CameraInfoCache.HalfHeight;
 
     /// <summary>
     /// Whether a shut gate of an arena, or another wall of it, stands between two places.
@@ -1786,8 +1812,8 @@ internal partial class CoopSave {
 
         // Where the cocoon lies, decided here so that every game points at the same spot. A player knocked out lies
         // where they stand up, on the ground, with no cocoon for the room to send anywhere.
-        var (scene, position) = knockedOut
-            ? (hero.gm.GetSceneNameString(), (Vector2) WhereToStandUp(hero).Place)
+        var (scene, position, hungAt) = knockedOut
+            ? (hero.gm.GetSceneNameString(), (Vector2) WhereToStandUp(hero).Place, Guid.Empty)
             : WhereTheCocoonLies(hero);
         if (string.IsNullOrEmpty(scene)) {
             return false;
@@ -1814,6 +1840,7 @@ internal partial class CoopSave {
         SendToMembers(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RescueOffer,
             Scene = scene,
+            ObjectPath = hungAt == Guid.Empty ? "" : hungAt.ToString(),
             Values = [position.x, position.y, chase ? 1f : 0f, cursed ? 1f : 0f, _rescue.KnockedOut ? 1f : 0f],
             Key = _rescue.Key
         });
@@ -1835,7 +1862,7 @@ internal partial class CoopSave {
         // Shown to the player themselves as well, not only to the ones who can open it. Watching the room you died in
         // with nothing where you fell reads as the game having lost you, rather than as you lying there waiting. A
         // player knocked out has their own body lying there for that (LieKnockedOut).
-        _rescueOwnCocoon = SpawnRescueCocoon(position, null, cursed);
+        _rescueOwnCocoon = SpawnRescueCocoon(position, hungAt, null, cursed);
 
         Logger.Info($"Waiting for {standing} to open the cocoon in '{scene}', at {position}");
 
@@ -2704,9 +2731,14 @@ internal partial class CoopSave {
             return (lying, false);
         }
 
+        var stood = _lastGround;
+        if (_lastGroundShip is var (ship, at) && ship != null && ship.activeObj != null) {
+            stood += ship.activeObj.transform.position - at;
+        }
+
         // Ground that gave way since, or a lift that moved on, holds nobody up there any more
-        if (_lastGroundScene == hero.gm.GetSceneNameString() && GetGroundRightBelow(hero, _lastGround) != null) {
-            return (_lastGround, false);
+        if (_lastGroundScene == hero.gm.GetSceneNameString() && GetGroundRightBelow(hero, stood) != null) {
+            return (stood, false);
         }
 
         return (PlayerData.instance.hazardRespawnLocation, true);
@@ -2815,11 +2847,14 @@ internal partial class CoopSave {
         var state = hero.cState;
         if (!state.onGround || state.swimming || state.dead || state.transitioning ||
             PlayerTargetRegistry.IsPlayerDown(hero.gameObject) || !hero.CheckTouchingGround() ||
-            GetGroundRightBelow(hero, hero.transform.position) == null) {
+            GetGroundRightBelow(hero, hero.transform.position) is not { } ground) {
             return;
         }
 
         _lastGround = hero.transform.position;
+        _lastGroundShip = ground.GetComponentInParent<AirshipControl>() is { respawnRestore: { } ship } flying
+            ? (ship, flying.transform.position)
+            : null;
         _lastGroundScene = hero.gm.GetSceneNameString();
     }
 
@@ -2911,7 +2946,8 @@ internal partial class CoopSave {
         var cursed = update.Values[3] > 0f;
         var knockedOut = update.Values[4] > 0f;
         _waitingMembers[player.Id] = new WaitingMember(
-            chase ? "" : update.Scene, new Vector2(update.Values[0], update.Values[1]), update.Key, cursed, knockedOut
+            chase ? "" : update.Scene, new Vector2(update.Values[0], update.Values[1]),
+            update.ObjectPath.Length == 0 ? Guid.Empty : new Guid(update.ObjectPath), update.Key, cursed, knockedOut
         );
 
         // A death in the chase of a lava says that it has started there, which stands up the local player lying in
@@ -3100,11 +3136,13 @@ internal partial class CoopSave {
     /// (HeroController.Die), and a death held for a rescue is not: every cocoon looked the way this game's own player
     /// last died for good (USER 11-12 "我的茧不是畸芽状态下的那个茧，我朋友倒是畸芽状态下的").
     /// </summary>
-    /// <param name="position">Where the player died.</param>
+    /// <param name="position">Where it lies.</param>
+    /// <param name="hungAt">Which of the places that the room keeps for a cocoon that is, or empty for none of
+    /// them.</param>
     /// <param name="openableFor">The member whom hits on it pull back up, or null for one that takes no hits.</param>
     /// <param name="cursed">Whether the player lying in it went down under the curse.</param>
     /// <returns>The object, or null if it could not be made.</returns>
-    private GameObject? SpawnRescueCocoon(Vector2 position, ushort? openableFor, bool cursed) {
+    private GameObject? SpawnRescueCocoon(Vector2 position, Guid hungAt, ushort? openableFor, bool cursed) {
         var gameManager = global::GameManager.instance;
         var sceneManager = gameManager == null ? null : gameManager.GetSceneManager();
         var prefab = sceneManager == null ? null : sceneManager.GetComponent<CustomSceneManager>()?.heroCorpsePrefab;
@@ -3121,6 +3159,10 @@ internal partial class CoopSave {
             new Vector3(position.x, position.y, prefab.transform.position.z),
             Quaternion.identity
         );
+
+        if (hungAt != Guid.Empty) {
+            HangAt(cocoon, position, hungAt);
+        }
 
         // Only the root's "Break" FSM survives. The one on the "Core" child is called "Dissolve" and starts in
         // "Delay", which fades the cocoon out and leaves: keeping it would trade a cocoon that looks wrong for one
@@ -3174,6 +3216,28 @@ internal partial class CoopSave {
         }
 
         return cocoon;
+    }
+
+    /// <summary>
+    /// Hangs a cocoon at one of the places that the room keeps for one, as the game hangs its own there
+    /// (CustomSceneManager.Start): right there, rather than moved off the walls around it, and, in the room whose
+    /// cocoons hang by a thread from the side of a flying ship, going along with that ship as it goes up and down and
+    /// tilts. It is told so by the two fields of the game's script for it alone (HeroCorpseMarkerFollow.SetTarget):
+    /// the game also switches its own off for good as the ship it hangs from goes, and in the fights there the ships
+    /// are shot down and made anew every few seconds, the one that the user's cocoon lay on among them, 14 s after they
+    /// went down (both logs of 12-12, 20:35:55). So it hangs from the ship made anew in its place then.
+    /// </summary>
+    /// <param name="cocoon">The cocoon.</param>
+    /// <param name="position">Where the place was as the player went down, for one that is not out here now.</param>
+    /// <param name="hungAt">Which place it is.</param>
+    private static void HangAt(GameObject cocoon, Vector2 position, Guid hungAt) {
+        var place = HeroCorpseMarker.GetByGuid(hungAt);
+        cocoon.GetComponent<RepositionFromWalls>().enabled = false;
+        cocoon.transform.SetPosition2D(place != null ? place.Position : position);
+        if (cocoon.TryGetComponent<HeroCorpseMarkerFollow>(out var follow)) {
+            follow.currentMarker = place;
+            follow.previousMarkerGuid = hungAt;
+        }
     }
 
     /// <summary>
@@ -3279,7 +3343,7 @@ internal partial class CoopSave {
             return;
         }
 
-        if (SpawnRescueCocoon(waiting.Position, playerId, waiting.Cursed) is not { } cocoon) {
+        if (SpawnRescueCocoon(waiting.Position, waiting.HungAt, playerId, waiting.Cursed) is not { } cocoon) {
             return;
         }
 

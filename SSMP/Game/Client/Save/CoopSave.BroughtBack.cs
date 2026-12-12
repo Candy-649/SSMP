@@ -213,12 +213,21 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for a ship going down, shot down by a player, whose blow every game plays.
+    /// Hook for a ship going down, shot down by a player, whose blow every game plays. With another player here, the
+    /// place that it keeps for a cocoon is none any more: the cocoon of a player who waits there to be pulled up stays
+    /// where it hangs until the ship is back (see <see cref="HangAt"/>), where a member can still get to it, rather
+    /// than go into the sea with the ship.
     /// </summary>
     private void OnShipGoesDown(Action<AirshipControl> orig, AirshipControl self) {
         orig(self);
         if (self.respawnRestore != null) {
             _shipsDown.Add(self.respawnRestore);
+        }
+
+        if (PlayerTargetRegistry.IsAnyoneElseHere) {
+            foreach (var place in self.GetComponentsInChildren<HeroCorpseMarker>()) {
+                place.enabled = false;
+            }
         }
     }
 

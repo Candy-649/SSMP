@@ -2815,7 +2815,7 @@ internal partial class CoopSave {
             }
 
             _deathsOwed.Remove(creature!);
-            if (creature != null) {
+            if (creature != null && !OwnCreatures.IsMarkedDead(creature)) {
                 OnOwnCreature(pair.Value.Player, pair.Value.Word);
             }
         }
