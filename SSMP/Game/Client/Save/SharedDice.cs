@@ -910,7 +910,13 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// Whether a state machine has an action that aims at whom its object goes after (see
-    /// ActionRegistry.TargetedFsmActionTypes): where it looks at a player, it looks at that one.
+    /// ActionRegistry.TargetedFsmActionTypes): where it looks at a player, it looks at that one. Not one of these kinds
+    /// that looks at nothing but the creature that every game runs by itself that it is of (see
+    /// Entity.Action.EntityFsmActions.LooksOnlyAtItsCreature) and chooses no way by it: the two spires of coral that
+    /// the brawler of the coral has come up beside it as it slams down read where they hang on it themselves, and came
+    /// up at the scene host's step, where the brawler was then: in a game a moment behind it was still in the air, and
+    /// they stood there, 3.2 to 8.0 above the ground, at four of its six slams (Luminary's log of 11-29, 19:45:45.211;
+    /// USER 12-01 "还有珊瑚精英怪砸地长出来的珊瑚在我朋友那边长在空中").
     /// </summary>
     public static bool Aims(PlayMakerFSM machine) {
         return Find(machine).Aims;
@@ -943,7 +949,9 @@ internal static partial class SharedDice {
 
                 var name = action.GetType().Name;
                 rolls |= RollingActionSet.Contains(name);
-                aims |= Entity.Action.ActionRegistry.TargetedFsmActionTypes.Contains(name);
+                aims |= Entity.Action.ActionRegistry.TargetedFsmActionTypes.Contains(name) &&
+                        (Entity.Action.EntityFsmActions.ChoosesWhereItGoes(action) ||
+                         !Entity.Action.EntityFsmActions.LooksOnlyAtItsCreature(action));
             }
         }
 
