@@ -959,5 +959,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Scene"/> the room of the kill, and <see cref="CoopSaveUpdate.PartCount"/> is 1 if the
     /// kill gave the whole entry at once, and 0 if it was one kill.
     /// </summary>
-    JournalKill
+    JournalKill,
+
+    /// <summary>
+    /// Which of the children of a group of the room that lets some of them out at random (ActivateRandomChild) are out
+    /// in the scene host's game, where it holds a creature that every game runs by itself (see CoopSave.RoomPicks):
+    /// <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name the group,
+    /// <see cref="CoopSaveUpdate.Names"/> holds the names of its children, and <see cref="CoopSaveUpdate.Amounts"/>
+    /// holds 1 for each that is out and 0 for each that is not.
+    /// </summary>
+    RoomPick
 }
