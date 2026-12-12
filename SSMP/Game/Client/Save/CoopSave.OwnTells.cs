@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
@@ -65,6 +66,15 @@ internal partial class CoopSave {
     /// the scene host's game: the event, when, by Time.unscaledTime, and whether at the word of another game.
     /// </summary>
     private readonly Dictionary<Fsm, (string Event, float At, bool Worded)> _tellsTaken = new();
+
+    /// <summary>
+    /// The variables of a state machine that what told it in another game set on it there, while the scene host's game
+    /// tells it the same (see <see cref="TakeOwnTell"/>): the step of it that the scene host's game tells the others
+    /// first carries them, as one that something outside it tells it there does. Without them, a creature that the
+    /// game of one player has leap up out of the maggot water leapt in the game of a third player as its last leap
+    /// went.
+    /// </summary>
+    private IEnumerable<string>? _toldOnWord;
 
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself goes to a state as something outside the
@@ -468,7 +478,16 @@ internal partial class CoopSave {
             );
         }
 
-        fsm.Event(way.FsmEvent);
+        using (var reader = new BinaryReader(new MemoryStream(update.Bytes))) {
+            _toldOnWord = ToldValues.Read(reader).Names;
+        }
+
+        try {
+            fsm.Event(way.FsmEvent);
+        } finally {
+            _toldOnWord = null;
+        }
+
         if (move > 0) {
             MeetLedMove(fsm, player.Id, move);
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using UnityEngine;
@@ -56,6 +57,11 @@ internal sealed class ToldValues {
     private ToldValues(List<(string Name, object Value)> values) {
         _values = values;
     }
+
+    /// <summary>
+    /// The names of the variables that the values are of.
+    /// </summary>
+    public IEnumerable<string> Names => _values.Select(value => value.Name);
 
     /// <summary>
     /// Takes what a part set on an FSM in the state from which it told that FSM an event: the values that the actions
