@@ -684,6 +684,13 @@ internal partial class CoopSave {
             Logger.Warn($"Could not let go of what {player.Username} held: {e.Message}");
         }
 
+        // A move of a creature that their game led goes on without them (see CoopSave.OwnLedMoves)
+        try {
+            ForgetLedMovesOf(player.Id);
+        } catch (Exception e) {
+            Logger.Warn($"Could not end the moves that {player.Username}'s game led: {e.Message}");
+        }
+
         // The heat lamps are whole for them when they come back, as the room loads anew (see CoopSave.HeatLamps)
         try {
             RestoreHeatLamps(player, false);
