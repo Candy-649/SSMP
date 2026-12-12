@@ -133,8 +133,9 @@ internal partial class CoopSave {
     /// <summary>
     /// The latest step of the scene host's of each part of a creature that every game runs by itself that came while
     /// the creature played a move here by itself, and of each other state machine of a creature that held this game's
-    /// player in a catch here meanwhile (see <see cref="HoldsAPlayer"/>), which each goes on from once the creature is
-    /// through (see <see cref="TakeStepsHeldInMove"/>).
+    /// player in a catch here meanwhile (see <see cref="HoldsAPlayer"/>), or that was through the leap there that it
+    /// still played here (see <see cref="CameAfterOwnLeap"/>), which each goes on from once the creature is through
+    /// (see <see cref="TakeStepsHeldInMove"/>).
     /// </summary>
     private readonly Dictionary<Fsm, (ClientPlayerData Host, CoopSaveUpdate Step)> _stepsHeldInMove = new();
 
@@ -454,6 +455,17 @@ internal partial class CoopSave {
 
         CatchMoves.Add(fsm, moves);
         return moves;
+    }
+
+    /// <summary>
+    /// Whether a state of a creature is about the player whom it has: it does something to this game's player (see
+    /// Entity.Action.FsmReader.DealsWithThePlayerIn), or is of the move of a catch (see <see cref="MoveOf"/>), whose
+    /// looks are at the player caught, where the blows of it go on, and which the game of that player plays to its end
+    /// by itself (see <see cref="PlaysOwnLeap"/>).
+    /// </summary>
+    internal static bool IsAboutAPlayer(FsmState state) {
+        return Entity.Action.FsmReader.DealsWithThePlayerIn(state) ||
+               CatchMovesOf(state.Fsm).Values.Any(move => move.Contains(state));
     }
 
     /// <summary>
@@ -918,6 +930,44 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a step of the scene host's of a state machine came there after its creature was through a leap that
+    /// another state machine of its object still plays here by itself (see <see cref="PlaysOwnLeap"/>): a step of that
+    /// one out of the leap came before it, which waits for the end of the leap here (see
+    /// <see cref="KeepsForOwnLeap"/>), and this one, of what the creature did after it there, waits for that too.
+    /// Taken as it came, the step by which the second state machine of a pirate on wings beats them as it flies on put
+    /// the clip of the flight in place of that of its blow, by the end of which it gets up from it: it lay in the blow
+    /// on the ground for 2.4 to 5.4 s, hurt whoever touched it there, and was then put up to 10.6 away (Luminary's log
+    /// of 12-12, 20:26:30, 20:27:53 and 20:28:19.203; USER "其他不一致呢"). Not a step that a blow set off there, which is
+    /// the answer to a blow here too.
+    /// </summary>
+    private bool CameAfterOwnLeap(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
+        if (update.PartCount != 0) {
+            return false;
+        }
+
+        foreach (var pair in _ownLeaps) {
+            var (leaper, leap) = (pair.Key, pair.Value);
+            if (leaper != fsm && leaper.GameObject == fsm.GameObject && !leap.Talk && leap.Host?.Id == player.Id &&
+                leap.Steps.Exists(
+                    step => step.Order < update.Order &&
+                            !GoesOnWith(leap, leaper.GetState(step.StateName))
+                )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a creature is still in a leap, or in a move of its own after a catch, in a state (see
+    /// <see cref="PlaysOwnLeap"/>).
+    /// </summary>
+    private bool GoesOnWith(OwnLeap leap, FsmState state) {
+        return leap.Catch?.Contains(state) ?? !GoesByPlayers(state) && leap.Moves?.Contains(state) != false;
+    }
+
+    /// <summary>
     /// Whether a creature that every game runs by itself plays a leap, a strike back, a catch or a talk here by itself
     /// now, in a game that follows the scene host's (see <see cref="PlaysOwnLeap"/>). Not one that is gone, which may
     /// have died in a move of its own that never got through here: the lace of the tower died in her leap at the user
@@ -1203,11 +1253,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has the parts of a creature that every game runs by itself, and its other state machines that waited while it
-    /// held this game's player in a catch (see <see cref="HoldsAPlayer"/>), go on from the latest steps of the scene
-    /// host's that came while it played a move here by itself, once it is through every one of them: they went on as
-    /// the creature told them here meanwhile (review: one that the move told something, like the blades that the boss
-    /// at the end of the second act sends away as it slashes, waited after it for the scene host's next word, at its
-    /// next move).
+    /// held this game's player in a catch (see <see cref="HoldsAPlayer"/>) or for the end of its leap (see
+    /// <see cref="CameAfterOwnLeap"/>), go on from the latest steps of the scene host's that came while it played a
+    /// move here by itself, once it is through every one of them: they went on as the creature told them here
+    /// meanwhile (review: one that the move told something, like the blades that the boss at the end of the second act
+    /// sends away as it slashes, waited after it for the scene host's next word, at its next move).
     /// </summary>
     private void TakeStepsHeldInMove(GameObject leapt) {
         if (_stepsHeldInMove.Count == 0 || OwnCreatures.Owning(leapt) is not { } creature || InOwnLeap(creature) ||

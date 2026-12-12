@@ -291,7 +291,7 @@ internal partial class CoopSave {
 
         return (!toState.Actions.Any(action => FeelsTouch(action, out _) && FeelsLeaving(action)) ||
                 GoesOnAtOnce(toState)) &&
-               !Entity.Action.FsmReader.DealsWithThePlayerIn(toState) &&
+               !IsAboutAPlayer(toState) &&
                StartsBossFight?.Invoke(fsm, from, way.EventName) != true &&
                (sender == fsm || Entity.Catches.TouchesTheLocalPlayer(fsm.GameObject));
     }

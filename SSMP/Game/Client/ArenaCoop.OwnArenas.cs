@@ -245,4 +245,14 @@ internal partial class ArenaCoop {
         return creature.transform.parent is { } parent && parent.TryGetComponent<BattleWave>(out var wave) &&
                !CalledOutWaves.Contains(wave);
     }
+
+    /// <summary>
+    /// Whether a creature of a wave of an arena runs here before its wave calls it out: it is on, and none of those
+    /// whose state machines the arena switches off after loading and their wave on again (BattleSceneEnemy), like one
+    /// that jumps in by itself as a player comes near. What another game tells of it waits for no wave here (see
+    /// CoopSave.UpdateComingOut).
+    /// </summary>
+    internal static bool RunsBeforeItsWave(GameObject creature) {
+        return creature.activeInHierarchy && !creature.TryGetComponent<BattleSceneEnemy>(out _);
+    }
 }

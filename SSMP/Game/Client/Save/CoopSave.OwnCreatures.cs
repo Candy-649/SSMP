@@ -109,6 +109,13 @@ internal partial class CoopSave {
     private const ulong OwnLyingDeadKey = 2;
 
     /// <summary>
+    /// Where the word of a death of a creature that every game runs by itself tells, as 1, that it died before the wave
+    /// of an arena that it stands in had called it out there (see <see cref="DeathWaits"/>), and where it tells the way
+    /// of the blow that killed it, if there was one.
+    /// </summary>
+    private const int DiedBeforeWaveValue = 10, DeathWayValue = 11;
+
+    /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells a step that a blow of another
     /// player than this game's set off here as the game took the blow, which every other game takes where its own
     /// creature is (see MovesAt), with that player in <see cref="CoopSaveUpdate.Key"/>, as a throw names a player
@@ -2080,6 +2087,7 @@ internal partial class CoopSave {
         // death at that word and marks itself dead there, and its end then plays on, with the strike of the player
         // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
         var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
+        var beforeItsWave = ArenaCoop.WaitsForItsWave(self.gameObject);
         die();
         var died = self.isDead || self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self);
 
@@ -2131,7 +2139,8 @@ internal partial class CoopSave {
             Part = lookedAt,
             Amounts = counts,
             Values = [
-                where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall
+                where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall,
+                beforeItsWave ? 1f : 0f
             ]
         };
         if (attackDirection is { } direction) {
@@ -2367,7 +2376,7 @@ internal partial class CoopSave {
     private HashSet<string> LookedUpBy(FsmState state) {
         if (!_lookedUpBy.TryGetValue(state, out var names)) {
             names = [];
-            if (!Entity.Action.FsmReader.DealsWithThePlayerIn(state)) {
+            if (!IsAboutAPlayer(state)) {
                 foreach (var action in state.Actions) {
                     if (action.Enabled && (IsPlayerLook(action) || WorksOutItself(action) &&
                             Entity.Action.FsmReader.ValueVariablesOf(action).Any(names.Contains))) {
@@ -2732,14 +2741,67 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The creatures that every game runs by itself which died in another player's game, or were dead there as the
-    /// local player came in, while they were not out here, with the word of it (see <see cref="UpdateDeathsOwed"/>).
+    /// local player came in, whose death waits here (see <see cref="DeathWaits"/>), with the word of it (see
+    /// <see cref="UpdateDeathsOwed"/>).
     /// </summary>
     private readonly Dictionary<GameObject, (ClientPlayerData Player, CoopSaveUpdate Word)> _deathsOwed = new();
 
     /// <summary>
-    /// Has the creatures that died in another player's game while they were not out here die here as they come out,
-    /// and those whose cage had the local player as they let go of them, by the word that told of it (see
-    /// <see cref="OnOwnCreature"/>).
+    /// Whether the death of a creature in another player's game waits here: until the creature is out; until its wave
+    /// called it out here, which counts it then, but for one that died there before its wave there did, whose arena
+    /// there goes on without it as this one does then; until its cage lets go of the local player; and while it is
+    /// still on its way here to where it kills itself (see <see cref="GoesToItsOwnDeath"/>).
+    /// </summary>
+    private bool DeathWaits(GameObject creature, CoopSaveUpdate word) {
+        var beforeItsWave = word.PartCount == 2 && word.Values.Count > DiedBeforeWaveValue &&
+                            word.Values[DiedBeforeWaveValue] > 0f;
+        return !creature.activeInHierarchy || ArenaCoop.WaitsForItsWave(creature) && !beforeItsWave ||
+               CagesLocalPlayer(creature) || GoesToItsOwnDeath(creature, word);
+    }
+
+    /// <summary>
+    /// Whether a creature that died for good in another player's game is still on its way here to the state in which
+    /// its own state machine killed it there, by a step of that game's that it gets to by itself (see
+    /// <see cref="KeepOwnStep"/>): it gets there with all that it does on the way, and dies of it here as it did there,
+    /// for as long as such a step is kept at the most (see <see cref="UpdateKeptSteps"/>). Dead at once at the word,
+    /// the pirate that leaps at a player and blows itself up as it lands, 0.1 s behind here, never blew up in the game
+    /// that follows the scene host's, and let a corpse fly that has a bomb in it, which went off 3 s later in that game
+    /// alone, 8 of the 12 times that one did so there (both logs of 12-12, as at 20:39:43.263; USER "其他不一致呢").
+    /// </summary>
+    private bool GoesToItsOwnDeath(GameObject creature, CoopSaveUpdate word) {
+        if (word.PartCount != 2 || word.Key != 1 || Time.unscaledTime - word.CameAt >= MoveThroughWait) {
+            return false;
+        }
+
+        foreach (var pair in _keptOwnSteps) {
+            if (pair.Key.FsmComponent != null && pair.Key.GameObject == creature &&
+                pair.Value.Exists(kept => KillsItsCreature(pair.Key, kept.Step.StateName))) {
+                return true;
+            }
+        }
+
+        return PlaysMoveThrough(creature) is { } waiting && _stepsAfterMove[waiting].Exists(
+            each => each.Step.ObjectPath == word.ObjectPath &&
+                    MachineKeys.FindOn(creature, each.Step.FsmName) is { } machine &&
+                    KillsItsCreature(machine.Fsm, each.Step.StateName)
+        );
+    }
+
+    /// <summary>
+    /// Whether a state of a state machine kills the creature of it as it starts (InstaDeath).
+    /// </summary>
+    private static bool KillsItsCreature(Fsm fsm, string stateName) {
+        return fsm.GetState(stateName) is { } state && Array.Exists(
+            state.Actions,
+            action => action is HutongGames.PlayMaker.Actions.InstaDeath { Enabled: true } kill &&
+                      fsm.GetOwnerDefaultTarget(kill.target) == fsm.GameObject
+        );
+    }
+
+    /// <summary>
+    /// Has the creatures whose death in another player's game waited here (see <see cref="DeathWaits"/>) die here by
+    /// the word that told of it once it waits no more (see <see cref="OnOwnCreature"/>), and lets go of the word for
+    /// those that died here by themselves meanwhile.
     /// </summary>
     private void UpdateDeathsOwed() {
         if (_deathsOwed.Count == 0) {
@@ -2748,8 +2810,7 @@ internal partial class CoopSave {
 
         foreach (var pair in _deathsOwed.ToList()) {
             var creature = pair.Key;
-            if (creature != null &&
-                (!creature.activeInHierarchy || ArenaCoop.WaitsForItsWave(creature) || CagesLocalPlayer(creature))) {
+            if (creature != null && !OwnCreatures.IsMarkedDead(creature) && DeathWaits(creature, pair.Value.Word)) {
                 continue;
             }
 
@@ -2818,9 +2879,9 @@ internal partial class CoopSave {
         // a moment before it did here (11-24 review; USER 11-25 "做吧"). So does one whose cage has the local player,
         // which the game keeps from harm until the capture takes them away, and whose death in the game lets go of
         // them only by halves, as it never comes then: they were left hidden, floating and unable to save, as the
-        // partner killed it in their game, where it had caught nobody (review of 59f478f)
-        if (update.PartCount is 1 or 2 && hasHealth && !health.isDead &&
-            (!creature.activeInHierarchy || ArenaCoop.WaitsForItsWave(creature) || CagesLocalPlayer(creature))) {
+        // partner killed it in their game, where it had caught nobody (review of 59f478f). And so does one that is
+        // still on its way to where it kills itself (see DeathWaits)
+        if (update.PartCount is 1 or 2 && hasHealth && !health.isDead && DeathWaits(creature, update)) {
             if (_deathsOwed.TryAdd(creature, (player, update))) {
                 _wordsAsItComesOut.Remove(creature);
                 var told = update.PartCount == 1 ? "is dead" : "died";
@@ -2828,7 +2889,9 @@ internal partial class CoopSave {
                     $"[Own creatures] '{place}' {told} in {player.Username}'s game, and " +
                     (CagesLocalPlayer(creature)
                         ? "has the local player in its cage here: it dies here if it lets go of them"
-                        : "is not out here yet: it dies here as it comes out")
+                        : GoesToItsOwnDeath(creature, update)
+                            ? "is still on its way here to where it killed itself there, and does so here"
+                            : "is not out here yet: it dies here as it comes out")
                 );
             }
 
@@ -2963,8 +3026,8 @@ internal partial class CoopSave {
             _dyingAsTold = true;
             try {
                 health.Die(
-                    update.Values.Count > 10 ? update.Values[10] : null, AttackTypes.Generic, NailElements.None, null,
-                    true, lay ? 1f : update.Values[6], false, lay
+                    update.Values.Count > DeathWayValue ? update.Values[DeathWayValue] : null, AttackTypes.Generic,
+                    NailElements.None, null, true, lay ? 1f : update.Values[6], false, lay
                 );
             } finally {
                 _dyingAsTold = false;
@@ -3144,13 +3207,15 @@ internal partial class CoopSave {
         }
 
         // A step of a part while its creature here plays a move by itself, or of any state machine of a creature that
-        // holds this game's player in a catch here by another (see HoldsAPlayer): it goes on as the creature tells it
-        // here, and from the latest of these once the creature is through (see TakeStepsHeldInMove). Taken, the step
-        // of the charging stick insect's other state machine pulled it 0.4 as it drilled the user, and set off its
-        // check of the ground, which cancels the attack (the user's log of 12-05, 21:42:31.259; USER 12-06 "总之写成通用
-        // 规则，用蕾丝那套")
+        // holds this game's player in a catch here by another (see HoldsAPlayer), or one that came there after the end
+        // of a leap that another state machine of its object still plays here (see CameAfterOwnLeap): it goes on as
+        // the creature tells it here, and from the latest of these once the creature is through (see
+        // TakeStepsHeldInMove). Taken, the step of the charging stick insect's other state machine pulled it 0.4 as it
+        // drilled the user, and set off its check of the ground, which cancels the attack (the user's log of 12-05,
+        // 21:42:31.259; USER 12-06 "总之写成通用规则，用蕾丝那套")
         if (OwnCreatures.Owning(creature) is { } owner &&
-            (OwnCreatures.IsPart(creature) && InOwnLeap(owner) || HoldsAPlayer(owner))) {
+            (OwnCreatures.IsPart(creature) && InOwnLeap(owner) || HoldsAPlayer(owner) ||
+             CameAfterOwnLeap(player, fsm, update))) {
             _stepsHeldInMove.TryAdd(fsm, (player, update));
             _waysThrough.Remove(fsm);
             Logger.Info(
@@ -4616,8 +4681,7 @@ internal partial class CoopSave {
                (Entity.Action.FsmReader.ChoosesWhereItGoes(action) ||
                 Entity.Action.FsmReader.ValueVariablesOf(action).Any() ||
                 ToldValues.ObjectsStoredBy(action).Any()) &&
-               GamePatcher.LooksAtAPlayerByMake(action) &&
-               !Entity.Action.FsmReader.DealsWithThePlayerIn(action.State);
+               GamePatcher.LooksAtAPlayerByMake(action) && !IsAboutAPlayer(action.State);
     }
 
     /// <summary>
@@ -4663,7 +4727,7 @@ internal partial class CoopSave {
                     break;
                 case not null when VariablesOf(action, false).Any(found.Contains):
                     if (PutActionTypes.Contains(action.GetType().Name)) {
-                        return !Entity.Action.FsmReader.DealsWithThePlayerIn(state);
+                        return !IsAboutAPlayer(state);
                     }
 
                     found.UnionWith(VariablesOf(action, true));

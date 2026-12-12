@@ -306,7 +306,11 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes the words that came for a creature that came out here at them, or that its wave, the room or its summoner
     /// had not let out here yet (see <see cref="ComesOutAsThere"/>), once it is out and its state machines run, or lets
-    /// go of them if the room switched it off again.
+    /// go of them if the room switched it off again. One of a wave that runs before its wave calls it out (see
+    /// ArenaCoop.RunsBeforeItsWave) waits for no wave: the first word of one that jumps in by itself as a player comes
+    /// near came while its part of the room was still off here, and every word of it then waited for its wave: it stood
+    /// unseen where the room starts it for the 25 s that the scene host's fought for, with the blows of both players
+    /// on it, and after it had died there (both logs of 12-12, from 20:31:35.968; USER 12-12 "其他不一致呢").
     /// </summary>
     private void UpdateComingOut() {
         if (_wordsAsItComesOut.Count == 0) {
@@ -316,7 +320,8 @@ internal partial class CoopSave {
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
             if (creature != null &&
-                (ArenaCoop.WaitsForItsWave(creature) || HasNotRun(creature) || IsStarting(creature) ||
+                (ArenaCoop.WaitsForItsWave(creature) && !ArenaCoop.RunsBeforeItsWave(creature) ||
+                 HasNotRun(creature) || IsStarting(creature) ||
                  WaitsUnderOwnSummoner(creature) && Time.unscaledTime - pair.Value[0].Word.CameAt < SummonWait)) {
                 continue;
             }
