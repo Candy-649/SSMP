@@ -3234,6 +3234,7 @@ internal partial class CoopSave {
                 }
 
                 var scale = transform.localScale;
+                NoteTurnAsThere(creature, fsm, update, scale.x);
                 scale.x = update.Values[2];
                 transform.localScale = scale;
                 // Its fall too, which a state that the way here left out may have switched off: the knight's choice of
@@ -3249,6 +3250,7 @@ internal partial class CoopSave {
         } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&
                    !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update)) {
             var scale = creature.transform.localScale;
+            NoteTurnAsThere(creature, fsm, update, scale.x);
             scale.x = update.Values[2];
             creature.transform.localScale = scale;
             ClimbOnFromPut(creature);
@@ -3296,6 +3298,24 @@ internal partial class CoopSave {
         }
 
         return seen;
+    }
+
+    /// <summary>
+    /// Says where a step of the scene host's that a creature takes as it comes turns it round, as it is turned as the
+    /// scene host's was there (see <see cref="PutAtSceneHostsStep"/>), the one turn of a creature by the mod that said
+    /// nothing. The shield of the boss of the tenth fight went down in the user's game while both players stood on the
+    /// side that the boss faced there, so it had turned the other way, and nothing in the log said what turned it (the
+    /// user's log of 12-06, 21:36:52.957; USER 12-07 "加日志，查不到就加日志", "接着找吧").
+    /// </summary>
+    private static void NoteTurnAsThere(GameObject creature, Fsm fsm, CoopSaveUpdate update, float facing) {
+        if (Mathf.Sign(facing) == Mathf.Sign(update.Values[2])) {
+            return;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' turns round for '{update.StateName}' of " +
+            $"'{fsm.Name}', as the scene host's was turned there"
+        );
     }
 
     /// <summary>
