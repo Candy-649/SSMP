@@ -14,22 +14,24 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The way of a creature that every game runs by itself through a move in which it keeps after a player where they
 /// are, at a distance from them or right at them (see GamePatcher.MovesAfterAPlayer), which goes by the scene host's
-/// game, as the way of a copy did (USER 11-28 "我觉得这个怪就按照之前副本那样发位置给其他人，因为这种怪招式也瞄人，也要
-/// 等房主说出什么招，往哪打"): that game tells the members in the room where its creature is and how fast it goes a few
-/// times a second, and in every other game the actions that move the creature after the player go on as the game has
-/// them, but move it by the motion that makes for where that game's is (see GamePatcher.SceneHostsMotion). Each game
-/// moved it by where it has the player, which is late for the other player in each game: the creatures went apart
-/// over the move, and each other game's was put where the scene host's was as the next move started, the spear
-/// thrower of the shell wood 5.2 units at a blow (Luminary's log of 11-28, 16:26:18.900; USER "我朋友说壳木林会扔长矛的
-/// 小怪打了以后会瞬移"). This is the one way that a creature is set where the scene host's is within a move (USER 11-18
-/// "位置校准只在出招时做"), and a knockback here plays out first, as there (see <see cref="OwnFollowAfterKnock"/>).
+/// game (USER 11-28 "我觉得这个怪就按照之前副本那样发位置给其他人，因为这种怪招式也瞄人，也要等房主说出什么招，往哪打"): that
+/// game tells the members in the room where its creature is, how fast it goes and whom it goes after a few times a
+/// second, and in every other game the actions that move the creature after the player go on as the game has them, but
+/// move it by the motion that makes for where that game's is (see GamePatcher.SceneHostsMotion), and what the state
+/// aims at a player, like which way it faces, aims at whom that game's goes after. Each game moved it by where it has
+/// the player, which is late for the other player in each game: the creatures went apart over the move, and each other
+/// game's was put where the scene host's was as the next move started, the spear thrower of the shell wood 5.2 units at
+/// a blow (Luminary's log of 11-28, 16:26:18.900; USER "我朋友说壳木林会扔长矛的小怪打了以后会瞬移"). This is the one way
+/// that a creature is set where the scene host's is within a move (USER 11-18 "位置校准只在出招时做"), and a knockback here
+/// plays out first, as there (see <see cref="OwnFollowAfterKnock"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
     /// What an update of a creature that every game runs by itself is when the scene host's game tells where it is in a
-    /// move after a player (see <see cref="TellOwnFollows"/>): the state machine and state of the move, where it is
-    /// and how fast it goes in <see cref="CoopSaveUpdate.Values"/>, x, y and the two speeds, and how many such words
-    /// that game sent before it in <see cref="CoopSaveUpdate.Sequence"/>.
+    /// move after a player (see <see cref="TellOwnFollows"/>): the state machine and state of the move, whom it goes
+    /// after in <see cref="CoopSaveUpdate.Part"/>, where it is and how fast it goes in
+    /// <see cref="CoopSaveUpdate.Values"/>, x, y and the two speeds, and how many such words that game sent before it
+    /// in <see cref="CoopSaveUpdate.Sequence"/>.
     /// </summary>
     private const ushort OwnFollowPart = 23;
 
@@ -120,7 +122,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells the members in the room where the creatures that this game, the scene host's, runs are in moves after a
-    /// player, and how fast they go, a few times a second (see <see cref="OwnFollowInterval"/>).
+    /// player, how fast they go and whom they go after, a few times a second (see <see cref="OwnFollowInterval"/>),
+    /// having each look whom it goes after first (see GamePatcher.KeepAfterTarget).
     /// </summary>
     private void TellOwnFollows() {
         var now = Time.unscaledTime;
@@ -141,6 +144,7 @@ internal partial class CoopSave {
                     continue;
                 }
 
+                GamePatcher.KeepAfterTarget(machine);
                 var at = moving.transform.position;
                 var speed = body.linearVelocity;
                 SendToRoomMembers(new CoopSaveUpdate {
@@ -150,6 +154,7 @@ internal partial class CoopSave {
                     PartCount = OwnFollowPart,
                     FsmName = machine.FsmName,
                     StateName = state.Name,
+                    Part = ThrownThings.CodeOf?.Invoke(AimedAtHere(moving)) ?? ThrownThings.NoPlayer,
                     Values = [at.x, at.y, speed.x, speed.y],
                     Sequence = ++_ownFollowWords
                 });
@@ -160,7 +165,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes the word of the scene host's game of where a creature, or a part of one, is in a move after a player
-    /// there (see <see cref="TellOwnFollows"/>), unless a newer one of that game came already.
+    /// there (see <see cref="TellOwnFollows"/>), unless a newer one of that game came already, and whom it goes after
+    /// there, if it is in the move here too.
     /// </summary>
     private void TakeOwnFollow(ClientPlayerData player, GameObject moving, CoopSaveUpdate update) {
         if (update.Values.Count < 4 ||
@@ -173,6 +179,12 @@ internal partial class CoopSave {
             new Vector2(update.Values[0], update.Values[1]), new Vector2(update.Values[2], update.Values[3]),
             Time.unscaledTime
         );
+        if (PlayMakerFSM.FindFsmOnGameObject(moving, update.FsmName) is { } machine &&
+            GoesBy(_ownFollows[moving], machine.Fsm) &&
+            ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } target && target != null) {
+            GamePatcher.TakeSceneHostsTarget(moving, target);
+            GamePatcher.PointNow(machine);
+        }
     }
 
     /// <summary>
