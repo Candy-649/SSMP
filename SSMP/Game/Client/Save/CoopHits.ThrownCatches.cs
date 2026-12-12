@@ -86,18 +86,19 @@ internal partial class CoopHits {
             return;
         }
 
+        var place = ThrownThings.PlaceOf(mark);
         var beside = mark.transform.position - hero.transform.position;
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream)) {
             writer.Write(beside.x);
             writer.Write(beside.y);
-            writer.Write(ThrownThings.PathOf(key, mark, catcher));
+            writer.Write(ThrownThings.PathOf(key, mark, catcher, place));
         }
 
         var update = new CoopHitUpdate {
             Kind = CoopHitKind.ThrownCatch,
             Scene = SceneManager.GetActiveScene().name,
-            Path = ThrownThings.PathOf(key, mark, fsm.GameObject),
+            Path = ThrownThings.PathOf(key, mark, fsm.GameObject, place),
             Responder = MachineKeys.Of(fsm),
             Tag = transition.EventName,
             Hit = stream.ToArray()

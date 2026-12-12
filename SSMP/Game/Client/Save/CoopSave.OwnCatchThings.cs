@@ -79,7 +79,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Keeps off this game's player what the state machines of an object and under it do to them (see
-    /// FsmReader.PlayersOwnActionsOf).
+    /// EntityFsmActions.PlayersOwnActionsOf).
     /// </summary>
     /// <param name="target">The object.</param>
     /// <param name="started">Whether to go through the state machines that ran before, or through those that did not
@@ -91,7 +91,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            foreach (var action in FsmReader.PlayersOwnActionsOf(machine.Fsm)) {
+            foreach (var action in EntityFsmActions.PlayersOwnActionsOf(machine.Fsm)) {
                 action.Enabled = false;
                 kept.Add(action);
             }

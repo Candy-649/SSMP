@@ -145,7 +145,7 @@ internal static class LetGoParts {
     /// where it is now (GamePatcher.ForgetTargetOwnersUnder), and notes one that leaves a line of children that a
     /// creature picks from, or comes back to it (see <see cref="LineMoved"/>).
     /// </summary>
-    private static void Move(Fsm? fsm, FsmOwnerDefault? target, Action setParent) {
+    private static void Move(Fsm? fsm, FsmOwnerDefault? target, System.Action setParent) {
         var moved = fsm == null || target == null ? null : fsm.GetOwnerDefaultTarget(target);
         var before = moved != null ? moved.transform.parent : null;
         setParent();

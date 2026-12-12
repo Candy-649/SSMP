@@ -3864,7 +3864,7 @@ internal partial class CoopSave {
             return [];
         }
 
-        _playOn = new PlayOn(fsm, from, step, Entity.Action.FsmReader.StatesOnlyThrough(fsm, from));
+        _playOn = new PlayOn(fsm, from, step, Entity.Action.EntityFsmActions.StatesOnlyThrough(fsm, from));
         try {
             for (var i = 0; i < MaxWayInSteps && fsm.ActiveState is { } at; i++) {
                 var on = Array.Find(at.Transitions, way => way.EventName == FsmEvent.Finished.Name);

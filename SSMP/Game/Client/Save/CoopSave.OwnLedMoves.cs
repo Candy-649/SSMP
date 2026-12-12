@@ -260,7 +260,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var stored = left.Actions.SelectMany(Entity.Action.FsmReader.ValueVariablesStoredBy).ToHashSet();
+        var stored = left.Actions.SelectMany(Entity.Action.EntityFsmActions.ValueVariablesStoredBy).ToHashSet();
         using var reader = new BinaryReader(new MemoryStream(step.Bytes));
         var told = ToldValues.Read(reader);
         stored.IntersectWith(told.Names);
