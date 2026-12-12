@@ -553,6 +553,7 @@ internal partial class CoopSave {
         } else {
             AddStoryFields(fields, storyFlags.Bools, type => type == typeof(bool));
             AddStoryFields(fields, storyFlags.Ints, type => type == typeof(int));
+            AddStoryFields(fields, storyFlags.Floats, type => type == typeof(float));
             AddStoryFields(fields, storyFlags.Enums, type => type.IsEnum);
             StoryRecordNames.Clear();
             StoryRecordNames.UnionWith(storyFlags.Records);
@@ -589,6 +590,7 @@ internal partial class CoopSave {
         return field.GetValue(playerData) switch {
             bool flag => flag ? 1 : 0,
             int number => number,
+            float number => (int) number,
             Enum value => Convert.ToInt32(value),
             _ => 0
         };

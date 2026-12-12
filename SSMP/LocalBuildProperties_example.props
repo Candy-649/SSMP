@@ -1,4 +1,9 @@
 <Project>
+    <PropertyGroup>
+        <!-- Only while Silksong.GameLibs has no package of the game version that the mod is for: a folder with the
+         game's libraries to build against instead -->
+        <GameLibsFolder></GameLibsFolder>
+    </PropertyGroup>
     <ItemGroup>
         <!-- You can define multiple OutputDirectory tags below here to indicate where the build output should be
          copied to, for example the below paths -->

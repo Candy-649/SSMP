@@ -29,7 +29,7 @@ internal partial class GamePatcher {
         ("DistanceFlyHorizontal", true, true), ("DistanceFlySmooth", true, true), ("ChaseObject", true, true),
         ("ChaseObjectGround", true, false), ("ChaseObjectV2", true, true), ("ChaseObjectV3", true, true),
         ("ChaseObjectVertical", false, true), ("ChaseObjectWisp", true, true), ("DistanceWalk", true, false),
-        ("DistanceWalkServitor", true, false), ("DistanceWalkServitorV", false, true)
+        ("DistanceWalkV2", true, false), ("DistanceWalkServitor", true, false), ("DistanceWalkServitorV", false, true)
     ];
 
     /// <summary>

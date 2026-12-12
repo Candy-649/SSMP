@@ -239,7 +239,10 @@ internal partial class GamePatcher {
 
         RegisterPooledEffectHooks();
         RegisterNpcZoneHooks();
+        RegisterCreatureZoneHooks();
         RegisterBoxPassageHooks();
+        RegisterRoomTimedHooks();
+        RegisterFarOffScreenHooks();
     }
 
     /// <summary>
@@ -403,6 +406,7 @@ internal partial class GamePatcher {
         DisposeFollowMoveHooks();
         DisposeAggressionHooks();
         DisposeNpcZoneHooks();
+        DisposeCreatureZoneHooks();
         DisposeBoxPassageHooks();
 
         _crawlerStopCrawlingHook?.Dispose();
@@ -666,9 +670,13 @@ internal partial class GamePatcher {
             c.EmitDelegate<Action<GameObject>>(source => { isLocalPlayer = IsLocalHitSource(source); });
 
             // Replace the local-hero position with the remote player's root position for spawned tink effects.
+            var heroPosition = 0;
             c.GotoNext(
                 MoveType.After,
-                i => i.MatchStloc(6)
+                i => i.MatchLdloc(4),
+                i => i.MatchCallvirt(typeof(Component), "get_transform"),
+                i => i.MatchCallvirt(typeof(Transform), "get_position"),
+                i => i.MatchStloc(out heroPosition)
             );
 
             var afterRemotePositionLabel = c.DefineLabel();
@@ -676,28 +684,21 @@ internal partial class GamePatcher {
             c.Emit(OpCodes.Brtrue, afterRemotePositionLabel);
             c.Emit(OpCodes.Ldarg_1);
             c.EmitDelegate<Func<GameObject, Vector3>>(GetHitSourcePosition);
-            c.Emit(OpCodes.Stloc, 6);
+            c.Emit(OpCodes.Stloc, heroPosition);
             c.MarkLabel(afterRemotePositionLabel);
 
             // Skip the camera shake block for remote hits.
+            ILLabel? afterCameraShakeLabel = null;
             c.GotoNext(
                 MoveType.After,
                 i => i.MatchLdarg(2),
                 i => i.MatchLdloc(1),
                 i => i.MatchAnd(),
-                i => i.MatchBrfalse(out _)
+                i => i.MatchBrfalse(out afterCameraShakeLabel)
             );
 
-            var afterCameraShakeLabel = c.DefineLabel();
             c.EmitDelegate(() => isLocalPlayer);
             c.Emit(OpCodes.Brfalse, afterCameraShakeLabel);
-
-            c.GotoNext(
-                MoveType.Before,
-                i => i.MatchLdloca(13)
-            );
-
-            c.MarkLabel(afterCameraShakeLabel);
 
             // Skip local recoil feedback for remote hits.
             foreach (var recoilMethod in new[] { "RecoilLeft", "RecoilDown", "RecoilRight" }) {

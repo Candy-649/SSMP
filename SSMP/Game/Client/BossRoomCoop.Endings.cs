@@ -220,7 +220,7 @@ internal partial class BossRoomCoop {
 
         _endingWatched = update.PlayerId;
         hero.GetComponent<MeshRenderer>().enabled = false;
-        HeroHidden.HiddenByTheRoom();
+        HeroHidden.HiddenByTheRoom(false);
 
         var name = hero.transform.Find("Username").gameObject;
         if (name.activeSelf) {

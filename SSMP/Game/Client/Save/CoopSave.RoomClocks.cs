@@ -3,6 +3,7 @@ using System.Linq;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
@@ -19,6 +20,9 @@ namespace SSMP.Game.Client.Save;
 /// drop a cog on the player; a game that held still since lets its clocks fall behind again, and the next word brings
 /// them back. The rest stop wherever the game does not show them, by its own camera, so where they are is each game's
 /// own: following the host's, the partner's held still on their screen while the host looked elsewhere.
+///
+/// The time of the room goes with that word, by which the flying ships and the flame vents of a corridor go (see
+/// GamePatcher.RoomTimed).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -49,6 +53,17 @@ internal partial class CoopSave {
     /// for one that is ahead and waits.
     /// </summary>
     private readonly Dictionary<VectorCurveAnimator, float> _roomClockCatchUps = new();
+
+    /// <summary>
+    /// How far the time of the room is ahead of this game's, in seconds, as the scene host last told it. A game that
+    /// becomes the scene host's goes on with the time that it had.
+    /// </summary>
+    private float _roomTimeAhead;
+
+    /// <summary>
+    /// The time of the room in seconds (see GamePatcher.RoomTime).
+    /// </summary>
+    private float RoomTime => Time.unscaledTime + _roomTimeAhead;
 
     /// <summary>
     /// Brings the clocks here along to the scene host's, and in the scene host's game tells them every so often while
@@ -90,14 +105,14 @@ internal partial class CoopSave {
         _roomClocksToldAt = Time.unscaledTime;
         var word = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomClocks,
-            Values = [_netClient.UpdateManager.AverageRtt]
+            Values = [_netClient.UpdateManager.AverageRtt, RoomTime]
         };
         foreach (var (key, clock) in GetRoomClocks()) {
             word.Amounts.Add((int) key);
             word.Values.Add(clock.elapsed);
         }
 
-        if (word.Amounts.Count > 0) {
+        if (word.Amounts.Count > 0 || GamePatcher.HasRoomTimed) {
             SendToRoomMembers(word);
         }
     }
@@ -114,22 +129,29 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes the scene host's word of how far the clocks of its room are along: each clock here that is somewhere else
-    /// is brought to where the host's will be by the time the word arrived, the shorter way round.
+    /// is brought to where the host's will be by the time the word arrived, the shorter way round; and of the time of
+    /// the room.
     /// </summary>
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update: in <see cref="CoopSaveUpdate.Values"/> the time of the sender's game to the
-    /// server and back in milliseconds, then how far each clock is along, and in <see cref="CoopSaveUpdate.Amounts"/>
-    /// the clocks by their keys (see <see cref="GetRoomClocks"/>).</param>
+    /// server and back in milliseconds, the time of the room, then how far each clock is along, and in
+    /// <see cref="CoopSaveUpdate.Amounts"/> the clocks by their keys (see <see cref="GetRoomClocks"/>).</param>
     private void OnRoomClocks(ClientPlayerData player, CoopSaveUpdate update) {
         if (!_checkedMembers.Contains(player.Id) || IsSceneHost?.Invoke() != false || !player.IsInLocalScene ||
-            update.Values.Count != update.Amounts.Count + 1) {
+            update.Values.Count != update.Amounts.Count + 2) {
             return;
         }
 
         var age = WordAge(update.Values[0]);
+        var on = update.Values[1] + age - RoomTime;
+        if (Mathf.Abs(on) >= RoomClockTolerance) {
+            _roomTimeAhead += on;
+            Logger.Info($"[Room clocks] The time of the room goes {on:F2}s on here, to {player.Username}'s game's");
+        }
+
         var told = new Dictionary<uint, float>();
         for (var i = 0; i < update.Amounts.Count; i++) {
-            told[(uint) update.Amounts[i]] = update.Values[i + 1];
+            told[(uint) update.Amounts[i]] = update.Values[i + 2];
         }
 
         foreach (var (key, clock) in GetRoomClocks()) {

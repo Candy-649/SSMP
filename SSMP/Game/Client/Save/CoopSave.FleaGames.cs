@@ -10,10 +10,10 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The games that each player plays on their own in a checked two-player save - the games of the festival and the
-/// contest of throwing pins - which no player starts alone. The character who runs a game asks whether to play it, and
-/// a yes begins a round. Like the start of a race, that yes is held until the partner has said yes at the same game
-/// too, and then both rounds begin; answering no takes it back. How the players then play is up to
+/// The games that each player plays on their own in a checked two-player save - the games of the festival, the contest
+/// of throwing pins and the game out at sea - which no player starts alone. The character who runs a game asks whether
+/// to play it, and a yes begins a round. Like the start of a race, that yes is held until the partner has said yes at
+/// the same game too, and then both rounds begin; answering no takes it back. How the players then play is up to
 /// <see cref="MinigameCoop"/>.
 ///
 /// The character of the contest offers a player no round at times: once they have won every round that is open while
@@ -41,6 +41,18 @@ internal partial class CoopSave {
     private const string PinGameBeginEvent = "PIN CHALLENGE START";
 
     /// <summary>
+    /// The room out at sea that the character who runs a game there takes a player to for a round of it, which the game
+    /// begins to load as they say yes. Nothing else goes there.
+    /// </summary>
+    private const string SeaGameScene = "Bay_Open_Sea";
+
+    /// <summary>
+    /// What an ask about the game out at sea names after the name of the room: the character who runs it, who stands
+    /// at the top of their room (see <see cref="CreateFleaGameConfirm"/>).
+    /// </summary>
+    private const string SeaGameKeeper = "Bay Boatbug Game Pre";
+
+    /// <summary>
     /// The path of the place of the contest of throwing pins, which its character stands under: what an ask about it
     /// names after the name of the room (see <see cref="CreateFleaGameConfirm"/>).
     /// </summary>
@@ -63,13 +75,14 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an FSM begins a round of a game that each player plays on their own: one of its states sends the event
-    /// that does.
+    /// that does, or sets out for the room that the game is played in.
     /// </summary>
     private static bool BeginsFleaGame(Fsm fsm) {
         foreach (var state in fsm.States ?? []) {
             foreach (var action in state?.Actions ?? []) {
                 if (action is SendEventByName { sendEvent.Value: FleaGameBeginEvent } or
-                    SendEventToRegister { eventName.Value: PinGameBeginEvent }) {
+                    SendEventToRegister { eventName.Value: PinGameBeginEvent } or
+                    StartPreloadingScene { SceneName.Value: SeaGameScene }) {
                     return true;
                 }
             }
@@ -81,14 +94,15 @@ internal partial class CoopSave {
     /// <summary>
     /// What to ask the partner about starting a game that each player plays on their own. It names the game rather than
     /// the prompt, so that the two players meet at the same game: the object that the character of a festival game
-    /// stands under, which is the game, or the place that the character of the contest stands in.
+    /// stands under, which is the game, or the place that the character of the contest stands in, or the character of
+    /// the game out at sea, who stands under nothing.
     /// </summary>
     private static CoopSaveUpdate? CreateFleaGameConfirm(YesNoAction action, ref string what) {
-        var game = action.Fsm?.GameObject?.transform.parent;
-        if (game == null) {
+        if (action.Fsm?.GameObject is not { } keeper || keeper == null) {
             return null;
         }
 
+        var game = keeper.transform.parent != null ? keeper.transform.parent : keeper.transform;
         what = $"starting '{game.name}'";
         var update = CreateConfirm(WishConfirmFleaGame);
         update.WishNames.Add(game.gameObject.scene.name + "/" + ScenePath.Get(game));
@@ -100,6 +114,12 @@ internal partial class CoopSave {
     /// by the game it names.
     /// </summary>
     private static bool IsPinGameWish(string wish) => wish.EndsWith("/" + PinGamePlace, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether an ask about starting a game that each player plays on their own is about the game out at sea, by the
+    /// game it names.
+    /// </summary>
+    private static bool IsSeaGameWish(string wish) => wish.EndsWith("/" + SeaGameKeeper, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether the character of the contest of throwing pins would offer the local player a round if they talked to it

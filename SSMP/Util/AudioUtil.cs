@@ -182,9 +182,12 @@ internal static class AudioUtil {
     /// </summary>
     /// <param name="action">The audio player action.</param>
     /// <param name="playerObject">The game object for the player.</param>
+    /// <param name="pitch">The pitch to play it at, for an action whose own goes by the local hero, or null for the
+    /// action's.</param>
     public static void PlayAudio(
         AudioPlayerOneShotSingle action,
-        GameObject playerObject
+        GameObject playerObject,
+        float? pitch = null
     ) {
         var clip = action.audioClip.value as AudioClip;
         if (clip == null) {
@@ -193,7 +196,7 @@ internal static class AudioUtil {
 
         var audioSource = GetAudioSourceObject(playerObject);
 
-        audioSource.pitch = UnityEngine.Random.Range(action.pitchMin.value, action.pitchMax.value);
+        audioSource.pitch = pitch ?? UnityEngine.Random.Range(action.pitchMin.value, action.pitchMax.value);
         audioSource.volume = action.volume.value;
         
         audioSource.PlayOneShot(clip);

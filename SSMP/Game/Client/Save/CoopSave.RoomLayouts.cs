@@ -169,10 +169,11 @@ internal partial class CoopSave {
             new Action<Action<GetPlayerDataInt>, GetPlayerDataInt>(OnLayoutPlayerDataInt)
         );
         AddInteractionHook(
-            typeof(MazeController).GetMethod("LinkDoors", InstanceFlags, null, [typeof(List<TransitionPoint>)], null),
-            new Action<Action<MazeController, List<TransitionPoint>>, MazeController, List<TransitionPoint>>(
-                OnLayoutLinkDoors
-            )
+            typeof(MazeController).GetMethod(
+                "LinkDoors", InstanceFlags, null, [typeof(IReadOnlyList<TransitionPoint>)], null
+            ),
+            new Action<Action<MazeController, IReadOnlyList<TransitionPoint>>, MazeController,
+                IReadOnlyList<TransitionPoint>>(OnLayoutLinkDoors)
         );
 
         // What a door of the maze does as a player goes through it is a lambda of SubscribeDoorEntered, a method of a
@@ -868,9 +869,9 @@ internal partial class CoopSave {
     /// down, and a game following it takes from what it wrote down.
     /// </summary>
     private void OnLayoutLinkDoors(
-        Action<MazeController, List<TransitionPoint>> orig,
+        Action<MazeController, IReadOnlyList<TransitionPoint>> orig,
         MazeController self,
-        List<TransitionPoint> doors
+        IReadOnlyList<TransitionPoint> doors
     ) {
         var layout = LayoutOf(self.gameObject);
         if (layout != null && layout != _recordingLayout) {

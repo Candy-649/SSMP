@@ -56,6 +56,21 @@ internal static class PlayerTargetRegistry {
     }
 
     /// <summary>
+    /// Whether another player is in the room, on their feet or lying down.
+    /// </summary>
+    public static bool IsAnyoneElseHere {
+        get {
+            foreach (var player in RemotePlayerObjects) {
+                if (player != null) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The colliders of a player's body, by which they stand in a range: those of the player object itself. The game's
     /// ranges see the player by the player's layer, which only the body of the hero is on; its attacks, its hurt box
     /// and its pusher are on layers that the ranges do not see. The partner's figure carries a copy of the hero's body

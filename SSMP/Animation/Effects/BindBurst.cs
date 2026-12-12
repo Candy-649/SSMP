@@ -1,3 +1,4 @@
+using System.Linq;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Internals;
 using SSMP.Util;
@@ -16,6 +17,10 @@ internal class BindBurst : Bind {
     private const string WitchBindObjectName = "Witch Bind";
     private const string HealAnimObjectName = "Heal Anim";
     private const string HealParticleObjectName = "Pt Heal";
+
+    // Those of a round of a heal of the Seafarer crest
+    private const string SmallHealAnimObjectName = "Heal Anim Small";
+    private const string SmallHealParticleObjectName = "Pt Heal Small";
 
     /// <summary>
     /// Static instance for access by multiple animation clips in <see cref="AnimationManager"/>.
@@ -38,7 +43,7 @@ internal class BindBurst : Bind {
         }
 
         // Play flag-specific effects
-        if (flags.BaseMirror || flags.UpgradedMirror) PlayMirror(playerObject, flags.UpgradedMirror);
+        if (flags.BaseMirror || flags.UpgradedMirror) PlayMirror(playerObject, crestType, flags.UpgradedMirror);
         if (flags.Maggoted) PlayMaggotCleanse(bindEffects, playerObject);
 
         // Stop regardless of if it's on or not
@@ -63,7 +68,7 @@ internal class BindBurst : Bind {
                 break;
         }
 
-        PlayNormalEnd(playerObject, bindEffects, flags);
+        PlayNormalEnd(playerObject, crestType, bindEffects, flags);
     }
 
     /// <summary>
@@ -110,22 +115,20 @@ internal class BindBurst : Bind {
     }
 
     /// <summary>
-    /// Plays the appropriate Claw Mirror animation.
+    /// Plays the appropriate Claw Mirror animation, which the game picks by the crest and then by the mirror: the state
+    /// of the crest sets the one of the plain mirror first and the one of the upgraded mirror after it.
     /// Adds a damage component if appropriate.
     /// </summary>
-    private void PlayMirror(GameObject playerObject, bool upgraded) {
+    private void PlayMirror(GameObject playerObject, CrestType crestType, bool upgraded) {
         // Get claw prefabs
         Logger.Debug("Playing Claw Mirror Animation");
-        var regularClaw = GetOrFindBindFsm().GetAction<SetGameObject>("Dazzle?", 3)!;
-        var upgradedClaw = GetOrFindBindFsm().GetAction<SetGameObject>("Dazzle?", 4)!;
+        var claws = GetOrFindBindFsm()
+            .GetState(crestType.IsSeafarer() ? "Seafarer Dazzle" : "Set Dazzle Type")
+            .Actions.OfType<SetGameObject>()
+            .ToArray();
 
         // Create the claw
-        GameObject? claw;
-        if (upgraded) {
-            claw = PrepareMirror(playerObject, upgradedClaw);
-        } else {
-            claw = PrepareMirror(playerObject, regularClaw);
-        }
+        var claw = PrepareMirror(playerObject, claws[upgraded ? 1 : 0]);
 
         if (claw == null) {
             return;
@@ -264,18 +267,25 @@ internal class BindBurst : Bind {
     /// washed over the screen of the player who watched (USER 11-16 "我敷丝的时候我朋友那边会有一个很闪的白光（",
     /// "不是的，是很大一片闪光，没有只在角色身上").
     /// </summary>
-    private void PlayNormalEnd(GameObject playerObject, GameObject bindEffects, Flags flags) {
+    private void PlayNormalEnd(GameObject playerObject, CrestType crestType, GameObject bindEffects, Flags flags) {
         playerObject.GetComponent<SpriteFlash>().flashFocusHeal();
 
         // Play particle effect
-        CreateEffectIfNotExists(bindEffects, HealParticleObjectName, out var healParticle);
+        CreateEffectIfNotExists(
+            bindEffects,
+            crestType.IsSeafarer() ? SmallHealParticleObjectName : HealParticleObjectName,
+            out var healParticle
+        );
         if (healParticle != null) {
             healParticle.GetComponent<ParticleSystem>().Play();
         }
 
         if (!flags.Maggoted) {
             // Play silk animation
-            var healAnim = CreateEffectIfNotExists(bindEffects, HealAnimObjectName);
+            var healAnim = CreateEffectIfNotExists(
+                bindEffects,
+                crestType.IsSeafarer() ? SmallHealAnimObjectName : HealAnimObjectName
+            );
             if (healAnim != null) {
                 healAnim.SetActive(true);
             }
@@ -288,8 +298,14 @@ internal class BindBurst : Bind {
             bindSilkMeshRenderer.enabled = false;
         }
 
-        // Play audio
+        // Play audio, at the pitch that the state picks by the crest: its action has the pitch of the local player's
+        // last bind, which is none at all before their first
         var audio = GetOrFindBindFsm().GetFirstAction<AudioPlayerOneShotSingle>("Bind Burst");
-        AudioUtil.PlayAudio(audio, bindEffects.transform.parent.gameObject);
+        var pitch = GetOrFindBindFsm().GetFirstAction<ConvertBoolToFloat>("Bind Burst");
+        AudioUtil.PlayAudio(
+            audio,
+            bindEffects.transform.parent.gameObject,
+            crestType.IsSeafarer() ? pitch.trueValue.Value : pitch.falseValue.Value
+        );
     }
 }

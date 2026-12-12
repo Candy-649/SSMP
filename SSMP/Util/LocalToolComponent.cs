@@ -5,7 +5,8 @@ namespace SSMP.Util;
 /// <summary>
 /// Marks a thing that the local player threw or set with a tool, like a barbed shard, as theirs. In the game only the
 /// player who threw one can set it off, so the copies of the partner's attacks that this game shows must not set this
-/// one off either, the same way as the local player's attacks must not set off the partner's.
+/// one off either, the same way as the local player's attacks must not set off the partner's. So is marked what the
+/// shot of a cannon that the local player climbed into strikes with (see CoopHits.Cannons).
 /// </summary>
 internal class LocalToolComponent : MonoBehaviour {
     /// <summary>

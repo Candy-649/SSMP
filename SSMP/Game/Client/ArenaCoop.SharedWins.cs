@@ -67,7 +67,9 @@ internal partial class ArenaCoop {
         // talk among the character's FSMs
         new("ward_09", ["Start Battle"], targetFsm: "Conversation Control"),
         // A small creature is freed
-        new("shadow_28", ["Wriggle"])
+        new("shadow_28", ["Wriggle"]),
+        // Whom the fight was about lies hurt, and their last words open the way out, in each game
+        new("bay_fort_12", ["Dying Setup"])
     ];
 
     /// <summary>

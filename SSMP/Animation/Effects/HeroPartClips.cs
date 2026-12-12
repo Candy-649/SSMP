@@ -34,7 +34,8 @@ internal class HeroPartClips : AnimationEffect {
         // syringe tool goes from its wind-up to its hit by its clips. The needles at the sides of a charging super
         // jump, which end by a clip too, go by the clips of the character instead (see PartsByClips)
         "Tool Effects/Syringe Glow",
-        "Tool Effects/Syringe Glow poison"
+        "Tool Effects/Syringe Glow poison",
+        "Tool Effects/Linecaster Silk"
     ];
 
     /// <summary>

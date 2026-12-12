@@ -245,9 +245,9 @@ internal class ClientManager : IClientManager {
     internal const int StillPositionEvery = 250;
 
     /// <summary>
-    /// Keeps track of the last updated scale of the local player object.
+    /// The last scale of the local player object that was sent (see <see cref="OnHeroControllerUpdate"/>), or null.
     /// </summary>
-    private Vector3 _lastScale;
+    private bool? _lastScale;
 
     /// <summary>
     /// The last scene that the player was in, to check whether we should be sending that we left a certain scene.
@@ -1975,6 +1975,10 @@ internal class ClientManager : IClientManager {
 
         var heroTransform = HeroController.instance.transform;
 
+        // Which way the player faces in the world: on a platform that is turned around they are turned the other way
+        // under it (HeroController.TrySetGlobalScaleX)
+        var scale = heroTransform.lossyScale.x > 0;
+
         // For position updating, we use a stopwatch to check whether the latest update wasn't too soon ago.
         // Because each update of the player position in a packet needs to acquire the packet lock, which without
         // this rate-limit might happen every frame
@@ -2005,18 +2009,17 @@ internal class ClientManager : IClientManager {
                 // other side takes it as an absolute rather than a flip - so a single lost packet leaves the player
                 // facing the wrong way for as long as they keep running that way, which is what walking backwards
                 // is. Sent with the position it corrects itself on the very next update. It costs one byte.
-                _netClient.UpdateManager.UpdatePlayerScale(heroTransform.localScale.x > 0);
+                _netClient.UpdateManager.UpdatePlayerScale(scale);
             }
         }
 
-        var newScale = heroTransform.localScale;
         // If the scale changed since last check. Still needed next to the line above: turning on the spot changes
         // nothing about the position, so nothing would carry it.
-        if (newScale != _lastScale) {
-            _netClient.UpdateManager.UpdatePlayerScale(newScale.x > 0);
+        if (scale != _lastScale) {
+            _netClient.UpdateManager.UpdatePlayerScale(scale);
 
             // Update the last scale, since it changed
-            _lastScale = newScale;
+            _lastScale = scale;
         }
     }
 

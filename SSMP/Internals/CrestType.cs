@@ -37,7 +37,13 @@ public enum CrestType : byte {
     Cursed,
 
     /// <summary>Known to the game as "Cloakless".</summary>
-    Cloakless
+    Cloakless,
+
+    /// <summary>Known to the game as "Seafarer".</summary>
+    Seafarer,
+
+    /// <summary>The second form of that crest, known to the game as "Seafarer_v2".</summary>
+    SeafarerV2
 }
 
 /// <summary>
@@ -75,6 +81,10 @@ public static class CrestTypeExt {
                 return "Cursed";
             case CrestType.Cloakless:
                 return "Cloakless";
+            case CrestType.Seafarer:
+                return "Seafarer";
+            case CrestType.SeafarerV2:
+                return "Seafarer_v2";
             default:
                 throw new InvalidOperationException("Supplied CrestType does not exist!");
         }
@@ -111,6 +121,10 @@ public static class CrestTypeExt {
                 return CrestType.Cursed;
             case "Cloakless":
                 return CrestType.Cloakless;
+            case "Seafarer":
+                return CrestType.Seafarer;
+            case "Seafarer_v2":
+                return CrestType.SeafarerV2;
             default:
                 throw new InvalidOperationException($"Supplied crestType (\"{crestId}\") does not exist!");
         }
@@ -124,5 +138,14 @@ public static class CrestTypeExt {
     /// <returns>True if the crest type is a Hunter crest, otherwise false.</returns>
     public static bool IsHunter(this CrestType crestType) {
         return crestType is CrestType.Hunter or CrestType.HunterV2 or CrestType.HunterV3;
+    }
+
+    /// <summary>
+    /// Check whether the crest type is a form of the Seafarer crest, whose two forms slash and heal alike.
+    /// </summary>
+    /// <param name="crestType">The crest type.</param>
+    /// <returns>True if the crest type is a Seafarer crest, otherwise false.</returns>
+    public static bool IsSeafarer(this CrestType crestType) {
+        return crestType is CrestType.Seafarer or CrestType.SeafarerV2;
     }
 }

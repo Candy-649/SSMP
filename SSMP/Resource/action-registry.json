@@ -225,6 +225,10 @@
     "targeted_where_player": true
   },
   {
+    "type": "SetGameObjectDelay",
+    "targeted_where_player": true
+  },
+  {
     "type": "FaceDirection",
     "update_field": "everyFrame",
     "transfer_safe_setup": true,
@@ -650,6 +654,10 @@
   },
   {
     "type": "DistanceWalk",
+    "targeted_fsm": true
+  },
+  {
+    "type": "DistanceWalkV2",
     "targeted_fsm": true
   },
   {

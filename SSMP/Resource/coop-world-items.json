@@ -112,6 +112,7 @@
    "drop_planks"
   ],
   "aqueduct_05": [
+   "Breakable Wall",
    "Remasker New Sharp Ultra"
   ],
   "aqueduct_05_pre": [
@@ -185,6 +186,267 @@
   ],
   "aspid_01": [
    "Breakable Wall"
+  ],
+  "bay_01": [
+   "Remasker New",
+   "breakable boat 2",
+   "breakable boat 3",
+   "breakable boat 5",
+   "breakable boat 6"
+  ],
+  "bay_01_boss": [
+   "cannonball_impact_main square"
+  ],
+  "bay_02": [
+   "Breakable Wall",
+   "Remasker New",
+   "Remasker New (1)"
+  ],
+  "bay_03": [
+   "Breakable Wall_Silhouette"
+  ],
+  "bay_04": [
+   "BayReturnOnewayWall"
+  ],
+  "bay_05": [
+   "Breakable Wall",
+   "Breakable Wall (1)",
+   "Breakable Wall (2)",
+   "Collapser Small",
+   "Collapser Small (1)",
+   "Collapser Small (2)",
+   "Collapser Small (3)",
+   "Remasker New"
+  ],
+  "bay_cave_05": [
+   "BayCave05BreakWall",
+   "Breakable Wall",
+   "Crust Wall Clam Mid",
+   "Crust Wall Clam Mid (1)",
+   "Crust Wall Clam Mid (2)",
+   "Crust Wall Clam Mid (3)",
+   "Crust Wall Clam Tall",
+   "Crust Wall Clam Tall (1)",
+   "Crust Wall Clam Tall (2)",
+   "Inverse Remasker",
+   "Remasker New Sharp",
+   "Remasker New Sharp (1)",
+   "Remasker New Sharp Ultra"
+  ],
+  "bay_cave_06": [
+   "BayCave05BreakWall",
+   "BayCaveSubOneWayWall"
+  ],
+  "bay_cave_11": [
+   "Breakable Wall",
+   "Remasker New Sharp"
+  ],
+  "bay_cave_12": [
+   "Breakable Wall",
+   "Remasker New Sharp"
+  ],
+  "bay_cave_sub": [
+   "Bay Pirate Lever",
+   "Bay Pirate Lever (1)",
+   "BayCaveSubOneWayWall",
+   "Dreadclaw_galleon_wheel"
+  ],
+  "bay_fort_01": [
+   "FortEntranceBreakWall"
+  ],
+  "bay_fort_02": [
+   "FortEntranceBreakWall"
+  ],
+  "bay_fort_03": [
+   "FortStoreroomBreakWall"
+  ],
+  "bay_fort_04": [
+   "Battle Scene",
+   "Remasker New Sharp Ultra"
+  ],
+  "bay_fort_06": [
+   "Bay Pirate Lever",
+   "Breakable Wall",
+   "Remasker New Sharp"
+  ],
+  "bay_fort_07": [
+   "Breakable Wall"
+  ],
+  "bay_fort_08": [
+   "Battle Scene",
+   "One Way Wall",
+   "bay_simple_key_gate",
+   "plank_wall_cluster_swamp (1)"
+  ],
+  "bay_fort_10": [
+   "Bay Pirate Lever",
+   "FortRoofBreakWall",
+   "Remasker New"
+  ],
+  "bay_fort_11": [
+   "FortStoreroomBreakWall"
+  ],
+  "bay_fort_12": [
+   "SSMP Won Battle Scene",
+   "worktable"
+  ],
+  "bay_fort_13": [
+   "FortRoofBreakWall"
+  ],
+  "bay_fort_14": [
+   "Harpoon Ring Pull Switch"
+  ],
+  "bay_fort_sub": [
+   "Wheel"
+  ],
+  "bay_island": [
+   "Collapser Small",
+   "Collapser Small (1)",
+   "Interactable Parent",
+   "Inverse Remasker",
+   "Inverse Remasker (1)",
+   "Remasker New",
+   "Remasker New (1)",
+   "Remasker New (2)",
+   "Remasker New Sharp Ultra",
+   "bay_island_lock_machine (1)",
+   "cog_lever_1",
+   "cog_lever_2",
+   "cog_lever_3",
+   "door_machine_1",
+   "door_machine_2",
+   "door_machine_3"
+  ],
+  "bay_island_basement": [
+   "Breakable Wall",
+   "Tension Tone Single"
+  ],
+  "bay_island_basement_03": [
+   "Remasker New",
+   "Remasker New (1)"
+  ],
+  "bay_island_basement_boss": [
+   "Collapser Init",
+   "Collapser Small",
+   "Collapser Small (1)"
+  ],
+  "bay_island_clam": [
+   "Collapser Small",
+   "Coral Crust Mask",
+   "Coral Crust Mask (1)",
+   "Crust Wall Clam Mid",
+   "Crust Wall Clam Mid (1)",
+   "Crust Wall Clam Tall",
+   "Crust Wall Clam Tall (1)",
+   "Crust Wall Clam Tall (2)",
+   "Crust Wall Clam Tall (3)",
+   "Crust Wall Clam Tall (4)",
+   "Crust Wall Clam Tall (5)",
+   "Inverse Remasker",
+   "Remasker New",
+   "Remasker New (1)",
+   "Remasker New (2)"
+  ],
+  "bay_island_test": [
+   "Battle Scene",
+   "Chime Sequence",
+   "Remasker New"
+  ],
+  "bay_island_twins": [
+   "Breakable Wall",
+   "Collapser Small",
+   "Remasker New Sharp",
+   "Remasker New Sharp (1)"
+  ],
+  "bay_mansion": [
+   "Breakable Window Arborium",
+   "Hornet_pressure_plate_small_persistent Left Gate",
+   "One Way Wall",
+   "ReelbugRoomOneWay",
+   "Remasker New",
+   "Remasker New (1)",
+   "Remasker New (2)"
+  ],
+  "bay_mansion_basement": [
+   "plank_wall_cluster_swamp"
+  ],
+  "bay_mansion_interior": [
+   "Breakable Wall",
+   "Hornet_pressure_plate_small_persistent Left Gate",
+   "Hornet_pressure_plate_small_persistent Top Door",
+   "ReelbugRoomOneWay",
+   "Remasker New",
+   "Remasker New (1)",
+   "Remasker New Sharp Ultra"
+  ],
+  "bay_mansion_interior_top": [
+   "Hornet_pressure_plate_small_persistent Paint",
+   "Hornet_pressure_plate_small_persistent Top Door",
+   "Remasker New Sharp Ultra",
+   "Remasker New Sharp Ultra (1)",
+   "bay_mansion_key_gate"
+  ],
+  "bay_raft": [
+   "Battle Scene"
+  ],
+  "bay_ship_01": [
+   "One Way Wall (3)",
+   "Remasker New",
+   "Remasker New Sharp Ultra",
+   "Remasker New Sharp Ultra (3)",
+   "plank_wall_cluster_ship_pipes (1)"
+  ],
+  "bay_ship_02": [
+   "One Way Wall (1)",
+   "Remasker New Sharp",
+   "Remasker New Sharp (1)",
+   "Remasker New Sharp Ultra",
+   "Remasker New Sharp Ultra (1)",
+   "Remasker New Sharp Ultra (2)",
+   "bay_ship_glow_door Plate",
+   "plank_wall_cluster_ship_pipes (1)",
+   "plank_wall_cluster_ship_pipes (2)",
+   "plank_wall_cluster_ship_pipes (3)"
+  ],
+  "bay_ship_03": [
+   "plank_wall_cluster_ship_pipes (4)"
+  ],
+  "bay_ship_04": [
+   "Collapser Small",
+   "Remasker New Sharp",
+   "bay_ship_glow_door Plate",
+   "plank_wall_cluster_ship_pipes",
+   "plank_wall_cluster_ship_pipes (3)"
+  ],
+  "bay_ship_05": [
+   "One Way Wall (2)",
+   "Remasker New Sharp",
+   "Remasker New Sharp (2)",
+   "Remasker New Sharp Ultra"
+  ],
+  "bay_ship_06": [
+   "Battle Scene",
+   "bay_ship_glow_door Plate"
+  ],
+  "bay_ship_07": [
+   "Inverse Remasker",
+   "Inverse Remasker (1)"
+  ],
+  "bay_ship_08": [
+   "Battle Scene",
+   "Breakable Wall A",
+   "Breakable Wall B",
+   "Collapser Small",
+   "One Way Wall (1)",
+   "One Way Wall (4)",
+   "Remasker New",
+   "Remasker New (1)",
+   "Remasker New Sharp",
+   "Remasker New Sharp (1)",
+   "Remasker New Sharp (2)",
+   "Remasker New Sharp Ultra",
+   "Remasker New Sharp Ultra (1)",
+   "plank_wall_cluster_ship_pipes (5)"
   ],
   "bellshrine_05": [
    "Song_lever_side old"
@@ -1630,6 +1892,9 @@
    "Remasker New (2)",
    "Remasker New (3)"
   ],
+  "shadow_23": [
+   "BayReturnOnewayWall"
+  ],
   "shadow_26": [
    "gloom_lift_destroy"
   ],
@@ -1671,7 +1936,6 @@
    "Silkfly Ambient Perched"
   ],
   "shellwood_11": [
-   "Remasker New (1)",
    "Remasker New Twig Wall",
    "Shellwood Twig Wall (3)",
    "Shellwood Twig Wall start",
@@ -2017,7 +2281,6 @@
    "Remasker New (3)",
    "Remasker New thumper",
    "Reminder Look Down",
-   "Secret sounder",
    "Silkfly Ambient",
    "Silkfly Ambient (1)",
    "Silkfly Ambient (2)",
@@ -2362,6 +2625,11 @@
   "arborium_09": {
    "Moss Vine Cluster": [
     "arborium_09_oneWay"
+   ]
+  },
+  "bay_04": {
+   "BayReturnOnewayWall": [
+    "bay04_brokeReturnWall"
    ]
   },
   "bellway_03": {

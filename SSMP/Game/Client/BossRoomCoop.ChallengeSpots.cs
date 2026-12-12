@@ -258,13 +258,22 @@ internal partial class BossRoomCoop {
         }
 
         Logger.Info($"Holding back challenge '{eventName}' at '{GetPath(fsm)}' in '{state.Name}': {reason}");
-        if (Time.unscaledTime >= _nextChallengeNoticeTime) {
-            _nextChallengeNoticeTime = Time.unscaledTime + ChallengeNoticeInterval;
-            UiManager.InternalChatBox.AddMessage(WaitingMessage);
-            Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+        NotifyChallengeWaits();
+        return true;
+    }
+
+    /// <summary>
+    /// Tells the local player that their challenge waits for the other players, and those that someone waits for them,
+    /// once in a while (see <see cref="ChallengeNoticeInterval"/>).
+    /// </summary>
+    private void NotifyChallengeWaits() {
+        if (Time.unscaledTime < _nextChallengeNoticeTime) {
+            return;
         }
 
-        return true;
+        _nextChallengeNoticeTime = Time.unscaledTime + ChallengeNoticeInterval;
+        UiManager.InternalChatBox.AddMessage(WaitingMessage);
+        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
     }
 
     /// <summary>

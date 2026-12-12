@@ -78,17 +78,33 @@ internal partial class GamePatcher {
             return false;
         }
 
-        var hero = HeroController.instance;
         var margin = check.margin?.Value ?? 0f;
-        var position = target.transform.position;
+        return IsOnAPartnersScreen(
+            target.transform.position, CameraCheckHalfWidth + margin, CameraCheckHalfHeight + margin
+        );
+    }
+
+    /// <summary>
+    /// Whether a place is on the screen of another player in the room.
+    /// </summary>
+    public static bool IsOnAPartnersScreen(Vector2 position) {
+        return IsOnAPartnersScreen(position, CameraHalfWidth, CameraHalfHeight);
+    }
+
+    /// <summary>
+    /// Whether a place is on the screen of another player in the room, standing and not between two rooms
+    /// (PlayerTargetRegistry), worked out from where their figure is: no further from its middle than the given
+    /// distances across and up.
+    /// </summary>
+    private static bool IsOnAPartnersScreen(Vector2 position, float halfWidth, float halfHeight) {
+        var hero = HeroController.instance;
         foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
             if (player == null || hero != null && player == hero.gameObject) {
                 continue;
             }
 
             var screen = EstimateCameraPosition(player.transform.position, 0f);
-            if (Mathf.Abs(position.x - screen.x) <= CameraCheckHalfWidth + margin &&
-                Mathf.Abs(position.y - screen.y) <= CameraCheckHalfHeight + margin) {
+            if (Mathf.Abs(position.x - screen.x) <= halfWidth && Mathf.Abs(position.y - screen.y) <= halfHeight) {
                 return true;
             }
         }

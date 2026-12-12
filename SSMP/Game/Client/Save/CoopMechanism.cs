@@ -64,6 +64,21 @@ internal sealed class CoopMechanism {
         "SetObjectValue", "SetBoolValue", "SetIntValue", "SetFloatValue", "BuildString", "NextFrameEvent"
     ];
 
+    /// <summary>
+    /// The uses of things of the room that cost nothing and ask nothing, so that no payment or prompt tells them from
+    /// a thing that a player only looks at, but that change the room for whoever is in it: a door that its button
+    /// opens once its machines run, a floor that gives way under what a player reads, and what a player reaches for
+    /// that wakes the fight around it. By the scene, the object and its FSM, with the state in which the change of the
+    /// room starts; the states before it are the part of the player who pressed the button.
+    /// </summary>
+    private static readonly Dictionary<(string Scene, string Object, string Fsm), string> FreeStarts = new() {
+        [("bay_island", "door_control", "Control")] = "Open",
+        [("bay_island_basement_boss", "Inspect Region", "Control")] = "Break Antic",
+        [("bay_cave_11", "Inspect Region", "Control")] = "Shake",
+        [("bay_raft", "Inspect Region", "Control")] = "Battle Antic 1",
+        [("bay_island_test", "Inspect Region Battle Start", "Control")] = "Hornet React"
+    };
+
     private CoopMechanism(
         HashSet<string> idleStates,
         HashSet<string> promptStates,
@@ -128,6 +143,16 @@ internal sealed class CoopMechanism {
             .Select(t => t.ToState)
             .Distinct()
             .ToList();
+
+        if (fsm.GameObject is { } owner && owner != null && FreeStarts.TryGetValue(
+                (owner.scene.name.ToLowerInvariant(), owner.name, fsm.Name), out var freeStart
+            )) {
+            return new CoopMechanism(
+                idle,
+                Reach(states, targets, [.. idle, freeStart]),
+                new Dictionary<string, HashSet<string>> { [freeStart] = Reach(states, [freeStart], idle) }
+            );
+        }
 
         // The prompt: the states from the interaction on that belong to the hero. The world starts in the states that
         // the prompt leads to when the hero paid or confirmed

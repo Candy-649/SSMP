@@ -15,7 +15,8 @@ namespace SSMP.Game.Client;
 /// can leave it while they are in use: the festival's fleas fly about without a parent and go back when they are done.
 /// Whatever is under something that was taken down counts too, like what those fleas make for themselves. Every part of
 /// a place is numbered in the order it was taken down, which is the same in every game, since every game loads the same
-/// room the same way: that is how one game tells another which part of a place it means.
+/// room the same way: that is how one game tells another which part of a place it means. A room that is there for such
+/// a game alone is a place as a whole (see <see cref="Rooms"/>).
 ///
 /// The things of <see cref="Things"/> and the pods and balloons (see CoopHits.PersonalTypes) are what was made each
 /// player's own so that playing together is not too hard, and nothing of what the partner does to theirs shows here
@@ -42,6 +43,23 @@ internal static class PersonalPlaces {
         // of one player on a target was sent to the other game, where it scored for whoever was playing there
         ["Black Thread States", "Normal World", "Pin Gallery States", "Here"]
     ];
+
+    /// <summary>
+    /// The rooms that each player has to themselves as a whole: the one out at sea, where nothing but the game of
+    /// hitting what leaps out of the water goes on. What leaps there is kept in none of the rooms, as the game keeps
+    /// what it uses again and again, so that is each player's own too while they are in such a room.
+    /// </summary>
+    private static readonly HashSet<string> Rooms = new(StringComparer.OrdinalIgnoreCase) { "Bay_Open_Sea" };
+
+    /// <summary>
+    /// The name of the scene of what is kept in none of the rooms.
+    /// </summary>
+    private const string KeptSceneName = "DontDestroyOnLoad";
+
+    /// <summary>
+    /// The loaded rooms that are one of <see cref="Rooms"/>, by their handle.
+    /// </summary>
+    private static readonly HashSet<int> LoadedRooms = [];
 
     /// <summary>
     /// The things that each player has to themselves wherever a room has them, or only in the rooms of
@@ -180,6 +198,10 @@ internal static class PersonalPlaces {
     /// <param name="gameObject">The object.</param>
     public static bool Contains(GameObject gameObject) {
         LookThrough(gameObject.scene);
+        if (LoadedRooms.Count > 0 && IsInOwnRoom(gameObject.scene)) {
+            return true;
+        }
+
         if (InPlace.Count == 0) {
             return false;
         }
@@ -191,6 +213,15 @@ internal static class PersonalPlaces {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether what is in a scene is in a room that each player has to themselves (see <see cref="Rooms"/>): in the
+    /// room itself, or kept in none while the local player is in such a room.
+    /// </summary>
+    private static bool IsInOwnRoom(Scene scene) {
+        return LoadedRooms.Contains(scene.handle) ||
+               scene.name == KeptSceneName && LoadedRooms.Contains(SceneManager.GetActiveScene().handle);
     }
 
     /// <summary>
@@ -302,8 +333,12 @@ internal static class PersonalPlaces {
 
         // What is kept across rooms is in none of them
         var room = scene.name;
-        if (room == "DontDestroyOnLoad") {
+        if (room == KeptSceneName) {
             return;
+        }
+
+        if (Rooms.Contains(room)) {
+            LoadedRooms.Add(scene.handle);
         }
 
         List<GameObject>[]? places = null;
@@ -397,6 +432,7 @@ internal static class PersonalPlaces {
     /// Forgets what was taken down in a room that is gone.
     /// </summary>
     private static void Forget(Scene scene) {
+        LoadedRooms.Remove(scene.handle);
         PlaceParts.Remove(scene.handle);
         StruckThings.Remove(scene.handle);
         if (!LookedThrough.TryGetValue(scene.handle, out var takenDown)) {

@@ -733,6 +733,7 @@ internal partial class CoopHits {
         RegisterOwnTagHooks();
         RegisterBreakHooks();
         RegisterLagHitHooks();
+        RegisterCannonHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += WatchKnocks;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
@@ -4932,6 +4933,7 @@ internal partial class CoopHits {
         writer.Write(hit.IsNailTag);
         writer.Write(hit.IgnoreNailPosition);
         writer.Write(hit.IsHarpoon);
+        writer.Write(hit.IgnoreBlock);
         writer.Write(enemyPosition.HasValue);
         writer.Write(enemyPosition?.x ?? 0f);
         writer.Write(enemyPosition?.y ?? 0f);
@@ -5028,6 +5030,7 @@ internal partial class CoopHits {
             hit.IsNailTag = reader.ReadBoolean();
             hit.IgnoreNailPosition = reader.ReadBoolean();
             hit.IsHarpoon = reader.ReadBoolean();
+            hit.IgnoreBlock = reader.ReadBoolean();
             var hasEnemyPosition = reader.ReadBoolean();
             var enemyPosition = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             source.EnemyPosition = hasEnemyPosition ? enemyPosition : null;

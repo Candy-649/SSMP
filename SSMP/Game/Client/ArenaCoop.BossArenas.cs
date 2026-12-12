@@ -41,7 +41,10 @@ internal partial class ArenaCoop {
         // What the player strikes to call the boss
         new("dust_chef", "Kitchen Pipe Gong", "Gong Hit Reaction", "Wait For Hit", ["GONG HIT"]),
         // The trigger of the room that starts the talk before the fight
-        new("bone_steel_servant", "Steel Servant Scene", "Control", "Idle", ["ENTER"])
+        new("bone_steel_servant", "Steel Servant Scene", "Control", "Idle", ["ENTER"]),
+        // What lies in the middle of the arena, which a player reaches for, and its trigger once the fight was met
+        new("bay_cave_11", "Inspect Region", "Control", "Unencountered", ["INTERACT"]),
+        new("bay_cave_11", "Inspect Region", "Control", "Encountered", ["REFIGHT"])
     ];
 
     /// <summary>

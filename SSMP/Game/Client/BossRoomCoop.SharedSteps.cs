@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -15,6 +16,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// player read to its end, as a wish does, and the end of the festival after the reward until every player took their
 /// own (USER 11-17 "我觉得和主持人对话可以像祈愿一样等人，然后领苍白油后换地方可以改成每个人都拿了再换"). Whoever gets
 /// there first can move about meanwhile, and is told that the others are waited for.
+/// So does a fight that a talk with a character leads into, whose arena another player's game would start around
+/// whoever still reads: each player goes through the talk and what comes of it by themselves.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -25,7 +28,8 @@ internal partial class BossRoomCoop {
             "aqueduct_05_festival", "Caravan_States/Flea Festival/Flea Game - Juggling/Flea Games Host NPC", "Control",
             "Outro Control"
         ),
-        new("aqueduct_05_festival", "Caravan_States", "Conditions", "Festival Outro Finish")
+        new("aqueduct_05_festival", "Caravan_States", "Conditions", "Festival Outro Finish"),
+        new("bay_fort_12", "Bay Smeebug Scene/Alive/Bay Smeebug", "Dialogue", "Start Battle")
     ];
 
     /// <summary>
@@ -43,7 +47,9 @@ internal partial class BossRoomCoop {
 
         var sceneName = gameObject.scene.name;
         foreach (var step in SharedSteps) {
-            if (step.FsmName == fsm.Name && step.SceneName == sceneName && step.Path == GetPath(fsm)) {
+            if (step.FsmName == fsm.Name &&
+                string.Equals(step.SceneName, sceneName, StringComparison.OrdinalIgnoreCase) &&
+                step.Path == GetPath(fsm)) {
                 return step;
             }
         }

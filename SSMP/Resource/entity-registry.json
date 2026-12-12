@@ -2064,7 +2064,7 @@
     "internal_name": "Conductor Boss",
     "fsm_names": [
       "Control",
-      "Custom Stun Control",
+      "Stun Control",
       "Head Invuln Check"
     ]
   },
@@ -3890,6 +3890,314 @@
     "internal_name": "MossBone Cocoon",
     "fsm_names": [
       "Control"
+    ]
+  },
+  {
+    "base_object_name": "Bay Gull Small",
+    "type": "BayGullSmall",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Glide Motion",
+      "FSM"
+    ]
+  },
+  {
+    "base_object_name": "Bay Gull Large",
+    "type": "BayGullLarge",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "FSM"
+    ]
+  },
+  {
+    "base_object_name": "Bay Gull Huge",
+    "type": "BayGullHuge",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Stun Control",
+      "Set Took Damage Bool",
+      "Check Tele Out",
+      "Check Tele Out - Tavern",
+      "Stun If HP Depleted"
+    ]
+  },
+  {
+    "base_object_name": "Bay Jelly Tiny",
+    "type": "BayJellyTiny",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control"
+    ]
+  },
+  {
+    "base_object_name": "Bay Jelly Giant",
+    "type": "BayJellyGiant",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Cannon",
+    "type": "BayPirateCannon",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Fly Anim",
+      "Wind Control",
+      "flyer_go_up_response",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Hook Fly",
+    "type": "BayPirateHookFly",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Fly Anim",
+      "Wind Control",
+      "flyer_go_up_response",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Hookshot",
+    "type": "BayPirateHookshot",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Bomber",
+    "type": "BayPirateBomber",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Crab",
+    "type": "BayPirateCrab",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Hulk",
+    "type": "BayPirateHulk",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Climb Step",
+      "Stun Control",
+      "Spawn Bombs",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ]
+  },
+  {
+    "base_object_name": "Bay Pirate Boss",
+    "type": "BayPirateBoss",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Death Check",
+      "Follow Surface",
+      "Climb Step",
+      "Stun Control",
+      "harpoon_evade"
+    ],
+    "each_game_fsms": [
+      "harpoon_evade"
+    ],
+    "each_game_from": {
+      "Control": "Drop Cannon? 2"
+    }
+  },
+  {
+    "base_object_name": "Bay Prawn",
+    "type": "BayPrawn",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Follow Surface",
+      "Water Control",
+      "Seafarer Control"
+    ]
+  },
+  {
+    "base_object_name": "Bay Squid",
+    "type": "BaySquid",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "FSM",
+      "immune_to_spikes_except_when_recoiling",
+      "Die In Maggot Water",
+      "Decelerate"
+    ]
+  },
+  {
+    "base_object_name": "Clam Goomba",
+    "type": "ClamGoomba",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Snap Voice",
+      "Detect Grab"
+    ],
+    "each_game_fsms": [
+      "Detect Grab"
+    ]
+  },
+  {
+    "base_object_name": "Clam Air",
+    "type": "ClamAir",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Behaviour"
+    ],
+    "each_game_fsms": [
+      "Detect Grab",
+      "Control"
+    ]
+  },
+  {
+    "base_object_name": "Clam Ground",
+    "type": "ClamGround",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Behaviour"
+    ],
+    "each_game_fsms": [
+      "Detect Grab",
+      "Control"
+    ]
+  },
+  {
+    "base_object_name": "Woodtock Adult",
+    "type": "WoodtockAdult",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Behaviour"
+    ]
+  },
+  {
+    "base_object_name": "Woodtock Child",
+    "type": "WoodtockChild",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Behaviour"
+    ]
+  },
+  {
+    "base_object_name": "Bay Fisher Tall",
+    "type": "BayFisherTall",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control"
+    ]
+  },
+  {
+    "base_object_name": "Bay Fisher Fly",
+    "type": "BayFisherFly",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "FSM"
+    ]
+  },
+  {
+    "base_object_name": "Bay Fisher Long",
+    "type": "BayFisherLong",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control"
+    ]
+  },
+  {
+    "base_object_name": "Blue Angel",
+    "type": "BlueAngel",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Control",
+      "Stun Control",
+      "Reduce Idle Time When Damaged",
+      "Ambient Heatseekers"
+    ],
+    "grab_events": [
+      "GRAB HERO START"
+    ]
+  },
+  {
+    "base_object_name": "Blue Angel Bubble",
+    "type": "BlueAngelBubble",
+    "own_in_each_game": true,
+    "parent_name": null,
+    "fsm_names": [
+      "Zero HP"
+    ]
+  },
+  {
+    "base_object_name": "Head",
+    "type": "BlueWhale",
+    "own_in_each_game": true,
+    "parent_name": "Sorting Group",
+    "carried_by": "Blue Whale Boss",
+    "fsm_names": [
+      "Spurt Bullets",
+      "Keep Hero Away From Head",
+      "Effects Follow",
+      "Bit Animator"
     ]
   }
 ]

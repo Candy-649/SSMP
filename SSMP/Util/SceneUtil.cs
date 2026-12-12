@@ -12,6 +12,7 @@ internal static class SceneUtil {
     private static readonly List<string> NonGameplayScenes = new List<string> {
         "BetaEnd",
         "Cinematic_Stag_travel",
+        "Cinematic_Submarine_travel",
         "Cinematic_Ending_A",
         "Cinematic_Ending_B",
         "Cinematic_Ending_C",

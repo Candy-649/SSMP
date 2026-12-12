@@ -76,6 +76,7 @@ internal static class EntitySpawner {
             FlingObjectsFromGlobalPool fling => fling.gameObject,
             FlingObjectsFromGlobalPoolVel fling => fling.gameObject,
             FlingObjectsFromGlobalPoolTime fling => fling.gameObject,
+            FlingObjectsFromGlobalPoolTimeActive fling => fling.gameObject,
             _ => null
         };
     }

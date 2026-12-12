@@ -363,5 +363,32 @@ internal enum EntityType {
     /// and lets it out as a player comes near or strikes it. It runs in every game, so that the fly that it makes does
     /// too: as a part of the room, the scene host's game alone made the fly (RoomCreatures).
     /// </summary>
-    GloomflyCocoon
+    GloomflyCocoon,
+
+    // The creatures of game 1.1, by the names of their objects, each of which every game runs by itself
+    BayGullSmall,
+    BayGullLarge,
+    BayGullHuge,
+    BayJellyTiny,
+    BayJellyGiant,
+    BayPirateCannon,
+    BayPirateHookFly,
+    BayPirateHookshot,
+    BayPirateBomber,
+    BayPirateCrab,
+    BayPirateHulk,
+    BayPirateBoss,
+    BayPrawn,
+    BaySquid,
+    ClamGoomba,
+    ClamAir,
+    ClamGround,
+    WoodtockAdult,
+    WoodtockChild,
+    BayFisherTall,
+    BayFisherFly,
+    BayFisherLong,
+    BlueAngel,
+    BlueAngelBubble,
+    BlueWhale
 }

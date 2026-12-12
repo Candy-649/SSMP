@@ -17,6 +17,11 @@ namespace SSMP.Animation.Effects;
 /// Abstract base class for the animation effect of nail slashes.
 /// </summary>
 internal abstract class SlashBase : ParryableEffect {
+    /// <summary>
+    /// The state machine of the slashes of the Seafarer crest that draws the hero to the creature they struck.
+    /// </summary>
+    private const string HookFsmName = "seafarer_slash_hook";
+
     /// <inheritdoc/>
     public abstract override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo);
 
@@ -28,29 +33,43 @@ internal abstract class SlashBase : ParryableEffect {
     /// <summary>
     /// Get animation effect info for slashes. Also used by <see cref="NeedleStrike"/>.
     /// </summary>
+    /// <param name="isNailArt">Whether the slash is a charged one, which takes the element of a tool that gives it to
+    /// those alone.</param>
     /// <returns>A byte array containing effect info.</returns>
-    public static byte[] GetSlashEffectInfo() {
+    public static byte[] GetSlashEffectInfo(bool isNailArt = false) {
+        var packet = new Packet();
+        packet.WriteBitFlag(GetSlashEffects(isNailArt));
+
+        return packet.ToArray();
+    }
+
+    /// <summary>
+    /// The effects of a slash of the local player.
+    /// </summary>
+    /// <param name="isNailArt">Whether the slash is a charged one (see <see cref="GetSlashEffectInfo"/>).</param>
+    protected static HashSet<SlashEffect> GetSlashEffects(bool isNailArt = false) {
         var crestType = CrestTypeExt.FromInternal(PlayerData.instance.CurrentCrestID);
         var slashEffects = new HashSet<SlashEffect>();
         if (crestType == CrestType.Beast && HeroController.instance.warriorState.IsInRageMode) {
             slashEffects.Add(SlashEffect.BeastRageMode);
         }
 
-        var currentElement = HeroController.instance.NailImbuement.CurrentElement;
-        if (currentElement == NailElements.Fire) {
+        var currentElement = HeroController.instance.NailImbuement.GetCurrentElement(isNailArt);
+        if (currentElement is NailElements.Fire or NailElements.FireSalt) {
             slashEffects.Add(SlashEffect.Flintslate);
-        } else if (currentElement == NailElements.Poison) {
+        } else if (currentElement is NailElements.Poison or NailElements.PoisonSalt) {
             slashEffects.Add(SlashEffect.FlintslatePollip);
+        }
+
+        if (currentElement is NailElements.Salt or NailElements.FireSalt or NailElements.PoisonSalt) {
+            slashEffects.Add(SlashEffect.Salt);
         }
 
         if (Gameplay.LongNeedleTool.IsEquipped) {
             slashEffects.Add(SlashEffect.Longclaw);
         }
 
-        var packet = new Packet();
-        packet.WriteBitFlag(slashEffects);
-
-        return packet.ToArray();
+        return slashEffects;
     }
 
     /// <summary>
@@ -123,6 +142,14 @@ internal abstract class SlashBase : ParryableEffect {
         var slashObj = HeroCopies.Make(nailAttackBase.gameObject, slashParent.transform);
         slashObj.layer = AttackLayer;
 
+        // The slashes of the Seafarer crest draw the hero to the creature they struck, whichever crest the hero here
+        // wears: it is the other player whom theirs draws
+        foreach (var machine in slashObj.GetComponents<PlayMakerFSM>()) {
+            if (machine.FsmName == HookFsmName) {
+                Object.DestroyImmediate(machine);
+            }
+        }
+
         var nailSlash = slashObj.GetComponent<NailSlash>();
         var downSpike = slashObj.GetComponent<Downspike>();
         var heroDownAttack = slashObj.GetComponent<HeroDownAttack>();
@@ -133,7 +160,8 @@ internal abstract class SlashBase : ParryableEffect {
         
         // Figure out the direction of the slash
         var dir = type switch {
-            SlashType.Dash or SlashType.Normal or SlashType.DashAlt or SlashType.NormalAlt or SlashType.RecoilStab =>
+            SlashType.Dash or SlashType.Normal or SlashType.DashAlt or SlashType.NormalAlt or SlashType.RecoilStab or
+                SlashType.Tear or SlashType.TearAlt or SlashType.DashTear =>
                 playerObject.transform.localScale.x > 0 ? 180f : 0f,
             SlashType.Wall => playerObject.transform.localScale.x > 0 ? 0f : 180f,
             SlashType.Down or SlashType.DownAlt or SlashType.DownSpike => 270f,
@@ -142,6 +170,9 @@ internal abstract class SlashBase : ParryableEffect {
         };
 
         ChangeAttackDirection(slashObj, dir);
+
+        // Some slashes have a size of their own for the tool that lengthens them
+        Vector3? longScale = nailAttackBase.overrideLongNeedleScale ? nailAttackBase.longNeedleScale : null;
 
         string animName;
         Vector3 scale;
@@ -199,7 +230,7 @@ internal abstract class SlashBase : ParryableEffect {
             PlayNailSlashTravel(slashObj, longclaw, slashParent);
         } else {
             // This method is in the else for the Shaman crest check, because Shaman crest handles Longclaw differently
-            ApplyLongclawMultiplier(longclaw, type, slashObj, scale);
+            ApplyLongclawMultiplier(longclaw, type, slashObj, scale, longScale);
         }
 
         if (ServerSettings.IsPvpEnabled && ShouldDoDamage) {
@@ -219,9 +250,16 @@ internal abstract class SlashBase : ParryableEffect {
     /// <param name="slashEffects">The effects of the slash.</param>
     /// <returns>The element, or none.</returns>
     protected static NailElements ElementOf(ISet<SlashEffect> slashEffects) {
-        return slashEffects.Contains(SlashEffect.Flintslate) ? NailElements.Fire
-            : slashEffects.Contains(SlashEffect.FlintslatePollip) ? NailElements.Poison
-            : NailElements.None;
+        var hasSalt = slashEffects.Contains(SlashEffect.Salt);
+        if (slashEffects.Contains(SlashEffect.Flintslate)) {
+            return hasSalt ? NailElements.FireSalt : NailElements.Fire;
+        }
+
+        if (slashEffects.Contains(SlashEffect.FlintslatePollip)) {
+            return hasSalt ? NailElements.PoisonSalt : NailElements.Poison;
+        }
+
+        return hasSalt ? NailElements.Salt : NailElements.None;
     }
 
     /// <summary>
@@ -231,8 +269,17 @@ internal abstract class SlashBase : ParryableEffect {
     /// <param name="type">The type of the slash.</param>
     /// <param name="slashObj">The game object corresponding to the slash.</param>
     /// <param name="scale">The normal scale of the slash.</param>
-    protected void ApplyLongclawMultiplier(bool longclaw, SlashType type, GameObject slashObj, Vector3 scale) {
-        if (longclaw) {
+    /// <param name="longScale">The scale that the slash has with Longclaw when it has one of its own, or null.</param>
+    protected void ApplyLongclawMultiplier(
+        bool longclaw,
+        SlashType type,
+        GameObject slashObj,
+        Vector3 scale,
+        Vector3? longScale = null
+    ) {
+        if (longclaw && longScale is { } ownScale) {
+            slashObj.transform.localScale = ownScale;
+        } else if (longclaw) {
             var multiplier = Gameplay.LongNeedleMultiplier;
             if (type == SlashType.Up) {
                 multiplier = new Vector2(multiplier.y, multiplier.x);
@@ -285,6 +332,9 @@ internal abstract class SlashBase : ParryableEffect {
                         );
                     case CrestType.Shaman:
                         return GetNailSlashInCrestObjectFromName(configGroup, "DownSlash");
+                    case CrestType.Seafarer:
+                    case CrestType.SeafarerV2:
+                        return GetNailSlashInCrestObjectFromName(configGroup, "Downstab");
                 }
 
                 break;
@@ -314,6 +364,10 @@ internal abstract class SlashBase : ParryableEffect {
                     );
                 }
 
+                if (crestType.IsSeafarer()) {
+                    return GetNailSlashInCrestObjectFromName(configGroup, "Dash Stab");
+                }
+
                 return GetPropertyFromConfigGroup<NailAttackBase>(
                     configGroup, 
                     overrideGroup, 
@@ -327,6 +381,12 @@ internal abstract class SlashBase : ParryableEffect {
                 );
             case SlashType.RecoilStab:
                 return GetNailSlashInCrestObjectFromName(configGroup, "RecoilStab");
+            case SlashType.Tear:
+                return GetNailSlashInCrestObjectFromName(configGroup, "Slash Tear");
+            case SlashType.TearAlt:
+                return GetNailSlashInCrestObjectFromName(configGroup, "AltSlash Tear");
+            case SlashType.DashTear:
+                return GetNailSlashInCrestObjectFromName(configGroup, "Dash Attack Tear");
             default:
                 Logger.Error($"Cannot play animation for unknown nail slash: {type}");
                 break;
@@ -341,25 +401,32 @@ internal abstract class SlashBase : ParryableEffect {
     /// </summary>
     protected virtual void HandleSlashSpriteAnimation(
         tk2dSpriteAnimator anim,
-        PolygonCollider2D poly,
+        PolygonCollider2D? poly,
         MeshRenderer mesh,
         CrestType crestType,
         GameObject slashParent,
         string animName
     ) {
-        var animTriggerCounter = 0;
-        anim.AnimationEventTriggered = (_, _, _) => {
-            ++animTriggerCounter;
-            if (animTriggerCounter == 1) {
-                poly.enabled = true;
-            }
+        // A slash that has nothing to touch with has no polygon
+        if (poly != null) {
+            var animTriggerCounter = 0;
+            anim.AnimationEventTriggered = (_, _, _) => {
+                ++animTriggerCounter;
+                if (animTriggerCounter == 1) {
+                    poly.enabled = true;
+                }
 
-            if (animTriggerCounter == 2) {
+                if (animTriggerCounter == 2) {
+                    poly.enabled = false;
+                }
+            };
+        }
+
+        anim.AnimationCompleted = (_, _) => {
+            if (poly != null) {
                 poly.enabled = false;
             }
-        };
-        anim.AnimationCompleted = (_, _) => {
-            poly.enabled = false;
+
             mesh.enabled = false;
             anim.AnimationEventTriggered = null;
 
@@ -560,6 +627,16 @@ internal abstract class SlashBase : ParryableEffect {
         /// 'Attacks/Wanderer/RecoilStab')
         /// </summary>
         RecoilStab,
+
+        /// <summary>
+        /// The tears of the Seafarer crest out of what its slashes hooked: out of its first slash and that of a wall
+        /// ('Attacks/Seafarer/Slash Tear'), out of its second ('AltSlash Tear') and out of its dash attack ('Dash
+        /// Attack Tear'). The game has each strike the creature it comes out of by itself, so they have nothing to
+        /// touch with.
+        /// </summary>
+        Tear,
+        TearAlt,
+        DashTear,
     }
 
     /// <summary>
@@ -570,5 +647,6 @@ internal abstract class SlashBase : ParryableEffect {
         Longclaw,
         Flintslate,
         FlintslatePollip,
+        Salt,
     }
 }

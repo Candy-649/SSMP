@@ -584,6 +584,25 @@ internal class EntityManager {
     }
 
     /// <summary>
+    /// Takes the creatures on something that the room made while the player is in it, like a ship that comes out with a
+    /// part of the room or comes back (see CoopSave.BroughtBack), as those of a room are taken as it loads: those of
+    /// the kinds that every game runs by itself, as all of them on such a thing are.
+    /// </summary>
+    /// <param name="made">What it made.</param>
+    public static void FindCreaturesUnder(GameObject made) {
+        foreach (var deathEffects in made.GetComponentsInChildren<EnemyDeathEffects>(true)) {
+            foreach (var creature in ExpandDeathEffects(deathEffects)) {
+                foreach (var thing in creature.GetChildren().Prepend(creature)) {
+                    if (!IsCorpseObject(thing) && !PersonalPlaces.Contains(thing) &&
+                        EntityRegistry.TryGetEntry(thing, out var entry) && entry.OwnInEachGame) {
+                        OwnCreatures.Take(thing, entry.Type);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Gathers all GameObjects in the scene that are candidates for entity registration.
     /// Handles EnemyDeathEffects owners and several component-driven object types
     /// (Climber, Walker, BigCentipede, CameraLockArea, DreamPlatform, FlockFlyer).

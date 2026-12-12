@@ -105,11 +105,11 @@ internal static class ImbuedNail {
             return;
         }
 
-        // The flash that the element starts with, and then again and again while it lasts
+        // The flash that the element starts with, and then again and again while it lasts, for an element that flashes
         var handle = default(SpriteFlash.FlashHandle);
-        if (playerObject.TryGetComponent<SpriteFlash>(out var flash)) {
+        var look = config.HeroFlashing;
+        if (look.Amount > Mathf.Epsilon && playerObject.TryGetComponent<SpriteFlash>(out var flash)) {
             flash.flashFocusHeal();
-            var look = config.HeroFlashing;
             handle = flash.Flash(
                 look.Colour,
                 look.Amount,
@@ -322,7 +322,7 @@ internal static class ImbuedNail {
         }
 
         var hero = HeroController.SilentInstance;
-        var ownElement = hero != null ? hero.NailImbuement.CurrentElement : NailElements.None;
+        var ownElement = hero != null ? hero.NailImbuement.GetCurrentElement(true) : NailElements.None;
         Logger.Info(
             $"[Imbued] Charged slash '{self.name}' of '{character.name}' shows that player's needle with " +
             $"{element}; this player's own needle has {ownElement}"

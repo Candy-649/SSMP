@@ -110,13 +110,15 @@ internal static partial class SharedDice {
         "RandomlyFlipScale", "RandomlyFlipYScale", "SetRandomRotation", "TranslateRandom", "WaitRandom", "RandomWait",
         "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3", "SendRandomEventV3ActiveBool",
         "SendRandomEventV4", "SendRandomEventFair", "GetRandomChild", "GetRandomObject", "SelectRandomGameObject",
-        "SelectRandomGameObjectV2", "SelectRandomString", "SelectRandomInt", "SelectRandomFloat", "SelectRandomVector3",
+        "SelectRandomGameObjectV2", "SelectRandomGameObjectFair", "GetRandomFromChildList", "SelectRandomString",
+        "SelectRandomInt", "SelectRandomFloat", "SelectRandomVector3", "SetBoolValueAtRandomTime",
         "SelectRandomColor", "ArrayGetRandom", "ArrayShuffle", "SpawnRandomObjects", "SpawnRandomObjectsV2",
         "SpawnRandomObjectsVelocity", "SpawnRandomObjectsRadial", "SpawnRandomObjectsRadialV2", "CreateObjectsRandom",
         "SpawnFromPool", "SpawnFromPoolV2", "CreatePoolObjects", "FlingObject", "FlingObjects", "FlingObjectsV2",
         "FlingObjectsFromGlobalPool", "FlingObjectsFromGlobalPoolV2", "FlingObjectsFromGlobalPoolV3",
         "FlingObjectsFromGlobalPoolVel", "AudioPlayerOneShot", "AudioPlayerOneShotSingle", "AudioPlayRandom",
-        "AudioPlayRandomSingle", "PlayRandomSound", "PlayRandomAnimation", "Tk2dSpriteSetIdRandom", "WalkLeftRight"
+        "AudioPlayRandomSingle", "PlayRandomSound", "PlayRandomAnimation", "Tk2dSpriteSetIdRandom", "WalkLeftRight",
+        "WallClingerSetMovementState", "WallClingerMoveInState"
     ];
 
     /// <summary>
@@ -208,6 +210,11 @@ internal static partial class SharedDice {
             yield return (onEnter, new Action<Action<FsmStateAction>, FsmStateAction>(OnRollingActionEnter));
         }
 
+        yield return (
+            typeof(ChildList).GetMethod(nameof(ChildList.GetRandomChild), flags)!,
+            new Func<Func<ChildList, GameObject>, ChildList, GameObject>(OnPickFromChildList)
+        );
+
         foreach (var buzz in GetBuzzHooks()) {
             yield return buzz;
         }
@@ -221,6 +228,18 @@ internal static partial class SharedDice {
 
             yield return (isTrue, new Func<Func<FsmStateAction, bool>, FsmStateAction, bool>(OnJudge));
         }
+    }
+
+    /// <summary>
+    /// Hook for the pick out of a list of children that takes what it picks off the list, until that comes back to the
+    /// end of it (GetRandomFromChildList, ReturnToChildList), like the vines that a boss calls up: the list stands in
+    /// the order of the room as it is picked from. Each game had them come back in an order of its own, as the boss
+    /// broke one a moment sooner in one of them, and the same dice then picked another vine in each for good, whose
+    /// bulbs a blow of one player missed in the other games.
+    /// </summary>
+    private static GameObject OnPickFromChildList(Func<ChildList, GameObject> orig, ChildList self) {
+        self.children.Sort((one, other) => one.GetSiblingIndex().CompareTo(other.GetSiblingIndex()));
+        return orig(self);
     }
 
     /// <summary>
@@ -1519,6 +1538,26 @@ internal static partial class SharedDice {
               thrown.Counts.ToString("x8", CultureInfo.InvariantCulture) + "." +
               thrown.Times.ToString(CultureInfo.InvariantCulture)
             : null;
+    }
+
+    /// <summary>
+    /// The name of the next creature that an action of a machine of the room makes that a creature told to (see
+    /// ToldParts), the same in every game: from the name that the machine rolls under since it was told, the number of
+    /// the action, and how many it made under that name before, counted as its rolls are. Null for an action of a
+    /// machine that rolls under no name.
+    /// </summary>
+    public static string? NextToldMakeKey(FsmStateAction action) {
+        if (action.Fsm?.FsmComponent is not { } fsm || fsm == null ||
+            !NamedRollers.TryGetValue(fsm.gameObject, out var named)) {
+            return null;
+        }
+
+        var roller = Identify(action, fsm);
+        named.Times.TryGetValue(roller, out var times);
+        named.Times[roller] = times + 1;
+        return "t." + StableHash.Of(named.Name).ToString("x8", CultureInfo.InvariantCulture) + "." +
+               roller.ToString("x8", CultureInfo.InvariantCulture) + "." +
+               times.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>

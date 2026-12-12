@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
+using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -25,6 +26,11 @@ namespace SSMP.Game.Client.Save;
 /// it stands still, neither rising nor going back, until a second after they can move (USER 10-23: "所以正确逻辑是
 /// 复活在我身边并且把岩浆降下去，而不是非要我比岩浆高6格"). Only when no other player can take them - down
 /// themselves, or not on any ground since the lava started - does a burn put them back the game's own way.
+///
+/// The water that rises after the players in the rooms of a sinking ship and up an island in a storm goes by the same
+/// rule (see RisingWater): it is raised by a state machine alike, whose states have other names, which moves it each
+/// frame rather than by a body, and it puts back whoever its current takes hold of, as a burn does. Where the lava is
+/// spoken of below, such water is meant too.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -44,7 +50,7 @@ internal partial class CoopSave {
     /// </summary>
     private static readonly HashSet<string> LavaRestingStates = [
         "Init", "Check Entry", "Hidden", "Idle", "Completed", "Already Completed", "End", "End Effects",
-        "Set Death Respawn", "Reset Camlocks", "Reset Lava Box"
+        "Set Death Respawn", "Reset Camlocks", "Reset Lava Box", "Instant End"
     ];
 
     /// <summary>
@@ -52,13 +58,15 @@ internal partial class CoopSave {
     /// which is how the game gives one player another go.
     /// </summary>
     private static readonly HashSet<string> LavaResetStates = [
-        "Damage Stop", "Set Restart Time", "Wait", "Hazard Respawn"
+        "Damage Stop", "Set Restart Time", "Wait", "Hazard Respawn", "Hazard Stop", "Hazard Stop End", "Reset Pos",
+        "Restart Pause"
     ];
 
     /// <summary>
-    /// The state in which the lava has been set down for a burn and waits for the player to be back on their feet.
+    /// The state in which the lava has been set down for a burn and waits for the player to be back on their feet, and
+    /// that in which the water has.
     /// </summary>
-    private const string LavaSetDownStateName = "Wait";
+    private const string LavaSetDownStateName = "Wait", WaterSetDownStateName = "Reset Pos";
 
     /// <summary>
     /// The variable holding how long the lava pauses once the player it was set down for is back on their feet.
@@ -66,10 +74,20 @@ internal partial class CoopSave {
     private const string RestartPauseVariableName = "Restart Pause";
 
     /// <summary>
+    /// How long the water pauses so, in seconds, which its FSM waits without a variable.
+    /// </summary>
+    private const float WaterRestartPause = 1.25f;
+
+    /// <summary>
     /// What the death effects of a burn tell the lava so that it stops: the one of lava says the first, and those of
     /// spikes, steam, coal and lightning the second.
     /// </summary>
     private static readonly string[] LavaStopEvents = ["LAVA DEATH", "KNIGHT SPIKE HIT"];
+
+    /// <summary>
+    /// What the game tells the water so that it stops, as anything puts the player back.
+    /// </summary>
+    private static readonly string[] WaterStopEvents = ["HERO HAZARD DEATH"];
 
     /// <summary>
     /// What a listener of the lava for one of those is switched to while the lava is not to stop. Nothing ever says it.
@@ -106,6 +124,12 @@ internal partial class CoopSave {
     /// below the feet. In the other race it is 4, about 4 below the feet.
     /// </summary>
     private const float DefaultSetDownBelow = 6f;
+
+    /// <summary>
+    /// How far below the middle of a player the top of the water is set down as they are put back, about as far as the
+    /// game has it below the places where it puts them back in those rooms (7.3 to 7.8).
+    /// </summary>
+    private const float WaterSetDownBelow = 7.5f;
 
     /// <summary>
     /// How long a member who died in the chase waits past their time to stand up for the local player to stand on
@@ -192,6 +216,11 @@ internal partial class CoopSave {
     private PlayMakerFSM? _pendingLavaFsm;
 
     /// <summary>
+    /// The FSM of the lava of this room, set up or not yet, or null if there is none.
+    /// </summary>
+    private PlayMakerFSM? Riser => _lavaChase != null ? _lavaChase.Fsm : _pendingLavaFsm;
+
+    /// <summary>
     /// Counts what this game said about its lava, so that the other games can tell the newest from one that arrived
     /// late.
     /// </summary>
@@ -228,6 +257,16 @@ internal partial class CoopSave {
     private Hook? _burnHook;
 
     /// <summary>
+    /// Detour hook for rushing water taking hold of the local player, which puts them back as a burn does.
+    /// </summary>
+    private Hook? _rushingWaterHook;
+
+    /// <summary>
+    /// The hook on what rushing water does with a player after it hurt them.
+    /// </summary>
+    private ILHook? _rushingWaterEndHook;
+
+    /// <summary>
     /// Detour hook for the game telling the room that the local player has been put back after a burn.
     /// </summary>
     private Hook? _respawnResetHook;
@@ -241,9 +280,12 @@ internal partial class CoopSave {
     /// A lava that chases, in the room the local player is in.
     /// </summary>
     private sealed class LavaChase {
-        public LavaChase(PlayMakerFSM fsm, Rigidbody2D body, GameObject target, Rigidbody2D targetBody, string scene) {
+        public LavaChase(PlayMakerFSM fsm, Rigidbody2D? body, GameObject target, Rigidbody2D targetBody, string scene) {
             Fsm = fsm;
+            Riser = fsm.transform;
             Body = body;
+            IsWater = body is null;
+            SeenAtY = Riser.position.y;
             Target = target;
             TargetBody = targetBody;
             Scene = scene;
@@ -260,9 +302,31 @@ internal partial class CoopSave {
         public string Scene { get; }
 
         /// <summary>
-        /// The body it moves by.
+        /// What rises.
         /// </summary>
-        public Rigidbody2D Body { get; }
+        public Transform Riser { get; }
+
+        /// <summary>
+        /// The body it moves by, or null for water, which its FSM moves each frame.
+        /// </summary>
+        public Rigidbody2D? Body { get; }
+
+        /// <summary>
+        /// Whether it is water.
+        /// </summary>
+        public bool IsWater { get; }
+
+        /// <summary>
+        /// For water, where it was as the last frame was through with it, and how fast its FSM moved it since then.
+        /// </summary>
+        public float SeenAtY { get; set; }
+
+        public float WaterSpeed { get; set; }
+
+        /// <summary>
+        /// How fast it rises.
+        /// </summary>
+        public float Speed => Body is { } body ? body.linearVelocity.y : WaterSpeed;
 
         /// <summary>
         /// What its FSM is told the player is: an object that stands where the player it chases is.
@@ -298,9 +362,9 @@ internal partial class CoopSave {
         public float RestedAt { get; set; } = float.NegativeInfinity;
 
         /// <summary>
-        /// The listeners through which a burn stops it.
+        /// What a burn tells it so that it stops.
         /// </summary>
-        public List<EventRegister> Stops { get; } = [];
+        public string[] StopEvents => IsWater ? WaterStopEvents : LavaStopEvents;
 
         /// <summary>
         /// When those listeners were switched off for a burn that does not stop it, or a negative number while they
@@ -458,7 +522,22 @@ internal partial class CoopSave {
     private sealed class LavaChaseFollower : MonoBehaviour {
         public Action? Correct { get; set; }
 
-        private void FixedUpdate() => Correct?.Invoke();
+        /// <summary>
+        /// Whether its FSM moves it each frame, as that of the water does, rather than by the physics.
+        /// </summary>
+        public bool EachFrame { get; set; }
+
+        private void Update() {
+            if (EachFrame) {
+                Correct?.Invoke();
+            }
+        }
+
+        private void FixedUpdate() {
+            if (!EachFrame) {
+                Correct?.Invoke();
+            }
+        }
     }
 
     /// <summary>
@@ -477,7 +556,8 @@ internal partial class CoopSave {
             foreach (var fsm in Object.FindObjectsByType<PlayMakerFSM>(
                          FindObjectsInactive.Include, FindObjectsSortMode.None
                      )) {
-                if (fsm != null && fsm.FsmName == RiseControlFsmName && fsm.gameObject.scene == scene) {
+                if (fsm != null && (fsm.FsmName == RiseControlFsmName || RisingWater.Is(fsm)) &&
+                    fsm.gameObject.scene == scene) {
                     _pendingLavaFsm = fsm;
                     break;
                 }
@@ -536,8 +616,9 @@ internal partial class CoopSave {
 
         _pendingLavaFsm = null;
 
-        var body = fsm.GetComponent<Rigidbody2D>();
-        if (body == null) {
+        var isWater = RisingWater.Is(fsm);
+        var body = isWater ? null : fsm.GetComponent<Rigidbody2D>();
+        if (body == null && !isWater) {
             Logger.Warn($"The rising lava '{fsm.gameObject.name}' has no body to move by, so each game keeps its own");
             return;
         }
@@ -552,30 +633,34 @@ internal partial class CoopSave {
         var chase = new LavaChase(fsm, body, target, targetBody, SceneUtil.GetCurrentSceneName());
         chase.Bands.AddRange(FindLavaBands(fsm));
         ReadSetDown(chase);
-        foreach (var register in fsm.GetComponents<EventRegister>()) {
-            if (register != null && Array.IndexOf(LavaStopEvents, register.SubscribedEvent) >= 0) {
-                chase.Stops.Add(register);
-            }
-        }
-
         target.AddComponent<LavaChaseTarget>().Follow = frame => MoveChaseTarget(chase, frame);
-        fsm.gameObject.AddComponent<LavaChaseFollower>().Correct = () => FollowTheRoomsLava(chase);
+        var follower = fsm.gameObject.AddComponent<LavaChaseFollower>();
+        follower.EachFrame = isWater;
+        follower.Correct = () => FollowTheRoomsLava(chase);
         var pointed = PointLavaAtChaseTarget(fsm, target);
         _lavaChase = chase;
 
         Logger.Info(
-            $"The rising lava '{fsm.gameObject.name}' now chases whichever player is lowest: {pointed} of its actions " +
-            $"ask about them, {chase.Stops.Count} listener(s) stop it for a burn, and it is set down " +
-            $"{chase.SetDownBelow} below a player put back, no lower than {chase.SetDownFloor}"
+            $"The rising {(isWater ? "water" : "lava")} '{fsm.gameObject.name}' now chases whichever player is " +
+            $"lowest: {pointed} of its actions ask about them, and it is set down {chase.SetDownBelow} below a " +
+            $"player put back, no lower than {chase.SetDownFloor}"
         );
     }
 
     /// <summary>
     /// Reads from the lava's FSM how far below a player it sets the lava down when it puts them back after a burn, and
     /// how low at most, which is how far it is set down below a player put back beside another or stood up beside one
-    /// (see <see cref="SetLavaDownBelow"/>).
+    /// (see <see cref="SetLavaDownBelow"/>). The FSM of the water has it at one height of the room for every burn: it
+    /// goes down so far that its top is <see cref="WaterSetDownBelow"/> below the player, no lower than it started.
     /// </summary>
     private static void ReadSetDown(LavaChase chase) {
+        if (chase.IsWater) {
+            var water = chase.Riser.GetComponentInChildren<SurfaceWaterRegion>(true).GetComponent<Collider2D>();
+            chase.SetDownFloor = chase.Riser.position.y;
+            chase.SetDownBelow = water.bounds.max.y - chase.SetDownFloor + WaterSetDownBelow;
+            return;
+        }
+
         foreach (var state in chase.Fsm.FsmStates) {
             if (state.Name != SetDownStateName) {
                 continue;
@@ -748,8 +833,13 @@ internal partial class CoopSave {
     /// </summary>
     private void FollowTheRoomsLava(LavaChase chase) {
         try {
-            if (chase.Body == null) {
+            if (chase.Riser == null) {
                 return;
+            }
+
+            if (chase.IsWater && Time.deltaTime > 0f) {
+                chase.WaterSpeed = (GetLavaY(chase) - chase.SeenAtY) / Time.deltaTime;
+                chase.SeenAtY = GetLavaY(chase);
             }
 
             var now = Time.time;
@@ -780,11 +870,13 @@ internal partial class CoopSave {
     /// of its FSM read and set the one, and move it by the other.
     /// </summary>
     private static void SetLavaY(LavaChase chase, float y, float velocity) {
-        var body = chase.Body;
-        var transform = body.transform;
+        var transform = chase.Riser;
         transform.position = new Vector3(transform.position.x, y, transform.position.z);
-        body.position = new Vector2(body.position.x, y);
-        body.linearVelocity = new Vector2(body.linearVelocity.x, velocity);
+        chase.SeenAtY = y;
+        if (chase.Body is { } body) {
+            body.position = new Vector2(body.position.x, y);
+            body.linearVelocity = new Vector2(body.linearVelocity.x, velocity);
+        }
     }
 
     /// <summary>
@@ -826,7 +918,7 @@ internal partial class CoopSave {
     /// How high the lava is. Read from where it is drawn rather than from its body: the actions of its FSM that put it
     /// somewhere set that, and the body only catches up at the next step of the physics.
     /// </summary>
-    private static float GetLavaY(LavaChase chase) => chase.Body.transform.position.y;
+    private static float GetLavaY(LavaChase chase) => chase.Riser.position.y;
 
     /// <summary>
     /// Keeps the lava of this room in step each frame: where the local player last stood safely, what the games tell
@@ -841,7 +933,7 @@ internal partial class CoopSave {
             }
 
             // Gone without the room going, which is let go of the same way
-            if (chase.Fsm == null || chase.Body == null) {
+            if (chase.Riser == null) {
                 ForgetLavaChase();
                 return;
             }
@@ -949,7 +1041,7 @@ internal partial class CoopSave {
             Part = IsSceneHost?.Invoke() == true ? LavaFromSceneHost : (ushort) 0,
             Values = [
                 GetLavaY(chase),
-                chase.Body.linearVelocity.y,
+                chase.Speed,
                 IsLavaChasing(chase) ? 1f : 0f,
                 hasSafeSpot ? 1f : 0f,
                 chase.SafeSpot.x,
@@ -970,7 +1062,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="place">Where the local player is put.</param>
     private void HoldLavaForOwnPutBack(Vector2 place) {
-        if (_lavaChase is not { } chase || chase.Body == null || !IsLavaChasing(chase)) {
+        if (_lavaChase is not { } chase || chase.Riser == null || !IsLavaChasing(chase)) {
             return;
         }
 
@@ -1071,12 +1163,14 @@ internal partial class CoopSave {
             return;
         }
 
-        if (chase.SetDownReported || state != LavaSetDownStateName) {
+        if (chase.SetDownReported || state is not (LavaSetDownStateName or WaterSetDownStateName)) {
             return;
         }
 
         chase.SetDownReported = true;
-        var pause = chase.Fsm.FsmVariables.FindFsmFloat(RestartPauseVariableName)?.Value ?? 0f;
+        var pause = chase.IsWater
+            ? WaterRestartPause
+            : chase.Fsm.FsmVariables.FindFsmFloat(RestartPauseVariableName)?.Value ?? 0f;
         // To each member in the room, of whom the one whose game runs it takes it
         SendToRoomMembers(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.LavaChaseSetDown,
@@ -1094,8 +1188,16 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update.</param>
     private void OnLavaChase(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || _lavaChase is not { } chase || update.Values.Count < 9 ||
+        if (!_checkedMembers.Contains(player.Id) || update.Values.Count < 9 ||
             update.Scene != SceneUtil.GetCurrentSceneName()) {
+            return;
+        }
+
+        if (update.Values[2] > 0f) {
+            StartWaterAsThere(player);
+        }
+
+        if (_lavaChase is not { } chase) {
             return;
         }
 
@@ -1144,9 +1246,20 @@ internal partial class CoopSave {
         // The member was put back beside another, or stood up beside one, and cannot move yet or only just can: the
         // lava stands still in every game for as long as theirs says, the one that runs the room and the others that
         // follow it, which would otherwise go on rising, or pull theirs up to the member (HeldChaseReach)
-        if (update.Values[7] > 0f && chase.Body != null &&
+        if (update.Values[7] > 0f && chase.Riser != null &&
             HoldLava(chase, Time.time + update.Values[7])) {
             Logger.Info($"{player.Username} was put back beside a member, so the lava stands still at {chase.HoldY}");
+        }
+    }
+
+    /// <summary>
+    /// Has the water of this room rise here too, as it does in the game of a member, where it still waits for this
+    /// game's player to get to where it starts (see RisingWater): it rises after every player, wherever they are in the
+    /// room, from the moment that it rises after one.
+    /// </summary>
+    private void StartWaterAsThere(ClientPlayerData player) {
+        if (Riser is { } water && water != null && RisingWater.Is(water) && RisingWater.Start(water)) {
+            Logger.Info($"The water rises in the game of {player.Username}, so it starts here too");
         }
     }
 
@@ -1160,7 +1273,7 @@ internal partial class CoopSave {
     /// <param name="update">The update.</param>
     private void OnLavaChaseSetDown(ClientPlayerData player, CoopSaveUpdate update) {
         if (!_checkedMembers.Contains(player.Id) || _lavaChase is not { } chase || update.Values.Count < 2 ||
-            update.Scene != SceneUtil.GetCurrentSceneName() || chase.Body == null) {
+            update.Scene != SceneUtil.GetCurrentSceneName() || chase.Riser == null) {
             return;
         }
 
@@ -1219,6 +1332,39 @@ internal partial class CoopSave {
         GlobalEnums.HazardType type,
         float angle
     ) {
+        NoteBurn();
+        return orig(self, type, angle);
+    }
+
+    /// <summary>
+    /// Rushing water takes hold of the local player, and the game is about to put them back, as it does after a burn:
+    /// it goes the same way (see <see cref="OnBurn"/>), unless the player died of it.
+    /// </summary>
+    private void OnRushingWater(Action<HeroController> orig, HeroController self) {
+        orig(self);
+        if (!self.cState.dead && !PlayerTargetRegistry.IsPlayerDown(self.gameObject)) {
+            NoteBurn();
+        }
+    }
+
+    /// <summary>
+    /// Has rushing water be done with a player who died of it and lies waiting to be pulled up, as it is with a dead
+    /// one. The water hurts a player first, then takes them along and has them put back 1.8 s later, unless they are
+    /// dead (HeroWaterController.SwimBegin), which a player lying down is not marked as (see <see cref="GoDown"/>):
+    /// they were moved away from where they lay, shown, and stood up with their cocoon still there.
+    /// </summary>
+    private static void EndRushingWaterForTheLying(ILContext il) {
+        var c = new ILCursor(il);
+        c.GotoNext(MoveType.After, i => i.MatchLdfld(typeof(HeroControllerStates), nameof(HeroControllerStates.dead)));
+        c.EmitDelegate<Func<bool, bool>>(
+            dead => dead || PlayerTargetRegistry.IsPlayerDown(HeroController.instance.gameObject)
+        );
+    }
+
+    /// <summary>
+    /// Finds the place beside a member where a burn of the local player puts them back (see <see cref="OnBurn"/>).
+    /// </summary>
+    private void NoteBurn() {
         try {
             _burnRedirect = null;
             if (_lavaChase is { } chase && IsLavaChasing(chase) && GetRoomMemberBodies() is { Count: > 0 } members) {
@@ -1240,8 +1386,6 @@ internal partial class CoopSave {
         } catch (Exception e) {
             LogLavaChaseError(e);
         }
-
-        return orig(self, type, angle);
     }
 
     /// <summary>
@@ -1295,7 +1439,7 @@ internal partial class CoopSave {
     /// <param name="time">When it was stood on, in seconds of game time.</param>
     private static bool IsStillSafe(LavaChase chase, Vector2 spot, float time) {
         // The lava is set down below a place only while it chases, so a lava at rest is something that hurts like any
-        var lava = chase.Body != null && IsLavaChasing(chase) ? chase.Bands : null;
+        var lava = chase.Riser != null && IsLavaChasing(chase) ? chase.Bands : null;
         if (float.IsNegativeInfinity(time) || time < chase.RestedAt || IsInOrOverTheRoomsHarm(spot, lava)) {
             return false;
         }
@@ -1339,7 +1483,7 @@ internal partial class CoopSave {
             // The game's own mark, with the lava stopped and set down below it, which is what the burn would have
             // told the lava had it not been kept from stopping
             UnmuteLavaStops(chase);
-            chase.Fsm.SendEvent(LavaStopEvents[0]);
+            chase.Fsm.SendEvent(chase.StopEvents[0]);
             Logger.Info("Nowhere beside the members can be stood on any more, so going back the game's own way");
 
             return;
@@ -1385,8 +1529,8 @@ internal partial class CoopSave {
     /// </summary>
     private static void MuteLavaStops(LavaChase chase) {
         if (chase.MutedAt < 0f) {
-            foreach (var register in chase.Stops) {
-                if (register != null && !register.SubscribedEvent.StartsWith(MutedLavaStopPrefix)) {
+            foreach (var register in chase.Fsm.GetComponents<EventRegister>()) {
+                if (Array.IndexOf(chase.StopEvents, register.SubscribedEvent) >= 0) {
                     register.SwitchEvent(MutedLavaStopPrefix + register.SubscribedEvent);
                 }
             }
@@ -1403,8 +1547,8 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var register in chase.Stops) {
-            if (register != null && register.SubscribedEvent.StartsWith(MutedLavaStopPrefix)) {
+        foreach (var register in chase.Fsm.GetComponents<EventRegister>()) {
+            if (register.SubscribedEvent.StartsWith(MutedLavaStopPrefix, StringComparison.Ordinal)) {
                 register.SwitchEvent(register.SubscribedEvent.Substring(MutedLavaStopPrefix.Length));
             }
         }
@@ -1494,7 +1638,7 @@ internal partial class CoopSave {
     /// Whether the lava of the local player's room chases the players now, so that one put somewhere has it set down
     /// below them if it is near (see <see cref="SetLavaDownBelow"/>).
     /// </summary>
-    private bool IsLavaChasingHere() => _lavaChase is { } chase && chase.Body != null && IsLavaChasing(chase);
+    private bool IsLavaChasingHere() => _lavaChase is { } chase && chase.Riser != null && IsLavaChasing(chase);
 
     /// <summary>
     /// Stands up the members who are still lying down in the chase of the room the local player is leaving, at once,
@@ -1611,9 +1755,9 @@ internal partial class CoopSave {
     /// <summary>
     /// What a player who lay waiting is told as the start of a lava stands them up.
     /// </summary>
-    private static string LavaRisingNote => Lang.Pick(
-        "The lava is rising. You are back on your feet.", "岩浆涨起来了，你站起来了。"
-    );
+    private string LavaRisingNote => Riser is { } riser && riser != null && RisingWater.Is(riser)
+        ? Lang.Pick("The water is rising. You are back on your feet.", "水涨起来了，你站起来了。")
+        : Lang.Pick("The lava is rising. You are back on your feet.", "岩浆涨起来了，你站起来了。");
 
     /// <summary>
     /// Stands the local player up where they lie, at once, if they lie in their cocoon in the given room, which has a

@@ -106,8 +106,10 @@ internal class HeroHidden : ILook {
     /// Notes that the room or a creature just hid the local hero: an FSM that is not the hero's own switched its sprite
     /// off (see <see cref="HeroRoomFigure"/>). The hero counts as hidden by it until its sprite shows again.
     /// </summary>
-    internal static void HiddenByTheRoom() {
-        _watcher?.HiddenByTheRoom();
+    /// <param name="byCreature">Whether it was a creature, like one that shows the hero in its own sprites through a
+    /// combo of its blows on them.</param>
+    internal static void HiddenByTheRoom(bool byCreature) {
+        _watcher?.HiddenByTheRoom(byCreature);
     }
 
     /// <summary>
@@ -263,6 +265,12 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     private bool _hiddenByTheRoom;
 
     /// <summary>
+    /// Whether it was a creature of the room that hid the hero then.
+    /// </summary>
+    [NonSerialized]
+    private bool _hiddenByCreature;
+
+    /// <summary>
     /// Whether the hero is hidden, as last seen.
     /// </summary>
     [NonSerialized]
@@ -276,7 +284,7 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     /// <summary>
     /// Whether the hero is hidden by the room, rather than by a creature, as last seen.
     /// </summary>
-    public bool IsHiddenByTheRoom => _hidden && !HeroHidden.HoldsTheLocalHero(_fsm);
+    public bool IsHiddenByTheRoom => _hidden && !_hiddenByCreature && !HeroHidden.HoldsTheLocalHero(_fsm);
 
     /// <summary>
     /// Starts watching again, for a new hero or the same one again, which may be hidden already. What the room hid
@@ -290,8 +298,9 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     /// <summary>
     /// Notes that the room just hid the hero (see <see cref="HeroHidden.HiddenByTheRoom"/>).
     /// </summary>
-    public void HiddenByTheRoom() {
+    public void HiddenByTheRoom(bool byCreature) {
         _hiddenByTheRoom = true;
+        _hiddenByCreature = byCreature;
     }
 
     private void LateUpdate() {
@@ -335,7 +344,7 @@ internal class HiddenFigure : MonoBehaviour {
     public bool IsHidden => Hidden || NewcomerUntil > Time.unscaledTime;
 
     /// <summary>
-    /// Whether the room hides the player, rather than a creature that holds them.
+    /// Whether the room hides the player, rather than a creature.
     /// </summary>
     [NonSerialized]
     public bool ByTheRoom;

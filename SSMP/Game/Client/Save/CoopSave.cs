@@ -558,6 +558,13 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // What came back here in this frame as the local player rested or fell
+        try {
+            TellBroughtBack();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // The words of summons that waited for them to be made here
         try {
             UpdateSummonWords();
@@ -940,6 +947,11 @@ internal partial class CoopSave {
         _roomPicksTold.Clear();
         _summonWords.Clear();
         _ownTries.Clear();
+        _gone.Clear();
+        _broughtBack.Clear();
+        _shipsDown.Clear();
+        _shipsAsTold.Clear();
+        _backsToTell.Clear();
 
         GrowBackPustulesThePartnerDrew();
         OnCheckpointSceneChanged(newScene.name);
@@ -1412,6 +1424,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.RoomPick:
                 OnRoomPick(player, update);
+                break;
+            case CoopSaveUpdateKind.BroughtBack:
+                OnBroughtBack(player, update);
                 break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);

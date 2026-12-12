@@ -6,6 +6,7 @@ using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Save;
 using SSMP.Util;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Entity;
@@ -95,6 +96,12 @@ internal static class OwnCreatures {
     /// EntityRegistryEntry.ComesOutAsThere), those that fight the room's creatures among them.
     /// </summary>
     private static readonly HashSet<GameObject> ComingOut = [];
+
+    /// <summary>
+    /// The bodies that the creatures here hang on which their state machines move, by the creature (see
+    /// <see cref="BodyOf"/>).
+    /// </summary>
+    private static readonly Dictionary<GameObject, Transform> Bodies = new();
 
     /// <summary>
     /// The state machines of the creatures that each game runs by itself for its own player from a state on, with that
@@ -469,20 +476,77 @@ internal static class OwnCreatures {
     /// Whether the action is such a one.
     /// </summary>
     public static bool MakesSummon(CreateObject action) {
-        if (Creatures.Count == 0 || action.Fsm?.FsmComponent is not { } machine || machine == null ||
-            !RollsUnderPlace(machine.gameObject) || action.gameObject.Value is not { } prefab || prefab == null ||
-            !EntityRegistry.TryGetEntry(prefab, out var entry) || !entry.OwnInEachGame) {
+        return Creatures.Count > 0 && action.Fsm?.FsmComponent is { } machine && machine != null &&
+               RollsUnderPlace(machine.gameObject) && MakeSummon(
+                   machine, action, action.gameObject, action.storeObject,
+                   () => MakeAs(action.gameObject.Value, action.spawnPoint, action.position, action.rotation)
+               );
+    }
+
+    /// <summary>
+    /// Has what an action takes out of a pool of the game, where that is a creature of a kind that every game runs by
+    /// itself, be a summon as one that an action makes anew is (see <see cref="MakesSummon"/>): the small ones that a
+    /// boss calls in wait in a pool, and so do those that a big one throws. What takes them out is a creature, or a
+    /// machine of the room that a creature told to, which rolls under what it was told, the same in every game (see
+    /// ToldParts). Each game took its own out, which rolled by itself and took the blows of its own player alone.
+    ///
+    /// The pool gives out what came back to it again. A summon is the room's from here on, and is destroyed as it is
+    /// done with: what is known of a creature here, its steps, its blows and its death, is known by its object, and the
+    /// next one has another. The pool makes new ones once the ones that it had are used up. Whether the action is such
+    /// a one.
+    /// </summary>
+    /// <param name="take">Takes it out of the pool as the game does.</param>
+    /// <param name="action">The action.</param>
+    public static bool TakesPooledSummon(Action<SpawnObjectFromGlobalPool> take, SpawnObjectFromGlobalPool action) {
+        return Creatures.Count > 0 && action.gameObject.Value is { } prefab && prefab != null &&
+               prefab.TryGetComponent<HealthManager>(out _) && action.Fsm?.FsmComponent is { } machine &&
+               machine != null && MakeSummon(
+                   machine, action, action.gameObject, action.storeObject, () => {
+                       take(action);
+                       var taken = action.storeObject.Value;
+                       ObjectPool.instance.RemoveSpawnedObject(taken);
+                       SceneManager.MoveGameObjectToScene(taken, SceneManager.GetActiveScene());
+                       return taken;
+                   }
+               );
+    }
+
+    /// <summary>
+    /// Makes what an action makes as it starts, as a summon (see <see cref="MakesSummon"/>).
+    /// </summary>
+    /// <param name="machine">The state machine of the action.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="makes">What it makes.</param>
+    /// <param name="store">Where it keeps what it made.</param>
+    /// <param name="make">Makes it as the action does.</param>
+    /// <returns>Whether the action makes a summon.</returns>
+    private static bool MakeSummon(
+        PlayMakerFSM machine,
+        HutongGames.PlayMaker.FsmStateAction action,
+        HutongGames.PlayMaker.FsmGameObject makes,
+        HutongGames.PlayMaker.FsmGameObject store,
+        Func<GameObject> make
+    ) {
+        if (makes.Value is not { } prefab || prefab == null || !EntityRegistry.TryGetEntry(prefab, out var entry) ||
+            !entry.OwnInEachGame) {
             return false;
         }
 
         var maker = machine.gameObject;
-        SharedDice.NameOwn(maker);
-        var key = SharedDice.NextOwnThrowKey(action)!;
+        var isOwn = RollsUnderPlace(maker);
+        if (isOwn) {
+            SharedDice.NameOwn(maker);
+        }
+
+        if ((isOwn ? SharedDice.NextOwnThrowKey(action) : SharedDice.NextToldMakeKey(action)) is not { } key) {
+            return false;
+        }
+
         var made = new SummonMaker(
-            PlaceOf(maker), MachineKeys.Of(machine), action.State.Name, Array.IndexOf(action.State.Actions, action),
-            ""
+            isOwn ? PlaceOf(maker) : ScenePath.Get(maker.transform), MachineKeys.Of(machine), action.State.Name,
+            Array.IndexOf(action.State.Actions, action), ""
         );
-        var named = Find(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, SummonStart + key);
+        var named = Find(SceneManager.GetActiveScene().name, SummonStart + key);
         var summon = named ?? (PlaysSceneHostsStep(action.Fsm) ? MadeAsToldBy(made) : null);
         if (summon != null) {
             MadeAsTold.Remove(summon);
@@ -494,11 +558,11 @@ internal static class OwnCreatures {
                       "step of that game")
             );
         } else {
-            summon = MakeAs(action, prefab);
+            summon = make();
             TakeSummon(summon, entry.Type, SummonStart + key, made, maker);
         }
 
-        action.storeObject.Value = summon;
+        store.Value = summon;
         action.Finish();
         return true;
     }
@@ -522,7 +586,7 @@ internal static class OwnCreatures {
         }
 
         var place = NextRoomPlace(machine, action);
-        var creature = MakeAs(action, prefab);
+        var creature = MakeAs(prefab, action.spawnPoint, action.position, action.rotation);
         var parts = TakeNamed(creature, entry.Type, place);
         Logger.Info(
             $"[Own creatures] '{place}' ({entry.Type}), which '{machine.gameObject.name}' made here in " +
@@ -720,7 +784,10 @@ internal static class OwnCreatures {
         EntityRegistryEntry? entry;
         if (state.Actions[maker.Action] is CreateObject action && action.gameObject.Value is { } prefab &&
             EntityRegistry.TryGetEntry(prefab, out entry)) {
-            summon = MakeAs(action, prefab);
+            summon = MakeAs(prefab, action.spawnPoint, action.position, action.rotation);
+        } else if (state.Actions[maker.Action] is SpawnObjectFromGlobalPool take &&
+                   take.gameObject.Value is { } pooled && EntityRegistry.TryGetEntry(pooled, out entry)) {
+            summon = MakeAs(pooled, take.spawnPoint, take.position, take.rotation);
         } else if (state.Actions[maker.Action] is GetPreInstantiatedGameObject letOut &&
                    ShellOf(machine.Fsm, letOut) is { } shell && shell.InstantiatedGameObject is { } made &&
                    made != null && EntityRegistry.TryGetEntry(shell.prefab, out entry)) {
@@ -767,30 +834,36 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// Makes what an action that makes an object makes, as the action does (CreateObject.OnEnter): at its spawn point,
-    /// moved by its position and turned as it is or by its rotation, or else at its position and rotation.
+    /// Makes what an action that makes an object makes, as the action does (CreateObject.OnEnter,
+    /// SpawnObjectFromGlobalPool.OnEnter): at its spawn point, moved by its position and turned as it is or by its
+    /// rotation, or else at its position and rotation.
     /// </summary>
-    private static GameObject MakeAs(CreateObject action, GameObject prefab) {
-        var position = Vector3.zero;
+    private static GameObject MakeAs(
+        GameObject prefab,
+        HutongGames.PlayMaker.FsmGameObject spawnPoint,
+        HutongGames.PlayMaker.FsmVector3 position,
+        HutongGames.PlayMaker.FsmVector3 rotation
+    ) {
+        var place = Vector3.zero;
         var angles = Vector3.zero;
-        if (action.spawnPoint.Value is { } point && point != null) {
-            position = point.transform.position;
-            if (!action.position.IsNone) {
-                position += action.position.Value;
+        if (spawnPoint.Value is { } point && point != null) {
+            place = point.transform.position;
+            if (!position.IsNone) {
+                place += position.Value;
             }
 
-            angles = action.rotation.IsNone ? point.transform.eulerAngles : action.rotation.Value;
+            angles = rotation.IsNone ? point.transform.eulerAngles : rotation.Value;
         } else {
-            if (!action.position.IsNone) {
-                position = action.position.Value;
+            if (!position.IsNone) {
+                place = position.Value;
             }
 
-            if (!action.rotation.IsNone) {
-                angles = action.rotation.Value;
+            if (!rotation.IsNone) {
+                angles = rotation.Value;
             }
         }
 
-        return UnityEngine.Object.Instantiate(prefab, position, Quaternion.Euler(angles));
+        return UnityEngine.Object.Instantiate(prefab, place, Quaternion.Euler(angles));
     }
 
     /// <summary>
@@ -862,6 +935,12 @@ internal static class OwnCreatures {
 
         if (EntityRegistry.ComesOutAsThere(type)) {
             ComingOut.Add(creature);
+        }
+
+        if (EntityRegistry.TryGetCarrier(type, out var carrier)) {
+            Bodies[creature] = Array.Find(
+                creature.GetComponentsInParent<Transform>(true), above => above.name == carrier
+            );
         }
 
         var parts = 0;
@@ -1112,6 +1191,14 @@ internal static class OwnCreatures {
     /// </summary>
     public static bool ComesOutAsThere(GameObject creature) {
         return ComingOut.Count > 0 && ComingOut.Contains(creature);
+    }
+
+    /// <summary>
+    /// What a creature's state machines move through the room, which tells its place, turn and speed: the creature
+    /// itself, or the body above it that it hangs on (see EntityRegistryEntry.CarriedBy).
+    /// </summary>
+    public static Transform BodyOf(GameObject creature) {
+        return Bodies.Count > 0 && Bodies.TryGetValue(creature, out var body) ? body : creature.transform;
     }
 
     /// <summary>
@@ -1373,6 +1460,7 @@ internal static class OwnCreatures {
         EachGame.Clear();
         Fighters.Clear();
         ComingOut.Clear();
+        Bodies.Clear();
         EachGameFrom.Clear();
         Tries.Clear();
         Dead.Clear();

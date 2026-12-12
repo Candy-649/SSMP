@@ -1023,9 +1023,7 @@ internal partial class GamePatcher {
 
         ForceApprovedTargetOnFsmAction(self);
 
-        if (self is GetPosition getPosition) {
-            ReadCameraOfWhoIsAimedAt(getPosition);
-        }
+        ReadCameraOfWhoIsAimedAt(self);
     }
 
     /// <summary>
@@ -1045,7 +1043,7 @@ internal partial class GamePatcher {
         var there = Entity.OwnCreatures.TargetThere is { } seen && seen.Creature == looker
             ? seen.There
             : Save.ThrownThings.LookOf(looker);
-        return there != null && action is not (SetGameObject or GetScale) && LooksOnce(action) &&
+        return there != null && action is not (SetGameObject or SetGameObjectDelay or GetScale) && LooksOnce(action) &&
                GetFsmActionTarget(looker) != null
             ? there
             : null;
@@ -1065,8 +1063,9 @@ internal partial class GamePatcher {
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksWhereStood(FsmStateAction action) {
         if (Entity.OwnCreatures.TargetStood is not { } stood || Entity.OwnCreatures.TargetThere is not { } seen ||
-            action.Fsm?.GameObject is not { } looker || looker == null || action is SetGameObject or GetScale ||
-            !LooksOnce(action) || GetFsmActionTarget(looker) != null || GetEnemyTargetOwner(looker) is not { } owner ||
+            action.Fsm?.GameObject is not { } looker || looker == null ||
+            action is SetGameObject or SetGameObjectDelay or GetScale || !LooksOnce(action) ||
+            GetFsmActionTarget(looker) != null || GetEnemyTargetOwner(looker) is not { } owner ||
             !SetOffByEnemy.TryGetValue(owner.GetInstanceID(), out var enemy) || enemy == null ||
             Entity.OwnCreatures.Owning(seen.Creature) != enemy) {
             return null;
@@ -1118,7 +1117,7 @@ internal partial class GamePatcher {
         }
 
         foreach (var action in state.Actions) {
-            if (action is { Enabled: true } and not (SetGameObject or GetScale) &&
+            if (action is { Enabled: true } and not (SetGameObject or SetGameObjectDelay or GetScale) &&
                 ActionRegistry.TargetedFsmActionTypes.Contains(action.GetType().Name) && LooksOnce(action) &&
                 LooksAtAPlayerByMake(action)) {
                 looks = true;
@@ -1143,7 +1142,8 @@ internal partial class GamePatcher {
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksAtDeath(FsmStateAction action) {
         return action.Fsm?.GameObject is { } looker && Entity.OwnCreatures.DeathLookOf(looker) is { } there &&
-               action is not (SetGameObject or GetScale) && LooksOnce(action) && GetFsmActionTarget(looker) != null
+               action is not (SetGameObject or SetGameObjectDelay or GetScale) && LooksOnce(action) &&
+               GetFsmActionTarget(looker) != null
             ? there
             : null;
     }
@@ -1212,33 +1212,48 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Has something of the room that an enemy set off, reading where the main camera is, read where the camera of the
-    /// partner that enemy goes after would be. A boss drops some boulders from just above the top of the screen, and
-    /// the scene host's screen is not the partner's, who may be well above or below.
+    /// partner that enemy goes after would be. A boss drops some boulders from just above the top of the screen,
+    /// another has its brood fly in from beside it, and the scene host's screen is not the partner's, who may be well
+    /// above or below.
     /// </summary>
-    /// <param name="action">The GetPosition action that has just read a position.</param>
-    private static void ReadCameraOfWhoIsAimedAt(GetPosition action) {
-        var requester = action.Fsm?.GameObject;
-        if (requester == null || action.space != Space.World || GetFsmActionTarget(requester) != null) {
-            return;
+    /// <param name="action">An action that has just started, which may have read a position.</param>
+    private static void ReadCameraOfWhoIsAimedAt(FsmStateAction action) {
+        switch (action) {
+            case GetPosition { space: Space.World } read
+                when CameraOfWhoIsAimedAt(read.Fsm, read.gameObject) is { } position:
+                read.vector.Value = position;
+                read.x.Value = position.x;
+                read.y.Value = position.y;
+                read.z.Value = position.z;
+                break;
+            case GetPosition2d { space: Space.World } read
+                when CameraOfWhoIsAimedAt(read.Fsm, read.gameObject) is { } position:
+                read.vector_2d.Value = position;
+                read.x.Value = position.x;
+                read.y.Value = position.y;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Where the camera of the partner would be that the enemy goes after that set a part of the room off, as a state
+    /// machine of that part reads where the main camera is, or null where it reads anything else.
+    /// </summary>
+    /// <param name="fsm">The state machine that reads a position.</param>
+    /// <param name="read">What it reads the position of.</param>
+    private static Vector3? CameraOfWhoIsAimedAt(HutongGames.PlayMaker.Fsm? fsm, FsmOwnerDefault read) {
+        _mainCameraVariable ??= FsmVariables.GlobalVariables.FindFsmGameObject("MainCamera");
+        var camera = _mainCameraVariable?.Value;
+        if (camera == null || fsm?.GameObject is not { } requester || requester == null ||
+            fsm.GetOwnerDefaultTarget(read) != camera || GetFsmActionTarget(requester) != null) {
+            return null;
         }
 
         var target = GetTargetOfWhoSetItOff(requester);
         var hero = HeroController.instance;
-        if (target == null || hero == null || target == hero.gameObject) {
-            return;
-        }
-
-        _mainCameraVariable ??= FsmVariables.GlobalVariables.FindFsmGameObject("MainCamera");
-        var camera = _mainCameraVariable?.Value;
-        if (camera == null || action.Fsm!.GetOwnerDefaultTarget(action.gameObject) != camera) {
-            return;
-        }
-
-        var position = EstimateCameraPosition(target.transform.position, camera.transform.position.z);
-        action.vector.Value = position;
-        action.x.Value = position.x;
-        action.y.Value = position.y;
-        action.z.Value = position.z;
+        return target != null && hero != null && target != hero.gameObject
+            ? EstimateCameraPosition(target.transform.position, camera.transform.position.z)
+            : null;
     }
 
     /// <summary>
@@ -1259,21 +1274,8 @@ internal partial class GamePatcher {
             return position;
         }
 
-        if (position.x < CameraHalfWidth) {
-            position.x = CameraHalfWidth;
-        }
-
-        if (position.x > controller.xLimit) {
-            position.x = controller.xLimit;
-        }
-
-        if (position.y < CameraHalfHeight) {
-            position.y = CameraHalfHeight;
-        }
-
-        if (position.y > controller.yLimit) {
-            position.y = controller.yLimit;
-        }
+        position.x = Mathf.Min(Mathf.Max(position.x, controller.xLimit.Start), controller.xLimit.End);
+        position.y = Mathf.Min(Mathf.Max(position.y, controller.yLimit.Start), controller.yLimit.End);
 
         return position;
     }
@@ -1754,7 +1756,7 @@ internal partial class GamePatcher {
         // Where the action keeps what it found or worked out, which it writes rather than looks at: a variable named
         // like a target kept there would be cut off from the FSM, which then never got what the action found
         if (field.Name.StartsWith("store", StringComparison.OrdinalIgnoreCase) ||
-            action is SetGameObject && field.Name.Equals("variable", StringComparison.Ordinal)) {
+            action is SetGameObject or SetGameObjectDelay && field.Name.Equals("variable", StringComparison.Ordinal)) {
             return false;
         }
 

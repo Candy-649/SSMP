@@ -55,6 +55,11 @@ internal class RoomCreatures {
     private Hook? _createObjectHook;
 
     /// <summary>
+    /// Detour hook for the FSM action that takes an object out of a pool.
+    /// </summary>
+    private Hook? _takeFromPoolHook;
+
+    /// <summary>
     /// Detour hook for the FSM action that lets out what an object made ahead of time.
     /// </summary>
     private Hook? _letOutHook;
@@ -76,6 +81,14 @@ internal class RoomCreatures {
             OnCreateObject
         );
 
+        _takeFromPoolHook = new Hook(
+            typeof(SpawnObjectFromGlobalPool).GetMethod(
+                nameof(SpawnObjectFromGlobalPool.OnEnter),
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            ),
+            OnTakeFromPool
+        );
+
         _letOutHook = new Hook(
             typeof(GetPreInstantiatedGameObject).GetMethod(
                 nameof(GetPreInstantiatedGameObject.OnEnter),
@@ -91,6 +104,9 @@ internal class RoomCreatures {
     public void DeregisterHooks() {
         _createObjectHook?.Dispose();
         _createObjectHook = null;
+
+        _takeFromPoolHook?.Dispose();
+        _takeFromPoolHook = null;
 
         _letOutHook?.Dispose();
         _letOutHook = null;
@@ -237,6 +253,15 @@ internal class RoomCreatures {
         }
 
         MakeInTheSceneHostsGame(self, prefab, self.storeObject, EnterCall(orig, self));
+    }
+
+    /// <summary>
+    /// Takes an object out of a pool: a summon as every game takes it (see OwnCreatures.TakesPooledSummon).
+    /// </summary>
+    private static void OnTakeFromPool(Action<SpawnObjectFromGlobalPool> orig, SpawnObjectFromGlobalPool self) {
+        if (!OwnCreatures.TakesPooledSummon(orig, self)) {
+            orig(self);
+        }
     }
 
     /// <summary>

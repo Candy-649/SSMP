@@ -781,7 +781,7 @@ internal partial class Entity {
 
             var deathEffects = Object.Client.GetComponent<EnemyDeathEffects>();
             if (deathEffects != null) {
-                deathEffects.DisableSpecialQuestDrops();
+                deathEffects.SetupBattleScene();
             }
         }
 

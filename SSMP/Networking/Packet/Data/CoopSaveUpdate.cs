@@ -986,5 +986,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Names"/> holds the names of its children, and <see cref="CoopSaveUpdate.Amounts"/>
     /// holds 1 for each that is out and 0 for each that is not.
     /// </summary>
-    RoomPick
+    RoomPick,
+
+    /// <summary>
+    /// What came back in the room that <see cref="CoopSaveUpdate.Scene"/> names, as the player of the sender rested or
+    /// was put back after a fall, or before the player it is for came in (see CoopSave.BroughtBack):
+    /// <see cref="CoopSaveUpdate.Names"/> holds the creatures by their places and the ships and pods by their paths,
+    /// and <see cref="CoopSaveUpdate.Amounts"/> two numbers for each, how often it came back and, of a ship, whether
+    /// something was done to it since (1) or it was shot down (2).
+    /// </summary>
+    BroughtBack
 }

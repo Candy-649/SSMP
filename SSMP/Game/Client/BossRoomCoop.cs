@@ -516,6 +516,9 @@ internal partial class BossRoomCoop {
             case BossRoomUpdateKind.TalkStoryPlayed:
                 OnTalkStoryPlayed(update);
                 break;
+            case BossRoomUpdateKind.FightCalled:
+                OnFightCalled(update);
+                break;
         }
     }
 
@@ -604,7 +607,8 @@ internal partial class BossRoomCoop {
         if (self.ActiveState is { } activeState && IsHoldActive() &&
             (TryHoldStoryStart(self, activeState, eventName) || TryHoldFightGate(self, activeState, eventName) ||
              TryHoldStart(self, activeState, eventName) || TryHoldEventStart(self, activeState, eventName) ||
-             TryHoldChallenge(self, activeState, eventName))) {
+             TryHoldChallenge(self, activeState, eventName) || TryHoldFightCall(self, activeState, eventName) ||
+             TryHoldWater(self, eventName))) {
             return;
         }
 
@@ -646,8 +650,8 @@ internal partial class BossRoomCoop {
         }
 
         // When the boss of the room waits for every player, the room's own objects play their part of the intro for
-        // each player as they come in
-        if (!GetInfo(fsm).IsEntity && GetBossRoom(fsm) is { HasBossStarts: true }) {
+        // each player as they come in, but for its talk, which is one for all
+        if (!GetInfo(fsm).IsEntity && !GetInfo(fsm).IsBossTalk && GetBossRoom(fsm) is { HasBossStarts: true }) {
             return false;
         }
 
@@ -1014,6 +1018,7 @@ internal partial class BossRoomCoop {
         _frameSteps ??= [
             (ReleaseHeldStarts, nameof(ReleaseHeldStarts)),
             (ReleaseHeldStories, nameof(ReleaseHeldStories)),
+            (ReleaseHeldWater, nameof(ReleaseHeldWater)),
             (UpdateTalkStories, nameof(UpdateTalkStories)),
             (UpdateDialogues, nameof(UpdateDialogues)),
             (UpdateEventStarts, nameof(UpdateEventStarts)),
@@ -1610,8 +1615,13 @@ internal partial class BossRoomCoop {
             return info;
         }
 
-        // Boss scenes without gates start their room with the first trigger that a player walks into
-        var preFightStates = isBossScene && !info.IsEntity ? GetPreFightStates(fsm, statesByName) : [];
+        // Boss scenes without gates start their room with the first trigger that a player walks into, and so does the
+        // talk of a boss that takes in whoever walks up to it (see IsBossTalk)
+        info.IsBossTalk = info.IsInBossScene && !isBossScene && !info.IsEntity && IsBossTalk(gameObject);
+        var preFightStates = isBossScene && !info.IsEntity || info.IsBossTalk
+            ? GetPreFightStates(fsm, statesByName)
+            : [];
+        var takeOverStates = info.IsBossTalk ? GetTakeOverStates(states) : [];
         foreach (var state in states) {
             foreach (var action in state.Actions ?? []) {
                 var kind = GetTriggerKind(action);
@@ -1619,7 +1629,8 @@ internal partial class BossRoomCoop {
                     continue;
                 }
 
-                if (kind == TriggerKind.Collider && preFightStates.Contains(state.Name) ||
+                if (kind == TriggerKind.Collider && preFightStates.Contains(state.Name) &&
+                    (isBossScene || LeadsToStates(state, eventName, globalTransitions, statesByName, takeOverStates)) ||
                     info.ClosesGates &&
                     LeadsToStates(state, eventName, globalTransitions, statesByName, closingStates)) {
                     info.StartTriggers.Add(new StartTrigger(state.Name, eventName, action, kind));
@@ -1641,6 +1652,24 @@ internal partial class BossRoomCoop {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether an object is a character to talk to that hangs under a boss. The last fight of the pirates' captain
+    /// starts with such a talk, which takes in whoever walks up to the boss: run by the scene host's game like the
+    /// rest of the boss, it took in the players who were still on their climb up to it too, wherever they were.
+    /// </summary>
+    private static bool IsBossTalk(GameObject gameObject) {
+        return gameObject.TryGetComponent<PlayMakerNPC>(out _) &&
+               gameObject.GetComponentInParent<HealthManager>(true) != null;
+    }
+
+    /// <summary>
+    /// Gets the states of an FSM in which it takes the player's control for an intro (see BindCoop.IsTakeOver).
+    /// </summary>
+    private static HashSet<string> GetTakeOverStates(FsmState[] states) {
+        return states.Where(state => (state.Actions ?? []).Any(BindCoop.IsTakeOver)).Select(state => state.Name)
+            .ToHashSet();
     }
 
     /// <summary>
@@ -1953,6 +1982,7 @@ internal partial class BossRoomCoop {
         _startFsms.Clear();
         _arrivals.Clear();
         _heldStarts.Clear();
+        _heldWater = null;
         ClearStories();
         _closedGates.Clear();
         _pendingCloses.Clear();
@@ -2036,6 +2066,11 @@ internal partial class BossRoomCoop {
         /// Whether the object of the FSM is a boss scene or part of one.
         /// </summary>
         public bool IsInBossScene;
+
+        /// <summary>
+        /// Whether the FSM is the talk of a boss in a boss scene (see <see cref="BossRoomCoop.IsBossTalk"/>).
+        /// </summary>
+        public bool IsBossTalk;
 
         /// <summary>
         /// Whether the FSM sends events that close gates.

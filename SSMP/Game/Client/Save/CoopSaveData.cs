@@ -208,6 +208,13 @@ internal class CoopStoryFlags {
     public List<string> Ints { get; set; } = [];
 
     /// <summary>
+    /// The names of the fields with a fraction, which the game only ever sets to whole numbers: how far a platform was
+    /// let down, 0 or 1. They sync as those.
+    /// </summary>
+    [JsonProperty("Floats")]
+    public List<string> Floats { get; set; } = [];
+
+    /// <summary>
     /// The names of the string fields, which don't sync yet.
     /// </summary>
     [JsonProperty("Strings")]

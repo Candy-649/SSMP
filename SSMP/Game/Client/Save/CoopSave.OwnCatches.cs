@@ -1242,8 +1242,8 @@ internal partial class CoopSave {
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(
-                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), creature.transform.position,
-                creature.transform.localScale.x
+                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
+                OwnCreatures.BodyOf(creature).localScale.x
             )
         );
         word.PartCount = OwnCatchPart;
@@ -1410,7 +1410,9 @@ internal partial class CoopSave {
             return;
         }
 
-        var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
+        var away = Vector2.Distance(
+            OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
+        );
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' caught {player.Username} from '{update.StateName}' in their " +
             $"game, and goes from '{fsm.ActiveStateName}' to '{into}' of '{fsm.Name}' here too, where it was there, " +

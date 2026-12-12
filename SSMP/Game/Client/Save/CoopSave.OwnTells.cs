@@ -566,8 +566,8 @@ internal partial class CoopSave {
         var word = OwnCreatureUpdate(
             machine,
             new OwnStep(
-                fsm.ActiveStateName, SharedDice.RollCounts(creature), creature.transform.position,
-                creature.transform.localScale.x
+                fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
+                OwnCreatures.BodyOf(creature).localScale.x
             ),
             teller != null && !felt ? ToldValues.SetBy(teller, creature, machine) : null
         );
@@ -730,7 +730,9 @@ internal partial class CoopSave {
 
         // A thing that flies by itself, which that game's player touched, is put where it was there, however near (see
         // IsFlyingThing)
-        var away = Vector2.Distance(creature.transform.position, new Vector2(update.Values[0], update.Values[1]));
+        var away = Vector2.Distance(
+            OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
+        );
         var stays = move == 0 && !(update.Key == FeltTellKey && IsFlyingThing(creature)) &&
                     StaysNear(creature, update);
         Logger.Info(

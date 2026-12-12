@@ -78,21 +78,21 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Writes down health that the game takes from the local player around their defences, with no hit of its own
-    /// (HeroController.DoSpecialDamage): frost, and the first half of a catch that wounds the player over and over. Such
-    /// a catch - a big drilling shell, a grabbing claw - takes 1 as it catches ('Roar and Wound States', 'Multihit',
-    /// TakeQuickDamage) and 1 more at its end with a hit of the creature. Only that second one came by
+    /// (HeroController.DoSpecialDamage): frost, salt, and the first half of a catch that wounds the player over and
+    /// over. Such a catch - a big drilling shell, a grabbing claw - takes 1 as it catches ('Roar and Wound States',
+    /// 'Multihit', TakeQuickDamage) and 1 more at its end with a hit of the creature. Only that second one came by
     /// <see cref="NoteHurt"/>, so a catch that took 2 read as taking 1 (USER 12-05, "那个吐超大三角块的小怪真的是1伤？").
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     /// <param name="damageAmount">The damage the game was asked to deal.</param>
     /// <param name="damageEvent">The event the game plays the hero's damage effects with.</param>
-    /// <param name="frost">Whether it is the damage of frost.</param>
+    /// <param name="deathType">What the player would die of by it, as the game tells its deaths apart.</param>
     /// <param name="healthBefore">The health of the player before it.</param>
     private static void NoteSpecialHurt(
         HeroController hero,
         int damageAmount,
         string damageEvent,
-        bool frost,
+        HeroController.DeathTypes deathType,
         int healthBefore
     ) {
         var playerData = PlayerData.instance;
@@ -102,7 +102,9 @@ internal partial class CoopSave {
 
         var line = new StringBuilder();
         line.Append($"[Hurts] {healthBefore} -> {playerData.health}/{playerData.maxHealth} from {damageAmount} damage");
-        line.Append($" around the defences ({(frost ? "frost" : damageEvent)})");
+        line.Append(
+            $" around the defences ({(deathType == HeroController.DeathTypes.Normal ? damageEvent : deathType)})"
+        );
         line.Append(
             CatcherOf(hero) is { } catcher
                 ? $" as '{PathOf(catcher.transform)}' caught them"

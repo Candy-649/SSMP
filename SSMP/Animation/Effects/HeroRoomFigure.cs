@@ -28,8 +28,9 @@ namespace SSMP.Animation.Effects;
 /// rather than on the sides of it that they sit on (see <see cref="Game.Client.BenchCoop"/>), which on a bed seen from
 /// its side would put one on top of the other. A room switches its figure on either by its sprite or by switching the
 /// whole figure on, like the shrines that give a crest, whose figure then leaps up to the shrine; the copy goes where
-/// the figure goes in the player's game. What the figure plays and where it is is a look of the player, said with every
-/// update of theirs while the room shows them (see <see cref="ILook"/>).
+/// the figure goes in the player's game, and turns as it turns. A cannon keeps the hero hidden from when they climb in,
+/// and shows a figure of its own as they are shot out. What the figure plays and where it is is a look of the player,
+/// said with every update of theirs while the room shows them (see <see cref="ILook"/>).
 ///
 /// A figure can also come with something made during play rather than with the room, like the glob that a spitting
 /// flyer traps the hero in, which plays the trapped hero on a figure of its own. Such a figure has no place in the room
@@ -101,6 +102,17 @@ internal class HeroRoomFigure : ILook {
     private static Hook? _showHook;
 
     /// <summary>
+    /// The hook of the action that keeps a sprite switched on or off, every frame, by which a cannon hides the hero who
+    /// climbs into it, which stays for as long as the game runs.
+    /// </summary>
+    private static Hook? _keepHook;
+
+    /// <summary>
+    /// The FSM of the room that last kept the hero hidden, which shows its figure of them in a later state.
+    /// </summary>
+    private static HutongGames.PlayMaker.Fsm? _keptHiddenBy;
+
+    /// <summary>
     /// The hook of the action that switches an object on or off, by which a room shows a figure of its own that it
     /// switches on whole, which stays for as long as the game runs.
     /// </summary>
@@ -158,6 +170,20 @@ internal class HeroRoomFigure : ILook {
                 _showHook = new Hook(
                     enter,
                     new Action<Action<SetMeshRenderer>, SetMeshRenderer>(OnSetMeshRendererEnter)
+                );
+            }
+        }
+
+        if (_keepHook == null) {
+            var update = typeof(SetMeshRendererEveryFrame).GetMethod(
+                "OnUpdate", BindingFlags.Instance | BindingFlags.Public
+            );
+            if (update == null) {
+                Logger.Error("Could not find SetMeshRendererEveryFrame#OnUpdate; a hero in a cannon will show");
+            } else {
+                _keepHook = new Hook(
+                    update,
+                    new Action<Action<SetMeshRendererEveryFrame>, SetMeshRendererEveryFrame>(OnSetMeshRendererUpdate)
                 );
             }
         }
@@ -225,7 +251,7 @@ internal class HeroRoomFigure : ILook {
 
         if (!self.active.Value) {
             if (target == hero && !IsTheHerosOwn(fsm, hero)) {
-                HeroHidden.HiddenByTheRoom();
+                HeroHidden.HiddenByTheRoom(OwnCreatures.Owning(fsm.GameObject) != null);
             }
 
             return;
@@ -239,10 +265,31 @@ internal class HeroRoomFigure : ILook {
     }
 
     /// <summary>
+    /// Keeps a sprite switched on or off. While an FSM of the room keeps the sprite of the local hero off, the hero is
+    /// hidden by it, as where it switches it off once (see <see cref="OnSetMeshRendererEnter"/>). Said as it does so
+    /// rather than as its state starts, when the sprite is still on.
+    /// </summary>
+    private static void OnSetMeshRendererUpdate(
+        Action<SetMeshRendererEveryFrame> orig,
+        SetMeshRendererEveryFrame self
+    ) {
+        orig(self);
+
+        if (_watcher is not { } watcher || watcher == null || self.Fsm is not { } fsm || self.active.Value ||
+            fsm.GetOwnerDefaultTarget(self.gameObject) != watcher.gameObject ||
+            IsTheHerosOwn(fsm, watcher.gameObject)) {
+            return;
+        }
+
+        _keptHiddenBy = fsm;
+        HeroHidden.HiddenByTheRoom(false);
+    }
+
+    /// <summary>
     /// Switches an object on or off. When an FSM of the room switches on a figure of the hero whole, in a state that
-    /// hides the hero, the other players are told about the figure, as for one whose sprite it switches on (see
-    /// <see cref="OnSetMeshRendererEnter"/>). Only a figure named for the hero counts, since the room may switch on others
-    /// while the hero is hidden.
+    /// hides the hero or after it kept them hidden, the other players are told about the figure, as for one whose
+    /// sprite it switches on (see <see cref="OnSetMeshRendererEnter"/>). Only a figure named for the hero counts, since
+    /// the room may switch on others while the hero is hidden.
     /// </summary>
     private static void OnActivateGameObjectEnter(Action<ActivateGameObject> orig, ActivateGameObject self) {
         orig(self);
@@ -260,8 +307,8 @@ internal class HeroRoomFigure : ILook {
             return;
         }
 
-        if (!IsTheHerosOwn(fsm, hero) && HidesTheHero(self.State, fsm, hero) && !IsPartOfACreature(target) &&
-            !ShowsItsOwnCopy(self)) {
+        var hides = HidesTheHero(self.State, fsm, hero) || fsm == _keptHiddenBy && HeroHidden.LocalHeroHidden;
+        if (!IsTheHerosOwn(fsm, hero) && hides && !IsPartOfACreature(target) && !ShowsItsOwnCopy(self)) {
             watcher.Show(target);
         }
     }
@@ -346,7 +393,7 @@ internal class HeroRoomFigure : ILook {
 
             var watcher = _watcher;
             if (watcher != null && watcher.TryGetComponent<MeshRenderer>(out var body) && !body.enabled) {
-                HeroHidden.HiddenByTheRoom();
+                HeroHidden.HiddenByTheRoom(false);
                 if (figure != null && figure.activeInHierarchy) {
                     watcher.Show(figure);
                 }
@@ -408,7 +455,7 @@ internal class HeroRoomFigure : ILook {
     /// <summary>
     /// Writes what the room's figure of the local hero plays to its look: how many clips it started so far, so that a
     /// clip is started once however often it is said, where the figure is in the room, the clip it plays, from where it
-    /// is in it now and how fast, and where the figure stands, within what it is part of.
+    /// is in it now and how fast, and where the figure stands and how it is turned, within what it is part of.
     /// </summary>
     /// <param name="plays">How many clips the figure started so far, counted round.</param>
     /// <param name="path">The path of the figure in its room.</param>
@@ -428,6 +475,7 @@ internal class HeroRoomFigure : ILook {
         writer.Write(position.x);
         writer.Write(position.y);
         writer.Write(position.z);
+        writer.Write(figure.transform.localEulerAngles.z);
         writer.Flush();
         return stream.ToArray();
     }
@@ -517,6 +565,7 @@ internal class HeroRoomFigure : ILook {
         float clipTime;
         float fps;
         Vector3 position;
+        float angle;
         try {
             using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
             plays = reader.ReadByte();
@@ -525,11 +574,12 @@ internal class HeroRoomFigure : ILook {
             clipTime = reader.ReadSingle();
             fps = reader.ReadSingle();
             position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+            angle = reader.ReadSingle();
         } catch (IOException) {
             return;
         }
 
-        copy.Show(plays, path, clipName, clipTime, fps, position + new Vector3(0f, 0f, CopyBehind));
+        copy.Show(plays, path, clipName, clipTime, fps, position + new Vector3(0f, 0f, CopyBehind), angle);
     }
 
     /// <inheritdoc/>
@@ -956,13 +1006,15 @@ internal class RoomFigureCopy : MonoBehaviour {
     /// <param name="clipTime">How far into the clip it is, in seconds.</param>
     /// <param name="fps">How fast it plays the clip.</param>
     /// <param name="position">Where the copy goes, within what the figure is part of.</param>
+    /// <param name="angle">How far the copy is turned there, in degrees.</param>
     public void Show(
         byte plays,
         string path,
         string clipName,
         float clipTime,
         float fps,
-        Vector3 position
+        Vector3 position,
+        float angle
     ) {
         var made = false;
         if (_copy == null || _path != path || _loose) {
@@ -994,6 +1046,8 @@ internal class RoomFigureCopy : MonoBehaviour {
         }
 
         _position = position;
+        var turn = _copy.transform.localEulerAngles;
+        _copy.transform.localEulerAngles = new Vector3(turn.x, turn.y, angle);
         Play(made, plays, clipName, clipTime, fps);
         if (made) {
             _shown = true;

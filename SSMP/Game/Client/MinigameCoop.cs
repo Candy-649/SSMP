@@ -20,7 +20,8 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Co-op rules for the games that each player plays on their own: the three games of the festival, where the fleas
-/// that fly about are hit or dodged for points, and the contest of throwing pins at small targets.
+/// that fly about are hit or dodged for points, the contest of throwing pins at small targets, and the game out at sea,
+/// where what leaps out of the water around a boat is hit for points.
 ///
 /// Each player plays them in their own game (see <see cref="PersonalPlaces"/>): every game runs its own round for its
 /// own player, and the score, the saving and how hard it gets are all as when playing alone. Two of the festival's
@@ -82,7 +83,12 @@ internal partial class MinigameCoop {
             ["Init", "Inert"],
             ["Level 1 End 2", "Level 2 End", "Fail Wait", "End Pin Challenge"],
             null
-        )
+        ),
+
+        // The game out at sea, in a room of its own that the yes takes the player to and a talk right after the round
+        // takes them back from. Every player's round is as long as the others', so it counts as played for as long as
+        // the player is in that room, and nobody is left to watch another's
+        new("Game Control", ["Pause"], [], null)
     ];
 
     /// <summary>
