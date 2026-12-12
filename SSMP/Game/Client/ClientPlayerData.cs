@@ -26,6 +26,13 @@ internal class ClientPlayerData : IClientPlayer {
     /// <inheritdoc />
     public bool IsInLocalScene { get; set; }
 
+    /// <summary>
+    /// When an update of this player came last, by Time.unscaledTime: while they are in the room, their game sends
+    /// where they are several times a second at the least, whether they move or not (see
+    /// ClientManager.StillPositionEvery).
+    /// </summary>
+    public float HeardAt { get; set; }
+
     /// <inheritdoc />
     public GameObject? PlayerContainer { get; set; }
 

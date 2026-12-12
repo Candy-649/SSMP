@@ -127,13 +127,11 @@ internal partial class CoopSave {
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         var whole = OwnCreatures.Owning(creature) ?? creature;
         if (_wordsAsItComesOut.TryGetValue(whole, out var words)) {
-            if (update.FsmName.Length > 0) {
-                words.RemoveAll(
-                    kept => kept.Word.FsmName == update.FsmName && kept.Word.ObjectPath == update.ObjectPath &&
-                            Time.unscaledTime - kept.Word.CameAt > WordsKeptForComingOut
-                );
-            }
-
+            words.RemoveAll(
+                kept => kept.Word.FsmName == update.FsmName && kept.Word.ObjectPath == update.ObjectPath &&
+                        (update.FsmName.Length > 0 || kept.Word.PartCount == update.PartCount) &&
+                        Time.unscaledTime - kept.Word.CameAt > WordsKeptForComingOut
+            );
             words.Add((player, update));
             return true;
         }
@@ -187,6 +185,15 @@ internal partial class CoopSave {
     private static bool HasNotRun(GameObject creature) {
         return !creature.activeInHierarchy &&
                Array.TrueForAll(creature.GetComponents<PlayMakerFSM>(), machine => !machine.Fsm.Started);
+    }
+
+    /// <summary>
+    /// Lets go of the words for the creatures that are not out here yet, as this game runs the room now, in which they
+    /// come out by themselves: the last words of a game that had left long before were played over them (review of
+    /// 3ca6e9e).
+    /// </summary>
+    public void OnBecomeSceneHost() {
+        _wordsAsItComesOut.Clear();
     }
 
     /// <summary>
