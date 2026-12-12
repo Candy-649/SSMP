@@ -904,12 +904,15 @@ internal static partial class SharedDice {
     /// How many goes with each step of the scene host's creature, and a creature that is put to the step goes on from
     /// there (see CoopSave.PutAtSceneHostsStep): a game that bounced once more at a corner rolls on as the others from
     /// the next step. As the walk's, it is not among the rolls that tell whether a game took a step already.
+    ///
+    /// What hung under a creature, like a piece that flies off its corpse, bounces under its own name, and so as the
+    /// same one does in every game, whatever else of the creature bounces meanwhile, also once the creature is gone.
     /// </summary>
-    /// <param name="creature">The creature.</param>
+    /// <param name="thing">The creature, or what hung under it.</param>
     /// <param name="bounce">The bounce, which rolls with the game's dice.</param>
-    public static void RollForBounce(GameObject creature, Action bounce) {
-        NameOwn(creature);
-        var named = NamedRollers[creature];
+    public static void RollForBounce(GameObject thing, Action bounce) {
+        NameOwn(thing);
+        var named = NamedRollers[thing];
         ThrownThings.Rolling(
             ThrownThings.Seed(named.Name, Identify("", nameof(ObjectBounce), "", 0), named.Bounces++), bounce
         );
@@ -932,21 +935,19 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Rolls the way that the corpse of a creature that every game runs by itself flies up, in the game's code, from
-    /// the creature's name and how many of its corpses rolled one before, the same in every game (see
-    /// GamePatcher.RollCorpseWay).
+    /// Rolls the way that the corpse of a creature that every game runs by itself flies up, or that its pieces fly
+    /// off, which the game rolls in its code, from the name of what lets them fly - the creature, or what the pieces
+    /// hang under - and how many times it did before, the same in every game (see GamePatcher.RollCorpseWay,
+    /// GamePatcher.OnFlingPieces).
     /// </summary>
-    /// <param name="creature">The creature.</param>
+    /// <param name="thing">What lets them fly.</param>
     /// <param name="roll">What rolls the way, with the game's dice.</param>
-    public static float RollForCorpse(GameObject creature, Func<float> roll) {
-        NameOwn(creature);
-        var named = NamedRollers[creature];
-        var way = 0f;
+    public static void RollForCorpse(GameObject thing, Action roll) {
+        NameOwn(thing);
+        var named = NamedRollers[thing];
         ThrownThings.Rolling(
-            ThrownThings.Seed(named.Name, Identify("", nameof(EnemyDeathEffects), "", 0), named.Corpses++),
-            () => way = roll()
+            ThrownThings.Seed(named.Name, Identify("", nameof(EnemyDeathEffects), "", 0), named.Corpses++), roll
         );
-        return way;
     }
 
     /// <summary>
@@ -1640,7 +1641,7 @@ internal static partial class SharedDice {
         public int Bounces { get; set; }
 
         /// <summary>
-        /// How many of its corpses rolled the way that they fly up (see <see cref="RollForCorpse"/>).
+        /// How many times it rolled the way that a corpse or its pieces fly (see <see cref="RollForCorpse"/>).
         /// </summary>
         public int Corpses { get; set; }
     }

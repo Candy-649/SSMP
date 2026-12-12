@@ -14,6 +14,13 @@ namespace SSMP.Game.Client;
 /// (EnemyDeathEffects.EmitCorpse). Each game rolled its own: the corpse of the bomber of the docks, which blows up
 /// where it comes to lie, blew up 8.1 apart in the two games (the user's log of 11-29, 20:17:59.993). It rolls under
 /// the creature's name, the same in every game (see Save.SharedDice.RollForCorpse).
+///
+/// The pieces of some corpses fly off it, as fast and to where the game rolls in its code as well
+/// (FlingChildrenOnStart), and one of them can go off where it comes to lie: the cannon of a pirate of the bay did 3 to
+/// 39 apart, 13 of 13 in one evening, and hurt a player out of nothing (both logs of 12-12, 20:24:51.336; USER 12-12
+/// "有没有比如说两边飞的不一样的之类的"). They roll under the name of what they hang under, and bounce under their own
+/// (CoopHits.OnObjectBounce), as a corpse is named with its creature, also one that the game makes later than that (see
+/// Entity.OwnCreatures.TakeCorpse).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -22,10 +29,12 @@ internal partial class GamePatcher {
     private ILHook? _emitCorpseHook;
 
     /// <summary>
-    /// Has the corpse of a creature that every game runs by itself fly up the same way in every game.
+    /// Has the corpse of a creature that every game runs by itself, and its pieces, fly the same way in every game.
     /// </summary>
-    private void RegisterOwnCorpseHook() {
+    private void RegisterOwnCorpseHooks() {
         _emitCorpseHook = TryCreateILHook(typeof(EnemyDeathEffects), "EmitCorpse", ILEmitCorpse);
+        AddHook(typeof(EnemyDeathEffects), "InitInstantiatedCorpse", OnMakeCorpse);
+        AddHook(typeof(FlingChildrenOnStart), "DoFling", OnFlingPieces);
     }
 
     /// <summary>
@@ -70,8 +79,39 @@ internal partial class GamePatcher {
     /// else with the game's own dice, as the game rolls it.
     /// </summary>
     private static float RollCorpseWay(float min, float max, EnemyDeathEffects effects) {
-        return Entity.OwnCreatures.Has(effects.gameObject)
-            ? Save.SharedDice.RollForCorpse(effects.gameObject, () => Random.Range(min, max))
-            : Random.Range(min, max);
+        var way = 0f;
+        RollUnderPlace(effects, () => way = Random.Range(min, max));
+        return way;
+    }
+
+    /// <summary>
+    /// Rolls the way that a corpse or its pieces fly: under the name of what lets them fly if it is a creature that
+    /// every game runs by itself or hung under one, else with the game's own dice, as the game rolls it.
+    /// </summary>
+    private static void RollUnderPlace(Component lets, Action roll) {
+        if (Entity.OwnCreatures.HasPlace(lets.gameObject)) {
+            Save.SharedDice.RollForCorpse(lets.gameObject, roll);
+        } else {
+            roll();
+        }
+    }
+
+    /// <summary>
+    /// Hook for the pieces of a corpse flying off it, as the game rolls it for all that hang under one object of it.
+    /// </summary>
+    private static void OnFlingPieces(Action<FlingChildrenOnStart> orig, FlingChildrenOnStart self) {
+        RollUnderPlace(self, () => orig(self));
+    }
+
+    /// <summary>
+    /// Hook for the game making the corpse of a creature ahead of time, under the creature.
+    /// </summary>
+    private static void OnMakeCorpse(
+        Action<EnemyDeathEffects, GameObject> orig,
+        EnemyDeathEffects self,
+        GameObject corpse
+    ) {
+        orig(self, corpse);
+        Entity.OwnCreatures.TakeCorpse(self.gameObject, corpse);
     }
 }

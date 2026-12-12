@@ -460,7 +460,7 @@ internal static class OwnCreatures {
         }
 
         var place = ScenePath.Get(creature.transform);
-        var parts = TakeAt(creature, type, place, part => ScenePath.Get(part.transform));
+        var parts = TakeAt(creature, type, place);
         Logger.Info(
             $"[Own creatures] '{place}' ({type}) runs in each game as the room's own, with {parts} part(s) with " +
             "state machines of their own"
@@ -679,7 +679,7 @@ internal static class OwnCreatures {
         }
 
         var creature = MakeAs(prefab, action.spawnPoint, action.position, action.rotation);
-        var parts = TakeNamed(creature, entry.Type, place);
+        var parts = TakeAt(creature, entry.Type, place);
         Logger.Info(
             $"[Own creatures] '{place}' ({entry.Type}), which '{machine.gameObject.name}' made here in " +
             $"'{action.State.Name}' of '{machine.FsmName}' as the room laid itself out, runs in each game as the " +
@@ -995,7 +995,7 @@ internal static class OwnCreatures {
         SummonMaker made,
         GameObject by
     ) {
-        var parts = TakeNamed(creature, type, place);
+        var parts = TakeAt(creature, type, place);
         Makers[creature] = made;
         SummonedBy[creature] = Owning(by) ?? by;
         if (creature.TryGetComponent<HealthManager>(out var health)) {
@@ -1009,25 +1009,13 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// Takes a creature that every game makes by itself as one that every game runs by itself under a name, the same in
-    /// every game (see <see cref="TakeSummon"/>, <see cref="MakesRoomCreature"/>), and its parts under the paths from
-    /// it.
+    /// Takes a creature as one that every game runs by itself at its place in the room (see <see cref="Take"/>), or
+    /// under a name, the same in every game, where every game makes it by itself (see <see cref="TakeSummon"/>,
+    /// <see cref="MakesRoomCreature"/>), with what hangs under it (see <see cref="TakeParts"/>). A talk with it goes
+    /// through the hook on how a talking character tells its FSM about a talk.
     /// </summary>
-    /// <returns>How many parts it has.</returns>
-    private static int TakeNamed(GameObject creature, EntityType type, string place) {
-        return TakeAt(
-            creature, type, place,
-            part => place + SummonPartStart + ScenePath.GetUnder(creature.transform, part.transform)
-        );
-    }
-
-    /// <summary>
-    /// Takes a creature as one that every game runs by itself at a place (see <see cref="Take"/>), with its parts with
-    /// state machines of their own, while they still hang under it, at theirs, and the state machines that each game
-    /// runs by itself. A talk with it goes through the hook on how a talking character tells its FSM about a talk.
-    /// </summary>
-    /// <returns>How many parts it has.</returns>
-    private static int TakeAt(GameObject creature, EntityType type, string place, Func<GameObject, string> partPlace) {
+    /// <returns>How many parts with state machines of their own it has.</returns>
+    private static int TakeAt(GameObject creature, EntityType type, string place) {
         Talks.PutHookInPlace();
         Creatures[creature] = (creature.scene.name, place);
         if (creature.TryGetComponent<EnemyDeathEffects>(out var deathEffects)) {
@@ -1053,9 +1041,37 @@ internal static class OwnCreatures {
             );
         }
 
+        return TakeParts(creature, type, creature.transform);
+    }
+
+    /// <summary>
+    /// Takes the corpse that the game makes ahead of time under a creature that every game runs by itself, and what is
+    /// under it, as of the creature, as the one that is there already as the creature is taken: that of a creature
+    /// which is switched off then, like one of a wave whose part of the room comes on later, is made as it comes out
+    /// (EnemyDeathEffects.PreInstantiate). Unnamed, what flies off it as it dies went another way in each game
+    /// (GamePatcher.OwnCorpses).
+    /// </summary>
+    public static void TakeCorpse(GameObject creature, GameObject corpse) {
+        if (Has(creature) && EntityRegistry.TryGetEntry(creature, out var entry)) {
+            TakeParts(creature, entry.Type, corpse.transform);
+        }
+    }
+
+    /// <summary>
+    /// Takes what hangs under a creature that every game runs by itself, from an object of it down, each at its place
+    /// on from the creature's: the parts with state machines of their own, with those that each game runs by itself,
+    /// and everything else that is named by it in every game (see <see cref="Pieces"/>).
+    /// </summary>
+    /// <returns>How many parts with state machines of their own there are.</returns>
+    private static int TakeParts(GameObject creature, EntityType type, Transform top) {
+        var place = Creatures[creature].Place;
+        string PlaceOfPart(GameObject part) => IsSummonPlace(place)
+            ? place + SummonPartStart + ScenePath.GetUnder(creature.transform, part.transform)
+            : place + "/" + ScenePath.Get(part.transform, creature.transform);
+
         var parts = 0;
         var keepsHealth = false;
-        foreach (var machine in creature.GetComponentsInChildren<PlayMakerFSM>(true)) {
+        foreach (var machine in top.GetComponentsInChildren<PlayMakerFSM>(true)) {
             var part = machine.gameObject;
             if (part != creature && IsOfCreatureUnder(creature, part)) {
                 continue;
@@ -1063,7 +1079,7 @@ internal static class OwnCreatures {
 
             keepsHealth |= machine.FsmName == FsmHealth.PartFsmName;
             if (part != creature && !Parts.ContainsKey(part)) {
-                Parts[part] = (creature, creature.scene.name, partPlace(part));
+                Parts[part] = (creature, creature.scene.name, PlaceOfPart(part));
                 parts++;
             }
 
@@ -1082,10 +1098,10 @@ internal static class OwnCreatures {
             KeptHealths.Add(health);
         }
 
-        foreach (var under in creature.GetComponentsInChildren<Transform>(true)) {
+        foreach (var under in top.GetComponentsInChildren<Transform>(true)) {
             var piece = under.gameObject;
             if (piece != creature && !IsOfCreatureUnder(creature, piece)) {
-                var at = (creature.scene.name, partPlace(piece));
+                var at = (creature.scene.name, PlaceOfPart(piece));
                 Pieces[piece] = at;
                 PiecesAt[at] = piece;
             }
@@ -1538,15 +1554,25 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// The place of a creature, or of a part of one with state machines of its own, as the room loaded it.
+    /// Whether an object has a place that names it in every game (see <see cref="PlaceOf"/>): a creature that every
+    /// game runs by itself, or what hung under one, which keeps it wherever it hangs now, also once the creature is
+    /// gone.
     /// </summary>
-    public static string PlaceOf(GameObject creature) {
-        return Creatures.TryGetValue(creature, out var at) ? at.Place : Parts[creature].Place;
+    public static bool HasPlace(GameObject thing) {
+        return Has(thing) || Pieces.ContainsKey(thing);
     }
 
     /// <summary>
-    /// The name that a creature, or a part of one with state machines of its own, rolls under, the same in every game
-    /// (see SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
+    /// The place of a creature, or of what hung under one (see <see cref="Pieces"/>), as the room loaded it or as it
+    /// was made.
+    /// </summary>
+    public static string PlaceOf(GameObject thing) {
+        return (Creatures.TryGetValue(thing, out var at) ? at : Pieces[thing]).Place;
+    }
+
+    /// <summary>
+    /// The name that a creature, or what hung under one, rolls under, the same in every game (see
+    /// SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
     /// place alone, it rolled the same at every visit of the room, from the first roll on (USER 11-30 "为什么会从同一个数
     /// 开始掷"). One that dances to a beat rolls under the step of the dance too (see <see cref="BeatOf"/>).
     /// </summary>

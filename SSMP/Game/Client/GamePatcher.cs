@@ -186,7 +186,7 @@ internal partial class GamePatcher {
         RegisterCameraCheckHooks();
         RegisterBlackThreadHooks();
         RegisterOwnWalkHooks();
-        RegisterOwnCorpseHook();
+        RegisterOwnCorpseHooks();
         RegisterTakeOffHooks();
         RegisterFollowMoveHooks();
 

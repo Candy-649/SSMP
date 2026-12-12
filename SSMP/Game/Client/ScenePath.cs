@@ -11,11 +11,11 @@ namespace SSMP.Game.Client;
 /// </summary>
 internal static class ScenePath {
     /// <summary>
-    /// Gets the path of an object in its scene.
+    /// Gets the path of an object in its scene, or from one that it is under, which is left out.
     /// </summary>
-    public static string Get(Transform transform) {
+    public static string Get(Transform transform, Transform? above = null) {
         var names = new List<string>();
-        for (var current = transform; current != null; current = current.parent) {
+        for (var current = transform; current != null && current != above; current = current.parent) {
             names.Add(GetIndexedName(current));
         }
 

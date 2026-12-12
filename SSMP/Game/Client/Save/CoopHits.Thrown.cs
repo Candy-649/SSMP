@@ -244,8 +244,8 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Hook for a bounce of a thing that bounces off what it hits, which takes how high it bounces from the name of a
-    /// thrown thing, or of a creature that every game runs by itself (see SharedDice.RollForBounce), the same in every
-    /// game.
+    /// thrown thing, or of a creature that every game runs by itself or of what hung under one (see
+    /// SharedDice.RollForBounce), the same in every game.
     /// </summary>
     private static void OnObjectBounce(
         Action<ObjectBounce, Collision2D> orig,
@@ -257,10 +257,8 @@ internal partial class CoopHits {
             return;
         }
 
-        // A piece that flew off its creature can bounce on once the creature is gone, which nothing names it by any
-        // more: its bounces were lost with an error, 31 of them in the user's game of 12-12
-        if (Entity.OwnCreatures.Owning(self.gameObject) is { } creature && creature != null) {
-            SharedDice.RollForBounce(creature, () => orig(self, collision));
+        if (Entity.OwnCreatures.HasPlace(self.gameObject)) {
+            SharedDice.RollForBounce(self.gameObject, () => orig(self, collision));
             return;
         }
 
