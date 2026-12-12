@@ -704,6 +704,10 @@ internal static class OwnCreatures {
         var parts = TakeNamed(creature, type, place);
         Makers[creature] = made;
         SummonedBy[creature] = Owning(by) ?? by;
+        if (creature.TryGetComponent<HealthManager>(out var health)) {
+            OwnLosses.TakeOwedToSummon(health, place);
+        }
+
         Logger.Info(
             $"[Own creatures] '{place}' ({type}), which '{made.Place}' made here in '{made.State}' of '{made.Fsm}', " +
             $"runs in each game as the room's own, made by each, with {parts} part(s) with state machines of their own"
@@ -781,7 +785,7 @@ internal static class OwnCreatures {
 
     /// <summary>
     /// The place in the room of something that hung under a creature that every game runs by itself as the room loaded
-    /// it, wherever it hangs now, which names it in every game (see <see cref="FindPiece"/>), or null for anything
+    /// it, wherever it hangs now, which names it in every game (see <see cref="FindPath"/>), or null for anything
     /// else. A creature lets go of the points of its round into the room, among those of the others of its kind, where
     /// each game has them in another order: the path that they have there named another one in another game.
     /// </summary>
@@ -793,7 +797,7 @@ internal static class OwnCreatures {
     /// What hung under a creature that every game runs by itself at a place in a room as the room loaded it (see
     /// <see cref="PieceOf"/>), or null for no such thing here.
     /// </summary>
-    public static GameObject? FindPiece(string scene, string place) {
+    private static GameObject? FindPiece(string scene, string place) {
         return PiecesAt.TryGetValue((scene, place), out var piece) && piece != null ? piece : null;
     }
 

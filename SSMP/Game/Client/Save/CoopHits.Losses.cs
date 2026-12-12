@@ -1,4 +1,5 @@
 using System;
+using HutongGames.PlayMaker;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using SSMP.Game.Client.Entity;
@@ -7,6 +8,9 @@ using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
+
+// SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
+using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// What the creatures that every game runs by itself lose of their health, which one game works out, and every other
@@ -17,6 +21,9 @@ namespace SSMP.Game.Client.Save;
 /// - At anything else that hurts it, a rock, a coal, a cog, another creature, the scene host's game, which tells the
 ///   others (see CoopSave.OwnLosses). What hurts it so in a game that follows that one takes nothing there, but for
 ///   what kills outright, like spikes, of which it dies in the game that it comes to first, as that game tells.
+/// - At what a state machine of its own does to it in a move that the game of the player it acts on leads, like the
+///   blow of a player in the maw that holds them, that game, which tells the others too (see CoopSave.OwnLedMoves):
+///   the scene host's dealt it by the needle of its own player (review of 74d457b).
 ///
 /// Reckoned in each game, a blow took less or more than in the game of the player who struck: by the needle and the
 /// tools of this game's player, by what was left over from rounding here, by how many blows of a quick attack it had
@@ -102,10 +109,16 @@ internal partial class CoopHits {
     private static Loss? _loss;
 
     /// <summary>
-    /// What this game does, as the scene host's, as a creature that every game runs by itself loses health by no blow of
-    /// a player's, and lives on (see CoopSave.TellOwnLoss).
+    /// What this game does as a creature that every game runs by itself loses health by no blow of a player's, as this
+    /// game works out, and lives on (see CoopSave.TellOwnLoss).
     /// </summary>
     public static Action<HealthManager, int>? TellsLoss { get; set; }
+
+    /// <summary>
+    /// Whether a state machine of such a creature is in a move that this game leads, or that another does, or null for
+    /// neither (see CoopSave.OwnLedMoves).
+    /// </summary>
+    public static Func<Fsm, bool?>? LeadsMove { get; set; }
 
     /// <summary>
     /// What came of what a creature loses now where it goes by another game, for its line in the log, or null.
@@ -136,7 +149,9 @@ internal partial class CoopHits {
 
     /// <summary>
     /// IL hook on the game taking a blow on a creature, which has what it loses go through <see cref="TakeLoss"/> once
-    /// it is worked out.
+    /// it is worked out. A blow that kills nothing (HitInstance.NonLethal, of the harpoon and the dash stab of one
+    /// crest), which the game has leave it 1 health, takes only as much as that: with a blow of another player that it
+    /// crosses, the creature would have died in one game and been left with 1 in the other.
     /// </summary>
     private void TakeBlowsLoss(ILContext il) {
         try {
@@ -152,8 +167,11 @@ internal partial class CoopHits {
             );
             c.Emit(OpCodes.Ldloc, il.Body.Variables[amount]);
             c.Emit(OpCodes.Ldarg_0);
-            c.EmitDelegate<Func<int, HealthManager, int>>(
-                (lost, struck) => TakeLoss(struck, struck.sendDamageTo != null ? struck.sendDamageTo : struck, lost)
+            c.Emit(OpCodes.Ldarg_1);
+            c.EmitDelegate<Func<int, HealthManager, HitInstance, int>>(
+                (lost, struck, hit) => struck.sendDamageTo != null
+                    ? TakeLoss(struck, struck.sendDamageTo, lost)
+                    : TakeLoss(struck, struck, hit.NonLethal ? Mathf.Min(lost, struck.hp - 1) : lost)
             );
             c.Emit(OpCodes.Stloc, il.Body.Variables[amount]);
         } catch (Exception e) {
@@ -214,9 +232,9 @@ internal partial class CoopHits {
             return amount;
         }
 
-        switch (OwnCreatures.SceneRole?.Invoke()) {
+        switch (RoleInLoss()) {
             case false when !KillsOutright(health, amount):
-                _lossNote = $"{amount} by no player's blow, which the scene host's game tells";
+                _lossNote = $"{amount} by no player's blow, which another game tells";
                 return 0;
             case true:
                 OwnLosses.Lose(health, amount);
@@ -234,6 +252,15 @@ internal partial class CoopHits {
     }
 
     /// <summary>
+    /// Whether this game works out what a creature that every game runs by itself loses now by no blow of a player's,
+    /// or another game does, or null for one that does so by itself (see <see cref="CoopHits"/>).
+    /// </summary>
+    private static bool? RoleInLoss() {
+        return (FsmExecutionStack.ExecutingFsm is { } fsm ? LeadsMove?.Invoke(fsm) : null) ??
+               OwnCreatures.SceneRole?.Invoke();
+    }
+
+    /// <summary>
     /// Whether this game works out what a creature loses by the blow that is dealt to it now, rather than taking as
     /// much as another game tells (see <see cref="TakeLoss"/>): what is left over from rounding here is of the losses
     /// that it works out alone (see EnemyHealthCoop).
@@ -241,7 +268,7 @@ internal partial class CoopHits {
     internal bool WorksOutLoss(HealthManager struck) {
         return !IsShared(struck) || (_loss is { } loss && loss.Struck == struck
             ? loss.Told == null
-            : OwnCreatures.SceneRole?.Invoke() != false);
+            : RoleInLoss() != false);
     }
 
     /// <summary>

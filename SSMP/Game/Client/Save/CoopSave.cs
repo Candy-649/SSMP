@@ -627,6 +627,13 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // Also once the partner is gone, so that what a creature lost in their game before it started here comes off
+        try {
+            Entity.OwnLosses.UpdateStarting();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // Also once the partner is gone, so that what came for an ally that came out here at their word is taken
         try {
             UpdateComingOut();

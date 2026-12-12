@@ -169,7 +169,7 @@ internal sealed class ToldValues {
                     variable.Value = vector;
                     break;
                 case RoomObject thing when variables.FindFsmGameObject(name) is { } variable &&
-                                           (OwnCreatures.FindPiece(thing.Scene, thing.Path) ??
+                                           (OwnCreatures.FindPath(thing.Scene, thing.Path) ??
                                             ScenePath.Find(thing.Path, thing.Scene)) is { } found:
                     if (variable.Value != found) {
                         Logger.Info(
@@ -345,21 +345,17 @@ internal sealed class ToldValues {
     private sealed record RoomObject(string Scene, string Path) {
         /// <summary>
         /// The object as one placed in the room, or null for one that is not: a player, kept across rooms, or one made
-        /// as the room went on, which each game makes by itself. What hung under a creature that every game runs by
-        /// itself as the room loaded it goes by its place then, wherever the creature put it (see
-        /// OwnCreatures.PieceOf).
+        /// as the room went on, which each game makes by itself. A creature that every game runs by itself, and what
+        /// hung under one as the room loaded it, goes by its place then, wherever it hangs now (see
+        /// OwnCreatures.PathOf).
         /// </summary>
         public static RoomObject? Of(GameObject thing) {
             if (!thing.scene.IsValid() || thing.scene.name == "DontDestroyOnLoad") {
                 return null;
             }
 
-            if (OwnCreatures.PieceOf(thing) is { } place) {
-                return new RoomObject(thing.scene.name, place);
-            }
-
-            var path = ScenePath.Get(thing.transform);
-            return path.Contains("(Clone)") ? null : new RoomObject(thing.scene.name, path);
+            var (scene, path) = OwnCreatures.PathOf(thing) ?? (thing.scene.name, ScenePath.Get(thing.transform));
+            return path.Contains("(Clone)") ? null : new RoomObject(scene, path);
         }
     }
 

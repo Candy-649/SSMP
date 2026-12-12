@@ -36,14 +36,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// What an update of a creature that every game runs by itself is when the scene host's game tells that it healed
-    /// by itself there, as those full of lifeblood do.
+    /// by itself there, as those full of lifeblood do: by how much in <see cref="CoopSaveUpdate.Amounts"/>, which is
+    /// less than they heal by as it fills them up, and how many times it had been given its health anew in
+    /// <see cref="CoopSaveUpdate.Key"/>.
     /// </summary>
     private const ushort OwnHealPart = 26;
-
-    /// <summary>
-    /// How long a creature full of lifeblood that no blow reaches takes to heal once (LifebloodState.Update).
-    /// </summary>
-    private const float LifebloodHealTime = 0.75f;
 
     /// <summary>
     /// Whether what a creature lost in the scene host's game, as that told, comes off it here now.
@@ -55,6 +52,7 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterOwnLossHooks() {
         CoopHits.TellsLoss = TellOwnLoss;
+        CoopHits.LeadsMove = fsm => LeadsMove(fsm) ? true : _ledMoves.ContainsKey(fsm) ? false : null;
         _ownCreatureHooks.Add(CreateHook(
             typeof(SetHP).GetMethod(nameof(SetHP.OnEnter)),
             new Action<Action<SetHP>, SetHP>((orig, self) => {
@@ -99,8 +97,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members in the room what a creature that every game runs by itself lost here, in the scene host's
-    /// game, by no player's blow (see CoopHits.TellsLoss).
+    /// Tells the members in the room what a creature that every game runs by itself lost here by no player's blow, in
+    /// the scene host's game, or in a move that this one leads (see CoopHits.TellsLoss).
     /// </summary>
     private void TellOwnLoss(HealthManager health, int amount) {
         TellOfHealth(health, OwnLossPart, OwnLosses.SetsOf(health), amount);
@@ -129,9 +127,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Hook for a creature full of lifeblood that heals while no blow reaches it: one that every game runs by itself
-    /// heals as it does in the scene host's game, which tells the others, whose own heals then, as the game has it. Each
-    /// game's own timer, which every blow that it takes starts anew, let one heal in one game and not in the other where
-    /// two players' blows came about that far apart (USER 12-01 "回血只有回成了，没回成两种吧").
+    /// heals as it does in the scene host's game, which tells the others (see <see cref="TakeOwnHeal"/>). Each game's
+    /// own timer, which every blow that it takes starts anew, let one heal in one game and not in the other where two
+    /// players' blows came about that far apart (USER 12-01 "回血只有回成了，没回成两种吧").
     /// </summary>
     private void OnLifebloodHeals(Action<LifebloodState> orig, LifebloodState self) {
         var health = self.healthManager;
@@ -140,20 +138,16 @@ internal partial class CoopSave {
             return;
         }
 
-        if (OwnCreatures.SceneRole?.Invoke() != false) {
-            var had = health.hp;
-            orig(self);
-            if (health.hp > had) {
-                TellOfHealth(health, OwnHealPart, 0, 0);
-            }
-
+        var role = OwnCreatures.SceneRole?.Invoke();
+        if (role == false) {
             return;
         }
 
-        OwnLosses.TakeHeal(health, () => {
-            self.timer = LifebloodHealTime;
-            orig(self);
-        });
+        var had = health.hp;
+        orig(self);
+        if (role == true && health.hp > had) {
+            TellOfHealth(health, OwnHealPart, OwnLosses.SetsOf(health), health.hp - had);
+        }
     }
 
     /// <summary>
@@ -164,7 +158,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members in the room of the health of a creature that every game runs by itself.
+    /// Tells the members in the room of the health of a creature that every game runs by itself, from the game that
+    /// works it out.
     /// </summary>
     /// <param name="health">The health.</param>
     /// <param name="part">What of it is told.</param>
@@ -180,7 +175,7 @@ internal partial class CoopSave {
         string fsmName = "",
         string stateName = ""
     ) {
-        if (IsSceneHost?.Invoke() != true || !IsMemberInRoom()) {
+        if (!IsMemberInRoom()) {
             return;
         }
 
@@ -191,7 +186,7 @@ internal partial class CoopSave {
             $"[Own creatures] '{word.ObjectPath}' " + (part switch {
                 OwnLossPart => $"lost {amount} here by no player's blow",
                 OwnSetPart => $"was given {amount} health anew in '{StepName(fsmName, stateName)}' here, time {sets}",
-                _ => "healed by itself here"
+                _ => $"healed by {amount} here"
             }) + ", as the members in the room are told"
         );
         SendToRoomMembers(word);
@@ -233,7 +228,7 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Takes the word of the scene host's game of the health of a creature that every game runs by itself (see
+    /// Takes the word of another game of the health of a creature that every game runs by itself (see
     /// <see cref="TellOfHealth"/>).
     /// </summary>
     private void TakeWordOfHealth(ClientPlayerData player, CoopSaveUpdate update) {
@@ -255,22 +250,36 @@ internal partial class CoopSave {
             case OwnSetPart:
                 var step = update.StateName.Length > 0 ? StepName(update.FsmName, update.StateName) : null;
                 OwnLosses.TakeSet(health, sets, amount, step);
-                if (step == null) {
-                    OwnThreads.TookHealth(found);
-                }
-
                 break;
             default:
-                Logger.Info($"[Own creatures] '{place}' healed by itself in {player.Username}'s game");
-                OwnLosses.OweHeal(health);
+                TakeOwnHeal(player, health, amount, sets);
                 break;
         }
     }
 
     /// <summary>
-    /// Has a creature lose what it lost in the scene host's game by no player's blow, as that told. One that has none
-    /// left by it, as the blows of this game's player are still on their way there, dies of it, but for one whose own
-    /// state machines play its death (see OnOwnCreatureDie).
+    /// Has a creature full of lifeblood heal by as much as it did in the scene host's game, as that told, with the look
+    /// of it. What it heals by goes as a loss the other way round: by what fills it up here it would heal by more where
+    /// a blow of this game's player is still on its way there, and stay ahead by that (review of 74d457b). One that
+    /// died here, as it heals there before it is told, heals no more.
+    /// </summary>
+    private static void TakeOwnHeal(ClientPlayerData player, HealthManager health, int amount, ushort sets) {
+        Logger.Info($"[Own creatures] '{health.name}' healed by {amount} in {player.Username}'s game");
+        if (health.isDead) {
+            return;
+        }
+
+        OwnLosses.TakeOff(health, -amount, sets);
+        if (health.TryGetComponent<LifebloodState>(out var lifeblood) && lifeblood.healEffect != null) {
+            lifeblood.healEffect.SetActive(true);
+            lifeblood.spriteFlash.flashHealBlue();
+        }
+    }
+
+    /// <summary>
+    /// Has a creature lose what it lost in another game by no player's blow, as that told. One that has none left by
+    /// it, as the blows of this game's player are still on their way there, dies of it, but for one whose own state
+    /// machines play its death (see OnOwnCreatureDie).
     /// </summary>
     private void TakeOwnLoss(ClientPlayerData player, HealthManager health, int amount, ushort sets) {
         var had = health.hp;

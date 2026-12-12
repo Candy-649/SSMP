@@ -906,6 +906,11 @@ internal partial class CoopHits {
 
         var target = FindPlace(update);
         if (target == null) {
+            // What a summon lost there before it is made here it loses here too
+            if (update.Took != 0 && OwnCreatures.IsSummonPlace(update.Path)) {
+                OwnLosses.OweToSummon(update.Path, update.Took, update.Sets);
+            }
+
             NotReplayed(update, "hit", "the object is not here");
             return;
         }
@@ -1770,6 +1775,8 @@ internal partial class CoopHits {
             return IHitResponder.Response.None;
         }
 
+        // One that kills nothing took no more there than it could (see TakeBlowsLoss)
+        hit.NonLethal &= !GoesAlike(creature);
         var guarded = creature.immuneToNailAttacks;
         if (guarded) {
             creature.SetImmuneToNailAttacks(false);
