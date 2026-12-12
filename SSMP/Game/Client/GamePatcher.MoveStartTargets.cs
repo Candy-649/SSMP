@@ -1083,7 +1083,7 @@ internal partial class GamePatcher {
         HashSet<FsmState>? move = null
     ) {
         var owner = GetEnemyTargetOwner(creature);
-        if (owner == null) {
+        if (owner == null || !MayTurnTo(owner, player)) {
             return;
         }
 
@@ -1123,7 +1123,7 @@ internal partial class GamePatcher {
         HashSet<FsmState> move
     ) {
         var owner = GetEnemyTargetOwner(creature);
-        if (owner == null) {
+        if (owner == null || !MayTurnTo(owner, player)) {
             return;
         }
 

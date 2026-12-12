@@ -309,6 +309,11 @@ internal static class ThrownThings {
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="player">The player, or null for no one.</param>
     public static void TurnTo(ThrownMark mark, GameObject? player) {
+        // Not to a player whom nothing goes after now, like one who lies down (see GamePatcher.MayTurnTo)
+        if (player != null && !GamePatcher.MayTurnTo(mark.gameObject, player)) {
+            return;
+        }
+
         if (HoldsLocalPlayer(mark, out var hero) && player != hero) {
             Logger.Info(
                 $"[Thrown] Kept '{mark.name}' on the local player, whom it holds in a catch, rather than turned to " +

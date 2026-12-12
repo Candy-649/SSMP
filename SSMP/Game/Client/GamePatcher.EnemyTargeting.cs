@@ -227,8 +227,9 @@ internal partial class GamePatcher {
 
         var id = owner.GetInstanceID();
         var changed = !EnemyApprovedTargets.TryGetValue(id, out var last) || last != target;
-
-        EnemyApprovedTargets[id] = target;
+        if (!TurnTo(owner, target)) {
+            return;
+        }
 
         if (changed) {
             // Only on a change: the hold after a turn (see IsHolding) starts again with each one, and one started every
@@ -248,6 +249,42 @@ internal partial class GamePatcher {
     /// <param name="player">The player.</param>
     public static void SetTargetOf(GameObject thing, GameObject player) {
         ApproveEnemyTarget(thing, player);
+    }
+
+    /// <summary>
+    /// Writes whom a creature goes after, the one place where that is written: as it looks for players, at a step of
+    /// the scene host's, at a wound, and as it is given back whom it went after (see <see cref="MayTurnTo"/>).
+    /// </summary>
+    /// <param name="owner">The creature (see GetEnemyTargetOwner).</param>
+    /// <param name="player">The player.</param>
+    /// <returns>Whether it was turned to them.</returns>
+    private static bool TurnTo(GameObject owner, GameObject player) {
+        if (!MayTurnTo(owner, player)) {
+            return false;
+        }
+
+        EnemyApprovedTargets[owner.GetInstanceID()] = player;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a creature or a thing may be turned to a player, asked wherever one is turned (<see cref="TurnTo"/>,
+    /// AnswerWound, GoAfterGrabbed, GoAfterStriker, ThrownThings.TurnTo): not to one whom nothing goes after now, who
+    /// lies down or is in a film (PlayerTargetRegistry.IsKeptOff); it goes on after whom it went after (USER 12-02 "应该
+    /// 在转目标的时候拦截住，如果那个目标是倒地的人"). The answer to a wound wrote whom a creature goes after by itself: a
+    /// crystal that came out of Luminary as she was hurt hit the beastfly of fight 18 while she lay there, and in her
+    /// game it went after her for the rest of its slams, while the user's game, where nothing goes after a player who
+    /// lies down, kept it after the user; its third slam came down 19.1 away (both logs of 12-01, 21:01:44.873).
+    /// </summary>
+    /// <param name="turned">The creature or thing.</param>
+    /// <param name="player">The player.</param>
+    internal static bool MayTurnTo(GameObject turned, GameObject player) {
+        if (!PlayerTargetRegistry.IsKeptOff(player)) {
+            return true;
+        }
+
+        Logger.Info($"{turned.name} is not turned to {DescribePlayer(player)}, whom nothing goes after now");
+        return false;
     }
 
     /// <summary>
@@ -346,7 +383,7 @@ internal partial class GamePatcher {
             return;
         }
 
-        EnemyApprovedTargets[id] = target;
+        TurnTo(owner, target);
     }
 
     /// <summary>

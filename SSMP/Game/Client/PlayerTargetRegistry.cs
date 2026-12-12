@@ -215,6 +215,20 @@ internal static class PlayerTargetRegistry {
     }
 
     /// <summary>
+    /// Whether nothing is to go after a player now: this game's player while they lie down (see
+    /// <see cref="SetPlayerDown"/>), another while their body is off the list, which it is taken off as they lie down,
+    /// in a cocoon or knocked out, or are in a film of the game (CoopSave.LetGoOfLyingBody,
+    /// BossRoomCoop.KeepOffTargets).
+    /// </summary>
+    /// <param name="player">The player object.</param>
+    public static bool IsKeptOff(GameObject player) {
+        var hero = HeroController.SilentInstance;
+        return hero != null && player == hero.gameObject
+            ? IsPlayerDown(player)
+            : !RemotePlayerObjects.Contains(player);
+    }
+
+    /// <summary>
     /// Determines whether the supplied object represents a vanilla hero, local player, remote tracked player,
     /// or another player-like target that should be eligible for retargeting.
     /// </summary>

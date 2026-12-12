@@ -94,6 +94,13 @@ internal partial class GamePatcher {
             return;
         }
 
+        // Not at a player whom nothing goes after now, like one who lies down (see MayTurnTo): the wound plays, and it
+        // goes on after whom it went after
+        if (!MayTurnTo(owner, striker)) {
+            play();
+            return;
+        }
+
         // Where the creature sees them, where their game had them beside its own, for a blow of another player (see
         // CoopHits.HitRoomObject)
         var id = owner.GetInstanceID();
@@ -111,7 +118,7 @@ internal partial class GamePatcher {
         answer ??= new WoundAnswer(TargetHoldOf(owner)!, striker);
         answer.Striker = striker;
         WoundAnswers[id] = answer;
-        EnemyApprovedTargets[id] = striker;
+        TurnTo(owner, striker);
 
         _woundedNow = owner;
         WoundPaths.Clear();
@@ -164,7 +171,7 @@ internal partial class GamePatcher {
         // turned to them as it started the move
         if (!fights || startedAMove) {
             WoundAnswers.Remove(id);
-            PutBackWhomItWentAfter(id, answer.Hold);
+            PutBackWhomItWentAfter(owner, answer.Hold);
             Logger.Info(
                 $"{owner.name} goes after {DescribePlayer(striker)}, whose wound " +
                 (startedAMove ? "took it into a new move" : "set it off while it fought no player")
@@ -255,15 +262,16 @@ internal partial class GamePatcher {
     /// Puts back whom a creature went after and how it had turned, as a hold says, without
     /// pointing what it aims at anywhere: for a creature that is turned to a player at once after.
     /// </summary>
-    /// <param name="id">The instance ID of the creature.</param>
+    /// <param name="owner">The creature.</param>
     /// <param name="hold">Whom it went after (see <see cref="TargetHoldOf"/>).</param>
-    private static void PutBackWhomItWentAfter(int id, TargetHold hold) {
+    private static void PutBackWhomItWentAfter(GameObject owner, TargetHold hold) {
+        var id = owner.GetInstanceID();
         if (hold.Turns is { } before && Turns.TryGetValue(id, out var turns)) {
             turns.PutBack(before);
         }
 
         if (hold.Target is { } target && target != null) {
-            EnemyApprovedTargets[id] = target;
+            TurnTo(owner, target);
         } else {
             EnemyApprovedTargets.Remove(id);
         }
