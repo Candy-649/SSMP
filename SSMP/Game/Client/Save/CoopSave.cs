@@ -910,6 +910,7 @@ internal partial class CoopSave {
         _othersBlowsTaken.Clear();
         _keptOut.Clear();
         _keptOutTold.Clear();
+        _keptOffForTheCaught.Clear();
         _pointedAtCaught.Clear();
         _deathsOwed.Clear();
         _wordsAsItComesOut.Clear();
