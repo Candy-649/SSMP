@@ -320,5 +320,12 @@ internal enum CoopHitKind : byte {
     /// that player. The thing in the other game goes into the same state at the figure of that player (see
     /// CoopHits.ThrownHolds).
     /// </summary>
-    ThrownHold
+    ThrownHold,
+
+    /// <summary>
+    /// A thing that floats on the water, found by its path, that the sender's player pushed along as they swam into it
+    /// or struck it. <see cref="CoopHitUpdate.Hit"/> holds how far across the room it was there and how hard it was
+    /// pushed across; the thing in the other game is put there and pushed as hard (see CoopHits.Pushes).
+    /// </summary>
+    Push
 }

@@ -17,6 +17,13 @@ namespace SSMP.Game.Client;
 ///   onto them.
 /// - The flame vents of a corridor that burst one after another, set off every 1.8 or 2.6 seconds from when each game
 ///   loaded the room (TimedTicker): a partner stood unhurt in the flames of this game, and was hurt where none were.
+/// - The plants on the water of the kelp caves that let a bubble out every 5 seconds, counted from when each game
+///   loaded the room, which rises to the ceiling and which a player bounces off and hooks on to (BounceBubbleSpawner,
+///   BounceBubble): a bubble was up to 5 higher or lower in one game than in another, and a partner bounced off
+///   nothing. They go by the time of the room all along in a session, also while the player is alone in the room, so
+///   that no bubble under them stands still or hurries as another comes in. One that a player bursts is burst in their
+///   game alone, like every thing to bounce off (see CoopHits.PersonalTypes), and where a swimmer pushes a plant to is
+///   told (see CoopHits.Pushes).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -56,6 +63,9 @@ internal partial class GamePatcher {
     private void RegisterRoomTimedHooks() {
         AddHook(typeof(AirshipControl), "MoveRoutine", OnShipMoves);
         AddHook(typeof(TimedTicker), "UpdateTickTimed", OnTickerUpdate);
+        AddHook(typeof(BounceBubbleSpawner), "OnEnable", OnBubblePlantEnable);
+        AddHook(typeof(BounceBubbleSpawner), "Start", OnBubblePlantStart);
+        AddHook(typeof(BounceBubble), "MoveRoutine", OnBubbleMoves);
     }
 
     /// <summary>
@@ -118,5 +128,96 @@ internal partial class GamePatcher {
         if (PlayerTargetRegistry.IsAnyoneElseHere) {
             self.timeElapsed += TowardsRoomTime(self.timeElapsed, self.tickDelay, Time.deltaTime);
         }
+    }
+
+    /// <summary>
+    /// Has a plant let its bubbles out by <see cref="LetBubblesOut"/>, which the game stops as it does its own. The
+    /// hook is on where the game starts its own and not on what makes it (BounceBubbleSpawner.SpawnRoutine), which is
+    /// short enough to be inlined there: in a game whose player had seen a plant before they joined the session it
+    /// would not be called.
+    /// </summary>
+    private void OnBubblePlantEnable(Action<BounceBubbleSpawner> orig, BounceBubbleSpawner self) {
+        RoomTimed.Add(self);
+        self.spawnRoutine = self.StartCoroutine(LetBubblesOut(self));
+    }
+
+    /// <summary>
+    /// Has a plant let a bubble out every so often as the game does (BounceBubbleSpawner.SpawnRoutine), in a session by
+    /// the time of the room.
+    /// </summary>
+    private IEnumerator LetBubblesOut(BounceBubbleSpawner plant) {
+        var along = AlongInRound(plant);
+        while (true) {
+            yield return null;
+            along += StepByRoomTime(along - plant.spawnDelayOffset, plant.spawnDelay);
+            if (along >= plant.spawnDelay) {
+                along -= plant.spawnDelay;
+                plant.plantAnimator.Play(plant.plantSpawnAnim);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hook for the start of a plant that lets out bubbles, which puts those in the air that it let out before, each a
+    /// round above the next: as far up as the time of the room has them.
+    /// </summary>
+    private void OnBubblePlantStart(Action<BounceBubbleSpawner> orig, BounceBubbleSpawner self) {
+        var offset = self.spawnDelayOffset;
+        self.spawnDelayOffset = AlongInRound(self);
+        orig(self);
+        self.spawnDelayOffset = offset;
+    }
+
+    /// <summary>
+    /// How long ago, in seconds, a plant that starts now let its last bubble out: in a session as the time of the room
+    /// has it, else as the game has it start.
+    /// </summary>
+    private float AlongInRound(BounceBubbleSpawner plant) {
+        return _netClient.IsConnected
+            ? Mathf.Repeat(RoomTimeNow + plant.spawnDelayOffset, plant.spawnDelay)
+            : plant.spawnDelayOffset;
+    }
+
+    /// <summary>
+    /// Has a bubble rise by <see cref="MoveBubble"/>, which the game starts and stops as it does its own.
+    /// </summary>
+    private IEnumerator OnBubbleMoves(
+        Func<BounceBubble, float, IEnumerator> orig,
+        BounceBubble self,
+        float startTime
+    ) {
+        return MoveBubble(self, startTime);
+    }
+
+    /// <summary>
+    /// Moves a bubble up and from side to side as the game does (BounceBubble.MoveRoutine), in a session by the time of
+    /// the room, like the plant that let it out: it sways once in as long as a round of the plant takes.
+    /// </summary>
+    /// <param name="bubble">The bubble.</param>
+    /// <param name="rising">How long it has been rising, in seconds.</param>
+    private IEnumerator MoveBubble(BounceBubble bubble, float rising) {
+        var from = bubble.transform.localPosition;
+        var along = Mathf.Repeat(RoomTimeNow, bubble.curveDurationX);
+        while (true) {
+            bubble.transform.localPosition = new Vector3(
+                from.x + bubble.moveCurveX.Evaluate(rising / bubble.curveDurationX),
+                from.y + bubble.moveSpeedY * rising,
+                from.z
+            );
+            yield return null;
+            var step = StepByRoomTime(along, bubble.curveDurationX);
+            along += step;
+            rising += step;
+        }
+    }
+
+    /// <summary>
+    /// How far a machine goes on in this frame, in seconds: by itself, or in a session further or less far, towards
+    /// where the time of the room has it (see <see cref="TowardsRoomTime"/>).
+    /// </summary>
+    /// <param name="along">How far along its round it is, in seconds.</param>
+    /// <param name="round">How long its round takes, in seconds.</param>
+    private float StepByRoomTime(float along, float round) {
+        return Time.deltaTime + (_netClient.IsConnected ? TowardsRoomTime(along, round, Time.deltaTime) : 0f);
     }
 }
