@@ -801,6 +801,7 @@ internal partial class CoopHits {
         RegisterBreakHooks();
         RegisterNoiseHooks();
         RegisterCannonHooks();
+        RegisterPushHooks();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
@@ -931,6 +932,11 @@ internal partial class CoopHits {
 
         if (update.Kind == CoopHitKind.ThrownHold) {
             ShowThrownHold(update);
+            return;
+        }
+
+        if (update.Kind == CoopHitKind.Push) {
+            PushAsTold(update);
             return;
         }
 
