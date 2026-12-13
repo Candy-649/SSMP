@@ -223,6 +223,13 @@ internal partial class GamePatcher {
         AddHook(typeof(HeroController), nameof(HeroController.RecoilDown), HeroControllerOnRecoilDown);
         AddHook(typeof(BouncePod), nameof(BouncePod.Hit), IgnoreRemoteHit<BouncePod>);
         AddHook(typeof(BounceBalloon), nameof(BounceBalloon.Hit), IgnoreRemoteHit<BounceBalloon>);
+        foreach (var bounce in new[] {
+                     nameof(HeroBouncer.DoHitBounceLeft), nameof(HeroBouncer.DoHitBounceRight),
+                     nameof(HeroBouncer.DoHitBounceDown), nameof(HeroBouncer.DoHitBounceFacing)
+                 }) {
+            AddHook(typeof(HeroBouncer), bounce, HeroBouncerOnHitBounce);
+        }
+
         AddHook(
             typeof(NailSlashTerrainThunk),
             nameof(NailSlashTerrainThunk.OnCollisionEnter2D),
@@ -936,6 +943,18 @@ internal partial class GamePatcher {
         }
 
         orig(self);
+    }
+
+    /// <summary>
+    /// Hook for the bounces with which a thing throws off the player who struck it, the balloon of a flying ship
+    /// (<see cref="HeroBouncer"/>), to leave the local player be while a remote player's attack is being processed. The
+    /// bounce lifts and turns them and ends their harpoon dash, none of which goes through
+    /// <see cref="HeroController.CanRecoil"/>.
+    /// </summary>
+    private void HeroBouncerOnHitBounce(Action<HeroBouncer> orig, HeroBouncer self) {
+        if (!_suppressHeroKnockback) {
+            orig(self);
+        }
     }
 
     /// <summary>
