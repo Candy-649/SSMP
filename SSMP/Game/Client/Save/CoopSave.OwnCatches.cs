@@ -179,6 +179,32 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The way of a state machine of a creature out of a state where it waits for the word that the player it grabbed
+    /// is let go of (see EntityRegistryEntry.GrabEnds), or null for any other state. The scene of such a grab plays on
+    /// the player held in their own game alone, which is where the word comes from: the wait is of the grab (see
+    /// <see cref="CatchMovesOf"/>), which that game leads to its end (see CoopSave.OwnLedMoves).
+    /// </summary>
+    private static FsmTransition? LetGoWayOf(FsmState state) {
+        return OwnCreatures.Owning(state.Fsm.GameObject) is { } creature
+            ? Array.Find(state.Transitions, way => EntityRegistry.IsGrabEndOf(creature, way.EventName))
+            : null;
+    }
+
+    /// <summary>
+    /// The state that a grab goes on into as its player is let go of by the word of their game (see
+    /// <see cref="LetGoWayOf"/>), from a state where the creature waits for it, or goes on by itself to where it does,
+    /// or null for a grab that waits for no such word or is past it.
+    /// </summary>
+    private static string? LetGoStateFrom(FsmState at) {
+        var way = LetGoWayOf(at);
+        if (way == null) {
+            GoesOnInto(at, state => (way = LetGoWayOf(state)) != null);
+        }
+
+        return way?.ToState;
+    }
+
+    /// <summary>
     /// Whether a way of a state machine of a creature out of a state into another is a grab of the player that it
     /// feels itself, rather than one that a part of it tells it of (see <see cref="GrabEvents"/>): into a state that
     /// grabs the player by the game's own grab (see Catches.GrabsThePlayerIn), out of one that does not, at an event
@@ -432,7 +458,8 @@ internal partial class CoopSave {
     /// blow of the lace fights, which the catch of the charge goes on into, and the combo of the other two catches
     /// (review of 635f0d8: as of the other catches alone, the move of the catch of the charge ended a state early, and
     /// the last blow went at the player that the scene host's game had it go after, or was kept off the player that it
-    /// caught).
+    /// caught). The move of a grab goes on through the wait for the word that its player is let go of (see
+    /// <see cref="LetGoWayOf"/>).
     /// </summary>
     private static Dictionary<FsmState, HashSet<FsmState>> CatchMovesOf(Fsm fsm) {
         if (CatchMoves.TryGetValue(fsm, out var moves)) {
@@ -446,7 +473,9 @@ internal partial class CoopSave {
         do {
             found = inMoves.Count;
             foreach (var first in catches) {
-                var move = Entity.Action.FsmReader.MoveFrom(fsm, first, catches.Contains, inMoves.Contains);
+                var move = Entity.Action.FsmReader.MoveFrom(
+                    fsm, first, catches.Contains, inMoves.Contains, state => LetGoWayOf(state) != null
+                );
                 moves[first] = move;
                 inMoves.UnionWith(move);
             }
@@ -519,6 +548,7 @@ internal partial class CoopSave {
         ForgetFreeOwed(fsm, toState);
         LetGoOfOwnFollow(fsm);
         NoteLeaving(fsm, toState);
+        LetDieAsBeforeCatch(fsm, toState);
         if (!_statesBehind.TryGetValue(fsm, out var behind)) {
             _statesBehind[fsm] = behind = [];
         }
@@ -567,6 +597,44 @@ internal partial class CoopSave {
         } finally {
             _stepOf = outer;
         }
+    }
+
+    /// <summary>
+    /// Whether the health of each creature that is in a catch did not decide its death before it (see
+    /// HealthManager.hasSpecialDeath), by the state machine that went into the catch (see
+    /// <see cref="LetDieAsBeforeCatch"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, bool> _specialDeathBefore = new();
+
+    /// <summary>
+    /// Has a creature that something takes out of the middle of a catch die by its health as it did before the catch.
+    /// The boss that takes a player off the screen keeps itself from dying meanwhile, and takes that back as it lets
+    /// go of them. In the game nobody else is there to strike it, but a teammate can stun it as the grab begins: it
+    /// stayed so, and near the end of its fight it would have stood there with no health left and never died, until it
+    /// grabbed someone again (found by reading; USER 12-14 "还有个boss有处决玩家的动画。。。虽然没打到，但是这个看看会不会有
+    /// 问题").
+    /// </summary>
+    private void LetDieAsBeforeCatch(Fsm fsm, FsmState toState) {
+        if (!fsm.GameObject.TryGetComponent<HealthManager>(out var health)) {
+            return;
+        }
+
+        if (CatchStateOf(fsm, toState) != null) {
+            _specialDeathBefore.TryAdd(fsm, health.hasSpecialDeath);
+            return;
+        }
+
+        if (!_specialDeathBefore.Remove(fsm, out var before) || health.hasSpecialDeath == before ||
+            Array.Exists(fsm.ActiveState.Transitions, way => way.ToState == toState.Name)) {
+            return;
+        }
+
+        health.hasSpecialDeath = before;
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes out of the middle of a catch, from " +
+            $"'{fsm.ActiveStateName}' to '{toState.Name}' of '{fsm.Name}', and " +
+            (before ? "does not die" : "dies") + " by its health alone, as before it"
+        );
     }
 
     /// <summary>

@@ -2790,6 +2790,9 @@
     ],
     "grab_events": [
       "GRAB HERO START"
+    ],
+    "grab_ends": [
+      "GRAB HERO END"
     ]
   },
   {
