@@ -1259,6 +1259,7 @@ internal partial class CoopSave {
                     $"{host.Username}'s game that came meanwhile goes into a state that it went through here, up to " +
                     $"the latest, '{latest.StateName}', from which it goes on"
                 );
+                LookInLeapFor(pair.Key, leap.Steps);
                 OnOwnCreature(host, latest);
             } else {
                 var left = leap.Steps.GetRange(past, leap.Steps.Count - past);
@@ -1272,6 +1273,30 @@ internal partial class CoopSave {
             }
 
             TakeStepsHeldInMove(pair.Key.GameObject);
+        }
+    }
+
+    /// <summary>
+    /// Has the latest of the steps of the scene host's that came while a creature played a leap here by itself be found
+    /// among the steps that it took in the leap, however long ago, as the next step that it takes looks for it: those
+    /// count as taken now, and the steps of the scene host's before the latest answer theirs first, so that the latest
+    /// is not taken for an earlier one to the same state (see TakeOwnStep). An attack of a pilgrim at Luminary took
+    /// 1.2 s, longer than a step is kept, and the pilgrim made it a second time in her game, as the scene host's step
+    /// into it was not found any more (her log of 12-03, 21:58:46.281). The boss that takes a player off the screen
+    /// would have come back so to where it caught them, for as long, from where it stands aside (review of cf1ed82c).
+    /// </summary>
+    private void LookInLeapFor(Fsm fsm, List<CoopSaveUpdate> steps) {
+        // None where a step of the scene host's took it into the leap, and only such a step takes it out of it
+        if (!_ownSteps.TryGetValue(fsm, out var own)) {
+            return;
+        }
+
+        for (var i = 0; i < own.Count; i++) {
+            own[i] = own[i] with { At = Time.unscaledTime };
+        }
+
+        foreach (var step in steps.Take(steps.Count - 1)) {
+            TakeOwnStep(fsm, step, out _);
         }
     }
 
@@ -1659,6 +1684,11 @@ internal partial class CoopSave {
         /// What it is, for the log.
         /// </summary>
         public string What => what ?? (Talk ? "talk" : "leap at the local player");
+
+        /// <summary>
+        /// When it began.
+        /// </summary>
+        public readonly float At = Time.unscaledTime;
 
         /// <summary>
         /// Whether the creature here is through the leap.

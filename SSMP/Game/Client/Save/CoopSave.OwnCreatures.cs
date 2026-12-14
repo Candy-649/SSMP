@@ -71,7 +71,8 @@ internal partial class CoopSave {
     /// <summary>
     /// How long a state machine of a creature that every game runs by itself keeps a step that it took, in seconds, to
     /// tell whether it took a step of the scene host's creature before the word of it came; the step that it is at stays
-    /// kept as long as it is there (see <see cref="KeptOwnSteps"/>). Its last 8 steps were kept, however old, and one
+    /// kept as long as it is there, and those of a leap that it plays by itself through that leap (see
+    /// <see cref="KeptOwnSteps"/>). Its last 8 steps were kept, however old, and one
     /// step of the scene host's not found among them dropped them all: the muckman of the swamp, under the water, went
     /// through 13 states in 0.03 s as it looked for where to come up, and the word of the step that began the look, which
     /// came 0.4 s after it took it, was taken for one that it had yet to take. It was pulled back under the water, 26.9,
@@ -7160,14 +7161,17 @@ internal partial class CoopSave {
     /// <summary>
     /// The steps that a state machine of a creature that every game runs by itself keeps, the last one last, those
     /// taken longer ago than they are kept let go of but for the step that it is at (see
-    /// <see cref="OwnStepsKeptFor"/>), or null for one that took none.
+    /// <see cref="OwnStepsKeptFor"/>), or null for one that took none. In a leap that it plays here by itself, those
+    /// that were kept as it began and all since stay, as the steps of the scene host's that come meanwhile are looked
+    /// for among them once it is through (see UpdateOwnLeaps).
     /// </summary>
     private List<OwnStep>? KeptOwnSteps(Fsm fsm) {
         if (!_ownSteps.TryGetValue(fsm, out var steps)) {
             return null;
         }
 
-        var old = steps.FindLastIndex(step => Time.unscaledTime - step.At > OwnStepsKeptFor);
+        var now = _ownLeaps.TryGetValue(fsm, out var leap) ? leap.At : Time.unscaledTime;
+        var old = steps.FindLastIndex(step => now - step.At > OwnStepsKeptFor);
         if (old >= 0) {
             steps.RemoveRange(0, Mathf.Min(old + 1, steps.Count - 1));
         }
