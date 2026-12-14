@@ -529,21 +529,20 @@ internal partial class CoopSave {
     /// one that follows the scene host's, is the scene host now (review of 4aae450: the scene host's creature, held at
     /// every switch of its own in the move, waited for good). In the scene host's game, which every other game takes
     /// the steps of, a creature in an extraction is let go of as the game lets go of one when the hero who extracts is
-    /// hurt, or else extracted (see CoopSave.ExtractEndOf). One in a grab that waits for the word of that player's game
-    /// that they are let go of goes on as at that word (see CoopSave.LetGoStateFrom): the boss that takes a player off
-    /// the screen would have stood aside for good, with nothing that strikes it, once that player had left. Any other
-    /// move it goes on with by itself, like the flight and the throw of a grab.
+    /// hurt, or else extracted (see CoopSave.ExtractEndOf), and any other move it goes on with by itself, like the
+    /// flight and the throw of a grab.
     /// </summary>
     private void EndLedMove(Fsm fsm, LedMove move, string why) {
         StopFollowing(fsm, move);
         var at = fsm.ActiveState;
-        var end = IsSceneHost?.Invoke() != true || at == null || !move.States.Contains(at) ? null
-            : ExtractStates(fsm) is { } states && states.Contains(at) ? ExtractEndOf(states)
-            : LetGoStateFrom(at);
+        var end = IsSceneHost?.Invoke() == true && at != null && move.States.Contains(at) &&
+                  ExtractStates(fsm) is { } states && states.Contains(at)
+            ? ExtractEndOf(states)
+            : null;
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes out of move {move.Number} of the player " +
             $"{move.Leader}'s in '{fsm.ActiveStateName}' of '{fsm.Name}', {why}" +
-            (end != null ? $", into '{end}', an end of it" : "")
+            (end != null ? $", into '{end}', an end of the extraction" : "")
         );
         if (end != null) {
             fsm.SetStateAsItRuns(end);

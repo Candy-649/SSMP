@@ -68,8 +68,7 @@ internal static partial class FsmReader {
     /// leads to, the knight's catch for its blows was over at the hold, whose way on waited for a step of the scene
     /// host's that never came, with the player held there). Other states may start moves of their own as these do:
     /// the move ends at them, and a state that one of them and the move both go on into is the move's too, and so is
-    /// one that the move goes on into which the moves of those others lead into otherwise, where those are given. A
-    /// state where the FSM rests may be a wait of the move itself, through which it goes on, where those are given.
+    /// one that the move goes on into which the moves of those others lead into otherwise, where those are given.
     /// </summary>
     /// <param name="fsm">The FSM.</param>
     /// <param name="first">The first state of the move.</param>
@@ -77,25 +76,20 @@ internal static partial class FsmReader {
     /// null if none does.</param>
     /// <param name="ofOtherMoves">Whether a state is of the move of a state that starts a move of its own, or null
     /// for none.</param>
-    /// <param name="waitsInIt">Whether a state where the FSM rests is a wait of the move itself, or null for
-    /// none.</param>
     internal static HashSet<FsmState> MoveFrom(
         HutongGames.PlayMaker.Fsm fsm,
         FsmState first,
         Func<FsmState, bool>? startsMove = null,
-        Func<FsmState, bool>? ofOtherMoves = null,
-        Func<FsmState, bool>? waitsInIt = null
+        Func<FsmState, bool>? ofOtherMoves = null
     ) {
         var move = startsMove == null
-            ? StatesOnlyThrough(fsm, [first], EndsIn, EndsIn)
+            ? StatesOnlyThrough(fsm, [first], Rests, Rests)
             : StatesOnlyThrough(
-                fsm, [first], state => EndsIn(state) || state != first && startsMove(state),
-                state => EndsIn(state) || startsMove(state) || ofOtherMoves?.Invoke(state) == true
+                fsm, [first], state => Rests(state) || state != first && startsMove(state),
+                state => Rests(state) || startsMove(state) || ofOtherMoves?.Invoke(state) == true
             );
-        move.RemoveWhere(state => state != first && EndsIn(state));
+        move.RemoveWhere(state => state != first && Rests(state));
         return move;
-
-        bool EndsIn(FsmState state) => Rests(state) && waitsInIt?.Invoke(state) != true;
     }
 
     /// <summary>
@@ -103,7 +97,7 @@ internal static partial class FsmReader {
     /// that it takes by itself, as the actions of the state are through, or by an event that one of them is given.
     /// </summary>
     /// <param name="state">The state.</param>
-    private static bool Rests(FsmState state) {
+    internal static bool Rests(FsmState state) {
         foreach (var transition in state.Transitions) {
             if (transition.EventName == "FINISHED") {
                 return false;

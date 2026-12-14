@@ -2788,12 +2788,10 @@
       "Reduce Idle Time When Damaged",
       "Ambient Heatseekers"
     ],
-    "grab_events": [
+    "catch_events": [
       "GRAB HERO START"
     ],
-    "grab_ends": [
-      "GRAB HERO END"
-    ]
+    "catch_scene": "Grab Cutscene Control"
   },
   {
     "base_object_name": "Blue Angel Bubble",

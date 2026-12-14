@@ -228,17 +228,18 @@ internal static partial class FsmReader {
     private static readonly HashSet<string> PlayerMoodNames = ["TransitionToAudioSnapshot"];
 
     /// <summary>
-    /// The kinds of action that act on the game of the player as a whole: they fade or blur its screen, take its player
-    /// to another room, save it, set where its player comes back after a death, or call into the game's own code, like
-    /// the capture that takes away what the prison takes and breaks what the player carries for a delivery. In a state
-    /// that deals with the player they are that player's, the way a shake there is: played for the partner's catch,
-    /// the creature that drops its cage on the partner and takes them to the prison would take this game's player there
-    /// too, darken their screen first and give them a new place to come back to.
+    /// The kinds of action that act on the game of the player as a whole: they fade or blur its screen, hold its camera
+    /// still, take its player to another room, save it, set where its player comes back after a death, or call into
+    /// the game's own code, like the capture that takes away what the prison takes and breaks what the player carries
+    /// for a delivery. In a state that deals with the player they are that player's, the way a shake there is: played
+    /// for the partner's catch, the creature that drops its cage on the partner and takes them to the prison would take
+    /// this game's player there too, darken their screen first and give them a new place to come back to.
     /// </summary>
     private static readonly HashSet<string> PlayerGameNames = [
         "ScreenFader", "CameraBlurPlaneFade", "CameraBlurPlaneFadeTo", "CameraBlurPlaneFadeToV2",
-        "CameraBlurPlaneFadeToV3", "BeginSceneTransition", "BeginSceneTransitionV2", "SaveGame", "SaveGameV2",
-        "QueueSaveGame", "QueueSaveGameV2", "SetDeathRespawnMarker", "CallStaticMethod", "SetStaticVariable"
+        "CameraBlurPlaneFadeToV3", "CameraFreezeInPlace", "CameraStopFreeze", "BeginSceneTransition",
+        "BeginSceneTransitionV2", "SaveGame", "SaveGameV2", "QueueSaveGame", "QueueSaveGameV2",
+        "SetDeathRespawnMarker", "CallStaticMethod", "SetStaticVariable"
     ];
 
     /// <summary>
@@ -413,20 +414,36 @@ internal static partial class FsmReader {
     /// carry, or the camera that follows them, which a creature tells to rise with a player it reels up.
     /// </summary>
     private static bool NamesThePlayer(FsmStateAction action) {
-        var hero = HeroController.instance;
-        if (hero == null || action.Fsm == null) {
-            return false;
+        if (NamesTheHero(action)) {
+            return true;
         }
 
         var cameras = GameCameras.instance;
-        foreach (var field in FieldsOf(action.GetType(), ObjectFields, IsObjectField)) {
-            if (IsOnThePlayer(action, field, hero) || cameras != null &&
-                ObjectIn(action, field) is { } target && target.transform.IsChildOf(cameras.transform)) {
-                return true;
-            }
-        }
+        return cameras != null && action.Fsm != null && Array.Exists(
+            FieldsOf(action.GetType(), ObjectFields, IsObjectField),
+            field => ObjectIn(action, field) is { } target && target.transform.IsChildOf(cameras.transform)
+        );
+    }
 
-        return false;
+    /// <summary>
+    /// Whether any object that an action is given, under any name, is this game's player character or something they
+    /// carry.
+    /// </summary>
+    private static bool NamesTheHero(FsmStateAction action) {
+        var hero = HeroController.instance;
+        return hero != null && action.Fsm != null && Array.Exists(
+            FieldsOf(action.GetType(), ObjectFields, IsObjectField), field => IsOnThePlayer(action, field, hero)
+        );
+    }
+
+    /// <summary>
+    /// Whether an action that is this game's player's own (see <see cref="IsThePlayersOwn"/>) does something to the
+    /// player character themselves, rather than to their screen or the camera that follows them, which a scene takes
+    /// for a player too who lies down meanwhile (see CoopSave.OwnCatchScenes).
+    /// </summary>
+    internal static bool ActsOnTheHero(FsmStateAction action) {
+        return PlayerActionNames.Contains(action.GetType().Name) || HeroStateWrittenBy(action) != null ||
+               NamesTheHero(action);
     }
 
     /// <summary>

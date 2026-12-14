@@ -874,6 +874,9 @@ internal partial class CoopSave {
         ForgetLocalLayout();
         _sessionSlot = -1;
 
+        // The player character that the scene of a catch held is gone with the room (see LeaveCatchScene)
+        _catchScene = null;
+
         // Here rather than on the first frame of the next session: a hello that comes in between would be answered as
         // though the save loaded again were still a normal save (Check.cs, OnHello)
         _declinedSlot = -1;
@@ -995,6 +998,7 @@ internal partial class CoopSave {
         OnStorySceneChanged(newScene);
         OnCageSceneChanged();
         OnPrisonCatchSceneChanged();
+        LeaveCatchScene();
         OnClothesGrabSceneChanged();
         OnTollBenchSceneChanged();
         ResetRaces();

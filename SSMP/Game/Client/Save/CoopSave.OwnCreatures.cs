@@ -836,6 +836,12 @@ internal partial class CoopSave {
     /// state starts, so that a step that the state takes at once is told after it.
     /// </summary>
     private void OnOwnCreatureStep(Action<Fsm, FsmState> orig, Fsm self, FsmState toState) {
+        // The scene of a catch of another player that plays here goes on (see CoopSave.OwnCatchScenes), also once
+        // nobody is connected any more
+        if (_catchScene is { } scene && scene.Fsm == self) {
+            GoOnInCatchScene(scene, toState!);
+        }
+
         // A switch to no state, which the game makes nothing of, is passed on as it is
         if (OwnCreatures.Count == 0 || toState == null || self.FsmComponent is not { } machine || machine == null) {
             orig(self, toState!);
