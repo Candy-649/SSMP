@@ -947,6 +947,7 @@ internal partial class CoopSave {
         _emptiedAtBlows.Clear();
         _othersBlowsTaken.Clear();
         _keptOut.Clear();
+        _specialDeathBefore.Clear();
         _keptOutTold.Clear();
         _keptOffForTheCaught.Clear();
         _pointedAtCaught.Clear();

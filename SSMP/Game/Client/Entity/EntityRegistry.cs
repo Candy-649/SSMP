@@ -132,6 +132,14 @@ internal static class EntityRegistry {
     }
 
     /// <summary>
+    /// Whether an event is one by which the given creature is told that the player it grabbed is let go of, as the
+    /// entry of its kind names it (see <see cref="EntityRegistryEntry.GrabEnds"/>).
+    /// </summary>
+    public static bool IsGrabEndOf(GameObject creature, string eventName) {
+        return TryGetEntry(creature, out var entry) && entry.GrabEnds?.Contains(eventName) == true;
+    }
+
+    /// <summary>
     /// Whether an event is one that the entry of any kind names as one with which its creature catches whoever touches
     /// what it watches (see <see cref="EntityRegistryEntry.CatchEvents"/>).
     /// </summary>
@@ -514,6 +522,16 @@ internal class EntityRegistryEntry {
     /// </summary>
     [JsonProperty("grab_events")]
     public List<string>? GrabEvents { get; set; }
+
+    /// <summary>
+    /// Events by which a machine of the room that plays the scene of a grab on the player held tells the creature that
+    /// it lets them go, for which the creature waits: the boss that takes a player off the screen stands aside until
+    /// then. The scene plays in the game of the player held alone, so that the wait is of the grab, which that game
+    /// leads to its end, and the creature goes on as at that word once the player has left the room
+    /// (CoopSave.OwnCatches, CoopSave.OwnLedMoves).
+    /// </summary>
+    [JsonProperty("grab_ends")]
+    public List<string>? GrabEnds { get; set; }
 
     /// <summary>
     /// Events that a part of the creature tells it as a player strikes the part, each with the event that frees the

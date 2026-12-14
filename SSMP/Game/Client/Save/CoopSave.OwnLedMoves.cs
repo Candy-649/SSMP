@@ -529,20 +529,21 @@ internal partial class CoopSave {
     /// one that follows the scene host's, is the scene host now (review of 4aae450: the scene host's creature, held at
     /// every switch of its own in the move, waited for good). In the scene host's game, which every other game takes
     /// the steps of, a creature in an extraction is let go of as the game lets go of one when the hero who extracts is
-    /// hurt, or else extracted (see CoopSave.ExtractEndOf), and any other move it goes on with by itself, like the
-    /// flight and the throw of a grab.
+    /// hurt, or else extracted (see CoopSave.ExtractEndOf). One in a grab that waits for the word of that player's game
+    /// that they are let go of goes on as at that word (see CoopSave.LetGoStateFrom): the boss that takes a player off
+    /// the screen would have stood aside for good, with nothing that strikes it, once that player had left. Any other
+    /// move it goes on with by itself, like the flight and the throw of a grab.
     /// </summary>
     private void EndLedMove(Fsm fsm, LedMove move, string why) {
         StopFollowing(fsm, move);
         var at = fsm.ActiveState;
-        var end = IsSceneHost?.Invoke() == true && at != null && move.States.Contains(at) &&
-                  ExtractStates(fsm) is { } states && states.Contains(at)
-            ? ExtractEndOf(states)
-            : null;
+        var end = IsSceneHost?.Invoke() != true || at == null || !move.States.Contains(at) ? null
+            : ExtractStates(fsm) is { } states && states.Contains(at) ? ExtractEndOf(states)
+            : LetGoStateFrom(at);
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes out of move {move.Number} of the player " +
             $"{move.Leader}'s in '{fsm.ActiveStateName}' of '{fsm.Name}', {why}" +
-            (end != null ? $", into '{end}', an end of the extraction" : "")
+            (end != null ? $", into '{end}', an end of it" : "")
         );
         if (end != null) {
             fsm.SetStateAsItRuns(end);
@@ -591,12 +592,17 @@ internal partial class CoopSave {
     /// <summary>
     /// Ends the moves that a player's game leads that state machines here follow, as they left the room or the game
     /// (see <see cref="EndLedMove"/>), and forgets the moves of theirs met here and the steps that wait for one: their
-    /// game, started again, numbers its moves anew, whose steps would go nowhere here.
+    /// game, started again, numbers its moves anew, whose steps would go nowhere here. Only in the scene host's game,
+    /// whose steps out of them every other game takes, or, where the player who left ran the room, in the one that
+    /// runs it next, which is told so only after it was told that they left (see <see cref="UpdateLedMoves"/>): ended
+    /// before that, the move had no end there.
     /// </summary>
     private void ForgetLedMovesOf(ushort id) {
-        foreach (var pair in _ledMoves.ToList()) {
-            if (pair.Value.Leader == id) {
-                EndLedMove(pair.Key, pair.Value, "as their player left the room");
+        if (IsSceneHost?.Invoke() == true) {
+            foreach (var pair in _ledMoves.ToList()) {
+                if (pair.Value.Leader == id) {
+                    EndLedMove(pair.Key, pair.Value, "as their player left the room");
+                }
             }
         }
 
