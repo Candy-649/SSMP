@@ -137,12 +137,12 @@ internal partial class CoopSave {
     /// Holds this game's player until the scene of a catch of another player is over, as the game does while their
     /// inventory is open: their keys do nothing, and a fall or a heal that they are in the middle of goes on to its
     /// end. Nothing hurts them meanwhile. What else of theirs reads the keys by itself, like a sprint, ends, as at a
-    /// roar. One whom the game has for itself as the scene takes the screen, like one who lies down, is left as they
-    /// are.
+    /// roar. One whom a hazard has just then comes back from it as ever, and is held too: they would have walked about
+    /// for the rest of the scene unseen (review of cf1ed82c). One who lies down is left as they are.
     /// </summary>
     private static void HoldForCatchScene(CatchScene scene) {
         var hero = HeroController.instance;
-        var holds = !IsHeroTakenByGame(hero);
+        var holds = !hero.cState.dead && !PlayerTargetRegistry.IsPlayerDown(hero.gameObject);
         var heals = BindCoop.IsHealing(hero);
         var at = hero.transform.position;
         Logger.Info(
