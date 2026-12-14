@@ -372,7 +372,7 @@ internal partial class GamePatcher {
         var turns = TurnsOf(owner);
 
         if (!CanAcquireMultiplayerTarget(self)) {
-            var inside = IsValidTargetForAlertRange(self, approvedTarget);
+            var inside = IsValidTargetForAlertRange(self, StrikerFelt() ?? approvedTarget);
             NoteRangeAnswer(turns, inside);
             return inside;
         }
@@ -407,6 +407,29 @@ internal partial class GamePatcher {
         }
 
         return approvedTargetIsValid;
+    }
+
+    /// <summary>
+    /// The player whose strike took the state machine that runs now out of a state in which it waits to be struck (see
+    /// HitMachines.ListensForHits): this game's player, or the figure of the one whose strike is replayed here. Null
+    /// where it comes from any other state.
+    ///
+    /// A range that looks at such a strike is asked about the player who struck, as in a game of one, and not about
+    /// whom the creature goes after. The boss who sleeps in the snow on the peak gets up once she was struck five times
+    /// with the player near her, and goes after nobody as she sleeps: her range said that nobody was there, and no
+    /// strike counted. They did only in the game of a player who came into the room after the other, where she went
+    /// after that other, as told, and while that one stood by her (a player's comment of 12-14: "the hits don't
+    /// register", until one stays next to her while the other leaves and comes back).
+    /// </summary>
+    private static GameObject? StrikerFelt() {
+        if (HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm?.PreviousActiveState is not { } before ||
+            !Save.HitMachines.ListensForHits(before)) {
+            return null;
+        }
+
+        return Save.CoopHits.IsReplayingPartnersStrike
+            ? Save.ThrownThings.FigureOf?.Invoke(Save.ThrownThings.ThrowersPlayer, Save.CoopHits.ReplayedStriker)
+            : LocalPlayerObject();
     }
 
     /// <summary>

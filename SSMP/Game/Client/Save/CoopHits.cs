@@ -378,6 +378,12 @@ internal partial class CoopHits {
     private readonly List<(CoopHitUpdate Update, GameObject Target, float Since)> _releasingReplays = [];
 
     /// <summary>
+    /// The state machine of another object that counts the hits on an object, by that object (see
+    /// <see cref="NoteCounter"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<GameObject, PlayMakerFSM> CountersElsewhere = new();
+
+    /// <summary>
     /// The test for a state that waits for hits, kept so that it is not made anew each time it is handed on.
     /// </summary>
     private static readonly Func<FsmState, bool> ListensForHitsTest = HitMachines.ListensForHits;
@@ -1087,6 +1093,7 @@ internal partial class CoopHits {
             }
         }
 
+        NoteCounter(component.gameObject);
         NoteReplayed(
             update, "hit", response.response != IHitResponder.Response.None || answered, DescribeMoves(component),
             waited
@@ -1151,19 +1158,41 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whether a state machine of an object that counts hits does not wait for one right now, but comes back to waiting
-    /// by itself, as it does while it plays the last hit that it took.
+    /// Whether a state machine that counts the hits on an object, its own or one of another object (see
+    /// <see cref="NoteCounter"/>), does not wait for one right now, but comes back to waiting by itself, as it does
+    /// while it plays the last hit that it took.
     /// </summary>
     private static bool IsBetweenHits(GameObject target) {
         foreach (var fsm in target.GetComponents<PlayMakerFSM>()) {
-            if (fsm != null && fsm.isActiveAndEnabled && fsm.Fsm is { Started: true, ActiveState: { } state } &&
-                !HitMachines.ListensForHits(state) && HitMachines.CountsHits(fsm) &&
-                HitMachines.FindOnWay(fsm, state, ListensForHitsTest) != null) {
+            if (IsBetweenHits(fsm)) {
                 return true;
             }
         }
 
-        return false;
+        return CountersElsewhere.TryGetValue(target, out var counter) && IsBetweenHits(counter);
+    }
+
+    private static bool IsBetweenHits(PlayMakerFSM? fsm) {
+        return fsm != null && fsm.isActiveAndEnabled && fsm.Fsm is { Started: true, ActiveState: { } state } &&
+               !HitMachines.ListensForHits(state) && HitMachines.CountsHits(fsm) &&
+               HitMachines.FindOnWay(fsm, state, ListensForHitsTest) != null;
+    }
+
+    /// <summary>
+    /// Notes the state machine of another object that felt the hit just made on an object, so that the replays of hits
+    /// on the object wait for that one too (see <see cref="IsBetweenHits(GameObject)"/>). A lump of metal counts the
+    /// hits on a part of it, and the boss who sleeps in the snow on the peak those on her body, which lies loose in the
+    /// room: a hit of the partner right after one of this player's was lost here, and counted there. Not a creature's
+    /// own state machine, which answers a hit on a part of it with a move as it comes.
+    /// </summary>
+    private void NoteCounter(GameObject struck) {
+        foreach (var (fsm, from, _) in _lastMoves) {
+            if (from != null && fsm.GameObject != struck && HitMachines.ListensForHitsOn(from, struck) &&
+                !fsm.GameObject.TryGetComponent<HealthManager>(out _)) {
+                CountersElsewhere.Remove(struck);
+                CountersElsewhere.Add(struck, fsm.FsmComponent);
+            }
+        }
     }
 
     /// <summary>
@@ -2165,6 +2194,7 @@ internal partial class CoopHits {
                 hitName, seeds
             ) || response.response != IHitResponder.Response.None &&
                 (breakable == null || wasBroken || breakable.isBroken || breakable.hitsLeft != hitsLeft);
+            NoteCounter(component.gameObject);
             if (update != null && answered && _netClient.IsConnected) {
                 update.Uncounted = breakable != null && breakable.isBroken == wasBroken &&
                     breakable.hitsLeft == hitsLeft;

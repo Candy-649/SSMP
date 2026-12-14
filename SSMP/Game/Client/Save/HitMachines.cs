@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
+using UnityEngine;
 
 namespace SSMP.Game.Client.Save;
 
@@ -28,6 +29,21 @@ internal static class HitMachines {
     public static bool ListensForHits(FsmState state) {
         foreach (var action in state.Actions) {
             if (action.Enabled && action is ReceivedDamageBase or Trigger2dEvent { collideTag.Value: NailAttackTag }) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a state waits for the damage that the player's hits deal to an object, which need not be the one that
+    /// its state machine is on.
+    /// </summary>
+    public static bool ListensForHitsOn(FsmState state, GameObject struck) {
+        foreach (var action in state.Actions) {
+            if (action is ReceivedDamageBase { Enabled: true } received &&
+                state.Fsm.GetOwnerDefaultTarget(received.Target) == struck) {
                 return true;
             }
         }
