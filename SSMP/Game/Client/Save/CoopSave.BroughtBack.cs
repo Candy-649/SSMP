@@ -23,7 +23,8 @@ namespace SSMP.Game.Client.Save;
 /// others, and a ship that came back as one player fell was gone for the others, who could not go on. The game of the
 /// player who rested or fell does it now for every game, and tells the others what came back: each brings the same
 /// back itself. A corpse on the screen of any player in the room keeps its creature from coming back, and a ship that
-/// another player is on stays as it is, unless it is on its way down.
+/// another player is on stays as it is, unless it is on its way down. The ships that were shot down come back the same
+/// way as a player is pulled back up (see <see cref="BringSunkShipsBack"/>).
 ///
 /// Every game counts how often each came back, so that a word that comes as this game has brought it back by itself
 /// already does nothing, as for two players who rest or fall at once. A ship that came back is named by that number,
@@ -53,8 +54,8 @@ internal partial class CoopSave {
     private readonly Dictionary<HazardRespawnRestore, int> _shipsAsTold = new();
 
     /// <summary>
-    /// What came back as the local player rested or fell in this frame, with how often it did, for the others to hear
-    /// in one word.
+    /// What came back as the local player rested, fell or was pulled up in this frame, with how often it did, for the
+    /// others to hear in one word.
     /// </summary>
     private readonly List<(string Name, int Times)> _backsToTell = [];
 
@@ -148,15 +149,38 @@ internal partial class CoopSave {
                 continue;
             }
 
-            var name = ScenePath.Get(group.transform);
             if (group.waitForCall && !_shipsDown.Contains(group) && FindMemberOn(group.activeObj) is { } on) {
-                Logger.Info($"[Brought back] '{name}' stays as it is: {on.Username} is on it");
+                Logger.Info(
+                    $"[Brought back] '{ScenePath.Get(group.transform)}' stays as it is: {on.Username} is on it"
+                );
                 continue;
             }
 
-            MakeAnew(group, TimesBack(group) + 1);
-            _backsToTell.Add((name, TimesBack(group)));
+            MakeAnewForAll(group);
         }
+    }
+
+    /// <summary>
+    /// Brings back the ships that were shot down, in every game, as the local player stands up after a rescue: those
+    /// beyond where they stand, as if they had fallen and been put back there. A player who went down in the sea with a
+    /// ship stood before open water until somebody fell once more (USER 12-14 "如果被救起来船也会回来就好了"). A ship that
+    /// still flies stays as it is, and so do its creatures.
+    /// </summary>
+    /// <param name="place">Where the player stood up.</param>
+    private void BringSunkShipsBack(Vector2 place) {
+        foreach (var group in GroupsToRestore()) {
+            if (_shipsDown.Contains(group) && group.WillRestore(place)) {
+                MakeAnewForAll(group);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes a ship or a pod anew here, which the other games are to do as well (see <see cref="TellBroughtBack"/>).
+    /// </summary>
+    private void MakeAnewForAll(HazardRespawnRestore group) {
+        MakeAnew(group, TimesBack(group) + 1);
+        _backsToTell.Add((ScenePath.Get(group.transform), TimesBack(group)));
     }
 
     /// <summary>
@@ -183,12 +207,26 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Makes a ship or a pod anew, as the game does.
+    ///
+    /// The game does so only once its player is off the ship. One who stands on a deck is held to the ship as a part of
+    /// it (HeroPlatformStick), and would be destroyed with the one that is taken away, so its decks let go of them
+    /// first, as the game has them do before a ship goes down (AirshipControl.CrashOutRoutine).
     /// </summary>
     private void MakeAnew(HazardRespawnRestore group, int times) {
         _broughtBack[group] = times;
         _shipsDown.Remove(group);
+
+        var hero = HeroController.instance.transform;
+        var heldTo = hero.parent;
+        foreach (var deck in group.activeObj.GetComponentsInChildren<HeroPlatformStick>()) {
+            deck.IsActive = false;
+        }
+
         group.OnPrePositionInstance();
-        Logger.Info($"[Brought back] '{ScenePath.Get(group.transform)}' came back for the {times}. time here");
+        Logger.Info(
+            $"[Brought back] '{ScenePath.Get(group.transform)}' came back for the {times}. time here" +
+            (hero.parent != heldTo ? ", with the local player on the deck of the one before" : "")
+        );
     }
 
     /// <summary>
@@ -232,7 +270,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members in the room what came back here in this frame as the local player rested or fell.
+    /// Tells the members in the room what came back here in this frame as the local player rested, fell or was pulled
+    /// up.
     /// </summary>
     private void TellBroughtBack() {
         if (_backsToTell.Count == 0) {
@@ -290,8 +329,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Brings back here what came back in the game of another player who rested or fell, or before the local player
-    /// came in, unless this game has brought it back as often already.
+    /// Brings back here what came back in the game of another player who rested, fell or was pulled up, or before the
+    /// local player came in, unless this game has brought it back as often already.
     /// </summary>
     private void OnBroughtBack(ClientPlayerData player, CoopSaveUpdate update) {
         if (!_checkedMembers.Contains(player.Id) || update.Scene != SceneUtil.GetCurrentSceneName()) {

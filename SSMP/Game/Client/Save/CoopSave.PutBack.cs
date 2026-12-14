@@ -71,7 +71,8 @@ internal partial class CoopSave {
     /// The local player stood back up at the safe place of the room after a rescue, where the game would have put them
     /// back had the hit not taken the last of their health: the passages of dropping boxes near there turn to them,
     /// here and in the other games of the room, as for a put-back (USER 10-25, "只要有人掉血了回到安全点就把机关调到
-    /// 她的位置"). Nothing else that a put-back brings back comes back for it.
+    /// 她的位置"). Nothing else that a put-back brings back comes back for it but the ships that were shot down, which
+    /// come back wherever the player stands up (see <see cref="BringSunkShipsBack"/>).
     /// </summary>
     /// <param name="place">Where they stood up.</param>
     private void NoteStandUpAtSafePlace(UnityEngine.Vector3 place) {

@@ -578,7 +578,7 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // What came back here in this frame as the local player rested or fell
+        // What came back here in this frame as the local player rested, fell or was pulled up
         try {
             TellBroughtBack();
         } catch (Exception e) {

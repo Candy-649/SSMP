@@ -2643,6 +2643,7 @@ internal partial class CoopSave {
             SayWhatTheDeathLeftSwitchedOn("with the player back on their feet");
 
             BringBackOwnThings();
+            BringSunkShipsBack(hero.transform.position);
 
             _lastStoodBackUpTime = Time.unscaledTime;
 
