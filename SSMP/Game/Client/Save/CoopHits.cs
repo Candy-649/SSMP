@@ -1508,7 +1508,8 @@ internal partial class CoopHits {
     /// and what another player's blow set off (see <see cref="TakesAnothersBlow"/>), from pausing the game of the local
     /// player for a moment, but for the moments that every game in the room stands still for (see
     /// <see cref="IsEveryonesMoment"/>). While others play the save, a moment that acts on a creature stops that
-    /// creature alone instead, in every game (see <see cref="StoppedBy"/>).
+    /// creature alone instead, in every game (see <see cref="StoppedBy"/>), and the burst of the local player's trap
+    /// stands no game still (see <see cref="LocalToolMoment"/>).
     /// </summary>
     private void OnFreezeMoment(
         Action<global::GameManager, FreezeMomentTypes, Action?> orig,
@@ -1518,6 +1519,15 @@ internal partial class CoopHits {
     ) {
         // One that another game told of stops its creature already (see FreezeAsTold)
         if (_stopping == null) {
+            if (HasMembers && LocalToolMoment() is { } tool) {
+                Logger.Info(
+                    $"[Tools] This player's '{tool.PrefabName}' ({tool.Id}) stands no game still, as others play " +
+                    $"the save ({type})"
+                );
+                onFinish?.Invoke();
+                return;
+            }
+
             if (HasMembers && _clashWith != null && CreatureOf(_clashWith) is var clashed && RestsFromStop(clashed)) {
                 Logger.Info(
                     $"[Strikes] A clash of the local player's needle does not stand '{clashed.name}' still again " +
@@ -1572,6 +1582,24 @@ internal partial class CoopHits {
         return _halfMoment
             ? orig(self, rampDownTime / 2f, waitTime / 2f, rampUpTime / 2f, targetSpeed, onFinish)
             : orig(self, rampDownTime, waitTime, rampUpTime, targetSpeed, onFinish);
+    }
+
+    /// <summary>
+    /// The thing of a tool of the local player whose state machine stands the game still for a moment by an action of
+    /// its own, while it does: the trap of the Sting Shard ('Tool Barb') as it bursts ('Burst Antic Short'), the only
+    /// one of the hero's thrown things with such an action (by a scan of their state machines, 12-15). It stood the
+    /// game of its player alone still, as the copies of it in the others' games run no such action (see
+    /// ToolCopies.QuietActionPrefixes), and left the creatures of that game that much behind theirs: about 0.08 s at
+    /// 20:41:47 of 12-12, when two creatures that blow themselves up as they land came down that much later in the game
+    /// of the player of the trap, and the word of their deaths from the scene host's game came first. While others play
+    /// the save it stands no game still (USER 12-15 "改成联机不停").
+    /// </summary>
+    private static TrackedTool? LocalToolMoment() {
+        return FsmExecutionStack.ExecutingAction is global::FreezeMoment or global::FreezeMomentV2 &&
+               FsmExecutionStack.ExecutingFsm?.GameObject is { } thing && thing != null &&
+               thing.TryGetComponent<TrackedTool>(out var tool) && tool.Live
+            ? tool
+            : null;
     }
 
     /// <summary>
