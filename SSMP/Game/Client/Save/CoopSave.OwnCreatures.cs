@@ -637,6 +637,14 @@ internal partial class CoopSave {
     private readonly HashSet<Fsm> _atStepAsIs = new();
 
     /// <summary>
+    /// The creature that takes the steps of the scene host's before a death that another game told (see
+    /// <see cref="TakeStepsBeforeDeath"/>), or null: marked dead by the word already, it comes back from no death with
+    /// the health that it still has on them, and nothing of its own starts on them (see
+    /// <see cref="CatchesUpInAFrame"/>).
+    /// </summary>
+    private GameObject? _stepsBeforeDeathOf;
+
+    /// <summary>
     /// How many states that play as the game has them, one inside another, this game takes state machines into as it
     /// sets them through steps of the scene host's one after another (see <see cref="EnterQuietOnTheWay"/>): what
     /// such a state sets off in other state machines as it starts plays so too.
@@ -1012,8 +1020,8 @@ internal partial class CoopSave {
         // One that played a death that it comes back from has health again, and its next death is told again: a
         // death of such a creature was told once, and the creature, back in the game that killed it, was killed there
         // again with no word of it to the others
-        if (OwnCreatures.IsMarkedDead(creature) && creature.TryGetComponent<HealthManager>(out var lives) &&
-            HasHealthBack(lives)) {
+        if (OwnCreatures.IsMarkedDead(creature) && creature != _stepsBeforeDeathOf &&
+            creature.TryGetComponent<HealthManager>(out var lives) && HasHealthBack(lives)) {
             OwnCreatures.MarkAlive(creature);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' has {lives.hp} health again in " +
@@ -2983,13 +2991,22 @@ internal partial class CoopSave {
             // it dead (review of 78abd6ef)
             _wordsAsItComesOut.Remove(creature);
 
+            // It goes into the journal of the local player, as into that of the player who killed it there (see
+            // OwnCreatures.AwardJournalKill), also where it dies of its own steps here (review of 986fb1d2: of the
+            // creatures that kill themselves, only the pirate's state records its kill by itself, as it does in a game
+            // of one, once more after a blow of the player)
+            var lay = update.Key == OwnLyingDeadKey;
+            if (!lay) {
+                OwnCreatures.AwardJournalKill(health);
+            }
+
             // What it did there before its death, it does before it here, and one that its own state killed there
             // dies of it here too, as there: the pirate that leaps at a player and blows itself up as it lands, 0.1 s
             // behind here, died of the word with no blast 8 of the 12 times that it blew up in the scene host's game
             // (both logs of 12-12, as at 20:39:43.263), and held for its blast up to half a second from then on, its
             // death let the start of the next wave of its fight, which came after it, go before it (found reading;
             // USER 12-15 "听起来这9种都会出问题", "补步骤可以，但是我希望是一个明确的，哪些步骤要演")
-            TakeStepsBeforeDeath(creature, update.Frame);
+            TakeStepsBeforeDeath(creature, player, update.Frame);
             if (health.isDead) {
                 Logger.Info(
                     $"[Own creatures] '{place}' died in {player.Username}'s game, and here too of its own steps there"
@@ -3005,7 +3022,6 @@ internal partial class CoopSave {
             // for a member who came in, where it lies
             var dying = OwnCreatures.BodyOf(creature);
             var diedAt = new Vector3(update.Values[0], update.Values[1], dying.position.z);
-            var lay = update.Key == OwnLyingDeadKey;
             var isPut = lay || IsUnseen(creature);
             var lookedAt = update.Part != ThrownThings.NoPlayer;
             Logger.Info(
@@ -3037,9 +3053,6 @@ internal partial class CoopSave {
             // back from at the first step of its death, and a blow of this game's player in it told a death of it once
             // more (review of cfaf69f)
             health.hp = 0;
-            if (!lay) {
-                OwnCreatures.AwardJournalKill(health);
-            }
 
             // One that died there for good, not by a death of its own that its state machines play, dies so here too:
             // the last of the two drillers of the coral, which have such a death, is killed by the controller of
@@ -3371,7 +3384,7 @@ internal partial class CoopSave {
                 return;
             }
 
-            TakeKeptStepsBefore(fsm, update);
+            TakeKeptStepsBefore(fsm, player, update);
         }
 
         // The step is taken, or was played here already, and the fight of the creature is on here, but for one to
@@ -4173,10 +4186,14 @@ internal partial class CoopSave {
     /// that play as the game has them, where it gets to them by itself too, and in what they set off (see
     /// <see cref="_stepsAsIs"/>, <see cref="EnterQuietOnTheWay"/>). Review of e1c2f4c: a leap from a step in the middle
     /// of those would play here at this game's player a whole leap that the scene host's made long before, and the
-    /// steps after it would wait for that leap.
+    /// steps after it would wait for that leap. And on all the steps before a death that another game told, which it
+    /// dies of at once (see <see cref="TakeStepsBeforeDeath"/>; review of 986fb1d2: one struck dead there in the frame
+    /// of a grab would have caught the local player here as it died).
     /// </summary>
     private bool CatchesUpInAFrame(Fsm fsm, FsmState toState) {
-        return _playOn != null || _settingOntoLatest && _playingAsIs == 0 && !_atStepAsIs.Contains(fsm) &&
+        return _playOn != null ||
+               _stepsBeforeDeathOf != null && OwnCreatures.Owning(fsm.GameObject) == _stepsBeforeDeathOf ||
+               _settingOntoLatest && _playingAsIs == 0 && !_atStepAsIs.Contains(fsm) &&
                !IsStateOfStepAsIs(fsm, toState);
     }
 
@@ -6509,17 +6526,18 @@ internal partial class CoopSave {
     /// step of that game's that it does not get to by itself: those that that game made in the frame of that step play
     /// as the game has them, as the step does (see <see cref="_stepsAsIs"/>), and the rest are on the way. Where the
     /// step is one of those that wait for a move of the creature, which this game sets it through in one go, they play
-    /// so where it plays so (see <see cref="UpdateKeptSteps"/>, <see cref="TakeStepsBeforeDeath"/>).
+    /// so where it plays so (see <see cref="UpdateKeptSteps"/>, <see cref="TakeStepsBeforeDeath"/>). The frames of
+    /// another game, the scene host's before another's, count for nothing here.
     /// </summary>
-    private void TakeKeptStepsBefore(Fsm fsm, CoopSaveUpdate step) {
+    private void TakeKeptStepsBefore(Fsm fsm, ClientPlayerData player, CoopSaveUpdate step) {
         if (_takingKeptSteps || !_keptOwnSteps.TryGetValue(fsm, out var kept) ||
             _settingOntoLatest && !_stepsAsIs.Contains(step)) {
             TakeKeptSteps(fsm);
             return;
         }
 
-        var asIs = kept.Select(each => each.Step).Where(each => each.Frame == step.Frame && _stepsAsIs.Add(each))
-            .ToList();
+        var asIs = kept.Where(each => each.Player.Id == player.Id && each.Step.Frame == step.Frame)
+            .Select(each => each.Step).Where(_stepsAsIs.Add).ToList();
         var atStep = _atStepAsIs.Contains(fsm);
         try {
             TakeKeptSteps(fsm);
@@ -6845,7 +6863,7 @@ internal partial class CoopSave {
                 step.ObjectPath == kept[0].Step.ObjectPath && step.FsmName == key && step.PartCount != OwnPickPart
             );
             var setAt = FsmTime.RealtimeSinceStartup;
-            PlayLastFramesAsIs(kept.Select(each => each.Step).Concat(after.Select(each => each.Step)).ToList());
+            PlayLastFramesAsIs(kept.Select(each => (each.Player, each.Step)).Concat(after).ToList());
             _takingStepsAfterMove = true;
             _settingOntoLatest = true;
             try {
@@ -6871,14 +6889,18 @@ internal partial class CoopSave {
     /// parts that that game made in the frame of the last of them, and apart from them those of its picks in the frame
     /// of its last pick, which tells a part of the room and takes the state machine nowhere (review of 4362d0d: the
     /// step into the state that picks, which the creature stayed in, made no sound, as the pick was the last word).
+    /// The frames of another game than that of the last count for nothing (review of 986fb1d2: the scene host's before
+    /// another's).
     /// </summary>
-    private void PlayLastFramesAsIs(List<CoopSaveUpdate> words) {
-        var lastFrames = new Dictionary<(string, string, bool), uint>();
-        foreach (var word in words) {
-            lastFrames[KindOf(word)] = word.Frame;
+    private void PlayLastFramesAsIs(List<(ClientPlayerData Player, CoopSaveUpdate Word)> words) {
+        var lasts = new Dictionary<(string, string, bool), (ushort Player, uint Frame)>();
+        foreach (var (player, word) in words) {
+            lasts[KindOf(word)] = (player.Id, word.Frame);
         }
 
-        _stepsAsIs.UnionWith(words.Where(word => word.Frame == lastFrames[KindOf(word)]));
+        _stepsAsIs.UnionWith(
+            words.Where(each => lasts[KindOf(each.Word)] == (each.Player.Id, each.Word.Frame)).Select(each => each.Word)
+        );
 
         // A word of a part of the creature, of a state machine of it, and whether it is a pick
         static (string, string, bool) KindOf(CoopSaveUpdate word) {
@@ -7050,19 +7072,26 @@ internal partial class CoopSave {
     /// its death here what it did before it there, and none of them takes it out of its death. Those that that game
     /// made in the frame of the death play as the game has them, as they played there at once with it, and the rest are
     /// on the way (see <see cref="_stepsAsIs"/>): the blast of the pirate that blows itself up as it lands, a step
-    /// before the one into its death in the same frame there, plays here with its sound and its shake.
+    /// before the one into its death in the same frame there, plays here with its sound and its shake. Where another
+    /// game than the scene host's told the death, with three players or more, its frames count for nothing against
+    /// those of the steps, and all of them are on the way. Nothing of its own starts on them, and it comes back from
+    /// no death on them (see <see cref="_stepsBeforeDeathOf"/>).
     /// </summary>
     /// <param name="creature">The creature.</param>
-    /// <param name="frame">The frame of the death in the scene host's game.</param>
-    private void TakeStepsBeforeDeath(GameObject creature, uint frame) {
+    /// <param name="teller">The player whose game told the death.</param>
+    /// <param name="frame">The frame of the death in that game.</param>
+    private void TakeStepsBeforeDeath(GameObject creature, ClientPlayerData teller, uint frame) {
         var machines = _keptOwnSteps.Keys
             .Where(fsm => fsm.FsmComponent != null && OwnCreatures.Owning(fsm.GameObject) == creature).ToList();
-        var words = machines.SelectMany(fsm => _keptOwnSteps[fsm]).Select(each => each.Step).ToList();
+        var words = machines.SelectMany(fsm => _keptOwnSteps[fsm]).Select(each => (each.Player, each.Step)).ToList();
         if (PlaysMoveThrough(creature) is { } moving) {
-            words.AddRange(_stepsAfterMove[moving].Select(each => each.Step));
+            words.AddRange(_stepsAfterMove[moving]);
         }
 
-        _stepsAsIs.UnionWith(words.Where(step => step.Frame == frame));
+        _stepsAsIs.UnionWith(
+            words.Where(each => each.Player.Id == teller.Id && each.Step.Frame == frame).Select(each => each.Step)
+        );
+        _stepsBeforeDeathOf = creature;
         _takingStepsAfterMove = true;
         _settingOntoLatest = true;
         try {
@@ -7076,6 +7105,7 @@ internal partial class CoopSave {
                 }
             }
         } finally {
+            _stepsBeforeDeathOf = null;
             _takingStepsAfterMove = false;
             _settingOntoLatest = false;
             _stepsAsIs.Clear();

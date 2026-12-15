@@ -1312,7 +1312,7 @@ internal partial class CoopSave {
     /// of 12-01, 20:35:35.234).
     /// </summary>
     private void GoThroughInAFrame(ClientPlayerData host, List<CoopSaveUpdate> steps) {
-        PlayLastFramesAsIs(steps);
+        PlayLastFramesAsIs(steps.Select(step => (host, step)).ToList());
         _takingStepsAfterMove = true;
         _settingOntoLatest = true;
         try {
