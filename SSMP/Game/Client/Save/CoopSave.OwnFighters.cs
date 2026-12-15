@@ -206,6 +206,15 @@ internal partial class CoopSave {
             return true;
         }
 
+        if (IsHeldByItsArena(whole) && !_deathsOwed.ContainsKey(whole)) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
+                "where it is out, and goes on as there once its arena lets it out here"
+            );
+            _wordsAsItComesOut[whole] = [(player, update)];
+            return true;
+        }
+
         if (IsStarting(whole) && !_deathsOwed.ContainsKey(whole)) {
             _wordsAsItComesOut[whole] = [(player, update)];
             return true;
@@ -275,6 +284,19 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether the arena of a creature holds it here: it stands in the room with its state machines all off, as the
+    /// arena switches them off after loading and on as its wave lets it out (BattleSceneEnemy). A step that one of them
+    /// took while off was undone as the wave switched it on, as it starts over then (RestartOnEnable): what a member
+    /// who comes into a battle is told each creature does there was taken at once, and lost as its wave came here
+    /// (review of 330bca94).
+    /// </summary>
+    private static bool IsHeldByItsArena(GameObject creature) {
+        var machines = creature.GetComponents<PlayMakerFSM>();
+        return creature.TryGetComponent<BattleSceneEnemy>(out _) && machines.Length > 0 &&
+               Array.TrueForAll(machines, machine => !machine.enabled);
+    }
+
+    /// <summary>
     /// Whether a creature is out, with a state machine that has yet to start.
     /// </summary>
     private static bool IsStarting(GameObject creature) {
@@ -312,7 +334,7 @@ internal partial class CoopSave {
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
             if (creature != null &&
-                (HasNotRun(creature) || IsStarting(creature) ||
+                (HasNotRun(creature) || IsStarting(creature) || IsHeldByItsArena(creature) ||
                  WaitsUnderOwnSummoner(creature) && Time.unscaledTime - pair.Value[0].Word.CameAt < SummonWait)) {
                 continue;
             }
