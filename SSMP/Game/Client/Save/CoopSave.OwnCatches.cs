@@ -1303,20 +1303,16 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes steps of the scene host's that came while a creature played a move here by itself one after another in
     /// this frame, as the steps that this game sets a creature onto half a second behind them are taken (see
-    /// UpdateKeptSteps): every state on the way doing what it does, with no sound and no shake, and the last of each
-    /// state machine as the game has it (see EnterQuietOnTheWay; USER 12-02 "你原本的做法会把后续步骤丢掉，这样不好，就换成一帧
-    /// 内把剩余函数做完"), and nothing of its own starting on the way, like a leap, but from the last (see
-    /// CatchesUpInAFrame). Set straight onto the latest, the lace of the tower went from where her own leap ended into
+    /// UpdateKeptSteps): every state on the way doing what it does, with no sound and no shake, and those of each
+    /// state machine that the scene host's game made in the frame of the last of them as the game has them (see
+    /// PlayLastFramesAsIs; USER 12-02 "你原本的做法会把后续步骤丢掉，这样不好，就换成一帧内把剩余函数做完"), and nothing of
+    /// its own starting on the way, like a leap, but from those (see CatchesUpInAFrame). Set straight onto the latest,
+    /// the lace of the tower went from where her own leap ended into
     /// the scene host's next dive, past the states that turn her round, stop her rings and aim her dive (the user's log
     /// of 12-01, 20:35:35.234).
     /// </summary>
     private void GoThroughInAFrame(ClientPlayerData host, List<CoopSaveUpdate> steps) {
-        var lastOf = new Dictionary<(string, string, bool), CoopSaveUpdate>();
-        foreach (var step in steps) {
-            lastOf[(step.ObjectPath, step.FsmName, step.PartCount == OwnPickPart)] = step;
-        }
-
-        _lastSteps.UnionWith(lastOf.Values);
+        PlayLastFramesAsIs(steps);
         _takingStepsAfterMove = true;
         _settingOntoLatest = true;
         try {
@@ -1326,8 +1322,8 @@ internal partial class CoopSave {
         } finally {
             _takingStepsAfterMove = false;
             _settingOntoLatest = false;
-            _lastSteps.Clear();
-            _atLastStep.Clear();
+            _stepsAsIs.Clear();
+            _atStepAsIs.Clear();
         }
     }
 

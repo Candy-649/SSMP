@@ -193,6 +193,14 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
     public uint Order { get; set; }
 
     /// <summary>
+    /// The frame of the sender's game in which it went out (Time.frameCount), which for a step of a creature that every
+    /// game runs by itself, and for the word of its death, is the frame in which that game made it: where a game sets a
+    /// creature through such steps in one go, those that were made in the frame of the last of them, or of its death,
+    /// play as the game has them (see CoopSave.OwnCreatures).
+    /// </summary>
+    public uint Frame { get; set; }
+
+    /// <summary>
     /// A copy of this update with lists of its own, for sending the same update to one more player.
     /// </summary>
     public CoopSaveUpdate Copy() {
@@ -221,7 +229,8 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
             Values = [..Values],
             Names = [..Names],
             Bytes = [..Bytes],
-            Order = Order
+            Order = Order,
+            Frame = Frame
         };
     }
 
@@ -269,6 +278,7 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
         packet.Write((ushort) Bytes.Length);
         packet.Write(Bytes);
         packet.Write(Order);
+        packet.Write(Frame);
     }
 
     /// <inheritdoc />
@@ -319,6 +329,7 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
         var byteCount = packet.ReadUShort();
         Bytes = byteCount == 0 ? [] : packet.ReadBytes(byteCount);
         Order = packet.ReadUInt();
+        Frame = packet.ReadUInt();
     }
 
     /// <summary>

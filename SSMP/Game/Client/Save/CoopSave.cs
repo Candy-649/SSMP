@@ -2649,9 +2649,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends an update of a co-op save to another player, or to every other player.
+    /// Sends an update of a co-op save to another player, or to every other player, with the frame of this game in
+    /// which it goes out.
     /// </summary>
     private void Send(CoopSaveUpdate update) {
+        update.Frame = (uint) Time.frameCount;
         if (update.Kind is CoopSaveUpdateKind.WorldChange or CoopSaveUpdateKind.WishChange or
             CoopSaveUpdateKind.Interaction or CoopSaveUpdateKind.WishTurnIn or CoopSaveUpdateKind.SharedPurchase) {
             update.Sequence = NextChangeSequence();
