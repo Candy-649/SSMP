@@ -366,7 +366,8 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                     Path = update.Path,
                     Status = update.Status,
                     Wave = update.Wave,
-                    Enemies = update.Enemies
+                    Enemies = update.Enemies,
+                    Order = update.Order
                 }
             );
         }
@@ -392,7 +393,8 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                     VariableName = update.VariableName,
                     DialogueSheet = update.DialogueSheet,
                     DialogueKey = update.DialogueKey,
-                    DialogueText = update.DialogueText
+                    DialogueText = update.DialogueText,
+                    Order = update.Order
                 }
             );
         }
@@ -465,7 +467,8 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
                     PlayerId = update.PlayerId,
                     TargetId = update.TargetId,
                     Kind = update.Kind,
-                    Data = update.Data
+                    Data = update.Data,
+                    Order = update.Order
                 }
             );
         }

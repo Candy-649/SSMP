@@ -130,11 +130,11 @@ internal class PacketManager {
     #region Client-related update packet handling
 
     public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
-        // The data of the packet in the order of the IDs of their kinds, but for the updates of co-op saves and the
-        // hits, which go in the order that their senders made them (see InMadeOrder)
+        // The data of the packet in the order of the IDs of their kinds, but for what happens in the worlds of the
+        // players' games, which goes in the order that each game made it (see InMadeOrder)
         var items = new List<(ClientUpdatePacketId Id, IPacketData Data)>();
         UnpackPacketDataDict(packet.GetPacketData(), (id, data) => items.Add((id, data)));
-        InMadeOrder(items);
+        InMadeOrder(items, made => made.PlayerId);
         foreach (var (id, data) in items) {
             // Which packet it came in, handed to whoever applies it. Positions are what this is for: an older one
             // arriving after a newer one is visible on the screen, as the other player snapping backwards over ground
@@ -154,31 +154,50 @@ internal class PacketManager {
     }
 
     /// <summary>
-    /// Puts the updates of co-op saves and the hits of a packet in the order that the games which sent them made them
-    /// (see <see cref="CoopSaveUpdate.Order"/>), in the places that the two kinds take among the data of the packet. A
-    /// packet carries each kind in a list of its own, the updates before the hits: the death of a creature, which the
-    /// blow that ended it told, was taken before the hits that the same player had made a moment before, which then
-    /// struck a creature that was out already, and its bar went from 51 to nothing in the other game (8 deaths in the
-    /// user's log of 12-05; USER 12-06 "死亡消息咋还比其他先到", then "都按你推荐的改"). The updates of different senders
-    /// have no order between them. The server passes them on in that order too (see HandleServerUpdatePacket).
+    /// Puts what happens in the worlds of the players' games among the data of a packet in the order that each game
+    /// made it, whatever its kind (see <see cref="IMadeInOrder"/>), in the places that what that game made takes among
+    /// the data of the packet. A packet carries each kind in a list of its own, and the lists were taken one after the
+    /// other by the IDs of their kinds: the death of a creature, which the blow that ended it told, was taken before
+    /// the hits that the same player had made a moment before, which then struck a creature that was out already, and
+    /// its bar went from 51 to nothing in the other game (8 deaths in the user's log of 12-05; USER 12-06 "死亡消息咋还
+    /// 比其他先到", then "都按你推荐的改"); the start of an arena's next wave was taken before the death of the last
+    /// creature of the wave before, which came in the same packet, so that the other game started the wave as that
+    /// creature still lived there, and once more as it died there a moment later, which counted the creatures of the
+    /// wave twice (both logs of 12-12, 20:41:33.312; USER 12-15 "那为啥上次没有改成波次按发出顺序读", "改吧"). What
+    /// different games made has no order between them, and keeps the places of its kinds. The server passes it on in
+    /// that order too (see HandleServerUpdatePacket).
     /// </summary>
-    private static void InMadeOrder<TPacketId>(List<(TPacketId Id, IPacketData Data)> items) {
-        var places = new List<int>();
+    /// <param name="items">The data of the packet, in the order of the IDs of their kinds.</param>
+    /// <param name="senderOf">The player whose game made what happens.</param>
+    private static void InMadeOrder<TPacketId>(
+        List<(TPacketId Id, IPacketData Data)> items,
+        Func<IMadeInOrder, ushort> senderOf
+    ) {
+        Dictionary<ushort, List<int>>? bySender = null;
         for (var i = 0; i < items.Count; i++) {
-            if (items[i].Data is CoopSaveUpdate or CoopHitUpdate) {
-                places.Add(i);
+            if (items[i].Data is not IMadeInOrder made) {
+                continue;
             }
+
+            bySender ??= new Dictionary<ushort, List<int>>();
+            var sender = senderOf(made);
+            if (!bySender.TryGetValue(sender, out var places)) {
+                places = [];
+                bySender[sender] = places;
+            }
+
+            places.Add(i);
         }
 
-        if (places.Count < 2) {
+        if (bySender == null) {
             return;
         }
 
-        var ordered = places.Select(i => items[i])
-            .OrderBy(item => item.Data is CoopSaveUpdate update ? update.Order : ((CoopHitUpdate) item.Data).Order)
-            .ToList();
-        for (var i = 0; i < places.Count; i++) {
-            items[places[i]] = ordered[i];
+        foreach (var places in bySender.Values) {
+            var ordered = places.Select(i => items[i]).OrderBy(item => ((IMadeInOrder) item.Data).Order).ToList();
+            for (var i = 0; i < places.Count; i++) {
+                items[places[i]] = ordered[i];
+            }
         }
     }
 
@@ -237,13 +256,13 @@ internal class PacketManager {
     #region Server-related update packet handling
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet) {
-        // The updates of co-op saves and the hits of a player's packet go on to the players they are for in the order
-        // that the player's game made them (see InMadeOrder). Each takes the place of a packet to a player on its own,
+        // What happens in the world of a player's game goes on to the players it is for in the order that the player's
+        // game made it, whatever its kind (see InMadeOrder). Each takes the place of a packet to a player on its own,
         // and the packet can go out between two of them: passed on by the IDs of their kinds, the death of a creature
         // went out in a packet before the hits made before it, and was taken first (review of 7edf9cf)
         var items = new List<(ServerUpdatePacketId Id, IPacketData Data)>();
         UnpackPacketDataDict(packet.GetPacketData(), (packetId, data) => items.Add((packetId, data)));
-        InMadeOrder(items);
+        InMadeOrder(items, _ => id);
         foreach (var (packetId, data) in items) {
             _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler);
         }

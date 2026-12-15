@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
+using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
@@ -204,6 +205,18 @@ internal partial class CoopSave {
     /// the game hands them (see <see cref="OnOwnCreatureDie"/>), or null.
     /// </summary>
     private readonly Dictionary<HealthManager, List<(CoopSaveUpdate Word, bool Handed)>?> _dying = new();
+
+    /// <summary>
+    /// The deaths that this game tells of the creatures that the game has die now, the innermost last, each with what
+    /// tells it as the game marks the creature dead (see <see cref="TellDeathAsMarkedDead"/>).
+    /// </summary>
+    private readonly List<(HealthManager Health, Action Tell)> _deathsToTell = [];
+
+    /// <summary>
+    /// The hook on the moment in the death of a creature that the game marks it dead (see
+    /// <see cref="TellDeathAsMarked"/>).
+    /// </summary>
+    private ILHook? _markedDeadHook;
 
     /// <summary>
     /// The events by which the game hands a creature's death to its state machines (HealthManager.Die).
@@ -807,19 +820,26 @@ internal partial class CoopSave {
                 HutongGames.PlayMaker.Actions.CheckIfToolEquipped, bool>(OnToolCheck)
         ));
 
-        // The largest of the ways to die, which the others call
+        // The largest of the ways to die, which the others call, and the moment in it that the game marks the
+        // creature dead (see DieHere)
+        var dieMethod = typeof(HealthManager).GetMethod(
+            nameof(HealthManager.Die), flags, null,
+            [
+                typeof(float?), typeof(AttackTypes), typeof(NailElements), typeof(GameObject), typeof(bool),
+                typeof(float), typeof(bool), typeof(bool)
+            ],
+            null
+        );
         _ownCreatureHooks.Add(CreateHook(
-            typeof(HealthManager).GetMethod(
-                nameof(HealthManager.Die), flags, null,
-                [
-                    typeof(float?), typeof(AttackTypes), typeof(NailElements), typeof(GameObject), typeof(bool),
-                    typeof(float), typeof(bool), typeof(bool)
-                ],
-                null
-            ),
+            dieMethod,
             new Action<Action<HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool>,
                 HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool>(OnOwnCreatureDie)
         ));
+        try {
+            _markedDeadHook = new ILHook(dieMethod, TellDeathAsMarked);
+        } catch (Exception e) {
+            Logger.Error($"Could not hook the moment that the game marks a creature dead:\n{e}");
+        }
 
         // What it switches on of the room for a catch of a player (see CoopSave.OwnCatchThings)
         _ownCreatureHooks.Add(CatchThingHook());
@@ -1996,10 +2016,6 @@ internal partial class CoopSave {
             }
         }
 
-        if (told != null) {
-            SendToRoomMembers(told);
-        }
-
         // What they went on to in it, and what the game handed them too where no word of a death has it die in the
         // others, as it was made to play its death with health left
         if (starts && steps != null && told?.Key != 1) {
@@ -2051,8 +2067,10 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has a creature die as the game has it (see <see cref="OnOwnCreatureDie"/>): the word of the death that this game
-    /// tells the members in the room, or null.
+    /// Has a creature die as the game has it (see <see cref="OnOwnCreatureDie"/>), and tells the members in the room of
+    /// its death, where this game tells it: as the game marks the creature dead (see
+    /// <see cref="TellDeathAsMarkedDead"/>), or, for one whose state machines play its death, once the game is done
+    /// with it. The word of the death, or null.
     /// </summary>
     private CoopSaveUpdate? DieHere(
         Action die,
@@ -2093,7 +2111,28 @@ internal partial class CoopSave {
         // death at that word and marks itself dead there, and its end then plays on, with the strike of the player
         // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
         var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
-        die();
+
+        // The word of the death goes as the game marks the creature dead, before which the game tells nothing of the
+        // death, and right after which it tells the arena of the creature's wave, which starts the next wave at once
+        // where the creature was the last of its wave. Told once the game was done with the death, the start of that
+        // wave went to the others before the death, and the other game started the wave while that creature still
+        // lived there, and again as it died there a moment later (both logs of 12-12, 20:41:33.312; USER 12-15 "那为啥
+        // 游戏可以先开波再确定怪物死了", "改吧"). One whose state machines play its death is not marked dead (see below),
+        // and is told once the game is done with it
+        CoopSaveUpdate? told = null;
+        var telling = tells && !othersToTell;
+        if (telling) {
+            _deathsToTell.Add((self, Tell));
+        }
+
+        try {
+            die();
+        } finally {
+            if (telling) {
+                _deathsToTell.RemoveAt(_deathsToTell.Count - 1);
+            }
+        }
+
         var died = self.isDead || self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self);
 
         // No death came of it, like at the end of a phase of a boss (see below): nothing of it looks there
@@ -2121,37 +2160,75 @@ internal partial class CoopSave {
             return null;
         }
 
-        if (!tells || !died || !OwnCreatures.MarkDead(self.gameObject) || othersToTell) {
-            return null;
+        if (telling && died && told == null) {
+            Tell();
         }
 
-        var creature = self.gameObject;
-        var place = OwnCreatures.PlaceOf(creature);
-        var death = OwnCreatures.CountDeath(creature);
-        Logger.Info(
-            $"[Own creatures] '{place}' died here at ({where.x:F1}, {where.y:F1}), its death {death} here, as the " +
-            "members in the room are told" + (lookedAt != ThrownThings.NoPlayer
-                ? $", its death looking at the player {beside.x:F1}, {beside.y:F1} from it"
-                : "")
+        return told;
+
+        // Tells the members in the room that the creature died here, unless it is marked dead already
+        void Tell() {
+            if (!OwnCreatures.MarkDead(self.gameObject)) {
+                return;
+            }
+
+            var creature = self.gameObject;
+            var place = OwnCreatures.PlaceOf(creature);
+            var death = OwnCreatures.CountDeath(creature);
+            Logger.Info(
+                $"[Own creatures] '{place}' died here at ({where.x:F1}, {where.y:F1}), its death {death} here, as " +
+                "the members in the room are told" + (lookedAt != ThrownThings.NoPlayer
+                    ? $", its death looking at the player {beside.x:F1}, {beside.y:F1} from it"
+                    : "")
+            );
+            told = new CoopSaveUpdate {
+                Kind = CoopSaveUpdateKind.OwnCreature,
+                Scene = creature.scene.name,
+                ObjectPath = place,
+                PartCount = 2,
+                Sequence = death,
+                Key = self.isDead && !playsItsDeath ? 1UL : 0UL,
+                Part = lookedAt,
+                Amounts = counts,
+                Values = [
+                    where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall
+                ]
+            };
+            if (attackDirection is { } direction) {
+                told.Values.Add(direction);
+            }
+
+            SendToRoomMembers(told);
+        }
+    }
+
+    /// <summary>
+    /// Has the game call <see cref="TellDeathAsMarkedDead"/> in the death of a creature as it marks the creature dead
+    /// (HealthManager.Die), before it tells the creature's arena, its state machines or anything else of the death.
+    /// </summary>
+    private void TellDeathAsMarked(ILContext il) {
+        var c = new ILCursor(il);
+        c.GotoNext(
+            MoveType.After,
+            i => i.MatchLdcI4(1),
+            i => i.MatchStfld<HealthManager>(nameof(HealthManager.isDead))
         );
-        var word = new CoopSaveUpdate {
-            Kind = CoopSaveUpdateKind.OwnCreature,
-            Scene = creature.scene.name,
-            ObjectPath = place,
-            PartCount = 2,
-            Sequence = death,
-            Key = self.isDead && !playsItsDeath ? 1UL : 0UL,
-            Part = lookedAt,
-            Amounts = counts,
-            Values = [
-                where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall
-            ]
-        };
-        if (attackDirection is { } direction) {
-            word.Values.Add(direction);
-        }
+        c.Emit(Mono.Cecil.Cil.OpCodes.Ldarg_0);
+        c.EmitDelegate<Action<HealthManager>>(TellDeathAsMarkedDead);
+    }
 
-        return word;
+    /// <summary>
+    /// Tells the death of a creature that this game tells as the game marks it dead (see <see cref="DieHere"/>): the
+    /// innermost of the deaths that the game has it die now, as one whose state machines play its death may have it
+    /// die once more inside the first.
+    /// </summary>
+    private void TellDeathAsMarkedDead(HealthManager health) {
+        for (var i = _deathsToTell.Count - 1; i >= 0; i--) {
+            if (_deathsToTell[i].Health == health) {
+                _deathsToTell[i].Tell();
+                return;
+            }
+        }
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for a hit of a player in a two-player save, which the game of the other player replays on its own of the
 /// object that was hit. It goes to one other player.
 /// </summary>
-internal class CoopHitUpdate : IPacketData {
+internal class CoopHitUpdate : IPacketData, IMadeInOrder {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -119,12 +119,7 @@ internal class CoopHitUpdate : IPacketData {
     /// </summary>
     public byte[] Hit { get; set; } = [];
 
-    /// <summary>
-    /// The number of this update among the updates of co-op saves and the hits that the sender's game queued, which it
-    /// gives each as it queues it (ClientUpdateManager). A packet carries the two kinds in two lists, and a game takes
-    /// a packet's lists one after the other; it takes the updates and the hits of a packet by this instead, in the
-    /// order the sender made them (PacketManager.HandleClientUpdatePacket).
-    /// </summary>
+    /// <inheritdoc />
     public uint Order { get; set; }
 
     /// <summary>

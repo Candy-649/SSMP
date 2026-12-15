@@ -3,7 +3,7 @@ namespace SSMP.Networking.Packet.Data;
 /// <summary>
 /// Packet data for a room whose gates are closed by an FSM or that starts a boss, such as a boss room.
 /// </summary>
-internal class BossRoomUpdate : IPacketData {
+internal class BossRoomUpdate : IPacketData, IMadeInOrder {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -72,6 +72,9 @@ internal class BossRoomUpdate : IPacketData {
     public string DialogueText { get; set; } = "";
 
     /// <inheritdoc />
+    public uint Order { get; set; }
+
+    /// <inheritdoc />
     public void WriteData(IPacket packet) {
         packet.Write(PlayerId);
         packet.Write(SceneName);
@@ -85,6 +88,7 @@ internal class BossRoomUpdate : IPacketData {
         packet.Write(DialogueSheet);
         packet.Write(DialogueKey);
         packet.Write(DialogueText);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -101,6 +105,7 @@ internal class BossRoomUpdate : IPacketData {
         DialogueSheet = packet.ReadString();
         DialogueKey = packet.ReadString();
         DialogueText = packet.ReadString();
+        Order = packet.ReadUInt();
     }
 }
 

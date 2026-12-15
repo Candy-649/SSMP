@@ -4,7 +4,7 @@ namespace SSMP.Networking.Packet.Data;
 /// Packet data for comparing the state of the room that both players of a two-player save are in, between their two
 /// games. It goes to one other player. Only the games of the players read what it carries.
 /// </summary>
-internal class CoopCheckUpdate : IPacketData {
+internal class CoopCheckUpdate : IPacketData, IMadeInOrder {
     /// <summary>
     /// A digest is sent again every few seconds, so one that goes missing is not sent again. The rest are answers
     /// that the other game waits for.
@@ -35,12 +35,16 @@ internal class CoopCheckUpdate : IPacketData {
     public byte[] Data { get; set; } = [];
 
     /// <inheritdoc />
+    public uint Order { get; set; }
+
+    /// <inheritdoc />
     public void WriteData(IPacket packet) {
         packet.Write(PlayerId);
         packet.Write(TargetId);
         packet.Write((byte) Kind);
         packet.Write((ushort) Data.Length);
         packet.Write(Data);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -49,6 +53,7 @@ internal class CoopCheckUpdate : IPacketData {
         TargetId = packet.ReadUShort();
         Kind = (CoopCheckKind) packet.ReadByte();
         Data = packet.ReadBytes(packet.ReadUShort());
+        Order = packet.ReadUInt();
     }
 }
 

@@ -3,7 +3,7 @@ namespace SSMP.Networking.Packet.Data;
 /// <summary>
 /// Packet data for the state of an arena, where gates close and waves of enemies attack.
 /// </summary>
-internal class BattleSceneUpdate : IPacketData {
+internal class BattleSceneUpdate : IPacketData, IMadeInOrder {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -41,6 +41,9 @@ internal class BattleSceneUpdate : IPacketData {
     public short Enemies { get; set; }
 
     /// <inheritdoc />
+    public uint Order { get; set; }
+
+    /// <inheritdoc />
     public void WriteData(IPacket packet) {
         packet.Write(PlayerId);
         packet.Write(SceneName);
@@ -48,6 +51,7 @@ internal class BattleSceneUpdate : IPacketData {
         packet.Write((byte) Status);
         packet.Write(Wave);
         packet.Write(Enemies);
+        packet.Write(Order);
     }
 
     /// <inheritdoc />
@@ -58,6 +62,7 @@ internal class BattleSceneUpdate : IPacketData {
         Status = (BattleSceneStatus) packet.ReadByte();
         Wave = packet.ReadShort();
         Enemies = packet.ReadShort();
+        Order = packet.ReadUInt();
     }
 }
 

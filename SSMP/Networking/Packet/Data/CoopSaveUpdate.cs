@@ -7,7 +7,7 @@ namespace SSMP.Networking.Packet.Data;
 /// of a save that the other players add to theirs, and mechanisms that a player used, which the games of the other
 /// players replay. It goes to one other player or to every other player.
 /// </summary>
-internal class CoopSaveUpdate : IPacketData {
+internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
     /// <inheritdoc />
     public bool IsReliable => true;
 
@@ -189,12 +189,7 @@ internal class CoopSaveUpdate : IPacketData {
     /// </summary>
     public float StayedThere { get; set; }
 
-    /// <summary>
-    /// The number of this update among the updates of co-op saves and the hits that the sender's game queued, which it
-    /// gives each as it queues it (ClientUpdateManager). A packet carries the two kinds in two lists, and a game takes
-    /// a packet's lists one after the other; it takes the updates and the hits of a packet by this instead, in the
-    /// order the sender made them (PacketManager.HandleClientUpdatePacket).
-    /// </summary>
+    /// <inheritdoc />
     public uint Order { get; set; }
 
     /// <summary>

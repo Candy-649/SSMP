@@ -296,9 +296,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The state of the arena.</param>
     public void SetBattleSceneUpdate(BattleSceneUpdate update) {
         lock (Lock) {
-            var battleSceneUpdateCollection =
-                GetOrCreateCollection<BattleSceneUpdate>(ServerUpdatePacketId.BattleSceneUpdate);
-            battleSceneUpdateCollection.DataInstances.Add(update);
+            QueueInOrder(ServerUpdatePacketId.BattleSceneUpdate, update);
         }
     }
 
@@ -308,8 +306,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">What happened in the room.</param>
     public void SetBossRoomUpdate(BossRoomUpdate update) {
         lock (Lock) {
-            var bossRoomUpdateCollection = GetOrCreateCollection<BossRoomUpdate>(ServerUpdatePacketId.BossRoomUpdate);
-            bossRoomUpdateCollection.DataInstances.Add(update);
+            QueueInOrder(ServerUpdatePacketId.BossRoomUpdate, update);
         }
     }
 
@@ -320,10 +317,21 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     public int CoopSaveUpdatesSet { get; private set; }
 
     /// <summary>
-    /// The number that the last update of a co-op save or hit that this game queued got (see
-    /// <see cref="CoopSaveUpdate.Order"/>).
+    /// The number that the last of what happens in the world of this game that it queued got (see
+    /// <see cref="IMadeInOrder"/>).
     /// </summary>
-    private uint _coopOrder;
+    private uint _madeOrder;
+
+    /// <summary>
+    /// Adds what happens in the world of this game to the current packet, numbered among all of it that this game
+    /// queued, whatever its kind (see <see cref="IMadeInOrder"/>). Called within the lock.
+    /// </summary>
+    /// <param name="packetId">The ID of its kind.</param>
+    /// <param name="update">What happens.</param>
+    private void QueueInOrder<T>(ServerUpdatePacketId packetId, T update) where T : IPacketData, IMadeInOrder, new() {
+        update.Order = ++_madeOrder;
+        GetOrCreateCollection<T>(packetId).DataInstances.Add(update);
+    }
 
     /// <summary>
     /// Add an update of a two-player save for another player to the current packet.
@@ -331,9 +339,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The update of the two-player save.</param>
     public void SetCoopSaveUpdate(CoopSaveUpdate update) {
         lock (Lock) {
-            var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ServerUpdatePacketId.CoopSaveUpdate);
-            update.Order = ++_coopOrder;
-            coopSaveUpdateCollection.DataInstances.Add(update);
+            QueueInOrder(ServerUpdatePacketId.CoopSaveUpdate, update);
             CoopSaveUpdatesSet++;
         }
     }
@@ -362,9 +368,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The hit.</param>
     public void SetCoopHitUpdate(CoopHitUpdate update) {
         lock (Lock) {
-            var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate);
-            update.Order = ++_coopOrder;
-            coopHitUpdateCollection.DataInstances.Add(update);
+            QueueInOrder(ServerUpdatePacketId.CoopHitUpdate, update);
         }
     }
 
@@ -374,9 +378,7 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// <param name="update">The comparison.</param>
     public void SetCoopCheckUpdate(CoopCheckUpdate update) {
         lock (Lock) {
-            var coopCheckUpdateCollection =
-                GetOrCreateCollection<CoopCheckUpdate>(ServerUpdatePacketId.CoopCheckUpdate);
-            coopCheckUpdateCollection.DataInstances.Add(update);
+            QueueInOrder(ServerUpdatePacketId.CoopCheckUpdate, update);
         }
     }
 
