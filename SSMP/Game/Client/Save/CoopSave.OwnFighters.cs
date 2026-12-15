@@ -163,15 +163,20 @@ internal partial class CoopSave {
     /// member who has just come in tells it does there would be lost otherwise, and a creature at the end of its fight
     /// there sends no more of them (review of c3c6288: it stood unseen at its start).
     ///
-    /// The words for a creature of a wave that has called it out there and not here yet wait too, until its wave does
-    /// here: let go of, as it was not out here, they left it without what the scene host's game had picked for it since
-    /// then, like where it flies in, and it waited for that at the pick in its entrance, until the next of them. So do
-    /// the words for one that something else of the room lets out, at a moment of its own in each game, and has not yet
-    /// here, like the pilgrim in a sack: it came out 0.2 s after the scene host's, whose attack had begun, lay in wait
-    /// for the first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
-    /// 20:07:32.838). And so do the words for one that the room just let out here, whose state machines start in the
-    /// next frame and would start over what the word set them to, like the creatures of a part of the room that comes
-    /// out at the scene host's word (see CoopSave.RoomPicks), before the words of what they do there. And so does the
+    /// The words for a creature that is not out here yet wait too, until it is, however it comes out: by its wave, by
+    /// something else of the room at a moment of its own in each game, or by itself as a player comes near (see
+    /// <see cref="HasNotRun"/>). Let go of, they left it without what the scene host's game had picked for it since,
+    /// like where it flies in, and it waited for that at the pick in its entrance, until the next of them: the sentry
+    /// that drops in hung unseen until the scene host's had landed (USER 11-29 "我看不到降下来的过程，直接到地上了"),
+    /// and the pilgrim in a sack came out 0.2 s after the scene host's, whose attack had begun, lay in wait for the
+    /// first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
+    /// 20:07:32.838). Its wave lets it out as other things do, and nothing waits for the wave itself: the words for one
+    /// of a wave waited for its wave here, and held one that jumps in by itself as a player comes near unseen where the
+    /// room starts it for the 25 s that it fought in the scene host's game (both logs of 12-12, from 20:31:35.968; USER
+    /// 12-15 "以这只怪为单位，它的其他步骤需要在出生后才能执行"). And so do the words for one that the room just let out
+    /// here, whose state machines start in the next frame and would start over what the word set them to, like the
+    /// creatures of a part of the room that comes out at the scene host's word (see CoopSave.RoomPicks), before the
+    /// words of what they do there. And so does the
     /// word of the step by which the summoner of the fights with the giant bone flyer sent out one of its creatures
     /// there, and those after it, until this game's summoner sends it out, or for <see cref="SummonWait"/> at most (see
     /// CoopSave.OwnSummoners): taken at once, it sent the creature out of the summoner here, which then picked another
@@ -192,16 +197,6 @@ internal partial class CoopSave {
             return true;
         }
 
-        if (!creature.activeInHierarchy && ArenaCoop.WaitsForItsWave(whole) &&
-            !ArenaCoop.RunsBeforeItsWave(whole) && !_deathsOwed.ContainsKey(whole)) {
-            Logger.Info(
-                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
-                "where its wave has called it out, and goes on as there once its wave does here"
-            );
-            _wordsAsItComesOut[whole] = [(player, update)];
-            return true;
-        }
-
         if (WaitsForOwnSummoner(creature, whole, update) && !_deathsOwed.ContainsKey(whole)) {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
@@ -219,7 +214,7 @@ internal partial class CoopSave {
         if (HasNotRun(whole) && !OwnCreatures.ComesOutAsThere(whole) && !_deathsOwed.ContainsKey(whole)) {
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
-                "where the room has let it out, and goes on as there once the room does here"
+                "where it is out, and goes on as there once it comes out here"
             );
             _wordsAsItComesOut[whole] = [(player, update)];
             return true;
@@ -307,11 +302,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes the words that came for a creature that came out here at them, or that its wave, the room or its summoner
     /// had not let out here yet (see <see cref="ComesOutAsThere"/>), once it is out and its state machines run, or lets
-    /// go of them if the room switched it off again. One of a wave that runs before its wave calls it out (see
-    /// ArenaCoop.RunsBeforeItsWave) waits for no wave: the first word of one that jumps in by itself as a player comes
-    /// near came while its part of the room was still off here, and every word of it then waited for its wave: it stood
-    /// unseen where the room starts it for the 25 s that the scene host's fought for, with the blows of both players
-    /// on it, and after it had died there (both logs of 12-12, from 20:31:35.968; USER 12-12 "其他不一致呢").
+    /// go of them if the room switched it off again.
     /// </summary>
     private void UpdateComingOut() {
         if (_wordsAsItComesOut.Count == 0) {
@@ -321,8 +312,7 @@ internal partial class CoopSave {
         foreach (var pair in _wordsAsItComesOut.ToList()) {
             var creature = pair.Key;
             if (creature != null &&
-                (ArenaCoop.WaitsForItsWave(creature) && !ArenaCoop.RunsBeforeItsWave(creature) ||
-                 HasNotRun(creature) || IsStarting(creature) ||
+                (HasNotRun(creature) || IsStarting(creature) ||
                  WaitsUnderOwnSummoner(creature) && Time.unscaledTime - pair.Value[0].Word.CameAt < SummonWait)) {
                 continue;
             }

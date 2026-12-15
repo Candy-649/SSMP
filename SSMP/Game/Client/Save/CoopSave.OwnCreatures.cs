@@ -110,11 +110,10 @@ internal partial class CoopSave {
     private const ulong OwnLyingDeadKey = 2;
 
     /// <summary>
-    /// Where the word of a death of a creature that every game runs by itself tells, as 1, that it died before the wave
-    /// of an arena that it stands in had called it out there (see <see cref="DeathWaits"/>), and where it tells the way
-    /// of the blow that killed it, if there was one.
+    /// Where the word of a death of a creature that every game runs by itself tells the way of the blow that killed it,
+    /// if there was one.
     /// </summary>
-    private const int DiedBeforeWaveValue = 10, DeathWayValue = 11;
+    private const int DeathWayValue = 10;
 
     /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells a step that a blow of another
@@ -2094,7 +2093,6 @@ internal partial class CoopSave {
         // death at that word and marks itself dead there, and its end then plays on, with the strike of the player
         // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
         var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
-        var beforeItsWave = ArenaCoop.WaitsForItsWave(self.gameObject);
         die();
         var died = self.isDead || self.hasSpecialDeath && self.hp <= 0 && HearsNoHealth(self);
 
@@ -2146,8 +2144,7 @@ internal partial class CoopSave {
             Part = lookedAt,
             Amounts = counts,
             Values = [
-                where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall,
-                beforeItsWave ? 1f : 0f
+                where.x, where.y, facing, turned, beside.x, beside.y, corpseFlingMultiplier, speed.x, speed.y, fall
             ]
         };
         if (attackDirection is { } direction) {
@@ -2754,16 +2751,12 @@ internal partial class CoopSave {
     private readonly Dictionary<GameObject, (ClientPlayerData Player, CoopSaveUpdate Word)> _deathsOwed = new();
 
     /// <summary>
-    /// Whether the death of a creature in another player's game waits here: until the creature is out; until its wave
-    /// called it out here, which counts it then, but for one that died there before its wave there did, whose arena
-    /// there goes on without it as this one does then; until its cage lets go of the local player; and while it is
-    /// still on its way here to where it kills itself (see <see cref="GoesToItsOwnDeath"/>).
+    /// Whether the death of a creature in another player's game waits here: until the creature is on here, however it
+    /// comes out, by its wave or otherwise; until its cage lets go of the local player; and while it is still on its
+    /// way here to where it kills itself (see <see cref="GoesToItsOwnDeath"/>).
     /// </summary>
     private bool DeathWaits(GameObject creature, CoopSaveUpdate word) {
-        var beforeItsWave = word.PartCount == 2 && word.Values.Count > DiedBeforeWaveValue &&
-                            word.Values[DiedBeforeWaveValue] > 0f;
-        return !creature.activeInHierarchy || ArenaCoop.WaitsForItsWave(creature) && !beforeItsWave ||
-               CagesLocalPlayer(creature) || GoesToItsOwnDeath(creature, word);
+        return !creature.activeInHierarchy || CagesLocalPlayer(creature) || GoesToItsOwnDeath(creature, word);
     }
 
     /// <summary>
@@ -2880,14 +2873,13 @@ internal partial class CoopSave {
         // The rocks that a fight lets fall have no health, and never die (see OwnCreatures)
         var hasHealth = creature.TryGetComponent<HealthManager>(out var health);
 
-        // One that is not out here yet dies here as it comes out, and one of a wave of an arena once the wave called
-        // it out here, which counts it then (see UpdateDeathsOwed): let go of, it came out alive later and fought on
-        // in this game alone, as a member came in after it died there, or as the wave that lets it out started there
-        // a moment before it did here (11-24 review; USER 11-25 "做吧"). So does one whose cage has the local player,
-        // which the game keeps from harm until the capture takes them away, and whose death in the game lets go of
-        // them only by halves, as it never comes then: they were left hidden, floating and unable to save, as the
-        // partner killed it in their game, where it had caught nobody (review of 59f478f). And so does one that is
-        // still on its way to where it kills itself (see DeathWaits)
+        // One that is not out here yet dies here as it comes out (see UpdateDeathsOwed): let go of, it came out alive
+        // later and fought on in this game alone, as a member came in after it died there, or as the wave that lets it
+        // out started there a moment before it did here (11-24 review; USER 11-25 "做吧"). So does one whose cage has
+        // the local player, which the game keeps from harm until the capture takes them away, and whose death in the
+        // game lets go of them only by halves, as it never comes then: they were left hidden, floating and unable to
+        // save, as the partner killed it in their game, where it had caught nobody (review of 59f478f). And so does one
+        // that is still on its way to where it kills itself (see DeathWaits)
         if (update.PartCount is 1 or 2 && hasHealth && !health.isDead && DeathWaits(creature, update)) {
             if (_deathsOwed.TryAdd(creature, (player, update))) {
                 _wordsAsItComesOut.Remove(creature);
@@ -2907,8 +2899,7 @@ internal partial class CoopSave {
 
         // A creature that fights the room's creatures beside the players, or another that comes out so, like the flea
         // whose cage a member who came in later still has whole, is out where it is out in another game (see
-        // CoopSave.OwnFighters), and goes on as there once it runs. So does one that its wave has called out there and
-        // not here yet, once its wave here has
+        // CoopSave.OwnFighters), and goes on as there once it runs. So does one that is out there and not here yet
         if (update.PartCount is not (1 or 2 or OwnStrikeDonePart) && ComesOutAsThere(player, update, creature)) {
             return;
         }

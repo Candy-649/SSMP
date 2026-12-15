@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
@@ -25,11 +24,6 @@ namespace SSMP.Game.Client;
 /// have fought it alone.
 /// </summary>
 internal partial class ArenaCoop {
-    /// <summary>
-    /// The waves of the arenas of the room that called their enemies out here (see <see cref="WaitsForItsWave"/>).
-    /// </summary>
-    private static readonly HashSet<BattleWave> CalledOutWaves = [];
-
     /// <summary>
     /// Whether every enemy of the waves of an arena is a creature that every game runs by itself, and all else in them
     /// a machine of the battle that does the same in every game (see <see cref="IsBattleMachine"/>). Kept once found
@@ -228,31 +222,4 @@ internal partial class ArenaCoop {
         StartForOtherPlayer(battleScene);
     }
 
-    /// <summary>
-    /// Notes that a wave of an arena called its enemies out here, or that this game started a wave after it, which it
-    /// skipped, as the scene host's game had it.
-    /// </summary>
-    private static void NoteCalledOut(BattleWave wave) {
-        CalledOutWaves.Add(wave);
-    }
-
-    /// <summary>
-    /// Whether a creature of the room stands in a wave of an arena that has not called it out here yet: its wave
-    /// counts it as it calls it out, and one that died before that here, counted after, would leave its wave waiting
-    /// for it for good (see CoopSave.OnOwnCreature).
-    /// </summary>
-    internal static bool WaitsForItsWave(GameObject creature) {
-        return creature.transform.parent is { } parent && parent.TryGetComponent<BattleWave>(out var wave) &&
-               !CalledOutWaves.Contains(wave);
-    }
-
-    /// <summary>
-    /// Whether a creature of a wave of an arena runs here before its wave calls it out: it is on, and none of those
-    /// whose state machines the arena switches off after loading and their wave on again (BattleSceneEnemy), like one
-    /// that jumps in by itself as a player comes near. What another game tells of it waits for no wave here (see
-    /// CoopSave.UpdateComingOut).
-    /// </summary>
-    internal static bool RunsBeforeItsWave(GameObject creature) {
-        return creature.activeInHierarchy && !creature.TryGetComponent<BattleSceneEnemy>(out _);
-    }
 }

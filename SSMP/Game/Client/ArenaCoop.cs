@@ -864,8 +864,6 @@ internal partial class ArenaCoop {
         } finally {
             IsCallingWaveOut = false;
         }
-
-        NoteCalledOut(self);
     }
 
     /// <summary>
@@ -1115,7 +1113,6 @@ internal partial class ArenaCoop {
             for (var i = state.Wave + 1; i < waveNumber && i < waves.Count; i++) {
                 if (waves[i] is BattleWave wave && wave != null) {
                     CallArenaMethod(WaveSetActiveMethod!, wave, true);
-                    NoteCalledOut(wave);
                 }
             }
         }
@@ -1685,7 +1682,6 @@ internal partial class ArenaCoop {
     /// </summary>
     private void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
         _arenas.Clear();
-        CalledOutWaves.Clear();
         _lockingHatches.Clear();
         _heldBossEvents.Clear();
         OnRescueSceneChanged(newScene.name);
