@@ -765,6 +765,22 @@ internal static class ToolCopies {
     }
 
     /// <summary>
+    /// Has the state machine of a copy go on by its own changes of state while something runs, as the game's own steps
+    /// would take it: what is caught that the local player saw nothing of takes its look so (see ReelbugState).
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="run">What runs.</param>
+    public static void LetThrough(Fsm fsm, Action run) {
+        var outer = _letThrough;
+        _letThrough = fsm;
+        try {
+            run();
+        } finally {
+            _letThrough = outer;
+        }
+    }
+
+    /// <summary>
     /// Makes the change of state of a copy that it held for the thrower's game, whose change never came.
     /// </summary>
     private static void GoOnWithoutThrower(Fsm fsm, string state, FsmTransition transition, float held) {
@@ -1238,6 +1254,15 @@ internal static class ToolCopies {
     public static bool IsThrowerCopy(GameObject gameObject) {
         var copy = gameObject.GetComponentInParent<RemoteToolCopy>(true);
         return copy != null && copy.FromThrower;
+    }
+
+    /// <summary>
+    /// Whether something is a part of a copy of another player's thing that is as the game has the thing (see
+    /// ToolCopyRules.AsInTheGame).
+    /// </summary>
+    public static bool IsAsInTheGame(GameObject gameObject) {
+        var copy = gameObject.GetComponentInParent<RemoteToolCopy>(true);
+        return copy != null && ToolCopyRules.AsInTheGame.Contains(copy.PrefabName);
     }
 
     #endregion
@@ -1923,7 +1948,7 @@ internal static class ToolCopies {
     /// <summary>
     /// Whether an FSM action shakes or flashes something of this player or freezes this game.
     /// </summary>
-    private static bool IsQuieted(FsmStateAction action) {
+    internal static bool IsQuieted(FsmStateAction action) {
         var name = action.GetType().Name;
         foreach (var prefix in QuietActionPrefixes) {
             if (name.StartsWith(prefix, StringComparison.Ordinal)) {
@@ -1983,6 +2008,12 @@ internal static class ToolCopies {
     /// <param name="struck">What the hit reaches.</param>
     /// <param name="attacker">What the hit comes from.</param>
     public static bool IsForeignToolHit(GameObject struck, GameObject attacker) {
+        // A copy that is as the game has the thing is struck as the thing is, by whoever strikes it here: this player
+        // knocks away the lava rock that another player fished up as in the game (review of 4c45edd5)
+        if (IsAsInTheGame(struck)) {
+            return false;
+        }
+
         if (IsThrowerCopy(struck)) {
             return true;
         }

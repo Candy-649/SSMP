@@ -125,9 +125,25 @@ internal class ReelbugState : IToolState {
     private const string CaughtState = "Catch";
 
     /// <summary>
-    /// The state that reads what kind of thing it is.
+    /// The state that starts the reeling in, from which it reads what kind of thing it is and takes the look of its
+    /// kind state by state.
     /// </summary>
-    private const string ReadKindState = "Get Params";
+    private const string ReelState = "Start Reel";
+
+    /// <summary>
+    /// The variable of that state machine that holds how a thing of its kind behaves, read as it is reeled in.
+    /// </summary>
+    private const string BehaviourVariable = "Behaviour";
+
+    /// <summary>
+    /// The event that the lure sends as it catches what it reeled in.
+    /// </summary>
+    private const string CatchEvent = "CATCH";
+
+    /// <summary>
+    /// The event that the lure sends as it starts to reel in what bit.
+    /// </summary>
+    private const string ReelEvent = "REEL";
 
     /// <summary>
     /// The kind of the things that are no catch to keep but a stone or the like (Reelbug.GetBehaviour).
@@ -194,7 +210,7 @@ internal class ReelbugState : IToolState {
     }
 
     /// <summary>
-    /// Writes what kind of thing it is, the state that it is in, and how fast it moves.
+    /// Writes what kind of thing it is, the state that it is in, whether it came out of lava, and how fast it moves.
     /// </summary>
     public byte[] Write(GameObject thing) {
         var control = thing.LocateMyFSM(ControlName);
@@ -203,20 +219,21 @@ internal class ReelbugState : IToolState {
         using var writer = new BinaryWriter(stream);
         writer.Write(kind != null ? kind.name : "");
         writer.Write(control != null ? control.ActiveStateName ?? "" : "");
+        writer.Write(control != null && control.FsmVariables.FindFsmBool(FromLavaVariable) is { Value: true });
         MotionMeter.Write(writer, thing);
         writer.Flush();
         return stream.ToArray();
     }
 
     /// <summary>
-    /// Has the copy be of the kind of the thrower's, catches up with the state of the thrower's if it never had any of
-    /// its changes (the first ones got lost on the way, or the local player came into the room after it came out), and
-    /// moves it as fast as the thrower's.
+    /// Has the copy be of the kind of the thrower's, catches up with the thrower's if it missed how that came out (see
+    /// <see cref="CatchUp"/>), and moves it as fast as the thrower's.
     /// </summary>
     public void Apply(GameObject copy, byte[] state) {
         using var reader = new BinaryReader(new MemoryStream(state));
         var kindName = reader.ReadString();
         var throwerState = reader.ReadString();
+        var fromLava = reader.ReadBoolean();
 
         var control = copy.LocateMyFSM(ControlName);
         if (control != null && kindName.Length > 0) {
@@ -224,9 +241,12 @@ internal class ReelbugState : IToolState {
             if ((kind == null || kind.name != kindName) && FindKind(kindName) is { } found) {
                 control.FsmVariables.FindFsmObject(KindVariable).Value = found;
                 Logger.Info($"[Tools] The copy of the partner's catch is a '{kindName}'");
+                kind = found;
             }
 
-            CatchUp(control, throwerState);
+            if (kind != null) {
+                CatchUp(control, kind, throwerState, fromLava);
+            }
         }
 
         MotionMeter.Apply(reader, copy);
@@ -237,21 +257,33 @@ internal class ReelbugState : IToolState {
     }
 
     /// <summary>
-    /// Has a copy that never had a change of state of the thrower's read its kind and go to the state of the
-    /// thrower's.
+    /// Has a copy that missed how the thrower's came out, as the local player came into the room after it did, take
+    /// its look by the game's own steps as the thrower's took it: reeled in, and caught if the thrower's was, each
+    /// state going on to the next by itself; and then go to the state that the thrower's is in. Which picture it shows,
+    /// which body it has and whether it lies as an item are set on that way. A copy that took the steps from the
+    /// thrower's game read its kind on the way, as did one that caught up before, and needs none.
     /// </summary>
-    private static void CatchUp(PlayMakerFSM control, string throwerState) {
-        var start = control.Fsm.StartState;
-        if (control.ActiveStateName != start || throwerState.Length == 0 || throwerState == start ||
-            KindOf(control) == null) {
+    private static void CatchUp(PlayMakerFSM control, Reelbug kind, string throwerState, bool fromLava) {
+        if (!control.Fsm.Started || throwerState.Length == 0 || throwerState == control.Fsm.StartState ||
+            control.FsmVariables.FindFsmString(BehaviourVariable)?.Value == kind.GetBehaviour()) {
             return;
         }
 
-        ThrownTool.EnterAsCopy(control.Fsm, ReadKindState);
-        ThrownTool.EnterAsCopy(control.Fsm, throwerState);
+        ToolCopies.LetThrough(control.Fsm, () => {
+            ThrownTool.EnterAsCopy(control.Fsm, ReelState);
+            if (control.ActiveStateName != throwerState) {
+                control.FsmVariables.FindFsmBool(FromLavaVariable).Value = fromLava;
+                control.SendEvent(CatchEvent);
+            }
+        });
+
+        if (control.ActiveStateName != throwerState) {
+            ThrownTool.EnterAsCopy(control.Fsm, throwerState);
+        }
+
         Logger.Info(
-            $"[Tools] The copy of the partner's catch had none of its changes and goes to '{throwerState}' as " +
-            "theirs is in"
+            $"[Tools] The copy of the partner's catch, a '{kind.name}', missed how theirs came out, takes its look " +
+            $"by the game's own steps and goes to '{throwerState}' as theirs is in"
         );
     }
 
@@ -317,10 +349,29 @@ internal class ReelbugState : IToolState {
             own.Fsm.Start();
         }
 
-        own.FsmVariables.FindFsmObject(KindVariable).Value = kind;
-        own.SendEvent("REEL");
-        own.FsmVariables.FindFsmBool(FromLavaVariable).Value = control.FsmVariables.FindFsmBool(FromLavaVariable).Value;
-        own.SendEvent("CATCH");
+        // The catch shakes the screen and the pad of the one who caught it, and here the stone only comes out: what
+        // shakes, flashes or freezes this game is off while it is reeled in and caught (review of 4c45edd5)
+        var quieted = new List<HutongGames.PlayMaker.FsmStateAction>();
+        foreach (var state in own.Fsm.States) {
+            foreach (var action in state.Actions) {
+                if (action.Enabled && ToolCopies.IsQuieted(action)) {
+                    action.Enabled = false;
+                    quieted.Add(action);
+                }
+            }
+        }
+
+        try {
+            own.FsmVariables.FindFsmObject(KindVariable).Value = kind;
+            own.SendEvent(ReelEvent);
+            own.FsmVariables.FindFsmBool(FromLavaVariable).Value =
+                control.FsmVariables.FindFsmBool(FromLavaVariable).Value;
+            own.SendEvent(CatchEvent);
+        } finally {
+            foreach (var action in quieted) {
+                action.Enabled = true;
+            }
+        }
 
         snapshot.ApplyTo(thing);
         var scale = thing.transform.localScale;
