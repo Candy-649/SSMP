@@ -1236,8 +1236,10 @@ internal partial class CoopSave {
                 // "就算真的要跳过中间的步骤飞起来好歹也把现在的招在一帧里跳完啊")
                 var creature = OwnCreatures.Owning(pair.Key.GameObject)!;
                 var words = left.Select(step => (Player: host, Step: step)).ToList();
+                float? since = null;
                 if (LineOf(creature) is { MoveThrough: null } line) {
                     _stepsInLine.Remove(creature);
+                    since = line.Since;
                     Logger.Info(
                         $"[Own creatures] '{leap.Place}' goes through the {line.Steps.Count} step(s) of " +
                         $"{host.Username}'s game that waited in line behind those with them, as that game made them: " +
@@ -1247,7 +1249,7 @@ internal partial class CoopSave {
                         .OrderBy(each => each.Player.Id == host.Id ? each.Step.Order : uint.MaxValue).ToList();
                 }
 
-                GoThroughInAFrame(creature, words);
+                GoThroughInAFrame(creature, pair.Key, words, since);
             }
 
             TakeStepsHeldInMove(pair.Key.GameObject);
@@ -1288,18 +1290,34 @@ internal partial class CoopSave {
     /// the lace of the tower went from where her own leap ended into
     /// the scene host's next dive, past the states that turn her round, stop her rings and aim her dive (the user's log
     /// of 12-01, 20:35:35.234). Up to one that still waits behind a step that another state machine of the creature
-    /// holds here, which stays in line with those after it (see HeldFor).
+    /// than the one that played the move holds here, which stays in line with those after it (see HeldFor): the steps
+    /// that that one kept from before the move are taken or let go of in this frame too, at its first (see
+    /// TakeKeptStepsBefore; review of 3c95bf49: they held the rest back out of this frame).
     /// </summary>
-    private void GoThroughInAFrame(GameObject creature, List<(ClientPlayerData Player, CoopSaveUpdate Step)> words) {
+    /// <param name="creature">The creature.</param>
+    /// <param name="mover">The state machine that played the move.</param>
+    /// <param name="words">The steps, as that game made them.</param>
+    /// <param name="since">When the line began whose steps are among them (see InLine.Since), or null.</param>
+    private void GoThroughInAFrame(
+        GameObject creature,
+        Fsm mover,
+        List<(ClientPlayerData Player, CoopSaveUpdate Step)> words,
+        float? since
+    ) {
         for (var count = 0; count < words.Count; count++) {
-            if (HeldFor(words[count]) is var (machine, held)) {
-                StayInLine(creature, words.GetRange(count, words.Count - count), machine, held);
+            if (HeldFor(words[count], mover) is var (machine, held)) {
+                StayInLine(creature, words.GetRange(count, words.Count - count), machine, held, since);
                 words = words.GetRange(0, count);
                 break;
             }
         }
 
         PlayLastFramesAsIs(words);
+        var taken = _lineTaken;
+        if (since is { } began) {
+            _lineTaken = (creature, began);
+        }
+
         _takingStepsAfterMove = true;
         _settingOntoLatest = true;
         try {
@@ -1307,6 +1325,7 @@ internal partial class CoopSave {
                 OnOwnCreature(player, step);
             }
         } finally {
+            _lineTaken = taken;
             _takingStepsAfterMove = false;
             _settingOntoLatest = false;
             _stepsAsIs.Clear();
