@@ -106,9 +106,16 @@ internal partial class CoopHits {
     /// their character, the needle that a throw of theirs left in the room, or a tool of theirs.
     /// </summary>
     private bool SendsLagHit(HealthManager health, HitInstance hit) {
-        return HasMembers && OwnCreatures.OwningHealth(health) != null &&
-               (hit.IsHeroDamage || hit.Source != null && HeroHarpoon.IsLocalNeedlePart(hit.Source.transform) ||
-                LocalToolComponent.IsLocalTool(hit.Source));
+        return HasMembers && OwnCreatures.OwningHealth(health) != null && IsLocalPlayersHit(hit);
+    }
+
+    /// <summary>
+    /// Whether a hit is the local player's, by what struck as their blow does (see MakeDamagerHit): their character,
+    /// the needle that a throw of theirs left in the room, or a tool of theirs.
+    /// </summary>
+    private static bool IsLocalPlayersHit(HitInstance hit) {
+        return hit.IsHeroDamage || hit.Source != null && HeroHarpoon.IsLocalNeedlePart(hit.Source.transform) ||
+               LocalToolComponent.IsLocalTool(hit.Source);
     }
 
     /// <summary>

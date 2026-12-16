@@ -170,6 +170,39 @@ internal partial class CoopHits {
             typeof(HealthManager).GetMethod("Invincible", InstanceFlags, null, [typeof(HitInstance)], null),
             new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenHurt)
         );
+        AddHook(
+            typeof(HealthManager).GetMethod(
+                nameof(HealthManager.Hit), InstanceFlags, null, [typeof(HitInstance)], null
+            ),
+            new Func<Func<HealthManager, HitInstance, IHitResponder.HitResponse>, HealthManager, HitInstance,
+                IHitResponder.HitResponse>(OnCreatureHit)
+        );
+    }
+
+    /// <summary>
+    /// Hook for a hit on a creature that comes by no attack, through a state machine's action (TakeDamage, through
+    /// HitTaker) or by itself, like the moss flies that strike themselves dead for 9999 as their room tells them
+    /// (EnemyKillEventListener): one by no player on a creature that every game runs by itself is the scene host's
+    /// alone, as every hurt by no player is (see <see cref="TakesByNoPlayer"/>). A game that follows played its hurt
+    /// with nothing taken off and waited for the word of the scene host's (review of 14da193c). The hits of an attack,
+    /// which come here through <see cref="OnDamagerHit"/>, the replays, the hits that the game deals after a blow and
+    /// those of the local player go as they are taken there.
+    /// </summary>
+    private IHitResponder.HitResponse OnCreatureHit(
+        Func<HealthManager, HitInstance, IHitResponder.HitResponse> orig,
+        HealthManager self,
+        HitInstance hit
+    ) {
+        if (_struck != null || _untaken == self || _isReplaying || IsMakingLocalStrike || IsMakingBlowByNoPlayer ||
+            IsLocalPlayersHit(hit)) {
+            return orig(self, hit);
+        }
+
+        return TakesByNoPlayer(self) switch {
+            true => TakeByNoPlayer(self, hit, false, () => orig(self, hit)),
+            false => AnswerUntaken(self, hit),
+            _ => orig(self, hit)
+        };
     }
 
     /// <summary>
@@ -183,9 +216,9 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whether a creature answers a blow that this game does not take (see <see cref="AnswerUntaken"/>).
+    /// The creature that answers a blow that this game does not take now, or null (see <see cref="AnswerUntaken"/>).
     /// </summary>
-    private static bool _answeringUntaken;
+    private static HealthManager? _untaken;
 
     /// <summary>
     /// The answer of a creature to a blow by no player that this game does not take, as another game takes it (see
@@ -194,20 +227,22 @@ internal partial class CoopHits {
     /// on it as they do in the scene host's game, not passing on through it.
     /// </summary>
     private static IHitResponder.HitResponse AnswerUntaken(HealthManager health, HitInstance hit) {
-        _answeringUntaken = true;
+        var outer = _untaken;
+        _untaken = health;
         try {
             return health.Hit(hit);
         } finally {
-            _answeringUntaken = false;
+            _untaken = outer;
         }
     }
 
     /// <summary>
     /// Hook for the hurt and the block of a creature (HealthManager.TakeDamage, HealthManager.Invincible): none while
-    /// it answers a blow that this game does not take (see <see cref="AnswerUntaken"/>).
+    /// it answers a blow that this game does not take (see <see cref="AnswerUntaken"/>). What the thing that struck it
+    /// is told then sets off nothing that hurts another creature at once (review of 14da193c), which goes on as ever.
     /// </summary>
     private static void OnUntakenHurt(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
-        if (!_answeringUntaken) {
+        if (self != _untaken) {
             orig(self, hit);
         }
     }
