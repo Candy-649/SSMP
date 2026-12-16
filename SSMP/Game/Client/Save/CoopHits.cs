@@ -301,13 +301,13 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Whether this game's player stands still for a moment, from the moment until they are let go of (see
-    /// <see cref="EndPlayerStill"/>).
+    /// <see cref="EndPlayerStill"/>), the rest of its frame included, in which they do not stand yet (see
+    /// <see cref="HoldPlayerAtFrameEnd"/>).
     /// </summary>
     private static bool _playerHolding;
 
     /// <summary>
-    /// When this game's player began to stand still, in the game's time (Time.timeAsDouble), whose clocks stand from
-    /// then on for them (see <see cref="EndPlayerStill"/>).
+    /// When this game's player began to stand still, in the game's time (Time.timeAsDouble).
     /// </summary>
     private static double _playerHeldFrom;
 
@@ -330,11 +330,11 @@ internal partial class CoopHits {
     private static readonly List<PlayerAction> ReleasedWhileStill = [];
 
     /// <summary>
-    /// Whether this game's player stands still with a creature for a moment now (see <see cref="HoldLocalPlayer"/>):
-    /// the game's own code of the hero and of its clips takes no step meanwhile (see
-    /// <see cref="SkipWhilePlayerStands"/>), and their clocks stand.
+    /// Whether this game's player stands still with a creature for a moment now (see <see cref="HoldLocalPlayer"/>),
+    /// from the end of the frame of the moment until it is over: the game's own code of the hero and of its clips
+    /// takes no step meanwhile (see <see cref="SkipWhilePlayerStands"/>), and their clocks stand.
     /// </summary>
-    public static bool PlayerStands => Time.unscaledTime < _playerStillUntil;
+    private static bool PlayerStands => _playerStill != null && Time.unscaledTime < _playerStillUntil;
 
     /// <summary>
     /// Whether the moment that the game stands still for now goes half as long as the game has it (see
@@ -797,11 +797,15 @@ internal partial class CoopHits {
             typeof(DamageHero).GetMethod("TryClashTinkCollider", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<DamageHero, Collider2D>, DamageHero, Collider2D>(OnClashTink)
         );
+        AddILHook(
+            typeof(HeroController).GetMethod("Update", InstanceFlags, null, Type.EmptyTypes, null),
+            SkipHeroUpdateWhilePlayerStands
+        );
         foreach (var (type, name) in new[] {
-                     (typeof(HeroController), "Update"), (typeof(HeroController), "FixedUpdate"),
-                     (typeof(HeroController), "LateUpdate"), (typeof(HeroAnimationController), "Update"),
-                     (typeof(HeroNailImbuement), "Update"), (typeof(HeroSilkAcid), "Update"),
-                     (typeof(HeroWaterController), "Update"), (typeof(HeroWaterController), "FixedUpdate")
+                     (typeof(HeroController), "FixedUpdate"), (typeof(HeroController), "LateUpdate"),
+                     (typeof(HeroAnimationController), "Update"), (typeof(HeroNailImbuement), "Update"),
+                     (typeof(HeroSilkAcid), "Update"), (typeof(HeroWaterController), "Update"),
+                     (typeof(HeroWaterController), "FixedUpdate")
                  }) {
             AddILHook(type.GetMethod(name, InstanceFlags, null, Type.EmptyTypes, null), SkipWhilePlayerStands);
         }
@@ -818,7 +822,6 @@ internal partial class CoopHits {
                 ?.GetMethod("MoveNext", InstanceFlags),
             PlayerWaitInClash
         );
-        InControl.InputManager.OnUpdate += OnInputUpdate;
         if (PlayerClocks.Length < 10) {
             Logger.Error($"Found {PlayerClocks.Length} of the 10 clocks of the hero that stand with the player");
         }
@@ -950,6 +953,14 @@ internal partial class CoopHits {
 
         _hooks.Clear();
         InControl.InputManager.OnUpdate -= OnInputUpdate;
+        if (_playerStill != null) {
+            EndPlayerStill();
+        }
+
+        _playerHolding = false;
+        _playerStillUntil = 0f;
+        PressedWhileStill.Clear();
+        ReleasedWhileStill.Clear();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateEarlyThingStrikes;
@@ -1889,75 +1900,114 @@ internal partial class CoopHits {
     /// <summary>
     /// Has this game's player stand still with a creature for a moment, for as long as it does (see
     /// <see cref="StoppedBy"/>), as in a game of one, where the whole game stands still; here nothing else does. One
-    /// that stands still already stands until the later end of the two. While they stand, the game's own code of the
-    /// hero takes no step (see <see cref="SkipWhilePlayerStands"/>), what it waits for does not come nearer (see
-    /// <see cref="PlayerDeltaTime"/>, <see cref="PlayerWait"/>), and the buttons of their play that they press or let
-    /// go of meanwhile are kept for after (see <see cref="OnInputUpdate"/>); from the end of the frame on their state
-    /// machines, clips, bodies and tweens stand too (see <see cref="HoldPlayerAtFrameEnd"/>). They go on as the moment
-    /// is over (see <see cref="EndPlayerStill"/>). The player's figure in the others' games stands with them as they
-    /// do, but for its clips, which stand as told (see <see cref="FigureStandStill"/>).
+    /// that stands still already stands until the later end of the two. From the end of the frame on, as the creature
+    /// (see <see cref="HoldPlayerAtFrameEnd"/>), the game's own code of the hero takes no step (see
+    /// <see cref="SkipWhilePlayerStands"/>), its state machines, clips, bodies and tweens stand, what it waits for does
+    /// not come nearer (see <see cref="PlayerDeltaTime"/>, <see cref="PlayerWait"/>, <see cref="MovePlayerClocks"/>),
+    /// and the buttons of their play that they press or let go of meanwhile are kept for after (see
+    /// <see cref="SkipsHeroUpdate"/>). They go on as the moment is over (see <see cref="EndPlayerStill"/>). The
+    /// player's figure in the others' games stands with them as they do, but for its clips, which stand as told (see
+    /// <see cref="FigureStandStill"/>).
     /// </summary>
     private static void HoldLocalPlayer(MonoBehaviour runner, float length) {
         _playerStillUntil = Mathf.Max(_playerStillUntil, Time.unscaledTime + length);
         if (!_playerHolding) {
             _playerHolding = true;
-            _playerHeldFrom = Time.timeAsDouble;
+            // The input forgets whom it tells once it is reloaded (InControl.InputManager.ResetInternal)
+            InControl.InputManager.OnUpdate -= OnInputUpdate;
+            InControl.InputManager.OnUpdate += OnInputUpdate;
             runner.StartCoroutine(HoldPlayerAtFrameEnd());
         }
     }
 
     /// <summary>
-    /// Holds the state machines, clips, bodies and tweens of this game's player still at the end of the frame of the
-    /// moment, as a creature is held: what set off the moment may set the hero moving afresh, like the recoil of a
-    /// clash. Not where they were let go of already, nor twice.
+    /// Has this game's player stand still at the end of the frame of the moment, as a creature does: what set off the
+    /// moment may set the hero moving afresh, like the recoil of a clash, and in a game of one the frame goes on at its
+    /// speed too. Not where they were let go of already, nor twice.
     /// </summary>
     private static IEnumerator HoldPlayerAtFrameEnd() {
         yield return new WaitForEndOfFrame();
-        if (_playerHolding && _playerStill == null && PlayerStands && HeroController.SilentInstance is { } hero) {
-            _playerStill = new Still(hero.gameObject, true);
+        if (!_playerHolding || _playerStill != null) {
+            yield break;
+        }
+
+        if (Time.unscaledTime >= _playerStillUntil || HeroController.SilentInstance is not { } hero) {
+            _playerHolding = false;
+            yield break;
+        }
+
+        _playerStill = new Still(hero.gameObject, true);
+        _playerHeldFrom = _clocksMovedTo = Time.timeAsDouble;
+    }
+
+    /// <summary>
+    /// Lets this game's player go on if the moment for which they stand still is over (see
+    /// <see cref="EndPlayerStill"/>).
+    /// </summary>
+    private static void LetPlayerGoIfOver() {
+        if (_playerStill != null && !PlayerStands) {
+            EndPlayerStill();
         }
     }
 
     /// <summary>
     /// Lets this game's player go on as the moment for which they stood still is over, at the first step of their own
-    /// or of the input after it: what holds them lets go, and what the hero counted by the time of the game starts
-    /// that much later, as if its clocks had stood (see <see cref="PlayerClocks"/>).
+    /// or of the input after it (see <see cref="LetPlayerGoIfOver"/>), or as this game leaves the others: what holds
+    /// them lets go (review of 93fb40fa: left by the others within the moment, the player stood for good).
     /// </summary>
     private static void EndPlayerStill() {
         _playerHolding = false;
         var still = _playerStill;
         _playerStill = null;
         still?.LetGo();
+        Logger.Info(
+            $"[Strikes] The local player goes on after standing still for {Time.timeAsDouble - _playerHeldFrom:F3}s " +
+            $"of the game's time, with {PressedWhileStill.Count} button(s) pressed and {ReleasedWhileStill.Count} " +
+            "let go of meanwhile"
+        );
+    }
 
-        var held = Time.timeAsDouble - _playerHeldFrom;
-        if (HeroController.SilentInstance is { } hero) {
-            foreach (var clock in PlayerClocks) {
-                var of = clock.DeclaringType == typeof(HeroController)
-                    ? hero
-                    : (object?) hero.GetComponentInChildren(clock.DeclaringType!, true);
-                switch (of == null ? null : clock.GetValue(of)) {
-                    case double at:
-                        clock.SetValue(of, at + held);
-                        break;
-                    case float at:
-                        clock.SetValue(of, at + (float) held);
-                        break;
-                }
-            }
+    /// <summary>
+    /// The time of the game up to which the times that the hero keeps went on with this game's player standing still
+    /// (see <see cref="MovePlayerClocks"/>).
+    /// </summary>
+    private static double _clocksMovedTo;
+
+    /// <summary>
+    /// Has the times that the hero keeps go on by as much of the game's time as passed since they last did, at each
+    /// step of the hero's own code that this game's player skips as they stand still (see <see cref="PlayerClocks"/>):
+    /// so they stand for the player for as long as the hero's code does, and one that the hero set meanwhile, as
+    /// another creature hurt them, goes on from then (review of 93fb40fa: moved on by the whole moment, the harpoon
+    /// dash waited 0.4 s after a hurt at its end, not 0.1 s).
+    /// </summary>
+    private static void MovePlayerClocks() {
+        var now = Time.timeAsDouble;
+        var by = now - _clocksMovedTo;
+        _clocksMovedTo = now;
+        if (by <= 0d || HeroController.SilentInstance is not { } hero) {
+            return;
         }
 
-        Logger.Info(
-            $"[Strikes] The local player goes on after standing still for {held:F3}s of the game's time, with " +
-            $"{PressedWhileStill.Count} button(s) pressed and {ReleasedWhileStill.Count} let go of meanwhile"
-        );
+        var water = hero.GetComponent<HeroWaterController>();
+        foreach (var clock in PlayerClocks) {
+            var of = clock.DeclaringType == typeof(HeroController) ? hero : (object?) water;
+            switch (of == null ? null : clock.GetValue(of)) {
+                case double at:
+                    clock.SetValue(of, at + by);
+                    break;
+                case float at:
+                    clock.SetValue(of, at + (float) by);
+                    break;
+            }
+        }
     }
 
     /// <summary>
     /// The times that the hero keeps by the clocks of the game, of the start or the end of what it waits for: of the
     /// next throw of a tool, of the last slash, which the next turns the other way within a while of, of a hazard's
     /// respawn, of the harpoon dash, of a recoil, of a soft landing, of the jump of a shuttlecock, and in water of a
-    /// dash, its burst, an entry and a stand. These go on by as much as the player stood still, as they stand in a game
-    /// of one with the clock (scanned 12-16 in the game 1.1: read and written by the hero's own code alone).
+    /// dash, its burst and an entry. These go on by as much as the player stood still, as they stand in a game of one
+    /// with the clock (scanned 12-16 in the game 1.1: read and written by the hero's own code alone).
     /// </summary>
     private static readonly FieldInfo[] PlayerClocks = new[] {
         (typeof(HeroController), "canThrowTime"), (typeof(HeroController), "altAttackTime"),
@@ -1977,12 +2027,12 @@ internal partial class CoopHits {
 
     /// <summary>
     /// What the game's end of a clash waits for before the player may strike again (DamageHero.NailClash, 0.1 s of the
-    /// game's time): while this game's player stands still for it, that time of theirs, which stands meanwhile, as it
-    /// does in a game of one (see <see cref="PlayerTimeWait"/>; review of ad34caa0: it ran out within the moment, and
-    /// they struck again sooner than alone). Else the game's own wait.
+    /// game's time): where this game's player stands still for it, from the end of its frame on, that time of theirs,
+    /// which stands meanwhile, as it does in a game of one (see <see cref="PlayerTimeWait"/>; review of ad34caa0: it
+    /// ran out within the moment, and they struck again sooner than alone). Else the game's own wait.
     /// </summary>
     private static object PlayerWait(float seconds) {
-        return PlayerStands ? new PlayerTimeWait(seconds) : new WaitForSeconds(seconds);
+        return _playerHolding ? new PlayerTimeWait(seconds) : new WaitForSeconds(seconds);
     }
 
     /// <summary>
@@ -2031,46 +2081,51 @@ internal partial class CoopHits {
 
     /// <summary>
     /// What this game does as the game's input is read for a frame (InControl.InputManager.OnUpdate), before the hero
-    /// or anything else of the frame reads it: while this game's player stands still, it notes the buttons of their
-    /// play pressed and let go of, which the game of one reads meanwhile, as its code takes steps of no time then;
-    /// once the player goes on, the game reads them so (see <see cref="GiveHeldPresses"/>). Lets the player go on if
-    /// the moment is over, before any of their own steps (see <see cref="EndPlayerStill"/>).
+    /// or anything else of the frame reads it, in that order: lets this game's player go on if the moment for which
+    /// they stand still is over (see <see cref="LetPlayerGoIfOver"/>), and has the game read the buttons kept meanwhile
+    /// once they go on, so that their state machines read them as their code does (see
+    /// <see cref="GiveHeldPresses"/>).
     /// </summary>
     private static void OnInputUpdate(ulong tick, float time) {
-        if (!_playerHolding && PressedWhileStill.Count == 0 && ReleasedWhileStill.Count == 0) {
+        LetPlayerGoIfOver();
+        if (_playerStill == null) {
+            GiveHeldPresses();
+        }
+    }
+
+    /// <summary>
+    /// Notes the buttons of the play of this game's player pressed or let go of that the hero's own code would read at
+    /// a step skipped as they stand still (see <see cref="SkipsHeroUpdate"/>), which a game of one reads at steps of no
+    /// time within its moment.
+    /// </summary>
+    private static void NoteHeldButtons() {
+        if (InputHandler.Instance is not { inputActions: { } actions }) {
             return;
         }
 
-        if (PlayerStands) {
-            if (InputHandler.Instance is { inputActions: { } actions }) {
-                foreach (var button in HeldButtons(actions)) {
-                    if (button.WasPressed && !PressedWhileStill.Contains(button)) {
-                        PressedWhileStill.Add(button);
-                    }
-
-                    if (button.WasReleased && !ReleasedWhileStill.Contains(button)) {
-                        ReleasedWhileStill.Add(button);
-                    }
-                }
+        foreach (var button in HeldButtons(actions)) {
+            if (button.WasPressed && !PressedWhileStill.Contains(button)) {
+                PressedWhileStill.Add(button);
             }
 
-            return;
+            if (button.WasReleased && !ReleasedWhileStill.Contains(button)) {
+                ReleasedWhileStill.Add(button);
+            }
         }
-
-        if (_playerHolding) {
-            EndPlayerStill();
-        }
-
-        GiveHeldPresses();
     }
 
     /// <summary>
     /// Has the game read the buttons of the play of this game's player that they pressed or let go of while they
-    /// stood still as pressed or let go of in this frame, once they go on (see <see cref="OnInputUpdate"/>): one
-    /// pressed and let go of meanwhile as held for this frame, and let go of in the next, as a game of one reads such a
-    /// press within its moment.
+    /// stood still (see <see cref="NoteHeldButtons"/>) as pressed or let go of in this frame, once they go on, at the
+    /// first of the input's reading (see <see cref="OnInputUpdate"/>) and the hero's own step (see
+    /// <see cref="SkipsHeroUpdate"/>): one pressed and let go of meanwhile as held for this frame, and let go of in the
+    /// next, as a game of one reads such a press within its moment.
     /// </summary>
     private static void GiveHeldPresses() {
+        if (PressedWhileStill.Count == 0 && ReleasedWhileStill.Count == 0) {
+            return;
+        }
+
         var held = new InputControlState { State = true, Value = 1f, RawValue = 1f };
         foreach (var button in PressedWhileStill) {
             LastStateField?.SetValue(button, default(InputControlState));
@@ -2139,13 +2194,29 @@ internal partial class CoopHits {
     /// choice of its clips (HeroAnimationController.Update), of its imbued needle, its silk in acid and its swimming
     /// (HeroNailImbuement, HeroSilkAcid, HeroWaterController): none takes a step of its own while this game's player
     /// stands still with a creature for a moment (see <see cref="PlayerStands"/>), as none does in a game of one, where
-    /// the game stands still; the first after it lets the player go on (see <see cref="EndPlayerStill"/>). What hangs
-    /// off the hero's update (EventHooks.HeroControllerUpdate) runs on.
+    /// the game stands still; the first after it lets the player go on (see <see cref="LetPlayerGoIfOver"/>). The
+    /// hero's own update notes meanwhile what it would read of the input (see <see cref="SkipsHeroUpdate"/>). What
+    /// hangs off the hero's update (EventHooks.HeroControllerUpdate) runs on.
     /// </summary>
     private void SkipWhilePlayerStands(ILContext il) {
+        SkipStepsBy(il, SkipsPlayerStep);
+    }
+
+    /// <summary>
+    /// IL hook for the hero's own update (HeroController.Update), as for its other steps (see
+    /// <see cref="SkipWhilePlayerStands"/>, <see cref="SkipsHeroUpdate"/>).
+    /// </summary>
+    private void SkipHeroUpdateWhilePlayerStands(ILContext il) {
+        SkipStepsBy(il, SkipsHeroUpdate);
+    }
+
+    /// <summary>
+    /// Has a method return at once where the given check says so (see <see cref="SkipWhilePlayerStands"/>).
+    /// </summary>
+    private static void SkipStepsBy(ILContext il, Func<bool> skips) {
         var c = new ILCursor(il);
         var go = c.DefineLabel();
-        c.EmitDelegate<Func<bool>>(SkipsPlayerStep);
+        c.EmitDelegate(skips);
         c.Emit(OpCodes.Brfalse, go);
         c.Emit(OpCodes.Ret);
         c.MarkLabel(go);
@@ -2156,11 +2227,29 @@ internal partial class CoopHits {
     /// <see cref="SkipWhilePlayerStands"/>), letting them go on first if the moment is over.
     /// </summary>
     private static bool SkipsPlayerStep() {
-        if (_playerHolding && !PlayerStands) {
-            EndPlayerStill();
+        LetPlayerGoIfOver();
+        return PlayerStands;
+    }
+
+    /// <summary>
+    /// Whether the hero's own update waits while this game's player stands still (see
+    /// <see cref="SkipWhilePlayerStands"/>), letting them go on first if the moment is over. A step that waits takes
+    /// the clocks of the hero along (see <see cref="MovePlayerClocks"/>) and notes what it would read of the input,
+    /// which none but it reads (HeroController.LookForInput and LookForQueueInput), whichever comes first in a frame,
+    /// the hero or the input (see <see cref="NoteHeldButtons"/>; review of 93fb40fa: noted as the input was read, a
+    /// press might be read twice or never, by the order of the two). The first that goes on reads them, if the input
+    /// did not tell them yet (see <see cref="GiveHeldPresses"/>).
+    /// </summary>
+    private static bool SkipsHeroUpdate() {
+        LetPlayerGoIfOver();
+        if (PlayerStands) {
+            MovePlayerClocks();
+            NoteHeldButtons();
+            return true;
         }
 
-        return PlayerStands;
+        GiveHeldPresses();
+        return false;
     }
 
     /// <summary>
