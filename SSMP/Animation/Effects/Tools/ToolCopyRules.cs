@@ -31,7 +31,8 @@ internal static class ToolCopyRules {
     /// The things that the hero's own handling of their tools spawns, rather than throws, that are copied, by the name
     /// of their prefab: what those tools shoot, set down or leave behind, and the effects they make around the hero;
     /// and what the hero spawns with a tool on as they are hurt, the crystal that forms where they were hurt; and what
-    /// the hero's tools throw themselves rather than the hero: the three pins, the tacks and the long pin. Not the
+    /// the hero's tools throw themselves rather than the hero: the three pins, the tacks and the long pin; and the lure
+    /// of the linecaster, which the others see (USER 12-16 "感觉饵可以看得到"). Not the
     /// white glow of a big moment ("White Flash R"), which a tool lets out as it fires: it is a light larger than the
     /// whole view, for the screen of the player who used it, and washed over the screen of whoever watched (USER 11-16
     /// "不是的，是很大一片闪光，没有只在角色身上", of the one of a bind).
@@ -61,7 +62,37 @@ internal static class ToolCopyRules {
         "Revenge Crystal Hornet",
         "Tool TriPin",
         "Tool Tack",
-        "Fisherpin"
+        "Fisherpin",
+        "Linecaster Lure"
+    ];
+
+    /// <summary>
+    /// The things that a followed thing of a tool lets out, by the name of their prefab, which are followed too: what
+    /// the lure of the linecaster reels in, and what that comes out as or drops as it is struck - the rosaries, the
+    /// shell shards and the lava rock. What is caught is the catcher's: the others see it but can't pick it up, and see
+    /// no glow on it (USER 12-16 "钓上来的东西可不可以搞成另一边看得到但是不能拾取，只能拾取自己的，在另一边也不用亮光了";
+    /// the money and the items too: "跟鱼一样"). The stones and the lava rock come out in every game as the game has
+    /// them ("至于钓上来其他的熔岩块石头之类的不是鱼的就正常放出来"): see <see cref="ReelbugState.GoesOwnWay"/> and
+    /// <see cref="AsInTheGame"/>.
+    /// </summary>
+    public static readonly HashSet<string> LetOutByTracked = [
+        "Reelbug Enemy",
+        "Geo Small",
+        "Geo Large",
+        "Geo Large Smooth",
+        "Shell Shard 01",
+        "Shell Shard 02",
+        "DF Lava Rock FromScenery"
+    ];
+
+    /// <summary>
+    /// The things whose copies are as the game has the thing rather than only shown, by the name of their prefab: the
+    /// copy hurts the local player as the thing does, is drawn as it is rather than faint, and goes when it is done, by
+    /// itself, rather than when the thrower's thing goes. Its hits on creatures still only show, as the thrower's game
+    /// strikes with its own. The lava rock that a player fishes up flies at whoever is near in every game.
+    /// </summary>
+    public static readonly HashSet<string> AsInTheGame = [
+        "DF Lava Rock FromScenery"
     ];
 
     /// <summary>
@@ -71,7 +102,8 @@ internal static class ToolCopyRules {
     /// change (see <see cref="ToolSnapshot.ApplyTo"/>).
     /// </summary>
     private static readonly HashSet<string> StartLookFromThrower = [
-        "Tool Tack"
+        "Tool Tack",
+        "Reelbug Enemy"
     ];
 
     /// <summary>
@@ -197,7 +229,24 @@ internal static class ToolCopyRules {
         // game clearing the effects away
         ["Revenge Crystal Hornet"] = new() {
             ["FSM"] = ["ATTACK", "NAIL HIT", "SPAWN DEQUEUED", "CLEAR EFFECTS"]
+        },
+        // The thrower's strikes on what they caught, and its heal when it has one; the rest of its state machines goes
+        // by the thrower's game whole (see WhollyFromThrower)
+        ["Reelbug Enemy"] = new() {
+            ["Dmg Response"] = ["ATTACK", "HEAVY", "DIE", "HEAL"]
+        },
+        ["DF Lava Rock FromScenery"] = new() {
+            ["Projectile Break"] = ["PROJECTILE BREAK"]
         }
+    };
+
+    /// <summary>
+    /// The state machines of copied things that change state only as the thrower's do, by the name of the prefab of the
+    /// thing: every change of theirs comes from the thrower's game. What is caught struggles, hops and lands by rolls,
+    /// is reeled in by the thrower, and is picked up by them.
+    /// </summary>
+    private static readonly Dictionary<string, HashSet<string>> WhollyFromThrower = new() {
+        ["Reelbug Enemy"] = ["Control", "Poison Effects"]
     };
 
     /// <summary>
@@ -263,11 +312,12 @@ internal static class ToolCopyRules {
     }
 
     /// <summary>
-    /// The numbers, whole or not, that a state machine of a thing had when it changed state for a reason that only the
-    /// thrower's game knows of, which the copy decides by afterwards, by the name of the prefab of the thing and the name
-    /// of the state machine. A copy never rolls these itself. The rod turns the way the thrower's attack struck it; the
-    /// crystal has the tilt and the look that the thrower's rolled; a tack hops as the thrower's did when it is knocked,
-    /// shaken or breaks.
+    /// The numbers, whole or not, and the switches, that a state machine of a thing had when it changed state for a
+    /// reason that only the thrower's game knows of, which the copy decides by afterwards, by the name of the prefab of
+    /// the thing and the name of the state machine. A copy never rolls these itself. The rod turns the way the
+    /// thrower's attack struck it; the crystal has the tilt and the look that the thrower's rolled; a tack hops as the
+    /// thrower's did when it is knocked, shaken or breaks; what is caught lands with the splash of lava if it came out
+    /// of lava.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, string[]>> CarriedFloats = new() {
         ["Tool Lightning Rod"] = new() {
@@ -278,6 +328,10 @@ internal static class ToolCopyRules {
         },
         ["Tool Tack"] = new() {
             ["Control"] = ["Speed X", "Speed Y", "Angle", "Speed"]
+        },
+        // Whether what is caught came out of lava, which the lure tells it as it is caught
+        ["Reelbug Enemy"] = new() {
+            ["Control"] = ["From Lava"]
         }
     };
 
@@ -298,7 +352,9 @@ internal static class ToolCopyRules {
         ["Flint Effects Poison"] = FlintState.Instance,
         ["Tool Pin"] = PinState.Instance,
         ["Tool TriPin"] = PinState.Instance,
-        ["Fisherpin"] = PinState.Instance
+        ["Fisherpin"] = PinState.Instance,
+        ["Linecaster Lure"] = LureState.Instance,
+        ["Reelbug Enemy"] = ReelbugState.Instance
     };
 
     /// <summary>
@@ -307,7 +363,9 @@ internal static class ToolCopyRules {
     /// </summary>
     private static readonly Dictionary<string, float> StreamIntervals = new() {
         ["Clockwork Hatchling"] = 0.1f,
-        ["Hero Wisp Fireball"] = 0.1f
+        ["Hero Wisp Fireball"] = 0.1f,
+        ["Linecaster Lure"] = 0.1f,
+        ["Reelbug Enemy"] = 0.1f
     };
 
     /// <summary>
@@ -344,14 +402,17 @@ internal static class ToolCopyRules {
                          stateFsms.TryGetValue(fsmName, out var stateEvents)
             ? stateEvents
             : null;
-        set = inAnyState == null && inOneState == null ? null : new ThrowerEventSet(inAnyState, inOneState);
+        var all = WhollyFromThrower.TryGetValue(prefabName, out var whole) && whole.Contains(fsmName);
+        set = inAnyState == null && inOneState == null && !all
+            ? null
+            : new ThrowerEventSet(inAnyState, inOneState, all);
         EventSets[(prefabName, fsmName)] = set;
         return set;
     }
 
     /// <summary>
-    /// The names of the numbers, whole or not, of a state machine of a copied thing that go with its changes of state
-    /// from the thrower's game, in the order they are sent.
+    /// The names of the numbers, whole or not, and the switches, of a state machine of a copied thing that go with its
+    /// changes of state from the thrower's game, in the order they are sent.
     /// </summary>
     /// <param name="prefabName">The name of the prefab of the thing.</param>
     /// <param name="fsmName">The name of the state machine.</param>
@@ -365,9 +426,14 @@ internal static class ToolCopyRules {
 
 /// <summary>
 /// The events of a state machine of a copied thing that only the thrower's game can know of: some in whatever state the
-/// state machine is in, and some in one state only.
+/// state machine is in, and some in one state only, or every event of it.
 /// </summary>
 internal sealed class ThrowerEventSet {
+    /// <summary>
+    /// Whether every event of the state machine is one that only the thrower's game can know of.
+    /// </summary>
+    private readonly bool _all;
+
     /// <summary>
     /// The events in whatever state.
     /// </summary>
@@ -378,9 +444,14 @@ internal sealed class ThrowerEventSet {
     /// </summary>
     private readonly HashSet<(string State, string Event)> _inOneState;
 
-    public ThrowerEventSet(HashSet<string>? inAnyState, HashSet<(string State, string Event)>? inOneState) {
+    public ThrowerEventSet(
+        HashSet<string>? inAnyState,
+        HashSet<(string State, string Event)>? inOneState,
+        bool all
+    ) {
         _inAnyState = inAnyState ?? [];
         _inOneState = inOneState ?? [];
+        _all = all;
     }
 
     /// <summary>
@@ -389,7 +460,7 @@ internal sealed class ThrowerEventSet {
     /// <param name="state">The name of the state the state machine is in.</param>
     /// <param name="eventName">The name of the event.</param>
     public bool Has(string? state, string eventName) {
-        return _inAnyState.Contains(eventName) || IsInOneStateOnly(state, eventName);
+        return _all || _inAnyState.Contains(eventName) || IsInOneStateOnly(state, eventName);
     }
 
     /// <summary>
@@ -399,7 +470,7 @@ internal sealed class ThrowerEventSet {
     /// <param name="state">The name of the state the state machine is in.</param>
     /// <param name="eventName">The name of the event.</param>
     public bool IsInOneStateOnly(string? state, string eventName) {
-        return _inOneState.Count > 0 && state != null && !_inAnyState.Contains(eventName) &&
+        return !_all && _inOneState.Count > 0 && state != null && !_inAnyState.Contains(eventName) &&
                _inOneState.Contains((state, eventName));
     }
 }

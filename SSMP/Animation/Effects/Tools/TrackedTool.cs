@@ -64,6 +64,12 @@ internal class TrackedTool : MonoBehaviour {
     private float _streamTimer;
 
     /// <summary>
+    /// Whether the thing goes its own way in every game after the changes of state of this frame, so that it is no
+    /// longer followed once they went (see <see cref="GoesOwnWayAfterChanges"/>).
+    /// </summary>
+    private bool _goesOwnWay;
+
+    /// <summary>
     /// Called with each message about the thing once it may go to the partner.
     /// </summary>
     [NonSerialized]
@@ -92,6 +98,7 @@ internal class TrackedTool : MonoBehaviour {
         Damagers = GetComponentsInChildren<DamageEnemies>(true);
         _announced = false;
         _motionPending = false;
+        _goesOwnWay = false;
         _streamTimer = ToolCopyRules.GetStreamInterval(prefabName);
         _held.Clear();
         _changes.Clear();
@@ -148,9 +155,25 @@ internal class TrackedTool : MonoBehaviour {
     }
 
     private void LateUpdate() {
+        if (_goesOwnWay) {
+            End();
+            return;
+        }
+
         SendStateChanges();
         SendMotion();
         Stream();
+    }
+
+    /// <summary>
+    /// Stops following the thing once the changes of state of this frame went: from then on every game has it as its
+    /// own, like a stone that the linecaster reeled in, which comes out in every game as the game's (see
+    /// ReelbugState.GoesOwnWay).
+    /// </summary>
+    public void GoesOwnWayAfterChanges() {
+        if (Live) {
+            _goesOwnWay = true;
+        }
     }
 
     /// <summary>

@@ -79,14 +79,21 @@ internal class ThrownTool : BaseAttackTool {
                     break;
                 case ToolMessageKind.End:
                     if (Copies.TryGetValue(key, out var copy) && copy != null) {
-                        var drawn = SaysPictures(copy.PrefabName)
-                            ? $"; it was drawn as {DescribePictures(copy.gameObject)}"
-                            : "";
-                        Logger.Info(
-                            $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Item2}) goes, as the " +
-                            $"partner's is gone{drawn}"
-                        );
-                        Object.Destroy(copy.gameObject);
+                        if (ToolCopyRules.AsInTheGame.Contains(copy.PrefabName)) {
+                            Logger.Info(
+                                $"[Tools] The partner's '{copy.PrefabName}' ({key.Item2}) is gone, and its copy here " +
+                                "goes when it is done"
+                            );
+                        } else {
+                            var drawn = SaysPictures(copy.PrefabName)
+                                ? $"; it was drawn as {DescribePictures(copy.gameObject)}"
+                                : "";
+                            Logger.Info(
+                                $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Item2}) goes, as the " +
+                                $"partner's is gone{drawn}"
+                            );
+                            Object.Destroy(copy.gameObject);
+                        }
                     }
 
                     Copies.Remove(key);
@@ -138,7 +145,9 @@ internal class ThrownTool : BaseAttackTool {
             return;
         }
 
-        var prefab = ToolCopies.FindPrefab(spawn.PrefabName);
+        var prefab = ToolCopyRules.LetOutByTracked.Contains(spawn.PrefabName)
+            ? ToolCopies.FindLetOutPrefab(spawn.PrefabName)
+            : ToolCopies.FindPrefab(spawn.PrefabName);
         if (prefab == null) {
             Logger.Warn($"There is no tool thing '{spawn.PrefabName}' to show for the partner");
             return;
@@ -189,10 +198,12 @@ internal class ThrownTool : BaseAttackTool {
             copy.AddComponent<FollowPlayer>().Follow(playerObject.transform, spawn.Offset);
         }
 
-        TeammateEffects.Faint(
-            copy,
-            copy.TryGetComponent<Rigidbody2D>(out _) || copy.TryGetComponent<tk2dBaseSprite>(out _)
-        );
+        if (!ToolCopyRules.AsInTheGame.Contains(spawn.PrefabName)) {
+            TeammateEffects.Faint(
+                copy,
+                copy.TryGetComponent<Rigidbody2D>(out _) || copy.TryGetComponent<tk2dBaseSprite>(out _)
+            );
+        }
 
         Copies[key] = marker;
         var place = copy.transform.position;
@@ -456,28 +467,29 @@ internal class ThrownTool : BaseAttackTool {
                 number.Value = floats[i];
             } else if (fsm.FsmVariables.FindFsmInt(names[i]) is { } whole) {
                 whole.Value = Mathf.RoundToInt(floats[i]);
+            } else if (fsm.FsmVariables.FindFsmBool(names[i]) is { } flag) {
+                flag.Value = floats[i] != 0f;
             }
         }
 
-        // A copy made this frame has not started its state machine yet, which would then enter the state a second
-        // time as it starts; and what the state spawns as it starts comes out where the thrower's thing was
-        if (!fsm.Fsm.Started) {
-            fsm.Fsm.Start();
-        }
-
-        // Entered as the copy's own state machine would enter it, so that what the state spawns as it starts is the
-        // copy's own, which only shows (ToolCopies.OnSpawn knows a copy by the state machine that runs). Set from here
-        // with none running, a bola that the thrower's hit sent on threw the game's own balls, and their blast counted
-        // as this player's blows on the boss, which took the partner's blast twice (11-05)
-        snapshot.ApplyTo(copy.gameObject);
-        HutongGames.PlayMaker.FsmExecutionStack.PushFsm(fsm.Fsm);
-        try {
-            fsm.Fsm.SetState(state);
-        } finally {
-            HutongGames.PlayMaker.FsmExecutionStack.PopFsm();
+        // What goes its own way from here comes out as this game's own, and the copy has done its part
+        if (ReelbugState.GoesOwnWay(copy.gameObject, copy.PrefabName, fsm.FsmName, state)) {
+            snapshot.ApplyTo(copy.gameObject);
+            ReelbugState.LetOut(copy.gameObject, snapshot, key.Item2);
+            Copies.Remove(key);
+            Object.Destroy(copy.gameObject);
+            return;
         }
 
         snapshot.ApplyTo(copy.gameObject);
+        EnterAsCopy(fsm.Fsm, state);
+        snapshot.ApplyTo(copy.gameObject);
+
+        // Not for a thing whose state goes all the time: what is caught hops about by the second for half a minute,
+        // and the log has its catch and its end
+        if (!SaysPictures(copy.PrefabName)) {
+            return;
+        }
 
         var place = copy.transform.position;
         Logger.Info(
@@ -485,6 +497,29 @@ internal class ThrownTool : BaseAttackTool {
             $"'{fsm.FsmName}' as the partner's did, at ({place.x:0.00}, {place.y:0.00}); " +
             DescribePictures(copy.gameObject)
         );
+    }
+
+    /// <summary>
+    /// Puts a state machine of a copy in a state as the thrower's went to it. A copy made this frame has not started
+    /// its state machine yet, which would then enter the state a second time as it starts; and the state is entered as
+    /// the copy's own state machine would enter it, so that what it spawns as it starts is the copy's own, which only
+    /// shows (ToolCopies.OnSpawn knows a copy by the state machine that runs). Set from here with none running, a bola
+    /// that the thrower's hit sent on threw the game's own balls, and their blast counted as this player's blows on the
+    /// boss, which took the partner's blast twice (11-05).
+    /// </summary>
+    /// <param name="fsm">The state machine of the copy.</param>
+    /// <param name="state">The state.</param>
+    internal static void EnterAsCopy(HutongGames.PlayMaker.Fsm fsm, string state) {
+        if (!fsm.Started) {
+            fsm.Start();
+        }
+
+        HutongGames.PlayMaker.FsmExecutionStack.PushFsm(fsm);
+        try {
+            fsm.SetState(state);
+        } finally {
+            HutongGames.PlayMaker.FsmExecutionStack.PopFsm();
+        }
     }
 
     /// <summary>
@@ -518,7 +553,10 @@ internal class ThrownTool : BaseAttackTool {
                     continue;
                 }
 
-                Object.Destroy(pair.Value.gameObject);
+                // What is as the game has it goes by itself when it is done
+                if (!ToolCopyRules.AsInTheGame.Contains(pair.Value.PrefabName)) {
+                    Object.Destroy(pair.Value.gameObject);
+                }
             }
 
             (gone ??= []).Add(pair.Key);

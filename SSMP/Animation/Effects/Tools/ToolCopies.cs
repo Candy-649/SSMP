@@ -210,6 +210,12 @@ internal static class ToolCopies {
     private static readonly HashSet<string> MissingPrefabs = [];
 
     /// <summary>
+    /// The prefabs of the things that followed things let out, by their name, once found (see
+    /// <see cref="FindLetOutPrefab"/>).
+    /// </summary>
+    private static readonly Dictionary<string, GameObject> LetOutPrefabs = new();
+
+    /// <summary>
     /// Whether the hooks are in place.
     /// </summary>
     private static bool _installed;
@@ -710,6 +716,15 @@ internal static class ToolCopies {
         if (changed && eventName != null && LocalFsms.TryGetValue(self, out var local) &&
             local.Events.Has(from, eventName)) {
             local.Tool.QueueStateChange(local.Index, transition!.ToState, self);
+            if (ReelbugState.IsCatch(local.Tool.PrefabName, self.Name, transition.ToState)) {
+                var ownWay = ReelbugState.GoesOwnWay(
+                    local.Tool.gameObject, local.Tool.PrefabName, self.Name, transition.ToState
+                );
+                ReelbugState.SayCaught(local.Tool.gameObject, local.Tool.Id, ownWay);
+                if (ownWay) {
+                    local.Tool.GoesOwnWayAfterChanges();
+                }
+            }
         }
 
         return changed;
@@ -802,7 +817,8 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Reads the numbers, whole or not, of a state machine of a followed thing that go with its changes of state.
+    /// Reads the numbers, whole or not, and the switches, of a state machine of a followed thing that go with its
+    /// changes of state, a switch as 1 when it is on.
     /// </summary>
     internal static float[] ReadCarriedFloats(Fsm fsm, TrackedTool tracked) {
         var names = ToolCopyRules.GetCarriedFloats(tracked.PrefabName, fsm.Name);
@@ -810,6 +826,7 @@ internal static class ToolCopies {
         for (var i = 0; i < names.Length; i++) {
             floats[i] = fsm.Variables.FindFsmFloat(names[i]) is { } number ? number.Value
                 : fsm.Variables.FindFsmInt(names[i]) is { } whole ? whole.Value
+                : fsm.Variables.FindFsmBool(names[i]) is { Value: true } ? 1f
                 : 0f;
         }
 
@@ -1299,6 +1316,9 @@ internal static class ToolCopies {
 
                 if (IsHeroToolsFsm() && ToolCopyRules.HeroToolSpawns.Contains(prefab!.name)) {
                     Track(spawned, prefab.name);
+                } else if (owner.TryGetComponent<TrackedTool>(out var letOutBy) && letOutBy.Live &&
+                           ToolCopyRules.LetOutByTracked.Contains(prefab!.name)) {
+                    Track(spawned, prefab.name);
                 }
             }
         } catch (Exception e) {
@@ -1421,6 +1441,28 @@ internal static class ToolCopies {
     }
 
     /// <summary>
+    /// The prefab of a thing that a followed thing lets out (see ToolCopyRules.LetOutByTracked) by its name, from what
+    /// the game has loaded: they come from what is caught, which is no part of the hero. One that is not loaded yet is
+    /// looked for again the next time, as a room loads what its waters hold.
+    /// </summary>
+    /// <param name="name">The name of the prefab.</param>
+    /// <returns>The prefab, or null if it is not loaded.</returns>
+    public static GameObject? FindLetOutPrefab(string name) {
+        if (LetOutPrefabs.TryGetValue(name, out var prefab) && prefab != null) {
+            return prefab;
+        }
+
+        foreach (var candidate in Resources.FindObjectsOfTypeAll<GameObject>()) {
+            if (candidate.name == name && !candidate.scene.IsValid() && candidate.transform.parent == null) {
+                LetOutPrefabs[name] = candidate;
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The prefabs of every copied thing (see <see cref="FindPrefabs"/>), found again, as what the hero spawns as it is
     /// hurt is only known with a hero.
     /// </summary>
@@ -1533,10 +1575,11 @@ internal static class ToolCopies {
     /// <summary>
     /// Makes a copy of a prefab that belongs to the partner: it is marked as theirs, counts against none of the local
     /// player's tools and can't hurt the local player, but for the pins and tacks with PvP on, whose hurt ThrownTool
-    /// gives them (ThrownTool.PvpDamageOf). Taken out of it is what would reach into this game: what breaks
-    /// it by this player's view, spends this player's tools, deals its damage by any other way than a hit, ends the
-    /// local player's own dust clouds, or lets this player's attacks knock it about. Switched off rather
-    /// than taken out is what shakes the screen, since the animation events that call it still find it.
+    /// gives them (ThrownTool.PvpDamageOf), and what is as the game has it (ToolCopyRules.AsInTheGame). Taken out of it
+    /// is what would reach into this game: what breaks it by this player's view, spends this player's tools, deals its
+    /// damage by any other way than a hit, ends the local player's own dust clouds, lets this player's attacks knock it
+    /// about, or lets this player pick it up. Switched off rather than taken out is what shakes the screen, since the
+    /// animation events that call it still find it.
     /// </summary>
     private static GameObject MakeCopyPrefab(GameObject prefab) {
         if (_holder == null) {
@@ -1555,7 +1598,12 @@ internal static class ToolCopies {
             LimiterToolField?.SetValue(limiter, null);
         }
 
-        RemoveAll<DamageHero>(copyPrefab);
+        if (!ToolCopyRules.AsInTheGame.Contains(prefab.name)) {
+            RemoveAll<DamageHero>(copyPrefab);
+        }
+
+        // Only the player whose it is picks it up: a copy of their rosaries or shards never goes into this player's
+        RemoveAll<CurrencyObjectBase>(copyPrefab);
         RemoveAll<FreezeMomentOnEnable>(copyPrefab);
         RemoveAll<ToolBreakRangeHandler>(copyPrefab);
         RemoveAll<ToolUsageCounter>(copyPrefab);

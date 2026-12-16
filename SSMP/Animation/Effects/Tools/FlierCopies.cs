@@ -24,7 +24,7 @@ internal class FlierState : IToolState {
     protected const int MaxParts = 16;
 
     /// <inheritdoc/>
-    public void PrepareCopyPrefab(GameObject copyPrefab) {
+    public virtual void PrepareCopyPrefab(GameObject copyPrefab) {
         // The copy does nothing by itself: no mind of its own, nothing that tells it of what happens in this game,
         // nothing that touches anything, and moved only by what the thrower's game sends
         foreach (var flier in copyPrefab.GetComponentsInChildren<ClockworkHatchling>(true)) {
@@ -93,8 +93,21 @@ internal class FlierState : IToolState {
         writer.Write(body == null || body.enabled);
         writer.Write(shown);
         writer.Write(emitting);
+        WriteMore(writer, thing);
         writer.Flush();
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// Writes what else a thing of this kind shows, after what every such thing shows.
+    /// </summary>
+    protected virtual void WriteMore(BinaryWriter writer, GameObject thing) {
+    }
+
+    /// <summary>
+    /// Puts on a copy what else a thing of this kind showed, as <see cref="WriteMore"/> wrote it.
+    /// </summary>
+    protected virtual void ApplyMore(BinaryReader reader, GameObject copy) {
     }
 
     /// <inheritdoc/>
@@ -136,6 +149,8 @@ internal class FlierState : IToolState {
                 particles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
         }
+
+        ApplyMore(reader, copy);
     }
 
     /// <inheritdoc/>
