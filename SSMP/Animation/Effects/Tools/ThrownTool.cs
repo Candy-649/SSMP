@@ -485,17 +485,13 @@ internal class ThrownTool : BaseAttackTool {
         EnterAsCopy(fsm.Fsm, state);
         snapshot.ApplyTo(copy.gameObject);
 
-        // Not for a thing whose state goes all the time: what is caught hops about by the second for half a minute,
-        // and the log has its catch and its end
-        if (!SaysPictures(copy.PrefabName)) {
-            return;
-        }
-
+        // What its pictures are drawn from is not told for a thing whose state goes all the time: what is caught hops
+        // about by the second for half a minute
         var place = copy.transform.position;
         Logger.Info(
             $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Item2}) goes to '{state}' of " +
-            $"'{fsm.FsmName}' as the partner's did, at ({place.x:0.00}, {place.y:0.00}); " +
-            DescribePictures(copy.gameObject)
+            $"'{fsm.FsmName}' as the partner's did, at ({place.x:0.00}, {place.y:0.00})" +
+            (SaysPictures(copy.PrefabName) ? $"; {DescribePictures(copy.gameObject)}" : "")
         );
     }
 

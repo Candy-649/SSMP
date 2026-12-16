@@ -87,9 +87,10 @@ internal static class ToolCopyRules {
 
     /// <summary>
     /// The things whose copies are as the game has the thing rather than only shown, by the name of their prefab: the
-    /// copy hurts the local player as the thing does, is drawn as it is rather than faint, and goes when it is done, by
-    /// itself, rather than when the thrower's thing goes. Its hits on creatures still only show, as the thrower's game
-    /// strikes with its own. The lava rock that a player fishes up flies at whoever is near in every game.
+    /// copy hurts the local player as the thing does, is drawn as it is rather than faint, breaks as the game breaks
+    /// it, and goes when it is done, by itself, rather than when the thrower's thing goes. Its hits on creatures still
+    /// only show, as the thrower's game strikes with its own. The lava rock that a player fishes up flies at whoever is
+    /// near in every game, and bursts in each as it lies there long enough or hits someone there.
     /// </summary>
     public static readonly HashSet<string> AsInTheGame = [
         "DF Lava Rock FromScenery"
@@ -234,9 +235,6 @@ internal static class ToolCopyRules {
         // by the thrower's game whole (see WhollyFromThrower)
         ["Reelbug Enemy"] = new() {
             ["Dmg Response"] = ["ATTACK", "HEAVY", "DIE", "HEAL"]
-        },
-        ["DF Lava Rock FromScenery"] = new() {
-            ["Projectile Break"] = ["PROJECTILE BREAK"]
         }
     };
 
