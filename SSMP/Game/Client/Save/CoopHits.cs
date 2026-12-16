@@ -280,6 +280,12 @@ internal partial class CoopHits {
     private static readonly Dictionary<GameObject, float> StillUntil = new();
 
     /// <summary>
+    /// Until when the clips of each figure of a player of another game who stands still with a creature for a moment
+    /// stand (see <see cref="FigureStandStill"/>), in real time.
+    /// </summary>
+    private static readonly Dictionary<GameObject, float> FigureStillUntil = new();
+
+    /// <summary>
     /// Until when this game's player stands still with a creature for a moment (see <see cref="HoldLocalPlayer"/>), in
     /// real time. In a game of one the player stands still at a clash with everything else. While others play the save
     /// the creature alone did, and the player struck on at once, at the same attack, which was still out as the
@@ -1868,20 +1874,29 @@ internal partial class CoopHits {
     /// <summary>
     /// Has the clips of the figure of a player of another game stand for as long as the moment for which that player
     /// stands still there (see <see cref="StoppedBy"/>): the figure stands where that game shows them anyway, but
-    /// plays the clip on that it was told of. One that a later word starts goes on.
+    /// plays the clip on that it was told of. A clip that a later word starts meanwhile stands at its start until the
+    /// end, as the game pauses a clip so. One that stands already stands until the later end of the two (review of
+    /// ad34caa0: the first let it go at its own end).
     /// </summary>
     private static IEnumerator FigureStandStill(GameObject figure, float length) {
+        var until = Time.unscaledTime + length;
+        if (FigureStillUntil.TryGetValue(figure, out var stands)) {
+            FigureStillUntil[figure] = Mathf.Max(stands, until);
+            yield break;
+        }
+
+        FigureStillUntil[figure] = until;
         var clips = figure.GetComponentsInChildren<tk2dSpriteAnimator>()
             .Where(clip => clip.Playing && !clip.Paused).ToList();
         foreach (var clip in clips) {
             clip.Pause();
         }
 
-        var until = Time.unscaledTime + length;
-        while (Time.unscaledTime < until) {
+        while (Time.unscaledTime < FigureStillUntil[figure]) {
             yield return null;
         }
 
+        FigureStillUntil.Remove(figure);
         foreach (var clip in clips) {
             if (clip != null && clip.Paused) {
                 clip.Resume();
@@ -2025,10 +2040,13 @@ internal partial class CoopHits {
         /// <summary>
         /// Lets the creature go on as it was. Where a blow or a word took one of its state machines into another state
         /// meanwhile, what that set its bodies moving at was taken by the hold, and they go on from standing, not at
-        /// their speed from before, as a creature knocked back by a blow did (review of 273a6e7).
+        /// their speed from before, as a creature knocked back by a blow did (review of 273a6e7). The player goes on
+        /// at their speed from before all the same, as their own code, not their state machines, moves them, and sets
+        /// it anew at once where it moves them otherwise now (review of ad34caa0: the game's own end of a clash, which
+        /// does not wait for the hold, cancels their attack, and they lost the speed of a jump or a fall).
         /// </summary>
         public void LetGo() {
-            var stepped = _machines.Exists(each =>
+            var stepped = !_player && _machines.Exists(each =>
                 each.Machine.ActiveState != each.State || each.State != null && each.State.RealStartTime != each.Entered
             );
             foreach (var (machine, _, _) in _machines) {
