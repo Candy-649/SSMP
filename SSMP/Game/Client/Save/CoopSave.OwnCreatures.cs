@@ -560,10 +560,8 @@ internal partial class CoopSave {
     /// <summary>
     /// The steps of the scene host's, with whose game they came from, that a state machine of a creature that every
     /// game runs by itself gets to here by itself from where it is, or is told to go to once another one of its
-    /// creature gets to a step of its own (see <see cref="ToldOnTheWay"/>), or that came after a step there of another
-    /// one of its object that that one has not got to here yet (see <see cref="KeepsBehindEarlierStep"/>), the first
-    /// first, as long as it has not got to them (see <see cref="KeepOwnStep"/>), with whether it got to each by itself
-    /// from where it was as it came.
+    /// creature gets to a step of its own (see <see cref="ToldOnTheWay"/>), the first first, as long as it has not got
+    /// to them (see <see cref="KeepOwnStep"/>), with whether it got to each by itself from where it was as it came.
     /// </summary>
     private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step, bool ByItself)>>
         _keptOwnSteps = new();
@@ -575,15 +573,10 @@ internal partial class CoopSave {
     private bool _takingKeptSteps;
 
     /// <summary>
-    /// The steps of the scene host's, with whose game they came from, that came for a state machine of a creature that
-    /// every game runs by itself while it was still on its way to steps of the scene host's that it gets to by itself
-    /// (see <see cref="_keptOwnSteps"/>), or to where that one was (see <see cref="StillOnItsWay"/>), from the first
-    /// one that it does not get to by itself on, as they came, with what that game told of what its steps did there,
-    /// and every step after them of the creature's other state machines and of its parts: it plays its move through,
-    /// and takes them then (see <see cref="KeepsForAfterMove"/>). A creature has them for one of its state machines at
-    /// a time.
+    /// The line of steps of the scene host's of each creature that every game runs by itself that has one (see
+    /// <see cref="InLine"/>), by the creature.
     /// </summary>
-    private readonly Dictionary<Fsm, List<(ClientPlayerData Player, CoopSaveUpdate Step)>> _stepsAfterMove = new();
+    private readonly Dictionary<GameObject, InLine> _stepsInLine = new();
 
     /// <summary>
     /// The state of the last step of each state machine of a creature that every game runs by itself that came from
@@ -605,8 +598,8 @@ internal partial class CoopSave {
     private const float MoveThroughWait = 0.5f;
 
     /// <summary>
-    /// Whether this game takes the steps of the scene host's that a state machine kept for after its move (see
-    /// <see cref="UpdateStepsAfterMove"/>).
+    /// Whether this game takes steps of the scene host's that waited here, in line (see
+    /// <see cref="UpdateStepsInLine"/>) or kept, which go into no line behind a move played through as it does.
     /// </summary>
     private bool _takingStepsAfterMove;
 
@@ -3145,14 +3138,14 @@ internal partial class CoopSave {
         // it free of the local player, which is of the move that it plays here (see CoopSave.OwnStruckFree)
         if (!_takingStepsAfterMove &&
             update.PartCount is not (OwnEmptiedPart or OwnStrikeDonePart or OwnStruckFreePart) &&
-            PlaysMoveThrough(creature) is { } waiting &&
+            LineOf(creature) is { MoveThrough: var (waiting, _) } afterMove &&
             (MachineKeys.FindOn(creature, update.FsmName) is not { } its || !AwaitsLocalBlow(its.Fsm))) {
-            var afterMove = _stepsAfterMove[waiting];
-            afterMove.Add((player, update));
+            var at = PlaceInLine(afterMove, player, update);
+            afterMove.Steps.Insert(at, (player, update));
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{update.FsmName}' in " +
-                $"{player.Username}'s game (part {update.PartCount}), which waits behind " +
-                $"{afterMove.Count - 1} step(s) of that game until its move in '{waiting.Name}' is through here"
+                $"{player.Username}'s game (part {update.PartCount}), which waits behind {at} step(s) of that game " +
+                $"until its move in '{waiting.Name}' is through here"
             );
             return;
         }
@@ -3277,15 +3270,13 @@ internal partial class CoopSave {
         }
 
         // A step of a part while its creature here plays a move by itself, or of any state machine of a creature that
-        // holds this game's player in a catch here by another (see HoldsAPlayer), or one that came there after the end
-        // of a leap that another state machine of its object still plays here (see CameAfterOwnLeap): it goes on as
-        // the creature tells it here, and from the latest of these once the creature is through (see
-        // TakeStepsHeldInMove). Taken, the step of the charging stick insect's other state machine pulled it 0.4 as it
-        // drilled the user, and set off its check of the ground, which cancels the attack (the user's log of 12-05,
-        // 21:42:31.259; USER 12-06 "总之写成通用规则，用蕾丝那套")
+        // holds this game's player in a catch here by another (see HoldsAPlayer): it goes on as the creature tells it
+        // here, and from the latest of these once the creature is through (see TakeStepsHeldInMove). Taken, the step of
+        // the charging stick insect's other state machine pulled it 0.4 as it drilled the user, and set off its check
+        // of the ground, which cancels the attack (the user's log of 12-05, 21:42:31.259; USER 12-06
+        // "总之写成通用规则，用蕾丝那套")
         if (OwnCreatures.Owning(creature) is { } owner &&
-            (OwnCreatures.IsPart(creature) && InOwnLeap(owner) || HoldsAPlayer(owner) ||
-             CameAfterOwnLeap(player, fsm, update))) {
+            (OwnCreatures.IsPart(creature) && InOwnLeap(owner) || HoldsAPlayer(owner))) {
             _stepsHeldInMove.TryAdd(fsm, (player, update));
             _waysThrough.Remove(fsm);
             Logger.Info(
@@ -3353,6 +3344,15 @@ internal partial class CoopSave {
         var there = new Vector3(update.Values[0], update.Values[1], transform.position.z);
         var found = TakeOwnStep(fsm, update, out var newest);
 
+        // One that it did not take here already, and that came after a step there of another state machine of the
+        // creature, or of a part of it, that that one has not got to here yet, as it is on its way there, plays a move
+        // here by itself meanwhile or waits for the replay of a blow, waits behind that one unlooked at, and so does
+        // every one that comes after it, as they came: it is looked at once nothing before it is held here any more,
+        // when what the steps before it tell it is told (see WaitsInLine)
+        if (found == null && WaitsInLine(player, creature, fsm, update)) {
+            return;
+        }
+
         // One that it gets to here by itself is kept until it gets there (see below). The steps of the scene host's
         // before this one that it was to get to by itself, and has not, are taken first, as they came, before this one
         // tells whom it goes after and that its fight is on, and one that it played here already is past them (see
@@ -3386,7 +3386,7 @@ internal partial class CoopSave {
         if (found != null && !_takingKeptSteps) {
             _keptOwnSteps.Remove(fsm);
         } else if (found == null && !keeps) {
-            if (KeepsForAfterMove(player, fsm, update) || KeepsBehindEarlierStep(player, fsm, update)) {
+            if (KeepsForAfterMove(player, fsm, update)) {
                 return;
             }
 
@@ -6558,11 +6558,11 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a step of the scene host's that a blow set off there leads straight out of the state that a state
     /// machine is in here: the blow cut that state short there, and the step is taken at once, also where the state
-    /// machine would get to it by itself in its time, though not before another state machine of its object gets to a
-    /// step of that game's before it (see KeepsBehindEarlierStep). A boss that a blow of the scene host's player woke
-    /// from its rest rested on here to the end of the rest, 0.3 s behind from there on, and was put into the air of its
-    /// next jump as it left the ground; others rested on for up to a second (the user's log of 11-29, 20:58:45.754: 25
-    /// of the steps at blows there were kept so for longer than a tenth of a second).
+    /// machine would get to it by itself in its time, though not before a step of that game's before it that another
+    /// state machine of its creature still holds here (see WaitsInLine). A boss that a blow of the scene host's player
+    /// woke from its rest rested on here to the end of the rest, 0.3 s behind from there on, and was put into the air
+    /// of its next jump as it left the ground; others rested on for up to a second (the user's log of 11-29,
+    /// 20:58:45.754: 25 of the steps at blows there were kept so for longer than a tenth of a second).
     /// </summary>
     private static bool CutShortThere(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnStruckPart or OwnHostStruckPart && fsm.ActiveState is { } at &&
@@ -6571,11 +6571,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Keeps a step of the scene host's that a state machine does not get to by itself while it is still on its way
-    /// to steps of the scene host's before it that it gets to by itself (see <see cref="KeepOwnStep"/>), with every
-    /// step after it of the creature's state machines and of its parts, as they came, until it is through its move
-    /// here (see <see cref="UpdateStepsAfterMove"/>), or is set onto them half a second after the first of the steps
-    /// before it came (see <see cref="UpdateKeptSteps"/>), and every blow of another player on its creature too (see
-    /// CoopHits.WaitsForAMove). Taken
+    /// to steps of the scene host's before it that it gets to by itself (see <see cref="KeepOwnStep"/>), in a line
+    /// with every step after it of the creature's state machines and of its parts, as they came (see
+    /// <see cref="InLine"/>), until it is through its move here (see <see cref="UpdateStepsInLine"/>), or is set onto
+    /// them half a second after the first of the steps before it came (see <see cref="UpdateKeptSteps"/>), and every
+    /// blow of another player on its creature too (see CoopHits.WaitsForAMove). Taken
     /// as it came, after the steps before it, all at once, the map seller, still in the air in her stomp here a moment
     /// behind, was put down where the scene host's had landed, 6.7 away, and set into her next move (Luminary's log of
     /// 11-22, 20:39:03.332; USER 11-23 "都说了多少遍了让客机一招演完，怎么还会有沙克拉被直接拉到地上的道理？"). So does one that
@@ -6593,7 +6593,7 @@ internal partial class CoopSave {
                 return false;
             }
 
-            _stepsAfterMove[fsm] = [(player, update)];
+            PlayMoveThrough(fsm, player, update);
             Logger.Info(
                 $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
                 $"{player.Username}'s game, {update.StayedThere:F2}s after it went to '{update.LeftThere}' there, " +
@@ -6607,12 +6607,12 @@ internal partial class CoopSave {
             return false;
         }
 
-        // Behind one that another state machine of the creature is on its way to tell it (see ToldOnTheWay), only the
-        // steps of this one wait, and the creature goes on: the whole brawler of the coral would have waited, and the
-        // blows on it, up to 0.3 s, for its breaking of the spikes to be told (review of 410e06d). Not one at a blow,
-        // whose replay comes here right after it, and would set this one off as well (see CoopSave.OwnBlowSteps): those
-        // before it go with it, as they came, but behind a step of another state machine of its object that came
-        // before it, where it waits all the same (see KeepsBehindEarlierStep)
+        // Behind one that a state machine of its maker or of a summon of it is on its way to tell it (see
+        // ToldOnTheWay), only the steps of this one wait, and the creature goes on, the blows on it too (review of
+        // 410e06d: the whole brawler of the coral would have waited, and the blows on it, up to 0.3 s, for its
+        // breaking of the spikes to be told); behind one of the creature's own, it waits in line already, and the
+        // blows go on as well (see WaitsInLine). Not one at a blow, whose replay comes here right after it, and would
+        // set this one off as well (see CoopSave.OwnBlowSteps): those before it go with it, as they came
         if (!Reaches(fsm, kept[0].Step.StateName, [])) {
             if (update.PartCount is OwnStruckPart or OwnHostStruckPart) {
                 return false;
@@ -6627,7 +6627,7 @@ internal partial class CoopSave {
             return true;
         }
 
-        _stepsAfterMove[fsm] = [(player, update)];
+        PlayMoveThrough(fsm, player, update);
         Logger.Info(
             $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
             $"{player.Username}'s game, which it does not get to by itself, while it is still on its way here to " +
@@ -6637,73 +6637,272 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Keeps a step of the scene host's that a state machine does not get to by itself, nor plays a move through for,
-    /// while another state machine of its object is still on its way here to a step of that game's that came before it
-    /// (see <see cref="EarlierKeptStep"/>), until that one gets there, or until it is taken half a second after it came
-    /// (see <see cref="UpdateKeptSteps"/>): the steps of a creature go in the order that the scene host's game took
-    /// them, whichever of its state machines took each (USER 12-09 "房主那边每一步传过来校对，就像房主那边的轨迹", "好吧，改吧").
-    /// Taken as it came, ahead of the creature here, a step took the counts of the rolls of the object there with it,
-    /// among them how many things it told, which the steps that it was yet to take here counted once more (until a
-    /// step set those of its own state machine alone, see SharedDice.SetRollCountsOf): the counter of the hunter of the
-    /// bone town, held by a blow of the user for the scene
-    /// host's answer, was told there to stop by the dive of the hunter, which the hunter here was still on its way to,
-    /// and was set there at once, with the count of the call of the spikes there; the hunter here called them 0.03 s
-    /// later, as its eighth, and its spikes went up elsewhere than the seventh there (the user's log of 12-06,
-    /// 21:31:03.894). Not a step for a member who has just come in, nor one of a state machine on a way of its own or
-    /// in a move that another player's game leads, which goes by the scene host's steps alone. Whether it keeps the
-    /// step.
+    /// Starts the line of the creature of a state machine with a step of the scene host's that it does not get to by
+    /// itself, as it plays its move through first (see <see cref="KeepsForAfterMove"/>).
     /// </summary>
-    private bool KeepsBehindEarlierStep(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
-        if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart || _ownWays.Contains(fsm) ||
-            _ledMoves.ContainsKey(fsm) || EarlierKeptStep(fsm, player, update) is not var (machine, earlier)) {
+    private void PlayMoveThrough(Fsm fsm, ClientPlayerData player, CoopSaveUpdate update) {
+        var line = new InLine { MoveThrough = (fsm, update) };
+        line.Steps.Add((player, update));
+        _stepsInLine[OwnCreatures.Owning(fsm.GameObject)!] = line;
+    }
+
+    /// <summary>
+    /// Has a step of the scene host's of a state machine of a creature that every game runs by itself, which it did not
+    /// take here already, wait in the creature's line unlooked at (see <see cref="InLine"/>): behind the steps of that
+    /// game's there that came before it, or, before every one there or with none, behind a step of that game's that
+    /// came before it of another state machine of the creature, or of a part of it, that that one still holds here
+    /// (see <see cref="HeldBefore"/>). The steps of a creature go in the order that the scene host's game took them,
+    /// whichever of its state machines took each (USER 12-09 "房主那边每一步传过来校对，就像房主那边的轨迹"), and one is
+    /// looked at, whether the state machine gets to it by itself or is put there, once what the steps before it tell
+    /// it is told (USER 12-16 "就不能看一眼然后发现能到就不要觉得翅膀自己走不到了吗", "你能不能改到位啊"). Looked at as it
+    /// came, a step was looked at before what told it: the second state machine of a pirate on wings, which the first
+    /// tells to beat them as it rises from its slam, was not to be told so any more, as the first played its slam at
+    /// the local player here by itself, its steps out of the slam held for the end of it; it was put at once, its clip
+    /// of the flight in place of that of the slam, by the end of which the first rises from it, and the pirate lay in
+    /// the slam on the ground for 2.4 to 5.4 s, hurt whoever touched it there, and was then put up to 10.6 away
+    /// (Luminary's log of 12-12, 20:26:30, 20:27:53 and 20:28:19.203). And put ahead of the creature here, a step took
+    /// the counts of the rolls of its object there with it, which the steps that were yet to come here counted once
+    /// more: the hunter of the bone town called its spikes up elsewhere than there (the user's log of 12-06,
+    /// 21:31:03.894). A step at a blow of another player plays the blow here once it is taken, and the replay of the
+    /// blow, which comes meanwhile, sets its state machine off no more (review of 6da54a5: played from where the state
+    /// machine was here, and then by the step, the blow counted twice). Not while this game takes steps in one go, nor
+    /// a step for a member who has just come in. Whether it waits.
+    /// </summary>
+    private bool WaitsInLine(ClientPlayerData player, GameObject creature, Fsm fsm, CoopSaveUpdate update) {
+        if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart) {
             return false;
         }
 
-        Logger.Info(
-            $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
-            $"{player.Username}'s game after its '{machine.Name}' went to '{earlier.StateName}' there, which it has " +
-            "not got to here yet, and waits until it does"
-        );
+        var line = LineOf(creature);
+        var at = line == null ? 0 : PlaceInLine(line, player, update);
+        if (at > 0) {
+            line!.Steps.Insert(at, (player, update));
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
+                $"{player.Username}'s game, which waits in line here behind {at} step(s) of that game"
+            );
+        } else if (HeldBefore(fsm, player, update) is var (machine, earlier)) {
+            if (line == null) {
+                line = new InLine();
+                _stepsInLine[OwnCreatures.Owning(fsm.GameObject)!] = line;
+            }
 
-        // A step at a blow of another player plays the blow here once it is taken, and the replay of the blow, which
-        // comes meanwhile, sets this state machine off no more, as it would at the step taken (review of 6da54a5:
-        // played from where the state machine was here, and then by the step, the blow counted twice)
+            line.Steps.Insert(0, (player, update));
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{fsm.Name}' in " +
+                $"{player.Username}'s game after '{OwnCreatures.PlaceOf(machine.GameObject)}' went to " +
+                $"'{earlier.StateName}' of '{machine.Name}' there, which it still holds here, and waits in line " +
+                "behind it"
+            );
+        } else {
+            return false;
+        }
+
         if (IsAtOthersBlow(player, update)) {
             _blowsAsThere[fsm] = BlowOf(player, update);
         }
 
-        KeepOwnStep(fsm, player, update);
         return true;
     }
 
     /// <summary>
-    /// A step of the scene host's that another state machine of the object of a state machine of a creature that every
-    /// game runs by itself kept and is still on its way here to (see <see cref="KeepOwnStep"/>), with that one, which
-    /// came from the same game before a step of that game's of this one, by the numbers that it gave its words in the
-    /// order that it made them (CoopSaveUpdate.Order), or null. Not of one on a way or in a move of its own, or in one
-    /// that another player's game leads, whose kept steps may be past (see ToldOnTheWay).
+    /// Where a step of the scene host's goes into the line of a creature by the number that that game gave it in the
+    /// order that it made its words (CoopSaveUpdate.Order): before the first step there of that game that came later,
+    /// or last.
     /// </summary>
-    private (Fsm Machine, CoopSaveUpdate Step)? EarlierKeptStep(Fsm fsm, ClientPlayerData player, CoopSaveUpdate step) {
+    private static int PlaceInLine(InLine line, ClientPlayerData player, CoopSaveUpdate step) {
+        var at = line.Steps.FindIndex(each => each.Player.Id == player.Id && each.Step.Order > step.Order);
+        return at < 0 ? line.Steps.Count : at;
+    }
+
+    /// <summary>
+    /// Puts words of the scene host's into the line of a creature that every game runs by itself, each where it goes
+    /// by its number (see <see cref="PlaceInLine"/>), into a new line if it has none.
+    /// </summary>
+    private void PutInLine(GameObject creature, IEnumerable<(ClientPlayerData Player, CoopSaveUpdate Step)> words) {
+        if (!_stepsInLine.TryGetValue(creature, out var line)) {
+            line = new InLine();
+            _stepsInLine[creature] = line;
+        }
+
+        foreach (var word in words) {
+            line.Steps.Insert(PlaceInLine(line, word.Player, word.Step), word);
+        }
+    }
+
+    /// <summary>
+    /// A step of the scene host's that another state machine of the creature of a state machine of a creature that
+    /// every game runs by itself, or of a part of it, still holds here, and that came from the same game before a step
+    /// of that game's of this one (CoopSaveUpdate.Order), with that state machine, or null: one that it is on its way
+    /// to (see <see cref="KeepOwnStep"/>), but for one on a way of its own or in a move that another player's game
+    /// leads, whose kept steps may be past (as for ToldOnTheWay); one that waits for the replay of a blow (see
+    /// <see cref="WaitsForReplayedBlow"/>); or one that came while the creature plays a move here by itself, a leap, a
+    /// strike back, a catch or a talk, until it is through (see <see cref="KeepsForOwnLeap"/>,
+    /// <see cref="_stepsHeldInMove"/>). Not for a step at a blow behind such a move, which answers the blow here too,
+    /// as before, nor for one of a state machine on a way of its own or in a move that another player's game leads,
+    /// which goes by the scene host's steps alone.
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="player">The player whose game the step came from.</param>
+    /// <param name="step">The step.</param>
+    /// <param name="besides">A state machine whose steps are not looked at, as this game takes them now.</param>
+    private (Fsm Machine, CoopSaveUpdate Step)? HeldBefore(
+        Fsm fsm,
+        ClientPlayerData player,
+        CoopSaveUpdate step,
+        Fsm? besides = null
+    ) {
+        if (_ownWays.Contains(fsm) || _ledMoves.ContainsKey(fsm) ||
+            OwnCreatures.Owning(fsm.GameObject) is not { } creature) {
+            return null;
+        }
+
         foreach (var pair in _keptOwnSteps) {
-            var other = pair.Key;
             var (from, first, _) = pair.Value[0];
-            if (other != fsm && other.FsmComponent != null && other.GameObject == fsm.GameObject &&
-                from.Id == player.Id && first.Order < step.Order && !_ownWays.Contains(other) &&
-                !_ledMoves.ContainsKey(other) && !PlaysOwnMove(other)) {
-                return (other, first);
+            if (IsOther(pair.Key) && !_ownWays.Contains(pair.Key) && !_ledMoves.ContainsKey(pair.Key) &&
+                IsBefore(from, first)) {
+                return (pair.Key, first);
+            }
+        }
+
+        foreach (var pair in _stepsForBlows) {
+            var (from, first) = pair.Value[0];
+            if (IsOther(pair.Key) && IsBefore(from, first)) {
+                return (pair.Key, first);
+            }
+        }
+
+        if (step.PartCount is OwnStruckPart or OwnHostStruckPart) {
+            return null;
+        }
+
+        foreach (var pair in _ownLeaps) {
+            if (!IsOther(pair.Key) || pair.Value.Host is not { } host) {
+                continue;
+            }
+
+            foreach (var held in pair.Value.Steps) {
+                if (IsBefore(host, held)) {
+                    return (pair.Key, held);
+                }
+            }
+        }
+
+        // Those of its parts and of the state machines of one that holds this game's player, until it is through every
+        // move of its own, as they go on from them then (see TakeStepsHeldInMove)
+        if (_stepsHeldInMove.Count > 0 && (InOwnLeap(creature) || HoldsAPlayer(creature))) {
+            foreach (var pair in _stepsHeldInMove) {
+                if (IsOther(pair.Key) && IsBefore(pair.Value.Host, pair.Value.Step)) {
+                    return (pair.Key, pair.Value.Step);
+                }
             }
         }
 
         return null;
+
+        bool IsOther(Fsm other) {
+            return other != fsm && other != besides && other.FsmComponent != null &&
+                   OwnCreatures.Owning(other.GameObject) == creature;
+        }
+
+        bool IsBefore(ClientPlayerData from, CoopSaveUpdate held) {
+            return from.Id == player.Id && held.Order < step.Order;
+        }
     }
 
     /// <summary>
-    /// Whether a step of the scene host's that a state machine kept waits for another state machine of its object to
-    /// get to a step of that game's that came before it (see <see cref="EarlierKeptStep"/>), for half a second at the
-    /// most after it came, from when on it is taken as before (see <see cref="UpdateKeptSteps"/>).
+    /// The step of the scene host's of another state machine of its creature that that one still holds here, with
+    /// that state machine, that a step in the line of a creature still waits behind (see <see cref="HeldBefore"/>), or
+    /// null, also for a word of what a step did there, which goes where it is in line.
     /// </summary>
-    private bool WaitsBehindEarlierStep(Fsm fsm, ClientPlayerData player, CoopSaveUpdate step) {
-        return Time.unscaledTime - step.CameAt < MoveThroughWait && EarlierKeptStep(fsm, player, step) != null;
+    private (Fsm Machine, CoopSaveUpdate Step)? HeldFor(
+        (ClientPlayerData Player, CoopSaveUpdate Step) word,
+        Fsm? besides = null
+    ) {
+        return word.Step.PartCount is 0 or OwnStruckPart or OwnHostStruckPart &&
+               OwnCreatures.Find(word.Step.Scene, word.Step.ObjectPath) is { } holder &&
+               MachineOfStep(holder, word.Step) is { } machine
+            ? HeldBefore(machine.Fsm, word.Player, word.Step, besides)
+            : null;
+    }
+
+    /// <summary>
+    /// The line of steps of the scene host's of a creature that every game runs by itself, which an object is or is a
+    /// part of (see <see cref="InLine"/>), or null.
+    /// </summary>
+    private InLine? LineOf(GameObject of) {
+        return _stepsInLine.Count > 0 && OwnCreatures.Owning(of) is { } creature &&
+               _stepsInLine.TryGetValue(creature, out var line)
+            ? line
+            : null;
+    }
+
+    /// <summary>
+    /// Takes the steps of the scene host's in the line of a creature that every game runs by itself, which an object
+    /// is or is a part of (see <see cref="InLine"/>), out of it, as they came, to be taken in one go now, up to the
+    /// first that still waits behind a step held here of another state machine of the creature but for those of one
+    /// state machine, which this game takes in that go (see <see cref="HeldFor"/>): that one and those after it stay
+    /// in line.
+    /// </summary>
+    private List<(ClientPlayerData Player, CoopSaveUpdate Step)> TakeOutOfLine(GameObject of, Fsm? besides = null) {
+        if (OwnCreatures.Owning(of) is not { } creature || !_stepsInLine.Remove(creature, out var line)) {
+            return [];
+        }
+
+        var steps = line.Steps;
+        for (var count = 0; count < steps.Count; count++) {
+            if (HeldFor(steps[count], besides) is var (machine, held)) {
+                StayInLine(creature, steps.GetRange(count, steps.Count - count), machine, held);
+                return steps.GetRange(0, count);
+            }
+        }
+
+        return steps;
+    }
+
+    /// <summary>
+    /// Takes the steps of the scene host's in the line of a creature that every game runs by itself (see
+    /// <see cref="InLine"/>), as they came, up to one that still waits behind a step held here of another state
+    /// machine of the creature (see <see cref="HeldFor"/>), or after one that puts it into a line again, behind which
+    /// the rest wait as they came.
+    /// </summary>
+    private void TakeLine(GameObject creature) {
+        if (!_stepsInLine.Remove(creature, out var line)) {
+            return;
+        }
+
+        var steps = line.Steps;
+        for (var i = 0; i < steps.Count; i++) {
+            if (LineOf(creature) != null) {
+                PutInLine(creature, steps.Skip(i));
+                return;
+            }
+
+            if (HeldFor(steps[i]) is var (machine, held)) {
+                StayInLine(creature, steps.GetRange(i, steps.Count - i), machine, held);
+                return;
+            }
+
+            OnOwnCreature(steps[i].Player, steps[i].Step);
+        }
+    }
+
+    /// <summary>
+    /// Has steps of the scene host's of a creature that every game runs by itself wait on in its line, behind a step
+    /// of another state machine of it that that one still holds here (see <see cref="HeldFor"/>).
+    /// </summary>
+    private void StayInLine(
+        GameObject creature,
+        List<(ClientPlayerData Player, CoopSaveUpdate Step)> steps,
+        Fsm machine,
+        CoopSaveUpdate held
+    ) {
+        PutInLine(creature, steps);
+        Logger.Info(
+            $"[Own creatures] '{steps[0].Step.ObjectPath}' waits on with {steps.Count} step(s) of the scene host's " +
+            $"in line, from '{steps[0].Step.StateName}' of '{steps[0].Step.FsmName}' on, behind '{held.StateName}' " +
+            $"of '{machine.Name}', which '{OwnCreatures.PlaceOf(machine.GameObject)}' still holds here"
+        );
     }
 
     /// <summary>
@@ -6761,10 +6960,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Sets each creature that every game runs by itself, one of whose state machines has not got by itself to the
     /// first of the steps of the scene host's that it kept within <see cref="MoveThroughWait"/> of when that step
-    /// came, onto the scene host's latest: that state machine onto those steps, and then every step of the creature
-    /// that waited for its move (see <see cref="KeepsForAfterMove"/>), as they came, none of them kept to be got to
-    /// by itself again nor waiting for a move (USER 11-23 "删掉等人吧，还是最简单的两道，一招演完立刻演下一招，和迟了1秒
-    /// 就直接跳到房主传过来最新的状态"), with no noise on the way to those of each state machine that the scene host's game
+    /// came, onto the scene host's latest: that state machine onto those steps, and then in the same go every step of
+    /// the creature that waited in line behind them (see <see cref="InLine"/>), as they came, none of them kept to be
+    /// got to by itself again nor waiting for a move (USER 11-23 "删掉等人吧，还是最简单的两道，一招演完立刻演下一招，和迟了1秒
+    /// 就直接跳到房主传过来最新的状态"; USER 12-16 "就算真的要跳过中间的步骤飞起来好歹也把现在的招在一帧里跳完啊"), up to one
+    /// that still waits behind a step that another state machine of the creature holds here (see
+    /// <see cref="TakeOutOfLine"/>), with no noise on the way to those of each state machine that the scene host's game
     /// made in the frame of the last of them (see <see cref="_stepsAsIs"/>). The silk boss waited 4.5 s in its lift for
     /// a moment of a look that never came, with the steps there that it was to get to by itself kept, before a step
     /// came that it does not get to by itself, and 4.7 s more as that step and those after it, taken at the second of
@@ -6804,13 +7005,6 @@ internal partial class CoopSave {
                 continue;
             }
 
-            // Nor is it taken before another state machine of its object gets to a step of the scene host's that it
-            // kept, which came before it there (see KeepsBehindEarlierStep)
-            var sender = kept[0].Player;
-            if (WaitsBehindEarlierStep(fsm, sender, kept[0].Step)) {
-                continue;
-            }
-
             if (PlaysOwnMove(fsm)) {
                 continue;
             }
@@ -6837,13 +7031,10 @@ internal partial class CoopSave {
                 _takingStepsAfterMove = true;
                 _playingAsIs++;
                 try {
-                    // Up to one that came behind a step of another state machine of its object that that one has not
-                    // got to here yet (review of 6da54a5: the second of its steps went ahead of that one)
                     TakeKeptSteps(
                         fsm,
-                        step => (_heldOwnSteps.ContainsKey(fsm) || CutShortThere(fsm, step) ||
-                                 (holds || toldNoMore) && !ReachesByItself(fsm, step.StateName)) &&
-                                !WaitsBehindEarlierStep(fsm, sender, step)
+                        step => _heldOwnSteps.ContainsKey(fsm) || CutShortThere(fsm, step) ||
+                                (holds || toldNoMore) && !ReachesByItself(fsm, step.StateName)
                     );
                 } finally {
                     _takingStepsAfterMove = false;
@@ -6858,11 +7049,9 @@ internal partial class CoopSave {
                 $"'{fsm.Name}' by itself within {MoveThroughWait:F1}s of when it came, and is set onto the scene " +
                 "host's latest"
             );
-            List<(ClientPlayerData Player, CoopSaveUpdate Step)> after =
-                PlaysMoveThrough(fsm.GameObject) is { } waiting && _stepsAfterMove.Remove(waiting, out var queued)
-                    ? queued
-                    : [];
-            // The latest step of this state machine, which may be one of those that waited for its move (review of
+            var after = TakeOutOfLine(fsm.GameObject, fsm);
+
+            // The latest step of this state machine, which may be one of those that waited in line (review of
             // 188c2fb: the last that it kept stood for it, and was older)
             var key = MachineKeys.Of(fsm);
             var latest = kept.Select(each => each.Step).Concat(after.Select(each => each.Step)).Last(step =>
@@ -7017,55 +7206,67 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has each state machine that plays its move through here take the steps of the scene host's that came meanwhile
-    /// (see <see cref="KeepsForAfterMove"/>), as they came, a frame after it got by itself to the last of the steps
-    /// before them, outside of the step of its state machine (USER 11-23 "一招演完立刻演下一招"), or once it is no longer on
-    /// its way to where that one was as it took the first of them (see <see cref="StillOnItsWay"/>). One that went on a
-    /// way of its own from a blow or a hurt here meanwhile, or that does not get to the first of those by itself any
-    /// more, takes them now as well, after those, as before (see <see cref="TakeKeptSteps"/>), and one that does not
-    /// get to those in time is set onto them and these (see <see cref="UpdateKeptSteps"/>). Where one of them is a
-    /// step that a state machine of the creature gets to by itself again, the rest wait once more.
+    /// Has the steps of the scene host's in the line of each creature (see <see cref="InLine"/>) be taken, as they
+    /// came, a frame after nothing before the first of them is held here any more, outside of the step of a state
+    /// machine: the state machine that plays its move through first got by itself to the last of the steps before them
+    /// (USER 11-23 "一招演完立刻演下一招"), or is no longer on its way to where the scene host's was as it took the
+    /// first of them (see <see cref="StillOnItsWay"/>), and no other state machine of the creature, or of a part of
+    /// it, still holds a step of that game's from before it (see <see cref="HeldFor"/>), as it got there, played its
+    /// move here to its end or had the replay of the blow. One that went on a way of its own from a blow or a hurt here
+    /// meanwhile, or that does not get to the first of those by itself any more, takes them now as well, after those,
+    /// as before (see <see cref="TakeKeptSteps"/>), and one that does not get to those in time is set onto them and
+    /// these (see <see cref="UpdateKeptSteps"/>). Where one of them is a step that a state machine of the creature gets
+    /// to by itself again, or one that waits behind a step held here again, the rest wait once more (see
+    /// <see cref="TakeLine"/>).
     /// </summary>
-    private void UpdateStepsAfterMove() {
-        if (_stepsAfterMove.Count == 0) {
+    private void UpdateStepsInLine() {
+        if (_stepsInLine.Count == 0) {
             return;
         }
 
-        foreach (var pair in _stepsAfterMove.ToList()) {
-            var fsm = pair.Key;
-            if (fsm.FsmComponent == null) {
-                _stepsAfterMove.Remove(fsm);
+        foreach (var creature in _stepsInLine.Keys.ToList()) {
+            if (!_stepsInLine.TryGetValue(creature, out var line)) {
                 continue;
             }
 
-            var onItsWay = _keptOwnSteps.TryGetValue(fsm, out var kept);
-            if (!_ownWays.Contains(fsm) && (onItsWay
-                    ? ReachesByItself(fsm, kept![0].Step.StateName)
-                    : StillOnItsWay(fsm, pair.Value[0].Step))) {
+            var steps = line.Steps;
+            var onItsWay = false;
+            List<(ClientPlayerData Player, CoopSaveUpdate Step, bool ByItself)>? kept = null;
+            if (line.MoveThrough is var (fsm, first)) {
+                if (fsm.FsmComponent == null) {
+                    _stepsInLine.Remove(creature);
+                    continue;
+                }
+
+                onItsWay = _keptOwnSteps.TryGetValue(fsm, out kept);
+                if (!_ownWays.Contains(fsm) && (onItsWay
+                        ? ReachesByItself(fsm, kept![0].Step.StateName)
+                        : StillOnItsWay(fsm, first))) {
+                    continue;
+                }
+            }
+
+            if (HeldFor(steps[0]) != null) {
                 continue;
             }
 
-            _stepsAfterMove.Remove(fsm);
-            var steps = pair.Value;
-            var why = !onItsWay
-                ? $"is through its move in '{fsm.Name}' here, {Time.unscaledTime - steps[0].Step.CameAt:F2}s " +
-                  "after the first of them came"
-                : _ownWays.Contains(fsm) ? $"went on a way of its own in '{fsm.Name}' here"
-                : $"does not get to '{kept![0].Step.StateName}' by itself any more";
+            var why = line.MoveThrough is not var (moving, _)
+                ? $"has every step of {steps[0].Player.Username}'s game before them here, " +
+                  $"{Time.unscaledTime - steps[0].Step.CameAt:F2}s after the first of them came"
+                : !onItsWay
+                    ? $"is through its move in '{moving.Name}' here, {Time.unscaledTime - steps[0].Step.CameAt:F2}s " +
+                      "after the first of them came"
+                    : _ownWays.Contains(moving)
+                        ? $"went on a way of its own in '{moving.Name}' here"
+                        : $"does not get to '{kept![0].Step.StateName}' by itself any more";
             Logger.Info(
                 $"[Own creatures] '{steps[0].Step.ObjectPath}' {why}, and takes the {steps.Count} step(s) of the " +
-                "scene host's that came meanwhile, as they came: " +
+                "scene host's that waited in line, as they came: " +
                 string.Join(", ", steps.Select(each => $"'{each.Step.StateName}'"))
             );
             _takingStepsAfterMove = true;
             try {
-                for (var i = 0; i < steps.Count; i++) {
-                    OnOwnCreature(steps[i].Player, steps[i].Step);
-                    if (PlaysMoveThrough(fsm.GameObject) is { } again) {
-                        _stepsAfterMove[again].AddRange(steps.Skip(i + 1));
-                        break;
-                    }
-                }
+                TakeLine(creature);
             } finally {
                 _takingStepsAfterMove = false;
             }
@@ -7074,7 +7275,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a creature that is about to die as another game told take the steps of the scene host's that its state
-    /// machines kept to get to by themselves, and those that wait for its move, as they came, so that it does before
+    /// machines kept to get to by themselves, and those that wait in its line, as they came, so that it does before
     /// its death here what it did before it there, and none of them takes it out of its death. Those that that game
     /// made in the frame of the death play as the game has them, as they played there at once with it, and the rest are
     /// on the way (see <see cref="_stepsAsIs"/>): the blast of the pirate that blows itself up as it lands, a step
@@ -7090,8 +7291,8 @@ internal partial class CoopSave {
         var machines = _keptOwnSteps.Keys
             .Where(fsm => fsm.FsmComponent != null && OwnCreatures.Owning(fsm.GameObject) == creature).ToList();
         var words = machines.SelectMany(fsm => _keptOwnSteps[fsm]).Select(each => (each.Player, each.Step)).ToList();
-        if (PlaysMoveThrough(creature) is { } moving) {
-            words.AddRange(_stepsAfterMove[moving]);
+        if (LineOf(creature) is { } line) {
+            words.AddRange(line.Steps);
         }
 
         _stepsAsIs.UnionWith(
@@ -7105,8 +7306,8 @@ internal partial class CoopSave {
                 TakeKeptSteps(fsm);
             }
 
-            if (PlaysMoveThrough(creature) is { } waiting && _stepsAfterMove.Remove(waiting, out var after)) {
-                foreach (var (player, step) in after) {
+            if (_stepsInLine.Remove(creature, out var after)) {
+                foreach (var (player, step) in after.Steps) {
                     OnOwnCreature(player, step);
                 }
             }
@@ -7122,21 +7323,11 @@ internal partial class CoopSave {
     /// <summary>
     /// The state machine of a creature that every game runs by itself, which an object is or is a part of, that plays
     /// a move through here before steps of the scene host's that came meanwhile, behind which every step of the
-    /// creature and every blow of another player on it waits (see <see cref="KeepsForAfterMove"/>;
-    /// CoopHits.WaitsForAMove), or null.
+    /// creature, what a step did there and every blow of another player on it wait in its line (see
+    /// <see cref="KeepsForAfterMove"/>; CoopHits.WaitsForAMove), or null.
     /// </summary>
     private Fsm? PlaysMoveThrough(GameObject of) {
-        if (_stepsAfterMove.Count == 0 || OwnCreatures.Owning(of) is not { } creature) {
-            return null;
-        }
-
-        foreach (var fsm in _stepsAfterMove.Keys) {
-            if (fsm.GameObject != null && OwnCreatures.Owning(fsm.GameObject) == creature) {
-                return fsm;
-            }
-        }
-
-        return null;
+        return LineOf(of)?.MoveThrough?.Fsm;
     }
 
     /// <summary>
@@ -7364,4 +7555,30 @@ internal partial class CoopSave {
         float At = 0f,
         bool Looks = false
     );
+
+    /// <summary>
+    /// The steps of the scene host's of a creature that every game runs by itself, with whose game they came from, that
+    /// wait here unlooked at behind earlier ones of it that are not taken here yet, in the order that that game made
+    /// them: from one that came for a state machine while it was still on its way to steps of the scene host's that it
+    /// gets to by itself (see _keptOwnSteps), or to where that one was (see StillOnItsWay), and that it does not get to
+    /// by itself, as it plays its move through first (see KeepsForAfterMove), with what that game told of what its
+    /// steps did there; or from one that came while another state machine of the creature, or of a part of it, still
+    /// held a step of that game's from before it here (see WaitsInLine). Every step after it of the creature's state
+    /// machines and of its parts waits behind it, and they are taken in that order once nothing before them is held
+    /// here any more (see UpdateStepsInLine). A creature has one line at a time.
+    /// </summary>
+    private sealed class InLine {
+        /// <summary>
+        /// The state machine that plays its move through first, with its step that it does not get to by itself (see
+        /// KeepsForAfterMove), behind which what a step did there and the blows of other players on the creature wait
+        /// as well (see PlaysMoveThrough), or null for a line behind steps that other state machines hold, which those
+        /// do not wait for, as they did not before.
+        /// </summary>
+        public (Fsm Fsm, CoopSaveUpdate Step)? MoveThrough;
+
+        /// <summary>
+        /// The steps, in the order that the scene host's game made them.
+        /// </summary>
+        public readonly List<(ClientPlayerData Player, CoopSaveUpdate Step)> Steps = [];
+    }
 }

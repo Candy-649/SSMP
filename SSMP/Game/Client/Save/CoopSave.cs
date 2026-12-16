@@ -654,17 +654,17 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // Also once the partner is gone, so that a creature through its move here takes the steps of the scene host's
-        // that came meanwhile
+        // Also once the partner is gone, so that a step at a blow whose replay never came here is taken
         try {
-            UpdateStepsAfterMove();
+            UpdateStepsForBlows();
         } catch (Exception e) {
             LogInteractionError(e);
         }
 
-        // Also once the partner is gone, so that a step at a blow whose replay never came here is taken
+        // Also once the partner is gone, so that a creature takes the steps of the scene host's that waited in line
+        // once nothing before them is held here any more, in the frame in which the last of those went
         try {
-            UpdateStepsForBlows();
+            UpdateStepsInLine();
         } catch (Exception e) {
             LogInteractionError(e);
         }
@@ -937,7 +937,7 @@ internal partial class CoopSave {
         _roomSetValues.Clear();
         _ownWays.Clear();
         _keptOwnSteps.Clear();
-        _stepsAfterMove.Clear();
+        _stepsInLine.Clear();
         _stepsCame.Clear();
         _stepsForBlows.Clear();
         _waysThrough.Clear();
