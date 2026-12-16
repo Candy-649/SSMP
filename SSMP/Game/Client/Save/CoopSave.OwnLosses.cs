@@ -14,14 +14,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// What the scene host's game tells the others of the health of the creatures that every game runs by itself, beside
-/// the blows of its player: what hurt one without any player (see CoopHits.Losses), that a step of a state machine gave
-/// one its health anew (see OwnLosses), and that one healed by itself.
+/// the blows of its player and those by no player, which go as blows (see CoopHits.TakeByNoPlayer): what hurt one
+/// without any player and without a blow (see CoopHits.Losses), that a step of a state machine gave one its health
+/// anew (see OwnLosses), and that one healed by itself.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
     /// What an update of a creature that every game runs by itself is when the scene host's game tells what it lost
-    /// there by no player's blow, living on: how much in <see cref="CoopSaveUpdate.Amounts"/>, and how many times it
-    /// had been given its health anew in <see cref="CoopSaveUpdate.Key"/>.
+    /// there by no player and with no blow, living on: how much in <see cref="CoopSaveUpdate.Amounts"/>, and how many
+    /// times it had been given its health anew in <see cref="CoopSaveUpdate.Key"/>.
     /// </summary>
     private const ushort OwnLossPart = 24;
 
@@ -128,8 +129,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members in the room what a creature that every game runs by itself lost here by no player's blow, in
-    /// the scene host's game, or in a move that this one leads (see CoopHits.TellsLoss).
+    /// Tells the members in the room what a creature that every game runs by itself lost here by no player and with no
+    /// blow that goes to them as one (see CoopHits.TakeByNoPlayer), in the scene host's game, or in a move that this
+    /// one leads (see CoopHits.TellsLoss).
     /// </summary>
     private void TellOwnLoss(HealthManager health, int amount) {
         TellOfHealth(health, OwnLossPart, OwnLosses.SetsOf(health), amount);
@@ -308,7 +310,7 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has a creature lose what it lost in another game by no player's blow, as that told. One that has none left by
+    /// Has a creature lose what it lost in another game by no player, as that told. One that has none left by
     /// it, as the blows of this game's player are still on their way there, dies of it, but for one whose own state
     /// machines play its death (see OnOwnCreatureDie).
     /// </summary>

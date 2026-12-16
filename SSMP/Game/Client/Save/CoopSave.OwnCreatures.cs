@@ -132,7 +132,9 @@ internal partial class CoopSave {
     /// StaysWhereItIs), without the moment that the game stands still for, which is this game's player's feel of their
     /// blow, but for a parry of the creature, which every game plays (see CoopHits.TakesAnothersBlow). So is a step
     /// that this game took as it struck back at a blow of another player at the word of their game, which played it
-    /// first (see CoopSave.OwnStrikeBacks). The number of a blow of this game's player is in
+    /// first (see CoopSave.OwnStrikeBacks), and a step that a blow by no player set off here, which this game alone
+    /// takes as the scene host's, for every game, and the others replay as a blow of this game's player (see
+    /// CoopHits.TakeByNoPlayer). The number of a blow of this game's player, or of one by no player, is in
     /// <see cref="CoopSaveUpdate.Key"/> (see CoopSave.OwnBlowSteps).
     /// </summary>
     private const ushort OwnHostStruckPart = 11;
@@ -1505,11 +1507,13 @@ internal partial class CoopSave {
         var teller = Fsm.EventData?.SentByFsm;
         var (waitedFor, hit, picks, places, byBeat, setOffHere, toldInEveryGame, byLocalThing, touchKey) = kind;
 
-        // A step that a blow sets off here, of this game's player or another's as it comes, and the steps that its
-        // state machine takes from there by itself, come at another moment of its way than in the scene host's game,
-        // after other rolls: the scene host's are found among them by their states (see TakeOwnStep)
+        // A step that a blow sets off here, of this game's player, by no player in the scene host's game or of
+        // another's as it comes, and the steps that its state machine takes from there by itself, come at another
+        // moment of its way than in the scene host's game, after other rolls: the scene host's are found among them by
+        // their states (see TakeOwnStep)
         _heldOwnSteps.Remove(self);
-        var struck = CoopHits.IsMakingLocalStrike || CoopHits.IsReplayingPartnersStrike;
+        var struck = CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer ||
+                     CoopHits.IsReplayingPartnersStrike;
         if (struck || setOffHere) {
             _ownWays.Add(self);
         }
@@ -1662,9 +1666,9 @@ internal partial class CoopSave {
                 if (struck || CoopHits.TakesAnothersBlow) {
                     update.PartCount = OwnHostStruckPart;
 
-                    // The number of the blow of this game's player, by which every game knows the steps at one blow
-                    // (see CoopSave.OwnBlowSteps)
-                    if (CoopHits.IsMakingLocalStrike) {
+                    // The number of the blow of this game's player, or of one by no player, by which every game knows
+                    // the steps at one blow (see CoopSave.OwnBlowSteps)
+                    if (CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer) {
                         update.Key = CoopHits.LocalStrikeNumber;
                     }
                 }
@@ -1860,7 +1864,7 @@ internal partial class CoopSave {
                fsm.ActiveState is { } at && Searches(at) && Searches(toState) && !WaitsAFrame(toState) &&
                fsm.LastTransition is { } way && way.ToState == toState.Name && Array.IndexOf(at.Transitions, way) >= 0 &&
                (teller == null || teller == fsm) && !CoopHits.IsMakingLocalStrike &&
-               !CoopHits.IsReplayingPartnersStrike;
+               !CoopHits.IsMakingBlowByNoPlayer && !CoopHits.IsReplayingPartnersStrike;
     }
 
     /// <summary>
@@ -2117,7 +2121,9 @@ internal partial class CoopSave {
         var body = transform.GetComponent<Rigidbody2D>();
         var speed = body != null ? body.linearVelocity : Vector2.zero;
         var fall = body != null ? body.gravityScale : 0f;
-        List<int> counts = [(int) (CoopHits.IsMakingLocalStrike ? CoopHits.LocalStrikeNumber : 0)];
+        List<int> counts = [
+            (int) (CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer ? CoopHits.LocalStrikeNumber : 0)
+        ];
         if (tells && IsSceneHost?.Invoke() == true) {
             SharedDice.NameOwn(self.gameObject);
             counts.AddRange(SharedDice.RollCounts(self.gameObject));

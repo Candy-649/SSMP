@@ -290,10 +290,21 @@ internal partial class CoopHits {
     private static bool _halfMoment;
 
     /// <summary>
-    /// Whether a hit or touch of another member's player is being played here as it came (see
-    /// CoopSave.OnOwnCreatureStep).
+    /// Whether a hit or touch of another member's player is being played here as it came, or a blow by no player that
+    /// the scene host's game took (see <see cref="IsReplayingBlowByNoPlayer"/>, CoopSave.OnOwnCreatureStep).
     /// </summary>
     public static bool IsReplayingPartnersStrike => _isReplaying;
+
+    /// <summary>
+    /// Whether the hit being played here as it came is a blow by no player that the scene host's game took, for every
+    /// game (see <see cref="TakeByNoPlayer"/>): no player struck, and its number is of that game's blows.
+    /// </summary>
+    public static bool IsReplayingBlowByNoPlayer => _isReplaying && _replayByNoPlayer;
+
+    /// <summary>
+    /// Whether the hit being replayed is a blow by no player (see <see cref="IsReplayingBlowByNoPlayer"/>).
+    /// </summary>
+    private static bool _replayByNoPlayer;
 
     /// <summary>
     /// The ID of the player whose hit or touch is being played here as it came, while
@@ -403,9 +414,24 @@ internal partial class CoopHits {
     public static bool IsMakingLocalStrike => _localStrikeDepth > 0;
 
     /// <summary>
-    /// The number of the strike of the local player that is being made, while <see cref="IsMakingLocalStrike"/>: each
-    /// has its own, which goes with what it sends the others (see <see cref="CoopHitUpdate.Strike"/>). One made within
-    /// another has its own too, and the other's is the number again once it is through.
+    /// How deep the blows by no player that the scene host's game takes for every game go (see
+    /// <see cref="IsMakingBlowByNoPlayer"/>).
+    /// </summary>
+    private static int _blowByNoPlayerDepth;
+
+    /// <summary>
+    /// Whether a blow by no player on a creature that every game runs by itself is being made here, in the scene host's
+    /// game, which alone takes such blows, for every game (see <see cref="TakeByNoPlayer"/>). It has a number as a
+    /// strike of the local player has, which goes with it and with the steps that it sets off to the others, but
+    /// nothing in it goes by the player who struck, as there is none.
+    /// </summary>
+    public static bool IsMakingBlowByNoPlayer => _blowByNoPlayerDepth > 0;
+
+    /// <summary>
+    /// The number of the strike of the local player that is being made, while <see cref="IsMakingLocalStrike"/>, or of
+    /// the blow by no player, while <see cref="IsMakingBlowByNoPlayer"/>: each has its own, which goes with what it
+    /// sends the others (see <see cref="CoopHitUpdate.Strike"/>). One made within another has its own too, and the
+    /// other's is the number again once it is through.
     /// </summary>
     public static uint LocalStrikeNumber { get; private set; }
 
@@ -416,33 +442,54 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Marks a hit or touch of the local player's attack as being made while it lasts (see
-    /// <see cref="IsMakingLocalStrike"/>), under a number of its own (see <see cref="LocalStrikeNumber"/>).
+    /// <see cref="IsMakingLocalStrike"/>), or a blow by no player that the scene host's game takes for every game (see
+    /// <see cref="IsMakingBlowByNoPlayer"/>), under a number of its own (see <see cref="LocalStrikeNumber"/>).
     /// </summary>
     private readonly struct LocalStrike : IDisposable {
         /// <summary>
-        /// Whether this one marks anything: only a strike of the local player does.
+        /// Whether this one marks anything: only a strike of the local player, or a blow by no player, does.
         /// </summary>
         private readonly bool _marks;
+
+        /// <summary>
+        /// Whether this one is of a blow by no player.
+        /// </summary>
+        private readonly bool _byNoPlayer;
 
         /// <summary>
         /// The number of the strike that this one is made within, or 0 for none.
         /// </summary>
         private readonly uint _within;
 
-        public LocalStrike(bool marks) {
+        public LocalStrike(bool marks, bool byNoPlayer = false) {
             _marks = marks;
+            _byNoPlayer = byNoPlayer;
             _within = LocalStrikeNumber;
-            if (marks) {
-                _localStrikeDepth++;
-                LocalStrikeNumber = ++_lastLocalStrike;
+            if (!marks) {
+                return;
             }
+
+            if (byNoPlayer) {
+                _blowByNoPlayerDepth++;
+            } else {
+                _localStrikeDepth++;
+            }
+
+            LocalStrikeNumber = ++_lastLocalStrike;
         }
 
         public void Dispose() {
-            if (_marks) {
-                _localStrikeDepth--;
-                LocalStrikeNumber = _within;
+            if (!_marks) {
+                return;
             }
+
+            if (_byNoPlayer) {
+                _blowByNoPlayerDepth--;
+            } else {
+                _localStrikeDepth--;
+            }
+
+            LocalStrikeNumber = _within;
         }
     }
 
@@ -1032,7 +1079,11 @@ internal partial class CoopHits {
             return true;
         }
 
-        TurnThrownToStriker(target, update);
+        // A blow by no player has nobody that what it struck would go after (see TakeByNoPlayer)
+        if (!update.ByNoPlayer) {
+            TurnThrownToStriker(target, update);
+        }
+
         var sourceObject = GetHitSource(source);
         hit.Source = sourceObject;
 
@@ -1045,8 +1096,10 @@ internal partial class CoopHits {
         // player whose game is not the scene host's comes to the others from the scene host's game as that game takes
         // it (see SendBlow; USER 11-17 "我觉得应该是房主跟其他人说boss的这一招格挡挡到了")
         // A blow of the partner on a creature that every game runs by itself counts for this player's journal too, as a
-        // blow of the player does (see OwnCreatures.AwardJournalKill)
-        if (component is HealthManager ownHealth && OwnCreatures.OwningHealth(ownHealth) != null) {
+        // blow of the player does (see OwnCreatures.AwardJournalKill), and one by no player as what dealt it counted
+        // there (see CoopHitUpdate.AwardsJournal)
+        if (component is HealthManager ownHealth && OwnCreatures.OwningHealth(ownHealth) != null &&
+            (!update.ByNoPlayer || update.AwardsJournal)) {
             OwnCreatures.AwardJournalKill(ownHealth);
         }
 
@@ -1057,10 +1110,16 @@ internal partial class CoopHits {
         ReplayedStriker = update.PlayerId;
         ReplayedStrikeNumber = update.Strike;
         _replayUncounted = update.Uncounted;
+        _replayByNoPlayer = update.ByNoPlayer;
         try {
-            // An object that takes a hit only while the player is near goes by where the partner stood in their game
-            SetReplayedRanges(target, source.Ranges);
-            var striker = _playerData.TryGetValue(update.PlayerId, out var partner) ? partner.PlayerObject : null;
+            // An object that takes a hit only while the player is near goes by where the partner stood in their game.
+            // A blow by no player goes by no player at all
+            GameObject? striker = null;
+            if (!update.ByNoPlayer) {
+                SetReplayedRanges(target, source.Ranges);
+                striker = _playerData.TryGetValue(update.PlayerId, out var partner) ? partner.PlayerObject : null;
+            }
+
             using var loss = new Loss(component as HealthManager, update);
             Func<IHitResponder.HitResponse> strike = component is not HealthManager creature
                 ? () => responder.Hit(hit)
@@ -1070,7 +1129,8 @@ internal partial class CoopHits {
                         ? () => TakeAsExtraDamage(creature, hit, update.Tag)
                         : update.Immune
                             ? () => TakeAsImmune(creature)
-                            : HitCounters.Extracts(creature, hit) && OwnCreatures.Has(creature.gameObject)
+                            : !update.ByNoPlayer && HitCounters.Extracts(creature, hit) &&
+                              OwnCreatures.Has(creature.gameObject)
                                 ? () => TakeAsExtract(creature, striker, update.PlayerId, update.Strike)
                                 : () => TakeAsWound(creature, hit);
             answered = AnswersAttack(() => _gamePatcher.RunAsRemoteHit(
@@ -1086,6 +1146,7 @@ internal partial class CoopHits {
             _isReplaying = false;
             _struck = null;
             _replayUncounted = false;
+            _replayByNoPlayer = false;
             ReplayedRanges.Clear();
 
             if (_movingHitSource != null) {
@@ -2177,6 +2238,33 @@ internal partial class CoopHits {
                           ? OwnCreatures.OwningHealth(ownHealth) != null
                           : OwnCreatures.Has(component.gameObject)) &&
                       LocalToolComponent.IsLocalTool(hit.Source);
+
+            // A blow by no player on a creature that every game runs by itself, of a thing of the room, a hazard or
+            // another creature: the scene host's game alone takes it, for every game, whose creatures take it as it
+            // went there (see TakeByNoPlayer), and a game that follows takes none of its own, neither the hurt nor what
+            // the creature does at it, while what struck it goes on as the game has it (see AnswerUntaken; USER 12-16
+            // "要么就都以房主那边为准，房主那边被场景物体打到了才算打到了"). Before,
+            // the scene host's game told the others what it took off, and every game played its own hurt and what its
+            // creature did at it, so that where one game's creature was struck alone, they showed in that game alone:
+            // the shell of a dead bomber burst on the cannon pirate in her game, and not in the user's, the scene
+            // host's (both logs of 12-12, 20:41:51.179 in hers)
+            if (!own && responder is HealthManager health) {
+                switch (TakesByNoPlayer(health)) {
+                    case true:
+                        var taken = TakeByNoPlayer(health, hit, false, () => responder.Hit(hit));
+                        NoteCounter(component.gameObject);
+                        return taken;
+                    case false:
+                        if (TryGetPlace(component.gameObject, out var struckScene, out var struckPath)) {
+                            NoteTraffic(
+                                struckScene, struckPath,
+                                $"struck here by '{damager.name}', no player's, which the scene host's game alone takes"
+                            );
+                        }
+
+                        return AnswerUntaken(health, hit);
+                }
+            }
 
             // A tink that tells a state machine of the room of being struck is no longer the hitter's alone: the bell
             // that it knocks away fell on in the other game

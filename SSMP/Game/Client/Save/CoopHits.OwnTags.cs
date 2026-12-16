@@ -16,7 +16,9 @@ namespace SSMP.Game.Client.Save;
 /// every game as much by as there (see CoopHits.Losses), with the flash and the spark of it; in the others one that
 /// ends by itself shows on the creature and ticks by nothing but those. The fire of an imbued needle strikes again by
 /// itself, and goes as any blow of that kind (see CoopHits.LagHits). What a room leaves on them, like the dust of a
-/// barnacle, ticks in every game as any hurt by no player does.
+/// barnacle, ticks as any hurt by no player does: in the scene host's game alone, which sends each tick to the others
+/// as a blow by no player (see TakeByNoPlayer). Before, it ticked in every game, and took health in the scene host's
+/// alone.
 ///
 /// Before, what a blow brought with it ticked in every game by that game's own reckoning, and what an imbued needle or a
 /// cloud left on the creature ticked in the game of the player who left it alone, and showed nowhere else (found in the
@@ -243,13 +245,41 @@ internal partial class CoopHits {
     /// <summary>
     /// Hook for a tick of a tag. One of the local player's on a creature that every game runs by itself goes to the
     /// members in the room as a blow of theirs, and one of another player's ticks here as their game tells (see
-    /// <see cref="PlayTick"/>).
+    /// <see cref="PlayTick"/>). One that the room left ticks in the scene host's game alone, which tells the others.
     /// </summary>
     private void OnTagTick(Action<DamageTag, ITagDamageTakerOwner> orig, DamageTag self, ITagDamageTakerOwner owner) {
         if (_playingTick || owner is not HealthManager { isDead: false } creature || !GoesAlike(creature) ||
-            creature.tagDamageTaker is not { } taker || !OwnTags.TryGetValue(taker, out var tags) ||
-            !tags.TryGetValue(self, out var isOwn)) {
+            creature.tagDamageTaker is not { } taker) {
             orig(self, owner);
+            return;
+        }
+
+        var hit = new HitInstance {
+            AttackType = AttackTypes.Generic,
+            NailElement = self.NailElement,
+            DamageDealt = 1,
+            Multiplier = 1f
+        };
+        Func<IHitResponder.HitResponse> tick = () => {
+            orig(self, owner);
+            return IHitResponder.Response.DamageEnemy;
+        };
+
+        // One that the room left, like the dust of a barnacle, is a hurt by no player, whose ticks the scene host's
+        // game alone deals, for every game, and a game that follows deals none of its own (see TakeByNoPlayer; USER
+        // 12-16 "要么就都以房主那边为准")
+        if (!OwnTags.TryGetValue(taker, out var tags) || !tags.TryGetValue(self, out var isOwn)) {
+            switch (TakesByNoPlayer(creature)) {
+                case true:
+                    TakeByNoPlayer(creature, hit, true, tick, self.name);
+                    break;
+                case false:
+                    break;
+                default:
+                    orig(self, owner);
+                    break;
+            }
+
             return;
         }
 
@@ -262,16 +292,7 @@ internal partial class CoopHits {
             return;
         }
 
-        var hit = new HitInstance {
-            AttackType = AttackTypes.Generic,
-            NailElement = self.NailElement,
-            DamageDealt = 1,
-            Multiplier = 1f
-        };
-        StrikeAgain(creature, hit, true, () => {
-            orig(self, owner);
-            return IHitResponder.Response.DamageEnemy;
-        }, self.name);
+        StrikeAgain(creature, hit, true, tick, self.name);
     }
 
     /// <summary>

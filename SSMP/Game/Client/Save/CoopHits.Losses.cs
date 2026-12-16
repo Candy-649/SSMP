@@ -18,9 +18,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// 扣血的漏网之鱼（，你这个结算后怎么定的"):
 /// - At a blow of a player, of what they threw or set, or at a tick of what they left on the creature, their own game,
 ///   at once, and the blow tells the others how much it was (see CoopHitUpdate.Took).
-/// - At anything else that hurts it, a rock, a coal, a cog, another creature, the scene host's game, which tells the
-///   others (see CoopSave.OwnLosses). What hurts it so in a game that follows that one takes nothing there, but for
-///   what kills outright, like spikes, of which it dies in the game that it comes to first, as that game tells.
+/// - At a blow of anything else, a rock, a coal, a cog, spikes, another creature, and at a tick of what the room left
+///   on it, the scene host's game alone, which deals it and sends it to the others as a blow by no player, which they
+///   replay as the blow of a player, with its hurt and what the creature does at it (see TakeByNoPlayer). A game that
+///   follows that one takes none of its own (USER 12-16 "要么就都以房主那边为准，房主那边被场景物体打到了才算打到了").
+///   Before, it was taken in every game where it came to the creature, the health only in the scene host's, and spikes
+///   killed it in the game that it came to first.
+/// - At what else hurts it by no player, with no blow, the scene host's game, which tells the others what it took
+///   (see CoopSave.OwnLosses). A game that follows takes nothing of it there.
 /// - At what a state machine of its own does to it in a move that the game of the player it acts on leads, like the
 ///   blow of a player in the maw that holds them, that game, which tells the others too (see CoopSave.OwnLedMoves):
 ///   the scene host's dealt it by the needle of its own player (review of 74d457b).
@@ -49,9 +54,14 @@ internal partial class CoopHits {
         public readonly HealthManager? Struck;
 
         /// <summary>
-        /// For a blow of another player, the word of it.
+        /// For a blow of another player, or one by no player that another game took, the word of it.
         /// </summary>
         public readonly CoopHitUpdate? Told;
+
+        /// <summary>
+        /// Whether it is a blow by no player (see TakeByNoPlayer), which is no hit of a player on the creature.
+        /// </summary>
+        public readonly bool ByNoPlayer;
 
         /// <summary>
         /// Whether the creature lost something by it here yet.
@@ -67,10 +77,11 @@ internal partial class CoopHits {
         /// <inheritdoc cref="Took" />
         public ushort Sets;
 
-        public Loss(HealthManager? struck, CoopHitUpdate? told = null) {
+        public Loss(HealthManager? struck, CoopHitUpdate? told = null, bool byNoPlayer = false) {
             _within = _loss;
             Struck = struck;
             Told = told;
+            ByNoPlayer = byNoPlayer || told is { ByNoPlayer: true };
             if (struck != null) {
                 _loss = this;
             }
@@ -145,6 +156,81 @@ internal partial class CoopHits {
             ),
             TakeLossWithNoBlow
         );
+        AddHook(
+            typeof(KillOnContact).GetMethod("Kill", InstanceFlags, null, [typeof(GameObject)], null),
+            new Action<Action<KillOnContact, GameObject>, KillOnContact, GameObject>(OnKillOnContact)
+        );
+        AddHook(
+            typeof(HealthManager).GetMethod(
+                nameof(HealthManager.TakeDamage), InstanceFlags, null, [typeof(HitInstance)], null
+            ),
+            new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenHurt)
+        );
+        AddHook(
+            typeof(HealthManager).GetMethod("Invincible", InstanceFlags, null, [typeof(HitInstance)], null),
+            new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenHurt)
+        );
+    }
+
+    /// <summary>
+    /// Whether this game takes a hurt by no player on a creature for every game, as the scene host's (see
+    /// <see cref="TakeByNoPlayer"/>): true for this game, false for none, as another game takes it, and null where the
+    /// game takes it as ever, on a creature that goes alike in no other game in the room (USER 12-16 "要么就都以房主那边
+    /// 为准，房主那边被场景物体打到了才算打到了").
+    /// </summary>
+    private bool? TakesByNoPlayer(HealthManager health) {
+        return IsShared(health) ? RoleInLoss() : null;
+    }
+
+    /// <summary>
+    /// Whether a creature answers a blow that this game does not take (see <see cref="AnswerUntaken"/>).
+    /// </summary>
+    private static bool _answeringUntaken;
+
+    /// <summary>
+    /// The answer of a creature to a blow by no player that this game does not take, as another game takes it (see
+    /// <see cref="TakesByNoPlayer"/>): the game's own (HealthManager.Hit), with what the creature does at it left out,
+    /// its hurt and its block, so that what struck it goes on as the game has it, a rock breaking and a shell bursting
+    /// on it as they do in the scene host's game, not passing on through it.
+    /// </summary>
+    private static IHitResponder.HitResponse AnswerUntaken(HealthManager health, HitInstance hit) {
+        _answeringUntaken = true;
+        try {
+            return health.Hit(hit);
+        } finally {
+            _answeringUntaken = false;
+        }
+    }
+
+    /// <summary>
+    /// Hook for the hurt and the block of a creature (HealthManager.TakeDamage, HealthManager.Invincible): none while
+    /// it answers a blow that this game does not take (see <see cref="AnswerUntaken"/>).
+    /// </summary>
+    private static void OnUntakenHurt(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
+        if (!_answeringUntaken) {
+            orig(self, hit);
+        }
+    }
+
+    /// <summary>
+    /// Hook for a part of the room that kills what comes into it, like the sea of the armada and the bounds of every
+    /// room: a creature that every game runs by itself dies of it in the scene host's game alone, which tells the
+    /// others of the death, as any hurt by no player is that game's alone (see TakeByNoPlayer; USER 12-16 "要么就都以
+    /// 房主那边为准"). Before, it died in the game that it came to first, which told the others.
+    /// </summary>
+    private void OnKillOnContact(Action<KillOnContact, GameObject> orig, KillOnContact self, GameObject other) {
+        if (other.TryGetComponent<HealthManager>(out var health) && !health.isDead &&
+            TakesByNoPlayer(health) == false) {
+            if (TryGetPlace(other, out var scene, out var path)) {
+                NoteTraffic(
+                    scene, path, $"came into '{self.name}' here, which kills it in the scene host's game alone"
+                );
+            }
+
+            return;
+        }
+
+        orig(self, other);
     }
 
     /// <summary>
@@ -208,7 +294,10 @@ internal partial class CoopHits {
         }
 
         if (_loss is { } loss && loss.Struck == struck) {
-            CreatureHitEvent?.Invoke(struck, null);
+            if (!loss.ByNoPlayer) {
+                CreatureHitEvent?.Invoke(struck, null);
+            }
+
             if (loss.Told is { } told) {
                 if (loss.Taken) {
                     return 0;
@@ -234,8 +323,8 @@ internal partial class CoopHits {
         }
 
         switch (RoleInLoss()) {
-            case false when !KillsOutright(health, amount):
-                _lossNote = $"{amount} by no player's blow, which another game tells";
+            case false:
+                _lossNote = $"{amount} by no player, which another game takes";
                 return 0;
             case true:
                 OwnLosses.Lose(health, amount);
@@ -296,12 +385,5 @@ internal partial class CoopHits {
     /// </summary>
     private bool IsShared(HealthManager health) {
         return GoesAlike(health) && IsAnyMemberInRoom();
-    }
-
-    /// <summary>
-    /// Whether what hurts a creature kills it whatever health it has.
-    /// </summary>
-    private static bool KillsOutright(HealthManager health, int amount) {
-        return amount >= Mathf.Max(health.hp, health.initHp);
     }
 }

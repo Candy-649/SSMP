@@ -96,7 +96,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells the members in the room that the health of a creature that every game runs by itself came to none here,
     /// in the scene host's game, once each time, and at which blow (see <see cref="TakeOwnEmptied"/>): of this game's
-    /// player, whose word of the blow goes after this one, or of another, whose blow this game plays as it came.
+    /// player, or by no player, whose word of the blow goes after this one, or of another, whose blow this game plays
+    /// as it came.
     /// </summary>
     private void TellOwnEmptied(HealthManager health) {
         if (IsSceneHost?.Invoke() != true || !_emptiedTold.Add(health)) {
@@ -105,12 +106,13 @@ internal partial class CoopSave {
 
         var creature = health.gameObject;
         var place = OwnCreatures.PlaceOf(creature);
-        var (striker, strike) = CoopHits.IsMakingLocalStrike
+        var (striker, strike) = CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer
             ? (ThrownThings.ThrowersPlayer, CoopHits.LocalStrikeNumber)
             : CoopHits.IsReplayingPartnersStrike
                 ? (CoopHits.ReplayedStriker, CoopHits.ReplayedStrikeNumber)
                 : (ThrownThings.NoPlayer, 0u);
         var blow = strike == 0 ? "" :
+            CoopHits.IsMakingBlowByNoPlayer ? $" at blow {strike}, by no player, of this game," :
             striker == ThrownThings.ThrowersPlayer ? $" at blow {strike} of this game's player," :
             $" at blow {strike} of the player {striker},";
         Logger.Info(

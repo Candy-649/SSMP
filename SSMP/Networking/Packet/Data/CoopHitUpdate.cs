@@ -103,9 +103,24 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
 
     /// <summary>
     /// For damage without a hit that is a tick of what a player left on a creature that every game runs by itself, the
-    /// poison of a tool or the zap of a rod: its name (see CoopHits.OwnTags). "" for any other.
+    /// poison of a tool or the zap of a rod, or of what the room left on it, like the dust of a barnacle: its name (see
+    /// CoopHits.OwnTags). "" for any other.
     /// </summary>
     public string Tag { get; set; } = "";
+
+    /// <summary>
+    /// For a blow on a creature that every game runs by itself: that it is by no player, of a thing of the room, a
+    /// hazard or another creature, or a tick of what the room left on it, which the scene host's game alone takes, for
+    /// every game, under the number of a strike of its player (see <see cref="Strike"/>, CoopHits.TakeByNoPlayer).
+    /// </summary>
+    public bool ByNoPlayer { get; set; }
+
+    /// <summary>
+    /// For a blow by no player (see <see cref="ByNoPlayer"/>): whether the creature was to count for the journal as it
+    /// dies after it in the scene host's game (HealthManager.WillAwardJournalKill), as it is after a blow of a player
+    /// always.
+    /// </summary>
+    public bool AwardsJournal { get; set; }
 
     /// <summary>
     /// For a hit, a touch or the events of a tink that a strike of the sender's player made on an object of the room:
@@ -144,6 +159,8 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
             Took = Took,
             Sets = Sets,
             Tag = Tag,
+            ByNoPlayer = ByNoPlayer,
+            AwardsJournal = AwardsJournal,
             Strike = Strike,
             Hit = Hit,
             Order = Order
@@ -168,6 +185,8 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         packet.Write(Took);
         packet.Write(Sets);
         packet.Write(Tag);
+        packet.Write(ByNoPlayer);
+        packet.Write(AwardsJournal);
         packet.Write(Strike);
         packet.Write((ushort) Hit.Length);
         packet.Write(Hit);
@@ -192,6 +211,8 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         Took = packet.ReadInt();
         Sets = packet.ReadUShort();
         Tag = packet.ReadString();
+        ByNoPlayer = packet.ReadBool();
+        AwardsJournal = packet.ReadBool();
         Strike = packet.ReadUInt();
         Hit = packet.ReadBytes(packet.ReadUShort());
         Order = packet.ReadUInt();

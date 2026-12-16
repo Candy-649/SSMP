@@ -57,26 +57,47 @@ internal partial class CoopHits {
 
     /// <summary>
     /// A hit that the game deals by itself after a blow: one of the local player's on a creature that every game runs
-    /// by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeAgain"/>).
+    /// by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeAgain"/>), and one after a
+    /// blow by no player as a blow by no player, in the scene host's game alone (see <see cref="TakeByNoPlayer"/>).
     /// </summary>
     private IHitResponder.HitResponse OnLagHit(HealthManager health, HitInstance hit) {
-        return SendsLagHit(health, hit) ? StrikeAgain(health, hit, false, () => health.Hit(hit)) : health.Hit(hit);
+        if (SendsLagHit(health, hit)) {
+            return StrikeAgain(health, hit, false, () => health.Hit(hit));
+        }
+
+        return TakesByNoPlayer(health) switch {
+            true => TakeByNoPlayer(health, hit, false, () => health.Hit(hit)),
+            false => IHitResponder.Response.None,
+            _ => health.Hit(hit)
+        };
     }
 
     /// <summary>
     /// Damage without a hit that the game deals by itself after a blow: the local player's on a creature that every
-    /// game runs by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeAgain"/>).
+    /// game runs by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeAgain"/>), and one
+    /// after a blow by no player as a blow by no player, in the scene host's game alone (see
+    /// <see cref="TakeByNoPlayer"/>).
     /// </summary>
     private void OnLagExtraDamage(HealthManager health, HitInstance hit) {
-        if (!SendsLagHit(health, hit)) {
+        Func<IHitResponder.HitResponse> deal = () => {
             health.ApplyExtraDamage(hit);
+            return IHitResponder.Response.DamageEnemy;
+        };
+        if (SendsLagHit(health, hit)) {
+            StrikeAgain(health, hit, true, deal);
             return;
         }
 
-        StrikeAgain(health, hit, true, () => {
-            health.ApplyExtraDamage(hit);
-            return IHitResponder.Response.DamageEnemy;
-        });
+        switch (TakesByNoPlayer(health)) {
+            case true:
+                TakeByNoPlayer(health, hit, true, deal);
+                break;
+            case false:
+                break;
+            default:
+                health.ApplyExtraDamage(hit);
+                break;
+        }
     }
 
     /// <summary>
@@ -109,14 +130,60 @@ internal partial class CoopHits {
         Func<IHitResponder.HitResponse> deal,
         string tag = ""
     ) {
-        using var strike = new LocalStrike(true);
-        using var loss = new Loss(health);
+        return DealAsBlow(health, hit, extra, deal, tag, false);
+    }
+
+    /// <summary>
+    /// Deals a hurt by no player on a creature that every game runs by itself in the scene host's game, which alone
+    /// takes such hurts, for every game: a blow of a thing of the room, a hazard or another creature (see
+    /// MakeDamagerHit), a hit that the game deals by itself after one (see OnLagHit), or a tick of what the room left
+    /// on it (see OnTagTick). It goes to the members in the room as a blow by no player under a number of its own (see
+    /// <see cref="IsMakingBlowByNoPlayer"/>), as do the steps that it sets off here, and their games deal it as it was
+    /// dealt here, with what it took off (see ReplayHit), unless it did nothing here. A game that follows deals none of
+    /// its own (see <see cref="TakesByNoPlayer"/>).
+    /// </summary>
+    /// <param name="health">The health of the creature.</param>
+    /// <param name="hit">The hit.</param>
+    /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
+    /// <param name="deal">Deals it as the game does.</param>
+    /// <param name="tag">For a tick of what the room left on the creature, its name.</param>
+    private IHitResponder.HitResponse TakeByNoPlayer(
+        HealthManager health,
+        HitInstance hit,
+        bool extra,
+        Func<IHitResponder.HitResponse> deal,
+        string tag = ""
+    ) {
+        return DealAsBlow(health, hit, extra, deal, tag, true);
+    }
+
+    /// <summary>
+    /// Deals a hurt on a creature that every game runs by itself as a blow made here, a blow of the local player or one
+    /// by no player, and sends it to the members in the room unless it did nothing here (see
+    /// <see cref="StrikeAgain"/>, <see cref="TakeByNoPlayer"/>).
+    /// </summary>
+    /// <param name="health">The health of the creature.</param>
+    /// <param name="hit">The hit.</param>
+    /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
+    /// <param name="deal">Deals it as the game does.</param>
+    /// <param name="tag">For a tick of a tag, its name.</param>
+    /// <param name="byNoPlayer">Whether it is a blow by no player rather than one of the local player.</param>
+    private IHitResponder.HitResponse DealAsBlow(
+        HealthManager health,
+        HitInstance hit,
+        bool extra,
+        Func<IHitResponder.HitResponse> deal,
+        string tag,
+        bool byNoPlayer
+    ) {
+        using var strike = new LocalStrike(true, byNoPlayer);
+        using var loss = new Loss(health, byNoPlayer: byNoPlayer);
         var update = CreateUpdate(health, hit);
         var response = default(IHitResponder.HitResponse);
         int[] dice = [];
         var hitName = update != null ? NextHitName() : null;
         var seeds = update != null ? new NamedSeeds() : null;
-        var hero = HeroController.SilentInstance;
+        var hero = byNoPlayer ? null : HeroController.SilentInstance;
         var striker = hero != null ? hero.gameObject : null;
         var nailGuarded = !extra && NailGuarded(health, hit);
         var answered = AnswersAttack(
@@ -130,16 +197,23 @@ internal partial class CoopHits {
         update.Immune = !update.Blocked && nailGuarded;
         update.ExtraDamage = extra;
         update.Tag = tag;
+        update.ByNoPlayer = byNoPlayer;
+        update.AwardsJournal = byNoPlayer && health.WillAwardJournalKill;
         loss.WriteTo(update);
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
         update.Strike = LocalStrikeNumber;
         SendBlow(update, health);
+        var by = hit.Source != null ? $" by '{hit.Source.name}'" : "";
+        var what = tag.Length > 0 ? $"a tick of '{tag}'" : extra ? $"damage without a hit{by}" : $"a hit{by}";
         NoteTraffic(
             update.Scene, update.Path,
-            tag.Length > 0
-                ? $"sent a tick of '{tag}' on {update.Responder} ({DescribeMoves(health)})"
-                : $"sent {(extra ? "damage without a hit" : "a hit")} that the game dealt by itself after a blow on " +
-                  $"{update.Responder} ({DescribeMoves(health)})"
+            byNoPlayer
+                ? $"sent {what}, no player's, blow {update.Strike} here, on {update.Responder}, which took " +
+                  $"{update.Took} ({DescribeMoves(health)})"
+                : tag.Length > 0
+                    ? $"sent a tick of '{tag}' on {update.Responder} ({DescribeMoves(health)})"
+                    : $"sent {(extra ? "damage without a hit" : "a hit")} that the game dealt by itself after a " +
+                      $"blow on {update.Responder} ({DescribeMoves(health)})"
         );
         return response;
     }

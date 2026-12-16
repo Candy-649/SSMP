@@ -250,6 +250,8 @@ internal static class CreatureMoves {
             ? $" from '{teller.Name}' of '{(teller.GameObject != null ? teller.GameObject.name : "?")}'"
             : "";
         var blow = CoopHits.IsMakingLocalStrike ? ", at a blow of the local player"
+            : CoopHits.IsMakingBlowByNoPlayer ? ", at a blow by no player"
+            : CoopHits.IsReplayingBlowByNoPlayer ? ", at a blow by no player in another game"
             : CoopHits.IsReplayingPartnersStrike ? ", at a blow of another player"
             : "";
         return way + told + blow;
