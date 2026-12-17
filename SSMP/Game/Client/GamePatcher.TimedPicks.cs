@@ -587,17 +587,17 @@ internal partial class GamePatcher {
     private static int SeedOf(string name) => unchecked((int) StableHash.Of(name));
 
     /// <summary>
-    /// Whether a timer is one of the room itself, which every game has in the same place: in a scene rather than kept
+    /// Whether a part is one of the room itself, which every game has in the same place: in a scene rather than kept
     /// across scenes, like those of the hero and the camera, and not taken from the pool, which each game takes for its
     /// own.
     /// </summary>
-    private static bool IsOfTheRoom(ActivateRandomChildrenTimer timer) {
-        var scene = timer.gameObject.scene;
+    private static bool IsOfTheRoom(Component thing) {
+        var scene = thing.gameObject.scene;
         if (!scene.IsValid() || scene.name == "DontDestroyOnLoad") {
             return false;
         }
 
-        for (var part = timer.transform; part != null; part = part.parent) {
+        for (var part = thing.transform; part != null; part = part.parent) {
             if (ObjectPool.IsSpawned(part.gameObject)) {
                 return false;
             }
@@ -696,15 +696,16 @@ internal partial class GamePatcher {
     /// its reach of a place it may strike if it strikes by a player, as the game asks of its own player.
     /// </summary>
     private static bool CanStrikeBy(ActivateRandomChildrenTimer timer, GameObject player) {
-        return (timer.heroTrigger == null || IsInTimerRange(timer.heroTrigger, player)) &&
+        return (timer.heroTrigger == null || IsInTracker(timer.heroTrigger, player)) &&
                (timer.heroRadius <= Mathf.Epsilon || HasPlaceWithinReach(timer, player.transform.position));
     }
 
     /// <summary>
-    /// Whether a player is in the range of a timer: the game's own player as the range has found them, another by their
-    /// body, or by their place for a figure with its body off, as the range is switched on.
+    /// Whether a player is in what a range that the game watches for its own player covers, such as that of a timer or
+    /// of a trap bridge: the game's own player as the range has found them, another by their body, or by their place
+    /// for a figure with its body off, as the range is switched on.
     /// </summary>
-    private static bool IsInTimerRange(TrackTriggerObjects range, GameObject player) {
+    private static bool IsInTracker(TrackTriggerObjects range, GameObject player) {
         if (IsLocalHero(player)) {
             return range.IsInside;
         }

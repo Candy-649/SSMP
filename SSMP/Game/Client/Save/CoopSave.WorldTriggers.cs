@@ -134,6 +134,13 @@ internal partial class CoopSave {
         // the bench, carrying them down, the camera on them and handing them back their controls are about them.
         new(["Fake Bench Collapser"], "Control", "FAKE BENCH SIT", "Antic", ["Idle"], ["Idle"], keepOffThePlayer: true),
 
+        // A sickle that swings down at a bench as a player sits on it, or that a plate sets swinging. The bench of one
+        // room sets it off by sitting the player down itself, with all that is about them, which has nothing here to
+        // send: the sickle is, and it swings here too at whoever stands there (USER 12-17 "任何一个玩家坐下就算坐下").
+        // A plate that sets one off is sent as well, whichever word comes second finds the sickle swinging already.
+        new(["Hunter Sickle Trap"], "Control", "ACTIVATE", "Pre Delay", ["Idle", "Tink Up", "Tink Down"],
+            ["Idle", "Tink Up", "Tink Down"]),
+
         // Not a trap, but it goes the same way: a character cowering among creatures, who stops once none of them is
         // left. The room counts what is still in the group of those creatures every few seconds. There is no event
         // that takes it there from where it waits, so its state is set. It stays rescued until the room loads again,

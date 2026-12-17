@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using MonoMod.Cil;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
 
@@ -24,6 +26,18 @@ namespace SSMP.Game.Client;
 ///   that no bubble under them stands still or hurries as another comes in. One that a player bursts is burst in their
 ///   game alone, like every thing to bounce off (see CoopHits.PersonalTypes), and where a swimmer pushes a plant to is
 ///   told (see CoopHits.Pushes).
+/// - The spiked pendulums that swing from side to side in a row, a swing at each tick of a clock of their room, which
+///   ticks every second from when each game loaded the room (TickedPendulum; a TimedTicker in one room, a state machine
+///   that waits 1 s between ticks in five; census of 12-17: 44 pendulums, each swing 1 s): a pendulum swung at another
+///   moment in each game, and as each swing goes the other way from the last, could swing the other way. They swing by
+///   the time of the room all along in a session, the way and the beat alike (USER 12-17 "可以同步一下拍子呢，虽然就算同
+///   步了也有半个ping的延迟"). The game's own way to have the pendulums that swung in a row of the same kind follow the
+///   scene host's rounds (see CoopSave.PacedMachines) never reached these: they put away their state machine as they wake.
+/// - The platforms and things that float up and down (FloatingPlatform, FloatingObject), each by the time that its game
+///   has been running and a place along its sway that the platform rolled for itself as it started: the same platform
+///   was up to 0.6 higher or lower in one game than in another, and a partner on it stood in the air or in it. They sway
+///   by the time of the room in a session, from a place that the dice of the room give (see GamePatcher.RoomDice;
+///   USER 12-17 "同步一下呢").
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -62,6 +76,16 @@ internal partial class GamePatcher {
     /// </summary>
     private void RegisterRoomTimedHooks() {
         AddHook(typeof(AirshipControl), "MoveRoutine", OnShipMoves);
+        AddHook(typeof(TickedPendulum), "TickRoutine", OnPendulumTicks);
+        foreach (var (type, method) in new[] {
+                     (typeof(FloatingPlatform), "DoUpdate"),
+                     (typeof(FloatingObject), "Update")
+                 }) {
+            if (TryCreateILHook(type, method, il => ILSwayByRoomTime(il, type, method)) is { } hook) {
+                _swayHooks.Add(hook);
+            }
+        }
+
         AddHook(typeof(TimedTicker), "UpdateTickTimed", OnTickerUpdate);
         AddHook(typeof(BounceBubbleSpawner), "OnEnable", OnBubblePlantEnable);
         AddHook(typeof(BounceBubbleSpawner), "Start", OnBubblePlantStart);
@@ -208,6 +232,82 @@ internal partial class GamePatcher {
             var step = StepByRoomTime(along, bubble.curveDurationX);
             along += step;
             rising += step;
+        }
+    }
+
+    /// <summary>
+    /// The hooks on the things that float up and down.
+    /// </summary>
+    private readonly List<IDisposable> _swayHooks = [];
+
+    /// <summary>
+    /// Disposes the hooks on the things that float up and down.
+    /// </summary>
+    private void DisposeSwayHooks() {
+        foreach (var hook in _swayHooks) {
+            hook.Dispose();
+        }
+
+        _swayHooks.Clear();
+    }
+
+    /// <summary>
+    /// Has a pendulum of the room swing by <see cref="SwingPendulum"/>, which the game starts and stops as it does its
+    /// own.
+    /// </summary>
+    private IEnumerator OnPendulumTicks(Func<TickedPendulum, IEnumerator> orig, TickedPendulum self) {
+        if (!IsOfTheRoom(self)) {
+            return orig(self);
+        }
+
+        RoomTimed.Add(self);
+        return SwingPendulum(self);
+    }
+
+    /// <summary>
+    /// Swings a pendulum from side to side as the game does (TickedPendulum.TickRoutine), one way and back in a round of
+    /// two swings, by the time of the room in a session: at each whole second of it a swing begins, the far way at the
+    /// odd ones. The game swings it at each tick of the clock of its room, which ticks every second as each swing takes
+    /// a second, so it never stood still.
+    /// </summary>
+    private IEnumerator SwingPendulum(TickedPendulum pendulum) {
+        var swing = pendulum.swingTime;
+        var round = swing * 2f;
+        var along = _netClient.IsConnected ? Mathf.Repeat(RoomTimeNow, round) : 0f;
+        var swingNow = -1;
+        while (true) {
+            var inRound = Mathf.Repeat(along, round);
+            var away = inRound < swing;
+            if ((away ? 0 : 1) != swingNow) {
+                swingNow = away ? 0 : 1;
+                pendulum.PlaySound(pendulum.outSound);
+            }
+
+            pendulum.transform.SetRotation2D(
+                away
+                    ? HutongGames.EasingFunction.EaseInOutQuad(pendulum.angleStart, pendulum.angleEnd, inRound / swing)
+                    : HutongGames.EasingFunction.EaseInOutQuad(pendulum.angleEnd, pendulum.angleStart, (inRound - swing) / swing)
+            );
+            pendulum.UpdateSpikeRotation();
+            yield return null;
+            along += StepByRoomTime(along, round);
+        }
+    }
+
+    /// <summary>
+    /// IL hook for the frame of a thing that floats up and down: in a session it sways by the time of the room rather
+    /// than by the time its game has been running (Time.time).
+    /// </summary>
+    private void ILSwayByRoomTime(ILContext il, Type type, string method) {
+        var c = new ILCursor(il);
+        var found = 0;
+        while (c.TryGotoNext(MoveType.After, i => i.MatchCall(typeof(Time), "get_time"))) {
+            c.EmitDelegate<Func<float, float>>(gameTime => _netClient.IsConnected ? RoomTimeNow : gameTime);
+            found++;
+        }
+
+        if (found == 0) {
+            Logger.Warn($"{type.Name}#{method} no longer sways by the time the game has been running");
         }
     }
 

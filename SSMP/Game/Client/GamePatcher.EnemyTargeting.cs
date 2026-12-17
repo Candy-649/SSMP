@@ -601,6 +601,7 @@ internal partial class GamePatcher {
         ClearMoveStartTargets();
         ClearSenders();
         ClearTimedPicks();
+        ClearRoomRolls();
     }
 
     /// <summary>

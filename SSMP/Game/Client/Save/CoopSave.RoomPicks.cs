@@ -35,6 +35,11 @@ namespace SSMP.Game.Client.Save;
 /// The scene host's game tells too which round of their dice the larvae of a room are at (see
 /// GamePatcher.PlainCreatures): the members in the room as it begins and as the larvae roll for it, and a member who
 /// comes in.
+///
+/// And a member who comes in is told which of the piles of rosaries of a room are out (ActivateRandomObjectsPersistent,
+/// rosary_nest_piles: 4-6 of 13 in one room, 2 of 4 in another), of which each game had out others: it picks them
+/// at random as the room loads, and keeps the pick in its save until its player rests at a bench. The game of the
+/// member has them out as told and keeps that in its save (USER 12-17 "这个也同步").
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -186,8 +191,16 @@ internal partial class CoopSave {
     /// which picked as it loaded the room, has them out so too.
     /// </summary>
     private void SendRoomPicksTo(ClientPlayerData player) {
-        if (OwnCreatures.Count == 0 || !_checkedMembers.Contains(player.Id) || IsSceneHost?.Invoke() != true ||
+        if (!_checkedMembers.Contains(player.Id) || IsSceneHost?.Invoke() != true ||
             IsLeavingOnDebugTrip?.Invoke() == true) {
+            return;
+        }
+
+        foreach (var piles in Object.FindObjectsByType<ActivateRandomObjectsPersistent>(FindObjectsSortMode.None)) {
+            TellRoomPick(piles.transform, ScenePath.Get(piles.transform), player);
+        }
+
+        if (OwnCreatures.Count == 0) {
             return;
         }
 
@@ -345,6 +358,24 @@ internal partial class CoopSave {
             $"{DescribeOut(OutOf(group.transform))}, which goes as there"
         );
         SetOut(group.transform, told);
+        if (group.GetComponent<ActivateRandomObjectsPersistent>() is { } piles) {
+            KeepPilesAsOut(piles);
+        }
+    }
+
+    /// <summary>
+    /// Has the piles of a room keep in the save which of them are out, as the game keeps its own pick of them: a bit
+    /// for each of its piles, in their order.
+    /// </summary>
+    private static void KeepPilesAsOut(ActivateRandomObjectsPersistent piles) {
+        var kept = 0;
+        for (var i = 0; i < piles.objects.Count; i++) {
+            if (piles.objects[i].activeSelf) {
+                kept = kept.SetBitAtIndex(i);
+            }
+        }
+
+        piles.bitmaskValue = kept;
     }
 
     /// <summary>
