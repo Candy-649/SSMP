@@ -689,6 +689,13 @@ internal class AnimationManager {
     };
 
     /// <summary>
+    /// The burst of a bind with the reserve bind, which both of its clips play. Before the table of the effects, as the
+    /// static fields are set in the order they are written: written after it, it was still nothing as the table took
+    /// it, and the setup of the effects stopped at it as the client started.
+    /// </summary>
+    private static readonly ReserveBindBurst ReserveBindBurstEffect = new();
+
+    /// <summary>
     /// Dictionary mapping animation clip enum values to IAnimationEffect instantiations.
     /// </summary>
     private static readonly Dictionary<AnimationClip, IAnimationEffect> AnimationEffects = new() {
@@ -770,11 +777,6 @@ internal class AnimationManager {
         { AnimationClip.ReserveBindBurstGround, ReserveBindBurstEffect },
         { AnimationClip.BlueHealthOverBurst, new BlueHealthBurst() },
     };
-
-    /// <summary>
-    /// The burst of a bind with the reserve bind, which both of its clips play.
-    /// </summary>
-    private static readonly ReserveBindBurst ReserveBindBurstEffect = new();
 
     private static readonly Dictionary<AnimationClip, IAnimationEffect> SubAnimationEffects = new() {
         { AnimationClip.WitchTentacles, BindBurst.Instance },
