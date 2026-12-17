@@ -600,6 +600,7 @@ internal partial class GamePatcher {
         ClearNeedolinTargets();
         ClearMoveStartTargets();
         ClearSenders();
+        ClearTimedPicks();
     }
 
     /// <summary>

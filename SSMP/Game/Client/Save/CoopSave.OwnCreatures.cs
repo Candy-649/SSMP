@@ -815,6 +815,7 @@ internal partial class CoopSave {
         GamePatcher.OrderOfPlayer = OrderOf;
         GamePatcher.RoomTime = () => RoomTime;
         GamePatcher.TellsLarvaRound = (range, round, holds) => SendToRoomMembers(LarvaRound(range, round, holds));
+        GamePatcher.TellsTimedPick = (timer, children) => SendToRoomMembers(TimedPick(timer, children));
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.SceneHostsMotion = MotionBySceneHost;
         GamePatcher.LineMoved = NoteLineMove;

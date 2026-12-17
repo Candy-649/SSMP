@@ -1347,18 +1347,21 @@ internal partial class GamePatcher {
     /// Rolls whom a creature turns to among the players within its reach. Each counts for how near they are - from
     /// once right by it to half as much at the edge of its reach - times how long it has left them alone, from once
     /// to twice as much after <see cref="UnwatchedTime"/>, and the one it goes after counts
-    /// <see cref="HeldTargetWeight"/> of that.
+    /// <see cref="HeldTargetWeight"/> of that. For what strikes from no place of its own, like the lightning of the
+    /// sea (see GamePatcher.TimedPicks), nearness counts for nothing.
     /// </summary>
     /// <param name="owner">The creature.</param>
     /// <param name="turns">How it has turned.</param>
     /// <param name="candidates">The players within its reach.</param>
     /// <param name="held">The player it goes after, or null when it has to turn.</param>
+    /// <param name="byNearness">Whether nearness counts.</param>
     /// <returns>The player it turns to, which may be the one it goes after.</returns>
     private static GameObject PickTarget(
         GameObject owner,
         TargetTurns turns,
         List<GameObject> candidates,
-        GameObject? held
+        GameObject? held,
+        bool byNearness = true
     ) {
         ReachableWeights.Clear();
 
@@ -1366,8 +1369,9 @@ internal partial class GamePatcher {
         var now = Time.unscaledTime;
         var total = 0f;
         foreach (var player in candidates) {
-            var distance = ((Vector2) player.transform.position - origin).magnitude;
-            var nearness = 1f - 0.5f * Mathf.Clamp01(distance / TargetReach);
+            var nearness = byNearness
+                ? 1f - 0.5f * Mathf.Clamp01(((Vector2) player.transform.position - origin).magnitude / TargetReach)
+                : 1f;
             var unwatched = player == held ? 0f
                 : turns.LeftAt.TryGetValue(player, out var leftAt) ? now - leftAt
                 : UnwatchedTime;

@@ -1033,5 +1033,12 @@ internal enum CoopSaveUpdateKind : byte {
     /// and <see cref="CoopSaveUpdate.Amounts"/> two numbers for each, how often it came back and, of a ship, whether
     /// something was done to it since (1) or it was shot down (2).
     /// </summary>
-    BroughtBack
+    BroughtBack,
+
+    /// <summary>
+    /// A timer of the room that looks at players, like the lightning of the sea, picked in the scene host's game (see
+    /// GamePatcher.TimedPicks): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name it,
+    /// and <see cref="CoopSaveUpdate.Amounts"/> holds the numbers under it of the children that it switched on.
+    /// </summary>
+    TimedPick
 }

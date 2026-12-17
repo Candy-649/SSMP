@@ -1480,6 +1480,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.BroughtBack:
                 OnBroughtBack(player, update);
                 break;
+            case CoopSaveUpdateKind.TimedPick:
+                OnTimedPick(player, update);
+                break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);
                 break;

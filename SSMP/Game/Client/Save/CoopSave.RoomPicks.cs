@@ -241,6 +241,40 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The word of which children a timer of the room that looks at players switched on in this game, the scene
+    /// host's, by their numbers under it (see GamePatcher.TimedPicks).
+    /// </summary>
+    private static CoopSaveUpdate TimedPick(GameObject timer, List<int> children) {
+        return new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.TimedPick,
+            Scene = timer.scene.name,
+            ObjectPath = ScenePath.Get(timer.transform),
+            Amounts = children
+        };
+    }
+
+    /// <summary>
+    /// Takes the word of the scene host's game of which children a timer of the room that looks at players switched on
+    /// there (see <see cref="TimedPick"/>): this game, which picks none by itself, switches them on too.
+    /// </summary>
+    private static void OnTimedPick(ClientPlayerData player, CoopSaveUpdate update) {
+        if (OwnCreatures.SceneRole?.Invoke() == true) {
+            Logger.Info(
+                $"[Timed picks] '{update.ObjectPath}' struck in {player.Username}'s game, which this game, the scene " +
+                "host's, picks by itself"
+            );
+            return;
+        }
+
+        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } timer) {
+            Logger.Info($"[Timed picks] '{update.ObjectPath}' struck in {player.Username}'s game, and is not here");
+            return;
+        }
+
+        GamePatcher.TakeTimedPick(timer, update.Amounts, player.Username);
+    }
+
+    /// <summary>
     /// Whether a creature that fights the room's creatures beside the players (see CoopSave.OwnFighters) stands in a
     /// part of the room that is right under an object.
     /// </summary>
