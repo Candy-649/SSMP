@@ -34,10 +34,16 @@ internal class ReapHit : AnimationEffect {
     private static Action<byte[]>? _onTear;
 
     /// <summary>
-    /// Has the tears of the local hero's blows told, from the moment the game has placed each.
+    /// Has the tears of the local hero's blows told, from the moment the game has placed each. The hook is on the
+    /// game's code, made once: what calls this runs again for every hero that the game makes, and each hook made again
+    /// told each tear once more.
     /// </summary>
     public static void Hook(Action<byte[]> onTear) {
         _onTear = onTear;
+        if (_hook != null) {
+            return;
+        }
+
         _hook = new ILHook(
             typeof(HealthManager).GetMethod(
                 "TakeDamage",

@@ -1324,7 +1324,9 @@ internal static class ToolCopies {
             } else if (ToolCopyRules.WornSpawns.Contains(prefab!.name)) {
                 // The wisps that the lantern the hero wears sends and the silk bundles of the reaper crest, which the
                 // game's own code spawns rather than the state machine that uses their tools; the wisps' blows are
-                // counted already, as the hero's
+                // counted already, as the hero's. They are the local player's, which the copies of another player's
+                // swing shown here do not touch: those reaped this player's bundles for them
+                spawned.AddComponentIfNotPresent<LocalToolComponent>();
                 Track(spawned, prefab.name);
             } else if (IsHurtSpawn(prefab!)) {
                 // What the hero spawns with a tool on as they are hurt is theirs, as the hero's own code spawns it
