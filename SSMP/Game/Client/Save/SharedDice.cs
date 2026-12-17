@@ -1142,7 +1142,7 @@ internal static partial class SharedDice {
         // A thing that a creature threw rolls by its name, the same in every game (ThrownThings), whatever set it off
         if (ThrownThings.Count > 0 && self.Fsm?.FsmComponent is { } thrownFsm &&
             ThrownThings.TryGetMark(thrownFsm.gameObject, out var mark)) {
-            ThrownThings.Rolling(mark.NextRoll(Identify(self, thrownFsm)), EnterCall(orig, self));
+            ThrownThings.Rolling(mark.NextRoll(IdentifyThrown(self, thrownFsm, mark)), EnterCall(orig, self));
             return;
         }
 
@@ -1428,6 +1428,43 @@ internal static partial class SharedDice {
         var state = action.State;
         var place = state == null ? -1 : Array.IndexOf(state.Actions, action);
         return Identify(WithoutClone(fsm.gameObject.name), MachineKeys.Of(fsm), state?.Name ?? "", place);
+    }
+
+    /// <summary>
+    /// The number of an action of a thing that a creature threw (see ThrownThings), the same in every game: of the thing
+    /// itself by the name of its kind, without the number that the name of one that the room put in the pool ahead of
+    /// time has ("Coral Bubble (5)", of PersonalObjectPool), as the pool may give out another of them in another game
+    /// once they came back to it in another order, and then it rolled under another number; of its parts by their own
+    /// names, which every one of them has alike.
+    /// </summary>
+    private static int IdentifyThrown(FsmStateAction action, PlayMakerFSM fsm, ThrownMark mark) {
+        if (fsm.gameObject != mark.gameObject) {
+            return Identify(action, fsm);
+        }
+
+        var state = action.State;
+        var place = state == null ? -1 : Array.IndexOf(state.Actions, action);
+        return Identify(KindName(fsm.gameObject.name), MachineKeys.Of(fsm), state?.Name ?? "", place);
+    }
+
+    /// <summary>
+    /// The name of an object without "(Clone)" and without the number in brackets that the game puts on the end of the
+    /// name of one of several alike in a scene ("Coral Bubble (5)").
+    /// </summary>
+    private static string KindName(string name) {
+        name = WithoutClone(name);
+        var open = name.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open <= 0 || !name.EndsWith(")", StringComparison.Ordinal) || open + 2 >= name.Length - 1) {
+            return name;
+        }
+
+        for (var i = open + 2; i < name.Length - 1; i++) {
+            if (!char.IsDigit(name[i])) {
+                return name;
+            }
+        }
+
+        return name[..open];
     }
 
     /// <summary>

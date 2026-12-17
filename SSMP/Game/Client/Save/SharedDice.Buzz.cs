@@ -14,6 +14,12 @@ namespace SSMP.Game.Client.Save;
 /// with the game's own dice, up to its whole range apart. Now each visit of its state rolls from a seed that every game
 /// makes alike (see <see cref="NextOwnRunSeed"/>), so that it flies the same way from where the scene host's step put
 /// it (USER 11-16 "总之不看人的优先采用两边同种子掷骰子然后轻微矫正的方式").
+///
+/// So does a thing that a creature threw that buzzes, as the bubbles that a brute breathes out drift until they burst:
+/// from its name, as everything it rolls (see ThrownThings), so that each drifts the same way from where it came out in
+/// every game. Its other rolls went by its name already, the buzz by each game's own dice (USER 12-17 "泡泡按照通用的做呗").
+/// What was thrown is put nowhere by another game's word (USER 12-01, see ThrownThings), and its states look at no
+/// player, at which alone a creature is put (see CoopSave.TakeOwnStep).
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
@@ -55,14 +61,15 @@ internal static partial class SharedDice {
     /// </summary>
     private static void OnBuzz(Action<FsmStateAction> orig, FsmStateAction self) {
         // The start of the wisp's buzz rolls once and then buzzes, with the dice of the visit already
-        if (Entity.OwnCreatures.Count == 0 || self.State is not { } state || _buzzing == self) {
+        if (Entity.OwnCreatures.Count == 0 && ThrownThings.Count == 0 || self.State is not { } state ||
+            _buzzing == self) {
             orig(self);
             return;
         }
 
         var visit = state.RealStartTime;
         if (!BuzzDice.TryGetValue(self, out var dice) || !dice.Visit.Equals(visit)) {
-            if (NextOwnRunSeed(self) is not { } seed) {
+            if (BuzzSeed(self) is not { } seed) {
                 orig(self);
                 return;
             }
@@ -83,6 +90,19 @@ internal static partial class SharedDice {
             BuzzDice[self] = (visit, Random.state);
             Random.state = own;
         }
+    }
+
+    /// <summary>
+    /// The seed of a visit of the state of a buzzing action: of a thing that a creature threw, from its name; of a
+    /// creature that every game runs by itself, or of a part of it, from its roll counts. Null for anything else.
+    /// </summary>
+    private static int? BuzzSeed(FsmStateAction action) {
+        if (ThrownThings.Count > 0 && action.Fsm?.FsmComponent is { } fsm && fsm != null &&
+            ThrownThings.TryGetMark(fsm.gameObject, out var mark)) {
+            return mark.NextRoll(IdentifyThrown(action, fsm, mark));
+        }
+
+        return Entity.OwnCreatures.Count > 0 ? NextOwnRunSeed(action) : null;
     }
 
     /// <summary>
