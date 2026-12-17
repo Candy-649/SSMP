@@ -160,6 +160,23 @@ internal static class PlayerTargetRegistry {
     }
 
     /// <summary>
+    /// The players of the room, standing or lying in a cocoon: the local hero and the figure of every other player in
+    /// the room. What closes behind the players once they got past it waits for one who lies behind it as well, whom
+    /// the others can still go back for (see GamePatcher.EscapeWalls).
+    /// </summary>
+    public static IEnumerable<GameObject> GetPlayersInRoom() {
+        if (HeroController.SilentInstance is { } hero) {
+            yield return hero.gameObject;
+        }
+
+        foreach (var playerObject in RemotePlayerObjects) {
+            if (playerObject != null && playerObject.activeInHierarchy) {
+                yield return playerObject;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets a list of all currently tracked active player root objects.
     /// </summary>
     /// <returns>A pre-allocated list containing the local hero root and active registered remote player roots.</returns>

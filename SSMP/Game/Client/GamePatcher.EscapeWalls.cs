@@ -17,10 +17,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// into the range of each (CollapseWall, the state machine "Control": 8 in one room), so that they cannot go back, and
 /// keep the place they come back to should they fall as one comes down. Each game had them come down behind its own
 /// player, so a player who was ahead had the way back closed in their game, and the other player stood behind a wall
-/// there. Each game now has a wall come down only once every player of the room has been in its range: its own player
-/// by the wall's own check (Trigger2dEvent), the others by their body; the place to come back to is kept as it comes
-/// down (USER 12-17 "其实可以改成两个人一起过了才塌，这样体验感会更好", then "做" of each game looking by itself whether
-/// every player has been in the range, the place kept as it comes down).
+/// there. Each game now has a wall come down, once its own player has got into its range by the wall's own check
+/// (Trigger2dEvent), only while every player of the room is past it: in its range or beyond it, on the way the run
+/// goes. One who went back behind it, to wait or to help, or who lies behind it in a cocoon, holds it up, and one who
+/// came into the room ahead of it already is past it. The place to come back to is kept as it comes down (USER 12-17
+/// "其实可以改成两个人一起过了才塌，这样体验感会更好", then "做" of each game looking by itself whether every player has got
+/// past, the place kept as it comes down).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -78,17 +80,17 @@ internal partial class GamePatcher {
                     continue;
                 }
 
-                EscapeWalls[machine.Fsm] = new EscapeWall(range.GetComponents<Collider2D>());
-                Logger.Info($"[Escape walls] '{machine.name}' comes down once every player of the room got past it");
+                EscapeWalls[machine.Fsm] = new EscapeWall(machine.transform, range.GetComponents<Collider2D>());
+                Logger.Info($"[Escape walls] '{machine.name}' comes down once every player of the room is past it");
             }
         }
     }
 
     /// <summary>
     /// Hook for the check of a state machine that hears a player get into a range: the check of a wall that hears the
-    /// player of this game get past it has the wall come down only if every other player of the room has as well, and
-    /// notes it otherwise. A wall's check hears its range, another object, which calls this one directly; the state
-    /// machine's own touches go through DoTriggerEnter2D, which calls it only for a check of its own object.
+    /// player of this game get past it has the wall come down only if every other player of the room is past it as
+    /// well, and notes it otherwise. A wall's check hears its range, another object, which calls this one directly;
+    /// the state machine's own touches go through DoTriggerEnter2D, which calls it only for a check of its own object.
     /// </summary>
     private static void OnEscapeWallTrigger(Action<Trigger2dEvent, Collider2D> orig, Trigger2dEvent self, Collider2D other) {
         if (EscapeWalls.Count == 0 || !EscapeWalls.TryGetValue(self.Fsm, out var wall) ||
@@ -102,8 +104,8 @@ internal partial class GamePatcher {
             Logger.Info($"[Escape walls] '{self.Fsm.GameObjectName}': this game's player got past it");
         }
 
-        if (OthersBehind(wall) is { } behind) {
-            Logger.Info($"[Escape walls] '{self.Fsm.GameObjectName}' waits for {DescribePlayer(behind)} to get past it");
+        if (PlayerBehind(wall) is { } behind) {
+            SayWaiting(self.Fsm, wall, behind);
             return;
         }
 
@@ -111,8 +113,8 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Notes the other players of the room who got past a wall that waits, and has it come down as the last of them
-    /// does after the player of this game.
+    /// Has a wall that waits come down as soon as every player of the room is past it, once the player of this game
+    /// got into its range.
     /// </summary>
     private static void OnEscapeWallsUpdate() {
         if (EscapeWalls.Count == 0) {
@@ -120,31 +122,26 @@ internal partial class GamePatcher {
         }
 
         foreach (var (fsm, wall) in EscapeWalls) {
-            if (fsm.ActiveStateName != EscapeWallWaits) {
+            if (!wall.LocalPassed || fsm.ActiveStateName != EscapeWallWaits) {
                 continue;
             }
 
-            foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-                if (player != null && !IsLocalHero(player) && !wall.Passed.Contains(player) &&
-                    IsInZone(wall.Range, player)) {
-                    wall.Passed.Add(player);
-                    Logger.Info($"[Escape walls] '{fsm.GameObjectName}': {DescribePlayer(player)} got past it");
-                }
+            if (PlayerBehind(wall) is { } behind) {
+                SayWaiting(fsm, wall, behind);
+                continue;
             }
 
-            if (wall.LocalPassed && OthersBehind(wall) == null) {
-                Logger.Info($"[Escape walls] '{fsm.GameObjectName}' comes down: every player of the room got past it");
-                fsm.Event(EscapeWallFall);
-            }
+            Logger.Info($"[Escape walls] '{fsm.GameObjectName}' comes down: every player of the room is past it");
+            fsm.Event(EscapeWallFall);
         }
     }
 
     /// <summary>
-    /// A player of the room other than the player of this game who has not got past a wall yet, or null.
+    /// A player of the room who is not past a wall, standing or lying, or null if every one is.
     /// </summary>
-    private static GameObject? OthersBehind(EscapeWall wall) {
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player != null && !IsLocalHero(player) && !wall.Passed.Contains(player)) {
+    private static GameObject? PlayerBehind(EscapeWall wall) {
+        foreach (var player in PlayerTargetRegistry.GetPlayersInRoom()) {
+            if (!IsPastEscapeWall(wall, player)) {
                 return player;
             }
         }
@@ -153,23 +150,65 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// A wall of an escape: its range, and who got past it.
+    /// Whether a player is past a wall: in its range, or beyond the near side of its range on the way the run goes,
+    /// which is the way from the wall to its range, along the one of the two axes that it mostly goes.
     /// </summary>
+    private static bool IsPastEscapeWall(EscapeWall wall, GameObject player) {
+        if (IsInZone(wall.Range, player)) {
+            return true;
+        }
+
+        var range = wall.Range[0].bounds;
+        for (var i = 1; i < wall.Range.Length; i++) {
+            range.Encapsulate(wall.Range[i].bounds);
+        }
+
+        var way = range.center - wall.Wall.position;
+        var at = player.transform.position;
+        if (Mathf.Abs(way.x) >= Mathf.Abs(way.y)) {
+            return way.x < 0f ? at.x <= range.max.x : at.x >= range.min.x;
+        }
+
+        return way.y < 0f ? at.y <= range.max.y : at.y >= range.min.y;
+    }
+
+    /// <summary>
+    /// Says in the log whom a wall waits for, when that is another player than before.
+    /// </summary>
+    private static void SayWaiting(Fsm fsm, EscapeWall wall, GameObject behind) {
+        if (wall.Waiting == behind) {
+            return;
+        }
+
+        wall.Waiting = behind;
+        Logger.Info($"[Escape walls] '{fsm.GameObjectName}' waits for {DescribePlayer(behind)} to get past it");
+    }
+
+    /// <summary>
+    /// A wall of an escape: the wall, its range, whether the player of this game got into the range, and whom it
+    /// waits for.
+    /// </summary>
+    /// <param name="wall">The wall.</param>
     /// <param name="range">The colliders of its range.</param>
-    private sealed class EscapeWall(Collider2D[] range) {
+    private sealed class EscapeWall(Transform wall, Collider2D[] range) {
+        /// <summary>
+        /// The wall.
+        /// </summary>
+        public Transform Wall { get; } = wall;
+
         /// <summary>
         /// The colliders of its range.
         /// </summary>
         public Collider2D[] Range { get; } = range;
 
         /// <summary>
-        /// Whether the player of this game got past it.
+        /// Whether the player of this game got into its range.
         /// </summary>
         public bool LocalPassed { get; set; }
 
         /// <summary>
-        /// The other players who got past it.
+        /// The player it waits for, as last said in the log.
         /// </summary>
-        public HashSet<GameObject> Passed { get; } = [];
+        public GameObject? Waiting { get; set; }
     }
 }
