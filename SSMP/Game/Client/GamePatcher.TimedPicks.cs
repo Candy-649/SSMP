@@ -28,14 +28,19 @@ namespace SSMP.Game.Client;
 ///   of its own - picks in the scene host's game alone, which tells the members in the room which children it switched
 ///   on (see <see cref="EndPick"/>); every other game picks none by itself and switches those on as the word comes (see
 ///   <see cref="TakeTimedPick"/>), as a creature's move that looks at a player is the scene host's (USER 11-16 "看人的就
-///   房主传过来招式"). Each time it strikes it turns to a player anew, by the rule of the creatures (see PickTarget):
-///   among the players standing in its range who have a place it may strike within its reach, the one it struck by last
-///   counts half, and one it left alone longer counts more, up to twice after 10 s. Nearness counts for nothing, as
-///   lightning comes from no place of its own. One that strikes by whom it turns to among more places than one strikes
-///   more often as there are more players to strike at, by less with each one more, and never twice as often as alone
-///   (USER 12-17 "不能两个人1-3秒，万一连着好几次劈一个人就根本没得喘息了", then "不需要和单人频率一模一样，这应该是人越多，频率增长
-///   的越慢的，最快到1-3秒"; see <see cref="StrikeSpeed"/>): the lightning of the ground strikes every 2 to 6 s alone,
-///   1.3 to 4 s with two, 1.1 to 3.4 s with three, 1.1 to 3.2 s with four, and nearer 1 to 3 s with each one more.
+///   房主传过来招式").
+/// - One that strikes by a player among more places than one, the lightning of the ground, keeps there a clock for each
+///   player standing in the room, which comes after a gap rolled as the game rolls one (2 to 6 s), the first after its
+///   first wait too (5 s), as the game has it for a player who comes into the room (see <see cref="UntilNextClock"/>).
+///   As a player's clock comes while they are in its range, it strikes by them, at a place within its reach of them
+///   that it picks as the game does, and their clock begins again, and so does that of every other player standing in
+///   what that strike hurts (see <see cref="BeginClocksAgain"/>): players apart are each struck by as often as alone,
+///   and players together by each of their clocks but those that a strike where they stood began again (USER 12-17
+///   "那我们搞一个神奇的逻辑吧！房主那边在每个玩家身上放一个2-6秒的计数器，一个计数器到了就按照这个玩家的位置打雷，然后把周围一部分
+///   玩家（尺寸或许可以是一次雷击范围）的计数器重置，如果同时有多个计数器响了就在一个地方的下一个雷，不在这里的也下一个雷这样", then,
+///   asked whether what a strike hurts or its whole reach of where it struck begins them again, "居然这么温和吗，这个雷，team
+///   cherry还是太良心了，我不想这么温和，按照2做吧"). One that strikes at one place alone strikes by any player it may
+///   strike at, after the game's own gaps.
 /// - One that looks at nobody picks in every game by itself, by the time of the room and by dice that every game has
 ///   alike (USER 11-16 "不看人的优先采用两边同种子掷骰子"): its ticks fall where the gaps rolled under its name, from the
 ///   start of a window of the time of the room, put them, and each tick picks by dice of its own, so that every game
@@ -52,13 +57,6 @@ internal partial class GamePatcher {
     private const int TickWindowGaps = 100;
 
     /// <summary>
-    /// How many times as often as alone a timer that strikes by whom it turns to would strike for ever more players, a
-    /// bound that it comes nearer to with each and never reaches (see <see cref="StrikeSpeed"/>): the lightning of the
-    /// ground, every 2 to 6 s alone, never as often as every 1 to 3 s (USER 12-17 "最快到1-3秒").
-    /// </summary>
-    private const float MostStrikeSpeed = 2f;
-
-    /// <summary>
     /// The state machine of the coroutine of the timer (ActivateRandomChildrenTimer.Routine), which waits, looks at its
     /// player and picks.
     /// </summary>
@@ -73,9 +71,16 @@ internal partial class GamePatcher {
     private static readonly List<GameObject> StrikeCandidates = [];
 
     /// <summary>
-    /// The player that each timer that looks at players struck by last, in the scene host's game.
+    /// When each timer that keeps a clock for each player first saw each player standing in the room, in every game
+    /// (see <see cref="NoteSeen"/>).
     /// </summary>
-    private static readonly Dictionary<ActivateRandomChildrenTimer, GameObject> LastStruckBy = new();
+    private static readonly Dictionary<ActivateRandomChildrenTimer, Dictionary<GameObject, float>> PlayersSeen = new();
+
+    /// <summary>
+    /// When the clock of each player comes for each timer that keeps a clock for each player, in the scene host's game
+    /// with another player in the room (see <see cref="UntilNextClock"/>).
+    /// </summary>
+    private static readonly Dictionary<ActivateRandomChildrenTimer, Dictionary<GameObject, float>> PlayerClocks = new();
 
     /// <summary>
     /// The tick of the time of the room that each timer that looks at nobody waits for, by the number of its window and
@@ -99,10 +104,15 @@ internal partial class GamePatcher {
     private static Random.State _ownDice;
 
     /// <summary>
-    /// The player that the timer that picks now strikes by, and how each of the players it may strike at counted, for
-    /// the log.
+    /// The players that a timer no longer sees standing in the room, gathered to be forgotten (see
+    /// <see cref="NoteSeen"/>).
     /// </summary>
-    private static (GameObject? Player, int Of, string Weights) _strikesBy;
+    private static readonly List<GameObject> GoneFromSight = [];
+
+    /// <summary>
+    /// The player that the timer that picks now strikes by, in the scene host's game.
+    /// </summary>
+    private static GameObject? _struckBy;
 
     /// <summary>
     /// Tells the members in the room which children a timer switched on in this game, the scene host's, by their number
@@ -127,6 +137,8 @@ internal partial class GamePatcher {
         if (CreateRoutineHook(typeof(ActivateRandomChildrenTimer), "Routine", ILTimedPick) is { } hook) {
             _timedPickHooks.Add(hook);
         }
+
+        MonoBehaviourUtil.Instance.OnUpdateEvent += NoteSeenEveryFrame;
     }
 
     /// <summary>
@@ -138,6 +150,7 @@ internal partial class GamePatcher {
         }
 
         _timedPickHooks.Clear();
+        MonoBehaviourUtil.Instance.OnUpdateEvent -= NoteSeenEveryFrame;
         ClearTimedPicks();
     }
 
@@ -145,7 +158,8 @@ internal partial class GamePatcher {
     /// Forgets the timers of the room, with the room.
     /// </summary>
     private static void ClearTimedPicks() {
-        LastStruckBy.Clear();
+        PlayersSeen.Clear();
+        PlayerClocks.Clear();
         TicksWaited.Clear();
         PickedChildren.Clear();
     }
@@ -288,19 +302,24 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// How long a timer waits before it picks again, given what the game rolled: in the scene host's game, for one that
-    /// strikes by whom it turns to among more places than one, that over how many times as often as alone it strikes
-    /// for the players it may strike at (see <see cref="StrikeSpeed"/>); for one that looks at nobody, until its next
-    /// tick by the time of the room (see <see cref="NextTick"/>), with another player in the room.
+    /// How long a timer waits before it picks again, given what the game rolled: for one that keeps a clock for each
+    /// player, in the scene host's game with another player in the room, until the next of them comes (see
+    /// <see cref="UntilNextClock"/>); for one that looks at nobody, until its next tick by the time of the room (see
+    /// <see cref="NextTick"/>), with another player in the room.
     /// </summary>
     private static float GapOfTimer(float rolled, ActivateRandomChildrenTimer timer) {
         if (LooksAtPlayers(timer)) {
-            if (!PicksForOthers(timer) || timer.heroRadius <= Mathf.Epsilon || timer.transform.childCount < 2) {
+            if (!HasPlayerClocks(timer)) {
                 return rolled;
             }
 
-            var players = PlayersToStrikeAt(timer).Count;
-            return players > 1 ? rolled / StrikeSpeed(players) : rolled;
+            NoteSeen(timer);
+            if (!PicksForOthers(timer)) {
+                PlayerClocks.Remove(timer);
+                return rolled;
+            }
+
+            return UntilNextClock(timer, rolled);
         }
 
         if (!IsOfTheRoom(timer)) {
@@ -322,15 +341,207 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// How many times as often as alone a timer that strikes by whom it turns to strikes for a number of players it may
-    /// strike at: each player more adds half as much as the one before, so that it comes nearer to
-    /// <see cref="MostStrikeSpeed"/> with each and never to it - 1.5 times with two, 1.75 with three, 1.875 with four.
-    /// The halves are mine, for the USER's "人越多，频率增长的越慢的" (12-17); the first, 1.5, as two players were not to be
-    /// struck at twice as often ("不能两个人1-3秒").
+    /// Whether a timer strikes by a player among more places than one, and so keeps a clock for each player (the
+    /// lightning of the ground; see the class).
     /// </summary>
-    private static float StrikeSpeed(int players) {
-        return MostStrikeSpeed - (MostStrikeSpeed - 1f) * Mathf.Pow(0.5f, players - 1);
+    private static bool HasPlayerClocks(ActivateRandomChildrenTimer timer) {
+        return timer.heroRadius > Mathf.Epsilon && timer.transform.childCount > 1;
     }
+
+    /// <summary>
+    /// Notes when a timer that keeps a clock for each player first saw each player standing in the room, and forgets
+    /// those who no longer stand in it: those there as it first waits for a gap, its first wait behind it, count from
+    /// before that wait, as they came into the room with it.
+    /// </summary>
+    private static void NoteSeen(ActivateRandomChildrenTimer timer) {
+        var now = Time.time;
+        var first = false;
+        if (!PlayersSeen.TryGetValue(timer, out var seen)) {
+            seen = new Dictionary<GameObject, float>();
+            PlayersSeen[timer] = seen;
+            first = true;
+        }
+
+        var players = PlayerTargetRegistry.GetTrackedPlayers();
+        GoneFromSight.Clear();
+        foreach (var player in seen.Keys) {
+            if (!players.Contains(player)) {
+                GoneFromSight.Add(player);
+            }
+        }
+
+        foreach (var player in GoneFromSight) {
+            seen.Remove(player);
+        }
+
+        foreach (var player in players) {
+            if (!seen.ContainsKey(player)) {
+                seen[player] = first ? now - timer.initialDelay : now;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Notes each frame whom each timer that keeps a clock for each player sees standing in the room (see
+    /// <see cref="NoteSeen"/>), so that a player who comes in or gets up is noted as they do, while the timer waits a
+    /// whole round for its next clock (review: noted only at the end of each round, they came to it up to a round late,
+    /// and so their first clock too).
+    /// </summary>
+    private static void NoteSeenEveryFrame() {
+        foreach (var timer in PlayersSeen.Keys) {
+            NoteSeen(timer);
+        }
+    }
+
+    /// <summary>
+    /// How long a timer that keeps a clock for each player waits in the scene host's game before the next of them
+    /// comes (see <see cref="SyncClocks"/>), given what the game rolled, which it waits with no player to keep a clock
+    /// for.
+    /// </summary>
+    private static float UntilNextClock(ActivateRandomChildrenTimer timer, float rolled) {
+        var clocks = SyncClocks(timer);
+        return clocks.Count > 0 ? Mathf.Max(clocks.Values.Min() - Time.time, 0f) : rolled;
+    }
+
+    /// <summary>
+    /// Puts the clocks of a timer that keeps a clock for each player right with whom it sees, in the scene host's game.
+    /// A player seen standing in the room (see <see cref="NoteSeen"/>) gets a clock, which comes a gap after the
+    /// timer's first wait from when they were seen, as the game has it for a player who comes into the room, or a gap
+    /// from now for one who has that behind them, and loses it as they no longer stand in the room. A clock that came
+    /// while its player was not in its range or had no place it may strike within its reach comes again after another
+    /// gap, as the game waits for its player.
+    /// </summary>
+    /// <returns>The clocks, by player: when each comes.</returns>
+    private static Dictionary<GameObject, float> SyncClocks(ActivateRandomChildrenTimer timer) {
+        var now = Time.time;
+        if (!PlayerClocks.TryGetValue(timer, out var clocks)) {
+            clocks = new Dictionary<GameObject, float>();
+            PlayerClocks[timer] = clocks;
+        }
+
+        var seen = PlayersSeen[timer];
+        foreach (var player in clocks.Keys.Where(player => !seen.ContainsKey(player)).ToList()) {
+            clocks.Remove(player);
+        }
+
+        foreach (var (player, seenAt) in seen) {
+            if (clocks.ContainsKey(player)) {
+                continue;
+            }
+
+            clocks[player] = Mathf.Max(seenAt + timer.initialDelay, now) + Roll(timer);
+            Logger.Info(
+                $"[Timed picks] '{ScenePath.Get(timer.transform)}' keeps a clock for {DescribePlayer(player)}, " +
+                $"which comes in {clocks[player] - now:0.0} s"
+            );
+        }
+
+        foreach (var (player, at) in clocks.ToList()) {
+            if (at <= now && !CanStrikeBy(timer, player)) {
+                clocks[player] = now + Roll(timer);
+            }
+        }
+
+        return clocks;
+    }
+
+    /// <summary>
+    /// Starts the clocks of a timer that keeps a clock for each player as this game, the scene host's, first picks for
+    /// it with another player in the room, at the end of a gap of the game's own that it waited before the other came
+    /// in or before this game ran the room: the clock of this game's own player, which that gap was for, comes now
+    /// (review: with the clocks started only after it, that strike was dropped, and its player was struck at up to two
+    /// gaps later).
+    /// </summary>
+    private static void StartClocks(ActivateRandomChildrenTimer timer) {
+        var clocks = SyncClocks(timer);
+        if (HeroController.SilentInstance is { } hero && clocks.ContainsKey(hero.gameObject)) {
+            clocks[hero.gameObject] = Time.time;
+        }
+    }
+
+    /// <summary>
+    /// The player standing in the room whose clock came first of those that came for a timer that keeps a clock for
+    /// each player, among the players it may strike by now; null for none.
+    /// </summary>
+    private static GameObject? DueClock(ActivateRandomChildrenTimer timer) {
+        var clocks = PlayerClocks[timer];
+        var now = Time.time;
+        GameObject? due = null;
+        var dueAt = float.MaxValue;
+        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
+            if (clocks.TryGetValue(player, out var at) && at <= now && at < dueAt && CanStrikeBy(timer, player)) {
+                due = player;
+                dueAt = at;
+            }
+        }
+
+        return due;
+    }
+
+    /// <summary>
+    /// Begins again, as a timer that keeps a clock for each player struck in the scene host's game, the clock of the
+    /// player it struck by and those of the other players standing in what each place it switched on hurts (see
+    /// <see cref="HurtAreaOf"/>), each to come after a gap rolled as the game rolls one.
+    /// </summary>
+    /// <returns>Whose clocks began again and when they come, for the log.</returns>
+    private static string BeginClocksAgain(ActivateRandomChildrenTimer timer, GameObject struckBy) {
+        var now = Time.time;
+        var clocks = PlayerClocks[timer];
+        clocks[struckBy] = now + Roll(timer);
+        var begun = $"{DescribePlayer(struckBy)}'s own, in {clocks[struckBy] - now:0.0} s";
+        foreach (var index in PickedChildren) {
+            var hurt = HurtAreaOf(timer.transform.GetChild(index));
+            foreach (var player in clocks.Keys.Where(player => player != struckBy && IsInArea(player, hurt)).ToList()) {
+                clocks[player] = now + Roll(timer);
+                begun += $", {DescribePlayer(player)}'s in its blast, in {clocks[player] - now:0.0} s";
+            }
+        }
+
+        return begun;
+    }
+
+    /// <summary>
+    /// What a place of a timer hurts players in as it strikes: the box around the shapes under it that hurt players,
+    /// not those that hurt creatures alone (DamageEnemies), by their points, as they are off until it strikes. That of
+    /// the lightning of the ground is about 11.5 wide and 5.5 high (FsmScan --layout bay_island --region).
+    /// </summary>
+    private static Rect HurtAreaOf(Transform place) {
+        var min = Vector2.positiveInfinity;
+        var max = Vector2.negativeInfinity;
+        foreach (var shape in place.GetComponentsInChildren<PolygonCollider2D>(true)) {
+            if (shape.GetComponent<DamageEnemies>() != null) {
+                continue;
+            }
+
+            for (var path = 0; path < shape.pathCount; path++) {
+                foreach (var point in shape.GetPath(path)) {
+                    var at = (Vector2) shape.transform.TransformPoint(point + shape.offset);
+                    min = Vector2.Min(min, at);
+                    max = Vector2.Max(max, at);
+                }
+            }
+        }
+
+        return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+    }
+
+    /// <summary>
+    /// Whether a player stands in a part of the world: their body meets it, or their place is in it for a figure with
+    /// its body off.
+    /// </summary>
+    private static bool IsInArea(GameObject player, Rect area) {
+        if (GetBody(player) is not { } body) {
+            return area.Contains(player.transform.position);
+        }
+
+        var bounds = body.bounds;
+        return area.Overlaps(Rect.MinMaxRect(bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y));
+    }
+
+    /// <summary>
+    /// A gap of a timer, rolled as the game rolls one.
+    /// </summary>
+    private static float Roll(ActivateRandomChildrenTimer timer) => timer.delayBetween.GetRandomValue();
 
     /// <summary>
     /// The next tick of a timer that looks at nobody after a time of the room, by the number of its window and its
@@ -406,12 +617,14 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Whether a timer picks now: not one that looks at players in a game that follows the scene host's, with another
-    /// player in the room, which switches on what the scene host's game tells it (see <see cref="TakeTimedPick"/>). One
-    /// that looks at nobody and waited for a tick by the time of the room picks by the dice of that tick.
+    /// player in the room, which switches on what the scene host's game tells it (see <see cref="TakeTimedPick"/>); in
+    /// the scene host's game, one that keeps a clock for each player only as one came for a player it may strike by,
+    /// whom it then strikes by (see <see cref="DueClock"/>). One that looks at nobody and waited for a tick by the time
+    /// of the room picks by the dice of that tick.
     /// </summary>
     private static bool StartsPick(ActivateRandomChildrenTimer timer) {
         PickedChildren.Clear();
-        _strikesBy = default;
+        _struckBy = null;
         if (TicksWaited.Remove(timer, out var tick)) {
             _ownDice = Random.state;
             _dicedTimer = timer;
@@ -422,56 +635,69 @@ internal partial class GamePatcher {
             return true;
         }
 
-        return !LooksAtPlayers(timer) || !PlayerTargetRegistry.IsAnyoneElseHere ||
-               OwnCreatures.SceneRole?.Invoke() != false;
+        if (!LooksAtPlayers(timer) || !PlayerTargetRegistry.IsAnyoneElseHere) {
+            return true;
+        }
+
+        var role = OwnCreatures.SceneRole?.Invoke();
+        if (role == true && HasPlayerClocks(timer)) {
+            if (!PlayerClocks.ContainsKey(timer)) {
+                StartClocks(timer);
+            }
+
+            _struckBy = DueClock(timer);
+            return _struckBy != null;
+        }
+
+        return role != false;
     }
 
     /// <summary>
     /// The place of the player a timer strikes by, given that of the game's own player: in the scene host's game, with
-    /// another player in the room, the player it turns to among those it may strike at (see
-    /// <see cref="PlayersToStrikeAt"/>), anew each time, by the rule of the creatures (see PickTarget), nearness left
-    /// out; with none, a place where nothing is within its reach.
+    /// another player in the room, that of the player whose clock came (see <see cref="StartsPick"/>) for one that
+    /// keeps a clock for each player, and of any player it may strike at (see <see cref="PlayersToStrikeAt"/>) for one
+    /// that strikes at one place alone; with none, a place where nothing is within its reach.
     /// </summary>
     private static Vector2 StrikesBy(Vector2 heroPlace, ActivateRandomChildrenTimer timer) {
         if (timer.heroRadius <= Mathf.Epsilon || !PicksForOthers(timer)) {
             return heroPlace;
         }
 
-        var players = PlayersToStrikeAt(timer);
-        if (players.Count == 0) {
-            return Vector2.positiveInfinity;
+        if (_struckBy == null) {
+            var players = PlayersToStrikeAt(timer);
+            if (players.Count == 0) {
+                return Vector2.positiveInfinity;
+            }
+
+            _struckBy = players[0];
         }
 
-        LastStruckBy.TryGetValue(timer, out var last);
-        var turns = TurnsFor(timer.gameObject);
-        var target = players.Count > 1
-            ? PickTarget(timer.gameObject, turns, players, last, byNearness: false)
-            : players[0];
-        if (last != null && target != last) {
-            turns.LeftAt[last] = Time.unscaledTime;
-        }
-
-        LastStruckBy[timer] = target;
-        _strikesBy = (target, players.Count, players.Count > 1 ? DescribeWeights(players) : "");
-        return target.transform.position;
+        return _struckBy.transform.position;
     }
 
     /// <summary>
     /// The players a timer that looks at players may strike at: those standing in the room (see
-    /// PlayerTargetRegistry.GetTrackedPlayers), in its range if it has one, and within its reach of a place it may
-    /// strike if it strikes by a player, as the game asks of its own player.
+    /// PlayerTargetRegistry.GetTrackedPlayers) whom it may strike by (see <see cref="CanStrikeBy"/>).
     /// </summary>
     /// <returns>The players, in a list that is filled again next time.</returns>
     private static List<GameObject> PlayersToStrikeAt(ActivateRandomChildrenTimer timer) {
         StrikeCandidates.Clear();
         foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if ((timer.heroTrigger == null || IsInTimerRange(timer.heroTrigger, player)) &&
-                (timer.heroRadius <= Mathf.Epsilon || HasPlaceWithinReach(timer, player.transform.position))) {
+            if (CanStrikeBy(timer, player)) {
                 StrikeCandidates.Add(player);
             }
         }
 
         return StrikeCandidates;
+    }
+
+    /// <summary>
+    /// Whether a timer that looks at players may strike by a player: they are in its range if it has one, and within
+    /// its reach of a place it may strike if it strikes by a player, as the game asks of its own player.
+    /// </summary>
+    private static bool CanStrikeBy(ActivateRandomChildrenTimer timer, GameObject player) {
+        return (timer.heroTrigger == null || IsInTimerRange(timer.heroTrigger, player)) &&
+               (timer.heroRadius <= Mathf.Epsilon || HasPlaceWithinReach(timer, player.transform.position));
     }
 
     /// <summary>
@@ -528,7 +754,8 @@ internal partial class GamePatcher {
     /// <summary>
     /// The end of a pick of a timer: one that picked by the dice of its tick gives the game its own dice back, and,
     /// with another player in the room, what it switched on is written down, and in the scene host's game, for one that
-    /// looks at players, told to the members in the room.
+    /// looks at players, told to the members in the room; one that keeps a clock for each player begins clocks again
+    /// (see <see cref="BeginClocksAgain"/>), the one that came even when it switched on nothing new.
     /// </summary>
     private static void EndPick(ActivateRandomChildrenTimer timer) {
         var diced = _dicedTimer == timer;
@@ -537,20 +764,30 @@ internal partial class GamePatcher {
             _dicedTimer = null;
         }
 
-        if (PickedChildren.Count == 0 || !PlayerTargetRegistry.IsAnyoneElseHere) {
+        if (!PlayerTargetRegistry.IsAnyoneElseHere) {
             return;
         }
 
-        var picked = DescribePicked(timer.transform, PickedChildren);
         if (PicksForOthers(timer)) {
-            var by = _strikesBy.Player != null
-                ? $" by {DescribePlayer(_strikesBy.Player)}, of {_strikesBy.Of} player(s) it may strike at" +
-                  (_strikesBy.Weights.Length > 0 ? $" (weights {_strikesBy.Weights})" : "")
-                : "";
-            Logger.Info($"[Timed picks] '{ScenePath.Get(timer.transform)}' struck{by}: {picked}, told to the room");
-            TellsTimedPick?.Invoke(timer.gameObject, [.. PickedChildren]);
-        } else if (diced) {
-            Logger.Info($"[Timed picks] '{ScenePath.Get(timer.transform)}' picked by the time of the room: {picked}");
+            var clocks = HasPlayerClocks(timer);
+            var by = _struckBy == null ? ""
+                : clocks ? $" by {DescribePlayer(_struckBy)}'s clock (clocks begun again: " +
+                           $"{BeginClocksAgain(timer, _struckBy)})"
+                : $" by {DescribePlayer(_struckBy)}";
+            if (PickedChildren.Count > 0) {
+                Logger.Info(
+                    $"[Timed picks] '{ScenePath.Get(timer.transform)}' struck{by}: " +
+                    $"{DescribePicked(timer.transform, PickedChildren)}, told to the room"
+                );
+                TellsTimedPick?.Invoke(timer.gameObject, [.. PickedChildren]);
+            } else if (clocks) {
+                Logger.Info($"[Timed picks] '{ScenePath.Get(timer.transform)}' struck{by} at a place still striking");
+            }
+        } else if (diced && PickedChildren.Count > 0) {
+            Logger.Info(
+                $"[Timed picks] '{ScenePath.Get(timer.transform)}' picked by the time of the room: " +
+                DescribePicked(timer.transform, PickedChildren)
+            );
         }
     }
 
