@@ -939,5 +939,11 @@ internal enum AnimationClip {
     KneelToChallengeIdle,
     SurfaceRoarLock,
     AbyssKneelTurnToIdle,
-    HurtLookDownEnd
+    HurtLookDownEnd,
+
+    /// <summary>
+    /// Sub-animations added with the partner looks of 12-17
+    /// </summary>
+    ToolDeepPearl,
+    ReapHit
 }

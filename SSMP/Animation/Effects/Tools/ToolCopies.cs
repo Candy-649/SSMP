@@ -1321,9 +1321,10 @@ internal static class ToolCopies {
             } else if (copy != null) {
                 // A puff or a spark of the game's, which comes out for this player's own tools as well
                 TeammateEffects.Faint(spawned, false);
-            } else if (ToolCopyRules.LanternSpawns.Contains(prefab!.name)) {
-                // The wisps that the lantern the hero wears sends, which its own code spawns rather than the state
-                // machine that uses their tools; their blows are counted already, as the hero's
+            } else if (ToolCopyRules.WornSpawns.Contains(prefab!.name)) {
+                // The wisps that the lantern the hero wears sends and the silk bundles of the reaper crest, which the
+                // game's own code spawns rather than the state machine that uses their tools; the wisps' blows are
+                // counted already, as the hero's
                 Track(spawned, prefab.name);
             } else if (IsHurtSpawn(prefab!)) {
                 // What the hero spawns with a tool on as they are hurt is theirs, as the hero's own code spawns it
@@ -1532,6 +1533,8 @@ internal static class ToolCopies {
             var lantern = hero.GetComponentInChildren<HeroWispLantern>(true);
             AddPrefab(prefabs, lantern != null ? WispPrefabField?.GetValue(lantern) as GameObject : null);
         }
+
+        AddPrefab(prefabs, Gameplay.ReaperBundlePrefab);
 
         return prefabs;
     }
@@ -1884,9 +1887,20 @@ internal static class ToolCopies {
                         action.Enabled = false;
                         break;
                     // What a thing tells by the register reaches this player's own things: a tack that is about to
-                    // strike holds the others back, this player's own as well
+                    // strike holds the others back, this player's own as well, and a silk bundle that is picked up
+                    // tells it to the silk of this player's screen
                     case SendEventToRegisterV2:
+                    case SendEventToRegister:
                         action.Enabled = false;
+                        break;
+                    // What a thing calls on the hero is this player's own hero: a silk bundle that is picked up gives
+                    // its silk to the hero and sets how long their silk's parts show
+                    case CallMethodProper call when TargetOf(call.gameObject) is { UseVariable: true, Name: "Hero" }:
+                        action.Enabled = false;
+                        break;
+                    // A silk bundle that is struck turns to the hero whose silk it becomes
+                    case GetAngleToTarget2D aim when takesPlace && GoesByTheHero(action, aim.target):
+                        aim.target = ThrowerOr(thrower, action);
                         break;
                     // A queue of things lets only so many of them be out, and the oldest goes when one more comes: a
                     // copy in this player's own queue would send one of theirs off

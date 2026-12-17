@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using SSMP.Animation.Effects.Tools;
+using SSMP.Util;
 using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -110,8 +113,53 @@ internal class HeroChildEffects : AnimationEffect {
         "Tool Effects/WebShot Effects/Spit Effect S",
         "Tool Effects/WebShot Effects/Spit Effect W",
         "Tool Effects/WebShot Effects/Flash S",
-        "Tool Effects/WebShot_antic_effect"
+        "Tool Effects/WebShot_antic_effect",
+
+        // What the crests of the beast and of the reaper show around the hero for a while after a bind, which the hero
+        // makes as it wakes (see LatePaths), and the flash of the pearl that blocks a blow as it is ready again (USER
+        // 12-17 "都加")
+        WarriorRagePath,
+        ReaperModePath,
+        "Charm Effects/bubble_shield_refresh",
+
+        // The line of the linecaster, slack as the lure flies and taut while it is in the water, from the hand to the
+        // copy of the lure (see LinecasterLine)
+        LinecasterLine.LoosePath,
+        LinecasterLine.TautPath,
+
+        // What the taunt with the rings shows with the pollip pouch worn (see PartsByClips)
+        "Effects/Taunt Rings Flash Poison",
+        "Effects/Pt Poison Ring Spurt",
+        "Tool Effects/Ring Taunt Venom"
     ];
+
+    /// <summary>
+    /// The path of the glow of rage around the hero for a while after a bind with the crest of the beast, which the hero
+    /// makes as it wakes, by the name Unity gives a copy.
+    /// </summary>
+    private const string WarriorRagePath = "crest_warrior_effects(Clone)";
+
+    /// <summary>
+    /// The path of the halo around the hero for 10 seconds after a bind with the crest of the reaper, which the hero
+    /// makes as it wakes, by the name Unity gives a copy.
+    /// </summary>
+    private const string ReaperModePath = "crest_reaper_effects(Clone)";
+
+    /// <summary>
+    /// What is left out of the copy of a part, by its path and the names of its children: a glow of the crests that is
+    /// larger than the screen, drawn for the hero's own player around them (31 by 39 units of the rage, 35 by 45 of the
+    /// halo, against a view of 29 by 16), as the flash of a heal is (11-16 "我敷丝的时候我朋友那边会有一个很闪的白光").
+    /// </summary>
+    private static readonly Dictionary<string, string[]> LeftOutOfCopies = new() {
+        [WarriorRagePath] = ["Rage Burst Effect (1)"],
+        [ReaperModePath] = ["glow"]
+    };
+
+    /// <summary>
+    /// The parts with a sound that goes on for as long as they show, which is the hero's own player's to hear: the
+    /// crests' rage and halo, for 5 to 10 seconds. The copies show without it.
+    /// </summary>
+    private static readonly string[] Quiet = [WarriorRagePath, ReaperModePath];
 
     /// <summary>
     /// The path of the stand-in for the hero's own sprite: while it is on, the game hides the hero's own sprite.
@@ -130,6 +178,11 @@ internal class HeroChildEffects : AnimationEffect {
     /// and under the name Unity gives a copy. That Awake can run after the watching starts.
     /// </summary>
     private const string AmplifyCopyPath = "Tool Effects/Amplify_Effect(Clone)";
+
+    /// <summary>
+    /// The name of the dark around the edge of the view that some parts draw for the local player.
+    /// </summary>
+    private const string VignetteName = "Vignette Cutout";
 
     /// <summary>
     /// The value of the second byte of a change for a part that is switched off: it is switched off.
@@ -229,10 +282,21 @@ internal class HeroChildEffects : AnimationEffect {
         var heroTransform = hero.gameObject.transform;
         _watchedHero = heroTransform;
         _send = send;
+        List<int>? late = null;
         for (var i = 0; i < Paths.Length; i++) {
-            if (!ByCharacterClips[i] && !WatchPart(heroTransform, i, send) && Paths[i] != AmplifyCopyPath) {
+            if (ByCharacterClips[i] || WatchPart(heroTransform, i, send) || Paths[i] == AmplifyCopyPath) {
+                continue;
+            }
+
+            if (Paths[i].EndsWith(MadeAsItWakes, StringComparison.Ordinal)) {
+                (late ??= []).Add(i);
+            } else {
                 Logger.Warn($"The hero has no part '{Paths[i]}' to show to other players");
             }
+        }
+
+        if (late != null) {
+            MonoBehaviourUtil.Instance.StartCoroutine(WatchLate(heroTransform, late, send));
         }
 
         // The copy of the song glow, which HeroPerformanceRegion.Awake can make after this, is watched as songs start
@@ -240,6 +304,24 @@ internal class HeroChildEffects : AnimationEffect {
             _hearsSongs = true;
             HeroPerformanceRegion.StartedPerforming += OnStartedPerforming;
             HeroPerformanceRegion.StoppedPerforming += OnStoppedPerforming;
+        }
+    }
+
+    /// <summary>
+    /// The end of the name of a part that the hero makes as it wakes (HeroController.SpawnChildPrefab), by the name Unity
+    /// gives a copy. The watching can start before that, while the hero is still being made.
+    /// </summary>
+    private const string MadeAsItWakes = "(Clone)";
+
+    /// <summary>
+    /// Watches the parts that the hero makes as it wakes a frame after the watching started, by which it has.
+    /// </summary>
+    private static IEnumerator WatchLate(Transform hero, List<int> parts, Action<byte[]> send) {
+        yield return null;
+        foreach (var index in parts) {
+            if (hero == null || !WatchPart(hero, index, send)) {
+                Logger.Warn($"The hero has no part '{Paths[index]}' to show to other players");
+            }
         }
     }
 
@@ -584,6 +666,32 @@ internal class HeroChildEffects : AnimationEffect {
 
         foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
             shaker.enabled = false;
+        }
+
+        // The dark around the edge of the view that some parts draw over it, which is the local player's own
+        foreach (var vignette in copy.GetComponentsInChildren<Transform>(true)) {
+            if (vignette != null && vignette.name == VignetteName) {
+                Object.DestroyImmediate(vignette.gameObject);
+            }
+        }
+
+        if (LeftOutOfCopies.TryGetValue(original.name, out var leftOut)) {
+            foreach (var name in leftOut) {
+                var part = copy.transform.Find(name);
+                if (part != null) {
+                    Object.DestroyImmediate(part.gameObject);
+                }
+            }
+        }
+
+        if (Array.IndexOf(Quiet, original.name) >= 0) {
+            foreach (var sound in copy.GetComponentsInChildren<AudioSource>(true)) {
+                sound.mute = true;
+            }
+        }
+
+        if (original.name is LinecasterLine.LooseName or LinecasterLine.TautName) {
+            copy.AddComponent<LinecasterLine>().Character = character.gameObject;
         }
 
         // Some parts go by the way the hero faces, and name the local hero for it, which the copy would go by too

@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using HutongGames.PlayMaker.Actions;
 using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
@@ -484,6 +486,9 @@ internal class ThrownTool : BaseAttackTool {
         snapshot.ApplyTo(copy.gameObject);
         EnterAsCopy(fsm.Fsm, state);
         snapshot.ApplyTo(copy.gameObject);
+        if (copy.PrefabName == LightningRodName && fsm.FsmName == "Control" && state == RodStruckState) {
+            ShowRodStruck(copy);
+        }
 
         // What its pictures are drawn from is not told for a thing whose state goes all the time: what is caught hops
         // about by the second for half a minute
@@ -635,6 +640,67 @@ internal class ThrownTool : BaseAttackTool {
         if (damagerIndex < damagers.Length) {
             ToolCopies.LandHit(damagers[damagerIndex]);
         }
+    }
+
+    /// <summary>
+    /// The name of the rod of the voltvessels, which a strike of the needle sends flying.
+    /// </summary>
+    private const string LightningRodName = "Tool Lightning Rod";
+
+    /// <summary>
+    /// The state of the rod's "Control" that a strike of the needle sends it into.
+    /// </summary>
+    private const string RodStruckState = "Strike Direction";
+
+    /// <summary>
+    /// Shows on the copy of a rod of the voltvessels what the game shows as a needle strikes the thrower's ("Strike" of
+    /// its "Nail Strike", which sends its "Control" to <see cref="RodStruckState"/>): the thunk of it, and the spark of the
+    /// strike at it, turned as the striker faces, without the flash of the striker's screen and the shake (USER 12-17
+    /// "都加"). The copy's own "Nail Strike" never runs: it is struck by nothing here.
+    /// </summary>
+    private static void ShowRodStruck(RemoteToolCopy copy) {
+        var thunk = copy.gameObject.FindGameObjectInChildren("Thunk Sprite");
+        if (thunk == null) {
+            return;
+        }
+
+        if (thunk.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
+            animator.PlayFromFrame(0);
+        }
+
+        SpawnObjectFromGlobalPool? spark = null;
+        foreach (var machine in copy.GetComponentsInChildren<PlayMakerFSM>(true)) {
+            if (machine.FsmName == "Nail Strike" && machine.Fsm?.GetState("Strike") is { } strike) {
+                spark = strike.Actions.OfType<SpawnObjectFromGlobalPool>().FirstOrDefault();
+            }
+        }
+
+        if (spark?.gameObject.Value is not { } prefab || copy.Thrower == null) {
+            return;
+        }
+
+        var shown = EffectUtils.SpawnQuietCopy(prefab, thunk.transform.position, copy.Thrower, 2f);
+        var scale = shown.transform.localScale;
+        shown.transform.localScale = new Vector3(
+            Mathf.Abs(scale.x) * Mathf.Sign(copy.Thrower.transform.lossyScale.x), scale.y, scale.z
+        );
+        Logger.Info($"[Tools] The copy of the partner's '{copy.PrefabName}' is struck, as the partner's was");
+    }
+
+    /// <summary>
+    /// The copy of a thing of a player that is out here, by the name of what it was made from, or null.
+    /// </summary>
+    /// <param name="playerObject">The character of the player.</param>
+    /// <param name="prefabName">The name of what the thing was made from.</param>
+    public static GameObject? CopyOf(GameObject playerObject, string prefabName) {
+        var player = playerObject.GetInstanceID();
+        foreach (var pair in Copies) {
+            if (pair.Key.Player == player && pair.Value != null && pair.Value.PrefabName == prefabName) {
+                return pair.Value.gameObject;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

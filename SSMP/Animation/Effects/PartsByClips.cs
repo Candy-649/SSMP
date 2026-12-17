@@ -156,8 +156,25 @@ internal static class PartsByClips {
         new() { Path = "Tool Effects/Craft Flash", On = ["Sit Craft"], AtEnd = true },
 
         // The flash of the taunt with the rings, at the frame of its clip that the game waits for, with the clash of
-        // the rings that the game plays then (USER 11-19 "同时会有一声环撞击的声音，那个声音没同步")
-        new() { Path = "Effects/Taunt Rings Flash", On = ["Taunt Rings"], AtTrigger = 0, SoundsOf = "Taunt Rings" },
+        // the rings that the game plays then (USER 11-19 "同时会有一声环撞击的声音，那个声音没同步"). With the pollip pouch
+        // worn the game shows the poison's flash in its place, the venom about the hero through the taunt and a spurt
+        // of poison (see TauntRings; USER 12-17 "都加")
+        new() {
+            Path = "Effects/Taunt Rings Flash", On = ["Taunt Rings"], AtTrigger = 0, SoundsOf = "Taunt Rings",
+            If = character => !TauntRings.IsPoisoned(character)
+        },
+        new() {
+            Path = "Effects/Taunt Rings Flash Poison", On = ["Taunt Rings"], AtTrigger = 0, SoundsOf = "Taunt Rings",
+            If = TauntRings.IsPoisoned
+        },
+        new() {
+            Path = "Effects/Pt Poison Ring Spurt", On = ["Taunt Rings"], AtTrigger = 0, Restarts = true, Emits = true,
+            If = TauntRings.IsPoisoned
+        },
+        new() {
+            Path = "Tool Effects/Ring Taunt Venom", On = ["Taunt Rings"], Through = ["Taunt Rings"],
+            If = TauntRings.IsPoisoned
+        },
 
         // The puff of a wall jump, and the burst and the bump of dashing through water
         new() { Path = "Effects/Wall Puff", On = ["Walljump", "Walljump Somersault"] },
@@ -456,6 +473,10 @@ internal static class PartsByClips {
         }
 
         HeroChildEffects.Restart(part);
+        if (rule.Emits && part.TryGetComponent<ParticleSystem>(out var emitter)) {
+            emitter.Play();
+        }
+
         if (partClip != null) {
             animator!.PlayFromFrame(partClip, 0);
         }
@@ -683,6 +704,12 @@ internal static class PartsByClips {
         /// and on, rather than going on as it is.
         /// </summary>
         public bool Restarts;
+
+        /// <summary>
+        /// Whether the part is a burst of particles that the game plays as it comes out, which being switched on alone
+        /// does not play.
+        /// </summary>
+        public bool Emits;
 
         /// <summary>
         /// Whether it was said once in the log why the part cannot come out.

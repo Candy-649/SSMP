@@ -28,3 +28,16 @@ internal interface IAnimationEffect {
     /// <param name="serverSettings">The <see cref="ServerSettings"/> instance.</param>
     void SetServerSettings(ServerSettings serverSettings);
 }
+
+/// <summary>
+/// An effect whose clip has parts that go by what comes with the clip (see PartsByClips): it notes it before the clip
+/// brings them out, as some come out the moment the clip starts, before the effect itself plays.
+/// </summary>
+internal interface INotedBeforeClip {
+    /// <summary>
+    /// Notes what came with the clip of a character.
+    /// </summary>
+    /// <param name="playerObject">The character.</param>
+    /// <param name="effectInfo">What came with the clip.</param>
+    void Note(GameObject playerObject, byte[]? effectInfo);
+}

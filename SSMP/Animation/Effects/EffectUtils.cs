@@ -25,6 +25,61 @@ internal static class EffectUtils {
     }
 
     /// <summary>
+    /// Makes a copy of a thing from the pool for the character of another player, at a place and dressed as them, quiet
+    /// before anything on it starts: without what shakes the camera or the local player's controller - which a
+    /// component switched off still does when a state machine calls it, so it is taken out - without what turns it the
+    /// way the local hero faces, and without the parts named, such as what a thing draws over the whole screen of the
+    /// player whose it is. It goes after a while.
+    /// </summary>
+    /// <param name="prefab">The thing from the pool.</param>
+    /// <param name="position">Where it goes.</param>
+    /// <param name="character">The character of the player whose it is.</param>
+    /// <param name="keptFor">How long it is kept, in seconds.</param>
+    /// <param name="leftOut">The names of the parts of it left out.</param>
+    /// <returns>The copy, switched on.</returns>
+    public static GameObject SpawnQuietCopy(
+        GameObject prefab,
+        Vector3 position,
+        GameObject character,
+        float keptFor,
+        params string[] leftOut
+    ) {
+        var holder = new GameObject("Quiet Copy Holder");
+        holder.SetActive(false);
+        var copy = HeroCopies.Make(prefab, holder.transform, character);
+
+        foreach (var vibration in copy.GetComponentsInChildren<VibrationPlayer>(true)) {
+            Object.DestroyImmediate(vibration);
+        }
+
+        foreach (var facing in copy.GetComponentsInChildren<MatchHeroFacing>(true)) {
+            Object.DestroyImmediate(facing);
+        }
+
+        foreach (var shaker in copy.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
+            shaker.enabled = false;
+        }
+
+        foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
+            shaker.enabled = false;
+        }
+
+        foreach (var part in copy.GetComponentsInChildren<Transform>(true)) {
+            if (part != null && System.Array.IndexOf(leftOut, part.name) >= 0) {
+                Object.DestroyImmediate(part.gameObject);
+            }
+        }
+
+        copy.transform.SetParent(null, false);
+        copy.transform.position = position;
+        Object.Destroy(holder);
+        copy.SetActive(true);
+        SafelyRemoveAutoRecycle(copy);
+        copy.DestroyAfterTime(keptFor);
+        return copy;
+    }
+
+    /// <summary>
     /// Instantiates an object from the global pool at the specified location
     /// </summary>
     /// <param name="spawner">The spawner responsible for providing the global pool object.</param>

@@ -40,7 +40,7 @@ internal class HeroDust : AnimationEffect, ILook {
     /// <summary>
     /// How many bytes the look of the dust of running takes for each dust that runs (see <see cref="LocalLook"/>).
     /// </summary>
-    private const int RunLookSize = 4;
+    private const int RunLookSize = 5;
 
     /// <summary>
     /// How long the dust raised for another player stays at most, in seconds, for dust that doesn't end itself.
@@ -285,6 +285,7 @@ internal class HeroDust : AnimationEffect, ILook {
             info[at + 1] = (byte) (id >> 8);
             info[at + 2] = GetGround(run.gameObject);
             info[at + 3] = (byte) run.currentRunType;
+            info[at + 4] = (byte) (run.isSprintMasterEffectActive ? 1 : 0);
             at += RunLookSize;
         }
 
@@ -390,7 +391,8 @@ internal class HeroDust : AnimationEffect, ILook {
                     copy,
                     (EnvironmentTypes) info[at + 2],
                     ReadRunId(info, at),
-                    info[at + 3]
+                    info[at + 3],
+                    info[at + 4] != 0
                 );
             }
         } catch (Exception e) {
@@ -486,7 +488,9 @@ internal class HeroDust : AnimationEffect, ILook {
 
     /// <summary>
     /// Starts dust of running under another player's character, which runs with them until it stops, or keeps it running
-    /// if it runs already. Dust whose ground or kind changed starts anew, as the player's own changed.
+    /// if it runs already. Dust whose ground or kind changed starts anew, as the player's own changed, and so does dust
+    /// whose strands of the silkspeed anklets came or went: the game plays them with the hero's own dust of a sprint
+    /// while the anklets are on (RunEffects.Update, SprintmasterEffects; USER 12-17 "都加").
     /// </summary>
     private static void KeepRun(
         GameObject? prefab,
@@ -494,12 +498,13 @@ internal class HeroDust : AnimationEffect, ILook {
         RunDustCopy copy,
         EnvironmentTypes ground,
         ushort id,
-        byte runType
+        byte runType,
+        bool strands
     ) {
         var sprinting = runType == 1;
         if (copy.Runs.TryGetValue(id, out var running)) {
             if (running.Dust != null && running.Dust.isActive && running.Ground != null &&
-                running.Ground.Is(ground, sprinting)) {
+                running.Ground.Is(ground, sprinting) && running.Strands == strands) {
                 return;
             }
 
@@ -519,11 +524,15 @@ internal class HeroDust : AnimationEffect, ILook {
         dust.transform.localPosition = Vector3.zero;
         SwitchOn(dust);
 
-        // Not the hero's own, which would read the local hero's state and play the sounds of their sprint
-        run.StartEffect(false, false);
+        // Not the hero's own, which would read the local hero's state and play the sounds of their sprint. Marked as
+        // the dust of the anklets' strands where it shows them, which it then neither plays nor stops by itself
+        run.StartEffect(false, strands);
         PlayHeroParts(run);
+        if (strands) {
+            PlayStrands(run);
+        }
 
-        copy.Runs[id] = new RunDustCopy.Run { Dust = run, Ground = runGround };
+        copy.Runs[id] = new RunDustCopy.Run { Dust = run, Ground = runGround, Strands = strands };
     }
 
     /// <summary>
@@ -538,6 +547,24 @@ internal class HeroDust : AnimationEffect, ILook {
         }
 
         foreach (var particles in heroParts) {
+            if (particles != null) {
+                particles.Play(true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Plays the strands of the silkspeed anklets of dust of running, as the game plays them for the hero's own.
+    /// </summary>
+    private static void PlayStrands(RunEffects run) {
+        var runTypes = run.runTypes;
+        var runType = (int) run.currentRunType;
+        if (runTypes == null || runType < 0 || runType >= runTypes.Length ||
+            runTypes[runType]?.SprintmasterEffects is not { } strands) {
+            return;
+        }
+
+        foreach (var particles in strands) {
             if (particles != null) {
                 particles.Play(true);
             }
@@ -747,6 +774,11 @@ internal class RunDustCopy : MonoBehaviour {
         /// The ground it runs on.
         /// </summary>
         public OtherPlayerGround? Ground;
+
+        /// <summary>
+        /// Whether it shows the strands of the silkspeed anklets.
+        /// </summary>
+        public bool Strands;
     }
 
     /// <summary>

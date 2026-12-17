@@ -680,6 +680,7 @@ internal class AnimationManager {
         { "Shaman Cancel", AnimationClip.ShamanCancel },
         { "Bind Fail Burst", AnimationClip.BindInterrupt },
         { "Tool Magnetite Dice", AnimationClip.ToolMagnetiteDice },
+        { "Tool Deep Pearl", AnimationClip.ToolDeepPearl },
         { "Tool Flea Brew", AnimationClip.ToolFleaBrew },
         { "Tool Fractured Mask", AnimationClip.ToolFracturedMask },
         { "Tool Magma Bell", AnimationClip.ToolMagmaBell },
@@ -764,7 +765,16 @@ internal class AnimationManager {
         { AnimationClip.NeedolinPlayHighTransition, NeedolinEffect.Instance },
         { AnimationClip.NeedolinPlayLow, NeedolinEffect.Instance },
         { AnimationClip.NeedolinPlayLowTransition, NeedolinEffect.Instance },
+        { AnimationClip.TauntRings, new TauntRings() },
+        { AnimationClip.ReserveBindBurstAir, ReserveBindBurstEffect },
+        { AnimationClip.ReserveBindBurstGround, ReserveBindBurstEffect },
+        { AnimationClip.BlueHealthOverBurst, new BlueHealthBurst() },
     };
+
+    /// <summary>
+    /// The burst of a bind with the reserve bind, which both of its clips play.
+    /// </summary>
+    private static readonly ReserveBindBurst ReserveBindBurstEffect = new();
 
     private static readonly Dictionary<AnimationClip, IAnimationEffect> SubAnimationEffects = new() {
         { AnimationClip.WitchTentacles, BindBurst.Instance },
@@ -782,6 +792,8 @@ internal class AnimationManager {
 
         // Tools
         { AnimationClip.ToolMagnetiteDice, new MagnetiteDice() },
+        { AnimationClip.ToolDeepPearl, new DeepPearl() },
+        { AnimationClip.ReapHit, new ReapHit() },
         { AnimationClip.ToolFleaBrew, FleaBrew.Instance },
         { AnimationClip.ToolFracturedMask, new FracturedMask() },
         { AnimationClip.ToolMagmaBell, new MagmaBell() },
@@ -1056,6 +1068,8 @@ internal class AnimationManager {
         FsmStateActionInjector.UninjectAll();
 
         MagnetiteDice.Unhook();
+        DeepPearl.Unhook();
+        ReapHit.Unhook();
 
         EventHooks.HeroControllerDie -= OnDeath;
         EventHooks.UseLavaBell -= OnMagmaBell;
@@ -1083,17 +1097,21 @@ internal class AnimationManager {
     /// came after a newer one (see <see cref="ShowsClipChanges"/>).</param>
     public void OnPlayerAnimationUpdate(ushort id, int clipId, int frame, byte[]? effectInfo, bool showClip = true) {
         var crestType = _playerManager.GetPlayerCrestType(id);
-
-        if (showClip) {
-            UpdatePlayerAnimation(id, clipId, frame, crestType);
-        } else if (ClipEnumNames.ContainsSecond((AnimationClip) clipId)) {
-            NoteClipFix(id, putRight: false);
-        }
-
         var animationClip = (AnimationClip) clipId;
 
         if (!AnimationEffects.TryGetValue(animationClip, out var animationEffect)) {
             SubAnimationEffects.TryGetValue(animationClip, out animationEffect);
+        }
+
+        // What the parts of a clip go by comes with the clip, and is noted before the clip brings them out
+        if (animationEffect is INotedBeforeClip noted && _playerManager.GetPlayerObject(id) is { } character) {
+            noted.Note(character, effectInfo);
+        }
+
+        if (showClip) {
+            UpdatePlayerAnimation(id, clipId, frame, crestType);
+        } else if (ClipEnumNames.ContainsSecond(animationClip)) {
+            NoteClipFix(id, putRight: false);
         }
 
         if (animationEffect != null) {
@@ -2115,6 +2133,8 @@ internal class AnimationManager {
     /// </summary>
     private void CreateToolHooks() {
         MagnetiteDice.Hook(OnDiceEnable);
+        DeepPearl.Hook(OnDeepPearl);
+        ReapHit.Hook(OnReapHit);
         MagmaBell.HookRecharge(OnMagmaBellRecharge);
 
         var toolFsm = HeroController.instance.toolsFSM;
@@ -2155,6 +2175,28 @@ internal class AnimationManager {
         }
 
         _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.ToolMagnetiteDice);
+    }
+
+    /// <summary>
+    /// Hook for the deep pearl taking a mask off a blow.
+    /// </summary>
+    private void OnDeepPearl() {
+        if (!_netClient.IsConnected) {
+            return;
+        }
+
+        _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.ToolDeepPearl);
+    }
+
+    /// <summary>
+    /// Hook for the tear of a blow of the reaper crest, with where it is, how it is turned and how big.
+    /// </summary>
+    private void OnReapHit(byte[] tear) {
+        if (!_netClient.IsConnected) {
+            return;
+        }
+
+        _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.ReapHit, effectInfo: tear);
     }
 
     /// <summary>

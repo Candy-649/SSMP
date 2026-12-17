@@ -129,12 +129,22 @@ internal static class ToolCopyRules {
     ];
 
     /// <summary>
-    /// The things that the hero's own code for a tool they wear spawns, rather than their handling of their tools, that
-    /// are copied, by the name of their prefab: the wisps that the lantern sends at the enemies near the hero.
+    /// The things that the game's own code spawns for what the hero wears, rather than their handling of their tools,
+    /// that are copied, by the name of their prefab: the wisps that the lantern sends at the enemies near the hero, and
+    /// the silk bundles that a blow of the reaper crest in its state flings out of an enemy (HealthManager.TakeDamage;
+    /// only for a blow of the hero's own, as one replayed for another player makes no silk, see CoopHits). The others
+    /// see the bundles and can't pick them up, as what is caught is the catcher's: what one touches or strikes is the
+    /// wearer's alone, and goes as the wearer's goes (see WhollyFromThrower; USER 12-17 "都加").
     /// </summary>
-    public static readonly HashSet<string> LanternSpawns = [
-        "Hero Wisp Fireball"
+    public static readonly HashSet<string> WornSpawns = [
+        "Hero Wisp Fireball",
+        ReaperBundleName
     ];
+
+    /// <summary>
+    /// The name of the silk bundle of the reaper crest.
+    /// </summary>
+    public const string ReaperBundleName = "Reaper Silk Bundle";
 
     /// <summary>
     /// The events of the bombs that come from anything but the room: an enemy, the attacks that knock them about, or a
@@ -244,7 +254,8 @@ internal static class ToolCopyRules {
     /// is reeled in by the thrower, and is picked up by them.
     /// </summary>
     private static readonly Dictionary<string, HashSet<string>> WhollyFromThrower = new() {
-        ["Reelbug Enemy"] = ["Control", "Poison Effects"]
+        ["Reelbug Enemy"] = ["Control", "Poison Effects"],
+        [ReaperBundleName] = ["Control"]
     };
 
     /// <summary>
@@ -274,10 +285,11 @@ internal static class ToolCopyRules {
     /// variable of the game's hero, by the name of the prefab of the thing: on a copy they take them from the character
     /// of the thrower. Elsewhere "the hero" can be whoever struck the thing, which on a copy is this player, like the
     /// spark of the rod that faces the attack that struck it, so only these do. The crystal forms on the hero who was
-    /// hurt and faces their way.
+    /// hurt and faces their way. A silk bundle that is struck turns to the hero whose silk it becomes.
     /// </summary>
     private static readonly Dictionary<string, HashSet<string>> TakesPlaceFromThrower = new() {
-        ["Revenge Crystal Hornet"] = ["FSM"]
+        ["Revenge Crystal Hornet"] = ["FSM"],
+        [ReaperBundleName] = ["Control"]
     };
 
     /// <summary>

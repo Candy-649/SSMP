@@ -9,7 +9,7 @@ namespace SSMP.Animation.Effects.Tools;
 /// The glow of the lantern that a player wears: the haze around them and the faint wisps that drift about them, shown
 /// on their character. Only the look goes. The character has none of the lantern itself, which looks for enemies near
 /// the hero and sends its wisps at them; the copies of those come from the wearer's game as the other things of their
-/// tools do (see <see cref="ToolCopyRules.LanternSpawns"/>). The wearer's game sends when the glow goes on and off, and
+/// tools do (see <see cref="ToolCopyRules.WornSpawns"/>). The wearer's game sends when the glow goes on and off, and
 /// its list of what is out says it again every second.
 /// </summary>
 internal static class WispLantern {

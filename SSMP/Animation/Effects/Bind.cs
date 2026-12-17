@@ -460,7 +460,7 @@ internal class Bind : DamageAnimationEffect {
     /// <returns>The FSM for Bind.</returns>
     /// <exception cref="InvalidOperationException">Thrown if the FSM cannot be found, which shouldn't happen.
     /// </exception>
-    protected PlayMakerFSM GetOrFindBindFsm() {
+    internal static PlayMakerFSM GetOrFindBindFsm() {
         if (_bindFsm != null) {
             return _bindFsm;
         }
