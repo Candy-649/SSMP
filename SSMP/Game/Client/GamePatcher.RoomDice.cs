@@ -21,6 +21,8 @@ namespace SSMP.Game.Client;
 ///   that flip in another, 0-0.3 s.
 /// - Where along its sway a floating platform starts (FloatingPlatform.Start), which sways by the time of the room as
 ///   well (see GamePatcher.RoomTimed).
+/// - Where around its place a mine of a boss's room comes up, each time it does (MegaJellyZap.OnEnable,
+///   up to half a unit each way): the same mine was up to a unit off in another game (USER 12-17 "那就同步骰子").
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -36,6 +38,7 @@ internal partial class GamePatcher {
         AddHook(typeof(RandomRotationRange), "RandomRotate", OnRandomTurn);
         AddHook(typeof(Gate), "Open", OnGateOpen);
         AddHook(typeof(FloatingPlatform), "Start", OnFloatingPlatformStart);
+        AddHook(typeof(MegaJellyZap), "OnEnable", OnMineComesUp);
     }
 
     /// <summary>
@@ -80,6 +83,13 @@ internal partial class GamePatcher {
             $"[Room dice] Gate '{ScenePath.Get(self.transform)}' opens after {self.openDelay.Start:0.###}-" +
             $"{self.openDelay.End:0.###} s by the dice of the room, round {round}"
         );
+    }
+
+    /// <summary>
+    /// Hook for a mine that comes up, which comes up around its place by the dice of the room.
+    /// </summary>
+    private static void OnMineComesUp(Action<MegaJellyZap> orig, MegaJellyZap self) {
+        RollAsRoom(self, "place", () => orig(self));
     }
 
     /// <summary>

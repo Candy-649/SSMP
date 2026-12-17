@@ -250,6 +250,7 @@ internal partial class GamePatcher {
         RegisterTimedPickHooks();
         RegisterAnyoneInsideHooks();
         RegisterRoomDiceHooks();
+        RegisterEscapeWallHooks();
         RegisterFarOffScreenHooks();
     }
 
@@ -425,6 +426,7 @@ internal partial class GamePatcher {
         DisposeAnyoneInsideHooks();
         DisposeRoomDiceHooks();
         DisposeSwayHooks();
+        DisposeEscapeWallHooks();
 
         _crawlerStopCrawlingHook?.Dispose();
         _crawlerStopCrawlingHook = null;
