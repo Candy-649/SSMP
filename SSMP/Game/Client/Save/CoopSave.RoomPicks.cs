@@ -221,6 +221,52 @@ internal partial class CoopSave {
             update.TargetId = player.Id;
             Send(update);
         }
+
+        foreach (var scene in GamePatcher.RoomRollsToTell.GroupBy(roll => roll.Scene)) {
+            var update = RoomRolls(
+                scene.Key,
+                scene.Select(roll => roll.Path).ToList(),
+                scene.SelectMany(roll => new[] { roll.Kind, roll.Next }).ToList(),
+                true
+            );
+            update.TargetId = player.Id;
+            Send(update);
+        }
+    }
+
+    /// <summary>
+    /// The word of the rounds that parts of a scene of the room that roll their own dice roll next in this game, the
+    /// scene host's (see GamePatcher.RoomDice): the scene, the paths of the parts, and for each what it rolls and the
+    /// round; and whether it is what they rolled before the player it is for came in, or what they rolled just now.
+    /// </summary>
+    private static CoopSaveUpdate RoomRolls(string scene, List<string> paths, List<int> rounds, bool cameIn) {
+        return new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.RoomRolls,
+            Key = cameIn ? 1UL : 0UL,
+            Scene = scene,
+            Names = paths,
+            Amounts = rounds
+        };
+    }
+
+    /// <summary>
+    /// Takes the word of the scene host's game of the rounds that parts of the room that roll their own dice roll next
+    /// there (see <see cref="RoomRolls"/>).
+    /// </summary>
+    private static void OnRoomRolls(ClientPlayerData player, CoopSaveUpdate update) {
+        var cameIn = update.Key == 1;
+        if (cameIn) {
+            Logger.Info(
+                $"[Room dice] {update.Names.Count} part(s) of '{update.Scene}' rolled more than once in " +
+                $"{player.Username}'s game before this game came in"
+            );
+        }
+
+        for (var i = 0; i < update.Names.Count && 2 * i + 1 < update.Amounts.Count; i++) {
+            if (ScenePath.Find(update.Names[i], update.Scene) is { } thing) {
+                GamePatcher.TakeRoomRoll(thing, update.Amounts[2 * i], update.Amounts[2 * i + 1], cameIn);
+            }
+        }
     }
 
     /// <summary>

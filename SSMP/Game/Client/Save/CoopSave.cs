@@ -1483,6 +1483,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.TimedPick:
                 OnTimedPick(player, update);
                 break;
+            case CoopSaveUpdateKind.RoomRolls:
+                OnRoomRolls(player, update);
+                break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);
                 break;
