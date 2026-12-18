@@ -25,8 +25,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// that hits as this player's own. The noise that creatures hear it makes here, as the thrower's own makes it in their
 /// game (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). And in the game, only the player who threw a tool
 /// can set it off with an attack; here that holds both ways, for the partner's copies and the attacks of this player,
-/// and for this player's own tools and the copies of the partner's attacks. A thing that any player can take, though,
-/// this player takes in their own game, as their own (see ToolCopyRules.GetTakeRule).
+/// and for this player's own tools and the copies of the partner's attacks. What every game has as its own, though, is
+/// no copy that only shows: this game has it as its own, and this player takes it as theirs (see
+/// ToolCopyRules.GetEveryGamesOwn).
 /// </summary>
 internal static class ToolCopies {
     /// <summary>
@@ -153,26 +154,23 @@ internal static class ToolCopies {
     private static Fsm? _letThrough;
 
     /// <summary>
-    /// The actions of the state machines of copies that roll a number or work out an angle that comes from the
-    /// thrower's game, which are switched off (see <see cref="LeaveRollsToThrower"/>), for a copy that goes on by itself
-    /// to roll for itself, and for a copy that the local player takes to work out for itself.
+    /// The actions of the state machines of copies that roll a number that comes from the thrower's game, which are
+    /// switched off (see <see cref="LeaveRollsToThrower"/>), for a copy that goes on by itself to roll for itself.
     /// </summary>
     private static readonly Dictionary<Fsm, List<FsmStateAction>> LeftRolls = new();
 
     /// <summary>
-    /// The actions of the state machines of copies of things that any player can take, which the copy switched off as
-    /// they act on this player - on their hero, their screen, what their own things hear or their data - and which act
-    /// on them once they take the thing, as the game has its own player take it (see <see cref="TakeAsOwn"/>).
+    /// The state machines that take the things that every game has as its own and that are out here - the local
+    /// player's, and this game's own of other players' - each with what the thing is followed by, the followed thing or
+    /// the marker of the copy, and how it is taken and made to go (see ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
-    private static readonly Dictionary<Fsm, List<FsmStateAction>> TakerActions = new();
+    private static readonly Dictionary<Fsm, (MonoBehaviour By, TakeRule Rule)> Takers = new();
 
     /// <summary>
-    /// The actions of the state machines of the local player's things that another player took in their game, which
-    /// were switched off, or turned to the taker's character, for the thing to be taken here as it was there, each with
-    /// what it was turned to before: they are put back as the thing goes, as the pool hands it out again (see
-    /// <see cref="GiveTo"/>).
+    /// What rolls the dice of each thing of the local player that every game has as its own, apart from the dice of the
+    /// game (see ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
-    private static readonly Dictionary<Fsm, List<(FsmStateAction Action, FsmGameObject? Target)>> GivenAway = new();
+    private static readonly System.Random OwnDice = new();
 
     /// <summary>
     /// The actions of copies that go by the character of the thrower in place of the hero (see
@@ -287,8 +285,9 @@ internal static class ToolCopies {
     private static bool? _pouchOverride;
 
     /// <summary>
-    /// Called with each message about a thing of the local player's tools, for the partner, and with the word that a
-    /// thing of the partner's hurt the local player, for theirs to break (see <see cref="TellHurt"/>).
+    /// Called with each message about a thing of the local player's tools, for the partner, and with the words about a
+    /// thing of another player's that go from here: that it hurt the local player, or that they took it (see
+    /// <see cref="Tell"/>).
     /// </summary>
     public static event Action<byte[]>? MessageReady;
 
@@ -546,6 +545,12 @@ internal static class ToolCopies {
             }
         }
 
+        // What every game has as its own rolls with dice of its own, which go with it to the others
+        if (ToolCopyRules.GetEveryGamesOwn(prefabName) is { } own) {
+            tracked.Dice = OwnDice.Next();
+            MakeEveryGamesOwn(thing, tracked.Dice, tracked, own);
+        }
+
         foreach (var damager in tracked.Damagers) {
             if (WatchedDamagers.TryGetValue(damager, out _)) {
                 continue;
@@ -569,6 +574,24 @@ internal static class ToolCopies {
         }
 
         return ++_lastId;
+    }
+
+    /// <summary>
+    /// Has a thing that every game has as its own roll with its dice from now on, the same in every game, and watches
+    /// for the local player taking it (see ToolCopyRules.GetEveryGamesOwn).
+    /// </summary>
+    /// <param name="thing">The thing: the local player's, or this game's own of another player's.</param>
+    /// <param name="dice">Its dice.</param>
+    /// <param name="by">What it is followed by: the followed thing, or the marker of the copy.</param>
+    /// <param name="rule">How it is taken and made to go.</param>
+    public static void MakeEveryGamesOwn(GameObject thing, int dice, MonoBehaviour by, TakeRule rule) {
+        var name = "tool:" + dice.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var fsm in thing.GetComponentsInChildren<PlayMakerFSM>(true)) {
+            Game.Client.Save.SharedDice.RollByName(fsm.gameObject, name);
+            if (fsm.FsmName == rule.Fsm && fsm.Fsm != null) {
+                Takers[fsm.Fsm] = (by, rule);
+            }
+        }
     }
 
     /// <summary>
@@ -629,7 +652,8 @@ internal static class ToolCopies {
             Snapshot = ToolSnapshot.Of(thing),
             Extra = state != null && state.IsSettled(thing) ? state.Write(thing) : [],
             Follows = hero != null,
-            Offset = hero != null ? (Vector2) (transform.position - hero.transform.position) : Vector2.zero
+            Offset = hero != null ? (Vector2) (transform.position - hero.transform.position) : Vector2.zero,
+            Dice = tracked.Dice
         });
     }
 
@@ -652,6 +676,12 @@ internal static class ToolCopies {
             }
         }
 
+        foreach (var pair in Takers) {
+            if (pair.Value.By == tracked) {
+                (gone ??= []).Add(pair.Key);
+            }
+        }
+
         if (gone == null) {
             return;
         }
@@ -659,7 +689,7 @@ internal static class ToolCopies {
         foreach (var fsm in gone) {
             LocalFsms.Remove(fsm);
             StreamFsms.Remove(fsm);
-            PutBack(fsm);
+            Takers.Remove(fsm);
         }
     }
 
@@ -702,8 +732,8 @@ internal static class ToolCopies {
 
     /// <summary>
     /// Makes a change of state. A change of a followed thing for a reason that only this game knows of goes to the
-    /// partner, and the same change of a copy of the partner's thing is left to the thrower's game, which sends it, but
-    /// for the change by which the local player takes a thing that any player can take, which is theirs from then on.
+    /// partner, and the same change of a copy of the partner's thing is left to the thrower's game, which sends it. The
+    /// change by which the local player takes a thing that every game has as its own has every other game's go.
     /// </summary>
     private static bool OnDoTransition(
         Func<Fsm, FsmTransition, bool, bool> orig,
@@ -715,23 +745,24 @@ internal static class ToolCopies {
         var from = self.ActiveStateName;
         if (eventName != null && self != _letThrough && CopyFsms.TryGetValue(self, out var copyEvents) &&
             copyEvents.Has(from, eventName)) {
-            if (TakeOf(self, from, eventName) is { } take) {
-                TakeAsOwn(take.Copy, take.Struck);
-            } else {
-                if (copyEvents.IsInOneStateOnly(from, eventName) &&
-                    (!Holds.TryGetValue(self, out var held) || held.State != from)) {
-                    Holds[self] = (from, transition!, Time.time);
-                    if (!_watchingHolds) {
-                        _watchingHolds = true;
-                        MonoBehaviourUtil.Instance.OnUpdateEvent += WatchHolds;
-                    }
+            if (copyEvents.IsInOneStateOnly(from, eventName) &&
+                (!Holds.TryGetValue(self, out var held) || held.State != from)) {
+                Holds[self] = (from, transition!, Time.time);
+                if (!_watchingHolds) {
+                    _watchingHolds = true;
+                    MonoBehaviourUtil.Instance.OnUpdateEvent += WatchHolds;
                 }
-
-                return false;
             }
+
+            return false;
         }
 
         var changed = orig(self, transition!, isGlobal);
+        if (changed && eventName != null && Takers.TryGetValue(self, out var taker) && from == taker.Rule.State &&
+            (eventName == taker.Rule.Touch || eventName == taker.Rule.Strike)) {
+            Taken(self, taker.By, eventName == taker.Rule.Strike);
+        }
+
         if (changed && StreamFsms.TryGetValue(self, out var streamed)) {
             streamed.QueueMotion();
         }
@@ -1289,12 +1320,12 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Whether something is a part of a copy of another player's thing that the local player may take, as any player
-    /// may take the thing, while the thrower's game keeps it up to date (see ToolCopyRules.GetTakeRule).
+    /// Whether something is a part of this game's own of another player's thing that every game has as its own (see
+    /// ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
-    private static bool IsTakeableCopy(GameObject gameObject) {
+    private static bool IsEveryGamesOwn(GameObject gameObject) {
         var copy = gameObject.GetComponentInParent<RemoteToolCopy>(true);
-        return copy != null && copy.FromThrower && ToolCopyRules.GetTakeRule(copy.PrefabName) != null;
+        return copy != null && ToolCopyRules.GetEveryGamesOwn(copy.PrefabName) != null;
     }
 
     #endregion
@@ -1317,8 +1348,9 @@ internal static class ToolCopies {
         var owner = prefab != null ? FsmExecutionStack.ExecutingFsm?.GameObject : null;
         var copy = owner != null ? owner.GetComponentInParent<RemoteToolCopy>(true) : null;
 
-        // What a copy that the local player took spawns is theirs, as the game spawns it for its own player's
-        if (copy is { TakenHere: true }) {
+        // What this game's own of another player's thing spawns is this game's, as the game spawns it for its own
+        // player's (see ToolCopyRules.GetEveryGamesOwn)
+        if (copy != null && ToolCopyRules.GetEveryGamesOwn(copy.PrefabName) != null) {
             copy = null;
         }
 
@@ -1363,8 +1395,8 @@ internal static class ToolCopies {
                 // The wisps that the lantern the hero wears sends and the silk bundles of the reaper crest, which the
                 // game's own code spawns rather than the state machine that uses their tools; the wisps' blows are
                 // counted already, as the hero's. They are the local player's, which the copies of another player's
-                // swing shown here do not touch: those reaped this player's bundles for them. Another player takes a
-                // bundle in their own game (see GiveTo)
+                // swing shown here do not touch: those reaped this player's bundles for them. Every other game has its
+                // own of each bundle, which its player may take (see ToolCopyRules.GetEveryGamesOwn)
                 spawned.AddComponentIfNotPresent<LocalToolComponent>();
                 Track(spawned, prefab.name);
             } else if (IsHurtSpawn(prefab!)) {
@@ -1648,7 +1680,8 @@ internal static class ToolCopies {
     /// is what would reach into this game: what breaks it by this player's view, spends this player's tools, deals its
     /// damage by any other way than a hit, ends the local player's own dust clouds, lets this player's attacks knock it
     /// about, or lets this player pick it up. Switched off rather than taken out is what shakes the screen, since the
-    /// animation events that call it still find it.
+    /// animation events that call it still find it. What every game has as its own is kept whole, as this game's own
+    /// (see ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
     private static GameObject MakeCopyPrefab(GameObject prefab) {
         if (_holder == null) {
@@ -1660,6 +1693,10 @@ internal static class ToolCopies {
         // Under the holder nothing in it wakes up, while the copies made from it are free of it
         var copyPrefab = Object.Instantiate(prefab, _holder.transform);
         copyPrefab.name = prefab.name;
+        if (ToolCopyRules.GetEveryGamesOwn(prefab.name) != null) {
+            return copyPrefab;
+        }
+
         copyPrefab.AddComponentIfNotPresent<RemoteAttackComponent>();
 
         // A limiter without a tool counts nothing, and can still break its own thing when told to
@@ -1720,12 +1757,10 @@ internal static class ToolCopies {
             tint.SetPoisoned(poisoned);
         }
 
-        var take = ToolCopyRules.GetTakeRule(prefabName);
         foreach (var fsm in copy.GetComponentsInChildren<PlayMakerFSM>(true)) {
             QuietFsm(
                 fsm, poisoned, thrower, ToolCopyRules.TakesPlaceFromTheThrower(prefabName, fsm.FsmName),
-                ToolCopyRules.KeepsStartLook(prefabName),
-                take is { } rule && rule.Fsm == fsm.FsmName ? rule.State : null
+                ToolCopyRules.KeepsStartLook(prefabName)
             );
         }
     }
@@ -1750,9 +1785,9 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Switches off the actions of a state machine of a copy that roll a number, or work out the angle to something,
-    /// that comes with the thrower's changes of state, so that the copy shows what the thrower's thing rolled or turned
-    /// to: the thrower's game works it out, and the other games take what came out.
+    /// Switches off the actions of a state machine of a copy that roll a number that comes with the thrower's changes
+    /// of state, so that the copy shows what the thrower's thing rolled: the thrower's game rolls, and the other games
+    /// take what came out.
     /// </summary>
     private static void LeaveRollsToThrower(Fsm fsm, string[] carried) {
         if (carried.Length == 0 || fsm.States == null) {
@@ -1772,7 +1807,6 @@ internal static class ToolCopies {
                 var rolled = action switch {
                     RandomFloat roll => roll.storeResult?.Name,
                     RandomInt roll => roll.storeResult?.Name,
-                    GetAngleToTarget2D aim => aim.storeAngle?.Name,
                     _ => null
                 };
                 if (rolled != null && Array.IndexOf(carried, rolled) >= 0) {
@@ -1792,11 +1826,13 @@ internal static class ToolCopies {
         foreach (var fsm in marker.Fsms) {
             CopyFsms.Remove(fsm);
             LeftRolls.Remove(fsm);
-            TakerActions.Remove(fsm);
             Holds.Remove(fsm);
         }
 
         marker.Fsms.Clear();
+        if (TakerOf(marker) is { } taker) {
+            Takers.Remove(taker.Fsm);
+        }
     }
 
     /// <summary>
@@ -1811,7 +1847,7 @@ internal static class ToolCopies {
     /// Breaks the copy of another player's thing that just hurt the local player, by the game's own event that breaks
     /// the thing from whatever state it is in: a change that the copy makes at once for what only this game knows of,
     /// the local player that it hurt (see ToolCopyRules.GetBreakOnHurt). The thrower's game breaks theirs as it hears
-    /// of it, and so every other copy (see <see cref="TellHurt"/> and <see cref="BreakHurting"/>).
+    /// of it, and so every other copy (see <see cref="Tell"/> and <see cref="BreakHurting"/>).
     /// </summary>
     /// <param name="copy">The copy.</param>
     /// <param name="breaking">The state machine and the event that break it.</param>
@@ -1826,13 +1862,16 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Tells the game of the player who threw a thing that it hurt the local player and broke here, for theirs to break
-    /// (see <see cref="BreakHurting"/>).
+    /// Tells the other games of a thing of another player: that it hurt the local player and broke here, for the
+    /// thrower's game to break theirs (see <see cref="BreakHurting"/>), or that the local player took this game's own
+    /// of a thing that every game has as its own, for every other game's to go (see <see cref="TakenElsewhere"/>).
     /// </summary>
+    /// <param name="kind">What it tells: <see cref="ToolMessageKind.HurtBy"/> or
+    /// <see cref="ToolMessageKind.TakenBy"/>.</param>
     /// <param name="id">The number the thrower gave the thing.</param>
     /// <param name="thrower">The number of the thrower.</param>
-    public static void TellHurt(byte id, ushort thrower) {
-        MessageReady?.Invoke(ToolMessages.WriteHurtBy(id, thrower));
+    public static void Tell(ToolMessageKind kind, byte id, ushort thrower) {
+        MessageReady?.Invoke(ToolMessages.WriteAbout(kind, id, thrower));
     }
 
     /// <summary>
@@ -1875,183 +1914,108 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// The copy, and whether it is struck rather than touched, for a change of state of a copy by which the local player
-    /// takes a thing that any player can take: the change that takes it from the state in which it waits to be taken,
-    /// which only this player's hero or their own attack sets off here (see <see cref="IsForeignToolHit"/>). Null for
-    /// any other change (see ToolCopyRules.GetTakeRule), and for a thing that is gone from that state as far as this
-    /// game knows: another player's word that they took it came first (see ThrownTool.TakenElsewhere), or it holds a
-    /// change out of that state for the thrower's word, as its time to fade ran out here.
+    /// Has every other game's own of a thing that every game has as its own go, as the local player takes it here, in
+    /// their own game, as the game has its own player take it: a thing of the local player's is no longer followed,
+    /// which tells every other game that it is gone, and the taking of this game's own of another player's is told to
+    /// every game (see ThrownTool.Taken).
     /// </summary>
-    private static (RemoteToolCopy Copy, bool Struck)? TakeOf(Fsm fsm, string? from, string eventName) {
-        var copy = fsm.GameObject.GetComponentInParent<RemoteToolCopy>(true);
-        if (copy == null || ToolCopyRules.GetTakeRule(copy.PrefabName) is not { } take || fsm.Name != take.Fsm ||
-            from != take.State || eventName != take.Touch && eventName != take.Strike || copy.TakenElsewhere ||
-            Holds.TryGetValue(fsm, out var held) && held.State == from) {
-            return null;
+    /// <param name="fsm">The state machine that took it.</param>
+    /// <param name="by">What it is followed by: the followed thing, or the marker of the copy.</param>
+    /// <param name="struck">Whether the local player struck it rather than touched it.</param>
+    private static void Taken(Fsm fsm, MonoBehaviour by, bool struck) {
+        Takers.Remove(fsm);
+        var how = struck ? "strike" : "touch";
+        if (by is RemoteToolCopy copy) {
+            ThrownTool.Taken(copy, how);
+            return;
         }
 
-        return (copy, eventName == take.Strike);
+        var tracked = (TrackedTool) by;
+        var place = tracked.transform.position;
+        Logger.Info(
+            $"[Tools] This player takes their own '{tracked.PrefabName}' ({tracked.Id}) by a {how} at " +
+            $"({place.x:0.00}, {place.y:0.00}), and every other game's goes"
+        );
+        tracked.End();
     }
 
     /// <summary>
-    /// Makes the copy of another player's thing that the local player takes theirs, as the game has its own player take
-    /// the thing: what the copy kept from acting on this player acts on them, and what it took from the thrower's game
-    /// it works out itself; it goes on by itself rather than by the thrower's game, what it spawns is this player's own,
-    /// and it is drawn as the game draws it. The thrower's game is told (see ThrownTool.Taken and <see cref="GiveTo"/>).
-    /// </summary>
-    /// <param name="copy">The copy.</param>
-    /// <param name="struck">Whether this player struck it rather than touched it.</param>
-    private static void TakeAsOwn(RemoteToolCopy copy, bool struck) {
-        ThrownTool.Taken(copy, struck);
-        foreach (var fsm in copy.Fsms) {
-            if (TakerActions.TryGetValue(fsm, out var actions)) {
-                foreach (var action in actions) {
-                    action.Enabled = true;
-                }
-            }
-
-            if (LeftRolls.TryGetValue(fsm, out var worksOut)) {
-                foreach (var action in worksOut) {
-                    action.Enabled = true;
-                }
-            }
-        }
-
-        copy.FromThrower = false;
-        copy.TakenHere = true;
-        ForgetCopy(copy);
-        if (copy.TryGetComponent<FaintLook>(out var faint)) {
-            faint.enabled = false;
-        }
-    }
-
-    /// <summary>
-    /// Tells the game of the player who threw a thing that the local player took it here, for theirs to be taken by
-    /// this player there too (see <see cref="GiveTo"/>).
-    /// </summary>
-    /// <param name="id">The number the thrower gave the thing.</param>
-    /// <param name="thrower">The number of the thrower.</param>
-    /// <param name="struck">Whether this player struck it rather than touched it.</param>
-    public static void TellTaken(byte id, ushort thrower, bool struck) {
-        MessageReady?.Invoke(ToolMessages.WriteTakenBy(id, thrower, struck));
-    }
-
-    /// <summary>
-    /// Has a thing of the local player that another player took in their game taken here by them, as it was there, if
-    /// it still waits to be taken: what the take does to the hero and the screen is the taker's and goes to neither of
-    /// this player's, and what turns to the hero turns to the taker's character. The change of state goes to every
-    /// other copy as any other. One that this player took first, or that faded, stays as it is: the taker had theirs
-    /// all the same (see ToolCopyRules.GetTakeRule).
+    /// Has a thing of the local player that every game has as its own go here as the game makes it go, as another
+    /// player took it in their game, and stops following it, which tells every other game that it is gone. One that
+    /// this player took first is no longer followed, and stays theirs, as the taker had theirs all the same; one that
+    /// goes already goes on as it goes (see ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
     /// <param name="id">The number of the thing.</param>
-    /// <param name="taker">The character of the player who took it.</param>
-    /// <param name="struck">Whether they struck it rather than touched it.</param>
-    public static void GiveTo(byte id, GameObject taker, bool struck) {
-        var how = struck ? "strike" : "touch";
-        foreach (var pair in LocalFsms) {
-            var tool = pair.Value.Tool;
-            if (tool.Id != id || !tool.Live || ToolCopyRules.GetTakeRule(tool.PrefabName) is not { } take ||
-                pair.Key.Name != take.Fsm) {
-                continue;
+    public static void TakenElsewhere(byte id) {
+        (Fsm Fsm, TakeRule Rule, TrackedTool Tool)? found = null;
+        foreach (var pair in Takers) {
+            if (pair.Value.By is TrackedTool { Live: true } tracked && tracked.Id == id) {
+                found = (pair.Key, pair.Value.Rule, tracked);
+                break;
             }
+        }
 
-            var fsm = pair.Key;
-            if (fsm.ActiveStateName != take.State) {
-                Logger.Info(
-                    $"[Tools] Another player took this player's '{tool.PrefabName}' ({id}) by a {how} in their game, " +
-                    $"and here it is in '{fsm.ActiveStateName}' already, so it stays as it is"
-                );
-                return;
-            }
-
-            GiveAway(fsm, take.State, taker);
-            var place = tool.transform.position;
+        if (found is not { } own) {
             Logger.Info(
-                $"[Tools] Another player took this player's '{tool.PrefabName}' ({id}) by a {how} in their game, so " +
-                $"it is taken by them here as well, at ({place.x:0.00}, {place.y:0.00}), and in every game"
+                $"[Tools] Another player took a thing of this player's ({id}) in their game, but it is not out here"
             );
-            fsm.Event(struck ? take.Strike : take.Touch);
             return;
         }
 
-        Logger.Info($"[Tools] Another player took a thing of this player's ({id}) in their game, but it is not out here");
+        Logger.Info(
+            $"[Tools] Another player took this player's '{own.Tool.PrefabName}' ({id}) in their game, so it goes " +
+            $"here from '{own.Fsm.ActiveStateName}', and in every game"
+        );
+        MakeGo(own.Fsm, own.Rule);
+        own.Tool.End();
     }
 
     /// <summary>
-    /// Switches off what a state machine of a thing of the local player would do to this player as another player takes
-    /// the thing - to their hero, their screen, what their own things hear or their data - and turns what turns to the
-    /// hero to the taker's character, until the thing goes (see <see cref="PutBack"/>). The state in which the thing
-    /// waits to be taken is left as it is, as it is in it already.
+    /// Has this game's own of another player's thing that every game has as its own go as the game makes it go, as the
+    /// thrower's is gone or another player took it first (see ToolCopyRules.GetEveryGamesOwn). The local player can no
+    /// longer take it.
     /// </summary>
-    /// <param name="fsm">The state machine.</param>
-    /// <param name="waits">The state in which the thing waits to be taken.</param>
-    /// <param name="taker">The character of the player who takes it.</param>
-    private static void GiveAway(Fsm fsm, string waits, GameObject taker) {
-        var given = new List<(FsmStateAction Action, FsmGameObject? Target)>();
-        foreach (var state in fsm.States) {
-            if (state.Name == waits) {
-                continue;
-            }
-
-            foreach (var action in state.Actions) {
-                if (!action.Enabled) {
-                    continue;
-                }
-
-                if (action is GetAngleToTarget2D aim && aim.target is { UseVariable: true, Name: "Hero" }) {
-                    given.Add((aim, aim.target));
-                    aim.target = new FsmGameObject { Value = taker };
-                } else if (ActsOnThisPlayer(action)) {
-                    given.Add((action, null));
-                    action.Enabled = false;
-                }
-            }
-        }
-
-        GivenAway[fsm] = given;
+    /// <param name="copy">The marker of this game's own of the thing.</param>
+    /// <returns>The state it goes from, for the log.</returns>
+    public static string MakeGo(RemoteToolCopy copy) {
+        var taker = TakerOf(copy)!.Value;
+        Takers.Remove(taker.Fsm);
+        var from = taker.Fsm.ActiveStateName;
+        MakeGo(taker.Fsm, taker.Rule);
+        return from;
     }
 
     /// <summary>
-    /// Puts back what <see cref="GiveAway"/> switched off or turned in a state machine of a thing of the local player,
-    /// which goes.
+    /// Switches on the switch of a state machine by which the game makes a thing that every game has as its own go (see
+    /// TakeRule.Gone). One that this game made its own of in this very frame starts first, as it switches the switch
+    /// off as it starts.
     /// </summary>
-    private static void PutBack(Fsm fsm) {
-        if (!GivenAway.TryGetValue(fsm, out var given)) {
-            return;
+    private static void MakeGo(Fsm fsm, TakeRule rule) {
+        if (!fsm.Started) {
+            fsm.Start();
         }
 
-        GivenAway.Remove(fsm);
-        foreach (var (action, target) in given) {
-            if (target != null && action is GetAngleToTarget2D aim) {
-                aim.target = target;
-            } else {
-                action.Enabled = true;
-            }
-        }
+        fsm.Variables.FindFsmBool(rule.Gone)!.Value = true;
     }
 
     /// <summary>
-    /// Whether an FSM action acts on the player of this game rather than on its thing: it calls on their hero, tells
-    /// what their own things hear by the register, shakes, flashes or freezes their screen or shakes their controller,
-    /// or writes their data.
+    /// The state machine that takes a thing that every game has as its own, and how it is taken, by what the thing is
+    /// followed by, or null for one that is not out here or that went (see <see cref="Takers"/>).
     /// </summary>
-    private static bool ActsOnThisPlayer(FsmStateAction action) {
-        return action switch {
-            CallMethodProper call => TargetOf(call.gameObject) is { UseVariable: true, Name: "Hero" },
-            SendEventToRegister or SendEventToRegisterV2 => true,
-            SendEventByName send => send.sendEvent?.Value?.Contains("Shake") == true,
-            _ => IsQuieted(action) || WritesPlayerData(action)
-        };
+    private static (Fsm Fsm, TakeRule Rule)? TakerOf(MonoBehaviour by) {
+        foreach (var pair in Takers) {
+            if (pair.Value.By == by) {
+                return (pair.Key, pair.Value.Rule);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
     /// Switches off what an FSM of a copy would do to this player rather than show, answers its checks of the equipment
     /// the way of the thrower, and, for an FSM that a rule says so of, has it take the place and facing that it takes
-    /// from the hero from the character of the thrower (see ToolCopyRules.TakesPlaceFromTheThrower). For the FSM that
-    /// takes a thing that any player can take, what acts on this player is kept for when they take it (see
-    /// <see cref="TakerActions"/>), and what it does to the hero while the thing waits to be taken it does to this
-    /// player's, as to every player who may take it: a silk bundle keeps the parts of silk that the hero gathered for
-    /// as long as it waits.
+    /// from the hero from the character of the thrower (see ToolCopyRules.TakesPlaceFromTheThrower).
     /// </summary>
     /// <param name="fsm">The FSM of the copy.</param>
     /// <param name="poisoned">Whether the thrower has the pouch that poisons their tools.</param>
@@ -2059,22 +2023,18 @@ internal static class ToolCopies {
     /// <param name="takesPlace">Whether the FSM takes its place and facing from the thrower.</param>
     /// <param name="keepsLook">Whether the FSM leaves the size, facing and depth that the copy comes out at as it
     /// starts (see ToolCopyRules.KeepsStartLook).</param>
-    /// <param name="waits">The state in which the thing waits to be taken, for the FSM that takes a thing that any
-    /// player can take, or null.</param>
     private static void QuietFsm(
         PlayMakerFSM fsm,
         bool poisoned,
         GameObject? thrower,
         bool takesPlace,
-        bool keepsLook,
-        string? waits
+        bool keepsLook
     ) {
         var inner = fsm.Fsm;
         if (inner?.States == null) {
             return;
         }
 
-        var forTaker = waits != null ? new List<FsmStateAction>() : null;
         var startState = inner.StartState;
         foreach (var state in inner.States) {
             if (state?.Actions == null) {
@@ -2091,7 +2051,7 @@ internal static class ToolCopies {
                         action.Enabled = false;
                         break;
                     case SendEventByName send when send.sendEvent?.Value?.Contains("Shake") == true:
-                        Quiet(action);
+                        action.Enabled = false;
                         break;
                     // An explosion in water reports a kill of the creatures in it to the journal of the local player
                     case CallMethodProper call when call.behaviour?.Value == "MaggotRegion":
@@ -2110,19 +2070,11 @@ internal static class ToolCopies {
                         action.Enabled = false;
                         break;
                     // What a thing tells by the register reaches this player's own things: a tack that is about to
-                    // strike holds the others back, this player's own as well, and a silk bundle that is picked up
-                    // says so, which nothing of the game listens for
+                    // strike holds the others back, this player's own as well, and the lure and what it caught tell
+                    // that they hooked a boss or let a thing out
                     case SendEventToRegisterV2:
                     case SendEventToRegister:
-                        Quiet(action);
-                        break;
-                    // What a thing calls on the hero is this player's own hero: a silk bundle that is picked up gives
-                    // its silk to the hero, and as it waits to be picked up, keeps the parts of silk that the hero has
-                    case CallMethodProper call when TargetOf(call.gameObject) is { UseVariable: true, Name: "Hero" }:
-                        if (state.Name != waits) {
-                            Quiet(action);
-                        }
-
+                        action.Enabled = false;
                         break;
                     // A queue of things lets only so many of them be out, and the oldest goes when one more comes: a
                     // copy in this player's own queue would send one of theirs off
@@ -2147,22 +2099,12 @@ internal static class ToolCopies {
                         break;
                     default:
                         if (IsQuieted(action) || WritesPlayerData(action)) {
-                            Quiet(action);
+                            action.Enabled = false;
                         }
 
                         break;
                 }
             }
-        }
-
-        if (forTaker != null) {
-            TakerActions[inner] = forTaker;
-        }
-
-        // Switches off an action that acts on this player, which acts on them if they take the thing
-        void Quiet(FsmStateAction action) {
-            action.Enabled = false;
-            forTaker?.Add(action);
         }
     }
 
@@ -2260,9 +2202,10 @@ internal static class ToolCopies {
             return false;
         }
 
-        // A thing that any player can take is taken by each player in their own game: this player's own attacks strike
-        // it here, and the copies of other players' attacks never do (see ToolCopyRules.GetTakeRule)
-        if (IsTakeableCopy(struck)) {
+        // This game's own of what every game has as its own is struck here by this player's own attacks alone, as each
+        // player takes it in their own game: the copies of other players' attacks never do (see
+        // ToolCopyRules.GetEveryGamesOwn)
+        if (IsEveryGamesOwn(struck)) {
             return RemoteAttackComponent.IsRemoteAttack(attacker);
         }
 
@@ -2329,23 +2272,13 @@ internal class RemoteToolCopy : MonoBehaviour {
 
     /// <summary>
     /// Whether the copy is of a thing that the thrower's game keeps up to date, rather than of something that such a
-    /// copy spawned, or one that the local player took, which run by themselves.
+    /// copy spawned, which runs by itself, or this game's own of a thing that every game has as its own (see
+    /// ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
     public bool FromThrower { get; set; }
 
     /// <summary>
-    /// Whether the local player took the thing, which is theirs from then on (see ToolCopyRules.GetTakeRule).
-    /// </summary>
-    public bool TakenHere { get; set; }
-
-    /// <summary>
-    /// Whether another player's word that they took the thing came here, before the local player took it, so that the
-    /// local player can no longer take it (see ThrownTool.TakenElsewhere).
-    /// </summary>
-    public bool TakenElsewhere { get; set; }
-
-    /// <summary>
-    /// The number the thrower gave the thing, for a copy that the thrower's game keeps up to date.
+    /// The number the thrower gave the thing.
     /// </summary>
     public byte Id { get; set; }
 

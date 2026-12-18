@@ -7,8 +7,9 @@ namespace SSMP.Animation.Effects.Tools;
 /// game can know of. A copy runs by itself whatever goes the same way on both screens - flying, bouncing off the walls
 /// of the room, timers - and takes from the thrower's game what depends on anything else: an enemy it touched, an
 /// attack that hit it, a limit of the thrower's that broke it. Those changes go from the thrower's game as they happen,
-/// and a copy never makes them itself, but for breaking as it hurts the local player (see <see cref="GetBreakOnHurt"/>)
-/// and for being taken by them (see <see cref="GetTakeRule"/>).
+/// and a copy never makes them itself, but for breaking as it hurts the local player (see <see cref="GetBreakOnHurt"/>).
+/// What every game has as its own is no such copy: it is the game's own thing in every game (see
+/// <see cref="EveryGamesOwn"/>).
 /// </summary>
 internal static class ToolCopyRules {
     /// <summary>
@@ -134,7 +135,8 @@ internal static class ToolCopyRules {
     /// that are copied, by the name of their prefab: the wisps that the lantern sends at the enemies near the hero, and
     /// the silk bundles that a blow of the reaper crest in its state flings out of an enemy (HealthManager.TakeDamage;
     /// only for a blow of the hero's own, as one replayed for another player makes no silk, see CoopHits). The others
-    /// see the bundles (USER 12-17 "都加"), and any player can take one (see <see cref="TakenByAnyone"/>).
+    /// see the bundles (USER 12-17 "都加"), each a bundle of their own game's, which any player can take (see
+    /// <see cref="EveryGamesOwn"/>).
     /// </summary>
     public static readonly HashSet<string> WornSpawns = [
         "Hero Wisp Fireball",
@@ -262,11 +264,7 @@ internal static class ToolCopyRules {
     /// to rolls what the copy must show the same, or as the thing stops at a place that only the thrower's game knows:
     /// by the name of the prefab of the thing, the name of its state machine, the state and the event. The crystal rolls
     /// its tilt as it starts to form, stays where the hurt hero was a moment later, and rolls its look as it shows. A
-    /// tack goes on from the thrower's touch by how fast the thrower went, and rolls the hop it breaks with. A silk
-    /// bundle is flung, gets ready to be taken and bounces off water by itself, as the thrower's does, so that a copy is
-    /// ready to be taken even when a word on the way got lost; it is taken in the thrower's game, but for the local
-    /// player's own take (see <see cref="TakenByAnyone"/>), and fades there when the time it rolled runs out: a copy
-    /// whose own time ran out first holds its fade for the thrower's word, and goes by itself if the word got lost.
+    /// tack goes on from the thrower's touch by how fast the thrower went, and rolls the hop it breaks with.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, HashSet<(string State, string Event)>>>
         ThrowerStateEvents = new() {
@@ -275,9 +273,6 @@ internal static class ToolCopyRules {
             },
             ["Tool Tack"] = new() {
                 ["Control"] = [("Hero Touch", "FINISHED"), ("End Attack Antic", "FINISHED")]
-            },
-            [ReaperBundleName] = new() {
-                ["Control"] = [("Collectable", "COLLECT"), ("Collectable", "REAP"), ("Collectable", "DISAPPEAR")]
             }
         };
 
@@ -327,29 +322,30 @@ internal static class ToolCopyRules {
     }
 
     /// <summary>
-    /// The things of a player that any player can take, by the name of their prefab: the state machine that takes them,
-    /// the state in which they wait to be taken, and the events that take them, by a touch and by a strike. A player
-    /// takes one in their own game, with their hero or their own attack, and has it there at once, as the game has its
-    /// own player take it; the thrower's game is told, and has its own taken by them if it still waits, which every
-    /// other copy then shows (the first word that comes has it, as the first touch does: USER 12-08 "听第一个收到的").
-    /// Every other game hears the word too, and its player can't take the copy from then on. Two who take the same one
-    /// before the word of the other came both have it. The silk bundles of the reaper crest
-    /// go to whoever touches or strikes one first, with its silk; one whose silk is full takes it and gains nothing, as
-    /// the reaper does in the game (USER 12-18 "我觉得收割者纹章的丝团如果可以被队友捡到会更有意思", "按1").
+    /// The things that every game has as its own, by the name of their prefab, with how one is taken and made to go.
+    /// The thrower's game tells of one as it comes out, with the dice that it rolls with in every game, the thrower's
+    /// own as well; every other game makes its own of it there, which is the game's own thing rather than a copy that
+    /// only shows: it is drawn as it is, runs whole by itself, and does to the player of that game what it does, as
+    /// the game has its own player take it. Each player takes it in their own game, with their hero or their own
+    /// attack, and has it at once; their game tells every other, whose own of it then goes as the game makes it go,
+    /// and so does every other game's once the thrower's is gone (the first word that comes has it, as the first touch
+    /// does: USER 12-08 "听第一个收到的"). Two who take the same one before the word of the other came both have it.
+    /// The silk bundles of the reaper crest go to whoever touches or strikes one first, with its silk, and wait to be
+    /// taken for as long in every game; one whose silk is full takes it and gains nothing, as the reaper does in the
+    /// game (USER 12-18 "我觉得收割者纹章的丝团如果可以被队友捡到会更有意思", "按1"; then "就不能这个丝团就是真的丝团吗",
+    /// "丝团统一用一个骰子投到点消失的随机数呢", "写吧").
     /// </summary>
-    private static readonly Dictionary<string, (string Fsm, string State, string Touch, string Strike)> TakenByAnyone =
-        new() {
-            [ReaperBundleName] = ("Control", "Collectable", "COLLECT", "REAP")
-        };
+    private static readonly Dictionary<string, TakeRule> EveryGamesOwn = new() {
+        [ReaperBundleName] = new TakeRule("Control", "Collectable", "COLLECT", "REAP", "Clear Effects")
+    };
 
     /// <summary>
-    /// The state machine, the state in which the thing waits to be taken and the events that take it, by a touch and by
-    /// a strike, for a thing that any player can take, or null for a thing that only its thrower's game changes (see
-    /// <see cref="TakenByAnyone"/>).
+    /// How a thing that every game has as its own is taken and made to go, or null for any other thing (see
+    /// <see cref="EveryGamesOwn"/>).
     /// </summary>
     /// <param name="prefabName">The name of the prefab of the thing.</param>
-    public static (string Fsm, string State, string Touch, string Strike)? GetTakeRule(string prefabName) {
-        return TakenByAnyone.TryGetValue(prefabName, out var take) ? take : null;
+    public static TakeRule? GetEveryGamesOwn(string prefabName) {
+        return EveryGamesOwn.TryGetValue(prefabName, out var rule) ? rule : null;
     }
 
     /// <summary>
@@ -358,9 +354,7 @@ internal static class ToolCopyRules {
     /// the thing and the name of the state machine. A copy never rolls these itself. The rod turns the way the
     /// thrower's attack struck it; the crystal has the tilt and the look that the thrower's rolled; a tack hops as the
     /// thrower's did when it is knocked, shaken or breaks; what is caught lands with the splash of lava if it came out
-    /// of lava; a silk bundle that is struck turns to whoever struck it, as the thrower's game turned it, which is
-    /// another player's character there when another player took it (see <see cref="TakenByAnyone"/>), and a copy
-    /// works out no angle itself.
+    /// of lava.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, string[]>> CarriedFloats = new() {
         ["Tool Lightning Rod"] = new() {
@@ -375,9 +369,6 @@ internal static class ToolCopyRules {
         // Whether what is caught came out of lava, which the lure tells it as it is caught
         ["Reelbug Enemy"] = new() {
             ["Control"] = ["From Lava"]
-        },
-        [ReaperBundleName] = new() {
-            ["Control"] = ["Angle"]
         }
     };
 
@@ -469,6 +460,17 @@ internal static class ToolCopyRules {
             : [];
     }
 }
+
+/// <summary>
+/// How a thing that every game has as its own is taken and made to go (see ToolCopyRules.GetEveryGamesOwn).
+/// </summary>
+/// <param name="Fsm">The name of the state machine that takes it.</param>
+/// <param name="State">The state in which it waits to be taken.</param>
+/// <param name="Touch">The event that takes it as the hero touches it.</param>
+/// <param name="Strike">The event that takes it as an attack strikes it.</param>
+/// <param name="Gone">The switch of the state machine by which the game makes it go: once it is on, the thing goes
+/// as soon as it waits to be taken, or at once if it waits already. The silk bundle fades so.</param>
+internal readonly record struct TakeRule(string Fsm, string State, string Touch, string Strike, string Gone);
 
 /// <summary>
 /// The events of a state machine of a copied thing that only the thrower's game can know of: some in whatever state the

@@ -6,7 +6,7 @@ namespace SSMP.Animation.Effects.Tools;
 
 /// <summary>
 /// The kinds of the messages about a thing of a tool that go from the thrower's game to the partner, and the ones that
-/// go back (<see cref="HurtBy"/>, <see cref="TakenBy"/>).
+/// go from the game of another player (<see cref="HurtBy"/>, <see cref="TakenBy"/>).
 /// </summary>
 internal enum ToolMessageKind : byte {
     /// <summary>
@@ -68,9 +68,9 @@ internal enum ToolMessageKind : byte {
     HurtBy,
 
     /// <summary>
-    /// The player who sends this took a thing of another player's in their game: the number the thrower gave it, the
-    /// thrower's number, and whether it was struck rather than touched, for the thrower's game to have theirs taken by
-    /// that player as well (see <see cref="ToolCopyRules.GetTakeRule"/>). It goes to the thrower rather than from them.
+    /// The player who sends this took a thing of another player's that every game has as its own, in their game: the
+    /// number the thrower gave it and the thrower's number, for every other game's own of it to go, the thrower's as
+    /// well (see <see cref="ToolCopyRules.GetEveryGamesOwn"/>). It goes from the taker rather than from the thrower.
     /// </summary>
     TakenBy
 }
@@ -215,6 +215,12 @@ internal struct ToolSpawn {
     /// Where it is from the hero of the thrower, for a thing that stays with them.
     /// </summary>
     public Vector2 Offset;
+
+    /// <summary>
+    /// The dice that a thing that every game has as its own rolls with in every game, rolled by the thrower's game as it
+    /// came out (see <see cref="ToolCopyRules.GetEveryGamesOwn"/>); 0 for any other thing.
+    /// </summary>
+    public int Dice;
 }
 
 /// <summary>
@@ -243,6 +249,7 @@ internal static class ToolMessages {
             writer.Write(spawn.Offset.y);
         }
 
+        writer.Write(spawn.Dice);
         writer.Flush();
         return stream.ToArray();
     }
@@ -264,6 +271,7 @@ internal static class ToolMessages {
             spawn.Offset = new Vector2(reader.ReadSingle(), reader.ReadSingle());
         }
 
+        spawn.Dice = reader.ReadInt32();
         return spawn;
     }
 
@@ -341,18 +349,11 @@ internal static class ToolMessages {
     }
 
     /// <summary>
-    /// Writes a message that a thing of another player hurt the local player: the number the thrower gave it, and the
-    /// thrower's number, low byte first.
+    /// Writes a word about a thing of another player that goes from the game of the local player: that it hurt them
+    /// (<see cref="ToolMessageKind.HurtBy"/>), or that they took it (<see cref="ToolMessageKind.TakenBy"/>). With the
+    /// number the thrower gave it, and the thrower's number, low byte first.
     /// </summary>
-    public static byte[] WriteHurtBy(byte id, ushort thrower) {
-        return [(byte) ToolMessageKind.HurtBy, id, (byte) thrower, (byte) (thrower >> 8)];
-    }
-
-    /// <summary>
-    /// Writes a message that the local player took a thing of another player's: the number the thrower gave it, the
-    /// thrower's number, low byte first, and 1 if it was struck, 0 if it was touched.
-    /// </summary>
-    public static byte[] WriteTakenBy(byte id, ushort thrower, bool struck) {
-        return [(byte) ToolMessageKind.TakenBy, id, (byte) thrower, (byte) (thrower >> 8), (byte) (struck ? 1 : 0)];
+    public static byte[] WriteAbout(ToolMessageKind kind, byte id, ushort thrower) {
+        return [(byte) kind, id, (byte) thrower, (byte) (thrower >> 8)];
     }
 }

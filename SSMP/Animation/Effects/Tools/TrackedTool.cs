@@ -25,6 +25,12 @@ internal class TrackedTool : MonoBehaviour {
     public string PrefabName { get; private set; } = "";
 
     /// <summary>
+    /// The dice that a thing that every game has as its own rolls with in every game, rolled as it came out (see
+    /// ToolCopyRules.GetEveryGamesOwn); 0 for any other thing.
+    /// </summary>
+    public int Dice { get; set; }
+
+    /// <summary>
     /// Whether the thing is followed, from being thrown until it is gone.
     /// </summary>
     public bool Live { get; private set; }
@@ -94,6 +100,7 @@ internal class TrackedTool : MonoBehaviour {
     public void Begin(byte id, string prefabName) {
         Id = id;
         PrefabName = prefabName;
+        Dice = 0;
         Live = true;
         Damagers = GetComponentsInChildren<DamageEnemies>(true);
         _announced = false;
