@@ -222,11 +222,11 @@ internal partial class CoopSave {
             Send(update);
         }
 
-        foreach (var scene in GamePatcher.RoomRollsToTell.GroupBy(roll => roll.Scene)) {
+        foreach (var (scene, parts) in GamePatcher.RoomRollsToTell) {
             var update = RoomRolls(
-                scene.Key,
-                scene.Select(roll => roll.Path).ToList(),
-                scene.SelectMany(roll => new[] { roll.Kind, roll.Next }).ToList(),
+                scene,
+                parts.Select(roll => roll.Path).ToList(),
+                parts.SelectMany(roll => new[] { roll.Kind, roll.Next }).ToList(),
                 true
             );
             update.TargetId = player.Id;
@@ -236,34 +236,38 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The word of the rounds that parts of a scene of the room that roll their own dice roll next in this game, the
-    /// scene host's (see GamePatcher.RoomDice): the scene, the paths of the parts, and for each what it rolls and the
-    /// round; and whether it is what they rolled before the player it is for came in, or what they rolled just now.
+    /// scene host's (see GamePatcher.RoomDice): the scene, the paths of the parts, by the part that they share first
+    /// (see GamePatcher.SharedPathParts), and for each what it rolls and the round; and whether it is what they rolled
+    /// before the player it is for came in, or what they rolled just now.
     /// </summary>
     private static CoopSaveUpdate RoomRolls(string scene, List<string> paths, List<int> rounds, bool cameIn) {
         return new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomRolls,
             Key = cameIn ? 1UL : 0UL,
             Scene = scene,
-            Names = paths,
+            Names = GamePatcher.SharedPathParts(paths),
             Amounts = rounds
         };
     }
 
     /// <summary>
     /// Takes the word of the scene host's game of the rounds that parts of the room that roll their own dice roll next
-    /// there (see <see cref="RoomRolls"/>).
+    /// there (see <see cref="RoomRolls"/>). The word as the player of this game came in tells it too that what it rolled
+    /// in that scene so far gets no word of its own (see GamePatcher.TakeRoomRollsCameIn).
     /// </summary>
     private static void OnRoomRolls(ClientPlayerData player, CoopSaveUpdate update) {
         var cameIn = update.Key == 1;
+        var paths = GamePatcher.PathsFromShared(update.Names);
         if (cameIn) {
             Logger.Info(
-                $"[Room dice] {update.Names.Count} part(s) of '{update.Scene}' rolled more than once in " +
+                $"[Room dice] {paths.Count} part(s) of '{update.Scene}' rolled more than once in " +
                 $"{player.Username}'s game before this game came in"
             );
+            GamePatcher.TakeRoomRollsCameIn(update.Scene);
         }
 
-        for (var i = 0; i < update.Names.Count && 2 * i + 1 < update.Amounts.Count; i++) {
-            if (ScenePath.Find(update.Names[i], update.Scene) is { } thing) {
+        for (var i = 0; i < paths.Count && 2 * i + 1 < update.Amounts.Count; i++) {
+            if (ScenePath.Find(paths[i], update.Scene) is { } thing) {
                 GamePatcher.TakeRoomRoll(thing, update.Amounts[2 * i], update.Amounts[2 * i + 1], cameIn);
             }
         }

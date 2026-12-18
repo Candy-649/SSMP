@@ -108,8 +108,12 @@ internal class GameManager {
         PartSteps.Run("set up the menus", _uiManager.Initialize);
 
         // The player who hosts sees how much the client that loses the most of what it sends to their server loses,
-        // since their own game is linked to its own server
-        _uiManager.SetHostedLoss(() => _netServer.IsStarted ? _netServer.WorstLossShare() : null);
+        // since their own game is linked to its own server. On its own as well: it goes to a part of the menus that
+        // is made in their set-up, which is not there if that threw before it
+        PartSteps.Run(
+            "show the loss of the hosted server",
+            () => _uiManager.SetHostedLoss(() => _netServer.IsStarted ? _netServer.WorstLossShare() : null)
+        );
         PartSteps.Run("set up hosting", _serverManager.Initialize);
         PartSteps.Run("set up the client", () => _clientManager.Initialize(_serverManager));
 
