@@ -1467,6 +1467,13 @@ internal class AnimationManager {
             return;
         }
 
+        // What the parts of the clip go by, which came with what they play, is noted before the clip brings them out,
+        // as with a clip change (see OnPlayerAnimationUpdate)
+        if (effectInfo != null && AnimationEffects.TryGetValue(animationClip, out var notedEffect) &&
+            notedEffect is INotedBeforeClip noted) {
+            noted.Note(playerObject, effectInfo);
+        }
+
         // Counted only when a clip was started: not one held back on a body in its cocoon, or one missing for a crest
         var crestType = _playerManager.GetPlayerCrestType(id);
         if (UpdatePlayerAnimation(id, clipId, 0, crestType, startTime)) {

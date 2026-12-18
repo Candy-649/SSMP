@@ -18,6 +18,12 @@ internal class TauntRings : AnimationEffect, INotedBeforeClip {
     private static readonly Dictionary<int, bool> Poisoned = new();
 
     /// <inheritdoc/>
+    /// <remarks>Whether the pouch is worn holds for the whole taunt, so that it goes with what the player plays too,
+    /// and a taunt whose clip change was lost on the way and is put right from that shows the pouch as it is worn now,
+    /// not as at the last taunt that came (USER 12-18 "那为啥这样呢，加个状态很麻烦吗").</remarks>
+    public override bool HoldsWhileClipPlays => true;
+
+    /// <inheritdoc/>
     public override byte[] GetEffectInfo() {
         return [(byte) (Gameplay.PoisonPouchTool.IsEquipped ? 1 : 0)];
     }
