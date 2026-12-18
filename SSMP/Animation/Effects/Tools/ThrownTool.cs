@@ -18,7 +18,8 @@ namespace SSMP.Animation.Effects.Tools;
 /// bursts. What only the thrower's game can know of - what the thing touched there, what hit it, what broke it - comes
 /// from there as it happens. A copy is only there to be seen: see <see cref="ToolCopies"/> for all it is kept out of.
 /// With PvP on, the copies of the pins and the tacks also hurt the local player (see <see cref="PvpDamageOf"/>), and a
-/// tack that hurts breaks in every game (see <see cref="BreakAsItHurt"/>).
+/// tack that hurts breaks in every game (see <see cref="BreakAsItHurt"/>). A thing that any player can take, the local
+/// player takes here as their own (see <see cref="Taken"/>).
 /// </summary>
 internal class ThrownTool : BaseAttackTool {
     /// <summary>
@@ -38,6 +39,15 @@ internal class ThrownTool : BaseAttackTool {
     /// of what is out in the thrower's game still has the thing, as the word can get lost on the way.
     /// </summary>
     private static readonly Dictionary<(int Player, byte Id), (ushort Thrower, float At)> HurtTold = new();
+
+    /// <summary>
+    /// The things of other players that the local player took here, by the character of the thrower and the number the
+    /// thrower gave them: the thrower's number, when their game was last told, and whether the thing was struck rather
+    /// than touched. Told again while the list of what is out in the thrower's game still has the thing and no change
+    /// of it came since, as the word can get lost on the way (see ToolCopyRules.GetTakeRule).
+    /// </summary>
+    private static readonly Dictionary<(int Player, byte Id), (ushort Thrower, float At, bool Struck)> TakenTold =
+        new();
 
     /// <summary>
     /// The seconds that a new copy is kept whatever the list of what is out says, and that the thrower's game has to
@@ -119,6 +129,13 @@ internal class ThrownTool : BaseAttackTool {
                     }
 
                     break;
+                case ToolMessageKind.TakenBy:
+                    // Every game hears it; only the thrower's has the thing taken by the player who sends it
+                    if (Players != null && !Players.ContainsKey(reader.ReadUInt16())) {
+                        ToolCopies.GiveTo(key.Item2, playerObject, reader.ReadByte() == 1);
+                    }
+
+                    break;
             }
         } catch (IOException) {
             Logger.Warn("Could not read a message about a tool of the partner");
@@ -173,6 +190,7 @@ internal class ThrownTool : BaseAttackTool {
         marker.Poisoned = spawn.Poisoned;
         marker.Thrower = playerObject;
         marker.FromThrower = true;
+        marker.Id = key.Item2;
         marker.PrefabName = spawn.PrefabName;
         marker.SpawnTime = Time.time;
         marker.Destroyed = gone => {
@@ -265,6 +283,33 @@ internal class ThrownTool : BaseAttackTool {
         Logger.Info(
             $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Id}) hurt this player and breaks, " +
             (thrower != null ? "and the partner's game is told to break theirs" : "but its thrower is not known here")
+        );
+    }
+
+    /// <summary>
+    /// Tells the thrower's game that the local player takes the thing whose copy this is, for theirs to be taken by this
+    /// player there as well, and so every other copy (see ToolCopies.GiveTo; USER 12-18 "按1"). The copy is this player's
+    /// from here and no longer the thrower's to change: what their game sends of it after this would take it again.
+    /// </summary>
+    /// <param name="copy">The copy.</param>
+    /// <param name="struck">Whether this player struck it rather than touched it.</param>
+    public static void Taken(RemoteToolCopy copy, bool struck) {
+        var key = (copy.Thrower!.GetInstanceID(), copy.Id);
+        if (Copies.TryGetValue(key, out var current) && current == copy) {
+            Copies.Remove(key);
+        }
+
+        var thrower = NumberOf(copy.Thrower);
+        if (thrower is { } number) {
+            ToolCopies.TellTaken(copy.Id, number, struck);
+            TakenTold[key] = (number, Time.time, struck);
+        }
+
+        var place = copy.transform.position;
+        Logger.Info(
+            $"[Tools] This player takes the partner's '{copy.PrefabName}' ({copy.Id}) by a " +
+            $"{(struck ? "strike" : "touch")} at ({place.x:0.00}, {place.y:0.00}), as their own, " +
+            (thrower != null ? "and the partner's game is told" : "but its thrower is not known here")
         );
     }
 
@@ -448,6 +493,10 @@ internal class ThrownTool : BaseAttackTool {
             floats[i] = reader.ReadSingle();
         }
 
+        // A thing that the local player took went on in the thrower's game from where it waited: it was taken there,
+        // by them or by the word of this player, or it faded, and their game is not told again
+        TakenTold.Remove(key);
+
         if (!Copies.TryGetValue(key, out var copy) || copy == null) {
             return;
         }
@@ -542,6 +591,7 @@ internal class ThrownTool : BaseAttackTool {
 
         var player = playerObject.GetInstanceID();
         TellHurtAgain(player, live);
+        TellTakenAgain(player, live);
 
         List<(int, byte)>? gone = null;
         foreach (var pair in Copies) {
@@ -595,6 +645,33 @@ internal class ThrownTool : BaseAttackTool {
                 );
                 ToolCopies.TellHurt(key.Item2, thrower);
                 HurtTold[key] = (thrower, Time.time);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells the game of a player again of a thing of theirs that the local player took here, which their list of what is
+    /// out still has a while after they were told, with no change of it since: the word got lost on the way. One that
+    /// their list no longer has went there too.
+    /// </summary>
+    /// <param name="player">The instance ID of the player's character.</param>
+    /// <param name="live">The numbers of the things that are out in their game.</param>
+    private static void TellTakenAgain(int player, HashSet<byte> live) {
+        if (TakenTold.Count == 0) {
+            return;
+        }
+
+        foreach (var key in KeysOf(TakenTold, player)) {
+            var (thrower, at, struck) = TakenTold[key];
+            if (!live.Contains(key.Item2)) {
+                TakenTold.Remove(key);
+            } else if (Time.time - at >= LiveListGrace) {
+                Logger.Info(
+                    $"[Tools] The partner's thing ({key.Item2}) that this player took is still out in their game, " +
+                    $"unchanged {Time.time - at:0.0} s after they were told, so they are told again"
+                );
+                ToolCopies.TellTaken(key.Item2, thrower, struck);
+                TakenTold[key] = (thrower, Time.time, struck);
             }
         }
     }
@@ -714,6 +791,10 @@ internal class ThrownTool : BaseAttackTool {
         // Nothing of theirs is out to tell them of any more, and their character may stand for another player next
         foreach (var key in KeysOf(HurtTold, player)) {
             HurtTold.Remove(key);
+        }
+
+        foreach (var key in KeysOf(TakenTold, player)) {
+            TakenTold.Remove(key);
         }
 
         List<(int, byte)>? gone = null;

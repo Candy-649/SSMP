@@ -7,7 +7,8 @@ namespace SSMP.Animation.Effects.Tools;
 /// game can know of. A copy runs by itself whatever goes the same way on both screens - flying, bouncing off the walls
 /// of the room, timers - and takes from the thrower's game what depends on anything else: an enemy it touched, an
 /// attack that hit it, a limit of the thrower's that broke it. Those changes go from the thrower's game as they happen,
-/// and a copy never makes them itself, but for breaking as it hurts the local player (see <see cref="GetBreakOnHurt"/>).
+/// and a copy never makes them itself, but for breaking as it hurts the local player (see <see cref="GetBreakOnHurt"/>)
+/// and for being taken by them (see <see cref="GetTakeRule"/>).
 /// </summary>
 internal static class ToolCopyRules {
     /// <summary>
@@ -133,8 +134,7 @@ internal static class ToolCopyRules {
     /// that are copied, by the name of their prefab: the wisps that the lantern sends at the enemies near the hero, and
     /// the silk bundles that a blow of the reaper crest in its state flings out of an enemy (HealthManager.TakeDamage;
     /// only for a blow of the hero's own, as one replayed for another player makes no silk, see CoopHits). The others
-    /// see the bundles and can't pick them up, as what is caught is the catcher's: what one touches or strikes is the
-    /// wearer's alone, and goes as the wearer's goes (see WhollyFromThrower; USER 12-17 "都加").
+    /// see the bundles (USER 12-17 "都加"), and any player can take one (see <see cref="TakenByAnyone"/>).
     /// </summary>
     public static readonly HashSet<string> WornSpawns = [
         "Hero Wisp Fireball",
@@ -251,7 +251,9 @@ internal static class ToolCopyRules {
     /// <summary>
     /// The state machines of copied things that change state only as the thrower's do, by the name of the prefab of the
     /// thing: every change of theirs comes from the thrower's game. What is caught struggles, hops and lands by rolls,
-    /// is reeled in by the thrower, and is picked up by them.
+    /// is reeled in by the thrower, and is picked up by them. A silk bundle is flung, waits and fades as the thrower's
+    /// does, and is taken as the thrower's is, but by the local player, who takes it in their own game (see
+    /// <see cref="TakenByAnyone"/>).
     /// </summary>
     private static readonly Dictionary<string, HashSet<string>> WhollyFromThrower = new() {
         ["Reelbug Enemy"] = ["Control", "Poison Effects"],
@@ -285,11 +287,10 @@ internal static class ToolCopyRules {
     /// variable of the game's hero, by the name of the prefab of the thing: on a copy they take them from the character
     /// of the thrower. Elsewhere "the hero" can be whoever struck the thing, which on a copy is this player, like the
     /// spark of the rod that faces the attack that struck it, so only these do. The crystal forms on the hero who was
-    /// hurt and faces their way. A silk bundle that is struck turns to the hero whose silk it becomes.
+    /// hurt and faces their way.
     /// </summary>
     private static readonly Dictionary<string, HashSet<string>> TakesPlaceFromThrower = new() {
-        ["Revenge Crystal Hornet"] = ["FSM"],
-        [ReaperBundleName] = ["Control"]
+        ["Revenge Crystal Hornet"] = ["FSM"]
     };
 
     /// <summary>
@@ -322,12 +323,39 @@ internal static class ToolCopyRules {
     }
 
     /// <summary>
+    /// The things of a player that any player can take, by the name of their prefab: the state machine that takes them,
+    /// the state in which they wait to be taken, and the events that take them, by a touch and by a strike. A player
+    /// takes one in their own game, with their hero or their own attack, and has it there at once, as the game has its
+    /// own player take it; the thrower's game is told, and has its own taken by them if it still waits, which every
+    /// other copy then shows (the first word that comes has it, as the first touch does: USER 12-08 "听第一个收到的").
+    /// Two who take the same one before the word of the other came both have it. The silk bundles of the reaper crest
+    /// go to whoever touches or strikes one first, with its silk; one whose silk is full takes it and gains nothing, as
+    /// the reaper does in the game (USER 12-18 "我觉得收割者纹章的丝团如果可以被队友捡到会更有意思", "按1").
+    /// </summary>
+    private static readonly Dictionary<string, (string Fsm, string State, string Touch, string Strike)> TakenByAnyone =
+        new() {
+            [ReaperBundleName] = ("Control", "Collectable", "COLLECT", "REAP")
+        };
+
+    /// <summary>
+    /// The state machine, the state in which the thing waits to be taken and the events that take it, by a touch and by
+    /// a strike, for a thing that any player can take, or null for a thing that only its thrower's game changes (see
+    /// <see cref="TakenByAnyone"/>).
+    /// </summary>
+    /// <param name="prefabName">The name of the prefab of the thing.</param>
+    public static (string Fsm, string State, string Touch, string Strike)? GetTakeRule(string prefabName) {
+        return TakenByAnyone.TryGetValue(prefabName, out var take) ? take : null;
+    }
+
+    /// <summary>
     /// The numbers, whole or not, and the switches, that a state machine of a thing had when it changed state for a
     /// reason that only the thrower's game knows of, which the copy decides by afterwards, by the name of the prefab of
     /// the thing and the name of the state machine. A copy never rolls these itself. The rod turns the way the
     /// thrower's attack struck it; the crystal has the tilt and the look that the thrower's rolled; a tack hops as the
     /// thrower's did when it is knocked, shaken or breaks; what is caught lands with the splash of lava if it came out
-    /// of lava.
+    /// of lava; a silk bundle that is struck turns to whoever struck it, as the thrower's game turned it, which is
+    /// another player's character there when another player took it (see <see cref="TakenByAnyone"/>), and a copy
+    /// works out no angle itself.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, string[]>> CarriedFloats = new() {
         ["Tool Lightning Rod"] = new() {
@@ -342,6 +370,9 @@ internal static class ToolCopyRules {
         // Whether what is caught came out of lava, which the lure tells it as it is caught
         ["Reelbug Enemy"] = new() {
             ["Control"] = ["From Lava"]
+        },
+        [ReaperBundleName] = new() {
+            ["Control"] = ["Angle"]
         }
     };
 

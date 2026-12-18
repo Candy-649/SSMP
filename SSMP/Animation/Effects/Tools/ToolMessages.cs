@@ -5,8 +5,8 @@ using UnityEngine;
 namespace SSMP.Animation.Effects.Tools;
 
 /// <summary>
-/// The kinds of the messages about a thing of a tool that go from the thrower's game to the partner, and the one that
-/// goes back (<see cref="HurtBy"/>).
+/// The kinds of the messages about a thing of a tool that go from the thrower's game to the partner, and the ones that
+/// go back (<see cref="HurtBy"/>, <see cref="TakenBy"/>).
 /// </summary>
 internal enum ToolMessageKind : byte {
     /// <summary>
@@ -63,9 +63,16 @@ internal enum ToolMessageKind : byte {
     /// <summary>
     /// A thing of another player hurt the player who sends this, in their game, which breaks it there: the number the
     /// thrower gave it and the thrower's number, for the thrower's game to break theirs (see
-    /// <see cref="ToolCopyRules.GetBreakOnHurt"/>). The only message that goes to the thrower rather than from them.
+    /// <see cref="ToolCopyRules.GetBreakOnHurt"/>). It goes to the thrower rather than from them.
     /// </summary>
-    HurtBy
+    HurtBy,
+
+    /// <summary>
+    /// The player who sends this took a thing of another player's in their game: the number the thrower gave it, the
+    /// thrower's number, and whether it was struck rather than touched, for the thrower's game to have theirs taken by
+    /// that player as well (see <see cref="ToolCopyRules.GetTakeRule"/>). It goes to the thrower rather than from them.
+    /// </summary>
+    TakenBy
 }
 
 /// <summary>
@@ -339,5 +346,13 @@ internal static class ToolMessages {
     /// </summary>
     public static byte[] WriteHurtBy(byte id, ushort thrower) {
         return [(byte) ToolMessageKind.HurtBy, id, (byte) thrower, (byte) (thrower >> 8)];
+    }
+
+    /// <summary>
+    /// Writes a message that the local player took a thing of another player's: the number the thrower gave it, the
+    /// thrower's number, low byte first, and 1 if it was struck, 0 if it was touched.
+    /// </summary>
+    public static byte[] WriteTakenBy(byte id, ushort thrower, bool struck) {
+        return [(byte) ToolMessageKind.TakenBy, id, (byte) thrower, (byte) (thrower >> 8), (byte) (struck ? 1 : 0)];
     }
 }
