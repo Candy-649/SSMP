@@ -17,13 +17,14 @@ public partial class SSMPPlugin : BaseUnityPlugin {
     private Game.GameManager? _gameManager;
 
     /// <summary>
-    /// Plugin constructor that initializes the static classes with hooks.
+    /// Plugin constructor that initializes the static classes with hooks, each on its own, so that one that throws
+    /// leaves the others made and the mod loaded (see <see cref="PartSteps"/>).
     /// </summary>
     public SSMPPlugin() {
         Logging.Logger.AddLogger(new BepInExLogger());
 
-        EventHooks.Initialize();
-        CustomHooks.Initialize();
+        PartSteps.Run("make the hooks of the game's events", EventHooks.Initialize);
+        PartSteps.Run("make the hooks of the hero's entering", CustomHooks.Initialize);
     }
 
     private void Awake() {
@@ -36,8 +37,8 @@ public partial class SSMPPlugin : BaseUnityPlugin {
         // The game's own version and build: two players' logs then tell whether they run the same game
         Logging.Logger.Info(GameVersion.Describe());
 
-        PluginBackups.Tidy();
-        StackOverflowRecovery.Apply();
+        PartSteps.Run("tidy the backups of the plugin", PluginBackups.Tidy);
+        PartSteps.Run("set up the recovery from a stack overflow", StackOverflowRecovery.Apply);
 
         // A film of the game never drops a frame, while its sound plays on by itself from the start: on a computer that
         // draws the film slower than it runs, the sound gets further and further ahead (USER 11-08 "每次只要一进动画，音频
@@ -47,14 +48,15 @@ public partial class SSMPPlugin : BaseUnityPlugin {
         Logging.Logger.Info("Films of the game drop the frames they are late for, so that their picture keeps up with their sound");
 
         // Before CustomizerT2D starts, which chooses its skins then (see CustomizerT2D)
-        Game.Client.Skin.CustomizerT2D.Hook();
+        PartSteps.Run("hook the skins of CustomizerT2D", Game.Client.Skin.CustomizerT2D.Hook);
 
         // Register the event to initialize SSMP once we enter the main menu.
         EventHooks.UIManagerUIGoToMainMenu += Initialize;
     }
 
     /// <summary>
-    /// Initializes the mod by initializing the <see cref="GameManager"/>.
+    /// Initializes the mod by initializing the <see cref="GameManager"/>, each part on its own, so that one that throws
+    /// leaves the others set up (see <see cref="PartSteps"/>); nothing of it reaches the game's own step to the main menu.
     /// </summary>
     private void Initialize() {
         Logging.Logger.Info("Initializing SSMP");
@@ -63,13 +65,15 @@ public partial class SSMPPlugin : BaseUnityPlugin {
 
         // Add the MonoBehaviourUtil to the game object associated with this plugin
         gameObject.AddComponent<MonoBehaviourUtil>();
-        SceneEventGuard.Initialize();
-        LoadWatch.Initialize();
-        Game.Client.HarpoonWatch.Initialize();
-        Game.Client.HudWatch.Initialize();
+        PartSteps.Run("set up the guard of scene events", SceneEventGuard.Initialize);
+        PartSteps.Run("set up the watch of loads", LoadWatch.Initialize);
+        PartSteps.Run("set up the watch of the harpoon", Game.Client.HarpoonWatch.Initialize);
+        PartSteps.Run("set up the watch of the HUD", Game.Client.HudWatch.Initialize);
 
-        _gameManager = new Game.GameManager();
-        _gameManager.Initialize();
+        PartSteps.Run("set up the mod", () => {
+            _gameManager = new Game.GameManager();
+            _gameManager.Initialize();
+        });
     }
 
     private void OnApplicationQuit() {

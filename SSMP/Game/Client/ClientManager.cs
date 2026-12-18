@@ -498,26 +498,29 @@ internal class ClientManager : IClientManager {
 
     /// <summary>
     /// Initialize the client manager by initializing other classes and setting, hooking, or otherwise handling things
-    /// that only need to be done once.
+    /// that only need to be done once. Each part on its own, so that one that throws leaves the others set up (see
+    /// <see cref="PartSteps"/>): the effects of the moves threw once, and the button to connect was never linked.
     /// </summary>
     public void Initialize(ServerManager serverManager) {
-        _animationManager.Initialize(_serverSettings);
+        PartSteps.Run("set up the effects of the players' moves", () => _animationManager.Initialize(_serverSettings));
         _animationManager.IsArriving = () => _bossRoomCoop.IsLocalPlayerArriving;
-        _mapManager.Initialize();
+        PartSteps.Run("set up the map", _mapManager.Initialize);
 
-        _coopSave.Initialize();
+        PartSteps.Run("set up the two-player save", _coopSave.Initialize);
 
-        RegisterCommands();
+        PartSteps.Run("register the commands", RegisterCommands);
 
-        _addonManager.LoadAddons();
+        PartSteps.Run("load the addons", _addonManager.LoadAddons);
 
-        // Check if there is a valid authentication key and if not, generate a new one
-        if (!AuthUtil.IsValidAuthKey(_modSettings.AuthKey)) {
-            _modSettings.AuthKey = AuthUtil.GenerateAuthKey();
-        }
+        PartSteps.Run("authorize the key of this game on its own server", () => {
+            // Check if there is a valid authentication key and if not, generate a new one
+            if (!AuthUtil.IsValidAuthKey(_modSettings.AuthKey)) {
+                _modSettings.AuthKey = AuthUtil.GenerateAuthKey();
+            }
 
-        // Then authorize the key on the locally hosted server
-        serverManager.AuthorizeKey(_modSettings.AuthKey!);
+            // Then authorize the key on the locally hosted server
+            serverManager.AuthorizeKey(_modSettings.AuthKey!);
+        });
 
         // Register handlers for events from UI
         _uiManager.RequestClientConnectEvent +=
@@ -553,28 +556,29 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Register the hooks of the client manager and the internal instances.
+    /// Register the hooks of the client manager and the internal instances, each component on its own, so that one
+    /// that throws leaves the others hooked (see <see cref="PartSteps"/>).
     /// </summary>
     private void RegisterHooks() {
         // Have internal components register their hooks
-        _playerManager.RegisterHooks();
-        _animationManager.RegisterHooks();
-        _mapManager.RegisterHooks();
-        _pauseManager.RegisterHooks();
-        _gamePatcher.RegisterHooks();
-        _benchCoop.RegisterHooks();
-        _enemyHealthCoop.RegisterHooks();
-        _fightOutline.RegisterHooks();
-        _bindCoop.RegisterHooks();
-        _arenaCoop.RegisterHooks();
-        _bossRoomCoop.RegisterHooks();
-        _coopHits.RegisterHooks();
-        _coopStateCheck.RegisterHooks();
-        _coopAttackCheck.RegisterHooks();
-        _minigameCoop.RegisterHooks();
-        _fsmPatcher.RegisterHooks();
+        PartSteps.Run("hook the players' figures", _playerManager.RegisterHooks);
+        PartSteps.Run("hook the players' moves", _animationManager.RegisterHooks);
+        PartSteps.Run("hook the map", _mapManager.RegisterHooks);
+        PartSteps.Run("hook the pauses", _pauseManager.RegisterHooks);
+        PartSteps.Run("hook the patches of the game", _gamePatcher.RegisterHooks);
+        PartSteps.Run("hook the benches", _benchCoop.RegisterHooks);
+        PartSteps.Run("hook the health of the enemies", _enemyHealthCoop.RegisterHooks);
+        PartSteps.Run("hook the outline in fights", _fightOutline.RegisterHooks);
+        PartSteps.Run("hook the binds", _bindCoop.RegisterHooks);
+        PartSteps.Run("hook the arenas", _arenaCoop.RegisterHooks);
+        PartSteps.Run("hook the boss rooms", _bossRoomCoop.RegisterHooks);
+        PartSteps.Run("hook the hits", _coopHits.RegisterHooks);
+        PartSteps.Run("hook the check of the states", _coopStateCheck.RegisterHooks);
+        PartSteps.Run("hook the check of the attacks", _coopAttackCheck.RegisterHooks);
+        PartSteps.Run("hook the minigames", _minigameCoop.RegisterHooks);
+        PartSteps.Run("hook the state machines", _fsmPatcher.RegisterHooks);
 
-        _entityManager.RegisterHooks();
+        PartSteps.Run("hook the creatures", _entityManager.RegisterHooks);
 
         // Register handlers for various things
         SceneManager.activeSceneChanged += OnSceneChange;
@@ -590,28 +594,29 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Deregister the hooks of the client manager and the internal instances.
+    /// Deregister the hooks of the client manager and the internal instances, each component on its own, so that one
+    /// that throws does not leave the others hooked with nobody connected (see <see cref="PartSteps"/>).
     /// </summary>
     private void DeregisterHooks() {
         // Have internal components deregister their hooks
-        _playerManager.DeregisterHooks();
-        _animationManager.DeregisterHooks();
-        _mapManager.DeregisterHooks();
-        _pauseManager.DeregisterHooks();
-        _gamePatcher.DeregisterHooks();
-        _benchCoop.DeregisterHooks();
-        _enemyHealthCoop.DeregisterHooks();
-        _fightOutline.DeregisterHooks();
-        _bindCoop.DeregisterHooks();
-        _arenaCoop.DeregisterHooks();
-        _bossRoomCoop.DeregisterHooks();
-        _coopHits.DeregisterHooks();
-        _coopStateCheck.DeregisterHooks();
-        _coopAttackCheck.DeregisterHooks();
-        _minigameCoop.DeregisterHooks();
-        _fsmPatcher.DeregisterHooks();
+        PartSteps.Run("unhook the players' figures", _playerManager.DeregisterHooks);
+        PartSteps.Run("unhook the players' moves", _animationManager.DeregisterHooks);
+        PartSteps.Run("unhook the map", _mapManager.DeregisterHooks);
+        PartSteps.Run("unhook the pauses", _pauseManager.DeregisterHooks);
+        PartSteps.Run("unhook the patches of the game", _gamePatcher.DeregisterHooks);
+        PartSteps.Run("unhook the benches", _benchCoop.DeregisterHooks);
+        PartSteps.Run("unhook the health of the enemies", _enemyHealthCoop.DeregisterHooks);
+        PartSteps.Run("unhook the outline in fights", _fightOutline.DeregisterHooks);
+        PartSteps.Run("unhook the binds", _bindCoop.DeregisterHooks);
+        PartSteps.Run("unhook the arenas", _arenaCoop.DeregisterHooks);
+        PartSteps.Run("unhook the boss rooms", _bossRoomCoop.DeregisterHooks);
+        PartSteps.Run("unhook the hits", _coopHits.DeregisterHooks);
+        PartSteps.Run("unhook the check of the states", _coopStateCheck.DeregisterHooks);
+        PartSteps.Run("unhook the check of the attacks", _coopAttackCheck.DeregisterHooks);
+        PartSteps.Run("unhook the minigames", _minigameCoop.DeregisterHooks);
+        PartSteps.Run("unhook the state machines", _fsmPatcher.DeregisterHooks);
 
-        _entityManager.DeregisterHooks();
+        PartSteps.Run("unhook the creatures", _entityManager.DeregisterHooks);
 
         // Deregister handlers for various things
         SceneManager.activeSceneChanged -= OnSceneChange;

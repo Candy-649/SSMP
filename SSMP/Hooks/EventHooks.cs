@@ -312,101 +312,108 @@ public static class EventHooks {
     }
 
     /// <summary>
-    /// Initializes all the hooks. 
+    /// Initializes all the hooks, each on its own, so that one that cannot be made, as for a method that an update of
+    /// the game changed, leaves the others made (see <see cref="PartSteps"/>).
     /// </summary>
     internal static void Initialize() {
-        _uiManagerAwakeHook = new Hook(
+        PartSteps.Run("hook UIManager.Awake", () => _uiManagerAwakeHook = new Hook(
             typeof(UIManager).GetMethod(nameof(UIManager.Awake), BindingFlags),
             OnUIManagerAwake
-        );
-        
-        _uiManagerSetStateHook = new Hook(
+        ));
+
+        PartSteps.Run("hook UIManager.SetState", () => _uiManagerSetStateHook = new Hook(
             typeof(UIManager).GetMethod(nameof(UIManager.SetState)),
             OnUIManagerSetState
-        );
-        _uiManagerUIGoToMainMenuHook = new Hook(
+        ));
+        PartSteps.Run("hook UIManager.UIGoToMainMenu", () => _uiManagerUIGoToMainMenuHook = new Hook(
             typeof(UIManager).GetMethod(nameof(UIManager.UIGoToMainMenu)),
             OnUIManagerUIGoToMainMenu
-        );
-        _uiManagerReturnToMainMenuHook = new Hook(
+        ));
+        PartSteps.Run("hook UIManager.ReturnToMainMenu", () => _uiManagerReturnToMainMenuHook = new Hook(
             typeof(UIManager).GetMethod(nameof(UIManager.ReturnToMainMenu)),
             OnUIManagerReturnToMainMenu
-        );
-        
-        _gameManagerStartNewGameHook = new Hook(
+        ));
+
+        PartSteps.Run("hook GameManager.StartNewGame", () => _gameManagerStartNewGameHook = new Hook(
             typeof(GameManager).GetMethod(nameof(GameManager.StartNewGame)),
             OnGameManagerStartNewGame
-        );
-        _gameManagerContinueGameHook = new Hook(
+        ));
+        PartSteps.Run("hook GameManager.ContinueGame", () => _gameManagerContinueGameHook = new Hook(
             typeof(GameManager).GetMethod(nameof(GameManager.ContinueGame)),
             OnGameManagerContinueGame
-        );
-        _gameManagerQuitGameHook = new Hook(
+        ));
+        PartSteps.Run("hook GameManager.QuitGame", () => _gameManagerQuitGameHook = new Hook(
             typeof(GameManager).GetMethod(nameof(GameManager.QuitGame)),
             OnGameManagerQuitGame
-        );
+        ));
 
-        _spriteAnimatorPlayHook = new Hook(
+        PartSteps.Run("hook tk2dSpriteAnimator.Play", () => _spriteAnimatorPlayHook = new Hook(
             typeof(tk2dSpriteAnimator).GetMethod(
                 nameof(tk2dSpriteAnimator.Play),
                 [typeof(tk2dSpriteAnimationClip), typeof(float), typeof(float)]
             ),
             OnSpriteAnimatorPlay
+        ));
+        PartSteps.Run(
+            "hook tk2dSpriteAnimator.WarpClipToLocalTime",
+            () => _spriteAnimatorWarpClipToLocalTimeHook = new Hook(
+                typeof(tk2dSpriteAnimator).GetMethod(
+                    nameof(tk2dSpriteAnimator.WarpClipToLocalTime),
+                    BindingFlags
+                ),
+                OnSpriteAnimatorWarpClipToLocalTime
+            )
         );
-        _spriteAnimatorWarpClipToLocalTimeHook = new Hook(
-            typeof(tk2dSpriteAnimator).GetMethod(
-                nameof(tk2dSpriteAnimator.WarpClipToLocalTime), 
-                BindingFlags
-            ),
-            OnSpriteAnimatorWarpClipToLocalTime
-        );
-        _spriteAnimatorProcessEventsHook = new Hook(
+        PartSteps.Run("hook tk2dSpriteAnimator.ProcessEvents", () => _spriteAnimatorProcessEventsHook = new Hook(
             typeof(tk2dSpriteAnimator).GetMethod(
                 nameof(tk2dSpriteAnimator.ProcessEvents),
                 BindingFlags
             ),
             OnSpriteAnimatorProcessEvents
-        );
+        ));
 
-        _heroControllerUpdateHook = new Hook(
+        PartSteps.Run("hook HeroController.Update", () => _heroControllerUpdateHook = new Hook(
             typeof(HeroController).GetMethod(nameof(HeroController.Update), BindingFlags),
             OnHeroControllerUpdate
-        );
+        ));
 
-        _heroControllerDieHook = new Hook(
+        PartSteps.Run("hook HeroController.Die", () => _heroControllerDieHook = new Hook(
             typeof(HeroController).GetMethod(nameof(HeroController.Die), BindingFlags),
             OnHeroControllerDie
-        );
+        ));
 
         // The calls in which the character may be moved, for what moved it (see MoveWatch)
-        Game.Client.MoveWatch.Initialize();
+        PartSteps.Run("set up the watch of moves", Game.Client.MoveWatch.Initialize);
 
         // The states that the creatures go through, and where they go in them (see CreatureMoves)
-        Game.Client.CreatureMoves.Initialize();
+        PartSteps.Run("set up the moves of the creatures", Game.Client.CreatureMoves.Initialize);
 
-        _heroControllerUseLavaBellHook = new Hook(
+        PartSteps.Run("hook HeroController.UseLavaBell", () => _heroControllerUseLavaBellHook = new Hook(
             typeof(HeroController).GetMethod(nameof(HeroController.UseLavaBell), BindingFlags),
             OnUseLavaBell
-        );
+        ));
 
-        _gameMapPositionCompassAndCorpseHook = new Hook(
-            typeof(GameMap).GetMethod(nameof(GameMap.PositionCompassAndCorpseNoUpdate), BindingFlags),
-            OnGameMapPositionCompassAndCorpse
+        PartSteps.Run(
+            "hook GameMap.PositionCompassAndCorpseNoUpdate",
+            () => _gameMapPositionCompassAndCorpseHook = new Hook(
+                typeof(GameMap).GetMethod(nameof(GameMap.PositionCompassAndCorpseNoUpdate), BindingFlags),
+                OnGameMapPositionCompassAndCorpse
+            )
         );
-        _gameMapCloseQuickMapHook = new Hook(
+        PartSteps.Run("hook GameMap.CloseQuickMap", () => _gameMapCloseQuickMapHook = new Hook(
             typeof(GameMap).GetMethod(nameof(GameMap.CloseQuickMap)),
             OnGameMapCloseQuickMap
-        );
+        ));
 
-        _toolItemManagerSetEquippedCrestHook = new Hook(
+        PartSteps.Run("hook ToolItemManager.SetEquippedCrest", () => _toolItemManagerSetEquippedCrestHook = new Hook(
             typeof(ToolItemManager).GetMethod(nameof(ToolItemManager.SetEquippedCrest)),
             OnToolItemManagerSetEquippedCrest
-        );
+        ));
 
-        _cameraLockAreaAwakeHook = new Hook(
+        PartSteps.Run("hook CameraLockArea.Awake", () => _cameraLockAreaAwakeHook = new Hook(
             typeof(CameraLockArea).GetMethod(nameof(CameraLockArea.Awake), BindingFlags),
             OnCameraLockAreaAwake
-        );
+        ));
     }
 
     /// <summary>
@@ -457,15 +464,15 @@ public static class EventHooks {
 
     private static void OnUIManagerAwake(Action<UIManager> orig, UIManager self) {
         orig(self);
-        
-        _languageHasHook = new Hook(
+
+        PartSteps.Run("hook Language.Has", () => _languageHasHook = new Hook(
             typeof(Language).GetMethod("Has", [typeof(string), typeof(string)]),
             OnLanguageHas
-        );
-        _languageGetHook = new Hook(
+        ));
+        PartSteps.Run("hook Language.Get", () => _languageGetHook = new Hook(
             typeof(Language).GetMethod("Get", [typeof(string), typeof(string)]),
             OnLanguageGet
-        );
+        ));
     }
 
     private static void OnUIManagerSetState(Action<UIManager, UIState> orig, UIManager self, UIState state) {

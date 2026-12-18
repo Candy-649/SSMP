@@ -82,15 +82,20 @@ internal class GameManager {
     }
 
     /// <summary>
-    /// Initialize all the managers and static utilities.
+    /// Initialize all the managers and static utilities, each part on its own, so that one that throws leaves the
+    /// others set up (see <see cref="PartSteps"/>).
     /// </summary>
     public void Initialize() {
-        ThreadUtil.Instantiate();
+        PartSteps.Run("start running things on the main thread", ThreadUtil.Instantiate);
 
-        TextureManager.LoadTextures();
+        PartSteps.Run("load the textures", TextureManager.LoadTextures);
 
         // Initialize Steam if available
-        if (SteamManager.Initialize()) {
+        PartSteps.Run("start Steam", () => {
+            if (!SteamManager.Initialize()) {
+                return;
+            }
+
             // Hook lobby cleanup to UI's stop request (explicit user action), NOT ServerShutdownEvent
             // ServerShutdownEvent fires on server restarts too, which would prematurely clean up lobbies
             _uiManager.RequestServerStopHostEvent += () => {
@@ -98,24 +103,26 @@ internal class GameManager {
                 // Also close MMS lobby registration if any (for public Steam lobbies)
                 _uiManager.ConnectInterface.MmsClient.CloseLobby();
             };
-        }
+        });
 
-        _uiManager.Initialize();
+        PartSteps.Run("set up the menus", _uiManager.Initialize);
 
         // The player who hosts sees how much the client that loses the most of what it sends to their server loses,
         // since their own game is linked to its own server
         _uiManager.SetHostedLoss(() => _netServer.IsStarted ? _netServer.WorstLossShare() : null);
-        _serverManager.Initialize();
-        _clientManager.Initialize(_serverManager);
+        PartSteps.Run("set up hosting", _serverManager.Initialize);
+        PartSteps.Run("set up the client", () => _clientManager.Initialize(_serverManager));
 
         // The choices that the host of a server makes for everyone in it, such as how tough enemies get with more
         // players: changed on the settings page by the host while their server runs, or for a server of their own
         // while not connected, and seen there by everyone else connected
-        _uiManager.ConnectInterface.SetRoomSettings(new RoomSettingsLink(
-            _clientManager.ServerSettings,
-            () => _serverManager.IsRunning,
-            () => _netClient.IsConnected,
-            _serverManager.OnUpdateServerSettings
+        PartSteps.Run("link the page of the room's settings", () => _uiManager.ConnectInterface.SetRoomSettings(
+            new RoomSettingsLink(
+                _clientManager.ServerSettings,
+                () => _serverManager.IsRunning,
+                () => _netClient.IsConnected,
+                _serverManager.OnUpdateServerSettings
+            )
         ));
     }
 
@@ -129,25 +136,14 @@ internal class GameManager {
         // last, and only once nothing is left asking it anything (SteamRelayRecorder)
 
         // Stop client first to disconnect from any server
-        ShutDownStep("disconnect from the server", () => _clientManager.Disconnect());
+        PartSteps.Run("disconnect from the server while shutting down", () => _clientManager.Disconnect());
 
         // Stop server if hosting
-        ShutDownStep("stop the server", () => _serverManager.Stop());
+        PartSteps.Run("stop the server while shutting down", () => _serverManager.Stop());
 
         // Clean up Steam if initialized
         if (SteamManager.IsInitialized) {
-            ShutDownStep("let Steam go", SteamManager.Shutdown);
-        }
-    }
-
-    /// <summary>
-    /// Does one step of shutting down, saying so if it fails rather than leaving the rest undone.
-    /// </summary>
-    private static void ShutDownStep(string what, System.Action step) {
-        try {
-            step();
-        } catch (System.Exception e) {
-            Logging.Logger.Error($"GameManager: could not {what} while shutting down: {e}");
+            PartSteps.Run("let Steam go while shutting down", SteamManager.Shutdown);
         }
     }
 }

@@ -6,6 +6,7 @@ using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using MonoMod.Utils;
 using SSMP.Logging;
+using SSMP.Util;
 
 namespace SSMP.Hooks;
 
@@ -60,34 +61,35 @@ public static class CustomHooks {
     }
 
     /// <summary>
-    /// Initialize the class by registering the IL/On hooks.
+    /// Initialize the class by registering the IL/On hooks, each on its own, so that one that cannot be made, as for a
+    /// method that an update of the game changed, leaves the others made (see <see cref="PartSteps"/>).
     /// </summary>
     [SuppressMessage("ReSharper", "ObjectCreationAsStatement")]
     public static void Initialize() {
-        new ILHook(
+        PartSteps.Run("hook HeroController.EnterSceneDreamGate", () => new ILHook(
             typeof(HeroController).GetMethod(nameof(HeroController.EnterSceneDreamGate), BindingFlags),
             HeroControllerOnEnterSceneDreamGate
-        );
+        ));
 
-        new ILHook(
-            typeof(HeroController).GetMethod(nameof(HeroController.EnterScene)).GetStateMachineTarget(), 
+        PartSteps.Run("hook HeroController.EnterScene", () => new ILHook(
+            typeof(HeroController).GetMethod(nameof(HeroController.EnterScene)).GetStateMachineTarget(),
             HeroControllerOnEnterScene
-        );
+        ));
 
-        new ILHook(
+        PartSteps.Run("hook HeroController.EnterHeroSubHorizontal", () => new ILHook(
             typeof(HeroController).GetMethod(nameof(HeroController.EnterHeroSubHorizontal), BindingFlags).GetStateMachineTarget(),
             HeroControllerOnEnterHeroSubHorizontal
-        );
+        ));
 
-        new ILHook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Respawn)).GetStateMachineTarget(), 
+        PartSteps.Run("hook HeroController.Respawn", () => new ILHook(
+            typeof(HeroController).GetMethod(nameof(HeroController.Respawn)).GetStateMachineTarget(),
             HeroControllerOnRespawn
-        );
+        ));
 
-        new Hook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Start), BindingFlags), 
+        PartSteps.Run("hook HeroController.Start", () => new Hook(
+            typeof(HeroController).GetMethod(nameof(HeroController.Start), BindingFlags),
             HeroControllerOnStart
-        );
+        ));
     }
 
     /// <summary>
