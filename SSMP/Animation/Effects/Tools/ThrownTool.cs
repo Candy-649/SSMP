@@ -829,7 +829,8 @@ internal class ThrownTool : BaseAttackTool {
 
     /// <summary>
     /// Takes away the copies of the things of a player who leaves the room, as their things are gone with the room
-    /// they were in.
+    /// they were in. This game's own of what every game has as its own goes as the game makes it go, as it does when
+    /// the thrower's is gone (review of 70f24275).
     /// </summary>
     /// <param name="playerObject">The character of the player.</param>
     public static void RemoveCopies(GameObject playerObject) {
@@ -847,7 +848,15 @@ internal class ThrownTool : BaseAttackTool {
             }
 
             if (pair.Value != null) {
-                Object.Destroy(pair.Value.gameObject);
+                if (ToolCopyRules.GetEveryGamesOwn(pair.Value.PrefabName) != null) {
+                    var from = ToolCopies.MakeGo(pair.Value);
+                    Logger.Info(
+                        $"[Tools] The partner's '{pair.Value.PrefabName}' ({pair.Key.Id}) is gone with the room they " +
+                        $"left, so this game's own goes, in '{from}'"
+                    );
+                } else {
+                    Object.Destroy(pair.Value.gameObject);
+                }
             }
 
             (gone ??= []).Add(pair.Key);
