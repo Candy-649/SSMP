@@ -26,7 +26,7 @@ internal class Bind : DamageAnimationEffect {
     private const string CursedMidClip = "Bind Cursed Mid";
     private const string CursedEndClip = "Bind Cursed End";
     private const string WitchBindObjectName = "Whip_Bind_silk_antic";
-    private const string SeafarerSilkObjectName = "seafarer_bind_silk";
+    protected const string SeafarerSilkObjectName = "seafarer_bind_silk";
 
     /// <summary>
     /// Keeps track of special bind scenarios, mostly to do with Shaman Crest.

@@ -945,5 +945,10 @@ internal enum AnimationClip {
     /// Sub-animations added with the partner looks of 12-17
     /// </summary>
     ToolDeepPearl,
-    ReapHit
+    ReapHit,
+
+    /// <summary>
+    /// Which way the silk of a round of a bind faces, told as the game turns it (see Effects.BindSilkTurn)
+    /// </summary>
+    BindSilkTurn
 }

@@ -785,6 +785,7 @@ internal class AnimationManager {
         { AnimationClip.WandererRecoilStabSlash, new Slash(SlashBase.SlashType.RecoilStab) },
         { AnimationClip.ShamanCancel, new Bind { BindState = Bind.State.ShamanCancel } },
         { AnimationClip.BindInterrupt, BindInterrupt.Instance },
+        { AnimationClip.BindSilkTurn, BindSilkTurn.Instance },
         { AnimationClip.Bench, new Bench() },
 
         // Silk Skills
@@ -1828,6 +1829,23 @@ internal class AnimationManager {
 
             var bindInterrupt = bindFsm.GetState("Remove Silk?");
             FsmStateActionInjector.Inject(bindInterrupt, OnBindInterrupt, 2);
+
+            // Which way the silk of each round faces, told just after the game gives it its way (see BindSilkTurn)
+            foreach (var name in BindSilkTurn.TurningStates) {
+                var state = bindFsm.GetState(name);
+                var turn = Array.FindIndex(state.Actions, action => action is SetScale);
+                if (turn < 0) {
+                    Logger.Warn($"Bind FSM state '{name}' gives the silk no way, so the way of its silk is not told");
+                    continue;
+                }
+
+                FsmStateActionInjector.Inject(
+                    state,
+                    _ => SendSubAnimation(AnimationClip.BindSilkTurn, BindSilkTurn.Instance.GetEffectInfo()),
+                    turn + 1,
+                    "Bind Silk Turn"
+                );
+            }
         } else {
             Logger.Warn("Unable to find Bind FSM to hook.");
         }
