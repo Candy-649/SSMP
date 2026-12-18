@@ -15,7 +15,7 @@ namespace SSMP.Animation.Effects;
 /// and flipped by the way of the blow, as it flings the silk bundles out (HealthManager.TakeDamage, Effects
 /// .ReapHitEffectPrefab). Only a blow of the hero's own goes so far, as one replayed for another player makes no silk
 /// (see CoopHits). The other players saw nothing of it, and now see it where it was, without the shake (USER 12-17
-/// "都加"); the bundles come to them as copies (see ToolCopyRules.WornSpawns).
+/// "都加"); the bundles come to them each as a bundle of their own game's (see ToolCopyRules.WornSpawns).
 /// </summary>
 internal class ReapHit : AnimationEffect {
     /// <summary>
