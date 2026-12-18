@@ -1878,12 +1878,15 @@ internal static class ToolCopies {
     /// The copy, and whether it is struck rather than touched, for a change of state of a copy by which the local player
     /// takes a thing that any player can take: the change that takes it from the state in which it waits to be taken,
     /// which only this player's hero or their own attack sets off here (see <see cref="IsForeignToolHit"/>). Null for
-    /// any other change (see ToolCopyRules.GetTakeRule).
+    /// any other change (see ToolCopyRules.GetTakeRule), and for a thing that is gone from that state as far as this
+    /// game knows: another player's word that they took it came first (see ThrownTool.TakenElsewhere), or it holds a
+    /// change out of that state for the thrower's word, as its time to fade ran out here.
     /// </summary>
     private static (RemoteToolCopy Copy, bool Struck)? TakeOf(Fsm fsm, string? from, string eventName) {
         var copy = fsm.GameObject.GetComponentInParent<RemoteToolCopy>(true);
         if (copy == null || ToolCopyRules.GetTakeRule(copy.PrefabName) is not { } take || fsm.Name != take.Fsm ||
-            from != take.State || eventName != take.Touch && eventName != take.Strike) {
+            from != take.State || eventName != take.Touch && eventName != take.Strike || copy.TakenElsewhere ||
+            Holds.TryGetValue(fsm, out var held) && held.State == from) {
             return null;
         }
 
@@ -2334,6 +2337,12 @@ internal class RemoteToolCopy : MonoBehaviour {
     /// Whether the local player took the thing, which is theirs from then on (see ToolCopyRules.GetTakeRule).
     /// </summary>
     public bool TakenHere { get; set; }
+
+    /// <summary>
+    /// Whether another player's word that they took the thing came here, before the local player took it, so that the
+    /// local player can no longer take it (see ThrownTool.TakenElsewhere).
+    /// </summary>
+    public bool TakenElsewhere { get; set; }
 
     /// <summary>
     /// The number the thrower gave the thing, for a copy that the thrower's game keeps up to date.

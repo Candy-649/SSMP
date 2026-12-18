@@ -1292,8 +1292,9 @@ internal class ClientManager : IClientManager {
             _animationManager.OnPlayerLeaveScene(playerData);
         }
 
-        // Clear the player from the player data mapping
+        // Clear the player from the player data mapping; their number is never this player's own while connected
         _playerData.Remove(id);
+        SSMP.Animation.Effects.Tools.ThrownTool.NoteGone(id);
         _settingsBeforeArrival.Remove(id);
         _playerLinkStallsTold.Remove(id);
         _playerManager.OnPlayerLeftSkins(id);

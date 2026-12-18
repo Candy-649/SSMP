@@ -251,13 +251,10 @@ internal static class ToolCopyRules {
     /// <summary>
     /// The state machines of copied things that change state only as the thrower's do, by the name of the prefab of the
     /// thing: every change of theirs comes from the thrower's game. What is caught struggles, hops and lands by rolls,
-    /// is reeled in by the thrower, and is picked up by them. A silk bundle is flung, waits and fades as the thrower's
-    /// does, and is taken as the thrower's is, but by the local player, who takes it in their own game (see
-    /// <see cref="TakenByAnyone"/>).
+    /// is reeled in by the thrower, and is picked up by them.
     /// </summary>
     private static readonly Dictionary<string, HashSet<string>> WhollyFromThrower = new() {
-        ["Reelbug Enemy"] = ["Control", "Poison Effects"],
-        [ReaperBundleName] = ["Control"]
+        ["Reelbug Enemy"] = ["Control", "Poison Effects"]
     };
 
     /// <summary>
@@ -265,7 +262,11 @@ internal static class ToolCopyRules {
     /// to rolls what the copy must show the same, or as the thing stops at a place that only the thrower's game knows:
     /// by the name of the prefab of the thing, the name of its state machine, the state and the event. The crystal rolls
     /// its tilt as it starts to form, stays where the hurt hero was a moment later, and rolls its look as it shows. A
-    /// tack goes on from the thrower's touch by how fast the thrower went, and rolls the hop it breaks with.
+    /// tack goes on from the thrower's touch by how fast the thrower went, and rolls the hop it breaks with. A silk
+    /// bundle is flung, gets ready to be taken and bounces off water by itself, as the thrower's does, so that a copy is
+    /// ready to be taken even when a word on the way got lost; it is taken in the thrower's game, but for the local
+    /// player's own take (see <see cref="TakenByAnyone"/>), and fades there when the time it rolled runs out: a copy
+    /// whose own time ran out first holds its fade for the thrower's word, and goes by itself if the word got lost.
     /// </summary>
     private static readonly Dictionary<string, Dictionary<string, HashSet<(string State, string Event)>>>
         ThrowerStateEvents = new() {
@@ -274,6 +275,9 @@ internal static class ToolCopyRules {
             },
             ["Tool Tack"] = new() {
                 ["Control"] = [("Hero Touch", "FINISHED"), ("End Attack Antic", "FINISHED")]
+            },
+            [ReaperBundleName] = new() {
+                ["Control"] = [("Collectable", "COLLECT"), ("Collectable", "REAP"), ("Collectable", "DISAPPEAR")]
             }
         };
 
@@ -328,7 +332,8 @@ internal static class ToolCopyRules {
     /// takes one in their own game, with their hero or their own attack, and has it there at once, as the game has its
     /// own player take it; the thrower's game is told, and has its own taken by them if it still waits, which every
     /// other copy then shows (the first word that comes has it, as the first touch does: USER 12-08 "听第一个收到的").
-    /// Two who take the same one before the word of the other came both have it. The silk bundles of the reaper crest
+    /// Every other game hears the word too, and its player can't take the copy from then on. Two who take the same one
+    /// before the word of the other came both have it. The silk bundles of the reaper crest
     /// go to whoever touches or strikes one first, with its silk; one whose silk is full takes it and gains nothing, as
     /// the reaper does in the game (USER 12-18 "我觉得收割者纹章的丝团如果可以被队友捡到会更有意思", "按1").
     /// </summary>

@@ -1056,6 +1056,7 @@ internal class AnimationManager {
 
         ToolCopies.Install();
         ToolCopies.MessageReady += OnToolMessage;
+        ThrownTool.ForgetGone();
         MonoBehaviourUtil.Instance.OnUpdateEvent += ToolCopies.Tick;
         MonoBehaviourUtil.Instance.OnUpdateEvent += PartsByClips.Tick;
     }

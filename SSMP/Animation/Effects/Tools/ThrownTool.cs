@@ -28,8 +28,9 @@ internal class ThrownTool : BaseAttackTool {
     private static readonly Dictionary<(int Player, byte Id), RemoteToolCopy> Copies = new();
 
     /// <summary>
-    /// The other players, by their numbers (set by AnimationManager): a thing that hurt the local player is told to the
-    /// game of its thrower by the thrower's number, and the local player's own number is the one not among them.
+    /// The other players, by their numbers (set by AnimationManager): a thing that hurt or that the local player took is
+    /// told to the game of its thrower by the thrower's number, and the local player's own number is the one not among
+    /// them, nor among those who left (see <see cref="IsOwnNumber"/>).
     /// </summary>
     internal static Dictionary<ushort, Game.Client.ClientPlayerData>? Players;
 
@@ -124,15 +125,20 @@ internal class ThrownTool : BaseAttackTool {
                     break;
                 case ToolMessageKind.HurtBy:
                     // Every game hears it; only the thrower's breaks the thing
-                    if (Players != null && !Players.ContainsKey(reader.ReadUInt16())) {
+                    if (IsOwnNumber(reader.ReadUInt16())) {
                         ToolCopies.BreakHurting(key.Item2);
                     }
 
                     break;
                 case ToolMessageKind.TakenBy:
-                    // Every game hears it; only the thrower's has the thing taken by the player who sends it
-                    if (Players != null && !Players.ContainsKey(reader.ReadUInt16())) {
-                        ToolCopies.GiveTo(key.Item2, playerObject, reader.ReadByte() == 1);
+                    // Every game hears it: the thrower's has the thing taken by the player who sends it, and every
+                    // other one no longer lets its own player take the copy
+                    var thrower = reader.ReadUInt16();
+                    var struck = reader.ReadByte() == 1;
+                    if (IsOwnNumber(thrower)) {
+                        ToolCopies.GiveTo(key.Item2, playerObject, struck);
+                    } else {
+                        TakenElsewhere(thrower, key.Item2);
                     }
 
                     break;
@@ -311,6 +317,57 @@ internal class ThrownTool : BaseAttackTool {
             $"{(struck ? "strike" : "touch")} at ({place.x:0.00}, {place.y:0.00}), as their own, " +
             (thrower != null ? "and the partner's game is told" : "but its thrower is not known here")
         );
+    }
+
+    /// <summary>
+    /// Has the copy of a thing of another player that a third player took no longer be taken by the local player: the
+    /// third player's word came first, and the copy shows the take when the thrower's game sends it (see
+    /// ToolCopies.GiveTo). A copy that the local player took already is no longer among the copies.
+    /// </summary>
+    /// <param name="thrower">The number of the thrower.</param>
+    /// <param name="id">The number the thrower gave the thing.</param>
+    private static void TakenElsewhere(ushort thrower, byte id) {
+        if (Players == null || !Players.TryGetValue(thrower, out var player) || player.PlayerObject == null ||
+            !Copies.TryGetValue((player.PlayerObject.GetInstanceID(), id), out var copy) || copy == null) {
+            return;
+        }
+
+        copy.TakenElsewhere = true;
+        Logger.Info(
+            $"[Tools] Another player took the partner's '{copy.PrefabName}' ({id}) in their game, so this player can " +
+            "no longer take its copy"
+        );
+    }
+
+    /// <summary>
+    /// The numbers of the players who left while this player is connected: the local player's own number is never
+    /// among them, and their things no longer reach this game.
+    /// </summary>
+    private static readonly HashSet<ushort> GoneNumbers = [];
+
+    /// <summary>
+    /// Whether a number is the local player's own: not one of another player who is here, nor of one who left. A word
+    /// meant for the thrower of a thing whose thrower left as it was on its way is the thrower's alone, and a game that
+    /// took the number not to be another's would take the thing for one of its own of the same number (review of
+    /// 337164f9).
+    /// </summary>
+    private static bool IsOwnNumber(ushort number) {
+        return Players != null && !Players.ContainsKey(number) && !GoneNumbers.Contains(number);
+    }
+
+    /// <summary>
+    /// Notes the number of a player who left, which is never the local player's own while they are connected.
+    /// </summary>
+    public static void NoteGone(ushort number) {
+        GoneNumbers.Add(number);
+    }
+
+    /// <summary>
+    /// Forgets the numbers of the players who left, as the local player connects anew: their own number may be one
+    /// of them now.
+    /// </summary>
+    public static void ForgetGone() {
+        GoneNumbers.Clear();
     }
 
     /// <summary>
