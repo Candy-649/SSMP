@@ -87,6 +87,16 @@ internal class LobbyConfigPanel : IRootedComponent {
     private const float IconSpacing = 8f;
 
     /// <summary>
+    /// The first row of the white of the Knight's head in its picture, counted from the top. Measured 12-20 on
+    /// knight_map_head.png (98 rows): the white fills rows 9 to 75, with 9 rows of shadow above it and 22 below, while
+    /// Hornet's head has as much shadow above as below and so sits in the middle of hers.
+    /// </summary>
+    private const float KnightHeadTopRow = 9f;
+
+    /// <summary>The first row under the white of the Knight's head in its picture (see <see cref="KnightHeadTopRow"/>).</summary>
+    private const float KnightHeadEndRow = 76f;
+
+    /// <summary>
     /// Creates a new lobby configuration panel.
     /// </summary>
     /// <param name="parent">Parent component group</param>
@@ -177,6 +187,14 @@ internal class LobbyConfigPanel : IRootedComponent {
         knightIcon.sprite = Resources.TextureManager.KnightMapHead;
         knightIcon.preserveAspect = true;
         knightIcon.transform.SetParent(_knightRow.transform, false);
+
+        // The picture is drawn in the middle of its place, but the Knight's head sits above the middle of the picture:
+        // the place goes down by that much, so that both heads have their middles in the middle of the row
+        // (USER 12-20 "小骑士咋感觉比大黄蜂靠上一点", "那你修了吗")
+        var picture = knightIcon.sprite.rect;
+        var scale = Mathf.Min(RowHeight / picture.width, RowHeight / picture.height);
+        var headAboveMiddle = (picture.height / 2f - (KnightHeadTopRow + KnightHeadEndRow) / 2f) * scale;
+        knightIcon.rectTransform.anchoredPosition += new Vector2(0f, -headAboveMiddle);
 
         var knightSwitch = CreateButton("", new Vector2(size.x / 4f - 10f, 0f), new Vector2(100f, 30f), OnKnightSwitch);
         knightSwitch.transform.SetParent(_knightRow.transform, false);
