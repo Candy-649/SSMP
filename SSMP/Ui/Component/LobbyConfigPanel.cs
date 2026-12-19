@@ -53,17 +53,14 @@ internal class LobbyConfigPanel : IRootedComponent {
     /// </summary>
     private readonly GameObject _knightRow;
 
-    /// <summary>The picture of Hornet in the row of the Knight: her head on the map.</summary>
+    /// <summary>
+    /// The picture of Hornet in the row of the Knight: her head on the map, from the game. The Knight's head on the map
+    /// beside it comes with this mod (USER 12-20: "小骑士站着的样子但是大黄蜂是地图头像不是很好看", "我们包一张进去").
+    /// </summary>
     private readonly Tk2dSpriteImage _hornetIcon;
-
-    /// <summary>The picture of the Knight in the row of the Knight: the Knight standing still.</summary>
-    private readonly Tk2dSpriteImage _knightIcon;
 
     /// <summary>Whether the picture of Hornet has been drawn.</summary>
     private bool _hornetDrawn;
-
-    /// <summary>Whether the picture of the Knight has been drawn.</summary>
-    private bool _knightDrawn;
 
     /// <summary>The background of the switch of the room rule of the Knight, coloured by whether it is on.</summary>
     private readonly Image _knightSwitchImage;
@@ -174,10 +171,12 @@ internal class LobbyConfigPanel : IRootedComponent {
         kRect.anchoredPosition = new Vector2(0f, knightY - RowHeight / 2f);
         kRect.sizeDelta = new Vector2(size.x, RowHeight);
 
-        _hornetIcon = CreateIcon("HornetIcon", -size.x / 2f + RowHeight / 2f);
+        _hornetIcon = CreateIconPlace("HornetIcon", -size.x / 2f + RowHeight / 2f).AddComponent<Tk2dSpriteImage>();
         _hornetIcon.transform.SetParent(_knightRow.transform, false);
-        _knightIcon = CreateIcon("KnightIcon", -size.x / 2f + RowHeight * 1.5f + IconSpacing);
-        _knightIcon.transform.SetParent(_knightRow.transform, false);
+        var knightIcon = CreateIconPlace("KnightIcon", -size.x / 2f + RowHeight * 1.5f + IconSpacing).AddComponent<Image>();
+        knightIcon.sprite = Resources.TextureManager.KnightMapHead;
+        knightIcon.preserveAspect = true;
+        knightIcon.transform.SetParent(_knightRow.transform, false);
 
         var knightSwitch = CreateButton("", new Vector2(size.x / 4f - 10f, 0f), new Vector2(100f, 30f), OnKnightSwitch);
         knightSwitch.transform.SetParent(_knightRow.transform, false);
@@ -250,7 +249,7 @@ internal class LobbyConfigPanel : IRootedComponent {
         var knight = KnightMod.IsLoaded;
         _knightRow.SetActive(knight);
         if (knight) {
-            DrawIcons();
+            DrawHornet();
             RefreshKnightSwitch();
         }
 
@@ -338,29 +337,21 @@ internal class LobbyConfigPanel : IRootedComponent {
     }
 
     /// <summary>
-    /// Draws the pictures of Hornet and the Knight that are not drawn yet, from the art that the game and the mod have
-    /// loaded by the main menu.
+    /// Draws the picture of Hornet if it is not drawn yet, from the art that the game has loaded by its main menu.
     /// </summary>
-    private void DrawIcons() {
-        if (!_hornetDrawn) {
-            var hornet = KnightMod.HornetIcon();
-            if (hornet != null) {
-                _hornetIcon.Show(hornet);
-                _hornetDrawn = true;
-            } else {
-                Logger.Warn("The sprite of Hornet's head on the map was not found: the row of the Knight shows no Hornet");
-            }
+    private void DrawHornet() {
+        if (_hornetDrawn) {
+            return;
         }
 
-        if (!_knightDrawn) {
-            var knight = KnightMod.KnightIcon();
-            if (knight != null) {
-                _knightIcon.Show(knight);
-                _knightDrawn = true;
-            } else {
-                Logger.Warn("The Knight of KnightInSilksong standing still was not found: the row of the Knight shows no Knight");
-            }
+        var hornet = KnightMod.HornetIcon();
+        if (hornet == null) {
+            Logger.Warn("The sprite of Hornet's head on the map was not found: the row of the Knight shows no Hornet");
+            return;
         }
+
+        _hornetIcon.Show(hornet);
+        _hornetDrawn = true;
     }
 
     /// <summary>
@@ -428,14 +419,14 @@ internal class LobbyConfigPanel : IRootedComponent {
     /// </summary>
     /// <param name="name">The name of the picture.</param>
     /// <param name="x">Where its middle is, from the middle of the row.</param>
-    private static Tk2dSpriteImage CreateIcon(string name, float x) {
+    private static GameObject CreateIconPlace(string name, float x) {
         var go = new GameObject(name);
         var rect = go.AddComponent<RectTransform>();
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = new Vector2(x, 0f);
         rect.sizeDelta = new Vector2(RowHeight, RowHeight);
-        return go.AddComponent<Tk2dSpriteImage>();
+        return go;
     }
 
     private static GameObject CreateButton(

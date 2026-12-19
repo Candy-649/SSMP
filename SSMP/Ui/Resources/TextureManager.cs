@@ -66,6 +66,12 @@ internal static class TextureManager {
     public static Sprite NetworkIcon = null!;
 
     /// <summary>
+    /// The Knight's head on the map in the first game, standing still, as that game has it: no mod brings it into
+    /// Silksong, so it comes with this one, for the room rule of the Knight (USER 12-20 "我们包一张进去", see KnightMod).
+    /// </summary>
+    public static Sprite KnightMapHead = null!;
+
+    /// <summary>
     /// Load texture by searching for the embedded resources in the assembly.
     /// </summary>
     public static void LoadTextures() {
@@ -252,6 +258,9 @@ internal static class TextureManager {
                 return;
             case "network_icon":
                 NetworkIcon = sprite;
+                return;
+            case "knight_map_head":
+                KnightMapHead = sprite;
                 return;
             default:
                 Logger.Warn(

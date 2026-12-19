@@ -30,14 +30,10 @@ internal static class KnightMod {
     private const string HornetHeadSheet = "Compass Icon Cln";
 
     /// <summary>
-    /// The sprite of Hornet's head on the map, standing still.
+    /// The sprite of Hornet's head on the map, standing still. The Knight's, which no mod brings into Silksong, comes
+    /// with this one (TextureManager.KnightMapHead).
     /// </summary>
     private const string HornetHeadSprite = "Map_Knight_Pin_Compass_idle0000";
-
-    /// <summary>
-    /// The clip of the Knight standing still, as the mod's Knight plays it.
-    /// </summary>
-    private const string KnightIdleClip = "Idle";
 
     /// <summary>
     /// Whether this game runs the mod.
@@ -93,30 +89,5 @@ internal static class KnightMod {
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// The first sprite of the Knight standing still, from the Knight of the mod, which loads it as the game starts;
-    /// null where this game doesn't run the mod or the Knight has no such clip.
-    /// </summary>
-    public static tk2dSpriteDefinition? KnightIcon() {
-        if (!Chainloader.PluginInfos.TryGetValue(PluginGuid, out var info) || info.Instance == null) {
-            return null;
-        }
-
-        // The mod's own field of its Knight, which it takes from its art as it starts
-        var knight = info.Instance.GetType().GetField("knight")?.GetValue(info.Instance) as GameObject;
-        if (knight == null) {
-            return null;
-        }
-
-        var animator = knight.GetComponent<tk2dSpriteAnimator>();
-        var clip = animator != null && animator.Library != null ? animator.Library.GetClipByName(KnightIdleClip) : null;
-        if (clip == null || clip.frames.Length == 0) {
-            return null;
-        }
-
-        var frame = clip.frames[0];
-        return frame.spriteCollection.spriteDefinitions[frame.spriteId];
     }
 }
