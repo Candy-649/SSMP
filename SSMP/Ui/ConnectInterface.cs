@@ -1052,6 +1052,7 @@ internal class ConnectInterface {
                 _backgroundGroup,
                 new Vector2(InitialX, panelY),
                 new Vector2(ContentWidth, 280f),
+                _modSettings,
                 PublicLobbyType.Steam
             );
             _steamLobbyConfigPanel.SetOnCreate(visibility => {
@@ -1071,7 +1072,8 @@ internal class ConnectInterface {
         _lobbyConfigPanel = new LobbyConfigPanel(
             _backgroundGroup,
             new Vector2(InitialX, panelY),
-            new Vector2(ContentWidth, 280f)
+            new Vector2(ContentWidth, 280f),
+            _modSettings
         );
         _lobbyConfigPanel.SetOnCreate(visibility => {
                 _lobbyConfigPanel.Hide();

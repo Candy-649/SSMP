@@ -331,6 +331,17 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
         }
     } = 15;
 
+    /// <inheritdoc />
+    [SettingAlias("knight", "knightmod")]
+    public bool RequireKnightMod {
+        get;
+        set {
+            if (field == value) return;
+            field = value;
+            ChangeEvent?.Invoke(nameof(RequireKnightMod));
+        }
+    }
+
     /// <summary>
     /// Set all properties in this <see cref="ServerSettings"/> instance to the values from the given
     /// <see cref="ServerSettings"/> instance.

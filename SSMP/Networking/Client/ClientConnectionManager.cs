@@ -73,12 +73,13 @@ internal class ClientConnectionManager : ConnectionManager {
         var connectionPacket = new ServerConnectionPacket();
 
         // Set the client info data in the connection packet, with the version of the mod among the addons, which the
-        // host checks (see ModVersion)
+        // host checks (see ModVersion), and KnightInSilksong where this game runs it, which a host may ask for (see
+        // KnightMod)
         connectionPacket.SetSendingPacketData(
             ServerConnectionPacketId.ClientInfo, new ClientInfo {
                 Username = username,
                 AuthKey = authKey,
-                AddonData = [..addonData, ModVersion.AsAddon()]
+                AddonData = [..addonData, ModVersion.AsAddon(), ..KnightMod.AsAddons()]
             }
         );
 

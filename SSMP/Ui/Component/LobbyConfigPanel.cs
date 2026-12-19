@@ -1,7 +1,9 @@
 using System;
+using SSMP.Game.Settings;
 using SSMP.Networking.Matchmaking.Protocol;
 using UnityEngine;
 using UnityEngine.UI;
+using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
 using SSMP.Util;
 
@@ -9,7 +11,8 @@ namespace SSMP.Ui.Component;
 
 /// <summary>
 /// A modal panel for configuring lobby settings before creation.
-/// Shows lobby name, max players, visibility toggle, and create/cancel buttons.
+/// Shows lobby name, max players, visibility toggle, and create/cancel buttons, and where this game runs
+/// KnightInSilksong, the switch of the room rule that only players whose game runs it may join (see KnightMod).
 /// </summary>
 internal class LobbyConfigPanel : IRootedComponent {
     /// <summary>The root GameObject for this panel.</summary>
@@ -39,6 +42,35 @@ internal class LobbyConfigPanel : IRootedComponent {
     /// <summary>The lobby type: Steam or Matchmaking.</summary>
     private readonly PublicLobbyType _lobbyType;
 
+    /// <summary>The settings of this game, which keep the room rules that it hosts by, the Knight's among them.</summary>
+    private readonly ModSettings _modSettings;
+
+    /// <summary>
+    /// The row of the room rule of the Knight: whether, while this player hosts, only players whose game runs
+    /// KnightInSilksong may join. Shown only where this game runs it, with pictures of Hornet and the Knight and few
+    /// words (USER 12-19: "我觉得甚至不需要用很多文字来描述，只要可以在玩家的mod里检测到这个mod，就出现一个大黄蜂图标小骑士图标的选项，
+    /// 选项内容是on或者off").
+    /// </summary>
+    private readonly GameObject _knightRow;
+
+    /// <summary>The picture of Hornet in the row of the Knight: her head on the map.</summary>
+    private readonly Tk2dSpriteImage _hornetIcon;
+
+    /// <summary>The picture of the Knight in the row of the Knight: the Knight standing still.</summary>
+    private readonly Tk2dSpriteImage _knightIcon;
+
+    /// <summary>Whether the picture of Hornet has been drawn.</summary>
+    private bool _hornetDrawn;
+
+    /// <summary>Whether the picture of the Knight has been drawn.</summary>
+    private bool _knightDrawn;
+
+    /// <summary>The background of the switch of the room rule of the Knight, coloured by whether it is on.</summary>
+    private readonly Image _knightSwitchImage;
+
+    /// <summary>The word of the switch of the room rule of the Knight: on or off.</summary>
+    private readonly Text _knightSwitchText;
+
     /// <summary>Height of the header text.</summary>
     private const float HeaderHeight = 35f;
 
@@ -54,20 +86,26 @@ internal class LobbyConfigPanel : IRootedComponent {
     /// <summary>Padding around panel edges.</summary>
     private const float Padding = 15f;
 
+    /// <summary>Space between the pictures of Hornet and the Knight.</summary>
+    private const float IconSpacing = 8f;
+
     /// <summary>
     /// Creates a new lobby configuration panel.
     /// </summary>
     /// <param name="parent">Parent component group</param>
     /// <param name="position">Center position</param>
     /// <param name="size">Panel size</param>
+    /// <param name="modSettings">The settings of this game, which keep the room rules that it hosts by.</param>
     /// <param name="lobbyType">Type of lobby.</param>
     public LobbyConfigPanel(
-        ComponentGroup parent, 
-        Vector2 position, 
-        Vector2 size, 
+        ComponentGroup parent,
+        Vector2 position,
+        Vector2 size,
+        ModSettings modSettings,
         PublicLobbyType lobbyType = PublicLobbyType.Matchmaking
     ) {
         _lobbyType = lobbyType;
+        _modSettings = modSettings;
 
         // Create main container
         GameObject = new GameObject("LobbyConfigPanel");
@@ -125,6 +163,30 @@ internal class LobbyConfigPanel : IRootedComponent {
         nextVisBtn.transform.SetParent(visSelector.transform, false);
 
         visSelector.transform.SetParent(GameObject.transform, false);
+
+        // The row of the Knight, under the visibility, in the room that the buttons below leave: Hornet and the Knight
+        // on the left, where the visibility has its word, and the switch where the visibility has its choice
+        var knightY = currentY - RowHeight - RowSpacing;
+        _knightRow = new GameObject("KnightRow");
+        var kRect = _knightRow.AddComponent<RectTransform>();
+        kRect.anchorMin = kRect.anchorMax = new Vector2(0.5f, 1f);
+        kRect.pivot = new Vector2(0.5f, 0.5f);
+        kRect.anchoredPosition = new Vector2(0f, knightY - RowHeight / 2f);
+        kRect.sizeDelta = new Vector2(size.x, RowHeight);
+
+        _hornetIcon = CreateIcon("HornetIcon", -size.x / 2f + RowHeight / 2f);
+        _hornetIcon.transform.SetParent(_knightRow.transform, false);
+        _knightIcon = CreateIcon("KnightIcon", -size.x / 2f + RowHeight * 1.5f + IconSpacing);
+        _knightIcon.transform.SetParent(_knightRow.transform, false);
+
+        var knightSwitch = CreateButton("", new Vector2(size.x / 4f - 10f, 0f), new Vector2(100f, 30f), OnKnightSwitch);
+        knightSwitch.transform.SetParent(_knightRow.transform, false);
+        _knightSwitchImage = knightSwitch.GetComponent<Image>();
+        _knightSwitchText = knightSwitch.GetComponentInChildren<Text>();
+
+        _knightRow.transform.SetParent(GameObject.transform, false);
+        _knightRow.SetActive(false);
+
         currentY -= RowHeight + RowSpacing * 2;
 
         // Buttons row
@@ -182,9 +244,16 @@ internal class LobbyConfigPanel : IRootedComponent {
     public bool IsVisible => GameObject.activeSelf;
 
     /// <summary>
-    /// Shows the panel.
+    /// Shows the panel, with the row of the Knight where this game runs KnightInSilksong.
     /// </summary>
     public void Show() {
+        var knight = KnightMod.IsLoaded;
+        _knightRow.SetActive(knight);
+        if (knight) {
+            DrawIcons();
+            RefreshKnightSwitch();
+        }
+
         GameObject.SetActive(true);
         _activeSelf = true;
     }
@@ -268,6 +337,51 @@ internal class LobbyConfigPanel : IRootedComponent {
         UpdateVisibilityText();
     }
 
+    /// <summary>
+    /// Draws the pictures of Hornet and the Knight that are not drawn yet, from the art that the game and the mod have
+    /// loaded by the main menu.
+    /// </summary>
+    private void DrawIcons() {
+        if (!_hornetDrawn) {
+            var hornet = KnightMod.HornetIcon();
+            if (hornet != null) {
+                _hornetIcon.Show(hornet);
+                _hornetDrawn = true;
+            } else {
+                Logger.Warn("The sprite of Hornet's head on the map was not found: the row of the Knight shows no Hornet");
+            }
+        }
+
+        if (!_knightDrawn) {
+            var knight = KnightMod.KnightIcon();
+            if (knight != null) {
+                _knightIcon.Show(knight);
+                _knightDrawn = true;
+            } else {
+                Logger.Warn("The Knight of KnightInSilksong standing still was not found: the row of the Knight shows no Knight");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Turns the room rule of the Knight on or off, which this game keeps as the rule of the rooms it hosts from now on.
+    /// </summary>
+    private void OnKnightSwitch() {
+        var settings = _modSettings.ServerSettings!;
+        settings.RequireKnightMod = !settings.RequireKnightMod;
+        _modSettings.Save();
+        RefreshKnightSwitch();
+    }
+
+    /// <summary>
+    /// Shows the room rule of the Knight as it stands.
+    /// </summary>
+    private void RefreshKnightSwitch() {
+        var on = _modSettings.ServerSettings!.RequireKnightMod;
+        _knightSwitchImage.color = on ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        _knightSwitchText.text = on ? Lang.Pick("ON", "开") : Lang.Pick("OFF", "关");
+    }
+
     private void UpdateVisibilityText() {
         _visibilityText.text = _visibility switch {
             LobbyVisibility.Public => Lang.Pick("Public", "公开"),
@@ -307,6 +421,21 @@ internal class LobbyConfigPanel : IRootedComponent {
         txt.color = color;
 
         return go;
+    }
+
+    /// <summary>
+    /// Makes the place of a picture of the row of the Knight, as tall as the row and as wide.
+    /// </summary>
+    /// <param name="name">The name of the picture.</param>
+    /// <param name="x">Where its middle is, from the middle of the row.</param>
+    private static Tk2dSpriteImage CreateIcon(string name, float x) {
+        var go = new GameObject(name);
+        var rect = go.AddComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(x, 0f);
+        rect.sizeDelta = new Vector2(RowHeight, RowHeight);
+        return go.AddComponent<Tk2dSpriteImage>();
     }
 
     private static GameObject CreateButton(

@@ -158,4 +158,10 @@ public interface IServerSettings {
     /// The n of <see cref="EnemyHealthMode"/> 3, in tenths: what enemy health is multiplied by, however many play.
     /// </summary>
     byte EnemyHealthFixedFactor { get; }
+
+    /// <summary>
+    /// Whether only a player whose game runs KnightInSilksong, the mod that lets a player play the Knight, may join.
+    /// A host whose own game doesn't run it lets everyone in.
+    /// </summary>
+    bool RequireKnightMod { get; }
 }

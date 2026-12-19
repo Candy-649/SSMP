@@ -1539,6 +1539,18 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
+        // Whether the player's game runs KnightInSilksong, which it says among its addons and which is taken out of
+        // them for the check of the addons below as the version is. A room that asks for it takes only such players,
+        // while the host's own game runs it (see KnightMod)
+        var joiningKnight = KnightMod.TakeFrom(clientInfo.AddonData);
+        if (InternalServerSettings.RequireKnightMod && KnightMod.IsLoaded && !joiningKnight) {
+            Logger.Info("  Client doesn't run KnightInSilksong, which this room asks for, rejected connection");
+
+            serverInfo.ConnectionResult = ServerConnectionResult.RejectedOther;
+            serverInfo.ConnectionRejectedMessage = KnightMod.RejectionForJoining();
+            return;
+        }
+
         // If this is the same player reconnecting, clear the old session before we evaluate username collisions
         ReplaceExistingSessionIfPresent(netServerClient, clientInfo, uniqueIdentifier);
 
