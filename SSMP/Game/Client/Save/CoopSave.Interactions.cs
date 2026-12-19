@@ -252,40 +252,8 @@ internal partial class CoopSave {
             new Action<Action<Fsm, FsmState>, Fsm, FsmState>(OnInteractionSwitchState)
         );
 
-        // The plates, which are no FSMs (see OnPlateTouch)
-        foreach (var leaving in (bool[]) [false, true]) {
-            AddInteractionHook(
-                typeof(PressurePlateBase).GetMethod(
-                    leaving ? "OnTouchEnd" : "OnTouchStart", InstanceFlags, null, [typeof(GameObject)], null
-                ),
-                new Action<Action<PressurePlateBase, GameObject>, PressurePlateBase, GameObject>(
-                    (orig, self, toucher) => OnPlateTouch(orig, self, toucher, leaving)
-                )
-            );
-        }
-
-        // The trap plates of the prison, which are no PressurePlateBase (see OnTrapPlateInside)
-        AddInteractionHook(
-            typeof(TrapPressurePlate).GetMethod("OnInsideStateChanged", InstanceFlags, null, [typeof(bool)], null),
-            new Action<Action<TrapPressurePlate, bool>, TrapPressurePlate, bool>(OnTrapPlateInside)
-        );
-
         // The rings that a player hangs on to pull something down (see CoopSave.PullRings)
         RegisterRingHooks();
-
-        // The partner's weight on a plate here is theirs to feel, not this player's hands
-        AddInteractionHook(
-            typeof(PressurePlateBase).GetMethod(
-                "PlayVibration", InstanceFlags, null, [typeof(VibrationDataAsset)], null
-            ),
-            new Action<Action<PressurePlateBase, VibrationDataAsset>, PressurePlateBase, VibrationDataAsset>(
-                (orig, self, vibration) => {
-                    if (self.player != self.gameObject) {
-                        orig(self, vibration);
-                    }
-                }
-            )
-        );
 
         AddInteractionHook(
             typeof(PlayerData).GetMethod("SetBool", InstanceFlags, null, [typeof(string), typeof(bool)], null),
@@ -444,9 +412,6 @@ internal partial class CoopSave {
         _localInteractions.Clear();
         _remoteInteractions.Clear();
         _pendingReceptacles.Clear();
-        _platesStoodOn.Clear();
-        _trapPlatesStoodOn.Clear();
-        _trapPlatesStoodOnHere.Clear();
         ResetRingHolds();
         DropPromptInteraction();
     }

@@ -170,6 +170,13 @@ internal class PredictiveInterpolation : MonoBehaviour {
     // The last authoritative position received from the server (used for velocity calculation)
     private Vector3 _lastServerPosition;
 
+    /// <summary>
+    /// The last position that the player of this character was heard to be at: where they really stood, one ping ago,
+    /// before any of the going on by itself that this object does to hide the gaps. Where the character's body stands,
+    /// which the room's mechanisms feel (see Game.Client.FigureBody).
+    /// </summary>
+    internal Vector3 LastHeard => _lastServerPosition;
+
     // Where the object is reckoned to be now: its last position, and as far on from there as it went by itself
     private Vector3 _logicalPosition;
 

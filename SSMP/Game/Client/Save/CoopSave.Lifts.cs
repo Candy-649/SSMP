@@ -472,13 +472,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Hook for <see cref="TempPressurePlate.Activate"/>, which tells what a plate opens or calls that it went down. A
-    /// plate that stands in for a member (see OnWorldTrigger) goes down here like theirs, with the plates beside it,
-    /// but a lift that it calls or unlocks is not told: the lift takes its ride and its unlock from the updates that
-    /// the game of that member sends about the lift, where their plate told it. Told here as well, the lift took the
-    /// call for one of the local player's and made it a second time, and jumped closer to the stop first.
+    /// plate that the body of a member stands on (see FigureBody) goes down here like theirs, with the plates beside
+    /// it, but a lift that it calls or unlocks is not told: the lift takes its ride and its unlock from the updates
+    /// that the game of that member sends about the lift, where their plate told it. Told here as well, the lift took
+    /// the call for one of the local player's and made it a second time, and jumped closer to the stop first.
     /// </summary>
     private void OnLiftPlateActivate(Action<TempPressurePlate> orig, TempPressurePlate self) {
-        if (self.player != self.gameObject || GetLiftMembers().Count == 0 ||
+        if (!FigureBody.IsBody(self.player) || GetLiftMembers().Count == 0 ||
             !FindRoomLifts().Exists(lift => lift.HasPlate(self))) {
             orig(self);
             return;

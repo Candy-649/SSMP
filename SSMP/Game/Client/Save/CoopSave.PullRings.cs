@@ -19,7 +19,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// of it and letting go, so the partner hung on a ring that stayed up here, and what it opened stayed shut (USER 10-14,
 /// "飞针到之后会下拉的拉环没有同步"). Now each game sends its own player taking hold and letting go, and the other games
 /// hold the ring for them the same way, a moment later: what it hangs from is held while any player holds the ring
-/// here, and let go once the last of them did, like a plate that several players stand on (see OnPlateTouch). What the
+/// here, and let go once the last of them did, like a plate that several players stand on (see FigureBodyParts). What the
 /// ring itself shows of a hold shows to the other players as a look (see HarpoonRingLook); the sounds of the grab are the
 /// holder's alone. Rings that carry a player along a rail or up and down are not these.
 ///
@@ -702,13 +702,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Lets go of every plate that members stand on here, every ring that they hold here and every cog that stands still
-    /// for them here, for a session that ends while the room stays: nothing comes of them from their games any more.
+    /// Lets go of every ring that members hold here and every cog that stands still for them here, for a session that
+    /// ends while the room stays: nothing comes of them from their games any more.
     /// </summary>
     private void LetGoOfMemberHolds() {
-        var holders = _platesStoodOn.Members
-            .Concat(_trapPlatesStoodOn.Members)
-            .Concat(_ringHolders.Members)
+        var holders = _ringHolders.Members
             .Concat(_cogsStoppedForMembers.Members)
             .Distinct()
             .ToList();
@@ -725,7 +723,6 @@ internal partial class CoopSave {
     /// <param name="id">The ID of the member.</param>
     /// <param name="name">The name of the member, for the log.</param>
     private void LetGoOfHoldsOf(ushort id, string name) {
-        ForgetPlatesOf(id);
         ForgetCogsOf(id);
         ForgetRingHoldsOf(id, name);
     }

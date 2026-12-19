@@ -248,7 +248,6 @@ internal partial class GamePatcher {
         RegisterPlayerReadHooks();
         RegisterRoomTimedHooks();
         RegisterTimedPickHooks();
-        RegisterAnyoneInsideHooks();
         RegisterRoomDiceHooks();
         RegisterEscapeWallHooks();
         RegisterFarOffScreenHooks();
@@ -423,7 +422,6 @@ internal partial class GamePatcher {
         DisposeFigureReadHooks();
         DisposePlayerReadHooks();
         DisposeTimedPickHooks();
-        DisposeAnyoneInsideHooks();
         DisposeRoomDiceHooks();
         DisposeSwayHooks();
         DisposeEscapeWallHooks();

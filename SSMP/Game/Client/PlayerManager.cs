@@ -227,6 +227,7 @@ internal class PlayerManager : IPlayerManager {
     /// </summary>
     public void RegisterHooks() {
         _skinManager.RegisterHooks();
+        FigureBody.RegisterHooks();
 
         CustomHooks.HeroControllerStartAction += HeroControllerOnStart;
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
@@ -250,6 +251,7 @@ internal class PlayerManager : IPlayerManager {
     /// </summary>
     public void DeregisterHooks() {
         _skinManager.DeregisterHooks();
+        FigureBody.DeregisterHooks();
 
         CustomHooks.HeroControllerStartAction -= HeroControllerOnStart;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdate;
@@ -402,6 +404,10 @@ internal class PlayerManager : IPlayerManager {
 
         _playerContainerPrefab.SetActive(false);
         Object.DontDestroyOnLoad(_playerContainerPrefab);
+
+        // The body that the room's mechanisms feel the player by, added while the prefab is switched off: each
+        // character makes its own as it first comes on (D137)
+        _playerContainerPrefab.AddComponent<FigureBody>();
 
         // Instantiate all the player objects for the pool
         for (ushort i = 0; i < InitialPoolSize; i++) {
@@ -681,6 +687,7 @@ internal class PlayerManager : IPlayerManager {
         // How the character moves here goes in the log where nobody steers it (see MoveWatch), set before it comes on,
         // as going off forgets it
         playerContainer.GetComponent<PredictiveInterpolation>().Moves = new MoveWatch.FigureMoves(playerData.Username);
+        playerContainer.GetComponent<FigureBody>().Owner = playerData.Username;
 
         // Set container and children active
         playerContainer.SetActive(true);

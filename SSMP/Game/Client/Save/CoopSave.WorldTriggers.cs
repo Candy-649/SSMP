@@ -22,10 +22,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// without any of it noticing, so one player sees the trap go off and the other keeps seeing it wait, and afterwards
 /// the two of them are standing on different ground.
 ///
-/// It cannot be fixed where it goes wrong. The partner's body is on the layer everything else is on and carries no tag,
-/// and every one of these traps asks for the player's own layer or tag by number - so none of them can see it. It was
-/// on the player's layer once and was deliberately moved off, because on that layer it set off doors and prompts that
-/// belong to whoever is playing. So the trap is not made to see them; what it did is carried over and done again here.
+/// The traps that go off at a touch of a player feel the partner themselves now, by the body that the partner's character
+/// has on the player's layer, which only the room's mechanisms feel (D137, see FigureBody): plates, floors that give way,
+/// spikes that a step brings up, a platform on a chain. What is here goes off otherwise: as a player comes within the
+/// sight of the trap, which is also how creatures see a player and is no body's to set off, through a wire that tells
+/// others, as a player sits on a bench, or at a strike. Of those, what the trap did is carried over and done again here.
 ///
 /// This is not the same thing as <see cref="CoopSave.ReplayLoadedCollapses"/>, which carries the floors that give way
 /// as the save has them: those are written down, so the save of the partner has them either way and that replay is only
@@ -58,15 +59,15 @@ internal partial class CoopSave {
     private const string SendEventToRegisterTypeName = "SendEventToRegister";
 
     /// <summary>
-    /// The traps that a player walking into them sets off, each named by what its objects are called and by the one
-    /// event that sets it going.
+    /// The traps that a player walking near them sets off, other than by a touch that the partner's body can make (see
+    /// the summary), each named by what its objects are called and by the one event that sets it going.
     ///
     /// Every one of these has the same shape, which is why one table covers them: a state it waits in, and a single
     /// event that takes it out of that state and plays the whole thing - the shake, the dust, the camera, whatever it
     /// drops and whatever it leaves behind. Sending that event by hand is the trap going off, not an imitation of it.
     ///
-    /// Only the detector is listed, never what it sets going. A wire tells its spikes to fall and a plate tells its
-    /// device to swing, through events of their own, and those follow from the one sent here without being asked.
+    /// Only the detector is listed, never what it sets going. A wire tells its spikes to fall through events of its own,
+    /// and those follow from the one sent here without being asked.
     ///
     /// Being wrong in this table is cheap in one direction and not the other. A name or state that does not exist
     /// simply never matches, and that trap stays as unsynced as it is today. An event sent to a trap that is not
@@ -82,8 +83,7 @@ internal partial class CoopSave {
         // Floors that crumble under a player and come back a moment later are not here: each player has their own (see
         // PersonalPlaces). Breaking them together left the other player waiting for the floor, or falling into lava.
 
-        // Spikes that a step brings out of the floor, and spikes that a step brings down from above
-        new(["Dust Trap Spike Plate"], "Control", "STEP", "Step", ["Idle"], ["Idle"]),
+        // Spikes that come down from above as a player comes beneath them
         new(["Dust Trap Spike Dropper"], "Control", "FALL", "Fall Antic", ["Idle"], ["Idle"]),
 
         // Wires across a path, which tell their own spikes and stones to come down once they are walked through.
@@ -92,8 +92,7 @@ internal partial class CoopSave {
         new(["Swamp Trap Wire"], "Control", "TOUCH", "Touch", ["Idle"], ["Idle"]),
         new(["Pilgrim Trap Wire"], "Control", "TOUCH", "Cam Check", ["Idle"], ["Idle"]),
 
-        // A plate that sets off whatever it is wired to, and a mine that throws itself
-        new(["Hunter Trap Plate"], "Control", "STEP", "Cam Check", ["Idle"], ["Idle"]),
+        // A mine that throws itself at a player who comes within its sight
         new(["Trapper Barb Trap Landmine"], "Control", "ATTACK", "Throw Out", ["Dormant"], ["Dormant"]),
 
         // Jaws on the ground that snap shut at a player who walks into them, or at a strike, and hold that player until
@@ -112,19 +111,14 @@ internal partial class CoopSave {
         new(["Zap Worm Lightning"], "Control", "ALERT", "Do Zaps", ["Idle"], ["Idle"]),
         new(["Lava_Waterfall Set"], "Control", "ALERT", "Lava 1", ["Wait For Range"], ["Wait For Range"]),
 
-        // Floors and ledges that break away. These are written into the save as well, so a partner in another room
-        // gets them when their own room loads; this is only about seeing it happen while both are standing there.
-        new(["Collapser Small"], "Control", "BREAK", "Antic Type", ["Idle"], ["Idle"]),
+        // A ledge that breaks away. It is written into the save as well, so a partner in another room gets it when
+        // their own room loads; this is only about seeing it happen while both are standing there.
         new(["Abyss_Weaver_Hanging_Plat"], "Break Control", "ENTER", "Tendrils Up", ["Idle"], ["Idle"]),
 
-        // A platform hung on a chain that gives way under a player who lands on it and crushes whoever is below, and a
-        // chunk of a pillar that breaks off and falls as a player touches or strikes it (FsmScan --hazards). Struck,
-        // the platform breaks another way, which goes to the partner as any struck part of the room does (CoopHits).
-        new(["Chain Drop Platform"], "Control", "LAND", "Break Antic", ["Idle"], ["Idle"]),
+        // A chunk of a pillar that breaks off and falls as a player strikes it (FsmScan --hazards), which it hears as
+        // the same event as a touch. A touch sets it off in every game by itself, by the partner's body; one that came
+        // here first finds it falling already.
         new(["drop pillar_chunk"], "Control", "TOUCH", "Break Antic 1", ["Idle"], ["Idle"]),
-
-        // A boat that fires a volley of flares as a player passes it, once
-        new(["Pirate_Flare_Volley"], "Control", "ENTER", "Fire Flares", ["Idle"], ["Idle"]),
 
         // A roof that bursts open as a player walks under it, letting in the creatures that wait above, once
         new(["Dock Bomber Ambush"], "Control", "ENTER", "Explode", ["Idle"], ["Idle"]),
@@ -137,7 +131,8 @@ internal partial class CoopSave {
         // A sickle that swings down at a bench as a player sits on it, or that a plate sets swinging. The bench of one
         // room sets it off by sitting the player down itself, with all that is about them, which has nothing here to
         // send: the sickle is, and it swings here too at whoever stands there (USER 12-17 "任何一个玩家坐下就算坐下").
-        // A plate that sets one off is sent as well, whichever word comes second finds the sickle swinging already.
+        // A plate that sets one off goes down in every game by itself, by the partner's body, and sets it off there;
+        // whichever comes second finds the sickle swinging already.
         new(["Hunter Sickle Trap"], "Control", "ACTIVATE", "Pre Delay", ["Idle", "Tink Up", "Tink Down"],
             ["Idle", "Tink Up", "Tink Down"]),
 
@@ -193,120 +188,6 @@ internal partial class CoopSave {
     /// The number of the last name that a trap set off here was given.
     /// </summary>
     private static int _lastTrapName;
-
-    /// <summary>
-    /// What an update of a plate says in place of the state a trap went into when the player got off it again before it
-    /// went down. An update of a plate that says nothing there is the player stepping onto it.
-    /// </summary>
-    private const string PlateLeftName = "Left";
-
-    /// <summary>
-    /// What an update of a trap plate says in place of a state when the player stepped onto it while it was down
-    /// already, so the step set nothing off. It keeps the plate down for them, but doesn't press one that is up: a
-    /// plate that was still coming up in their game, or that something else of their game holds down, set nothing off
-    /// there.
-    /// </summary>
-    private const string TrapPlateStoodName = "Stood";
-
-    /// <summary>
-    /// The members who stand on each trap plate here in their own games, for whom it stays down until the last of them
-    /// got off (see <see cref="OnTrapPlateStep"/>). A plate pressed for a partner came up again on its own while the
-    /// partner still stood on it, and a step onto it then set the trap off in one game only (review of fd8e3fd, 10-15).
-    /// </summary>
-    private readonly MemberHolds<TrapPressurePlate> _trapPlatesStoodOn = new();
-
-    /// <summary>
-    /// The trap plates that the local player stands on and that the members were told of, who are told again once the
-    /// player got off.
-    /// </summary>
-    private readonly HashSet<TrapPressurePlate> _trapPlatesStoodOnHere = [];
-
-    /// <summary>
-    /// The members who stand on each plate here in their own games, for whom the plate stands on itself once, until the
-    /// last of them got off (<see cref="OnWorldTrigger"/>). Two members on one plate, of whom the first stepped off,
-    /// would otherwise let it up under the other.
-    /// </summary>
-    private readonly MemberHolds<PressurePlateBase> _platesStoodOn = new();
-
-    /// <summary>
-    /// Takes a member who left the room or the save off every plate they stood on, letting a plate up that nobody else
-    /// stands on: their game sends no getting off for a plate of a room it left, as when they died on it or were carried
-    /// off it (D48).
-    /// </summary>
-    private void ForgetPlatesOf(ushort id) {
-        ForgetTrapPlatesOf(id);
-        foreach (var plate in _platesStoodOn.Forget(id)) {
-            if (plate != null && plate.player == plate.gameObject) {
-                plate.OnTouchEnd(plate.gameObject);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Sends a member who walked into the room the plates here that the local player holds down, which were only sent
-    /// as they were stepped on: in the member's game, a plate that the local player stood on before they came in was
-    /// up, and the door that it opens shut (USER 12-04 "123去修"). Each stands on itself there as for a step, and gets
-    /// off again as the local player's getting off is sent to the members: a plate going down under the local player,
-    /// and a door's plate that went down, not for a member (see <see cref="OnWorldTrigger"/>), one of a timed door or
-    /// one that stays down for good, whose save opens no door that is there already (review of 06f0f71). Not another
-    /// plate that is down for a while: one that started a run of bounce pods would start it anew there (review of
-    /// 06f0f71), and a lift's is the lift's (see OnLiftPlateActivate). A trap plate of the prison that the local player
-    /// stands on is told as one that was down already: it stays down there for as long as the local player stands on
-    /// it, once it goes down there, but is not pressed, which would set its trap off in their game alone, long after it
-    /// went off here.
-    /// </summary>
-    /// <param name="player">The member who walked in.</param>
-    private void SendPlatesTo(ClientPlayerData player) {
-        var doors = new HashSet<TempPressurePlate>();
-        foreach (var gate in UnityEngine.Object.FindObjectsByType<TempGate>(FindObjectsSortMode.None)) {
-            doors.Add(gate.plate);
-        }
-
-        foreach (var plate in UnityEngine.Object.FindObjectsByType<PressurePlateBase>(FindObjectsSortMode.None)) {
-            // A plate that came up again may keep whom it last felt as its player, with nothing on it, which its rise
-            // marks as untouched (review of 06f0f71)
-            var goingDown = plate.col.enabled && plate.isTouched && plate.player != null &&
-                            plate.player != plate.gameObject;
-            var door = plate is PersistentPressurePlate || plate is TempPressurePlate temp && doors.Contains(temp);
-            var down = !plate.col.enabled && plate.player != plate.gameObject && door;
-            if (!goingDown && !down) {
-                continue;
-            }
-
-            var path = ScenePath.Get(plate.transform);
-            Send(new CoopSaveUpdate {
-                TargetId = player.Id,
-                Kind = CoopSaveUpdateKind.WorldTrigger,
-                Scene = plate.gameObject.scene.name,
-                ObjectPath = path,
-                StateName = ""
-            });
-            Logger.Info(
-                $"Sent the plate '{path}', which is {(goingDown ? "going down" : "down")} here, to {player.Username}, " +
-                "who came in"
-            );
-        }
-
-        foreach (var plate in UnityEngine.Object.FindObjectsByType<TrapPressurePlate>(FindObjectsSortMode.None)) {
-            if (!IsLocalHeroIn(plate.tracker)) {
-                continue;
-            }
-
-            // Their game hears the local player get off it too
-            _trapPlatesStoodOnHere.Add(plate);
-            var path = ScenePath.Get(plate.transform);
-            Send(new CoopSaveUpdate {
-                TargetId = player.Id,
-                Kind = CoopSaveUpdateKind.WorldTrigger,
-                Scene = plate.gameObject.scene.name,
-                ObjectPath = path,
-                StateName = TrapPlateStoodName
-            });
-            Logger.Info(
-                $"Sent the trap plate '{path}', which the local player stands on, to {player.Username}, who came in"
-            );
-        }
-    }
 
     /// <summary>
     /// Collects the states of <see cref="WorldTriggerKinds"/> that say a trap has gone off.
@@ -378,184 +259,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends the player here stepping onto a plate, the moment the plate feels them, and stepping off it again before
-    /// it went down. It is a trap like the others, only not an FSM: the game asks its own hero, so the plate stayed up
-    /// for the player who did not stand on it. The partner's plate is stood on in turn by itself (see
-    /// <see cref="OnWorldTrigger"/>) and goes through what this one does - the wait for its weight to stay on, going
-    /// down, a door - a moment behind, and gives up where this one gave up. Every plate goes this way. A lift that a
-    /// plate calls or unlocks is told only by the plate of the player who stood on it, and the other game takes it
-    /// from the updates about the lift (see <see cref="OnLiftPlateActivate"/>).
-    /// </summary>
-    private void OnPlateTouch(
-        Action<PressurePlateBase, GameObject> orig,
-        PressurePlateBase self,
-        GameObject toucher,
-        bool leaving
-    ) {
-        // A plate stands on itself only for the partner. Getting off one that has gone down already changes nothing:
-        // it has put its collider away by then
-        var send = toucher != self.gameObject && (!leaving || self.player == toucher && self.col.enabled);
-        orig(self, toucher);
-
-        if (!send || _checkedMembers.Count == 0) {
-            return;
-        }
-
-        var path = ScenePath.Get(self.transform);
-        SendToMembers(new CoopSaveUpdate {
-            Kind = CoopSaveUpdateKind.WorldTrigger,
-            Scene = self.gameObject.scene.name,
-            ObjectPath = path,
-            StateName = leaving ? PlateLeftName : ""
-        });
-        Logger.Info(
-            leaving ? $"Sent getting off the plate '{path}' to the partner" : $"Sent the plate '{path}' to the partner"
-        );
-    }
-
-    /// <summary>
-    /// Whether a trap plate here is being pressed for a partner, whose press must not go back to them.
-    /// </summary>
-    private bool _pressingTrapPlateForPartner;
-
-    /// <summary>
-    /// Something stepped onto a trap plate of the prison or the last thing on it got off. The plate is no
-    /// <see cref="PressurePlateBase"/>: it watches who is on it with a <see cref="TrackTriggerObjects"/>, goes down and
-    /// sets off its trap - a blade that runs along its rail, or spikes - and comes up again a while after the last
-    /// thing got off. It counts only the hero of its own game, so the trap went off only for the player who stepped on
-    /// it. The local player's step and getting off are sent, and the partner's plate is stood on in turn (see
-    /// <see cref="OnTrapPlateStep"/>): it goes down with the step that pressed this one and stays down until the player
-    /// got off again. Each game runs its own trap, which hurts whoever is in its way there.
-    /// </summary>
-    private void OnTrapPlateInside(Action<TrapPressurePlate, bool> orig, TrapPressurePlate self, bool isInside) {
-        var wasUp = self.dropRoutine == null;
-        orig(self, isInside);
-        if (_pressingTrapPlateForPartner) {
-            return;
-        }
-
-        if (!isInside) {
-            // Down for a member who still stands on it in their game, after the last thing here got off
-            if (_trapPlatesStoodOn.IsHeld(self)) {
-                self.canReturn = false;
-            }
-
-            if (_trapPlatesStoodOnHere.Remove(self) && _checkedMembers.Count > 0) {
-                SendTrapPlateStep(self, PlateLeftName);
-            }
-
-            return;
-        }
-
-        if (_checkedMembers.Count == 0 || !IsLocalHeroIn(self.tracker) || !_trapPlatesStoodOnHere.Add(self)) {
-            return;
-        }
-
-        // Only a step that starts the plate going down sets its trap off
-        SendTrapPlateStep(self, wasUp && self.dropRoutine != null ? "" : TrapPlateStoodName);
-    }
-
-    /// <summary>
-    /// Sends the local player stepping onto a trap plate, with whether the step pressed it, or getting off it.
-    /// </summary>
-    private void SendTrapPlateStep(TrapPressurePlate plate, string step) {
-        var path = ScenePath.Get(plate.transform);
-        SendToMembers(new CoopSaveUpdate {
-            Kind = CoopSaveUpdateKind.WorldTrigger,
-            Scene = plate.gameObject.scene.name,
-            ObjectPath = path,
-            StateName = step
-        });
-        Logger.Info(
-            step == PlateLeftName
-                ? $"Sent getting off the trap plate '{path}' to the partner"
-                : $"Sent the trap plate '{path}' to the partner{(step.Length == 0 ? "" : ", which was down already")}"
-        );
-    }
-
-    /// <summary>
-    /// A partner stepped onto a trap plate in their game or got off it. A step that pressed it there presses it here,
-    /// so it goes down and sets its trap off here too, unless it is down already, as it would be under a second player.
-    /// Either step keeps it down for as long as they stand on it, and it comes up once the last member got off and
-    /// nothing here stands on it.
-    /// </summary>
-    private void OnTrapPlateStep(TrapPressurePlate plate, ClientPlayerData player, string step) {
-        if (step == PlateLeftName) {
-            if (_trapPlatesStoodOn.Release(plate, player.Id) && !_trapPlatesStoodOn.IsHeld(plate)) {
-                LetTrapPlateUp(plate);
-            }
-
-            return;
-        }
-
-        if (!_trapPlatesStoodOn.Hold(plate, player.Id) || plate.plate == null) {
-            return;
-        }
-
-        if (plate.dropRoutine != null) {
-            plate.canReturn = false;
-            Logger.Info($"{player.Username} stands on the trap plate '{plate.name}', which is down here already");
-            return;
-        }
-
-        if (step == TrapPlateStoodName) {
-            return;
-        }
-
-        _pressingTrapPlateForPartner = true;
-        try {
-            plate.OnInsideStateChanged(true);
-        } finally {
-            _pressingTrapPlateForPartner = false;
-        }
-
-        Logger.Info($"{player.Username} stepped on the trap plate '{plate.name}'");
-    }
-
-    /// <summary>
-    /// Lets a trap plate that no member stands on any more come up, unless something here stands on it.
-    /// </summary>
-    private void LetTrapPlateUp(TrapPressurePlate? plate) {
-        if (plate == null || plate.tracker != null && plate.tracker.IsInside) {
-            return;
-        }
-
-        _pressingTrapPlateForPartner = true;
-        try {
-            plate.OnInsideStateChanged(false);
-        } finally {
-            _pressingTrapPlateForPartner = false;
-        }
-    }
-
-    /// <summary>
-    /// Takes a member off every trap plate here that they stood on, for a member who left the room or the save.
-    /// </summary>
-    private void ForgetTrapPlatesOf(ushort id) {
-        foreach (var plate in _trapPlatesStoodOn.Forget(id)) {
-            LetTrapPlateUp(plate);
-        }
-    }
-
-    /// <summary>
-    /// Whether the local hero is among what a trigger counts as inside it.
-    /// </summary>
-    private static bool IsLocalHeroIn(TrackTriggerObjects? tracker) {
-        var hero = HeroController.instance != null ? HeroController.instance.transform : null;
-        if (tracker == null || hero == null) {
-            return false;
-        }
-
-        foreach (var inside in tracker.InsideGameObjects) {
-            if (inside != null && (inside.transform == hero || inside.transform.IsChildOf(hero))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Sends a partner who has just walked into the room the ones of <see cref="WorldTriggerKinds"/> that went off here
     /// and stay that way until the room loads again (<see cref="WorldTriggerKind.Lasting"/>). Otherwise what goes off
     /// is only sent at the moment it does, which a partner who came in later never hears: the character that the room
@@ -617,14 +320,14 @@ internal partial class CoopSave {
             Logger.Warn($"Could not send what went off here to {player.Username}, who came in: {e.Message}");
         }
 
-        // And the rings and the plates that the local player holds here (see CoopSave.PullRings, SendPlatesTo)
+        // And the rings that the local player holds here (see CoopSave.PullRings). The plates that the local player
+        // stands on feel the local player's body in their game (see FigureBody)
         try {
             if (_checkedMembers.Contains(player.Id) && GetCurrentMarker() is { } marker && IsMember(player, marker)) {
                 SendRingHoldsTo(player);
-                SendPlatesTo(player);
             }
         } catch (Exception e) {
-            Logger.Warn($"Could not send the rings and plates held here to {player.Username}, who came in: {e.Message}");
+            Logger.Warn($"Could not send the rings held here to {player.Username}, who came in: {e.Message}");
         }
 
         // Their game loaded these from its own save, as a creature of a room that others are in is not
@@ -678,46 +381,6 @@ internal partial class CoopSave {
     private void OnWorldTrigger(ClientPlayerData player, CoopSaveUpdate update) {
         if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) ||
             !_checkedMembers.Contains(player.Id)) {
-            return;
-        }
-
-        // A plate, which names no FSM. It stands on itself for the partner and so does all that it does for a player on
-        // it - waits for them to stay, goes down, opens the door, makes the call that three plates of a shrine count -
-        // and gives up if they get off in time. Not one that the player here is on already, or that went down already.
-        // Nothing gets off a plate that has gone down, so one that came up again may still stand on itself
-        if (update.FsmName.Length == 0) {
-            if (ScenePath.Find(update.ObjectPath, update.Scene) is not { activeInHierarchy: true } target) {
-                return;
-            }
-
-            if (target.GetComponent<TrapPressurePlate>() is { } trapPlate) {
-                OnTrapPlateStep(trapPlate, player, update.StateName);
-                return;
-            }
-
-            if (target.GetComponent<PressurePlateBase>() is not { } plate) {
-                return;
-            }
-
-            // The plate stands on itself for each member who stepped on it while it could feel them, and gets off
-            // only once the last of them did. A member whose step it couldn't feel, like while the local player was
-            // the one on it, is not counted: their game sends no getting off for a plate that never took them
-            if (update.StateName == PlateLeftName) {
-                if (_platesStoodOn.Release(plate, player.Id) && !_platesStoodOn.IsHeld(plate)) {
-                    plate.OnTouchEnd(target);
-                }
-            } else if (plate.CanDepress && plate.col.enabled && (plate.player == null || plate.player == target)) {
-                // Those counted on a plate that stands on nothing are left from a press that went down, whose getting
-                // off never came: one of them kept it down here as a third member got off in time (review of 06f0f71)
-                if (plate.player == null) {
-                    _platesStoodOn.Drop(plate);
-                }
-
-                _platesStoodOn.Hold(plate, player.Id);
-                plate.OnTouchStart(target);
-                Logger.Info($"{player.Username} is on the plate '{target.name}'");
-            }
-
             return;
         }
 

@@ -821,6 +821,7 @@ internal class ClientManager : IClientManager {
 
         // Store username, so we know what to send the server if we are connected
         _username = username;
+        FigureBody.LocalName = username;
 
         // Create the appropriate transport
         IEncryptedTransport transport = transportType switch {

@@ -86,8 +86,10 @@ internal partial class CoopSave {
     /// The name that a thing of the room rolls under from the start of the room, as an action of it rolls, if it goes
     /// by no player and starts alike in every game so (see SharedDice.RoomRollName), or null: a part of the room that
     /// makes creatures that every game runs by itself (see OwnCreatures.IsRoomMaker), one that each game runs alone
-    /// (see OwnCreatures.IsAlone), one that lets creatures out (see <see cref="LetsCreaturesOut"/>), and a person of
-    /// the room as they pick how they start (see <see cref="FindStartPickKind"/>).
+    /// (see OwnCreatures.IsAlone), one that lets creatures out (see <see cref="LetsCreaturesOut"/>), a person of the
+    /// room as they pick how they start (see <see cref="FindStartPickKind"/>), and a mechanism that any player sets off
+    /// in every game by themselves or by their body (see FigureBodyRules.IsBodyMechanism), which rolled with each game's
+    /// own dice for the same touch (USER 12-20 "就一定要发随机数才可以？").
     /// </summary>
     /// <param name="action">The action that rolls.</param>
     private string? RoomRollNameOf(FsmStateAction action) {
@@ -98,7 +100,7 @@ internal partial class CoopSave {
 
         var picksItsStart = action.State is { } state && FindStartPickKind(thing, fsm, state) != null;
         return OwnCreatures.IsRoomMaker(thing) || OwnCreatures.IsAlone(thing) || picksItsStart ||
-               LetsCreaturesOut(thing)
+               LetsCreaturesOut(thing) || fsm.FsmComponent is { } machine && FigureBodyRules.IsBodyMechanism(machine)
             ? OwnCreatures.RoomRollName(thing)
             : null;
     }
