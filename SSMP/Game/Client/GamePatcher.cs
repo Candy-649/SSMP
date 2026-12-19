@@ -618,8 +618,9 @@ internal partial class GamePatcher {
 
             c.Emit(OpCodes.Ldarg_1);
             // Emit a delegate that pops the collider argument off the stack and pushes a boolean onto the stack
-            // that indicates whether the collider's game object has the tag "Player"
-            c.EmitDelegate<Func<Collider2D, bool>>(col => col.gameObject.tag == "Player");
+            // that indicates whether the collider is the local player's: it has the tag "Player" and is no body of
+            // another player (D137)
+            c.EmitDelegate<Func<Collider2D, bool>>(col => col.gameObject.tag == "Player" && !FigureBody.IsBody(col));
 
             // Branch if the tag is not "Player" to the pre-defined label, which is before the return
             // In other words, we return if it is not the local player
@@ -664,8 +665,11 @@ internal partial class GamePatcher {
 
             c.Emit(OpCodes.Ldarg_1);
             // Emit a delegate that pops the collider argument off the stack and pushes a boolean onto the stack
-            // that indicates whether the collider's game object has the tag "Player"
-            c.EmitDelegate<Func<Collider2D, bool>>(movingObj => movingObj.gameObject.tag == "Player");
+            // that indicates whether the collider is the local player's: it has the tag "Player" and is no body of
+            // another player (D137)
+            c.EmitDelegate<Func<Collider2D, bool>>(
+                movingObj => movingObj.gameObject.tag == "Player" && !FigureBody.IsBody(movingObj)
+            );
 
             // Branch if the tag is not "Player" to the pre-defined label, which is before the return
             // In other words, we return if it is not the local player

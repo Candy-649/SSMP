@@ -9,12 +9,19 @@ using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client;
 
+// SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
+using Fsm = HutongGames.PlayMaker.Fsm;
+
 /// <summary>
 /// The mechanisms of the room that the bodies of other players may feel (see <see cref="FigureBodyRules"/>) which the
 /// game made for its own player alone, made to bear several players at once and to roll alike in every game:
-/// - Plates, and platforms that tilt or sink under a player, keep only the last thing that stood on them, and let go
-///   as that one leaves: with the local player on a plate and a partner's body stepping on and off it again, the plate
+/// - Plates, platforms that tilt or sink under a player and the state machines of the mechanisms that hear solid
+///   touches - cages that sway, the pans of the scales, floors that dip - keep only the last thing that stood on them,
+///   or let go as anything leaves: with the local player on one and a partner's body stepping on and off it again, it
 ///   came up under the local player. Each now keeps all that stand on it and lets go once the last of them left.
+/// - A plate that comes up again throws the local hero off it in a short bounce, whatever of the player's tag it comes
+///   up under, and shakes the pad as it goes down and comes up: neither for the body of another player, whose own game
+///   does it to them, nor for a plate that went down for a member who was here first (see <see cref="PressAlone"/>).
 /// - Eggs that burst at a touch, three times in ten, and rubble that rolls away at a touch by the dice, each game
 ///   rolled by itself for the same touch. A touch of a player now rolls from the room, what was touched, who touched
 ///   it and how many times they did, the same in every game, with nothing sent (USER 12-20 "就一定要发随机数才可以？").
@@ -26,15 +33,40 @@ internal static class FigureBodyParts {
     private static readonly Dictionary<Component, HashSet<GameObject>> StoodOn = new();
 
     /// <summary>
+    /// What stands on each state machine of a mechanism that hears solid touches.
+    /// </summary>
+    private static readonly Dictionary<Fsm, HashSet<GameObject>> MachineStoodOn = new();
+
+    /// <summary>
+    /// Whether each state machine that a player touched is a mechanism that bodies may feel, worked out once.
+    /// </summary>
+    private static readonly Dictionary<Fsm, bool> Mechanisms = new();
+
+    /// <summary>
+    /// What holds each plate down, or held it as it went down: the plate forgets it as its collider goes away under it,
+    /// before it opens or calls what it is wired to, and before it comes up again.
+    /// </summary>
+    private static readonly Dictionary<PressurePlateBase, GameObject> Holders = new();
+
+    /// <summary>
     /// How many times each player touched each thing that rolls at a touch, in the rooms there are.
     /// </summary>
     private static readonly Dictionary<(Component Part, string Player), int> Touches = new();
+
+    /// <summary>
+    /// Whether a plate is being pressed for a member who was here first, which nothing stands on.
+    /// </summary>
+    private static bool _pressingAlone;
 
     /// <summary>
     /// The methods hooked here, each with what is done in its place.
     /// </summary>
     internal static IEnumerable<(MethodInfo? Method, Delegate Detour)> GetHooks() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        yield return (
+            typeof(PressurePlateBase).GetMethod("OnCollisionEnter2D", flags, null, [typeof(Collision2D)], null),
+            new Action<Action<PressurePlateBase, Collision2D>, PressurePlateBase, Collision2D>(OnPlateCollisionEnter)
+        );
         yield return (
             typeof(PressurePlateBase).GetMethod("OnTouchStart", flags, null, [typeof(GameObject)], null),
             new Action<Action<PressurePlateBase, GameObject>, PressurePlateBase, GameObject>(OnPlateTouchStart)
@@ -66,6 +98,14 @@ internal static class FigureBodyParts {
             new Action<Action<FloatingPlatform, Collision2D>, FloatingPlatform, Collision2D>(OnFloatingPlatformExit)
         );
         yield return (
+            typeof(Fsm).GetMethod("OnCollisionEnter2D", flags, null, [typeof(Collision2D)], null),
+            new Action<Action<Fsm, Collision2D>, Fsm, Collision2D>(OnMachineCollisionEnter)
+        );
+        yield return (
+            typeof(Fsm).GetMethod("OnCollisionExit2D", flags, null, [typeof(Collision2D)], null),
+            new Action<Action<Fsm, Collision2D>, Fsm, Collision2D>(OnMachineCollisionExit)
+        );
+        yield return (
             typeof(TouchBreak).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
             new Action<Action<TouchBreak, Collider2D>, TouchBreak, Collider2D>(
                 (orig, self, other) => RollAlike(self, other, () => orig(self, other))
@@ -87,9 +127,19 @@ internal static class FigureBodyParts {
             StoodOn.Remove(part);
         }
 
+        foreach (var machine in MachineStoodOn.Keys.Where(machine => machine.FsmComponent == null).ToList()) {
+            MachineStoodOn.Remove(machine);
+        }
+
+        foreach (var plate in Holders.Keys.Where(plate => plate == null).ToList()) {
+            Holders.Remove(plate);
+        }
+
         foreach (var key in Touches.Keys.Where(key => key.Part == null).ToList()) {
             Touches.Remove(key);
         }
+
+        Mechanisms.Clear();
     }
 
     /// <summary>
@@ -97,44 +147,105 @@ internal static class FigureBodyParts {
     /// </summary>
     internal static void Forget() {
         StoodOn.Clear();
+        MachineStoodOn.Clear();
+        Mechanisms.Clear();
+        Holders.Clear();
         Touches.Clear();
+    }
+
+    /// <summary>
+    /// Presses a plate of a door for a member who was here first, in whose game it is down with nothing on it any more
+    /// (see CoopSave.SendDownDoorPlatesTo): it stands on itself, which nothing gets off, as before the bodies.
+    /// </summary>
+    internal static void PressAlone(PressurePlateBase plate) {
+        _pressingAlone = true;
+        try {
+            plate.OnTouchStart(plate.gameObject);
+        } finally {
+            _pressingAlone = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether a plate is held down, or went down, for another player than the local one: under the body of another
+    /// player, or standing on itself for a member who was here first.
+    /// </summary>
+    internal static bool IsPressedForAnother(PressurePlateBase plate) {
+        var holder = plate.player != null ? plate.player : Holders.TryGetValue(plate, out var held) ? held : null;
+        return holder != null && (holder == plate.gameObject || FigureBody.IsBody(holder));
+    }
+
+    /// <summary>
+    /// A plate that has just come up again throws the local hero off it, whatever of the player's tag it comes up under:
+    /// not for a body, whose player's own game throws them.
+    /// </summary>
+    private static void OnPlateCollisionEnter(
+        Action<PressurePlateBase, Collision2D> orig,
+        PressurePlateBase self,
+        Collision2D collision
+    ) {
+        if (Time.fixedTime <= self.forceTouchedTime && FigureBody.IsBody(collision.collider)) {
+            return;
+        }
+
+        orig(self, collision);
     }
 
     /// <summary>
     /// Something stands on a plate: the first of them presses it, as the game has it for its player; the others only
     /// keep it down.
     /// </summary>
-    private static void OnPlateTouchStart(Action<PressurePlateBase, GameObject> orig, PressurePlateBase self, GameObject toucher) {
-        var on = StandOn(self, toucher);
-        if (on.Count == 1 || self.player == null) {
+    private static void OnPlateTouchStart(
+        Action<PressurePlateBase, GameObject> orig,
+        PressurePlateBase self,
+        GameObject toucher
+    ) {
+        if (_pressingAlone) {
             orig(self, toucher);
+            Holders[self] = toucher;
+            return;
+        }
+
+        var on = StandOn(StoodOn, self, toucher);
+        if (on.Count == 1 || self.player == null || !self.player.activeInHierarchy) {
+            orig(self, toucher);
+            Holders[self] = toucher;
         }
     }
 
     /// <summary>
     /// Something got off a plate: it lets go only as the last of them did, and keeps one that is still on it as the
-    /// one on it.
+    /// one on it. A plate whose collider went away under them went down, and keeps who held it.
     /// </summary>
-    private static void OnPlateTouchEnd(Action<PressurePlateBase, GameObject> orig, PressurePlateBase self, GameObject toucher) {
-        if (GetOff(self, toucher) is not { } still) {
-            orig(self, toucher);
+    private static void OnPlateTouchEnd(
+        Action<PressurePlateBase, GameObject> orig,
+        PressurePlateBase self,
+        GameObject toucher
+    ) {
+        if (GetOff(StoodOn, self, toucher) is { } still) {
+            if (self.player == toucher) {
+                self.player = still;
+                Holders[self] = still;
+            }
+
             return;
         }
 
-        if (self.player == toucher) {
-            self.player = still;
+        orig(self, toucher);
+        if (self.col.enabled && self.player == null) {
+            Holders.Remove(self);
         }
     }
 
     /// <summary>
-    /// The pad shakes for the local player's weight on a plate, not for a partner's body.
+    /// The pad shakes for the local player's weight on a plate, not for another player's.
     /// </summary>
     private static void OnPlateVibration(
         Action<PressurePlateBase, VibrationDataAsset> orig,
         PressurePlateBase self,
         VibrationDataAsset vibration
     ) {
-        if (!FigureBody.IsBody(self.player)) {
+        if (!IsPressedForAnother(self)) {
             orig(self, vibration);
         }
     }
@@ -147,7 +258,7 @@ internal static class FigureBodyParts {
     private static void OnTiltPlatEnter(Action<TiltPlat, Collision2D> orig, TiltPlat self, Collision2D collision) {
         orig(self, collision);
         if (!self.useChildColliders && self.heroTrans == collision.transform) {
-            StandOn(self, collision.transform.gameObject);
+            StandOn(StoodOn, self, collision.transform.gameObject);
         }
     }
 
@@ -156,7 +267,7 @@ internal static class FigureBodyParts {
     /// still on it until then.
     /// </summary>
     private static void OnTiltPlatExit(Action<TiltPlat, Collision2D> orig, TiltPlat self, Collision2D collision) {
-        if (!self.useChildColliders && GetOff(self, collision.transform.gameObject) is { } still) {
+        if (!self.useChildColliders && GetOff(StoodOn, self, collision.transform.gameObject) is { } still) {
             if (self.heroTrans == collision.transform) {
                 self.heroTrans = still.transform;
             }
@@ -179,7 +290,7 @@ internal static class FigureBodyParts {
         var landing = self.landReactRoutine;
         orig(self, collision);
         if (!self.useChildColliders && self.landReactRoutine != landing) {
-            StandOn(self, collision.gameObject);
+            StandOn(StoodOn, self, collision.gameObject);
         }
     }
 
@@ -191,7 +302,7 @@ internal static class FigureBodyParts {
         FloatingPlatform self,
         Collision2D collision
     ) {
-        if (!self.useChildColliders && GetOff(self, collision.gameObject) != null) {
+        if (!self.useChildColliders && GetOff(StoodOn, self, collision.gameObject) != null) {
             return;
         }
 
@@ -199,15 +310,66 @@ internal static class FigureBodyParts {
     }
 
     /// <summary>
-    /// Keeps something among what stands on a part, and gives what stands on it now.
+    /// A player touches a state machine of a mechanism that hears solid touches: it is kept among what stands on it.
     /// </summary>
-    private static HashSet<GameObject> StandOn(Component part, GameObject toucher) {
-        if (!StoodOn.TryGetValue(part, out var on)) {
-            on = [];
-            StoodOn[part] = on;
+    private static void OnMachineCollisionEnter(Action<Fsm, Collision2D> orig, Fsm self, Collision2D collision) {
+        orig(self, collision);
+        if (IsPlayer(collision.collider) && IsMechanism(self)) {
+            StandOn(MachineStoodOn, self, collision.collider.gameObject);
+        }
+    }
+
+    /// <summary>
+    /// A player gets off a state machine of a mechanism that hears solid touches: the machine hears it only as the last
+    /// of them did, so a cage or a pan of the scales comes up only once nobody stands on it any more.
+    /// </summary>
+    private static void OnMachineCollisionExit(Action<Fsm, Collision2D> orig, Fsm self, Collision2D collision) {
+        if (IsPlayer(collision.collider) && GetOff(MachineStoodOn, self, collision.collider.gameObject) != null) {
+            return;
         }
 
-        on.RemoveWhere(each => each == null);
+        orig(self, collision);
+    }
+
+    /// <summary>
+    /// Whether a collider is a player's: the local hero's, or the body of another player.
+    /// </summary>
+    private static bool IsPlayer(Collider2D collider) {
+        if (FigureBody.IsBody(collider)) {
+            return true;
+        }
+
+        var hero = HeroController.SilentInstance;
+        return hero != null && collider.gameObject == hero.gameObject;
+    }
+
+    /// <summary>
+    /// Whether a state machine is a mechanism that bodies may feel.
+    /// </summary>
+    private static bool IsMechanism(Fsm machine) {
+        if (!Mechanisms.TryGetValue(machine, out var mechanism)) {
+            mechanism = machine.FsmComponent is { } component && FigureBodyRules.IsBodyMechanism(component);
+            Mechanisms[machine] = mechanism;
+        }
+
+        return mechanism;
+    }
+
+    /// <summary>
+    /// Keeps something among what stands on a part, and gives what stands on it now. What was switched off without
+    /// getting off is taken off first.
+    /// </summary>
+    private static HashSet<GameObject> StandOn<TPart>(
+        Dictionary<TPart, HashSet<GameObject>> all,
+        TPart part,
+        GameObject toucher
+    ) where TPart : notnull {
+        if (!all.TryGetValue(part, out var on)) {
+            on = [];
+            all[part] = on;
+        }
+
+        on.RemoveWhere(each => each == null || !each.activeInHierarchy);
         on.Add(toucher);
         return on;
     }
@@ -215,18 +377,22 @@ internal static class FigureBodyParts {
     /// <summary>
     /// Takes something off what stands on a part, giving something that still stands on it, or null if nothing does.
     /// </summary>
-    private static GameObject? GetOff(Component part, GameObject toucher) {
-        if (!StoodOn.TryGetValue(part, out var on)) {
+    private static GameObject? GetOff<TPart>(
+        Dictionary<TPart, HashSet<GameObject>> all,
+        TPart part,
+        GameObject toucher
+    ) where TPart : notnull {
+        if (!all.TryGetValue(part, out var on)) {
             return null;
         }
 
         on.Remove(toucher);
-        on.RemoveWhere(each => each == null);
+        on.RemoveWhere(each => each == null || !each.activeInHierarchy);
         if (on.Count > 0) {
             return on.First();
         }
 
-        StoodOn.Remove(part);
+        all.Remove(part);
         return null;
     }
 

@@ -320,14 +320,16 @@ internal partial class CoopSave {
             Logger.Warn($"Could not send what went off here to {player.Username}, who came in: {e.Message}");
         }
 
-        // And the rings that the local player holds here (see CoopSave.PullRings). The plates that the local player
-        // stands on feel the local player's body in their game (see FigureBody)
+        // And the rings that the local player holds here (see CoopSave.PullRings), and the plates of doors that are
+        // down here (see SendDownDoorPlatesTo). The plates that the local player stands on feel the local player's body
+        // in their game (see FigureBody)
         try {
             if (_checkedMembers.Contains(player.Id) && GetCurrentMarker() is { } marker && IsMember(player, marker)) {
                 SendRingHoldsTo(player);
+                SendDownDoorPlatesTo(player);
             }
         } catch (Exception e) {
-            Logger.Warn($"Could not send the rings held here to {player.Username}, who came in: {e.Message}");
+            Logger.Warn($"Could not send the rings and plates held here to {player.Username}, who came in: {e.Message}");
         }
 
         // Their game loaded these from its own save, as a creature of a room that others are in is not
@@ -340,6 +342,39 @@ internal partial class CoopSave {
             } catch (Exception e) {
                 Logger.Warn($"Could not send how the lanterns stand to {player.Username}, who came in: {e.Message}");
             }
+        }
+    }
+
+    /// <summary>
+    /// Sends a member who walked into the room the plates of doors here that are down with nothing on them any more: in
+    /// the member's game, which just loaded the room, such a plate was up, and the door that it opens shut (USER 12-04
+    /// "123去修", D130). A plate of a timed door and one that stays down for good; not a lift's, which is the lift's
+    /// (see OnLiftPlateActivate), nor one that went down here for a member who came in, whose game tells it. Each
+    /// stands on itself there (see FigureBodyParts.PressAlone). A plate that someone still stands on goes down there
+    /// under their body (see FigureBody).
+    /// </summary>
+    /// <param name="player">The member who walked in.</param>
+    private void SendDownDoorPlatesTo(ClientPlayerData player) {
+        var doors = new HashSet<TempPressurePlate>();
+        foreach (var gate in UnityEngine.Object.FindObjectsByType<TempGate>(FindObjectsSortMode.None)) {
+            doors.Add(gate.plate);
+        }
+
+        foreach (var plate in UnityEngine.Object.FindObjectsByType<PressurePlateBase>(FindObjectsSortMode.None)) {
+            var door = plate is PersistentPressurePlate || plate is TempPressurePlate temp && doors.Contains(temp);
+            if (!door || plate.col.enabled || plate.player == plate.gameObject) {
+                continue;
+            }
+
+            var path = ScenePath.Get(plate.transform);
+            Send(new CoopSaveUpdate {
+                TargetId = player.Id,
+                Kind = CoopSaveUpdateKind.WorldTrigger,
+                Scene = plate.gameObject.scene.name,
+                ObjectPath = path,
+                StateName = ""
+            });
+            Logger.Info($"Sent the door plate '{path}', which is down here, to {player.Username}, who came in");
         }
     }
 
@@ -381,6 +416,19 @@ internal partial class CoopSave {
     private void OnWorldTrigger(ClientPlayerData player, CoopSaveUpdate update) {
         if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) ||
             !_checkedMembers.Contains(player.Id)) {
+            return;
+        }
+
+        // A plate of a door, which names no FSM, that is down in the game of a member who was here first (see
+        // SendDownDoorPlatesTo): it goes down here too, unless something stands on it or it is down already
+        if (update.FsmName.Length == 0) {
+            if (ScenePath.Find(update.ObjectPath, update.Scene) is { activeInHierarchy: true } target &&
+                target.GetComponent<PressurePlateBase>() is { } plate && plate.CanDepress && plate.col.enabled &&
+                plate.player == null) {
+                FigureBodyParts.PressAlone(plate);
+                Logger.Info($"The door plate '{target.name}' goes down here, as it is down for {player.Username}");
+            }
+
             return;
         }
 

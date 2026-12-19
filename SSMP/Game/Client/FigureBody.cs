@@ -29,7 +29,12 @@ namespace SSMP.Game.Client;
 /// as it is without bodies. Nor does the game find the body where it looks for its own player: by the hero's tag, in
 /// the places that count who is in them as they switch on (TrackTriggerObjects, which count only bodies in a
 /// mechanism's), and along the lines that the hero's own state machines cast through every layer, which hit no body.
+/// The doors, the prompts and the place to come back to after a fall ask for no body besides, whatever gets past.
+///
+/// It steps after every other script, so that what they switch on or move in their own steps is judged before the
+/// physics runs.
 /// </summary>
+[DefaultExecutionOrder(32000)]
 internal class FigureBody : MonoBehaviour {
     /// <summary>
     /// The layer of the player's own hero (9), whose touches the room's mechanisms answer.
@@ -168,6 +173,20 @@ internal class FigureBody : MonoBehaviour {
             new Action<Action<string, List<GameObject>>, string, List<GameObject>>(OnFindGameObjectsWithTagInto)
         );
         AddHook(
+            typeof(HazardRespawnTrigger).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
+            new Action<Action<HazardRespawnTrigger, Collider2D>, HazardRespawnTrigger, Collider2D>(
+                (orig, self, other) => {
+                    if (!IsBody(other)) {
+                        orig(self, other);
+                    }
+                }
+            )
+        );
+        AddHook(
+            typeof(GameManager).GetMethod("SimulateSceneStartPhysics", flags, null, Type.EmptyTypes, null),
+            new Action<Action<GameManager>, GameManager>(OnSimulateSceneStartPhysics)
+        );
+        AddHook(
             typeof(TrackTriggerObjects).GetMethod("IsIgnored", flags, null, [typeof(GameObject)], null),
             new Func<Func<TrackTriggerObjects, GameObject, bool>, TrackTriggerObjects, GameObject, bool>(
                 OnTrackerIsIgnored
@@ -211,6 +230,31 @@ internal class FigureBody : MonoBehaviour {
             Hooks.Add(new Hook(method, detour));
         } catch (Exception e) {
             Logger.Error($"Could not hook {method.DeclaringType?.Name}.{method.Name} for the bodies:\n{e}");
+        }
+    }
+
+    /// <summary>
+    /// As a room starts, the game runs three seconds of its physics at once, with no step of the bodies between: a body
+    /// in it would go on at its last speed through the room, past colliders that nothing judged yet. The bodies sit that
+    /// out, and come back where they are, judged, before the next step.
+    /// </summary>
+    private static void OnSimulateSceneStartPhysics(Action<GameManager> orig, GameManager self) {
+        var away = new List<FigureBody>();
+        foreach (var body in Bodies.Values) {
+            if (body != null && body._body != null && body._body.activeSelf) {
+                body._body.SetActive(false);
+                away.Add(body);
+            }
+        }
+
+        try {
+            orig(self);
+        } finally {
+            foreach (var body in away) {
+                if (body != null && body.isActiveAndEnabled) {
+                    body.PutWhereHeard();
+                }
+            }
         }
     }
 
@@ -335,15 +379,19 @@ internal class FigureBody : MonoBehaviour {
         BodyObjects.Add(_body);
     }
 
-    private void OnEnable() {
+    private void OnEnable() => PutWhereHeard();
+
+    /// <summary>
+    /// Puts the body, still, where the player was last heard to be, and judges what is around it before the first step
+    /// of the physics that it is in, as in every step after.
+    /// </summary>
+    private void PutWhereHeard() {
         var place = (Vector2) _interpolation.LastHeard;
         _body.transform.position = place;
         _rigidbody.position = place;
         _rigidbody.linearVelocity = Vector2.zero;
         TurnLikeTheFigure();
         _body.SetActive(true);
-
-        // Before the first step of the physics that it is in, as in every step after
         FigureBodyGate.KeepAway(_box, place, place);
     }
 
