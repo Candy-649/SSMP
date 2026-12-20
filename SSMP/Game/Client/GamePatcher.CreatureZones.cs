@@ -67,6 +67,12 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Whether a state machine is one of the zones of the room that count every player (see FigureBodyRules, which
+    /// keeps the bodies of other players out of them).
+    /// </summary>
+    internal static bool IsCreatureZone(Fsm fsm) => CreatureZones.ContainsKey(fsm);
+
+    /// <summary>
     /// Finds the zones of the room that is entered.
     /// </summary>
     private static void OnCreatureZonesSceneChanged(Scene oldScene, Scene newScene) {

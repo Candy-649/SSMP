@@ -449,7 +449,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// Whether an object belongs to an NPC: it is called one, or it has a component of one.
     /// </summary>
-    private static bool IsNpc(GameObject? gameObject) {
+    internal static bool IsNpc(GameObject? gameObject) {
         if (gameObject == null) {
             return false;
         }

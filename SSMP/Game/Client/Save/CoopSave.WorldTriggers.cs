@@ -549,6 +549,28 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a state machine is of one of the kinds of traps that the game of the player who sets one off tells the
+    /// others of (see WorldTriggerKinds), whichever state it is in: the bodies of other players are kept from them (see
+    /// FigureBodyRules), or they would go off twice.
+    /// </summary>
+    internal static bool IsWorldTrigger(PlayMakerFSM machine) {
+        var name = machine.gameObject.name;
+        foreach (var kind in WorldTriggerKinds) {
+            if (kind.FsmName != machine.FsmName) {
+                continue;
+            }
+
+            foreach (var prefix in kind.NamePrefixes) {
+                if (name.StartsWith(prefix, StringComparison.Ordinal)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// What kind of trap an object is, or null if it is none of them or is one that is driven by something the two
     /// games already agree about.
     /// </summary>

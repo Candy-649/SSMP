@@ -10,15 +10,28 @@ using Object = UnityEngine.Object;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// What of a room may feel the body of another player's character (see <see cref="FigureBody"/>): the mechanisms of the
-/// room, which answer any player's touch by changing only the room - a plate going down, a floor giving way, grass
-/// swaying - in every game alike. A collider may feel a body when the scripts that hear its touches are such mechanisms,
-/// or hear them without doing anything to a body, and nothing else: what hears a touch to change the local player's own
-/// things, or anything not listed here, keeps the whole collider from the bodies, and stays as it is without them.
+/// What of a room may feel the body of another player's character (see <see cref="FigureBody"/>): everything that hears
+/// a touch of a player, as it hears the local player's, but for what is kept from the bodies (USER 12-20 "我更希望是那个客
+/// 机的身体可以触发所有东西，除了某些被屏蔽，而不是出一个问题加一部分"). Kept is what acts on the local player's own things -
+/// a door into the next room, a prompt, the camera, the music, a pickup, a respawn point, their saved data - what moves,
+/// holds or stops the local player, and what the mod runs for every player another way: the creatures and what is left
+/// of them, the arenas, the boss rooms, the lifts, the races, the places that each player has to themselves, the zones
+/// that count every player, the traps that the setter's game tells the others of, and the breaks that it follows.
+/// Before, only the mechanisms listed here did, and each one found later was added as it came: the salt spores of the
+/// sea did not burst for a partner who walked up to them.
 ///
-/// The lists come from going through every script and state machine of the game that hears a touch of the hero's layer
-/// (12-20): what each does with a touch, whether it reads or moves the local player, and whether it bears two players
-/// on it at once (see FigureBodyParts for those that keep only one).
+/// A script that hears the touches of a collider itself is judged by its class: kept if it or a class it comes from is
+/// listed (see <see cref="Kept"/>), of no account if it does nothing to a body (see <see cref="Inert"/>), and a mechanism
+/// otherwise. A state machine that hears them is judged by what its actions do, as they are written in it, without
+/// loading them (see <see cref="MayHear"/>): a state machine whose actions are loaded before it starts throws on every
+/// one of them. What passes a touch on - a tracker of who is in a place, a script that tells others of a touch, a proxy
+/// of PlayMaker - is judged by what it tells: a tracker counts the bodies only if everything that reads it may feel
+/// them (see <see cref="IsAllowedTracker"/>). A collider feels the bodies when something that hears its touches is a
+/// mechanism and nothing that hears them is kept.
+///
+/// The first turn of this (12-20, never published) let the regions of the camera, the frost, the darkness and the music,
+/// the trackers that pick up the items on the floor and the like count the partner's body, as kept classes that come
+/// from the tracker went by the tracker's rule, and loaded the actions of state machines that had not started (review).
 /// </summary>
 internal static class FigureBodyRules {
     /// <summary>
@@ -32,41 +45,107 @@ internal static class FigureBodyRules {
     private static readonly string[] CollisionMethods = ["OnCollisionEnter2D", "OnCollisionStay2D", "OnCollisionExit2D"];
 
     /// <summary>
-    /// The scripts of the game that are mechanisms of the room, by the name of their class.
+    /// The scripts of the game that are kept from the bodies, by the name of their class or of a class they come from:
+    /// those that hear touches themselves, those that hear a script that tells of a touch, and those that pass a touch
+    /// on to what may be any of them. From going through the 234 classes of the game that hear a touch, and every class
+    /// that reads a tracker or hears a script that tells of a touch (12-20, 12-21).
     /// </summary>
-    private static readonly HashSet<string> Scripts = new(StringComparer.Ordinal) {
-        // Plates that go down under a player and open, call or set off what they are wired to
-        "PersistentPressurePlate", "TempPressurePlate",
+    private static readonly HashSet<string> Kept = new(StringComparer.Ordinal) {
+        // What changes what the local player sees, hears or feels: the camera, titles, music, sounds, atmosphere,
+        // darkness, colours, masks, the map, the pad, the needolin's lines and loop, memories, characters that turn to
+        // look at the local player
+        "AdditiveLoreSceneController", "AreaTitleController", "AtmosRegion", "BlackThreadImpacter", "CameraLockArea",
+        "CameraOffsetArea", "CameraShakeAnimator", "CameraShakeRegion", "CaravanMusicControl",
+        "CurrencyCounterAppearRegion", "DarknessRegion", "DeepMemoryApproachEffect", "DeepSaltRegion", "FadeGroup",
+        "FrostRegion", "GateSetAudio", "GradeTrigger", "HeroPerformanceSingReaction", "HeroTriggerFader",
+        "HeroVibrationRegion", "HeroVibrationRegionBasic", "LookAnimNPC", "MapSceneRegion", "MusicRegion",
+        "NeedolinTextOwner", "OverrideNeedolinLoop", "RainVibrationRegion", "RegionSetAudio", "Remasker",
+        "SceneAppearanceRegion", "TipOverObject", "Unmasker", "WindCameraRegion", "WorldRumbleArea",
 
-        // Floors and platforms that dip, tilt, sag, sink or creak under a player
-        "BoneSegment", "DustyPlatform", "FloatingPlatform", "MossClump", "SplineDepress", "TiltPlat", "VinePlatform",
+        // What moves, holds, carries, slows or stops the local player
+        "ActiveRegion", "AutoNoClamberRegion", "ConveyorZone", "GrabTrigger", "HeroDetect", "HeroPlatformCollisionSplit",
+        "HeroPlatformStick", "HeroTouchForce", "IgnoreHeroCollision", "NoClamberRegion", "NoWallClingRegion",
+        "NoWaterInteractionRegion", "ObjectBounce", "PlayerCollisionEntryVelocity2D", "SilkPusher", "SlideSurface",
+        "SwimSpeedDamper", "UmbrellaWindRegion", "VentRegion", "WalkArea", "WaterDetector", "WaterfallRegion",
+        "WindRegion",
 
-        // What glows, sways, rolls away or bursts at a touch (the last two by the dice, rolled alike: FigureBodyParts)
-        "GlowResponse", "GlowResponseCoal", "GrassBehaviour", "PushableRubble", "TouchBreak"
+        // The local player's own parts and tools
+        "HeroBox", "HeroController", "HeroDownAttack", "HeroWaterController", "SilkSnare", "SpellFluke",
+
+        // Where the local player goes and comes back, and what loads for them: doors, ways to other rooms, the mist
+        // maze, respawn points, rooms loaded ahead, the end of the game
+        "EndBeta", "HazardRespawnTrigger", "RespawnTrigger", "SceneTransitionZoneBase", "ScenePreloader",
+        "TransitionPoint",
+
+        // What asks the local player something or gives them something: prompts, characters to talk to, boards,
+        // orbs of memory, the items and the money on the floor, what heals, benches, their saved data
+        "AntRegion", "BellBench", "CollectableItemPickup", "CurrencyObjectBase", "DreamPlant", "DreamPlantOrb",
+        "DropCrystal", "GlobControl", "InteractableBase", "LifebloodGlob", "MemoryOrb", "SetPlayerDataBool",
+
+        // What the mod runs for every player another way: the creatures' ranges, what wakes them and what attacks from
+        // them, what is left of a creature that brings out more, arenas and the doors of boss rooms, lifts, trapdoors,
+        // the falling cogs, the heat lamps, races and catching games, the bubbles to bounce off, the kelp's pushes, the
+        // lava, the trip wires, the breaks that another player's game tells of, what kills creatures at once, the blows
+        // of what hurts creatures
+        "ActivateChildrenOnContact", "ActivationRange", "AlertRange", "BatchKillEvent", "BattleScene",
+        "BossDoorCage", "BossDoorCompletionStates", "BossDoorTargetLock", "BossSequenceBindingsDoor",
+        "BossSequenceDoor", "BossStatue", "BossStatueDreamToggle", "BossStatueExtraFlashEffect",
+        "BossStatueFlashEffect", "BossStatueLever", "BounceBubble", "BreakableBreaker", "BreakableInfectedVine",
+        "BreakableObject", "BreakablePoleTopLand", "BreakableTriggerBreak", "BridgeLever", "CatchingGameCatcher",
+        "CorpseHatcher", "CorpseZomHive", "DamageEnemies", "EnemyWakeRegion", "GrimmEnemyRange", "GrimmballControl",
+        "LavaBox", "LiftControl", "LiftPlatform", "PirateSubControl", "RangeAttackGroup", "RangeAttacker",
+        "SandRegionCollisionBreakable", "SpikeCogFall", "SprintRaceLapMarker", "SwimBumpResponse", "ToolRing",
+        "Trapdoor", "TripWire", "WeaverHeatLamp", "WeaverLift", "WeaverLiftButton",
+
+        // What passes a touch on to what may be any of the above, unknown here
+        "DemoModeBehaviour", "DetectGameObjectEntry", "EventResponder", "SendEventToRegisterOnTriggerEnter",
+        "SendEventToRegisterOnTriggerExit", "SendFSMEventOnEntry", "TimedEventCaller", "TrackTriggerEvent",
+        "TrackTriggerResponder", "TriggerActivateComponent", "TriggerActivateGameObject", "TriggerEnterSendMessage",
+        "TriggerEvent", "TriggerStaySubEvent"
     };
 
     /// <summary>
     /// The scripts of the game that hear touches but do nothing to a body: they act only on what has the hero's own
-    /// parts (its controller, its light, what floats in water), on other layers or tags, or on nothing. They keep no
-    /// mechanism beside them from the bodies, and let none feel them alone.
+    /// parts (its controller, its light, what floats in water), on other layers or tags, or on nothing. They neither keep
+    /// what is beside them from the bodies nor let the collider feel them by themselves.
     /// </summary>
     private static readonly HashSet<string> Inert = new(StringComparer.Ordinal) {
         "ActiveCorpse", "AirZone", "BreakOnHazard", "CoalBurn", "ConveyorBelt", "ConveyorSpeedZone", "CorpseCatcher",
         "CurrencyCatcher", "DamageHero", "EnemyBullet", "EnviroRegion", "GrassCut", "GrassWind", "HeroBouncer",
         "KillOnContact", "LavaCorpseSplash", "LechPusherWall", "ReelbugDestroyer", "RestBench", "Roof", "SandRegion",
         "SendEnemyMessageTrigger", "SilkAcidRegion", "SmashableTile", "SurfaceWaterFloat", "SurfaceWaterRegion",
-        "SurfaceWaterSplasher", "SuspendedPlatform", "TransferVelocityOnCollide", "WalkSlope", "ZapGrassCluster"
+        "SurfaceWaterSplasher", "SuspendedPlatform", "TransferVelocityOnCollide", "WalkSlope"
     };
 
     /// <summary>
-    /// The scripts that a plate or a dipping platform may play when it goes down and comes up: sounds alone.
+    /// The calls of a platform that dips which take the local player along or read how fast they go: the ride of a
+    /// lift, the speed panel of the weavers.
     /// </summary>
-    private static readonly HashSet<string> SoundScripts = new(StringComparer.Ordinal) {
-        nameof(AudioSource), "AudioSourcePitchRandomizer", "PlayRandomAudioEvent"
+    private static readonly HashSet<string> KeptCalls = new(StringComparer.Ordinal) {
+        "BeginTransport", "CancelTransport", "RecordSpeed"
     };
 
     /// <summary>
-    /// The state machines that are mechanisms of the room.
+    /// What the name of an action of a state machine has in it that acts on the local player's own things, which keeps
+    /// the state machine from the bodies (see <see cref="ActsOnLocalPlayer"/>). A shake of the camera is a mechanism's
+    /// own: the chunks of snow, the gates of the coral.
+    /// </summary>
+    private static readonly string[] LocalPlayerWords = [
+        "Hero", "PlayerData", "Camera", "CamLock", "SetCam", "Hud", "HUD", "Music", "Atmos", "Snapshot", "Prompt",
+        "Dialogue", "Npc", "NPC", "Bench", "Respawn", "Vibration", "AreaTitle", "Darkness", "Journal", "Quest",
+        "Collectable", "Inventory", "RelinquishControl", "RegainControl", "SceneTransition", "LoadScene", "BeginScene",
+        "SaveGame", "Achievement", "Currency", "Silk", "Rosary", "Tool", "Crest", "Map", "SendEventToRegister",
+        "Tutorial", "Reminder", "FadeAudio", "Needolin", "Tension"
+    ];
+
+    /// <summary>
+    /// What the name of a variable of a state machine has in it that holds the local player.
+    /// </summary>
+    private static readonly string[] LocalPlayerVariableWords = ["Hero", "hero", "Player", "player", "Hornet", "hornet"];
+
+    /// <summary>
+    /// The state machines checked as mechanisms of the room (12-20), which feel the bodies whatever their actions look
+    /// like, and which roll the same dice in every game as any player sets them off (see <see cref="IsBodyMechanism"/>).
     /// </summary>
     private static readonly FsmRule[] Fsms = [
         // Cages and nets hung up that sway as a player lands on them, and some that drop and stay down
@@ -104,9 +183,9 @@ internal static class FigureBodyRules {
     ];
 
     /// <summary>
-    /// What a state machine of the room must be to be a mechanism: its name, how the name of its object starts, and,
-    /// where those are not enough to tell it from others, how the name of the object's parent starts and an action that
-    /// the state it waits in, Idle, must have.
+    /// What a state machine of the room must be to be a checked mechanism: its name, how the name of its object starts,
+    /// and, where those are not enough to tell it from others, how the name of the object's parent starts and an action
+    /// that the state it waits in, Idle, must have, as it is written in it.
     /// </summary>
     private sealed class FsmRule(string fsm, string[] objects, string? parent = null, string? idleAction = null) {
         /// <summary>
@@ -124,12 +203,12 @@ internal static class FigureBodyRules {
             }
 
             return idleAction == null || machine.Fsm?.GetState("Idle") is { } idle &&
-                idle.Actions.Any(action => action != null && action.GetType().Name == idleAction);
+                WrittenActionsOf(idle).Any(action => action.Name == idleAction);
         }
     }
 
     /// <summary>
-    /// What a script that hears touches is to a body, worked out from what it is wired to.
+    /// What a script that hears touches is to a body.
     /// </summary>
     private enum Verdict {
         Allowed,
@@ -192,107 +271,401 @@ internal static class FigureBodyRules {
     private static readonly FieldInfo? ReceivedEventCalls = Fields(typeof(EventBase), "ReceivedEvent")[0];
 
     /// <summary>
-    /// The trackers of who is in a place of the room that are the eyes of a mechanism (see
-    /// <see cref="IsAllowedTracker"/>), found once a room is there to look in.
+    /// The data that each state of a state machine keeps its actions in until they are loaded, and what of it tells
+    /// what they are and what they are given, all private: read as it is written, nothing is loaded.
     /// </summary>
-    private static readonly HashSet<TrackTriggerObjects> AllowedTrackers = [];
+    private static readonly FieldInfo? StateActionData =
+        typeof(FsmState).GetField("actionData", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static readonly FieldInfo? ActionNames = ActionDataField("actionNames");
+    private static readonly FieldInfo? ActionEnabled = ActionDataField("actionEnabled");
+    private static readonly FieldInfo? UnityObjectParams = ActionDataField("unityObjectParams");
+    private static readonly FieldInfo? FsmStringParams = ActionDataField("fsmStringParams");
+    private static readonly FieldInfo? StringParams = ActionDataField("stringParams");
+    private static readonly FieldInfo? FsmGameObjectParams = ActionDataField("fsmGameObjectParams");
+    private static readonly FieldInfo? FsmOwnerDefaultParams = ActionDataField("fsmOwnerDefaultParams");
+    private static readonly FieldInfo? FsmEventTargetParams = ActionDataField("fsmEventTargetParams");
 
     /// <summary>
-    /// Whether <see cref="AllowedTrackers"/> were found for the rooms there are now.
+    /// The scripts of the game that read a tracker of who is in a place through a field of theirs and are mechanisms of
+    /// the room, by their class: plates, bridges, gates, bells and spikes that a player sets off by standing in them, the
+    /// sparking grass, the salt spores, which burst at a player within their sight, the things that only take a blow
+    /// while a player is near, and the little things that fly, sway or sing as a player comes near. From the fields of
+    /// every class of the game that hold a tracker (12-21). A tracker read by a script of any other class, by one that
+    /// reads it some other way, or by nothing found, counts no body.
+    /// </summary>
+    private static readonly HashSet<string> TrackerReaders = new(StringComparer.Ordinal) {
+        "ActivateRandomChildrenTimer", "BasicSpikes", "BlackThreadStrand", "Breakable", "DriftflyCloud", "FloorBells",
+        "FlockFlyer", "Lever", "Lever_tk2d", "Saltspore", "SilkGrubCocoon", "SuspendedPlatformCut", "TempGate",
+        "TrapBridge", "TrapPressurePlate", "ZapGrassCluster"
+    };
+
+    /// <summary>
+    /// For each class of script, the fields that hold trackers, found once per class.
+    /// </summary>
+    private static readonly Dictionary<Type, FieldInfo[]> TrackerFieldsByType = new();
+
+    /// <summary>
+    /// For each tracker of the rooms there are now, whether everything that reads it may feel the bodies, found once a
+    /// room is there to look in (see <see cref="IsAllowedTracker"/>).
+    /// </summary>
+    private static readonly Dictionary<TrackTriggerObjects, bool> TrackersRead = new();
+
+    /// <summary>
+    /// Whether <see cref="TrackersRead"/> was found for the rooms there are now.
     /// </summary>
     private static bool _trackersFound;
+
+    /// <summary>
+    /// Whether each state machine judged so far may hear the touches of the bodies (see <see cref="MayHear"/>), as rooms
+    /// come and go. One that had not started is judged again when asked again.
+    /// </summary>
+    private static readonly Dictionary<PlayMakerFSM, bool> HeardBy = new();
 
     /// <summary>
     /// Whether a collider may feel the bodies of other players: Unity tells its touches to the scripts of its own object
     /// and of the object of the rigidbody it hangs on - those of a trigger's touches if it is a trigger, those of a
     /// solid collider's if it is solid - and at least one of those that hear them must be a mechanism of the room, and
-    /// none of them anything but a mechanism or what does nothing to a body.
+    /// none of them kept from the bodies. A part of a creature or of a place that each player has to themselves is kept
+    /// whole.
     /// </summary>
     /// <param name="collider">The collider.</param>
-    /// <param name="listener">What decided it: the mechanism that may feel the body, or the first thing that hears
-    /// the collider's touches and is no mechanism; null when nothing hears them.</param>
-    internal static bool MayFeel(Collider2D collider, out string? listener) {
+    /// <param name="listener">What decided it: the first thing that hears the collider's touches and is kept from the
+    /// bodies, or else the first mechanism; null when nothing hears them.</param>
+    /// <param name="settled">Whether it is so for good: not when a state machine that hears the touches had not started,
+    /// which is asked again.</param>
+    internal static bool MayFeel(Collider2D collider, out string? listener, out bool settled) {
+        settled = true;
+        var thing = collider.gameObject;
+        if (IsCreaturePart(thing)) {
+            listener = "a part of a creature";
+            return false;
+        }
+
+        if (PersonalPlaces.Contains(thing)) {
+            listener = "a place that each player has to themselves";
+            return false;
+        }
+
         var judge = new Judge(collider.isTrigger);
-        judge.Look(collider.gameObject);
+        judge.Look(thing);
         var rigidbody = collider.attachedRigidbody;
-        if (rigidbody != null && rigidbody.gameObject != collider.gameObject) {
+        if (rigidbody != null && rigidbody.gameObject != thing) {
             judge.Look(rigidbody.gameObject);
         }
 
+        settled = !judge.Unsettled;
         listener = judge.Denied ?? judge.Allowed;
         return judge.Denied == null && judge.Allowed != null;
     }
 
     /// <summary>
-    /// Whether a state machine is one of the mechanisms of the room that bodies may feel, which rolls the same dice in
-    /// every game as any player sets it off (see CoopSave.RoomVisits).
+    /// Whether a state machine is one of the checked mechanisms of the room, which rolls the same dice in every game as
+    /// any player sets it off (see CoopSave.RoomVisits) and bears several players on it at once (see FigureBodyParts).
     /// </summary>
     internal static bool IsBodyMechanism(PlayMakerFSM machine) => Fsms.Any(rule => rule.Matches(machine));
 
     /// <summary>
-    /// Whether a tracker of who is in a place of the room is the eyes of a mechanism of the room, which counts the
-    /// bodies in it: a trap plate's, a bridge's that stays open while someone is on it, the sparking grass's, a door's
-    /// that stays open while someone is in it, the floor bells', and the sight of a salt spore, which bursts as a player
-    /// comes near it. Every other tracker, like the camera's, an enemy's or the music's, is about the local player and
-    /// never counts a body.
+    /// Whether a tracker of who is in a place of the room counts the bodies in it: one of no class of its own, which only
+    /// tells others who is in it, does if everything that reads it may feel them (see <see cref="TrackerReaders"/>,
+    /// <see cref="MayHear"/>) and something does. One of a class of its own - the camera's, the music's, a creature's
+    /// range - goes by that class (see <see cref="Kept"/>).
     /// </summary>
     internal static bool IsAllowedTracker(TrackTriggerObjects tracker) {
-        if (!_trackersFound) {
-            _trackersFound = true;
-            FindTrackers();
+        if (!IsPlainTracker(tracker)) {
+            return JudgeByType(tracker.GetType()) == Verdict.Allowed;
         }
 
-        return AllowedTrackers.Contains(tracker);
+        if (!_trackersFound) {
+            _trackersFound = true;
+            FindTrackerReaders();
+        }
+
+        return TrackersRead.TryGetValue(tracker, out var allowed) && allowed;
     }
 
     /// <summary>
-    /// Forgets the trackers found, as rooms come and go.
+    /// Forgets what was found of the rooms, as rooms come and go.
     /// </summary>
     internal static void Forget() {
-        AllowedTrackers.Clear();
+        TrackersRead.Clear();
+        HeardBy.Clear();
         _trackersFound = false;
     }
 
     /// <summary>
-    /// Finds the trackers that are the eyes of mechanisms (see <see cref="IsAllowedTracker"/>) in the rooms there are.
+    /// Whether an object is a part of a creature, which creature sync runs for every player (see OwnCreatures).
     /// </summary>
-    private static void FindTrackers() {
-        foreach (var plate in FindAll<TrapPressurePlate>()) {
-            AddTracker(plate.tracker);
+    private static bool IsCreaturePart(GameObject thing) {
+        return Entity.OwnCreatures.Owning(thing) != null || thing.GetComponentInParent<HealthManager>(true) != null;
+    }
+
+    /// <summary>
+    /// Whether a tracker only tells others who is in it, rather than doing something of its own with it.
+    /// </summary>
+    private static bool IsPlainTracker(TrackTriggerObjects tracker) {
+        var type = tracker.GetType();
+        return type == typeof(TrackTriggerObjects) || type == typeof(TrackTriggerObjectsLineOfSight);
+    }
+
+    /// <summary>
+    /// Finds what reads each tracker in the rooms there are (see <see cref="TrackersRead"/>): the scripts that hold it,
+    /// and the state machines whose actions are given it, as they are written.
+    /// </summary>
+    private static void FindTrackerReaders() {
+        foreach (var behaviour in FindAll<MonoBehaviour>()) {
+            if (behaviour == null || behaviour is TrackTriggerObjects or PlayMakerFSM) {
+                continue;
+            }
+
+            var type = behaviour.GetType();
+            var fields = TrackerFieldsOf(type);
+            if (fields.Length == 0) {
+                continue;
+            }
+
+            var allowed = TrackerReaders.Contains(type.Name) && JudgeByType(type) != Verdict.Denied &&
+                          !IsCreaturePart(behaviour.gameObject);
+            foreach (var field in fields) {
+                switch (field.GetValue(behaviour)) {
+                    case TrackTriggerObjects tracker when tracker != null:
+                        NoteReader(tracker, allowed);
+                        break;
+                    case TrackTriggerObjects[] trackers:
+                        foreach (var each in trackers) {
+                            if (each != null) {
+                                NoteReader(each, allowed);
+                            }
+                        }
+
+                        break;
+                }
+            }
         }
 
-        foreach (var bridge in FindAll<TrapBridge>()) {
-            AddTracker(bridge.insideTracker);
+        foreach (var machine in FindAll<PlayMakerFSM>()) {
+            if (machine == null || machine.Fsm?.States is not { } states) {
+                continue;
+            }
+
+            foreach (var state in states) {
+                if (state == null || StateActionData?.GetValue(state) is not { } data ||
+                    UnityObjectParams?.GetValue(data) is not List<Object> given) {
+                    continue;
+                }
+
+                foreach (var thing in given) {
+                    if (thing is TrackTriggerObjects tracker && tracker != null) {
+                        NoteReader(tracker, MayHear(machine, out _));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Notes something that reads a tracker, and whether it may feel the bodies.
+    /// </summary>
+    private static void NoteReader(TrackTriggerObjects tracker, bool allowed) {
+        TrackersRead[tracker] = (!TrackersRead.TryGetValue(tracker, out var before) || before) && allowed;
+    }
+
+    /// <summary>
+    /// The fields of a class of script that hold trackers, found once.
+    /// </summary>
+    private static FieldInfo[] TrackerFieldsOf(Type type) {
+        if (TrackerFieldsByType.TryGetValue(type, out var fields)) {
+            return fields;
         }
 
-        foreach (var grass in FindAll<ZapGrassCluster>()) {
-            AddTracker(grass.collisionTracker);
+        var found = new List<FieldInfo>();
+        for (var current = type; current != null && current != typeof(MonoBehaviour); current = current.BaseType) {
+            foreach (var field in current.GetFields(
+                         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly
+                     )) {
+                if (typeof(TrackTriggerObjects).IsAssignableFrom(field.FieldType) ||
+                    typeof(TrackTriggerObjects[]).IsAssignableFrom(field.FieldType)) {
+                    found.Add(field);
+                }
+            }
         }
 
-        foreach (var gate in FindAll<TempGate>()) {
-            AddTracker(gate.keepOpenRange);
-        }
-
-        foreach (var bells in FindAll<FloorBells>()) {
-            AddTracker(bells.tracker);
-        }
-
-        // The salt spores of the sea, which burst a moment after a player comes within their sight and grow back a few
-        // seconds later. Seeing only the local player, they burst in the game of the player who walked up to them and
-        // waited in every other: the user did not see one go off as Luminary walked up to it (USER 12-20 "这个人走进会爆
-        // 炸的怪我朋友走进我这边看不会爆炸"). Their sight looks for a clear line to what is in it, which a body has as
-        // the character does. Each game rolls its own wind-up, 0.75 to 0.95 s after a wait of 0.05 to 0.1 s
-        foreach (var spore in FindAll<Saltspore>()) {
-            AddTracker(spore.heroTrigger);
-        }
+        fields = found.ToArray();
+        TrackerFieldsByType[type] = fields;
+        return fields;
     }
 
     private static T[] FindAll<T>() where T : Object =>
         Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
-    private static void AddTracker(TrackTriggerObjects? tracker) {
-        if (tracker != null) {
-            AllowedTrackers.Add(tracker);
+    /// <summary>
+    /// Whether a state machine may hear the touches of the bodies: a checked mechanism (see <see cref="Fsms"/>), or one
+    /// that has started, is no part of a creature, of a boss room, of an arena, of an NPC, of a place that each player
+    /// has to themselves, of a zone that counts every player or of a trap that the setter's game tells the others of,
+    /// and does nothing to the local player's own things as its actions are written, nor sends to a state machine that
+    /// does (see <see cref="ActsOnLocalPlayer"/>). One that has not started is kept for now, and asked again later.
+    /// </summary>
+    /// <param name="machine">The state machine.</param>
+    /// <param name="started">Whether it had started, or is a checked mechanism.</param>
+    private static bool MayHear(PlayMakerFSM machine, out bool started) {
+        started = true;
+        if (HeardBy.TryGetValue(machine, out var hears)) {
+            return hears;
+        }
+
+        if (Fsms.Any(rule => rule.Matches(machine))) {
+            HeardBy[machine] = true;
+            return true;
+        }
+
+        if (machine.Fsm is not { Started: true } fsm) {
+            started = false;
+            return false;
+        }
+
+        var thing = machine.gameObject;
+        hears = !IsCreaturePart(thing) && BossRoomCoop.FindBossRoot(thing.transform) == null &&
+                thing.GetComponentInParent<BattleScene>(true) == null && !GamePatcher.IsNpc(thing) &&
+                !PersonalPlaces.Contains(thing) && !GamePatcher.IsCreatureZone(fsm) &&
+                !Save.CoopSave.IsWorldTrigger(machine) && !ActsOnLocalPlayer(machine, true);
+        HeardBy[machine] = hears;
+        return hears;
+    }
+
+    /// <summary>
+    /// Whether a state machine acts on the local player's own things anywhere in it, as its actions are written: an
+    /// action of a kind whose name tells of the hero, their saved data, the camera, the music, a prompt, a talk, a
+    /// bench or a respawn point, and the like (see <see cref="LocalPlayerWords"/>); one given a variable that holds the
+    /// local player, or a text that names their controller, their data or their objects; or a variable of its own for
+    /// the local player. With <paramref name="follow"/>, also one that sends an event to every state machine there is,
+    /// or to one that acts so itself.
+    /// </summary>
+    private static bool ActsOnLocalPlayer(PlayMakerFSM machine, bool follow) {
+        var fsm = machine.Fsm;
+        if (fsm == null) {
+            return false;
+        }
+
+        if (fsm.Variables?.GameObjectVariables is { } variables &&
+            variables.Any(variable => variable != null && NamesLocalPlayer(variable.Name))) {
+            return true;
+        }
+
+        foreach (var state in fsm.States) {
+            if (state == null) {
+                continue;
+            }
+
+            foreach (var (name, _) in WrittenActionsOf(state)) {
+                var named = name.Replace("CameraShake", "");
+                if (LocalPlayerWords.Any(word => named.Contains(word))) {
+                    return true;
+                }
+            }
+
+            if (StateActionData?.GetValue(state) is not { } data) {
+                continue;
+            }
+
+            if (FsmStringParams?.GetValue(data) is List<FsmString> texts &&
+                texts.Any(text => text != null && NamesLocalPlayerThings(text.Value)) ||
+                StringParams?.GetValue(data) is List<string> words && words.Any(NamesLocalPlayerThings)) {
+                return true;
+            }
+
+            if (FsmGameObjectParams?.GetValue(data) is List<FsmGameObject> objects &&
+                objects.Any(given => given != null && given.UseVariable && NamesLocalPlayer(given.Name))) {
+                return true;
+            }
+
+            if (FsmOwnerDefaultParams?.GetValue(data) is List<FsmOwnerDefault> owners &&
+                owners.Any(owner => owner?.GameObject is { UseVariable: true } given && NamesLocalPlayer(given.Name))) {
+                return true;
+            }
+
+            if (FsmEventTargetParams?.GetValue(data) is List<FsmEventTarget> targets &&
+                targets.Any(target => target != null && SendsToLocalPlayer(machine, target, follow))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether an event that a state machine sends reaches what acts on the local player's own things: every state
+    /// machine there is, the hero's among them; a state machine given by a variable that holds the local player; and,
+    /// with <paramref name="follow"/>, a state machine that acts so itself, of its own object or another.
+    /// </summary>
+    private static bool SendsToLocalPlayer(PlayMakerFSM machine, FsmEventTarget target, bool follow) {
+        switch (target.target) {
+            case FsmEventTarget.EventTarget.BroadcastAll:
+                return true;
+            case FsmEventTarget.EventTarget.FSMComponent:
+                return follow && target.fsmComponent != null && target.fsmComponent != machine &&
+                       ActsOnLocalPlayer(target.fsmComponent, false);
+            case FsmEventTarget.EventTarget.GameObject:
+            case FsmEventTarget.EventTarget.GameObjectFSM:
+                if (target.gameObject is not { } owner) {
+                    return false;
+                }
+
+                GameObject? receiver;
+                if (owner.OwnerOption == OwnerDefaultOption.UseOwner) {
+                    receiver = machine.gameObject;
+                } else if (owner.GameObject is { } given) {
+                    if (given.UseVariable && NamesLocalPlayer(given.Name)) {
+                        return true;
+                    }
+
+                    receiver = given.Value;
+                } else {
+                    return false;
+                }
+
+                if (!follow || receiver == null) {
+                    return false;
+                }
+
+                var receivers = target.sendToChildren?.Value == true
+                    ? receiver.GetComponentsInChildren<PlayMakerFSM>(true)
+                    : receiver.GetComponents<PlayMakerFSM>();
+                return receivers.Any(other => other != null && other != machine && ActsOnLocalPlayer(other, false));
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the name of a variable tells that it holds the local player.
+    /// </summary>
+    private static bool NamesLocalPlayer(string? name) {
+        return !string.IsNullOrEmpty(name) && LocalPlayerVariableWords.Any(name!.Contains);
+    }
+
+    /// <summary>
+    /// Whether a text names the local player's controller, their saved data or their objects.
+    /// </summary>
+    private static bool NamesLocalPlayerThings(string? text) {
+        return !string.IsNullOrEmpty(text) &&
+               (text!.Contains("HeroController") || text.Contains("PlayerData") ||
+                text.StartsWith("Hero_", StringComparison.Ordinal) || text == "Knight");
+    }
+
+    /// <summary>
+    /// The actions of a state as they are written in it, by the name of their kind and whether they are on, read
+    /// without loading them.
+    /// </summary>
+    private static IEnumerable<(string Name, bool Enabled)> WrittenActionsOf(FsmState state) {
+        if (StateActionData?.GetValue(state) is not { } data || ActionNames?.GetValue(data) is not List<string> names) {
+            yield break;
+        }
+
+        var enabled = ActionEnabled?.GetValue(data) as List<bool>;
+        for (var i = 0; i < names.Count; i++) {
+            var full = names[i] ?? "";
+            var dot = full.LastIndexOf('.');
+            yield return (dot >= 0 ? full[(dot + 1)..] : full, enabled == null || i >= enabled.Count || enabled[i]);
         }
     }
 
@@ -306,9 +679,15 @@ internal static class FigureBodyRules {
         public string? Allowed;
 
         /// <summary>
-        /// The first thing found that hears touches and is no mechanism, if any.
+        /// The first thing found that hears touches and is kept from the bodies, if any.
         /// </summary>
         public string? Denied;
+
+        /// <summary>
+        /// Whether a state machine that hears the touches had not started, which keeps the collider from the bodies
+        /// only for now.
+        /// </summary>
+        public bool Unsettled;
 
         /// <summary>
         /// The state machines judged already, which several proxies may lead to.
@@ -345,7 +724,10 @@ internal static class FigureBodyRules {
                             }
                         }
 
-                        JudgeCallbacks((trigger ? ProxyTriggerCallbacks : ProxyCollisionCallbacks)?.GetValue(proxy) as Delegate);
+                        Note(JudgeCalls(
+                            (trigger ? ProxyTriggerCallbacks : ProxyCollisionCallbacks)?.GetValue(proxy) as Delegate,
+                            this
+                        ), proxy.GetType().Name);
                         continue;
                     case PlayMakerUnity2DProxy unity2D:
                         // It sends its touches to every state machine of its object as events, which any of them may
@@ -361,7 +743,7 @@ internal static class FigureBodyRules {
                         }
 
                         foreach (var field in trigger ? Unity2DTriggerCallbacks : Unity2DCollisionCallbacks) {
-                            JudgeCallbacks(field?.GetValue(unity2D) as Delegate);
+                            Note(JudgeCalls(field?.GetValue(unity2D) as Delegate, this), nameof(PlayMakerUnity2DProxy));
                         }
 
                         continue;
@@ -372,14 +754,21 @@ internal static class FigureBodyRules {
                     continue;
                 }
 
-                switch (JudgeByWiring(behaviour) ?? JudgeByName(type.Name)) {
-                    case Verdict.Allowed:
-                        Allowed ??= type.Name;
-                        break;
-                    case Verdict.Denied:
-                        Denied = type.Name;
-                        break;
-                }
+                Note(JudgeByWiring(behaviour, this) ?? JudgeByType(type), type.Name);
+            }
+        }
+
+        /// <summary>
+        /// Notes what a script that hears touches is to a body.
+        /// </summary>
+        private void Note(Verdict verdict, string name) {
+            switch (verdict) {
+                case Verdict.Allowed:
+                    Allowed ??= name;
+                    break;
+                case Verdict.Denied:
+                    Denied ??= name;
+                    break;
             }
         }
 
@@ -391,137 +780,195 @@ internal static class FigureBodyRules {
                 return;
             }
 
-            var name = $"'{fsm.gameObject.name}' {fsm.FsmName}";
-            if (IsBodyMechanism(fsm)) {
-                Allowed ??= name;
-            } else {
-                Denied ??= name;
-            }
+            Note(JudgeMachine(fsm, this), $"'{fsm.gameObject.name}' {fsm.FsmName}");
+        }
+    }
+
+    /// <summary>
+    /// What a state machine that hears a touch, or is told of one, is to a body; one that has not started makes the
+    /// judge ask again later.
+    /// </summary>
+    private static Verdict JudgeMachine(PlayMakerFSM machine, Judge judge) {
+        if (MayHear(machine, out var started)) {
+            return Verdict.Allowed;
         }
 
-        /// <summary>
-        /// Judges the state machines that asked a proxy to tell them of its object's touches. Anything else that asked
-        /// is no mechanism that is known.
-        /// </summary>
-        private void JudgeCallbacks(Delegate? callbacks) {
-            if (callbacks == null) {
-                return;
-            }
-
-            foreach (var callback in callbacks.GetInvocationList()) {
-                if (callback.Target is FsmStateAction { Fsm.FsmComponent: { } fsm }) {
-                    JudgeFsm(fsm);
-                } else {
-                    Denied ??= callback.Method.DeclaringType?.Name ?? callback.Method.Name;
-                }
-            }
+        if (!started) {
+            judge.Unsettled = true;
         }
+
+        return Verdict.Denied;
     }
 
     /// <summary>
     /// What a script is to a body by what it is wired to, for the scripts that tell others of touches or are the eyes
-    /// of others, or null for one that is judged by its name alone.
+    /// of others, or null for one that is judged by its class alone.
     /// </summary>
-    private static Verdict? JudgeByWiring(MonoBehaviour behaviour) {
+    private static Verdict? JudgeByWiring(MonoBehaviour behaviour, Judge judge) {
         switch (behaviour) {
-            case TrackTriggerObjects tracker:
+            case TrackTriggerObjects tracker when IsPlainTracker(tracker):
                 return IsAllowedTracker(tracker) ? Verdict.Allowed : Verdict.Denied;
             case PlayParticleEffects effects:
                 return effects.useCollider ? Verdict.Denied : Verdict.Inert;
             case CollisionDepress depress:
-                // A platform that dips: a lift's is the lift's (its ride), a speed panel's measures the local player
-                return PlaysSoundsOnly(depress.onDepress) && PlaysSoundsOnly(depress.onRise)
-                    ? Verdict.Allowed
-                    : Verdict.Denied;
+                // A platform that dips: a lift's takes the local player along on its ride, and a speed panel's
+                // measures how fast the local player goes
+                return CallsKept(depress.onDepress) || CallsKept(depress.onRise) ? Verdict.Denied : Verdict.Allowed;
             case CollisionEnterEvent enter:
-                // The cog platforms of a cog that turns while a player stands on it; an ant's platform that bobs is
-                // a lift's, whose bob shakes the local player's pad
-                return JudgeWired(enter, CollisionEnterEventCalls, nameof(CogPlat));
+                // An ant's platform that bobs is a lift's, whose bob shakes the local player's pad
+                return JudgeWired(enter, CollisionEnterEventCalls, judge);
         }
 
-        // Only that class itself: those that come from it go through a door, set something of the local player or
-        // make it walk
-        if (behaviour.GetType() == typeof(TriggerEnterEvent)) {
-            var tells = (TriggerEnterEvent) behaviour;
-            if (tells.fsmTarget != null ||
-                ReceivedEventCalls?.GetValue(tells) is Delegate received && received.GetInvocationList().Length > 0) {
+        // Only that class itself: those that come from it go through a door or set something of the local player,
+        // and are kept by their classes
+        if (behaviour.GetType() != typeof(TriggerEnterEvent)) {
+            return null;
+        }
+
+        var tells = (TriggerEnterEvent) behaviour;
+        var told = tells.fsmTarget != null ? JudgeMachine(tells.fsmTarget, judge) : Verdict.Inert;
+        if (told == Verdict.Denied) {
+            return Verdict.Denied;
+        }
+
+        var received = JudgeCalls(ReceivedEventCalls?.GetValue(tells) as Delegate, judge);
+        if (received == Verdict.Denied) {
+            return Verdict.Denied;
+        }
+
+        var wired = JudgeWired(tells, TriggerEnterEventCalls, judge);
+        return wired == Verdict.Inert && (received == Verdict.Allowed || told == Verdict.Allowed)
+            ? Verdict.Allowed
+            : wired;
+    }
+
+    /// <summary>
+    /// What a script is to a body by its class: kept from the bodies if it, or a class it comes from, is (see
+    /// <see cref="Kept"/>), of no account if it does nothing to a body (see <see cref="Inert"/>), and a mechanism
+    /// otherwise.
+    /// </summary>
+    private static Verdict JudgeByType(Type type) {
+        for (var current = type; current != null && current != typeof(MonoBehaviour); current = current.BaseType) {
+            if (Kept.Contains(current.Name)) {
                 return Verdict.Denied;
             }
-
-            // The plates of the docks, which feel a step through a trigger of their own
-            return JudgeWired(tells, TriggerEnterEventCalls, nameof(PressurePlateBase));
         }
 
-        return null;
+        return Inert.Contains(type.Name) ? Verdict.Inert : Verdict.Allowed;
     }
 
     /// <summary>
-    /// What a script is to a body by what its name is listed as.
+    /// What a script that tells others of touches is to a body: kept from the bodies when anything that it tells is,
+    /// a mechanism when something that it tells is one, and of no account when it tells nothing.
     /// </summary>
-    private static Verdict JudgeByName(string name) {
-        if (Scripts.Contains(name)) {
-            return Verdict.Allowed;
-        }
-
-        return Inert.Contains(name) ? Verdict.Inert : Verdict.Denied;
-    }
-
-    /// <summary>
-    /// What a script that tells others of touches is to a body: a mechanism when all that it tells is the kind of
-    /// mechanism that it may tell, nothing when it tells nothing, and kept from the bodies when it tells anything else.
-    /// </summary>
-    private static Verdict JudgeWired(MonoBehaviour behaviour, FieldInfo?[] calls, string mechanism) {
-        var any = false;
+    private static Verdict JudgeWired(MonoBehaviour behaviour, FieldInfo?[] calls, Judge judge) {
+        var verdict = Verdict.Inert;
         foreach (var field in calls) {
             if (field == null) {
                 return Verdict.Denied;
             }
 
-            foreach (var target in TargetsOf(field.GetValue(behaviour))) {
-                if (target == null || !IsOrComesFrom(target.GetType(), mechanism)) {
-                    return Verdict.Denied;
-                }
+            var judged = field.GetValue(behaviour) switch {
+                Delegate callbacks => JudgeCalls(callbacks, judge),
+                UnityEventBase unityEvent => JudgeUnityEvent(unityEvent, judge),
+                _ => Verdict.Inert
+            };
+            if (judged == Verdict.Denied) {
+                return Verdict.Denied;
+            }
 
-                any = true;
+            if (judged == Verdict.Allowed) {
+                verdict = Verdict.Allowed;
             }
         }
 
-        return any ? Verdict.Allowed : Verdict.Inert;
+        return verdict;
     }
 
     /// <summary>
-    /// What a delegate or an event of Unity calls: the objects it calls methods of, null for a static method.
+    /// What the calls of an event of Unity are to a body: kept when one of them goes to what is kept or to a part of a
+    /// creature, a mechanism when one of them goes to a mechanism.
     /// </summary>
-    private static IEnumerable<object?> TargetsOf(object? calls) {
-        switch (calls) {
-            case Delegate callbacks:
-                foreach (var callback in callbacks.GetInvocationList()) {
-                    yield return callback.Target;
-                }
+    private static Verdict JudgeUnityEvent(UnityEventBase unityEvent, Judge judge) {
+        var verdict = Verdict.Inert;
+        for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++) {
+            var judged = unityEvent.GetPersistentTarget(i) switch {
+                null => Verdict.Inert,
+                PlayMakerFSM fsm => JudgeMachine(fsm, judge),
+                Component component when IsCreaturePart(component.gameObject) => Verdict.Denied,
+                var target => JudgeByType(target.GetType())
+            };
+            if (judged == Verdict.Denied) {
+                return Verdict.Denied;
+            }
 
-                break;
-            case UnityEventBase unityEvent:
-                for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++) {
-                    yield return unityEvent.GetPersistentTarget(i);
-                }
-
-                break;
+            if (judged == Verdict.Allowed) {
+                verdict = Verdict.Allowed;
+            }
         }
+
+        return verdict;
     }
 
     /// <summary>
-    /// Whether an event of Unity plays sounds alone, or nothing.
+    /// What the calls of a delegate are to a body: kept when one of them goes to what is kept or to a part of a
+    /// creature, a mechanism when one of them goes to a mechanism.
     /// </summary>
-    private static bool PlaysSoundsOnly(UnityEventBase? unityEvent) {
-        return TargetsOf(unityEvent).All(target => target is Object found && SoundScripts.Contains(found.GetType().Name));
+    private static Verdict JudgeCalls(Delegate? callbacks, Judge judge) {
+        if (callbacks == null) {
+            return Verdict.Inert;
+        }
+
+        var verdict = Verdict.Inert;
+        foreach (var callback in callbacks.GetInvocationList()) {
+            Verdict judged;
+            if (callback.Target is FsmStateAction { Fsm.FsmComponent: { } fsm }) {
+                judged = JudgeMachine(fsm, judge);
+            } else if (callback.Target is Component component && IsCreaturePart(component.gameObject)) {
+                judged = Verdict.Denied;
+            } else if (CallerType(callback) is { } type) {
+                judged = JudgeByType(type);
+            } else {
+                judged = Verdict.Denied;
+            }
+
+            if (judged == Verdict.Denied) {
+                return Verdict.Denied;
+            }
+
+            if (judged == Verdict.Allowed) {
+                verdict = Verdict.Allowed;
+            }
+        }
+
+        return verdict;
     }
 
     /// <summary>
-    /// Whether a class is the class of that name or comes from it.
+    /// The class of script that a call goes to: the class of its object, or for a call made by the compiler of a class,
+    /// like a lambda, the class that it is written in.
     /// </summary>
-    private static bool IsOrComesFrom(Type type, string name) {
-        for (var current = type; current != null; current = current.BaseType) {
-            if (current.Name == name) {
+    private static Type? CallerType(Delegate callback) {
+        var type = callback.Target?.GetType() ?? callback.Method.DeclaringType;
+        while (type is { DeclaringType: { } outer } && type.Name.Contains('<')) {
+            type = outer;
+        }
+
+        return type;
+    }
+
+    /// <summary>
+    /// Whether an event of Unity calls anything that takes the local player along or reads how they go (see
+    /// <see cref="KeptCalls"/>), or anything kept from the bodies.
+    /// </summary>
+    private static bool CallsKept(UnityEventBase? unityEvent) {
+        if (unityEvent == null) {
+            return false;
+        }
+
+        for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++) {
+            if (KeptCalls.Contains(unityEvent.GetPersistentMethodName(i)) ||
+                unityEvent.GetPersistentTarget(i) is { } target && JudgeByType(target.GetType()) == Verdict.Denied) {
                 return true;
             }
         }
@@ -571,6 +1018,9 @@ internal static class FigureBodyRules {
         HearsTouchesByType[(type, trigger)] = hears;
         return hears;
     }
+
+    private static FieldInfo? ActionDataField(string name) =>
+        typeof(ActionData).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
     private static FieldInfo?[] Unity2DFields(params string[] names) => Fields(typeof(PlayMakerUnity2DProxy), names);
 

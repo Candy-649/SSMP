@@ -576,8 +576,11 @@ internal static class FigureBodyGate {
             return verdict;
         }
 
-        verdict = FigureBodyRules.MayFeel(collider, out var listener);
-        Judged[id] = verdict;
+        verdict = FigureBodyRules.MayFeel(collider, out var listener, out var settled);
+        if (settled) {
+            Judged[id] = verdict;
+        }
+
         if (verdict) {
             Logger.Info($"[Bodies] '{ScenePath.Get(collider.transform)}' feels the bodies of other players ({listener})");
         } else if (listener != null && KeptAway.Add(listener)) {
