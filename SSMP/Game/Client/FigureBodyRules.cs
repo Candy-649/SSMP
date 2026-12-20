@@ -232,8 +232,9 @@ internal static class FigureBodyRules {
     /// <summary>
     /// Whether a tracker of who is in a place of the room is the eyes of a mechanism of the room, which counts the
     /// bodies in it: a trap plate's, a bridge's that stays open while someone is on it, the sparking grass's, a door's
-    /// that stays open while someone is in it, and the floor bells'. Every other tracker, like the camera's, an
-    /// enemy's or the music's, is about the local player and never counts a body.
+    /// that stays open while someone is in it, the floor bells', and the sight of a salt spore, which bursts as a player
+    /// comes near it. Every other tracker, like the camera's, an enemy's or the music's, is about the local player and
+    /// never counts a body.
     /// </summary>
     internal static bool IsAllowedTracker(TrackTriggerObjects tracker) {
         if (!_trackersFound) {
@@ -274,6 +275,15 @@ internal static class FigureBodyRules {
 
         foreach (var bells in FindAll<FloorBells>()) {
             AddTracker(bells.tracker);
+        }
+
+        // The salt spores of the sea, which burst a moment after a player comes within their sight and grow back a few
+        // seconds later. Seeing only the local player, they burst in the game of the player who walked up to them and
+        // waited in every other: the user did not see one go off as Luminary walked up to it (USER 12-20 "这个人走进会爆
+        // 炸的怪我朋友走进我这边看不会爆炸"). Their sight looks for a clear line to what is in it, which a body has as
+        // the character does. Each game rolls its own wind-up, 0.75 to 0.95 s after a wait of 0.05 to 0.1 s
+        foreach (var spore in FindAll<Saltspore>()) {
+            AddTracker(spore.heroTrigger);
         }
     }
 
