@@ -14,7 +14,8 @@ namespace SSMP.Game.Client;
 ///
 /// A person is the object of the character that the talk is with (an NPCControlBase) with everything under it, like the
 /// part that takes their blows, and the object of each state machine that runs the talk; and a part elsewhere that takes
-/// blows or hears noises for one of those state machines. The game of each player tells the others in the room as a talk
+/// blows or hears noises for one of those state machines. A talk goes by the object of the character, which stays when a
+/// character made for the talk alone goes as it ends, and which other games find where they have no such character. The game of each player tells the others in the room as a talk
 /// of its player starts and ends (see CoopSave.NpcTalks), and a member who comes in is told the talks there are.
 /// </summary>
 internal static class BusyPeople {
@@ -33,9 +34,9 @@ internal static class BusyPeople {
     }
 
     /// <summary>
-    /// The talks there are now, by the character that each is with.
+    /// The talks there are now, by the object of the character that each is with.
     /// </summary>
-    private static readonly Dictionary<NPCControlBase, Talk> Talks = new();
+    private static readonly Dictionary<GameObject, Talk> Talks = new();
 
     /// <summary>
     /// The state machine that a part that takes blows tells of them, which is private.
@@ -67,13 +68,17 @@ internal static class BusyPeople {
     /// <summary>
     /// Notes that a player started a talk with a character, returning whether it was free before.
     /// </summary>
-    /// <param name="npc">The character.</param>
+    /// <param name="person">The object of the character.</param>
+    /// <param name="npc">The character, if this game has it there.</param>
     /// <param name="player">The number of the player, or <see cref="LocalPlayer"/>.</param>
-    internal static bool Start(NPCControlBase npc, ushort player) {
-        if (!Talks.TryGetValue(npc, out var talk)) {
+    internal static bool Start(GameObject person, NPCControlBase? npc, ushort player) {
+        if (!Talks.TryGetValue(person, out var talk)) {
             talk = new Talk();
+            Talks[person] = talk;
+        }
+
+        if (npc != null) {
             AddPartsOf(npc, talk.Parts);
-            Talks[npc] = talk;
         }
 
         var wasFree = talk.Players.Count == 0;
@@ -82,12 +87,22 @@ internal static class BusyPeople {
     }
 
     /// <summary>
+    /// Adds the parts that a talk came to have as it went on: a state machine elsewhere that runs a talk begun at a
+    /// character is named only as it begins.
+    /// </summary>
+    internal static void AddParts(GameObject person, NPCControlBase npc) {
+        if (Talks.TryGetValue(person, out var talk)) {
+            AddPartsOf(npc, talk.Parts);
+        }
+    }
+
+    /// <summary>
     /// Notes that a player's talk with a character ended, returning whether it is free now.
     /// </summary>
-    /// <param name="npc">The character.</param>
+    /// <param name="person">The object of the character, which may be gone.</param>
     /// <param name="player">The number of the player, or <see cref="LocalPlayer"/>.</param>
-    internal static bool End(NPCControlBase npc, ushort player) {
-        if (!Talks.TryGetValue(npc, out var talk)) {
+    internal static bool End(GameObject person, ushort player) {
+        if (!Talks.TryGetValue(person, out var talk)) {
             return false;
         }
 
@@ -96,23 +111,24 @@ internal static class BusyPeople {
             return false;
         }
 
-        Talks.Remove(npc);
+        Talks.Remove(person);
         return true;
     }
 
     /// <summary>
-    /// Ends every talk of a player, as they leave the room or the game, returning the characters that are free now.
+    /// Ends every talk of a player, as they leave the room or the game, returning the objects of the characters that are
+    /// free now.
     /// </summary>
-    internal static List<NPCControlBase> EndAllOf(ushort player) {
-        var freed = new List<NPCControlBase>();
+    internal static List<GameObject> EndAllOf(ushort player) {
+        var freed = new List<GameObject>();
         foreach (var pair in Talks) {
             if (pair.Value.Players.Remove(player) && pair.Value.Players.Count == 0) {
                 freed.Add(pair.Key);
             }
         }
 
-        foreach (var npc in freed) {
-            Talks.Remove(npc);
+        foreach (var person in freed) {
+            Talks.Remove(person);
         }
 
         return freed;

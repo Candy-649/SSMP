@@ -403,6 +403,14 @@ internal partial class CoopSave {
 
         WatchLevelSaves(gameManager);
 
+        // The talks of the local player with the people of the room that ended (see CoopSave.NpcTalks), also where the
+        // save is no co-op save
+        try {
+            UpdateNpcTalks();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         var slot = gameManager.profileID;
         var newSession = slot != _sessionSlot;
         if (newSession) {
@@ -575,13 +583,6 @@ internal partial class CoopSave {
         // CoopSave.OwnRunners)
         try {
             UpdateRunners();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // The talks of the local player with the people of the room that ended (see CoopSave.NpcTalks)
-        try {
-            UpdateNpcTalks();
         } catch (Exception e) {
             LogInteractionError(e);
         }

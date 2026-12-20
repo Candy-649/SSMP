@@ -21,9 +21,15 @@ internal partial class CoopSave {
     private readonly List<Hook> _npcTalkHooks = [];
 
     /// <summary>
-    /// The characters that the local player talks to now, or walks up to for a talk.
+    /// A talk of the local player with a character: the character, its object, and where that is as the talk starts,
+    /// which the end is told by too, as a character made for the talk alone goes as it ends.
     /// </summary>
-    private readonly List<NPCControlBase> _localTalks = [];
+    private sealed record LocalTalk(NPCControlBase Npc, GameObject Person, string Scene, string Path);
+
+    /// <summary>
+    /// The talks of the local player now, with characters that they talk to or walk up to for a talk.
+    /// </summary>
+    private readonly List<LocalTalk> _localTalks = [];
 
     /// <summary>
     /// The parts that hear noises of the people who are busy whose letting a noise be was written down, each once in a
@@ -62,41 +68,41 @@ internal partial class CoopSave {
     private void OnNpcStartingDialogue(Action<NPCControlBase> orig, NPCControlBase self) {
         orig(self);
         try {
-            if (_playerData.Count == 0 || _localTalks.Contains(self)) {
+            if (_playerData.Count == 0 || _localTalks.Exists(talk => talk.Npc == self)) {
                 return;
             }
 
-            _localTalks.Add(self);
-            BusyPeople.Start(self, BusyPeople.LocalPlayer);
-            Logger.Info($"[Busy] The local player starts a talk with '{ScenePath.Get(self.transform)}', who is busy");
-            SendToRoomMembers(NpcTalkUpdate(self, true));
+            var talk = new LocalTalk(self, self.gameObject, self.gameObject.scene.name, ScenePath.Get(self.transform));
+            _localTalks.Add(talk);
+            BusyPeople.Start(talk.Person, self, BusyPeople.LocalPlayer);
+            Logger.Info($"[Busy] The local player starts a talk with '{talk.Path}', who is busy");
+            SendToRoomMembers(NpcTalkUpdate(talk, true));
         } catch (Exception e) {
             Logger.Error($"Could not note the start of a talk:\n{e}");
         }
     }
 
     /// <summary>
-    /// Ends each talk of the local player with a character that is over, each frame: the person is free again unless
-    /// another player talks to them, and the others in the room are told.
+    /// Ends each talk of the local player with a character that is over, each frame, whether the save is a co-op save
+    /// or not: the person is free again unless another player talks to them, and the others in the room are told. A
+    /// talk whose character went is over too, and one whose walk up to the character something cut (see IsTalking).
     /// </summary>
     private void UpdateNpcTalks() {
         for (var i = _localTalks.Count - 1; i >= 0; i--) {
-            var npc = _localTalks[i];
-            if (npc != null && IsTalking(npc)) {
+            var talk = _localTalks[i];
+            if (talk.Npc != null && IsTalking(talk.Npc)) {
+                BusyPeople.AddParts(talk.Person, talk.Npc);
                 continue;
             }
 
             _localTalks.RemoveAt(i);
-            if (npc == null) {
-                continue;
-            }
-
-            var free = BusyPeople.End(npc, BusyPeople.LocalPlayer);
+            var free = BusyPeople.End(talk.Person, BusyPeople.LocalPlayer);
             Logger.Info(
-                $"[Busy] The local player's talk with '{ScenePath.Get(npc.transform)}' ended" +
+                $"[Busy] The local player's talk with '{talk.Path}' ended" +
+                (talk.Npc == null ? " as the character went" : "") +
                 (free ? "" : ", and another player still talks to them")
             );
-            SendToRoomMembers(NpcTalkUpdate(npc, false));
+            SendToRoomMembers(NpcTalkUpdate(talk, false));
         }
     }
 
@@ -105,8 +111,7 @@ internal partial class CoopSave {
     /// </summary>
     private void OnNpcTalk(ClientPlayerData player, CoopSaveUpdate update) {
         var started = update.Part != 0;
-        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } found ||
-            !found.TryGetComponent<NPCControlBase>(out var npc)) {
+        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } found) {
             Logger.Info(
                 $"[Busy] {player.Username} {(started ? "started" : "ended")} a talk with '{update.ObjectPath}', who is " +
                 "not here"
@@ -115,12 +120,12 @@ internal partial class CoopSave {
         }
 
         if (started) {
-            BusyPeople.Start(npc, player.Id);
+            BusyPeople.Start(found, found.GetComponent<NPCControlBase>(), player.Id);
             Logger.Info($"[Busy] {player.Username} started a talk with '{update.ObjectPath}', who is busy here too");
             return;
         }
 
-        var free = BusyPeople.End(npc, player.Id);
+        var free = BusyPeople.End(found, player.Id);
         Logger.Info(
             $"[Busy] {player.Username}'s talk with '{update.ObjectPath}' ended" +
             (free ? ", and they are free here" : ", and another player still talks to them")
@@ -131,9 +136,9 @@ internal partial class CoopSave {
     /// Tells a member who came into the room the talks that the local player has there.
     /// </summary>
     private void SendNpcTalksTo(ClientPlayerData player) {
-        foreach (var npc in _localTalks) {
-            if (npc != null) {
-                SendToMember(player.Id, NpcTalkUpdate(npc, true));
+        foreach (var talk in _localTalks) {
+            if (talk.Npc != null) {
+                SendToMember(player.Id, NpcTalkUpdate(talk, true));
             }
         }
     }
@@ -142,9 +147,9 @@ internal partial class CoopSave {
     /// Ends the talks of a player who left the room or the game.
     /// </summary>
     private void EndNpcTalksOf(ushort id, string username) {
-        foreach (var npc in BusyPeople.EndAllOf(id)) {
-            if (npc != null) {
-                Logger.Info($"[Busy] '{ScenePath.Get(npc.transform)}' is free, as {username}, who talked to them, left");
+        foreach (var person in BusyPeople.EndAllOf(id)) {
+            if (person != null) {
+                Logger.Info($"[Busy] '{ScenePath.Get(person.transform)}' is free, as {username}, who talked to them, left");
             }
         }
     }
@@ -161,11 +166,11 @@ internal partial class CoopSave {
     /// <summary>
     /// The word of a talk of the local player with a character, as it starts or ends.
     /// </summary>
-    private static CoopSaveUpdate NpcTalkUpdate(NPCControlBase npc, bool started) {
+    private static CoopSaveUpdate NpcTalkUpdate(LocalTalk talk, bool started) {
         return new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.NpcTalk,
-            Scene = npc.gameObject.scene.name,
-            ObjectPath = ScenePath.Get(npc.transform),
+            Scene = talk.Scene,
+            ObjectPath = talk.Path,
             Part = (ushort) (started ? 1 : 0)
         };
     }

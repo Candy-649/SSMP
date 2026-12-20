@@ -143,6 +143,7 @@ internal partial class CoopSave {
     private static readonly FieldInfo? SecondaryFsmsField = typeof(PlayMakerNPC).GetField("secondaryFsms", InstanceFlags);
     private static readonly FieldInfo? InteractEventField = typeof(PlayMakerNPC).GetField("interactEvent", InstanceFlags);
     private static readonly FieldInfo? WaitingToBeginField = typeof(NPCControlBase).GetField("isWaitingToBegin", InstanceFlags);
+    private static readonly FieldInfo? MoveHeroRoutineField = typeof(NPCControlBase).GetField("moveHeroRoutine", InstanceFlags);
     private static readonly FieldInfo? TemplateTargetField = typeof(FsmTemplateControl).GetField("target", InstanceFlags);
     private static readonly FieldInfo? TemplateFsmField = typeof(FsmTemplate).GetField("fsm", InstanceFlags);
 
@@ -943,7 +944,9 @@ internal partial class CoopSave {
             return false;
         }
 
-        return WaitingToBeginField?.GetValue(npc) is true ||
+        // A walk up to the character that something cut, like a blow to the hero, leaves it waiting to begin for good,
+        // without the walk: the game clears the walk only as the talk begins, or as it cuts it
+        return WaitingToBeginField?.GetValue(npc) is true && MoveHeroRoutineField?.GetValue(npc) != null ||
                (npc is PlayMakerNPC playMakerNpc
                    ? playMakerNpc.IsRunningDialogue
                    : InteractManager.BlockingInteractable == npc);
