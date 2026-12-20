@@ -645,8 +645,8 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // Where the creatures in moves after a player are: told, in the game that runs the room, and let go of as the
-        // words grow old, in the others; also once the partner is gone, so that one here moves by itself again (see
+        // Where the creatures in moves after a player are: told, in the game that runs the room; in the others, their
+        // knockbacks here noted and the words forgotten as they grow old, also once the partner is gone (see
         // CoopSave.OwnFollows)
         try {
             UpdateOwnFollows();

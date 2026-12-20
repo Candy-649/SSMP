@@ -92,7 +92,8 @@ internal partial class CoopSave {
     /// How far a creature that every game runs by itself may be in the scene host's game from where it was in a game
     /// that something outside told of something, and be told the same where it is (see <see cref="StaysNear"/>): about
     /// as far as a needle reaches, within which a player who strikes it in one game stands by it in every other. Not
-    /// as it makes a move, where it is put however near (see <see cref="StaysWhereItIs"/>).
+    /// as it makes a move, where it is put however near (see <see cref="StaysWhereItIs"/>). Also how far one in a move
+    /// after a player may be from where the scene host's is before it is put there (see CoopSave.OwnFollows).
     /// </summary>
     private const float OwnCreatureNear = 3f;
 
@@ -818,7 +819,6 @@ internal partial class CoopSave {
         GamePatcher.TellsTimedPick = (timer, children) => SendToRoomMembers(TimedPick(timer, children));
         GamePatcher.TellsRoomRolls = (scene, paths, rounds) => SendToRoomMembers(RoomRolls(scene, paths, rounds, false));
         GamePatcher.TellsWalk = TellOwnWalk;
-        GamePatcher.SceneHostsMotion = MotionBySceneHost;
         GamePatcher.LineMoved = NoteLineMove;
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
@@ -6978,8 +6978,8 @@ internal partial class CoopSave {
     /// logs of 11-29, 72 were out of a state that it had not been in for as long, as with a boss's jump of 0.4 s, to
     /// the end of which it was put as it began, 7.4 away (the user's log, 20:58:48.355; USER 11-23 "都说了多少遍了让客机一招演完").
     /// Not one that waits for the step, nor one out of sight here, nor one that catches a player with it (see
-    /// <see cref="IsOfACatch"/>), nor one that keeps after a player, which goes by where that one is all along (see
-    /// CoopSave.OwnFollows).
+    /// <see cref="IsOfACatch"/>), nor one that keeps after a player, which goes after the player in each game and is put
+    /// where the scene host's is when far from it (see CoopSave.OwnFollows).
     /// </summary>
     private bool StillOnItsWay(Fsm fsm, CoopSaveUpdate step) {
         if (step.PartCount != 0 || fsm.ActiveState is not { } state || state.Name != step.LeftThere ||

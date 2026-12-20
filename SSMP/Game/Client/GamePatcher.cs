@@ -188,7 +188,7 @@ internal partial class GamePatcher {
         RegisterOwnWalkHooks();
         RegisterOwnCorpseHooks();
         RegisterTakeOffHooks();
-        RegisterFollowMoveHooks();
+        FindFollowMovers();
 
         _crawlerStopCrawlingHook = TryCreateHook(
             typeof(Crawler),
@@ -412,7 +412,6 @@ internal partial class GamePatcher {
         DisposeOwnWalkHooks();
         DisposeOwnCorpseHook();
         DisposeTakeOffHooks();
-        DisposeFollowMoveHooks();
         DisposeAggressionHooks();
         DisposeNpcZoneHooks();
         DisposeCreatureZoneHooks();
