@@ -120,7 +120,9 @@ internal partial class CoopHits {
         }
 
         if (!recording.Ways.TryGetValue(fsm, out var way)) {
-            way = fsm.ActiveState is { } from && TakesSignWalks(fsm) ? new SignWay(fsm, from) : null;
+            way = fsm.ActiveState is { } from && TakesSignWalks(fsm)
+                ? new SignWay(fsm, from) { Place = RollingPlace(fsm.GameObject) }
+                : null;
             recording.Ways[fsm] = way;
             if (way != null) {
                 recording.InOrder.Add(way);
@@ -274,6 +276,18 @@ internal partial class CoopHits {
         }
 
         SharedDice.Write(writer, dice);
+
+        // Where each of them stood as its way began that the way sets rolling, like a cart that a sprint bumps, which it
+        // rolls from in every game (see PutRolling)
+        foreach (var (way, _, _, _) in ways) {
+            var place = SetsItsBodyGoing(way) ? way.Place : null;
+            writer.Write(place.HasValue);
+            if (place is { } at) {
+                writer.Write(at.x);
+                writer.Write(at.y);
+            }
+        }
+
         writer.Flush();
 
         if (!SendToRoomMembers(new CoopHitUpdate {
@@ -307,6 +321,7 @@ internal partial class CoopHits {
     /// <param name="update">The update.</param>
     private void WalkSignHere(CoopHitUpdate update) {
         var walks = new List<SignWalk>();
+        var sent = new List<SignWalk?>();
         int[] dice;
         try {
             using var reader = new BinaryReader(new MemoryStream(update.Hit));
@@ -327,10 +342,25 @@ internal partial class CoopHits {
                 if (FindSignWalk(scene, path, key, from, states, leftAt, update.Responder) is { } walk &&
                     !walks.Exists(other => other.Fsm == walk.Fsm)) {
                     walks.Add(walk);
+                    sent.Add(walk);
+                } else {
+                    sent.Add(null);
                 }
             }
 
             dice = SharedDice.Read(reader) ?? [];
+
+            // Where each that rolls by itself stood there, which it rolls from here too
+            foreach (var walk in sent) {
+                if (!reader.ReadBoolean()) {
+                    continue;
+                }
+
+                var place = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+                if (walk?.Fsm.FsmComponent is { } bumped && bumped != null) {
+                    PutRolling(bumped.gameObject, place, $"'{update.Responder}'");
+                }
+            }
         } catch (Exception e) when (e is IOException or FormatException) {
             Logger.Warn($"Could not read the way the partner's '{update.Responder}' took the room: {e.Message}");
             return;
@@ -571,6 +601,12 @@ internal partial class CoopHits {
         /// The state it was in as the sign was given.
         /// </summary>
         public FsmState From { get; } = from;
+
+        /// <summary>
+        /// Where its object stood as it first went anywhere, if it is a thing that rolls by itself once it is set going
+        /// (see RollingPlace), or null.
+        /// </summary>
+        public Vector2? Place { get; init; }
 
         /// <summary>
         /// The states it went to, in order.

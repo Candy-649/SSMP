@@ -592,9 +592,16 @@ internal partial class CoopHits {
 
     /// <summary>
     /// What the tink told <see cref="_toldByTink"/> during the hit and it answered: each event, with the dice as it was
-    /// told.
+    /// told and the way it took the state machine in the same breath (see <see cref="OnFsmSendEvent"/>).
     /// </summary>
-    private readonly List<(string EventName, int[] Dice)> _toldRoom = [];
+    private readonly List<(string EventName, int[] Dice, SignWay? Way)> _toldRoom = [];
+
+    /// <summary>
+    /// Whether the way that <see cref="_toldByTink"/> takes as it is told is written down (see
+    /// <see cref="OnFsmSendEvent"/>): not for a thing that a creature threw, whose steps in the others' games go by the
+    /// holds of their own (see OnThrownTransition and ChaserTransition), which a walk would set past.
+    /// </summary>
+    private bool _tinkWayKept;
 
     /// <summary>
     /// What listens for the direction a tink or a hit response was struck in (see <see cref="OnSendHitInDirection"/>).
@@ -3616,14 +3623,28 @@ internal partial class CoopHits {
     private void OnFsmSendEvent(Action<PlayMakerFSM, string> orig, PlayMakerFSM self, string eventName) {
         // Told here as usual, and written down with the dice it rolled, for the partner's game to be told the same with
         // the same dice. An event that leads nowhere from where the state machine is does nothing. What the state
-        // machine tells itself on the way is not the tink's: over there it follows from this again by itself.
+        // machine tells itself on the way follows from this over there by itself, but what it judges of the local
+        // player on the way, like which side of it they stand on, is judged here: the way it takes is written down as
+        // for a sign (see WalkOwnSign), and the partner's game goes the same way, where it judged its own player. A cart
+        // of the pirates struck from above rolled off to the side that the player of each game stood on (USER 12-20
+        // "这个可以滑动的炮台不是很同步")
         if (ReferenceEquals(self, _toldByTink) && Answers(self, eventName)) {
             var told = _toldByTink;
             _toldByTink = null;
+            var recording = _signRecording == null && _tinkWayKept ? new SignRecording() : null;
+            if (recording != null) {
+                _signRecording = recording;
+            }
+
             try {
-                _toldRoom.Add((eventName, SharedDice.Record(SendEventCall(orig, self, eventName))));
+                var dice = SharedDice.Record(SendEventCall(orig, self, eventName));
+                var way = recording != null && recording.Ways.TryGetValue(self.Fsm, out var taken) ? taken : null;
+                _toldRoom.Add((eventName, dice, way));
             } finally {
                 _toldByTink = told;
+                if (recording != null) {
+                    _signRecording = null;
+                }
             }
 
             return;
@@ -3674,6 +3695,7 @@ internal partial class CoopHits {
         var thrownPath = turned != null ? ThrownThings.PathOf(told.gameObject) : null;
 
         _toldByTink = told;
+        _tinkWayKept = turned == null && !ThrownThings.TryGetMark(told.gameObject, out _);
         _toldRoom.Clear();
         var from = told.Fsm.ActiveStateName;
 
@@ -3682,12 +3704,18 @@ internal partial class CoopHits {
             response = HitAsLocal(tink, hit);
         } finally {
             _toldByTink = null;
+            _tinkWayKept = false;
         }
+
+        // Where it stood as the first of the ways that sets it rolling began, which it rolls from in every game
+        var place = _toldRoom.Select(each => each.Way).FirstOrDefault(way => way != null && SetsItsBodyGoing(way))
+            ?.Place;
 
         try {
             if (_toldRoom.Count == 0) {
                 TurnThrownBack(turned, before);
-            } else if (CreateEventsUpdate(told, _toldRoom, from, thrownPath) is { } update && _netClient.IsConnected) {
+            } else if (CreateEventsUpdate(told, _toldRoom, from, thrownPath, place) is { } update &&
+                       _netClient.IsConnected) {
                 update.Strike = LocalStrikeNumber;
                 SendToRoomMembers(update);
                 NoteTraffic(
@@ -3915,12 +3943,15 @@ internal partial class CoopHits {
     /// waits for (see <see cref="ComesToTake"/>).</param>
     /// <param name="thrownPath">For a state machine of a thing that a creature threw, its path as it was before it
     /// was told them (see <see cref="ThrownThings.PathOf(GameObject)"/>), which they can take away.</param>
+    /// <param name="place">For a thing that rolls by itself once it is set going, where it stood as it was told them
+    /// (see <see cref="RollingPlace"/>), or null.</param>
     /// <returns>The update, or null if no member is in the scene or the object can't be found by others.</returns>
     private CoopHitUpdate? CreateEventsUpdate(
         PlayMakerFSM fsm,
-        List<(string EventName, int[] Dice)> events,
+        List<(string EventName, int[] Dice, SignWay? Way)> events,
         string from,
-        string? thrownPath = null
+        string? thrownPath,
+        Vector2? place
     ) {
         if (!IsAnyMemberInRoom()) {
             return null;
@@ -3938,12 +3969,30 @@ internal partial class CoopHits {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write((byte) events.Count);
-        foreach (var (eventName, dice) in events) {
+        foreach (var (eventName, dice, _) in events) {
             writer.Write(eventName);
             SharedDice.Write(writer, dice);
         }
 
         writer.Write(from);
+
+        // The way that each took it in the same breath, which the partner's game goes (see ReplayObjectEvents), and
+        // where it stood
+        foreach (var (_, _, way) in events) {
+            var steps = way != null && way.States.Count <= MaxSignWaySteps ? way.States.Count : 0;
+            writer.Write((byte) steps);
+            for (var i = 0; i < steps; i++) {
+                writer.Write(way!.States[i].Name);
+                writer.Write(way.LeftAt[i] is >= 0 and < LeftByTelling ? (byte) way.LeftAt[i] : LeftByTelling);
+            }
+        }
+
+        writer.Write(place.HasValue);
+        if (place is { } at) {
+            writer.Write(at.x);
+            writer.Write(at.y);
+        }
+
         writer.Flush();
 
         return new CoopHitUpdate {
@@ -3980,14 +4029,15 @@ internal partial class CoopHits {
             return;
         }
 
-        List<(string EventName, int[] Dice)> events;
-        string fromThere;
+        ToldEvents toldThere;
         try {
-            (events, fromThere) = ReadEvents(update);
+            toldThere = ReadEvents(update);
         } catch (IOException) {
             Logger.Warn($"Could not read the events the partner's game told {update.Path}");
             return;
         }
+
+        var (events, fromThere) = toldThere;
 
         // One on a state machine a moment behind on its way to the state that theirs took it in waits for it (see
         // ComesToTake), and so does one that comes while another for the same thing waits, behind it (review of
@@ -3999,16 +4049,36 @@ internal partial class CoopHits {
         }
 
         TurnThrownToStriker(target, update);
+        if (toldThere.Place is { } place && told.Fsm.ActiveState is { } now &&
+            EventsWay(told.Fsm, now, events) != null) {
+            PutRolling(told.gameObject, place, "strike");
+        }
 
+        // Each goes the way it took theirs in the same breath, step by step as a sign's does, where something of it
+        // judges a player (see OnFsmSendEvent and WalkSignHere)
         var answered = false;
+        var decided = 0;
         _isReplaying = true;
         ReplayedStriker = update.PlayerId;
         ReplayedStrikeNumber = update.Strike;
         try {
             _gamePatcher.RunAsRemoteHit(() => {
-                foreach (var (eventName, dice) in events) {
+                for (var i = 0; i < events.Count; i++) {
+                    var (eventName, dice) = events[i];
                     answered |= Answers(told, eventName);
-                    SharedDice.Throw(dice, () => told.SendEvent(eventName));
+                    var walk = i < toldThere.Ways.Count ? EventWalk(told.Fsm, eventName, toldThere.Ways[i]) : null;
+                    if (walk != null) {
+                        _signWalks[told.Fsm] = walk;
+                    }
+
+                    try {
+                        SharedDice.Throw(dice, () => TellAndWalk(told, eventName, walk));
+                    } finally {
+                        if (walk != null) {
+                            _signWalks.Remove(told.Fsm);
+                            decided += walk.Redirected;
+                        }
+                    }
                 }
             });
         } catch (Exception e) {
@@ -4018,7 +4088,7 @@ internal partial class CoopHits {
             _isReplaying = false;
         }
 
-        NoteReplayed(update, "events", answered);
+        NoteReplayed(update, "events", answered, decided > 0 ? $"{decided} way(s) decided as there" : null);
         ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
     }
 
@@ -4026,16 +4096,173 @@ internal partial class CoopHits {
     /// Reads the events that a state machine of the room was told in another game, each with the dice as it was told
     /// there, and the state that it was told them in (see <see cref="CreateEventsUpdate"/>).
     /// </summary>
-    private static (List<(string EventName, int[] Dice)> Events, string From) ReadEvents(CoopHitUpdate update) {
-        List<(string EventName, int[] Dice)> events = [];
+    private static ToldEvents ReadEvents(CoopHitUpdate update) {
+        var told = new ToldEvents();
         using var reader = new BinaryReader(new MemoryStream(update.Hit));
         var count = reader.ReadByte();
         for (var i = 0; i < count; i++) {
             var eventName = reader.ReadString();
-            events.Add((eventName, SharedDice.Read(reader) ?? []));
+            told.Events.Add((eventName, SharedDice.Read(reader) ?? []));
         }
 
-        return (events, reader.ReadString());
+        told.From = reader.ReadString();
+        for (var i = 0; i < count; i++) {
+            var states = new string[reader.ReadByte()];
+            var leftAt = new int[states.Length];
+            for (var j = 0; j < states.Length; j++) {
+                states[j] = reader.ReadString();
+                var at = reader.ReadByte();
+                leftAt[j] = at == LeftByTelling ? -1 : at;
+            }
+
+            told.Ways.Add((states, leftAt));
+        }
+
+        if (reader.ReadBoolean()) {
+            told.Place = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+        }
+
+        return told;
+    }
+
+    /// <summary>
+    /// Tells a state machine of the room an event of the partner's tink, and has it go on the way that it took theirs,
+    /// if one came (see <see cref="EventWalk"/>): the event itself first, as the game tells it, which something here may
+    /// turn down, and then on the way from wherever the state machine stops on it, as a sign's way goes (see Walk),
+    /// once the event took it onto the way.
+    /// </summary>
+    private static void TellAndWalk(PlayMakerFSM told, string eventName, SignWalk? walk) {
+        told.SendEvent(eventName);
+        if (walk is { At: > 0 }) {
+            Walk(walk);
+        }
+    }
+
+    /// <summary>
+    /// Whether a way that a state machine of the room took sets its body going: a state of it sets how fast its own
+    /// object goes, or pushes it, as the cart of the pirates is sent rolling (see <see cref="RollingPlace"/>). A
+    /// character that turns round to greet a sign, which walks by itself in each game, is not put where it stood there.
+    /// </summary>
+    private static bool SetsItsBodyGoing(SignWay way) {
+        var body = way.Fsm.GameObject;
+        return way.States.Exists(
+            state => Array.Exists(state.Actions, action => action.Enabled && SetsGoing(action, body))
+        );
+    }
+
+    /// <summary>
+    /// Whether an action sets how fast an object goes, or pushes it: one of the kinds that set a velocity or add a
+    /// force, given that object.
+    /// </summary>
+    private static bool SetsGoing(FsmStateAction action, GameObject body) {
+        var name = action.GetType().Name;
+        if (name.StartsWith("Get", StringComparison.Ordinal) ||
+            !name.Contains("Velocity") && !name.Contains("Force")) {
+            return false;
+        }
+
+        foreach (var field in action.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public)) {
+            if (field.FieldType == typeof(FsmOwnerDefault) && field.GetValue(action) is FsmOwnerDefault given &&
+                action.Fsm.GetOwnerDefaultTarget(given) == body) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The walk that a state machine goes as it is told an event of the partner's tink, the way it took theirs (see
+    /// <see cref="ToldEvents.Ways"/>), or null if no way came, if the event takes this one elsewhere from where it is,
+    /// which goes its own way then as before, if this one has no such state, or if another walk takes it already.
+    /// </summary>
+    private SignWalk? EventWalk(Fsm fsm, string eventName, (string[] States, int[] LeftAt) way) {
+        if (way.States.Length == 0 || _signWalks.ContainsKey(fsm) || fsm.ActiveState is not { } from ||
+            TakenOn(fsm, from, eventName)?.ToState != way.States[0]) {
+            return null;
+        }
+
+        var states = new FsmState[way.States.Length];
+        for (var i = 0; i < states.Length; i++) {
+            if (fsm.GetState(way.States[i]) is not { } state) {
+                return null;
+            }
+
+            states[i] = state;
+        }
+
+        return new SignWalk(fsm, states, way.LeftAt);
+    }
+
+    /// <summary>
+    /// The events that a state machine of the room was told in the partner's game, as <see cref="ReadEvents"/> reads
+    /// them (see <see cref="CreateEventsUpdate"/>).
+    /// </summary>
+    private sealed class ToldEvents {
+        /// <summary>
+        /// Each event, with the dice as it was told.
+        /// </summary>
+        public List<(string EventName, int[] Dice)> Events { get; } = [];
+
+        /// <summary>
+        /// The state it was told them in.
+        /// </summary>
+        public string From { get; set; } = "";
+
+        /// <summary>
+        /// For each event, the states it went to in the same breath and the action of the state before that it left
+        /// that state at, or -1 (see <see cref="SignWay"/>); none for one whose way was not written down.
+        /// </summary>
+        public List<(string[] States, int[] LeftAt)> Ways { get; } = [];
+
+        /// <summary>
+        /// For a thing that rolls by itself once it is set going, where it stood (see <see cref="RollingPlace"/>).
+        /// </summary>
+        public Vector2? Place { get; set; }
+
+        public void Deconstruct(out List<(string EventName, int[] Dice)> events, out string from) {
+            events = Events;
+            from = From;
+        }
+    }
+
+    /// <summary>
+    /// Where a thing of the room stands that a strike sets rolling or sliding by itself, which it does from there in
+    /// every game, as a cart of the pirates does when it is struck: one with a body of its own that the physics moves,
+    /// not a creature, which goes as every game runs it, nor one held on a joint, like a lantern on its chain, which
+    /// swings back to where its joint holds it. Null for anything else. It is put there only where the way that the
+    /// strike took it sets its body going (see <see cref="SetsItsBodyGoing"/>).
+    /// </summary>
+    /// <param name="thing">The thing that the strike tells.</param>
+    private static Vector2? RollingPlace(GameObject thing) {
+        return thing.TryGetComponent<Rigidbody2D>(out var body) && body.bodyType == RigidbodyType2D.Dynamic &&
+               body.simulated && !thing.TryGetComponent<Joint2D>(out _) &&
+               thing.GetComponentInParent<HealthManager>() == null
+            ? body.position
+            : null;
+    }
+
+    /// <summary>
+    /// Puts a thing that rolls by itself once it is set going where it stood in the partner's game as their strike or
+    /// bump set it going, so that it rolls from there here too: each game rolled its own from where it stood there,
+    /// and after a few strikes the carts of the two games stood apart (USER 12-20 "这个可以滑动的炮台不是很同步"). Only
+    /// as it is set going, however near, as a creature is put as it makes a move.
+    /// </summary>
+    /// <param name="thing">The thing.</param>
+    /// <param name="place">Where it stood there.</param>
+    /// <param name="by">What set it going there, for the log.</param>
+    private static void PutRolling(GameObject thing, Vector2 place, string by) {
+        if (RollingPlace(thing) is not { } here || !thing.TryGetComponent<Rigidbody2D>(out var body)) {
+            return;
+        }
+
+        body.position = place;
+        var position = thing.transform.position;
+        thing.transform.position = new Vector3(place.x, place.y, position.z);
+        Logger.Info(
+            $"[Strikes] '{thing.name}' is put where it stood in the game of the player whose {by} set it going, " +
+            $"{Vector2.Distance(here, place):F2} away"
+        );
     }
 
     /// <summary>
