@@ -501,6 +501,17 @@ internal static class FigureBodyGate {
     private static readonly List<(BoxCollider2D Box, Collider2D Other)> KeptWhileBusy = [];
 
     /// <summary>
+    /// The colliders kept from a body for now, as a state machine that hears their touches had not started (see
+    /// FigureBodyRules.MayFeel), which it may touch once they are found to feel it.
+    /// </summary>
+    private static readonly HashSet<(BoxCollider2D Box, Collider2D Other)> KeptForNow = [];
+
+    /// <summary>
+    /// Whether a throw of the rules was written down in this room, once.
+    /// </summary>
+    private static bool _judgeFailed;
+
+    /// <summary>
     /// Sets the body to ignore every collider near where it is and where it goes that may not feel it, before the
     /// step of the physics in which it could touch them.
     /// </summary>
@@ -526,12 +537,20 @@ internal static class FigureBodyGate {
                 continue;
             }
 
-            if (!MayFeel(other)) {
+            if (!MayFeel(other, out var settled)) {
                 if (!Physics2D.GetIgnoreCollision(box, other)) {
                     Physics2D.IgnoreCollision(box, other, true);
                 }
 
+                if (!settled) {
+                    KeptForNow.Add((box, other));
+                }
+
                 continue;
+            }
+
+            if (KeptForNow.Count > 0 && KeptForNow.Remove((box, other))) {
+                Physics2D.IgnoreCollision(box, other, false);
             }
 
             // A person in a talk with a player is busy, and nothing of a body startles them (see BusyPeople)
@@ -568,15 +587,28 @@ internal static class FigureBodyGate {
     private const float LookAround = 1f;
 
     /// <summary>
-    /// Whether a collider may feel a body, judged once.
+    /// Whether a collider may feel a body, judged once it is so for good; a collider whose judging throws is kept.
     /// </summary>
-    private static bool MayFeel(Collider2D collider) {
+    private static bool MayFeel(Collider2D collider, out bool settled) {
+        settled = true;
         var id = collider.GetInstanceID();
         if (Judged.TryGetValue(id, out var verdict)) {
             return verdict;
         }
 
-        verdict = FigureBodyRules.MayFeel(collider, out var listener, out var settled);
+        string? listener;
+        try {
+            verdict = FigureBodyRules.MayFeel(collider, out listener, out settled);
+        } catch (Exception e) {
+            verdict = false;
+            listener = null;
+            settled = true;
+            if (!_judgeFailed) {
+                _judgeFailed = true;
+                Logger.Error($"Could not judge whether '{ScenePath.Get(collider.transform)}' feels the bodies:\n{e}");
+            }
+        }
+
         if (settled) {
             Judged[id] = verdict;
         }
@@ -599,5 +631,7 @@ internal static class FigureBodyGate {
         Judged.Clear();
         KeptAway.Clear();
         KeptWhileBusy.Clear();
+        KeptForNow.Clear();
+        _judgeFailed = false;
     }
 }

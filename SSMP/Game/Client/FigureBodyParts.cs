@@ -38,6 +38,11 @@ internal static class FigureBodyParts {
     private static readonly Dictionary<Fsm, HashSet<GameObject>> MachineStoodOn = new();
 
     /// <summary>
+    /// The players in the trigger of each state machine that feels the bodies.
+    /// </summary>
+    private static readonly Dictionary<Fsm, HashSet<GameObject>> MachineInside = new();
+
+    /// <summary>
     /// Whether each state machine that a player touched is a mechanism that bodies may feel, worked out once.
     /// </summary>
     private static readonly Dictionary<Fsm, bool> Mechanisms = new();
@@ -106,6 +111,14 @@ internal static class FigureBodyParts {
             new Action<Action<Fsm, Collision2D>, Fsm, Collision2D>(OnMachineCollisionExit)
         );
         yield return (
+            typeof(Fsm).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
+            new Action<Action<Fsm, Collider2D>, Fsm, Collider2D>(OnMachineTriggerEnter)
+        );
+        yield return (
+            typeof(Fsm).GetMethod("OnTriggerExit2D", flags, null, [typeof(Collider2D)], null),
+            new Action<Action<Fsm, Collider2D>, Fsm, Collider2D>(OnMachineTriggerExit)
+        );
+        yield return (
             typeof(TouchBreak).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
             new Action<Action<TouchBreak, Collider2D>, TouchBreak, Collider2D>(
                 (orig, self, other) => RollAlike(self, other, () => orig(self, other))
@@ -131,6 +144,10 @@ internal static class FigureBodyParts {
             MachineStoodOn.Remove(machine);
         }
 
+        foreach (var machine in MachineInside.Keys.Where(machine => machine.FsmComponent == null).ToList()) {
+            MachineInside.Remove(machine);
+        }
+
         foreach (var plate in Holders.Keys.Where(plate => plate == null).ToList()) {
             Holders.Remove(plate);
         }
@@ -148,6 +165,7 @@ internal static class FigureBodyParts {
     internal static void Forget() {
         StoodOn.Clear();
         MachineStoodOn.Clear();
+        MachineInside.Clear();
         Mechanisms.Clear();
         Holders.Clear();
         Touches.Clear();
@@ -332,6 +350,29 @@ internal static class FigureBodyParts {
     }
 
     /// <summary>
+    /// A player comes into the trigger of a state machine that feels the bodies.
+    /// </summary>
+    private static void OnMachineTriggerEnter(Action<Fsm, Collider2D> orig, Fsm self, Collider2D other) {
+        orig(self, other);
+        if (other != null && IsPlayer(other) && IsMechanism(self)) {
+            StandOn(MachineInside, self, other.gameObject);
+        }
+    }
+
+    /// <summary>
+    /// A player goes out of the trigger of a state machine that feels the bodies: the machine hears it only as the last
+    /// of them goes, so what is on while someone is in it stays on for the one still in it (review 12-21: a machine
+    /// that hears ENTER and EXIT went off as either player left).
+    /// </summary>
+    private static void OnMachineTriggerExit(Action<Fsm, Collider2D> orig, Fsm self, Collider2D other) {
+        if (other != null && IsPlayer(other) && GetOff(MachineInside, self, other.gameObject) != null) {
+            return;
+        }
+
+        orig(self, other);
+    }
+
+    /// <summary>
     /// Whether a collider is a player's: the local hero's, or the body of another player.
     /// </summary>
     private static bool IsPlayer(Collider2D collider) {
@@ -347,8 +388,13 @@ internal static class FigureBodyParts {
     /// Whether a state machine is a mechanism that bodies may feel.
     /// </summary>
     private static bool IsMechanism(Fsm machine) {
-        if (!Mechanisms.TryGetValue(machine, out var mechanism)) {
-            mechanism = machine.FsmComponent is { } component && FigureBodyRules.IsBodyMechanism(component);
+        if (Mechanisms.TryGetValue(machine, out var mechanism)) {
+            return mechanism;
+        }
+
+        var settled = true;
+        mechanism = machine.FsmComponent is { } component && FigureBodyRules.FeelsBodies(component, out settled);
+        if (settled) {
             Mechanisms[machine] = mechanism;
         }
 

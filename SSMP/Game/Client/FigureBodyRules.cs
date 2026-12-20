@@ -135,7 +135,16 @@ internal static class FigureBodyRules {
         "Dialogue", "Npc", "NPC", "Bench", "Respawn", "Vibration", "AreaTitle", "Darkness", "Journal", "Quest",
         "Collectable", "Inventory", "RelinquishControl", "RegainControl", "SceneTransition", "LoadScene", "BeginScene",
         "SaveGame", "Achievement", "Currency", "Silk", "Rosary", "Tool", "Crest", "Map", "SendEventToRegister",
-        "Tutorial", "Reminder", "FadeAudio", "Needolin", "Tension"
+        "Tutorial", "Reminder", "FadeAudio", "SetAudioVolume", "SetAudioClip", "Needolin", "Tension"
+    ];
+
+    /// <summary>
+    /// What the name of the object of a state machine has in it that tells it is about the local player's own things:
+    /// the hero, sounds and music, the camera and its shakes, tutorials and reminders, prompts. A region that shakes the
+    /// camera while someone stands in it shook the local camera for a partner alone (review 12-21).
+    /// </summary>
+    private static readonly string[] LocalPlayerObjectWords = [
+        "Hero", "Audio", "Music", "Camera", "Shake", "Tension", "Reminder", "Tutorial", "Prompt"
     ];
 
     /// <summary>
@@ -312,6 +321,12 @@ internal static class FigureBodyRules {
     private static readonly Dictionary<TrackTriggerObjects, bool> TrackersRead = new();
 
     /// <summary>
+    /// The state machines that read a tracker and had not started as it was looked at, by the tracker, which is kept
+    /// from the bodies until they have started and are judged.
+    /// </summary>
+    private static readonly Dictionary<TrackTriggerObjects, List<PlayMakerFSM>> TrackersWaiting = new();
+
+    /// <summary>
     /// Whether <see cref="TrackersRead"/> was found for the rooms there are now.
     /// </summary>
     private static bool _trackersFound;
@@ -360,6 +375,16 @@ internal static class FigureBodyRules {
     }
 
     /// <summary>
+    /// Whether a state machine feels the bodies of other players (see <see cref="MayHear"/>), and whether that is so for
+    /// good: not while it has not started. FigureBodyParts lets such a machine hear a player go only as the last one does.
+    /// </summary>
+    internal static bool FeelsBodies(PlayMakerFSM machine, out bool settled) {
+        var hears = MayHear(machine, out var started);
+        settled = started;
+        return hears;
+    }
+
+    /// <summary>
     /// Whether a state machine is one of the checked mechanisms of the room, which rolls the same dice in every game as
     /// any player sets it off (see CoopSave.RoomVisits) and bears several players on it at once (see FigureBodyParts).
     /// </summary>
@@ -371,7 +396,14 @@ internal static class FigureBodyRules {
     /// <see cref="MayHear"/>) and something does. One of a class of its own - the camera's, the music's, a creature's
     /// range - goes by that class (see <see cref="Kept"/>).
     /// </summary>
-    internal static bool IsAllowedTracker(TrackTriggerObjects tracker) {
+    internal static bool IsAllowedTracker(TrackTriggerObjects tracker) => TrackerVerdict(tracker, out _);
+
+    /// <summary>
+    /// Whether a tracker counts the bodies in it (see <see cref="IsAllowedTracker"/>), and whether that is so for good:
+    /// not while a state machine that reads it has not started.
+    /// </summary>
+    private static bool TrackerVerdict(TrackTriggerObjects tracker, out bool settled) {
+        settled = true;
         if (!IsPlainTracker(tracker)) {
             return JudgeByType(tracker.GetType()) == Verdict.Allowed;
         }
@@ -379,6 +411,29 @@ internal static class FigureBodyRules {
         if (!_trackersFound) {
             _trackersFound = true;
             FindTrackerReaders();
+        }
+
+        if (TrackersWaiting.TryGetValue(tracker, out var waiting)) {
+            for (var i = waiting.Count - 1; i >= 0; i--) {
+                var machine = waiting[i];
+                if (machine == null) {
+                    waiting.RemoveAt(i);
+                    continue;
+                }
+
+                var hears = MayHear(machine, out var started);
+                if (started) {
+                    waiting.RemoveAt(i);
+                    NoteReader(tracker, hears);
+                }
+            }
+
+            if (waiting.Count > 0) {
+                settled = false;
+                return false;
+            }
+
+            TrackersWaiting.Remove(tracker);
         }
 
         return TrackersRead.TryGetValue(tracker, out var allowed) && allowed;
@@ -389,6 +444,7 @@ internal static class FigureBodyRules {
     /// </summary>
     internal static void Forget() {
         TrackersRead.Clear();
+        TrackersWaiting.Clear();
         HeardBy.Clear();
         _trackersFound = false;
     }
@@ -424,7 +480,7 @@ internal static class FigureBodyRules {
                 continue;
             }
 
-            var allowed = TrackerReaders.Contains(type.Name) && JudgeByType(type) != Verdict.Denied &&
+            var allowed = IsTrackerReader(type) && JudgeByType(type) != Verdict.Denied &&
                           !IsCreaturePart(behaviour.gameObject);
             foreach (var field in fields) {
                 switch (field.GetValue(behaviour)) {
@@ -443,24 +499,94 @@ internal static class FigureBodyRules {
             }
         }
 
+        // The actions of state machines that count or list who is in a tracker are given the object of the tracker,
+        // their own or another
+        var read = new HashSet<TrackTriggerObjects>();
         foreach (var machine in FindAll<PlayMakerFSM>()) {
             if (machine == null || machine.Fsm?.States is not { } states) {
                 continue;
             }
 
+            read.Clear();
             foreach (var state in states) {
                 if (state == null || StateActionData?.GetValue(state) is not { } data ||
-                    UnityObjectParams?.GetValue(data) is not List<Object> given) {
+                    !WrittenActionsOf(state).Any(action => action.Name.Contains("TrackTrigger"))) {
                     continue;
                 }
 
-                foreach (var thing in given) {
-                    if (thing is TrackTriggerObjects tracker && tracker != null) {
-                        NoteReader(tracker, MayHear(machine, out _));
+                if (FsmOwnerDefaultParams?.GetValue(data) is List<FsmOwnerDefault> owners) {
+                    foreach (var owner in owners) {
+                        AddTrackersOf(
+                            owner == null ? null :
+                            owner.OwnerOption == OwnerDefaultOption.UseOwner ? machine.gameObject :
+                            owner.GameObject is { UseVariable: false } given ? given.Value : null,
+                            read
+                        );
+                    }
+                }
+
+                if (FsmGameObjectParams?.GetValue(data) is List<FsmGameObject> objects) {
+                    foreach (var given in objects) {
+                        AddTrackersOf(given is { UseVariable: false } ? given.Value : null, read);
+                    }
+                }
+
+                if (UnityObjectParams?.GetValue(data) is List<Object> things) {
+                    foreach (var thing in things) {
+                        if (thing is TrackTriggerObjects tracker && tracker != null) {
+                            read.Add(tracker);
+                        }
                     }
                 }
             }
+
+            if (read.Count == 0) {
+                continue;
+            }
+
+            var hears = MayHear(machine, out var started);
+            foreach (var tracker in read) {
+                if (started) {
+                    NoteReader(tracker, hears);
+                } else {
+                    if (!TrackersWaiting.TryGetValue(tracker, out var waiting)) {
+                        waiting = [];
+                        TrackersWaiting[tracker] = waiting;
+                    }
+
+                    waiting.Add(machine);
+                }
+            }
         }
+    }
+
+    /// <summary>
+    /// Adds the trackers of an object to those that a state machine reads.
+    /// </summary>
+    private static void AddTrackersOf(GameObject? thing, HashSet<TrackTriggerObjects> read) {
+        if (thing == null) {
+            return;
+        }
+
+        foreach (var tracker in thing.GetComponents<TrackTriggerObjects>()) {
+            if (tracker != null) {
+                read.Add(tracker);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a class of script, or a class it comes from, is one of the mechanisms that read a tracker (see
+    /// <see cref="TrackerReaders"/>): the trap bridges are of classes that come from one.
+    /// </summary>
+    private static bool IsTrackerReader(Type type) {
+        for (var current = type; current != null && current != typeof(MonoBehaviour); current = current.BaseType) {
+            if (TrackerReaders.Contains(current.Name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -524,7 +650,9 @@ internal static class FigureBodyRules {
         }
 
         var thing = machine.gameObject;
-        hears = !IsCreaturePart(thing) && BossRoomCoop.FindBossRoot(thing.transform) == null &&
+        var objectName = thing.name;
+        hears = !LocalPlayerObjectWords.Any(objectName.Contains) && !IsCreaturePart(thing) &&
+                BossRoomCoop.FindBossRoot(thing.transform) == null &&
                 thing.GetComponentInParent<BattleScene>(true) == null && !GamePatcher.IsNpc(thing) &&
                 !PersonalPlaces.Contains(thing) && !GamePatcher.IsCreatureZone(fsm) &&
                 !Save.CoopSave.IsWorldTrigger(machine) && !ActsOnLocalPlayer(machine, true);
@@ -574,12 +702,13 @@ internal static class FigureBodyRules {
             }
 
             if (FsmGameObjectParams?.GetValue(data) is List<FsmGameObject> objects &&
-                objects.Any(given => given != null && given.UseVariable && NamesLocalPlayer(given.Name))) {
+                objects.Any(given => given != null && ReachesKept(machine, given))) {
                 return true;
             }
 
             if (FsmOwnerDefaultParams?.GetValue(data) is List<FsmOwnerDefault> owners &&
-                owners.Any(owner => owner?.GameObject is { UseVariable: true } given && NamesLocalPlayer(given.Name))) {
+                owners.Any(owner => owner is { OwnerOption: OwnerDefaultOption.SpecifyGameObject, GameObject: { } given } &&
+                                    ReachesKept(machine, given))) {
                 return true;
             }
 
@@ -593,17 +722,56 @@ internal static class FigureBodyRules {
     }
 
     /// <summary>
-    /// Whether an event that a state machine sends reaches what acts on the local player's own things: every state
-    /// machine there is, the hero's among them; a state machine given by a variable that holds the local player; and,
-    /// with <paramref name="follow"/>, a state machine that acts so itself, of its own object or another.
+    /// Whether an object that an action of a state machine is given is the local player or a part of a creature, which
+    /// creature sync runs for every player: given by a variable whose name tells of the local player, or held by its
+    /// variable now; while the variable holds nothing yet, a creature under the state machine's object counts. A trigger
+    /// beside a creature that set the creature's own values as anyone came in and went out changed the creature in the
+    /// local game for a partner alone (review 12-21).
+    /// </summary>
+    private static bool ReachesKept(PlayMakerFSM machine, FsmGameObject given) {
+        if (!given.UseVariable) {
+            return given.Value != null && IsKeptObject(given.Value);
+        }
+
+        if (NamesLocalPlayer(given.Name)) {
+            return true;
+        }
+
+        return VariableValue(machine, given.Name) is { } now
+            ? IsKeptObject(now)
+            : machine.GetComponentInChildren<HealthManager>(true) != null;
+    }
+
+    /// <summary>
+    /// Whether an object is the local hero or a part of a creature.
+    /// </summary>
+    private static bool IsKeptObject(GameObject thing) {
+        return HeroController.SilentInstance is { } hero && thing == hero.gameObject || IsCreaturePart(thing);
+    }
+
+    /// <summary>
+    /// What a variable of a state machine that holds an object holds now, if anything.
+    /// </summary>
+    private static GameObject? VariableValue(PlayMakerFSM machine, string? name) {
+        return string.IsNullOrEmpty(name) ? null : machine.Fsm?.Variables?.FindFsmGameObject(name)?.Value;
+    }
+
+    /// <summary>
+    /// Whether an event that a state machine sends reaches what acts on the local player's own things or on a creature:
+    /// every state machine there is, the hero's among them; one given by a variable that holds the local player; the
+    /// local hero or a part of a creature; and, with <paramref name="follow"/>, a state machine that acts so itself, of
+    /// its own object or another. A target found as it goes, like its parent or a child, that its variable holds nothing
+    /// of yet, is taken for what is about it: the state machines of its parent and those under its own object. A
+    /// tutorial's reminder that the partner's body ended through its parent was the local player's (review 12-21).
     /// </summary>
     private static bool SendsToLocalPlayer(PlayMakerFSM machine, FsmEventTarget target, bool follow) {
         switch (target.target) {
             case FsmEventTarget.EventTarget.BroadcastAll:
                 return true;
             case FsmEventTarget.EventTarget.FSMComponent:
-                return follow && target.fsmComponent != null && target.fsmComponent != machine &&
-                       ActsOnLocalPlayer(target.fsmComponent, false);
+                return target.fsmComponent != null && target.fsmComponent != machine &&
+                       (IsKeptObject(target.fsmComponent.gameObject) ||
+                        follow && ActsOnLocalPlayer(target.fsmComponent, false));
             case FsmEventTarget.EventTarget.GameObject:
             case FsmEventTarget.EventTarget.GameObjectFSM:
                 if (target.gameObject is not { } owner) {
@@ -614,16 +782,26 @@ internal static class FigureBodyRules {
                 if (owner.OwnerOption == OwnerDefaultOption.UseOwner) {
                     receiver = machine.gameObject;
                 } else if (owner.GameObject is { } given) {
-                    if (given.UseVariable && NamesLocalPlayer(given.Name)) {
+                    if (!given.UseVariable) {
+                        receiver = given.Value;
+                    } else if (NamesLocalPlayer(given.Name)) {
                         return true;
+                    } else if ((receiver = VariableValue(machine, given.Name)) == null) {
+                        return follow && RelativesActOnKept(machine);
                     }
-
-                    receiver = given.Value;
                 } else {
                     return false;
                 }
 
-                if (!follow || receiver == null) {
+                if (receiver == null) {
+                    return false;
+                }
+
+                if (IsKeptObject(receiver)) {
+                    return true;
+                }
+
+                if (!follow) {
                     return false;
                 }
 
@@ -634,6 +812,22 @@ internal static class FigureBodyRules {
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Whether what is about a state machine acts on the local player's own things or is a creature: a state machine of
+    /// its parent's object or under its own object that acts so, or a creature under its own object.
+    /// </summary>
+    private static bool RelativesActOnKept(PlayMakerFSM machine) {
+        if (machine.GetComponentInChildren<HealthManager>(true) != null) {
+            return true;
+        }
+
+        var parent = machine.transform.parent;
+        var relatives = parent != null
+            ? parent.GetComponents<PlayMakerFSM>().Concat(machine.GetComponentsInChildren<PlayMakerFSM>(true))
+            : machine.GetComponentsInChildren<PlayMakerFSM>(true);
+        return relatives.Any(other => other != null && other != machine && ActsOnLocalPlayer(other, false));
     }
 
     /// <summary>
@@ -807,13 +1001,20 @@ internal static class FigureBodyRules {
     private static Verdict? JudgeByWiring(MonoBehaviour behaviour, Judge judge) {
         switch (behaviour) {
             case TrackTriggerObjects tracker when IsPlainTracker(tracker):
-                return IsAllowedTracker(tracker) ? Verdict.Allowed : Verdict.Denied;
+                var counts = TrackerVerdict(tracker, out var settled);
+                if (!settled) {
+                    judge.Unsettled = true;
+                }
+
+                return counts ? Verdict.Allowed : Verdict.Denied;
             case PlayParticleEffects effects:
                 return effects.useCollider ? Verdict.Denied : Verdict.Inert;
             case CollisionDepress depress:
                 // A platform that dips: a lift's takes the local player along on its ride, and a speed panel's
                 // measures how fast the local player goes
-                return CallsKept(depress.onDepress) || CallsKept(depress.onRise) ? Verdict.Denied : Verdict.Allowed;
+                return CallsKept(depress.onDepress, judge) || CallsKept(depress.onRise, judge)
+                    ? Verdict.Denied
+                    : Verdict.Allowed;
             case CollisionEnterEvent enter:
                 // An ant's platform that bobs is a lift's, whose bob shakes the local player's pad
                 return JudgeWired(enter, CollisionEnterEventCalls, judge);
@@ -892,11 +1093,16 @@ internal static class FigureBodyRules {
     private static Verdict JudgeUnityEvent(UnityEventBase unityEvent, Judge judge) {
         var verdict = Verdict.Inert;
         for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++) {
-            var judged = unityEvent.GetPersistentTarget(i) switch {
-                null => Verdict.Inert,
+            // What is gone hears nothing
+            var target = unityEvent.GetPersistentTarget(i);
+            if (target == null) {
+                continue;
+            }
+
+            var judged = target switch {
                 PlayMakerFSM fsm => JudgeMachine(fsm, judge),
                 Component component when IsCreaturePart(component.gameObject) => Verdict.Denied,
-                var target => JudgeByType(target.GetType())
+                _ => JudgeByType(target.GetType())
             };
             if (judged == Verdict.Denied) {
                 return Verdict.Denied;
@@ -921,6 +1127,11 @@ internal static class FigureBodyRules {
 
         var verdict = Verdict.Inert;
         foreach (var callback in callbacks.GetInvocationList()) {
+            // What is gone hears nothing
+            if (callback.Target is Object gone && gone == null) {
+                continue;
+            }
+
             Verdict judged;
             if (callback.Target is FsmStateAction { Fsm.FsmComponent: { } fsm }) {
                 judged = JudgeMachine(fsm, judge);
@@ -961,19 +1172,18 @@ internal static class FigureBodyRules {
     /// Whether an event of Unity calls anything that takes the local player along or reads how they go (see
     /// <see cref="KeptCalls"/>), or anything kept from the bodies.
     /// </summary>
-    private static bool CallsKept(UnityEventBase? unityEvent) {
+    private static bool CallsKept(UnityEventBase? unityEvent, Judge judge) {
         if (unityEvent == null) {
             return false;
         }
 
         for (var i = 0; i < unityEvent.GetPersistentEventCount(); i++) {
-            if (KeptCalls.Contains(unityEvent.GetPersistentMethodName(i)) ||
-                unityEvent.GetPersistentTarget(i) is { } target && JudgeByType(target.GetType()) == Verdict.Denied) {
+            if (KeptCalls.Contains(unityEvent.GetPersistentMethodName(i))) {
                 return true;
             }
         }
 
-        return false;
+        return JudgeUnityEvent(unityEvent, judge) == Verdict.Denied;
     }
 
     /// <summary>
