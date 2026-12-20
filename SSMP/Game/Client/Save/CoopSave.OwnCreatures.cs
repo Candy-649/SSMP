@@ -3253,10 +3253,12 @@ internal partial class CoopSave {
         // blow comes from before this one there, and is let go of as such, or found among the steps that it took here
         // (review of f2a55f9: the answer to the first of two blows let go of the wait for the second, and the steps of
         // that game from before the second played over what it set off here)
+        var answersOwnBlowOtherwise = false;
         if (update.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, update) &&
             _awaitedBlows.TryGetValue(fsm, out var awaited) && awaited.Strike == update.Sequence) {
             _awaitedBlows.Remove(fsm);
             _stepsBeforeBlow.Remove(fsm);
+            answersOwnBlowOtherwise = !HasOwnStep(fsm, update);
         }
 
         // A step held while the creature played a move here by itself (see below) is behind one that came after it,
@@ -3345,6 +3347,24 @@ internal partial class CoopSave {
                 $"game before that game had the blow of this game's player that set it off into '{into}' here, " +
                 "into which no blow turns it from there, and takes the step"
             );
+        }
+
+        // The answer of the scene host's game to a blow of this game's player that set it off on a way of its own here
+        // (see above), into a state that the blow did not take it into here, as it was in another state there as the
+        // blow came: the creature played its own answer here already, which the next steps of the answer there find
+        // among the steps that it took here, and this one is let go of. Walked to, it took the creature back out of the
+        // way that the blow set off here: a called gull that Luminary's blow had sent back to wait for its call, which
+        // the scene host's answer took through 'Dmg Response' on its way there, was called in again for it, and flew in
+        // her game alone for 25 s, as the steps that came after it there were found among those that it took here
+        // (Luminary's log of 12-20, 20:56:35.762; USER "就在刚刚，我朋友那边有我看不到的怪")
+        if (answersOwnBlowOtherwise) {
+            TakeWhomItGoesAfter(player, creature, update);
+            Logger.Info(
+                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
+                "game at the blow of this game's player, which it answered here already another way, and goes on " +
+                $"from '{fsm.ActiveStateName}'"
+            );
+            return;
         }
 
         // A step at a blow of another player on a thing that takes blows by itself waits for the replay of the blow
