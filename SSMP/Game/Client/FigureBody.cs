@@ -183,8 +183,8 @@ internal class FigureBody : MonoBehaviour {
             )
         );
         AddHook(
-            typeof(GameManager).GetMethod("SimulateSceneStartPhysics", flags, null, Type.EmptyTypes, null),
-            new Action<Action<GameManager>, GameManager>(OnSimulateSceneStartPhysics)
+            typeof(global::GameManager).GetMethod("SimulateSceneStartPhysics", flags, null, Type.EmptyTypes, null),
+            new Action<Action<global::GameManager>, global::GameManager>(OnSimulateSceneStartPhysics)
         );
         AddHook(
             typeof(TrackTriggerObjects).GetMethod("IsIgnored", flags, null, [typeof(GameObject)], null),
@@ -238,7 +238,7 @@ internal class FigureBody : MonoBehaviour {
     /// in it would go on at its last speed through the room, past colliders that nothing judged yet. The bodies sit that
     /// out, and come back where they are, judged, before the next step.
     /// </summary>
-    private static void OnSimulateSceneStartPhysics(Action<GameManager> orig, GameManager self) {
+    private static void OnSimulateSceneStartPhysics(Action<global::GameManager> orig, global::GameManager self) {
         var away = new List<FigureBody>();
         foreach (var body in Bodies.Values) {
             if (body != null && body._body != null && body._body.activeSelf) {
