@@ -45,6 +45,12 @@ internal class BenchCoop {
     private const string SitNoTweenStateName = "Start Rest NoTween";
 
     /// <summary>
+    /// Name of the FSM with which the bench on the boat of the bay seats the hero itself, after the bench sat them down
+    /// where they stood: it eases them across to the middle of the seat, and holds them at its height as the boat rocks.
+    /// </summary>
+    private const string BoatSeatFsmName = "Custom Hero Positioning";
+
+    /// <summary>
     /// State of the bench FSM that the tween path goes to next, which sets a position outright. That put the hero
     /// back in the middle of the seat right after the tween had taken them to their side.
     /// </summary>
@@ -151,6 +157,11 @@ internal class BenchCoop {
     private Hook? _translateEnterHook;
 
     /// <summary>
+    /// Hook for easing the hero to their side of the seat of the bench on the boat (see <see cref="BoatSeatFsmName"/>).
+    /// </summary>
+    private Hook? _animateXEnterHook;
+
+    /// <summary>
     /// Gets the save key of the local player, which orders the places of more than two players on a bench.
     /// </summary>
     private readonly Func<string> _getLocalKey;
@@ -201,6 +212,10 @@ internal class BenchCoop {
             typeof(Translate),
             new Action<Action<Translate>, Translate>(OnTranslateEnter)
         );
+        _animateXEnterHook = CreateOnEnterHook(
+            typeof(AnimateXPositionTo),
+            new Action<Action<AnimateXPositionTo>, AnimateXPositionTo>(OnAnimateXPositionToEnter)
+        );
 
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
@@ -226,6 +241,9 @@ internal class BenchCoop {
 
         _translateEnterHook?.Dispose();
         _translateEnterHook = null;
+
+        _animateXEnterHook?.Dispose();
+        _animateXEnterHook = null;
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _wakeUpPositions.Clear();
@@ -459,6 +477,34 @@ internal class BenchCoop {
         } finally {
             self.vector = originalVector;
             self.x = originalX;
+        }
+    }
+
+    /// <summary>
+    /// Eases the hero to their side of the seat of the bench on the boat, rather than to its middle (see
+    /// <see cref="BoatSeatFsmName"/>): after the bench sat each player down on their side, it took both back to the one
+    /// middle of the seat, where they sat on top of each other (USER 12-20 "这个船夫船上的椅子我俩坐上去是重合的，应该分开坐
+    /// 两边才对"). The target is only changed for the call, which reads it once, so the FSM's variables stay untouched.
+    /// </summary>
+    private void OnAnimateXPositionToEnter(Action<AnimateXPositionTo> orig, AnimateXPositionTo self) {
+        var hero = HeroController.instance;
+        if (!ShouldUseSides() || hero == null || self.Fsm?.Name != BoatSeatFsmName ||
+            self.Fsm.GetOwnerDefaultTarget(self.GameObject) != hero.gameObject) {
+            orig(self);
+            return;
+        }
+
+        var originalTarget = self.ToValue;
+        var offset = GetSeatOffset();
+        self.ToValue = new FsmFloat { Value = originalTarget.Value + offset };
+        Logger.Info(
+            $"Sitting down on '{self.Fsm.GameObject.name}', {offset:+0.00;-0.00} to this player's side of the seat " +
+            "that it eases the hero to"
+        );
+        try {
+            orig(self);
+        } finally {
+            self.ToValue = originalTarget;
         }
     }
 
