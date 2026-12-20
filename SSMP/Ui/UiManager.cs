@@ -870,7 +870,24 @@ internal class UiManager : IUiManager {
     /// </summary>
     /// <param name="save">Whether to save the game before returning to menu</param>
     public void ReturnToMainMenuFromGame(bool save = true) =>
-        GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(save));
+        GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(save, true));
+
+    /// <summary>
+    /// Saves and goes back to the main menu at the player's word in the chat (the command /quit), leaving the game with
+    /// the others as the quit of the pause menu does, from wherever they are: also where the game holds them and its
+    /// pause menu does not open, as in a talk whose end a blow of another player cut off (the user's log of 12-20,
+    /// 20:32:40.651; USER "你需要在聊天框里增加一个/的强退，并且保存存档的功能").
+    /// </summary>
+    /// <returns>Whether a save is loaded to go back from.</returns>
+    public bool QuitToMainMenu() {
+        if (HeroController.instance == null || GM == null ||
+            SceneUtil.IsNonGameplayScene(SceneUtil.GetCurrentSceneName())) {
+            return false;
+        }
+
+        GM.StartCoroutine(ReturnToMainMenuAfterSceneLoad(true, false));
+        return true;
+    }
 
     /// <summary>
     /// Returns to the main menu once a scene that is still loading has loaded, because the game doesn't wait for it and
@@ -887,9 +904,13 @@ internal class UiManager : IUiManager {
     /// A room that the game loads ahead, as for a death or a ride, waits to be shown the same way, so those are ended
     /// first, as the game ends them before it changes rooms. The game never saves on its way to the menu while one is
     /// loaded ahead - its own quit is hidden then, and its emergency way back goes without saving - and nor does this.
+    ///
+    /// The player's own way back (see <see cref="QuitToMainMenu"/>) leaves the game with the others on the way, as the
+    /// quit of the pause menu does, and tells them in the chat when it goes without saving or stays for a failed save.
     /// </summary>
     /// <param name="save">Whether to save the game before returning to menu</param>
-    private IEnumerator ReturnToMainMenuAfterSceneLoad(bool save) {
+    /// <param name="connectionOver">Whether the connection is over already, rather than the player asking for it.</param>
+    private IEnumerator ReturnToMainMenuAfterSceneLoad(bool save, bool connectionOver) {
         const float maxWaitTime = 10f;
         var waitEnd = Time.unscaledTime + maxWaitTime;
         while (GM.IsInSceneTransition && Time.unscaledTime < waitEnd) {
@@ -904,11 +925,19 @@ internal class UiManager : IUiManager {
         if (ScenePreloader.HasPendingOperations) {
             Logger.Info("Ending the rooms loaded ahead, and going back without saving, as the game does then");
             save = false;
+            if (!connectionOver) {
+                InternalChatBox.AddMessage(Lang.Pick(
+                    "The game is loading a room ahead, and saves nothing then, so it goes back to the main menu " +
+                    "without saving.",
+                    "游戏这时正在提前加载房间，它自己这时也不存档，所以没有存档就回主菜单了。"
+                ));
+            }
+
             yield return EndRoomsLoadedAhead();
         }
 
         bool? saved = null;
-        _askedForAConnectionOver = true;
+        _askedForAConnectionOver = connectionOver;
         var menuReturn = GM.ReturnToMainMenu(save, ok => saved = ok);
         _askedForAConnectionOver = false;
         yield return menuReturn;
@@ -918,6 +947,12 @@ internal class UiManager : IUiManager {
             Logger.Info("The save failed, so the game stays where it is");
             GM.inputHandler.StartUIInput();
             GM.SetTimeScale(timeScale);
+            if (!connectionOver) {
+                InternalChatBox.AddMessage(Lang.Pick(
+                    "The save failed, so the game stays where it is.",
+                    "存档没有存上，所以留在原地，没有回主菜单。"
+                ));
+            }
         }
     }
 

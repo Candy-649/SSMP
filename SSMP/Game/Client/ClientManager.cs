@@ -644,6 +644,7 @@ internal class ClientManager : IClientManager {
         _commandManager.RegisterCommand(new CopyCommand(_coopSave));
         _commandManager.RegisterCommand(new DeleteCommand(_coopSave));
         _commandManager.RegisterCommand(new CurseCommand());
+        _commandManager.RegisterCommand(new QuitCommand(_uiManager));
 
         // TEMPORARY debug commands for going through the boss fights and the encounters, to be taken out again once
         // they are gone through
