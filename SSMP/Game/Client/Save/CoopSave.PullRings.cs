@@ -700,6 +700,9 @@ internal partial class CoopSave {
             Logger.Warn($"Could not give back the creatures that {player.Username}'s game ran: {e.Message}");
         }
 
+        // The people they talked to are free (see CoopSave.NpcTalks)
+        EndNpcTalksOf(player.Id, player.Username);
+
         // The heat lamps are whole for them when they come back, as the room loads anew (see CoopSave.HeatLamps)
         try {
             RestoreHeatLamps(player, false);

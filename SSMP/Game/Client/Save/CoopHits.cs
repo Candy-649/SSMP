@@ -1167,6 +1167,12 @@ internal partial class CoopHits {
             return true;
         }
 
+        // A person in a talk with a player is busy, and no blow moves them (see BusyPeople)
+        if (component is not HealthManager && BusyPeople.IsBusy(component)) {
+            NotReplayed(update, "hit", "they are in a talk with a player, and busy");
+            return true;
+        }
+
         // The blow that a creature died of there, whose death came before it and is played here
         if (component is HealthManager dead && DiedOfBlow?.Invoke(dead, update.PlayerId, update.Strike) == true) {
             NotReplayed(update, "hit", "the creature died of it there, and as told here");
@@ -2705,6 +2711,14 @@ internal partial class CoopHits {
 
         if (!HasMembers) {
             return responder.Hit(hit);
+        }
+
+        // A person in a talk with a player is busy, and no blow moves them (see BusyPeople)
+        if (responder is Component taker and not HealthManager && BusyPeople.IsBusy(taker)) {
+            Logger.Info(
+                $"[Busy] A blow on '{ScenePath.Get(taker.transform)}' is let go of: they are in a talk with a player"
+            );
+            return IHitResponder.Response.None;
         }
 
         var isRemote = RemoteAttackComponent.IsRemoteAttack(damager.gameObject);

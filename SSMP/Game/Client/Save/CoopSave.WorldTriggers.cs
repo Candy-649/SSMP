@@ -282,6 +282,9 @@ internal partial class CoopSave {
         // their groups as their game picked, before what the creatures here do comes
         SendOwnRoomTo(player);
 
+        // The people that the local player talks to are busy in their game too (see CoopSave.NpcTalks)
+        SendNpcTalksTo(player);
+
         // The heat lamps are whole in their game, which just loaded the room (see CoopSave.HeatLamps)
         if (cameIn) {
             try {

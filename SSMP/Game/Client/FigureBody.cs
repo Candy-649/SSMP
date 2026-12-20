@@ -495,6 +495,12 @@ internal static class FigureBodyGate {
     private static readonly HashSet<string> KeptAway = [];
 
     /// <summary>
+    /// The colliders that may feel the bodies kept from one while their person is in a talk with a player (see
+    /// BusyPeople), which it may touch again once the person is free.
+    /// </summary>
+    private static readonly List<(BoxCollider2D Box, Collider2D Other)> KeptWhileBusy = [];
+
+    /// <summary>
     /// Sets the body to ignore every collider near where it is and where it goes that may not feel it, before the
     /// step of the physics in which it could touch them.
     /// </summary>
@@ -511,16 +517,45 @@ internal static class FigureBodyGate {
             _nearMade = true;
         }
 
+        FreeKeptWhileBusy();
         var size = box.size + new Vector2(Mathf.Abs(to.x - from.x), Mathf.Abs(to.y - from.y)) +
                    Vector2.one * (2f * LookAround);
         Physics2D.OverlapBox((from + to) / 2f + box.offset, size, 0f, _near, Found);
         foreach (var other in Found) {
-            if (other == null || FigureBody.IsBody(other) || MayFeel(other)) {
+            if (other == null || FigureBody.IsBody(other)) {
                 continue;
             }
 
-            if (!Physics2D.GetIgnoreCollision(box, other)) {
+            if (!MayFeel(other)) {
+                if (!Physics2D.GetIgnoreCollision(box, other)) {
+                    Physics2D.IgnoreCollision(box, other, true);
+                }
+
+                continue;
+            }
+
+            // A person in a talk with a player is busy, and nothing of a body startles them (see BusyPeople)
+            if (BusyPeople.Any && BusyPeople.IsBusy(other.gameObject) && !Physics2D.GetIgnoreCollision(box, other)) {
                 Physics2D.IgnoreCollision(box, other, true);
+                KeptWhileBusy.Add((box, other));
+                Logger.Info($"[Bodies] '{ScenePath.Get(other.transform)}' feels no body while they are in a talk");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets each body touch again what it was kept from while its person was in a talk, once the person is free.
+    /// </summary>
+    private static void FreeKeptWhileBusy() {
+        for (var i = KeptWhileBusy.Count - 1; i >= 0; i--) {
+            var (box, other) = KeptWhileBusy[i];
+            if (box != null && other != null && BusyPeople.IsBusy(other.gameObject)) {
+                continue;
+            }
+
+            KeptWhileBusy.RemoveAt(i);
+            if (box != null && other != null) {
+                Physics2D.IgnoreCollision(box, other, false);
             }
         }
     }
@@ -560,5 +595,6 @@ internal static class FigureBodyGate {
     internal static void Forget() {
         Judged.Clear();
         KeptAway.Clear();
+        KeptWhileBusy.Clear();
     }
 }

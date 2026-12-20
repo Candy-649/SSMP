@@ -1049,5 +1049,12 @@ internal enum CoopSaveUpdateKind : byte {
     /// the round. With <see cref="CoopSaveUpdate.Key"/> 0 they rolled just now; with 1, it is what they rolled before
     /// the player it is for came into the room.
     /// </summary>
-    RoomRolls
+    RoomRolls,
+
+    /// <summary>
+    /// A talk of the sender's player with a person of the room started (<see cref="CoopSaveUpdate.Part"/> 1) or ended
+    /// (0), which makes the person busy in every game while it lasts (see CoopSave.NpcTalks):
+    /// <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name the character.
+    /// </summary>
+    NpcTalk
 }
