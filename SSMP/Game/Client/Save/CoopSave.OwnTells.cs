@@ -693,7 +693,7 @@ internal partial class CoopSave {
         // What the checks of what that player has on in the move find, which they find in every game through it (see
         // CoopSave.OwnToolChecks), where it is the scene host's step that takes it there too
         NoteToolChecks(creature, update, into, 2);
-        if (IsSceneHost?.Invoke() != true) {
+        if (!OwnCreatures.RunsHere(creature)) {
             Logger.Info($"[Own creatures] {told}, which comes here with the scene host's step");
             return;
         }

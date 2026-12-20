@@ -361,6 +361,25 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Has what the Walkers of a creature that every game runs by itself see told again to the members in the room at
+    /// their next look, as this game comes to run it (see CoopSave.OwnRunners), as <see cref="RetellOwnWalks"/> has for
+    /// every creature as this game comes to run the room.
+    /// </summary>
+    internal static void RetellOwnWalksOf(GameObject creature) {
+        foreach (var walker in new List<Component>(SightTold.Keys)) {
+            if (walker == null || Entity.OwnCreatures.Owning(walker.gameObject) == creature) {
+                SightTold.Remove(walker);
+            }
+        }
+
+        foreach (var walker in new List<WalkerV2>(FacingsTold.Keys)) {
+            if (walker == null || Entity.OwnCreatures.Owning(walker.gameObject) == creature) {
+                FacingsTold.Remove(walker);
+            }
+        }
+    }
+
+    /// <summary>
     /// Forgets what the Walkers of the creatures of the room that every game runs by itself see in the scene host's
     /// game, as told or as told by this one, as the creatures of the room are forgotten (see OwnCreatures.Clear).
     /// </summary>

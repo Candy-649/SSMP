@@ -128,6 +128,8 @@ internal partial class CoopSave {
             _comersBeforeCheck.Add(player.Id);
         }
 
+        // Which creatures this game runs, whether it runs the room or not (see CoopSave.OwnRunners)
+        TellRunsTo(player);
         if (OwnCreatures.SceneRole?.Invoke() == null) {
             return;
         }

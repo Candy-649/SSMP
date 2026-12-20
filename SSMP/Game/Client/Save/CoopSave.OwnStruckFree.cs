@@ -141,7 +141,7 @@ internal partial class CoopSave {
     /// that is not of another player's, whose game would lead it.
     /// </summary>
     private bool HoldsLocalPlayer(Fsm fsm) {
-        return LeadsMove(fsm) || IsSceneHost?.Invoke() == true && !_ledMoves.ContainsKey(fsm) &&
+        return LeadsMove(fsm) || OwnCreatures.RunsHere(fsm.GameObject) && !_ledMoves.ContainsKey(fsm) &&
                fsm.ActiveState is { } at && CatchStateOf(fsm, at) != null;
     }
 

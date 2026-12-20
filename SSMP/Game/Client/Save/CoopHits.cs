@@ -683,21 +683,25 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Sends a blow of the local player: one on a creature that every game runs by itself, from a game that is not the
-    /// scene host's, to the scene host's game alone, which the server finds (see CoopTargets.SceneHost) and which
-    /// passes it on to the others as it takes it (see PassOnBlow); anything else to every member in the room.
+    /// Sends a blow of the local player: one on a creature that every game runs by itself, from a game that does not run
+    /// it, to the game that runs it alone, the game it was handed to (see CoopSave.OwnRunners) or else the scene
+    /// host's, which the server finds (see CoopTargets.SceneHost), and which passes it on to the others as it takes it
+    /// (see PassOnBlow); anything else to every member in the room.
     /// </summary>
     /// <param name="update">The blow.</param>
     /// <param name="struck">What it struck: the creature's, a part's or one that passes what it takes on to it (see
     /// OwnCreatures.OwningHealth), or anything else.</param>
     private void SendBlow(CoopHitUpdate update, Component struck) {
-        var onCreature = struck is HealthManager health
-            ? OwnCreatures.OwningHealth(health) != null
-            : OwnCreatures.Owning(struck.gameObject) != null;
-        if (!onCreature || OwnCreatures.SceneRole?.Invoke() == true) {
+        var creature = struck is HealthManager health
+            ? OwnCreatures.OwningHealth(health)
+            : OwnCreatures.Owning(struck.gameObject);
+        if (creature == null || OwnCreatures.RunsHere(creature)) {
             SendToRoomMembers(update);
         } else if (GetRoomMembers().Count > 0) {
-            update.TargetId = CoopTargets.SceneHost;
+            update.TargetId = OwnCreatures.RunnerOf(creature) is { Here: false } runner
+                ? runner.Player
+                : CoopTargets.SceneHost;
+            update.ForRunner = true;
             _netClient.UpdateManager.SetCoopHitUpdate(update);
         }
     }
@@ -1096,14 +1100,17 @@ internal partial class CoopHits {
     /// <summary>
     /// Replays a hit of the partner's attack on the local copy of the object of the room that it hit, through the same
     /// part that took it in their game. A blow on a creature that every game runs by itself that came to this game as
-    /// the scene host's (see SendBlow) goes on to the others once this game is through with it, replayed or with
+    /// the game that runs it (see SendBlow) goes on to the others once this game is through with it, replayed or with
     /// nothing here to take it, but not while it waits (see PassOnBlow).
     /// </summary>
     /// <param name="update">The hit.</param>
     /// <param name="waited">For a replay that waited for its thing to wait for hits again, how long it waited, in
     /// seconds; null for one that has just come (see <see cref="HoldReplay"/>).</param>
     private void ReplayHit(CoopHitUpdate update, float? waited = null) {
-        if (TakeHit(update, waited) && update.TargetId == CoopTargets.SceneHost) {
+        // Passed on also by a game that does not run it now: the game of the player who struck had not heard yet that
+        // it was handed to another, and the others get it from here all the same, the game that runs it too (see
+        // CoopSave.OwnRunners)
+        if (TakeHit(update, waited) && update.ForRunner) {
             PassOnBlow(update);
         }
     }
@@ -1274,6 +1281,7 @@ internal partial class CoopHits {
     private void PassOnBlow(CoopHitUpdate update) {
         var told = update.Copy();
         told.PassedOn = true;
+        told.ForRunner = false;
         told.Striker = update.PlayerId;
         if (SendToRoomMembers(told, update.PlayerId)) {
             NoteTraffic(

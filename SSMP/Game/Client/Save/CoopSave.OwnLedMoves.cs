@@ -283,7 +283,7 @@ internal partial class CoopSave {
     /// the game of that player leads (see <see cref="HoldsInLedMove"/>).
     /// </summary>
     private void FollowLedMove(Fsm fsm, HashSet<FsmState> states, FsmGameObject? hero, ushort leader, ulong number) {
-        _ledMoves[fsm] = new LedMove(states, hero, leader, number, IsSceneHost?.Invoke() == true);
+        _ledMoves[fsm] = new LedMove(states, hero, leader, number, OwnCreatures.RunsHere(fsm.GameObject));
     }
 
     /// <summary>
@@ -393,9 +393,9 @@ internal partial class CoopSave {
         word.Key = step;
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' goes from '{word.StateName}' to '{toState.Name}' of " +
-            $"'{word.FsmName}', step {step} of move {number}, which this game leads, as the scene host's game is told"
+            $"'{word.FsmName}', step {step} of move {number}, which this game leads, as the game that runs it is told"
         );
-        SendToSceneHost(word);
+        SendToRunnerOf(creature, word);
     }
 
     /// <summary>
@@ -535,7 +535,7 @@ internal partial class CoopSave {
     private void EndLedMove(Fsm fsm, LedMove move, string why) {
         StopFollowing(fsm, move);
         var at = fsm.ActiveState;
-        var end = IsSceneHost?.Invoke() == true && at != null && move.States.Contains(at) &&
+        var end = OwnCreatures.RunsHere(fsm.GameObject) && at != null && move.States.Contains(at) &&
                   ExtractStates(fsm) is { } states && states.Contains(at)
             ? ExtractEndOf(states)
             : null;
@@ -567,23 +567,25 @@ internal partial class CoopSave {
             }
         }
 
-        if (IsSceneHost?.Invoke() != true) {
-            return;
-        }
-
-        // What a move that this game led let out is its own as the scene host's, which tells the others the steps of
-        // it that they wait for
+        // What a move that this game led let out is its own once this game runs the creature, which tells the others
+        // the steps of it that they wait for (see CoopSave.OwnRunners)
         if (_letOut.Count > 0) {
-            Logger.Info(
-                $"[Own creatures] This game is the scene host now, and {_letOut.Count} state machine(s) that a move " +
-                "it led let out go on as its own"
-            );
-            _letOut.Clear();
+            var own = _letOut.Keys.Where(fsm => fsm.GameObject != null && OwnCreatures.RunsHere(fsm.GameObject))
+                .ToList();
+            if (own.Count > 0) {
+                Logger.Info(
+                    $"[Own creatures] This game runs the creature now, and {own.Count} state machine(s) that a move " +
+                    "it led let out go on as its own"
+                );
+                foreach (var fsm in own) {
+                    _letOut.Remove(fsm);
+                }
+            }
         }
 
         foreach (var pair in _ledMoves.ToList()) {
-            if (!pair.Value.ByHost) {
-                EndLedMove(pair.Key, pair.Value, "as this game is the scene host now");
+            if (!pair.Value.ByHost && pair.Key.GameObject != null && OwnCreatures.RunsHere(pair.Key.GameObject)) {
+                EndLedMove(pair.Key, pair.Value, "as this game runs the creature now");
             }
         }
     }
@@ -597,11 +599,9 @@ internal partial class CoopSave {
     /// before that, the move had no end there.
     /// </summary>
     private void ForgetLedMovesOf(ushort id) {
-        if (IsSceneHost?.Invoke() == true) {
-            foreach (var pair in _ledMoves.ToList()) {
-                if (pair.Value.Leader == id) {
-                    EndLedMove(pair.Key, pair.Value, "as their player left the room");
-                }
+        foreach (var pair in _ledMoves.ToList()) {
+            if (pair.Value.Leader == id && pair.Key.GameObject != null && OwnCreatures.RunsHere(pair.Key.GameObject)) {
+                EndLedMove(pair.Key, pair.Value, "as their player left the room");
             }
         }
 

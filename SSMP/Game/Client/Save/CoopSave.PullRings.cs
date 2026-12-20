@@ -693,6 +693,13 @@ internal partial class CoopSave {
             Logger.Warn($"Could not end the moves that {player.Username}'s game led: {e.Message}");
         }
 
+        // The creatures that their game ran go back to the scene host's (see CoopSave.OwnRunners)
+        try {
+            GiveBackRunsOf(player.Id, false);
+        } catch (Exception e) {
+            Logger.Warn($"Could not give back the creatures that {player.Username}'s game ran: {e.Message}");
+        }
+
         // The heat lamps are whole for them when they come back, as the room loads anew (see CoopSave.HeatLamps)
         try {
             RestoreHeatLamps(player, false);

@@ -229,7 +229,40 @@ internal partial class GamePatcher {
             return false;
         }
 
-        EnemyApprovedTargets[owner.GetInstanceID()] = player;
+        var id = owner.GetInstanceID();
+        var turned = !EnemyApprovedTargets.TryGetValue(id, out var last) || last != player;
+        EnemyApprovedTargets[id] = player;
+
+        // A creature that this game runs, turned to another player, goes to the game of that player once it is through
+        // with what it does at a player now, which runs it from then on (see CoopSave.OwnRunners)
+        if (turned && TurnedToAnother != null && Entity.OwnCreatures.RunsHere(owner) &&
+            (HeroController.SilentInstance is not { } hero || player != hero.gameObject)) {
+            TurnedToAnother(owner, player);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Tells of a creature that this game runs turned to another player than this game's own, which goes to the game
+    /// of that player once it is through with what it does at a player now (see CoopSave.OwnRunners); given by it.
+    /// </summary>
+    public static Action<GameObject, GameObject>? TurnedToAnother { get; set; }
+
+    /// <summary>
+    /// Whether a creature is through with what it does at a player now, and whom it goes after then, if anyone: not
+    /// while it makes a move at one player, like a catch or a strike back (see HoldForMove), nor while it answers a
+    /// wound at the player who dealt it, after which it may go back to whom it went after (see AnswerWound).
+    /// </summary>
+    /// <param name="owner">The creature (see GetEnemyTargetOwner).</param>
+    /// <param name="player">Whom it goes after, or null.</param>
+    internal static bool IsSettled(GameObject owner, out GameObject? player) {
+        player = null;
+        if (HeldForMove(owner) != null || WoundAnswers.ContainsKey(owner.GetInstanceID())) {
+            return false;
+        }
+
+        player = GetApprovedEnemyTarget(owner);
         return true;
     }
 

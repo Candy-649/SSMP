@@ -100,7 +100,8 @@ internal partial class CoopSave {
     /// as it came.
     /// </summary>
     private void TellOwnEmptied(HealthManager health) {
-        if (IsSceneHost?.Invoke() != true || !_emptiedTold.Add(health)) {
+        if (OwnCreatures.OwningHealth(health) is not { } emptied || !OwnCreatures.RunsHere(emptied) ||
+            !_emptiedTold.Add(health)) {
             return;
         }
 

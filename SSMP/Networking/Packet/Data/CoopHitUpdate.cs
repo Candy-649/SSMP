@@ -78,6 +78,12 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
     public bool PassedOn { get; set; }
 
     /// <summary>
+    /// For a blow on a creature that every game runs by itself, of a player whose game does not run it: that it is sent
+    /// to the game that runs it alone, which passes it on to the others as it takes it (see <see cref="PassedOn"/>).
+    /// </summary>
+    public bool ForRunner { get; set; }
+
+    /// <summary>
     /// For a blow that the scene host's game passes on (see <see cref="PassedOn"/>): the player who struck it.
     /// </summary>
     public ushort Striker { get; set; }
@@ -154,6 +160,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
             Blocked = Blocked,
             Immune = Immune,
             PassedOn = PassedOn,
+            ForRunner = ForRunner,
             Striker = Striker,
             ExtraDamage = ExtraDamage,
             Took = Took,
@@ -180,6 +187,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         packet.Write(Blocked);
         packet.Write(Immune);
         packet.Write(PassedOn);
+        packet.Write(ForRunner);
         packet.Write(Striker);
         packet.Write(ExtraDamage);
         packet.Write(Took);
@@ -206,6 +214,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         Blocked = packet.ReadBool();
         Immune = packet.ReadBool();
         PassedOn = packet.ReadBool();
+        ForRunner = packet.ReadBool();
         Striker = packet.ReadUShort();
         ExtraDamage = packet.ReadBool();
         Took = packet.ReadInt();

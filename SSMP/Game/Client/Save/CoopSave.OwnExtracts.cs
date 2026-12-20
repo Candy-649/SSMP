@@ -210,7 +210,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeOthersExtract(HealthManager health, GameObject figure, ushort striker, uint strike) {
         var place = OwnCreatures.PlaceOf(health.gameObject);
-        if (IsSceneHost?.Invoke() != true) {
+        if (OwnCreatures.OwningHealth(health) is not { } extractedFrom || !OwnCreatures.RunsHere(extractedFrom)) {
             Logger.Info(
                 $"[Own creatures] '{place}' takes extracting blow {strike} of the player {striker}, which it gives " +
                 "way to with the scene host's step"

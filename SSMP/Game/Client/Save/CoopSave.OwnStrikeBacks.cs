@@ -115,9 +115,9 @@ internal partial class CoopSave {
         word.Names = [into];
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' struck back at a blow of the local player from " +
-            $"'{word.StateName}' into '{into}' of '{word.FsmName}', as the scene host's game is told"
+            $"'{word.StateName}' into '{into}' of '{word.FsmName}', as the game that runs it is told"
         );
-        SendToSceneHost(word);
+        SendToRunnerOf(creature, word);
     }
 
     /// <summary>

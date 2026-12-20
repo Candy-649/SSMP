@@ -99,7 +99,7 @@ internal static class OwnThreads {
         }
 
         // Set up again, as the game sets it up as it turns it back, it is no longer turned
-        var role = OwnCreatures.SceneRole?.Invoke();
+        var role = OwnCreatures.RoleOf(state.gameObject);
         var thread = ThreadOf(state);
         if (!isFirst) {
             thread.Turned = false;
@@ -225,7 +225,7 @@ internal static class OwnThreads {
     /// <param name="sing">Whether it turns with its song.</param>
     public static void OnTurn(BlackThreadState state, bool sing) {
         if (state.becomeThreadedRoutine != null || !state.gameObject.activeInHierarchy ||
-            !OwnCreatures.Has(state.gameObject) || OwnCreatures.SceneRole?.Invoke() != true) {
+            !OwnCreatures.Has(state.gameObject) || !OwnCreatures.RunsHere(state.gameObject)) {
             return;
         }
 
@@ -242,7 +242,7 @@ internal static class OwnThreads {
     /// <param name="state">The state.</param>
     public static bool HitCounts(bool threaded, BlackThreadState state) {
         if (!threaded || state.IsVisiblyThreaded || !OwnCreatures.Has(state.gameObject) ||
-            OwnCreatures.SceneRole?.Invoke() == true) {
+            OwnCreatures.RunsHere(state.gameObject)) {
             return threaded;
         }
 
@@ -265,7 +265,7 @@ internal static class OwnThreads {
             return rolled;
         }
 
-        if (OwnCreatures.SceneRole?.Invoke() != true) {
+        if (!OwnCreatures.RunsHere(state.gameObject)) {
             return false;
         }
 
@@ -283,7 +283,7 @@ internal static class OwnThreads {
     /// <param name="sqrDistance">How near the player stands, squared.</param>
     /// <param name="state">The state.</param>
     public static float Nearness(float sqrDistance, BlackThreadState state) {
-        return OwnCreatures.Has(state.gameObject) && OwnCreatures.SceneRole?.Invoke() != true
+        return OwnCreatures.Has(state.gameObject) && !OwnCreatures.RunsHere(state.gameObject)
             ? float.PositiveInfinity
             : sqrDistance;
     }
@@ -320,7 +320,7 @@ internal static class OwnThreads {
             return;
         }
 
-        if (OwnCreatures.SceneRole?.Invoke() == true) {
+        if (OwnCreatures.RunsHere(creature)) {
             Logger.Info(
                 $"[Own creatures] {from}'s game told of the third-act state of '{place}', which this game decides"
             );
@@ -466,7 +466,7 @@ internal static class OwnThreads {
         if (thread.Waits) {
             Resume(state, thread);
         } else if (thread.Known && state.hasStarted && state.isBlackThreadWorld &&
-                   OwnCreatures.SceneRole?.Invoke() == false) {
+                   OwnCreatures.FollowsSceneHost(state.gameObject)) {
             Follow(state, thread);
         }
     }

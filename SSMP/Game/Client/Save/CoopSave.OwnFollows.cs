@@ -114,7 +114,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TellOwnFollows() {
         var now = Time.unscaledTime;
-        if (now < _nextOwnFollowWord || IsSceneHost?.Invoke() != true || !IsMemberInRoom()) {
+        if (now < _nextOwnFollowWord || !IsMemberInRoom()) {
             return;
         }
 
@@ -199,7 +199,7 @@ internal partial class CoopSave {
 
         _followingHost[moving] = _followingHost[moving] with { Puts = _followingHost[moving].Puts + 1 };
         Logger.Info(
-            $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' was {away:F1} from where the scene host's is in its " +
+            $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' was {away:F1} from where the game that runs it has it in its " +
             $"move '{word.StateName}' after a player, and is put there"
         );
     }
@@ -240,7 +240,7 @@ internal partial class CoopSave {
             following = (word.FsmName, word.StateName, Time.unscaledTime, away, 0);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' goes after a player by itself in its move " +
-                $"'{word.StateName}' of '{word.FsmName}', {away:F1} from where the scene host's is"
+                $"'{word.StateName}' of '{word.FsmName}', {away:F1} from where the game that runs it has it"
             );
         }
 
@@ -285,7 +285,7 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' went after a player by itself in " +
                 $"'{following.State}' for {Time.unscaledTime - following.Since:F2} s, " +
-                $"{following.Farthest:F1} from where the scene host's was at the most, put there {following.Puts} " +
+                $"{following.Farthest:F1} from where the game that runs it had it at the most, put there {following.Puts} " +
                 "time(s)"
             );
         }

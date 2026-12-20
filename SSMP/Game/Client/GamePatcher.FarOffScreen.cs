@@ -31,7 +31,7 @@ internal partial class GamePatcher {
     /// </summary>
     private static void OnOffscreenCleanup(Action<OffscreenCleanup> orig, OffscreenCleanup self) {
         var creature = self.gameObject;
-        var leads = OwnCreatures.Has(creature) ? OwnCreatures.SceneRole?.Invoke() : null;
+        var leads = OwnCreatures.Has(creature) ? OwnCreatures.RoleOf(creature) : null;
         if (leads == false) {
             return;
         }

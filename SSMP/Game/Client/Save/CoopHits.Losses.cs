@@ -212,7 +212,7 @@ internal partial class CoopHits {
     /// 为准，房主那边被场景物体打到了才算打到了").
     /// </summary>
     private bool? TakesByNoPlayer(HealthManager health) {
-        return IsShared(health) ? RoleInLoss() : null;
+        return IsShared(health) ? RoleInLoss(health) : null;
     }
 
     /// <summary>
@@ -357,7 +357,7 @@ internal partial class CoopHits {
             return amount;
         }
 
-        switch (RoleInLoss()) {
+        switch (RoleInLoss(health)) {
             case false:
                 _lossNote = $"{amount} by no player, which another game takes";
                 return 0;
@@ -380,9 +380,11 @@ internal partial class CoopHits {
     /// Whether this game works out what a creature that every game runs by itself loses now by no blow of a player's,
     /// or another game does, or null for one that does so by itself (see <see cref="CoopHits"/>).
     /// </summary>
-    private static bool? RoleInLoss() {
+    private static bool? RoleInLoss(HealthManager health) {
         return (FsmExecutionStack.ExecutingFsm is { } fsm ? LeadsMove?.Invoke(fsm) : null) ??
-               OwnCreatures.SceneRole?.Invoke();
+               (OwnCreatures.OwningHealth(health) is { } creature
+                   ? OwnCreatures.RoleOf(creature)
+                   : OwnCreatures.SceneRole?.Invoke());
     }
 
     /// <summary>
@@ -393,7 +395,7 @@ internal partial class CoopHits {
     internal bool WorksOutLoss(HealthManager struck) {
         return !IsShared(struck) || (_loss is { } loss && loss.Struck == struck
             ? loss.Told == null
-            : RoleInLoss() != false);
+            : RoleInLoss(struck) != false);
     }
 
     /// <summary>

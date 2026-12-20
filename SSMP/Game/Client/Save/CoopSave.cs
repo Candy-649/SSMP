@@ -570,6 +570,14 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // The creatures that this game runs that go after another player now, which go to that player's game (see
+        // CoopSave.OwnRunners)
+        try {
+            UpdateRunners();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // Also once the partner is gone, so that a miss at a try that waits for theirs goes on once they left (see
         // CoopSave.OwnTries)
         try {
@@ -1069,6 +1077,13 @@ internal partial class CoopSave {
             ForgetLedMovesOf(id);
         } catch (Exception e) {
             Logger.Warn($"Could not end the moves that {username}'s game led: {e.Message}");
+        }
+
+        // The creatures that their game ran go back to the scene host's (see CoopSave.OwnRunners)
+        try {
+            GiveBackRunsOf(id, true);
+        } catch (Exception e) {
+            Logger.Warn($"Could not give back the creatures that {username}'s game ran: {e.Message}");
         }
 
         // What they held in the room lets go even where the check with them was over already, as when a newer round

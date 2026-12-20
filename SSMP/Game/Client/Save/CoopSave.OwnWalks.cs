@@ -29,7 +29,7 @@ internal partial class CoopSave {
     /// GamePatcher.TellsWalk). Whether there was anyone to tell.
     /// </summary>
     private bool TellOwnWalk(GameObject creature, bool sees, bool turned) {
-        if (IsSceneHost?.Invoke() != true || !IsMemberInRoom()) {
+        if (!OwnCreatures.RunsHere(creature) || !IsMemberInRoom()) {
             return false;
         }
 

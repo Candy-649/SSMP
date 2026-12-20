@@ -152,7 +152,7 @@ internal partial class CoopSave {
         }
 
         var (fsmName, stateName) = (by != null ? MachineKeys.Of(by) : "", by?.ActiveStateName ?? how);
-        var leads = OwnCreatures.SceneRole?.Invoke() == true;
+        var leads = OwnCreatures.OwningHealth(health) is { } led && OwnCreatures.RunsHere(led);
         if (OwnLosses.SetAnew(health, StepName(fsmName, stateName), leads) is { } given) {
             TellOfHealth(health, OwnSetPart, OwnLosses.SetsOf(health), given, fsmName, stateName);
         }
@@ -171,7 +171,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var role = OwnCreatures.SceneRole?.Invoke();
+        var role = OwnCreatures.RoleOf(OwnCreatures.OwningHealth(health)!);
         if (role == false) {
             return;
         }

@@ -157,7 +157,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeOwnHit(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;
-        var sceneHost = IsSceneHost?.Invoke() == true;
+        var sceneHost = OwnCreatures.RunsHere(creature);
         if (!sceneHost && update.PartCount == OwnHitPart) {
             Logger.Info(
                 $"[Own creatures] '{place}' hurt {player.Username} in their game, which comes here with the scene " +

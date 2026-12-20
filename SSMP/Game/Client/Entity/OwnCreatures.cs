@@ -149,6 +149,75 @@ internal static class OwnCreatures {
     public static Func<bool?>? SceneRole { get; set; }
 
     /// <summary>
+    /// The game that runs each creature that was handed from one game to another (see CoopSave.OwnRunners): the game of
+    /// the player that it goes after, which decides every step of it that looks at the players and whom it goes after,
+    /// as the scene host's did, until it turns to another player, whose game it hands it to then (USER 12-20 "这只怪就整个
+    /// 交给被追的人", "直到那边说要换目标", "然后再交给新的被追的人"). One never handed over is the scene host's, and so is
+    /// one whose runner left the room.
+    /// </summary>
+    private static readonly Dictionary<GameObject, Runner> Runners = new();
+
+    /// <summary>
+    /// The game that runs a creature that was handed over (see <see cref="Runners"/>).
+    /// </summary>
+    /// <param name="Player">The player of that game.</param>
+    /// <param name="Here">Whether it is this game.</param>
+    /// <param name="Number">The number of the handover that gave it to them, which only a later one goes past.</param>
+    public readonly record struct Runner(ushort Player, bool Here, ulong Number);
+
+    /// <summary>
+    /// The game that runs a creature that was handed over, or null for one that the scene host's game runs (see
+    /// <see cref="Runners"/>).
+    /// </summary>
+    public static Runner? RunnerOf(GameObject creature) {
+        return Runners.Count > 0 && Runners.TryGetValue(creature, out var runner) ? runner : null;
+    }
+
+    /// <summary>
+    /// Notes the game that runs a creature, as it is handed to it (see <see cref="Runners"/>).
+    /// </summary>
+    public static void SetRunner(GameObject creature, Runner runner) {
+        Runners[creature] = runner;
+    }
+
+    /// <summary>
+    /// Gives a creature back to the scene host's, as it was handed to a player who is not in the room any more (see
+    /// <see cref="Runners"/>).
+    /// </summary>
+    public static void ForgetRunner(GameObject creature) {
+        Runners.Remove(creature);
+    }
+
+    /// <summary>
+    /// The creatures that this game runs as they were handed to it, and those that the games of other players run (see
+    /// <see cref="Runners"/>), with their runners.
+    /// </summary>
+    public static IEnumerable<(GameObject Creature, Runner Runner)> AllRunners() {
+        foreach (var pair in Runners) {
+            yield return (pair.Key, pair.Value);
+        }
+    }
+
+    /// <summary>
+    /// Gives each creature that the game of a player ran back to the scene host's, as that player left the room or the
+    /// game (see <see cref="Runners"/>), returning those creatures.
+    /// </summary>
+    public static List<GameObject> ForgetRunnerOf(ushort player) {
+        var given = new List<GameObject>();
+        foreach (var pair in Runners) {
+            if (pair.Value.Player == player && !pair.Value.Here) {
+                given.Add(pair.Key);
+            }
+        }
+
+        foreach (var creature in given) {
+            Runners.Remove(creature);
+        }
+
+        return given;
+    }
+
+    /// <summary>
     /// The state machine that goes into a step of the scene host's creature now, and the state that the step goes to
     /// (see CoopSave.OnOwnCreature). Nothing here holds back the way into it; what the state does once it is in goes
     /// as anything else of the creature here does.
@@ -1444,20 +1513,34 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
-    /// Whether an object is, or is a part of, a creature that every game runs by itself, in the game of the scene host,
-    /// which decides for every game whom it goes after and where it goes by where the players are.
+    /// Whether an object is, or is a part of, a creature that every game runs by itself, in the game that runs it, which
+    /// decides for every game whom it goes after and where it goes by where the players are: the game that it was
+    /// handed to, the game of the player it goes after (see <see cref="Runners"/>), or else the scene host's.
     /// </summary>
     public static bool RunsHere(GameObject part) {
-        return Creatures.Count > 0 && SceneRole?.Invoke() == true && Owning(part) != null;
+        return RoleOf(part) == true;
     }
 
     /// <summary>
     /// Whether an object is, or is a part of, a creature that every game runs by itself, in a game that follows the
-    /// scene host's: it goes after whom the scene host's goes after, and takes the steps that go by where the players
-    /// are from there.
+    /// game that runs it (see <see cref="RunsHere"/>): it goes after whom that one's goes after, and takes the steps
+    /// that go by where the players are from there. The words of the scene host's steps are the words of that game's.
     /// </summary>
     public static bool FollowsSceneHost(GameObject part) {
-        return Creatures.Count > 0 && SceneRole?.Invoke() == false && Owning(part) != null;
+        return RoleOf(part) == false;
+    }
+
+    /// <summary>
+    /// Whether this game runs a creature that every game runs by itself, or a part of one (see <see cref="RunsHere"/>):
+    /// false where it follows the game that runs it, and null for no such creature, or for one of the scene host's
+    /// while it is not settled whether this game is the scene host.
+    /// </summary>
+    public static bool? RoleOf(GameObject part) {
+        if (Creatures.Count == 0 || Owning(part) is not { } creature) {
+            return null;
+        }
+
+        return Runners.Count > 0 && Runners.TryGetValue(creature, out var runner) ? runner.Here : SceneRole?.Invoke();
     }
 
     /// <summary>
@@ -1598,6 +1681,7 @@ internal static class OwnCreatures {
     /// </summary>
     public static void Clear() {
         Creatures.Clear();
+        Runners.Clear();
         Parts.Clear();
         Pieces.Clear();
         PiecesAt.Clear();

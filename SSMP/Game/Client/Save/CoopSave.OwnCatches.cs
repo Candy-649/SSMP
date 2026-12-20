@@ -776,7 +776,7 @@ internal partial class CoopSave {
     /// not lead by itself (review of 4aae450: it followed it by no number, whose steps never came).
     /// </summary>
     private void FollowGrab(Fsm fsm, FsmState grabState) {
-        if (IsSceneHost?.Invoke() == true || _ledMoves.ContainsKey(fsm) || !IsGrabState(fsm, grabState) ||
+        if (OwnCreatures.RunsHere(fsm.GameObject) || _ledMoves.ContainsKey(fsm) || !IsGrabState(fsm, grabState) ||
             ThrownThings.CodeOf?.Invoke(GamePatcher.TargetOf(fsm.GameObject)) is not { } leader ||
             leader is ThrownThings.NoPlayer or ThrownThings.ThrowersPlayer) {
             return;
@@ -1015,7 +1015,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="creature">The creature, not a part of it.</param>
     private bool HoldsAPlayer(GameObject creature) {
-        if (IsSceneHost?.Invoke() == true) {
+        if (OwnCreatures.RunsHere(creature)) {
             foreach (var machine in PlayMakerFSM.FsmList) {
                 if (OwnCreatures.Owning(machine.gameObject) == creature && InCatchNow(machine.Fsm)) {
                     return true;
@@ -1385,9 +1385,9 @@ internal partial class CoopSave {
         word.Names = [into.Name];
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' caught the local player from '{word.StateName}' into " +
-            $"'{into.Name}' of '{word.FsmName}' and plays the catch here by itself, as the scene host's game is told"
+            $"'{into.Name}' of '{word.FsmName}' and plays the catch here by itself, as the game that runs it is told"
         );
-        SendToSceneHost(word);
+        SendToRunnerOf(creature, word);
     }
 
     /// <summary>

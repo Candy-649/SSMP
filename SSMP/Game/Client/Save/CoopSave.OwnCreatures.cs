@@ -820,6 +820,7 @@ internal partial class CoopSave {
         GamePatcher.TellsRoomRolls = (scene, paths, rounds) => SendToRoomMembers(RoomRolls(scene, paths, rounds, false));
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.LineMoved = NoteLineMove;
+        RegisterRunnerHooks();
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
         EntityManager.PicksOwnGroup = PickOwnGroup;
@@ -1310,7 +1311,7 @@ internal partial class CoopSave {
 
         // Whose touch took it into the state, if one did, which the scene host's game tells with the step, as the
         // touch is still the latest that the state machine felt (see TouchKeyOf)
-        var touchKey = IsSceneHost?.Invoke() == true ? TouchKeyOf(self, toState) : 0UL;
+        var touchKey = OwnCreatures.RunsHere(self.GameObject) ? TouchKeyOf(self, toState) : 0UL;
 
         // A step of its death, which every game's creature takes as it dies there: it goes at once, whatever killed it
         // (see OnOwnCreatureDie). A blow of another player that comes as its death plays here already, like the one by
@@ -1361,7 +1362,7 @@ internal partial class CoopSave {
         // every game had, is played once, but one that only this game has of its player (see ToldByLocalPlayer). So is
         // one whose step of the scene host's came here a moment before, and so is a tell that every game has of its own
         if (setOffHere && !byLocalThing &&
-            (IsSceneHost?.Invoke() == true && TellTakenAlready(self, self.LastTransition!.EventName, false) ||
+            (OwnCreatures.RunsHere(self.GameObject) && TellTakenAlready(self, self.LastTransition!.EventName, false) ||
              follows && !felt && ToldAsThereAlready(self, self.LastTransition!.EventName)) ||
             toldInEveryGame && follows && ToldAsThereAlready(self, self.LastTransition!.EventName)) {
             MachineSwitchToStateField?.SetValue(self, null);
@@ -1613,7 +1614,7 @@ internal partial class CoopSave {
 
         // The way that a hurt of a player takes it is told as the hurt, which every other game plays where its own
         // creature is (see CoopSave.OwnHits)
-        if (IsSceneHost?.Invoke() == true && hit) {
+        if (OwnCreatures.RunsHere(self.GameObject) && hit) {
             TellOwnHit(machine, toState, OwnHostHitPart);
         }
 
@@ -1628,7 +1629,7 @@ internal partial class CoopSave {
         // CoopSave.BeatMachines). Nor does one into the third round of a search within a frame, from which on it goes
         // round silently (see Search)
         var dances = DancesTo(creature) != null;
-        if (IsSceneHost?.Invoke() == true && !hit &&
+        if (OwnCreatures.RunsHere(self.GameObject) && !hit &&
             (!OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame) &&
             (!dances || struck || CoopHits.TakesAnothersBlow || _dyingOfBlow != null || DyingOf(creature) != null) &&
             !StartsSilentRounds(self, toState, creature, teller, struck)) {
@@ -2016,7 +2017,7 @@ internal partial class CoopSave {
         // coral, which follows the scene host's (see CoopSave.DirectedFights), kills the last of them as it is struck
         // with no health left
         var othersToTell = (CoopHits.IsReplayingPartnersStrike || _takingToldLoss) &&
-                           IsSceneHost?.Invoke() != true && !DealtFromOutside(self);
+                           !OwnCreatures.RunsHere(self.gameObject) && !DealtFromOutside(self);
         if (tells && othersToTell && self.hasSpecialDeath && !overrideSpecialDeath &&
             OwnCreatures.FollowsSceneHost(self.gameObject) && !OwnCreatures.IsMarkedDead(self.gameObject) &&
             HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm == null && HearsNoHealth(self)) {
@@ -2132,7 +2133,7 @@ internal partial class CoopSave {
         List<int> counts = [
             (int) (CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer ? CoopHits.LocalStrikeNumber : 0)
         ];
-        if (tells && IsSceneHost?.Invoke() == true) {
+        if (tells && OwnCreatures.RunsHere(self.gameObject)) {
             SharedDice.NameOwn(self.gameObject);
             counts.AddRange(SharedDice.RollCounts(self.gameObject));
         }
@@ -2920,6 +2921,18 @@ internal partial class CoopSave {
             return;
         }
 
+        // The game that ran a creature handed it to the game of the player it goes after now (see CoopSave.OwnRunners):
+        // a summon not made here yet waits for it, like any word of it
+        if (update.PartCount == OwnRunnerPart) {
+            if (OwnCreatures.Find(update.Scene, place) is { } handed) {
+                TakeRunnerWord(player, handed, update);
+            } else {
+                Logger.Info($"[Own creatures] {player.Username}'s game handed over '{place}', which does not run here");
+            }
+
+            return;
+        }
+
         // Its health there, or that of a part of it with health of its own, whether it is out here or not (see
         // CoopSave.OwnLosses)
         if (update.PartCount is OwnLossPart or OwnSetPart or OwnHealPart) {
@@ -2929,6 +2942,29 @@ internal partial class CoopSave {
 
         if (OwnCreatures.Find(update.Scene, place) is not { } creature) {
             Logger.Info($"[Own creatures] {player.Username}'s game told of '{place}', which does not run here");
+            return;
+        }
+
+        // A step of another game's of a creature that this game runs, which it decides itself: a game that handed it
+        // over tells every step of it before the word of the handover (see CoopSave.OwnRunners)
+        if (update.PartCount is 0 or OwnStruckPart or OwnHostStruckPart or OwnHostHitPart &&
+            OwnCreatures.RunsHere(creature)) {
+            Logger.Info(
+                $"[Own creatures] {player.Username}'s game told of a step of '{place}' to '{update.StateName}', which " +
+                "this game runs, and it is let go of"
+            );
+            return;
+        }
+
+        // What only the game that runs a creature takes, sent to this game as the player's game had not heard yet that
+        // another runs it: that game plays it by itself, a catch or a strike back of its own player, or the move that
+        // it leads, and it reaches every other game in its steps (see CoopSave.OwnRunners)
+        if (update.PartCount is OwnCatchPart or OwnStrikeBackPart or OwnLedStepPart &&
+            !OwnCreatures.RunsHere(creature)) {
+            Logger.Info(
+                $"[Own creatures] {player.Username}'s game told the game that runs '{place}' of what it did from " +
+                $"'{update.StateName}' (part {update.PartCount}), which this game does not run: let go of"
+            );
             return;
         }
 
@@ -6277,29 +6313,38 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Lets the creatures that wait here for a step of the scene host's go on once this game runs the room, as the
-    /// scene host left it: each takes its state again, which decides once more where it goes. What it waited at had
-    /// told it once, like a roll of its next move, and would not again.
+    /// Lets the creatures that wait here for a step of the game that runs them go on once this game runs them, as the
+    /// scene host left the room or as one was handed to this game (see CoopSave.OwnRunners): each takes its state
+    /// again, which decides once more where it goes. What it waited at had told it once, like a roll of its next move,
+    /// and would not again.
     /// </summary>
     private void UpdateOwnCreatureHolds() {
-        if (_heldOwnSteps.Count == 0 || OwnCreatures.SceneRole?.Invoke() != true) {
+        if (_heldOwnSteps.Count == 0) {
             return;
         }
 
         foreach (var pair in _heldOwnSteps.ToList()) {
             var fsm = pair.Key;
-            if (fsm.FsmComponent == null || fsm.ActiveStateName != pair.Value) {
+            if (fsm.FsmComponent == null) {
+                _heldOwnSteps.Remove(fsm);
+                continue;
+            }
+
+            if (!OwnCreatures.RunsHere(fsm.FsmComponent.gameObject)) {
+                continue;
+            }
+
+            _heldOwnSteps.Remove(fsm);
+            if (fsm.ActiveStateName != pair.Value) {
                 continue;
             }
 
             Logger.Info(
                 $"[Own creatures] '{fsm.FsmComponent.gameObject.name}' takes '{pair.Value}' of '{fsm.Name}' again by " +
-                "itself, as this game runs the room now"
+                "itself, as this game runs it now"
             );
             fsm.SetStateAsItRuns(pair.Value);
         }
-
-        _heldOwnSteps.Clear();
     }
 
     /// <summary>
