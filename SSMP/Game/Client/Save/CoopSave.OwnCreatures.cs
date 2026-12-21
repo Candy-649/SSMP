@@ -7305,15 +7305,12 @@ internal partial class CoopSave {
                 "host's latest"
             );
             var after = TakeOutOfLine(fsm.GameObject, fsm, out var since);
-
-            // The latest step of this state machine, which may be one of those that waited in line (review of
-            // 188c2fb: the last that it kept stood for it, and was older)
-            var key = MachineKeys.Of(fsm);
-            var latest = kept.Select(each => each.Step).Concat(after.Select(each => each.Step)).Last(step =>
-                step.ObjectPath == kept[0].Step.ObjectPath && step.FsmName == key && step.PartCount != OwnPickPart
-            );
+            var steps = kept.Select(each => (each.Player, each.Step)).Concat(after).ToList();
             var setAt = FsmTime.RealtimeSinceStartup;
-            PlayLastFramesAsIs(kept.Select(each => (each.Player, each.Step)).Concat(after).ToList());
+            var speed = OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body)
+                ? body.linearVelocity
+                : Vector2.zero;
+            PlayLastFramesAsIs(steps);
             var taken = _lineTaken;
             if (since is { } began) {
                 _lineTaken = (OwnCreatures.Owning(fsm.GameObject)!, began);
@@ -7334,8 +7331,8 @@ internal partial class CoopSave {
                 _atStepAsIs.Clear();
             }
 
-            // As far on in the latest as it would have got since that step came (see RunOnFromLatest)
-            RunOnFromLatest(fsm, latest, setAt);
+            // As far on as it would have got since its latest step came (see RunOnFromLatest)
+            RunOnFromLatest(fsm, steps.Select(each => each.Step), setAt, speed);
         }
     }
 
@@ -7416,7 +7413,8 @@ internal partial class CoopSave {
     /// <see cref="TakeKeptSteps"/>) and those up to the latest, half a second behind it (see
     /// <see cref="UpdateKeptSteps"/>): a state on the way, which the next step takes it out of at once, plays no sound
     /// once and shakes no camera (see <see cref="NoisesOnTheWay"/>), as the sounds of all of them would come at once
-    /// and their shakes pile up (USER 11-23 "那就把声音和震屏关了"). The steps of each state machine that the scene host's
+    /// and their shakes pile up (USER 11-23 "那就把声音和震屏关了"), and starts no roar that ends with it (see
+    /// <see cref="RoarsInStateAlone"/>). The steps of each state machine that the scene host's
     /// game made in the frame of the last of them, or of the death that they come before, play as the game has them,
     /// as they played there at once (see <see cref="_stepsAsIs"/>), from the way into them on, or from where it gets to
     /// their state by itself (see <see cref="_atStepAsIs"/>), and so do a word of what a step did there among them (see
@@ -7451,7 +7449,7 @@ internal partial class CoopSave {
 
         var muted = new List<FsmStateAction>();
         foreach (var action in toState.Actions) {
-            if (action.Enabled && NoisesOnTheWay.Contains(action.GetType().Name)) {
+            if (action.Enabled && (NoisesOnTheWay.Contains(action.GetType().Name) || RoarsInStateAlone(action))) {
                 action.Enabled = false;
                 muted.Add(action);
             }
@@ -7464,6 +7462,17 @@ internal partial class CoopSave {
                 action.Enabled = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether an action starts a roar that ends with its state. In a state on the way (see
+    /// <see cref="EnterQuietOnTheWay"/>) it takes hold of the player and lets go of them in one go, and its end gives
+    /// them control back whatever else holds them: a boss that got up in the user's game as they woke on the bench of
+    /// its room, to where it was in the partner's, let go of them there (see BindCoop.KeepsRoarOffTheBench).
+    /// </summary>
+    private static bool RoarsInStateAlone(FsmStateAction action) {
+        return action is HutongGames.PlayMaker.Actions.StartRoarEmitter { stopOnExit: true } or
+            HutongGames.PlayMaker.Actions.StartRoarEmitterV2 { stopOnExit: true };
     }
 
     /// <summary>

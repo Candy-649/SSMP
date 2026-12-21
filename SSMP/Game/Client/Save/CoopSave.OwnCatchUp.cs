@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HutongGames.PlayMaker;
@@ -93,11 +94,58 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has a state machine of a creature that every game runs by itself, just set onto the scene host's latest step as
-    /// it did not get to it by itself in time (see UpdateKeptSteps), go on in the state of that step as far as it would
+    /// Has a creature that every game runs by itself, just set onto the scene host's latest steps as a state machine of
+    /// it did not get to its own by itself in time (see UpdateKeptSteps), go on from them: each of the state machines
+    /// from its own latest (see <see cref="RunOnFrom"/>), and the creature itself once, from the last of them that put
+    /// it where the scene host's was as it made a move, or else from that of the one that was late.
+    /// </summary>
+    /// <param name="fsm">The state machine that was late.</param>
+    /// <param name="steps">The steps that the creature was set onto, as they came.</param>
+    /// <param name="setAt">When this game began to set it onto them, by the clock of the state machines.</param>
+    /// <param name="speed">How fast the creature was going as this game began to.</param>
+    private void RunOnFromLatest(Fsm fsm, IEnumerable<CoopSaveUpdate> steps, float setAt, Vector2 speed) {
+        // Of the one that was late as well it may be a step that waited in line (review of 188c2fb: the last that it
+        // kept stood for it, and was older)
+        var latest = new Dictionary<Fsm, CoopSaveUpdate>();
+        foreach (var step in steps) {
+            if (step.PartCount != OwnPickPart && OwnCreatures.Find(step.Scene, step.ObjectPath) is { } holder &&
+                MachineOfStep(holder, step) is { } machine) {
+                latest[machine.Fsm] = step;
+            }
+        }
+
+        var mover = latest
+            .Where(each => GoesOnAsThere(each.Key, each.Value) && CameInto(each.Key, each.Value, setAt))
+            .OrderBy(each => each.Value.CameAt)
+            .Select(each => each.Key)
+            .LastOrDefault() ?? fsm;
+        foreach (var (machine, step) in latest) {
+            RunOnFrom(machine, step, setAt, machine == mover ? speed : null);
+        }
+    }
+
+    /// <summary>
+    /// Whether a creature goes on from a step as the scene host's did (see <see cref="MovesAt"/>), and so has the way of
+    /// the time since then still before it: not a crawler that the step left crawling on here by itself, turned
+    /// otherwise than that one (see <see cref="TurnsByItself"/>), which went its own way all along.
+    /// </summary>
+    private bool GoesOnAsThere(Fsm fsm, CoopSaveUpdate step) {
+        return MovesAt(fsm, step) && !TurnsByItself(fsm.GameObject, step);
+    }
+
+    /// <summary>
+    /// Whether a state machine is in the state of a step, and came into it anew since a time.
+    /// </summary>
+    private static bool CameInto(Fsm fsm, CoopSaveUpdate step, float since) {
+        return fsm.ActiveState is { } state && state.Name == step.StateName && state.RealStartTime >= since;
+    }
+
+    /// <summary>
+    /// Has a state machine of a creature that every game runs by itself, just set onto the scene host's latest step
+    /// (see <see cref="RunOnFromLatest"/>), go on in the state of that step as far as it would
     /// have got since the step came here: what the state counts by its own clock runs on by that long, its timers, the
-    /// countdowns that it keeps by the second and what it moves by a tween or an ease, it moves on by its own speed (see
-    /// <see cref="MoveOn"/>), and the clip that ends the state plays on. Set onto the start of the step that long after
+    /// countdowns that it keeps by the second and what it moves by a tween or an ease, the creature moves on by its own
+    /// speed (see <see cref="MoveOn"/>), and the clip that ends the state plays on. Set onto the start of the step that long after
     /// the step came, it stayed that much behind the scene host's, and was set onto the next one as late again, over
     /// and over: the dragonflies of a fight in the user's game, ten times in 40 s after a stall of Luminary's game (the
     /// user's log of 12-06, 21:46:53.793 to 21:47:31.540). Not by the time on the way here, which every step takes
@@ -112,11 +160,13 @@ internal partial class CoopSave {
     /// <param name="fsm">The state machine.</param>
     /// <param name="latest">The latest step of the scene host's of the state machine.</param>
     /// <param name="setAt">When this game began to set it onto the latest, by the clock of the state machines.</param>
-    private void RunOnFromLatest(Fsm fsm, CoopSaveUpdate latest, float setAt) {
+    /// <param name="speed">How fast the creature was going as this game began to, or null where it goes on from the
+    /// step of another of its state machines.</param>
+    private void RunOnFrom(Fsm fsm, CoopSaveUpdate latest, float setAt, Vector2? speed) {
         var since = Time.unscaledTime - latest.CameAt;
         var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
-        if (since <= 0f || fsm.ActiveState is not { } state || state.Name != latest.StateName ||
-            state.RealStartTime < setAt || KeepsAfterAPlayer(state) || _followingHost.ContainsKey(creature) ||
+        if (since <= 0f || !CameInto(fsm, latest, setAt) || fsm.ActiveState is not { } state ||
+            KeepsAfterAPlayer(state) || _followingHost.ContainsKey(creature) ||
             Array.Exists(state.Actions, action => action.Enabled && ClipFrameEvent(action) != null)) {
             return;
         }
@@ -186,10 +236,22 @@ internal partial class CoopSave {
             }
         }
 
-        // What no tween or ease moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段")
-        if (tweened.Count == 0 && !eased && OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) &&
-            MoveOn(body, since) is { } moved) {
-            ran.Add(moved);
+        // What no tween or ease moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段"),
+        // the ways that the steps gave it one: both where it goes on as the scene host's did then (see GoesOnAsThere),
+        // as every state machine of it moved that one since, otherwise those that they changed its speed in, as this
+        // one does
+        if (speed is { } before && tweened.Count == 0 && !eased &&
+            OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body)) {
+            var asThere = GoesOnAsThere(fsm, latest);
+            var across = asThere || !Mathf.Approximately(body.linearVelocity.x, before.x);
+            var up = asThere || !Mathf.Approximately(body.linearVelocity.y, before.y);
+            IEnumerable<FsmState?> states = asThere
+                ? body.GetComponents<PlayMakerFSM>().Where(each => each.isActiveAndEnabled)
+                    .Select(each => each.Fsm.ActiveState).Append(state).Distinct()
+                : [state];
+            if (MoveOn(fsm.GameObject, body, SpeedStepsOn(body, states), since, across, up) is { } moved) {
+                ran.Add(moved);
+            }
         }
 
         // The clips last, each once: one that ends takes the state machine out of the state, and what was not run on
@@ -222,37 +284,89 @@ internal partial class CoopSave {
     private const float LeastMoveOn = 0.01f;
 
     /// <summary>
-    /// Moves a creature on by its own speed as far as it would have got in a while: in the air by its speed and its
-    /// fall, on the ground by its speed along it, up to what it runs into, and no further than the ground under it
-    /// goes, as a walker turns at the edge (USER 12-07: where it runs into a wall or lands it is not exact, and is put
-    /// right as its next move starts). Nothing where it hardly moves. A note of how far it moved, or null.
+    /// The kinds of action that speed a body up or slow it down at each step of the physics and do nothing else.
     /// </summary>
-    private static string? MoveOn(Rigidbody2D body, float since) {
+    private static readonly HashSet<string> SpeedStepTypes = [
+        "AccelerateTo", "AccelerateToX", "AccelerateToXByLossyScale", "AccelerateToXByScale", "AccelerateToY",
+        "AccelerateVelocity", "Decelerate", "DecelerateV2", "DecelerateXY", "DecelerateXYConditional"
+    ];
+
+    /// <summary>
+    /// The actions of states that change the speed of a body at each step of the physics.
+    /// </summary>
+    private static List<FsmStateAction> SpeedStepsOn(Rigidbody2D body, IEnumerable<FsmState?> states) {
+        return states.SelectMany(state => state?.Actions ?? []).Where(
+            action => action.Enabled && !action.Finished && action switch {
+                RigidBody2dActionBase moves => SpeedStepTypes.Contains(moves.GetType().Name) && moves.rb2d == body,
+                ClampVelocity2D clamp => clamp.Fsm.GetOwnerDefaultTarget(clamp.gameObject) == body.gameObject,
+                _ => false
+            }
+        ).ToList();
+    }
+
+    /// <summary>
+    /// Moves a creature on by its own speed as far as it would have got in a while, by the steps of the physics: in the
+    /// air by its speed and its fall, on the ground by its speed along it, up to what it runs into, and no further than
+    /// the ground under it goes, as a walker turns at the edge (USER 12-07: where it runs into a wall or lands it is
+    /// not exact, and is put right as its next move starts). What speeds it up or slows it down does so at each of the
+    /// steps: moved on as fast as it was, one that turned round at the end of its round went on past the end for as
+    /// long, and turned as late as before. Only the ways given: the gulls that go to and fro over the mansion have a
+    /// state machine for that and another that moves them up and down, half a second late; set onto the scene host's
+    /// latest, that one moved them on by 3 along their round as well, every 1.4 s, until they were up to 23.5 from
+    /// where they were in the scene host's game (the user's log of 12-21, 20:36:04 to 20:43:57; USER "还有在不追人状态下的怪
+    /// 误差很大呢"). Nothing where it hardly moves, nor where it would touch the local
+    /// player then, as for a put (see <see cref="StaysAtPut"/>). A note of how far it moved, or null.
+    /// </summary>
+    /// <param name="creature">The creature.</param>
+    /// <param name="body">Its body.</param>
+    /// <param name="speedSteps">What changes its speed at each step of the physics.</param>
+    /// <param name="since">How long, in seconds.</param>
+    /// <param name="across">Whether it moves on across.</param>
+    /// <param name="up">Whether it moves on up and down.</param>
+    private static string? MoveOn(
+        GameObject creature,
+        Rigidbody2D body,
+        List<FsmStateAction> speedSteps,
+        float since,
+        bool across,
+        bool up
+    ) {
         var fall = body.bodyType == RigidbodyType2D.Dynamic ? Physics2D.gravity * body.gravityScale : Vector2.zero;
         var solid = Physics2D.GetLayerCollisionMask(body.gameObject.layer);
         var filter = new ContactFilter2D { useTriggers = false };
         filter.SetLayerMask(solid);
         var hits = new RaycastHit2D[1];
         var grounded = fall != Vector2.zero && body.Cast(Vector2.down, filter, hits, GroundGap) > 0;
-        var way = grounded
-            ? new Vector2(body.linearVelocity.x * since, 0f)
-            : body.linearVelocity * since + 0.5f * since * since * fall;
+        var speed = body.linearVelocity;
+        var way = Vector2.zero;
+        for (var left = since; left >= 0.5f * Time.fixedDeltaTime; left -= Time.fixedDeltaTime) {
+            foreach (var action in speedSteps) {
+                action.OnFixedUpdate();
+            }
+
+            if (!grounded) {
+                body.linearVelocity += fall * Time.fixedDeltaTime;
+            }
+
+            way += body.linearVelocity * Time.fixedDeltaTime;
+        }
+
+        way = new Vector2(across ? way.x : 0f, up && !grounded ? way.y : 0f);
+        body.linearVelocity = new Vector2(
+            across ? body.linearVelocity.x : speed.x, up ? body.linearVelocity.y : speed.y
+        );
         if (way.magnitude < LeastMoveOn) {
             return null;
         }
 
         var far = body.Cast(way.normalized, filter, hits, way.magnitude) > 0 ? hits[0].distance : way.magnitude;
         var shift = way.normalized * far;
-        if (grounded && !GroundAhead(body, shift, solid)) {
+        if (grounded && !GroundAhead(body, shift, solid) || Catches.WouldTouchTheLocalPlayer(creature, shift)) {
             return null;
         }
 
         body.position += shift;
-        if (!grounded) {
-            body.linearVelocity += fall * since;
-        }
-
-        return $"on by {far:F2} at its speed";
+        return $"on by {shift.x:F2}, {shift.y:F2} at its speed";
     }
 
     /// <summary>
