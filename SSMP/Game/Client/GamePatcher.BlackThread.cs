@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
+using MonoMod.Utils;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using OpCodes = Mono.Cecil.Cil.OpCodes;
@@ -77,9 +79,69 @@ internal partial class GamePatcher {
             return null;
         }
 
+        if (routine.GetMethod("MoveNext", InstanceNonPublicFlags | InstancePublicFlags) is { } moveNext) {
+            BackUpWithAnEnd(moveNext);
+        }
+
         return TryCreateILHook(
-            routine, "MoveNext", il => manipulator(il, routine), InstanceNonPublicFlags | InstancePublicFlags
+            routine, "MoveNext", il => {
+                manipulator(il, routine);
+                EndAfterBlocks(il);
+            }, InstanceNonPublicFlags | InstancePublicFlags
         );
+    }
+
+    /// <summary>
+    /// Has the code of a coroutine that ends with a finally block end after that, with a return that nothing gets to.
+    /// The methods that MonoMod makes of such code go at the end of each try to after its block
+    /// (ILGenerator.BeginFinallyBlock), and the game's Mono takes no method that goes to after its own end ("Invalid
+    /// instruction target").
+    /// </summary>
+    private static void EndAfterBlocks(ILContext il) {
+        var last = il.Body.ExceptionHandlers.Where(each => each.HandlerEnd == null).ToList();
+        if (last.Count == 0) {
+            return;
+        }
+
+        var c = new ILCursor(il) { Index = il.Instrs.Count };
+        c.Emit(OpCodes.Ldc_I4_0);
+        var after = c.Previous;
+        c.Emit(OpCodes.Ret);
+        foreach (var handler in last) {
+            handler.HandlerEnd = after;
+        }
+    }
+
+    /// <summary>
+    /// Has MonoMod go by a copy of a coroutine that ends after its blocks (see <see cref="EndAfterBlocks"/>), if the
+    /// coroutine itself does not, where it keeps the method as it was before a hook on it: the copy that it makes by
+    /// itself, if it has none yet (Detour), is refused as well, and the hook with it. The hook on the timers of the
+    /// room, whose coroutine picks in a loop without an end (see GamePatcher.TimedPicks), was so in every game from
+    /// the day that it was made (028bb7a5) to 12-21. The copy goes with the last hook on the method.
+    /// </summary>
+    private static void BackUpWithAnEnd(MethodInfo method) {
+        if (method.GetMethodBody() is not { } body || body.GetILAsByteArray() is not { } code ||
+            body.ExceptionHandlingClauses.All(each => each.HandlerOffset + each.HandlerLength < code.Length)) {
+            return;
+        }
+
+        if (typeof(Detour).GetField("_BackupMethods", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            is not Dictionary<MethodBase, MethodInfo> backups) {
+            Logger.Error($"MonoMod keeps no copies of what it hooks any more; {method.DeclaringType} has no hook");
+            return;
+        }
+
+        var key = method.GetIdentifiable();
+        lock (backups) {
+            if (backups.ContainsKey(key)) {
+                return;
+            }
+
+            using var copy = new DynamicMethodDefinition(method);
+            using var il = new ILContext(copy.Definition);
+            il.Invoke(EndAfterBlocks);
+            backups[key] = copy.Generate().Pin();
+        }
     }
 
     /// <summary>
