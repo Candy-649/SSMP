@@ -48,9 +48,9 @@ internal partial class CoopSave {
     /// <summary>
     /// The state machines of the creatures that every game runs by itself whose fight is on here, in a game that
     /// follows the scene host's: each took a step of the scene host's, the first of which comes beyond the talk of a
-    /// creature that has one (see <see cref="BeforeFight"/>).
+    /// creature that has one (see <see cref="BeforeFight"/>), with the player whose game told the last.
     /// </summary>
-    private readonly HashSet<Fsm> _fightsOn = new();
+    private readonly Dictionary<Fsm, ushort> _fightsOn = new();
 
     /// <summary>
     /// Whether a way into a step of the scene host's runs no line of a talk of a creature that every game runs by
@@ -72,7 +72,7 @@ internal partial class CoopSave {
     /// <see cref="LetsGoOfSceneHostsTalk"/>).
     /// </summary>
     private bool BeforeFight(Fsm fsm) {
-        return !_fightsOn.Contains(fsm);
+        return !_fightsOn.ContainsKey(fsm);
     }
 
     /// <summary>

@@ -231,7 +231,7 @@ internal static partial class FsmReader {
     /// <summary>
     /// The event that an action tells the whole room, for the actions that do, or null.
     /// </summary>
-    private static string? BroadcastOf(FsmStateAction action) {
+    internal static string? BroadcastOf(FsmStateAction action) {
         return action switch {
             SendEventToRegister register => register.eventName.Value,
             SendEventToRegisterV2 register => register.EventName.Value,

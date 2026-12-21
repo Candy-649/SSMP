@@ -112,7 +112,7 @@ internal partial class ArenaCoop {
     /// <summary>
     /// Whether an action makes a creature: what it makes has health.
     /// </summary>
-    private static bool MakesCreature(FsmStateAction action) {
+    internal static bool MakesCreature(FsmStateAction action) {
         var made = action switch {
             CreateObject create => create.gameObject,
             SpawnObjectFromGlobalPool spawn => spawn.gameObject,

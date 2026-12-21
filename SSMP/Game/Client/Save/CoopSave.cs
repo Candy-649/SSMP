@@ -929,6 +929,7 @@ internal partial class CoopSave {
         _cameInFrame.Clear();
         _heldStill.Clear();
         ForgetOwnFollows();
+        _awaitsStart.Clear();
         ForgetNpcTalks();
         _playerWayValues.Clear();
         _lookedUpBy.Clear();
@@ -943,6 +944,7 @@ internal partial class CoopSave {
         _beforeTalkEnd.Clear();
         _picks.Clear();
         _placesByPlayer.Clear();
+        _reachesOthers.Clear();
         _toldInARow.Clear();
         _searches.Clear();
         _search = null;

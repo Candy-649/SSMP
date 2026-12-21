@@ -296,15 +296,25 @@ internal partial class GamePatcher {
     /// of it says (see CoopSave.OnOwnCreature). Nothing else chooses for it here, but a move at one player that it
     /// makes here, after whom it goes until the move is through (see HoldForMove): a strike back at a blow of this
     /// game's player, which the scene host's game follows, or a catch.
+    ///
+    /// What it answered a wound with here ends with it (see AnswerWound): only the game that runs it gives it back whom
+    /// it went after before the wound, as it starts its next move. Kept, the answer of a creature that this game came
+    /// to run later (see CoopSave.OwnRunners) turned it back to that player at its first move here, and it went over to
+    /// their game again 7 ms after it had come (two test games, 12-21, 15:16:53.397 to 53.404).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="player">The player: this game's, or the figure of another.</param>
     public static void TakeSceneHostsTarget(GameObject creature, GameObject player) {
+        var owner = GetEnemyTargetOwner(creature);
+        if (owner != null) {
+            WoundAnswers.Remove(owner.GetInstanceID());
+        }
+
         if (GetApprovedEnemyTarget(creature) == player) {
             return;
         }
 
-        if (GetEnemyTargetOwner(creature) is { } owner && HeldForMove(owner) is { } held && held != player) {
+        if (owner != null && HeldForMove(owner) is { } held && held != player) {
             Logger.Info(
                 $"{owner.name} makes a move at {DescribePlayer(held)} here and goes after them until it is through, " +
                 $"not after {DescribePlayer(player)} as a step of the scene host's says"
@@ -503,6 +513,43 @@ internal partial class GamePatcher {
             RetargetFsmActionGameObjectFields(
                 action, target, ActionRegistry.TargetedWherePlayerActionTypes.Contains(action.GetType().Name)
             );
+            LookAtTargetAnew(action);
+        }
+    }
+
+    /// <summary>
+    /// The kinds of actions that take where the one that they look at is only once, as their state starts, and go by
+    /// that until it ends, with the field that each takes it from and the one that it keeps it in. The other kinds that
+    /// are pointed at a player ask for it each time (read in the game's code, 1.1, all 55 of the registry).
+    /// </summary>
+    private static readonly Dictionary<Type, (FieldInfo? From, FieldInfo? Kept)> KeptTargets = new() {
+        [typeof(CheckFacingTarget)] = FromAndKept(typeof(CheckFacingTarget), "target", "targetTransform"),
+        [typeof(MovedPastTargetEvent)] = FromAndKept(typeof(MovedPastTargetEvent), "Target", "target"),
+        [typeof(LineCast2d)] = FromAndKept(typeof(LineCast2d), "toGameObject", "_toTrans")
+    };
+
+    /// <summary>
+    /// The two fields of a kind of action (see <see cref="KeptTargets"/>).
+    /// </summary>
+    private static (FieldInfo? From, FieldInfo? Kept) FromAndKept(Type type, string from, string kept) {
+        return (type.GetField(from), type.GetField(kept, InstanceNonPublicFlags));
+    }
+
+    /// <summary>
+    /// Has an action that took where the one that it looks at is as its state started (see <see cref="KeptTargets"/>)
+    /// go by the one that it is pointed at now: a crawler that went after another player in the middle of its run still
+    /// looked at the one before to tell whether it faces them, and turned round to them, away from the one that it ran
+    /// at (12-21, a test of two games). The clamber check of the docks takes nothing but its objects as it starts, the
+    /// hero's own parts among them, and does so again.
+    /// </summary>
+    private static void LookAtTargetAnew(FsmStateAction action) {
+        if (action is DockClamberCheck clamber) {
+            if (clamber.hero.Value != null) {
+                clamber.OnEnter();
+            }
+        } else if (KeptTargets.TryGetValue(action.GetType(), out var fields) &&
+                   fields.From?.GetValue(action) is FsmGameObject from && from.Value != null) {
+            fields.Kept?.SetValue(action, from.Value.transform);
         }
     }
 

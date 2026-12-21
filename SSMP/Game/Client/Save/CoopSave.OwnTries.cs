@@ -130,7 +130,7 @@ internal partial class CoopSave {
                 TellTry(machine, at, false);
             }
 
-            _heldOwnSteps[fsm] = at.Name;
+            _heldOwnSteps[fsm] = new OwnHold(at.Name);
             _ownWays.Remove(fsm);
         } else if (StillTrying(tried) is not { } waitsFor) {
             _ownTries.Remove(fsm);

@@ -3,6 +3,7 @@ using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -21,10 +22,20 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// does not run the room compares its creature with where that game's was as each word comes, guessing nothing: the
 /// move began here as the word of its step came, as late as this word is, so both tell of the same moment of it. It
 /// puts it there only when it is farther from it than <see cref="OwnCreatureNear"/> (USER 12-20 "保留位置校准，差的多的直接
-/// 校准", "然后就不要猜了"). Before, every other game moved it by the scene host's motion of it, gone on from the word at
-/// its speed and pulled toward it: there it went after where the player was a whole ping before, as the scene host's
-/// went after the figure of that player, and the player chased saw it answer them a ping late. A knockback here plays
-/// out first, as there (see <see cref="OwnFollowAfterKnock"/>).
+/// 校准", "然后就不要猜了"). Not by what was held up on the way, which is later than the word of its step was: as the link
+/// was back after 0.6 s, a flyer 0.1 from where that game had it was put back 6.9 to where it had been, and on from
+/// there by each word after (two test games, 12-21). Before, every other game moved it by the scene host's motion of
+/// it, gone on from the word at its speed and pulled toward it: there it went after where the player was a whole ping
+/// before, as the scene host's went after the figure of that player, and the player chased saw it answer them a ping
+/// late. A knockback here plays out first, as there (see <see cref="OwnFollowAfterKnock"/>), and so does a stand still
+/// of the whole game (see <see cref="_followHeldAfterStill"/>).
+///
+/// Handed over in the middle of such a move, as it turned to another player (see CoopSave.OwnRunners), the creature
+/// goes after them at once in the game of that player, which tells where it is there, and in every other game from that
+/// word on, put there by it, however near: the move begins again at another player with it, and a creature that moves
+/// is put where that of the game that runs it is (D119). Turned as each game came to know of it, 0.1 s apart, it flew
+/// off to one side of the player it had turned to in one game and to the other in the other, once from 0.3 to 4.4 apart
+/// (two test games, 12-21; USER "这种拉开太容易两边飞了").
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -99,10 +110,24 @@ internal partial class CoopSave {
     private readonly Dictionary<GameObject, float> _followHeldAfterKnock = new();
 
     /// <summary>
+    /// Until when no creature here is put where the game that runs it has it, as this game stood still or went slower,
+    /// as at a clash: as long after that as after a knockback (see <see cref="OwnFollowAfterKnock"/>). Both games stand
+    /// still for as long, but each at the moment of the move that its creature is at then, and the words of that while
+    /// tell of another moment of it: a flyer in the middle of its leap was put on 3.6 and back 5.6 at one clash of
+    /// another creature (12-21, two test games).
+    /// </summary>
+    private float _followHeldAfterStill;
+
+    /// <summary>
     /// Tells where its creatures in moves after a player are, if this game is the scene host's, and looks over the
     /// creatures here that are compared with the scene host's, if it follows that game.
     /// </summary>
     private void UpdateOwnFollows() {
+        if (Time.timeScale < 1f) {
+            _followHeldAfterStill =
+                Time.unscaledTime + _netClient.UpdateManager.AverageRtt / 1000f + OwnFollowAfterKnock;
+        }
+
         TellOwnFollows();
         LookOverFollows();
     }
@@ -152,11 +177,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes the word of the scene host's game of where a creature, or a part of one, is in a move after a player
-    /// there (see <see cref="TellOwnFollows"/>), unless a newer one of that game came already, and, if it is in the
-    /// move here too, whom it goes after there, and puts it there if it is far from it.
+    /// there (see <see cref="TellOwnFollows"/>), unless a newer one of that game came already or it was held up on the
+    /// way, and, if it is in the move here too, whom it goes after there, and puts it there if it is far from it.
     /// </summary>
     private void TakeOwnFollow(ClientPlayerData player, GameObject moving, CoopSaveUpdate update) {
-        if (update.Values.Count < 4 ||
+        if (update.Values.Count < 4 || player.IsBackWithin(OwnFollowInterval) ||
             _ownFollows.TryGetValue(moving, out var had) && had.From == player.Id && had.Number >= update.Sequence) {
             return;
         }
@@ -166,42 +191,86 @@ internal partial class CoopSave {
             new Vector2(update.Values[0], update.Values[1]), new Vector2(update.Values[2], update.Values[3]),
             Time.unscaledTime
         );
-        if (MachineKeys.FindOn(moving, update.FsmName) is not { } machine || !ComparesWith(word, machine.Fsm)) {
+        if (MachineKeys.FindOn(moving, update.FsmName) is not { } machine) {
             return;
         }
 
-        if (ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } target && target != null) {
+        var target = ThrownThings.FigureOf?.Invoke(update.Part, player.Id);
+
+        // It waits here for a step of the game that it was handed to, which has it in another move already, into which
+        // it had gone there by itself before it came to that game, which tells no step into it then (see
+        // WaitsForStart): it goes into it now, from where it is there, whatever way it was to go here. Only where it
+        // waited to go into that very move, one whose way on was that game's to choose stood for 1 s, to that game's
+        // next step, and was put 9.1 away then (12-21, two test games)
+        if (_awaitsStart.Contains(machine.Fsm) && _heldOwnSteps.TryGetValue(machine.Fsm, out var held) &&
+            held.In == machine.Fsm.ActiveStateName && held.In != word.StateName && RunnerOf(machine.Fsm) == player) {
+            _awaitsStart.Remove(machine.Fsm);
+            _heldOwnSteps.Remove(machine.Fsm);
+            if (target != null) {
+                GamePatcher.TakeSceneHostsTarget(moving, target);
+            }
+
+            Logger.Info(
+                $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' goes from '{held.In}' to '{word.StateName}' of " +
+                $"'{machine.FsmName}', in which the game that runs it has it"
+            );
+            PutThere(moving, word);
+            machine.Fsm.SetStateAsItRuns(word.StateName);
+            return;
+        }
+
+        if (!ComparesWith(word, machine.Fsm)) {
+            return;
+        }
+
+        if (target != null) {
             GamePatcher.TakeSceneHostsTarget(moving, target);
             GamePatcher.PointNow(machine);
         }
 
-        PutIfFar(moving, word);
+        PutIfFar(moving, word, _awaitsStart.Remove(machine.Fsm));
     }
 
     /// <summary>
     /// Puts a creature in a move after a player where the scene host's was as that game told it, going as fast as it
     /// went there, if it is farther from it than <see cref="OwnCreatureNear"/>; not one knocked back here, through its
-    /// knockback and a round trip after (see <see cref="OwnFollowAfterKnock"/>).
+    /// knockback and a round trip after (see <see cref="OwnFollowAfterKnock"/>), nor any as long after this game stood
+    /// still (see <see cref="_followHeldAfterStill"/>). By the first word of the game that it was handed to, as it
+    /// turned to another player in the middle of the move, it is put there however near, but where it would touch the
+    /// local player there with a part of it that hurts them (see StaysAtPut).
     /// </summary>
-    private void PutIfFar(GameObject moving, OwnFollow word) {
+    /// <param name="moving">The creature, or a part of one.</param>
+    /// <param name="word">Where that of the game that runs it was.</param>
+    /// <param name="turned">Whether it is the first word of the game that it was handed to.</param>
+    private void PutIfFar(GameObject moving, OwnFollow word, bool turned) {
         var at = moving.transform.position;
         var away = Vector2.Distance(word.Place, at);
         NoteFollowing(moving, word, away);
-        if (away <= OwnCreatureNear ||
-            _followHeldAfterKnock.TryGetValue(moving, out var until) && Time.unscaledTime < until) {
+        if (_followHeldAfterKnock.TryGetValue(moving, out var until) && Time.unscaledTime < until ||
+            Time.unscaledTime < _followHeldAfterStill ||
+            (turned
+                ? moving.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling ||
+                  Catches.WouldTouchTheLocalPlayer(moving, word.Place - (Vector2) at)
+                : away <= OwnCreatureNear)) {
             return;
         }
 
-        moving.transform.position = new Vector3(word.Place.x, word.Place.y, at.z);
-        if (moving.TryGetComponent<Rigidbody2D>(out var body)) {
-            body.linearVelocity = word.Speed;
-        }
-
+        PutThere(moving, word);
         _followingHost[moving] = _followingHost[moving] with { Puts = _followingHost[moving].Puts + 1 };
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' was {away:F1} from where the game that runs it has it in its " +
-            $"move '{word.StateName}' after a player, and is put there"
+            $"move '{word.StateName}' after a player" + (turned ? ", as it turned to another," : ",") + " and is put there"
         );
+    }
+
+    /// <summary>
+    /// Puts a creature where that of the game that runs it was as it told so, going as fast as it went there.
+    /// </summary>
+    private static void PutThere(GameObject moving, OwnFollow word) {
+        moving.transform.position = new Vector3(word.Place.x, word.Place.y, moving.transform.position.z);
+        if (moving.TryGetComponent<Rigidbody2D>(out var body)) {
+            body.linearVelocity = word.Speed;
+        }
     }
 
     /// <summary>
@@ -210,9 +279,17 @@ internal partial class CoopSave {
     /// no move here by itself.
     /// </summary>
     private bool ComparesWith(OwnFollow word, Fsm fsm) {
-        return !word.Over && Time.unscaledTime - word.CameAt < OwnFollowLifetime &&
-               word.FsmName == MachineKeys.Of(fsm) && word.StateName == fsm.ActiveStateName &&
+        return TellsOfNow(word) && word.FsmName == MachineKeys.Of(fsm) && word.StateName == fsm.ActiveStateName &&
                OwnCreatures.FollowsSceneHost(fsm.GameObject) && !PlaysOwnMove(fsm);
+    }
+
+    /// <summary>
+    /// Whether a word of where a creature is in a move after a player tells of the move that it is in there now: it is
+    /// new, and came since the state machine here went into the state that it is in (see
+    /// <see cref="LetGoOfOwnFollow"/>).
+    /// </summary>
+    private static bool TellsOfNow(OwnFollow word) {
+        return !word.Over && Time.unscaledTime - word.CameAt < OwnFollowLifetime;
     }
 
     /// <summary>

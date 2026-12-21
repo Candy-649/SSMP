@@ -1624,7 +1624,7 @@ internal class ClientManager : IClientManager {
     /// <param name="playerUpdate">The PlayerUpdate packet data.</param>
     private void OnPlayerUpdate(PlayerUpdate playerUpdate) {
         if (_playerData.TryGetValue(playerUpdate.Id, out var player)) {
-            player.HeardAt = Time.unscaledTime;
+            player.Hear();
         }
 
         // Update the values of the player objects in the packet

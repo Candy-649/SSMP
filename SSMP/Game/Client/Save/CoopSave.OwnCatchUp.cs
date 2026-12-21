@@ -96,7 +96,7 @@ internal partial class CoopSave {
     /// Has a state machine of a creature that every game runs by itself, just set onto the scene host's latest step as
     /// it did not get to it by itself in time (see UpdateKeptSteps), go on in the state of that step as far as it would
     /// have got since the step came here: what the state counts by its own clock runs on by that long, its timers, the
-    /// countdowns that it keeps by the second and what it moves by a tween, it moves on by its own speed (see
+    /// countdowns that it keeps by the second and what it moves by a tween or an ease, it moves on by its own speed (see
     /// <see cref="MoveOn"/>), and the clip that ends the state plays on. Set onto the start of the step that long after
     /// the step came, it stayed that much behind the scene host's, and was set onto the next one as late again, over
     /// and over: the dragonflies of a fight in the user's game, ten times in 40 s after a stall of Luminary's game (the
@@ -105,7 +105,9 @@ internal partial class CoopSave {
     /// moves it all along (see KeepsAfterAPlayer, CoopSave.OwnFollows), nor in a state whose clip sets something off at
     /// a frame of it, which plays as it is, as in a catch-up, nor in one that it did not enter anew as it was set onto
     /// the latest, as it was there already, maybe for a while (review of 188c2fb); and nothing else of the creature or
-    /// of the room (USER 12-07 "哪只怪晚了就动哪只怪，不需要快进所有东西").
+    /// of the room (USER 12-07 "哪只怪晚了就动哪只怪，不需要快进所有东西"). Moved on by its speed and its fall without the
+    /// ease that ends its jump, a gull that jumped down from its hammock fell on through the floor for as long again,
+    /// and was put back 6.4 (12-21, a test of two games).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="latest">The latest step of the scene host's of the state machine.</param>
@@ -121,6 +123,7 @@ internal partial class CoopSave {
 
         var ran = new List<string>();
         var tweened = new HashSet<GameObject>();
+        var eased = false;
         var clips = new HashSet<tk2dSpriteAnimator>();
         foreach (var action in state.Actions) {
             if (!action.Enabled || action.Finished) {
@@ -147,6 +150,20 @@ internal partial class CoopSave {
                     count.floatVariable.Value += count.add.Value * since;
                     ran.Add($"'{count.floatVariable.Name}' to {count.floatVariable.Value:F2}");
                     break;
+                // One of its place across or up takes that along with it, in the place of its speed
+                case EaseFsmAction ease when EaseTime != null && EaseDelay != null:
+                    var delay = (float) EaseDelay.GetValue(ease);
+                    var easesOn = Mathf.Max(0f, since - Mathf.Max(0f, delay));
+                    EaseDelay.SetValue(ease, delay - since);
+                    EaseTime.SetValue(
+                        ease,
+                        (float) EaseTime.GetValue(ease) + (ease.speed.IsNone ? easesOn : easesOn * ease.speed.Value)
+                    );
+                    eased |= ease is AnimatePositionTo or AnimatePositionToV2 or AnimateRigidBody2DPositionTo or
+                        AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or AnimateXPositionTo or
+                        AnimateYPositionTo or EasePosX;
+                    ran.Add($"its ease of {ease.time.Value:F2}s");
+                    break;
                 // The tween that it set off on what it moves, which has not started yet: not one of another state
                 // machine there, which would end before its time (review of 188c2fb: the tweens of the creature were
                 // run on, which the action may not move)
@@ -169,8 +186,8 @@ internal partial class CoopSave {
             }
         }
 
-        // What no tween moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段")
-        if (tweened.Count == 0 && OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) &&
+        // What no tween or ease moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段")
+        if (tweened.Count == 0 && !eased && OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) &&
             MoveOn(body, since) is { } moved) {
             ran.Add(moved);
         }
@@ -260,6 +277,13 @@ internal partial class CoopSave {
     private static readonly FieldInfo? TweenTime = typeof(iTween).GetField(
         "runningTime", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
     );
+
+    /// <summary>
+    /// How long an ease has run, and how long it still waits before it starts, both set as its state starts.
+    /// </summary>
+    private static readonly FieldInfo?
+        EaseTime = typeof(EaseFsmAction).GetField("runningTime", BindingFlags.Instance | BindingFlags.NonPublic),
+        EaseDelay = typeof(EaseFsmAction).GetField("delayTime", BindingFlags.Instance | BindingFlags.NonPublic);
 
     /// <summary>
     /// The sprite whose clip an action that plays or watches one plays or watches, or null for another action.

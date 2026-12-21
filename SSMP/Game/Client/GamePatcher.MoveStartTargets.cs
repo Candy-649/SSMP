@@ -350,8 +350,6 @@ internal partial class GamePatcher {
     /// <param name="orig">The original method.</param>
     /// <param name="self">The state.</param>
     private static void OnStateEnter(Action<FsmState> orig, FsmState self) {
-        FollowMoves(self);
-
         // Where a wound that is played takes an FSM of the creature (see AnswerWound)
         if (_woundedNow != null) {
             try {
@@ -361,17 +359,35 @@ internal partial class GamePatcher {
             }
         }
 
-        if (self.Fsm?.FsmComponent is { } machine && machine != null && NoteOfState(self).Starts) {
-            try {
-                TurnAtMoveStart(machine, self);
-            } catch (Exception e) {
-                Logger.Warn(
-                    $"Could not have '{machine.name}' roll whom it goes after: {e.GetType().Name}: {e.Message}"
-                );
-            }
+        if (self.Fsm is { FsmComponent: { } machine } fsm && machine != null) {
+            SettleTargetFor(machine, self, fsm.PreviousActiveState);
         }
 
         orig(self);
+    }
+
+    /// <summary>
+    /// Settles whom a creature goes after from a state on that one of its state machines goes into: a move at one
+    /// player that the state is not of is through (see <see cref="FollowMoves"/>), and where a move starts there, it
+    /// rolls (see <see cref="TurnAtMoveStart"/>). In the game that runs a creature that every game runs by itself this
+    /// comes before a step that it takes by itself, which tells the others of whom it goes after (see
+    /// CoopSave.HandsOverBefore): settled only as the state started, it turned after the step was told, and the other
+    /// games started the move after the player that it had turned from (two test games, 12-21).
+    /// </summary>
+    /// <param name="machine">The state machine.</param>
+    /// <param name="state">The state that it goes into.</param>
+    /// <param name="previous">The state that it leaves, or null.</param>
+    internal static void SettleTargetFor(PlayMakerFSM machine, FsmState state, FsmState? previous) {
+        FollowMoves(state);
+        if (!NoteOfState(state).Starts) {
+            return;
+        }
+
+        try {
+            TurnAtMoveStart(machine, state, previous);
+        } catch (Exception e) {
+            Logger.Warn($"Could not have '{machine.name}' roll whom it goes after: {e.GetType().Name}: {e.Message}");
+        }
     }
 
     /// <summary>
@@ -448,7 +464,8 @@ internal partial class GamePatcher {
     /// </summary>
     /// <param name="machine">The FSM of the creature.</param>
     /// <param name="state">The state where the move starts.</param>
-    private static void TurnAtMoveStart(PlayMakerFSM machine, FsmState state) {
+    /// <param name="previous">The state that the FSM leaves for it, or null.</param>
+    private static void TurnAtMoveStart(PlayMakerFSM machine, FsmState state, FsmState? previous) {
         if (!AimsAtPlayers(machine) || !Entity.OwnCreatures.RunsHere(machine.gameObject)) {
             return;
         }
@@ -492,9 +509,10 @@ internal partial class GamePatcher {
 
         turns.PicksMoves = true;
 
-        // Two of its FSMs that start a move in the same frame start one move, and a pick that the state where the move
-        // started leads straight into is a part of that move (the game notes the state it left as it leaves it)
-        if (turns.MoveFrame == Time.frameCount || state.Fsm?.PreviousActiveState is { } previous &&
+        // Two of its FSMs that start a move in the same frame start one move, as does one whose turn was settled before
+        // the step (see SettleTargetFor), and a pick that the state where the move started leads straight into is a
+        // part of that move
+        if (turns.MoveFrame == Time.frameCount || previous != null &&
             previous != state && NoteOfState(previous) is { Starts: true, Leads: true } && LeadsInto(previous, state)) {
             return;
         }

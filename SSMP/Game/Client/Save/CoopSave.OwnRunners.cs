@@ -1,10 +1,15 @@
 using System.Collections.Generic;
+using System.Linq;
+using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
+
+// SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
+using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// Which game runs each creature that every game runs by itself: the game of the player that it goes after, which
@@ -24,10 +29,24 @@ namespace SSMP.Game.Client.Save;
 /// the game of the player who struck it at every blow, also when it went back to the other after it, and a catch that
 /// it had of one player went on in the game of the other, where the player caught could no longer struggle (review). It
 /// tells every member in the room, with the number of the handover, and follows that game from then on. That game runs
-/// it from the word on, from where it is there, and every other game follows that game from it. A creature that goes
-/// after no one stays with the game that ran it last. One that was never handed over is the scene host's, and so is
-/// one whose runner left the room or the game (see <see cref="GiveBackRunsOf"/>), and a boss, whose fight the scene
-/// host's game runs. Only a member in the room whose game is told the creatures here is handed one (see
+/// it from the word on, from where it is there, and every other game follows that game from it.
+///
+/// One that goes after another player from a step on that takes it into a state in which it keeps after them is handed
+/// over before the step (see <see cref="HandsOverBefore"/>), which the game that it is handed to takes, and every other
+/// game waits for that game to start it as it goes into its next move after a player, and for no other move (see
+/// <see cref="WaitsForStart"/>; USER 12-21 "不能不允许这种时候换招吗", "跑的那一方第一次给开始之后，后面的招是不是不等跑的人发号
+/// 施令也可以"). Handed over a frame after the step, it had started that move here already, a round trip before the word
+/// of that game came, and there after the player that it had turned from, until it was handed over: a flyer that keeps
+/// its distance flew off to one side of them in one game and to the other in the other, and was put back 2.0 to 3.9
+/// half a second later, at 4 of the 29 handovers of two test games (12-21; "这种拉开太容易两边飞了"). Any other step, like
+/// the start of a strike, it still takes here, at the player that it turned to, and is handed over after: handed over as
+/// it came to where it strikes from, a flyer flew on for the round trip until the word of its strike came, and was put
+/// back 1.7 (12-21). The game that it is handed to takes every step of that game's that came before the word first, also
+/// those that still wait here behind a move that ends (see <see cref="TakeStepsBeforeRunning"/>).
+///
+/// A creature that goes after no one stays with the game that ran it last. One that was never handed over is the scene
+/// host's, and so is one whose runner left the room or the game (see <see cref="GiveBackRunsOf"/>), and a boss, whose
+/// fight the scene host's game runs. Only a member in the room whose game is told the creatures here is handed one (see
 /// SendOwnCreaturesTo): a game that has them where the room starts them would run them from there. A member who comes
 /// in is told by each game which creatures it runs (see <see cref="TellRunsTo"/>). With three or four players, each
 /// creature is run by the game of the one it goes after, and every other game follows that one; two handovers of one
@@ -63,6 +82,12 @@ internal partial class CoopSave {
     private readonly List<GameObject> _turnedLookedAt = [];
 
     /// <summary>
+    /// The state machines of the creatures that another game was handed that it has not started here yet (see
+    /// <see cref="WaitsForStart"/>).
+    /// </summary>
+    private readonly HashSet<Fsm> _awaitsStart = [];
+
+    /// <summary>
     /// The players who left the game, by their numbers: a handover to one of them that comes after they left names no
     /// one here, and the creature is the scene host's (see <see cref="TakeRunnerWord"/>). This game's own player is the
     /// one whose number is not among those of the others.
@@ -91,30 +116,67 @@ internal partial class CoopSave {
         _turnedLookedAt.Clear();
         _turnedLookedAt.AddRange(_turnedToAnother);
         foreach (var owner in _turnedLookedAt) {
-            if (owner == null || !OwnCreatures.RunsHere(owner)) {
-                _turnedToAnother.Remove(owner!);
-                continue;
-            }
-
-            if (!GamePatcher.IsSettled(owner, out var player) ||
-                OwnCreatures.Owning(owner) is not { } creature || FollowsLedMove(creature)) {
-                continue;
-            }
-
-            if (player == null || HeroController.SilentInstance is { } hero && player == hero.gameObject ||
-                ThrownThings.CodeOf?.Invoke(player) is not { } code || !_playerData.TryGetValue(code, out var member) ||
-                !member.IsInLocalScene) {
-                _turnedToAnother.Remove(owner);
-                continue;
-            }
-
-            if (!_checkedMembers.Contains(code)) {
-                continue;
-            }
-
-            _turnedToAnother.Remove(owner);
-            HandOver(creature, code);
+            HandOverOnceThrough(owner);
         }
+    }
+
+    /// <summary>
+    /// Settles whom a creature that this game runs goes after from a step on that a state machine of it takes by itself:
+    /// as it rolls that at the start of a move, or as its answer to a wound or its move at a player ends (see
+    /// GamePatcher.SettleTargetFor). If that is another player, as one of its ranges found them or by the step, and it is
+    /// through with what it does at a player now (see <see cref="UpdateRunners"/>), hands it to their game before the
+    /// step, where the step takes it into a state in which it keeps after them. Whether this game follows another from
+    /// the step on.
+    /// </summary>
+    /// <param name="machine">The state machine, in the state that the step leads out of.</param>
+    /// <param name="toState">The state that the step leads to.</param>
+    private bool HandsOverBefore(PlayMakerFSM machine, FsmState toState) {
+        GamePatcher.SettleTargetFor(machine, toState, machine.Fsm.ActiveState);
+        if (_turnedToAnother.Count == 0 || !KeepsAfterAPlayer(toState)) {
+            return false;
+        }
+
+        var creature = OwnCreatures.Owning(machine.gameObject);
+        foreach (var owner in _turnedToAnother) {
+            if (owner != null && OwnCreatures.Owning(owner) == creature) {
+                HandOverOnceThrough(owner);
+                break;
+            }
+        }
+
+        return OwnCreatures.FollowsSceneHost(machine.gameObject);
+    }
+
+    /// <summary>
+    /// Hands a creature that this game runs and that was turned to another player to the game of the player whom it goes
+    /// after, if it is through with what it does at a player now (see <see cref="UpdateRunners"/>).
+    /// </summary>
+    /// <param name="owner">The creature, as whom it goes after is kept for it (see
+    /// <see cref="_turnedToAnother"/>).</param>
+    private void HandOverOnceThrough(GameObject owner) {
+        if (owner == null || !OwnCreatures.RunsHere(owner)) {
+            _turnedToAnother.Remove(owner!);
+            return;
+        }
+
+        if (!GamePatcher.IsSettled(owner, out var player) ||
+            OwnCreatures.Owning(owner) is not { } creature || FollowsLedMove(creature)) {
+            return;
+        }
+
+        if (player == null || HeroController.SilentInstance is { } hero && player == hero.gameObject ||
+            ThrownThings.CodeOf?.Invoke(player) is not { } code || !_playerData.TryGetValue(code, out var member) ||
+            !member.IsInLocalScene) {
+            _turnedToAnother.Remove(owner);
+            return;
+        }
+
+        if (!_checkedMembers.Contains(code)) {
+            return;
+        }
+
+        _turnedToAnother.Remove(owner);
+        HandOver(creature, code);
     }
 
     /// <summary>
@@ -145,7 +207,9 @@ internal partial class CoopSave {
 
         var number = ++_handOvers;
         OwnCreatures.SetRunner(creature, new OwnCreatures.Runner(code, false, number));
+        ForgetStepsCame(creature);
         LetGoOfRunning(creature);
+        AwaitStartOf(creature);
         var place = OwnCreatures.PlaceOf(creature);
         SendToRoomMembers(new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.OwnCreature,
@@ -189,6 +253,7 @@ internal partial class CoopSave {
 
         var ranHere = OwnCreatures.RunsHere(creature);
         var known = _playerData.TryGetValue(runner, out var member);
+        ForgetStepsCame(creature);
         if (known ? !member!.IsInLocalScene : _playersGone.Contains(runner)) {
             OwnCreatures.ForgetRunner(creature);
             var hosts = IsSceneHost?.Invoke() == true;
@@ -207,6 +272,10 @@ internal partial class CoopSave {
         }
 
         var here = !known;
+        if (here && !ranHere) {
+            TakeStepsBeforeRunning(creature);
+        }
+
         OwnCreatures.SetRunner(creature, new OwnCreatures.Runner(runner, here, number));
         if (here) {
             Logger.Info(
@@ -227,6 +296,32 @@ internal partial class CoopSave {
         if (ranHere) {
             LetGoOfRunning(creature);
         }
+
+        AwaitStartOf(creature);
+    }
+
+    /// <summary>
+    /// Has the state machines of a creature that was handed to another game wait for that game to start it (see
+    /// <see cref="WaitsForStart"/>).
+    /// </summary>
+    private void AwaitStartOf(GameObject creature) {
+        foreach (var machine in creature.GetComponentsInChildren<PlayMakerFSM>(true)) {
+            _awaitsStart.Add(machine.Fsm);
+        }
+    }
+
+    /// <summary>
+    /// Whether a state machine of a creature that was handed to another game waits, as it would go by a way of its own
+    /// into a state in which it keeps after a player (see <see cref="KeepsAfterAPlayer"/>), for that game to start it:
+    /// by the first step of it that it did not take here already, or by the first word of where it is in that state (see
+    /// CoopSave.OwnFollows). The game that ran it until then is a round trip ahead of that one and would start the move
+    /// from elsewhere, at the player where it has them, and what is different as such a move starts adds up over it, most
+    /// of all where it keeps its distance from the player. From that start on it is behind that game, as in any that
+    /// follows, and goes on by itself where it did before. Not one on a way of its own from a blow here, which plays at
+    /// once.
+    /// </summary>
+    private bool WaitsForStart(Fsm fsm, FsmState state) {
+        return _awaitsStart.Contains(fsm) && !_ownWays.Contains(fsm) && KeepsAfterAPlayer(state);
     }
 
     /// <summary>
@@ -280,6 +375,7 @@ internal partial class CoopSave {
                 continue;
             }
 
+            ForgetStepsCame(creature);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' was run by the game of the player {id}, who left, " +
                 (runsHere ? "and this game, the scene host's, runs it from now on" : "and follows the scene host's")
@@ -291,12 +387,33 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Has a creature that is handed to this game take the steps of the game that ran it that came before and still wait
+    /// here, as it was a moment behind, before this game runs it: they are its steps, which every other game took. Let
+    /// go of, the same step came once more from this game, and the game that had handed it over played it twice: a flyer
+    /// drew back, stood where it had begun to and drew back again (two test games, 12-21). Not in a move that it plays
+    /// here by itself, like a catch of this game's player, which goes on.
+    /// </summary>
+    private void TakeStepsBeforeRunning(GameObject creature) {
+        if (InOwnLeap(creature) || HoldsAPlayer(creature) ||
+            LineOf(creature) == null && !_keptOwnSteps.Keys.Any(fsm => IsOf(fsm, creature))) {
+            return;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' takes the steps of the game that ran it that wait " +
+            "here first, before this game runs it"
+        );
+        TakeStepsAtHand(creature, PlayLastFramesAsIs);
+    }
+
+    /// <summary>
     /// Has this game run a creature from now on, from where it is here, as it was handed to this game or given back to
     /// it as the scene host's (see the summary above): what this game kept as one that followed the game that ran it
     /// goes, as it would as this game came to run the room. Its steps held for a step of that game take their states
     /// again by themselves (see UpdateOwnCreatureHolds), the moves of another player's that it followed end (see
     /// UpdateLedMoves), and a move that it played here by itself as a follower goes on as its own, telling no one. Handed
-    /// to this game, it goes after this game's player, as it went after them there.
+    /// to this game, it goes after this game's player, as it went after them there, also with what it does now, and the
+    /// others are told at once where it is in a move after them (see CoopSave.OwnFollows).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="toLocalPlayer">Whether it was handed to this game as it turned to this game's player.</param>
@@ -305,6 +422,8 @@ internal partial class CoopSave {
             GamePatcher.TakeSceneHostsTarget(creature, hero.gameObject);
         }
 
+        _nextOwnFollowWord = 0f;
+        ForgetOf(creature, _awaitsStart);
         _ownFollows.Remove(creature);
         EndFollowingHost(creature);
         _wordsAsItComesOut.Remove(creature);
@@ -321,26 +440,42 @@ internal partial class CoopSave {
     /// Forgets what this game kept of the state machines of a creature, as one that followed the game that ran it (see
     /// <see cref="TakeOverRunning"/>).
     /// </summary>
-    private static void ForgetOf<TValue>(GameObject creature, Dictionary<HutongGames.PlayMaker.Fsm, TValue> kept) {
+    private static void ForgetOf<TValue>(GameObject creature, Dictionary<Fsm, TValue> kept) {
         if (kept.Count == 0) {
             return;
         }
 
-        foreach (var fsm in new List<HutongGames.PlayMaker.Fsm>(kept.Keys)) {
-            if (fsm.GameObject == null || fsm.GameObject.transform.IsChildOf(creature.transform)) {
+        foreach (var fsm in new List<Fsm>(kept.Keys)) {
+            if (IsOf(fsm, creature)) {
                 kept.Remove(fsm);
             }
         }
     }
 
+    /// <inheritdoc cref="ForgetOf{TValue}"/>
+    private static void ForgetOf(GameObject creature, HashSet<Fsm> kept) {
+        kept.RemoveWhere(fsm => IsOf(fsm, creature));
+    }
+
+    /// <summary>
+    /// Whether a state machine is of a creature or of a part of it, or is gone.
+    /// </summary>
+    private static bool IsOf(Fsm fsm, GameObject creature) {
+        return fsm.GameObject == null || fsm.GameObject.transform.IsChildOf(creature.transform);
+    }
+
     /// <summary>
     /// Has this game follow a creature that it ran from now on, as it hands it to another game (see
     /// <see cref="HandOver"/>): it tells no more where it is in a move after a player (see CoopSave.OwnFollows), nor
-    /// anything else of it, and takes the steps of the game that runs it now.
+    /// anything else of it, and takes the steps of the game that runs it now. None of those is a step that it took
+    /// here as it ran it, which it told itself, and none of its state machines goes on by itself from a blow here,
+    /// which every game had by its steps.
     /// </summary>
     private void LetGoOfRunning(GameObject creature) {
         _ownFollows.Remove(creature);
         EndFollowingHost(creature);
+        ForgetOf(creature, _ownSteps);
+        ForgetOf(creature, _ownWays);
     }
 
     /// <summary>
