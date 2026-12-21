@@ -11,19 +11,18 @@ using SSMP.Util;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// Wish boards in a checked co-op save. Turning in wishes at a board works like key dialogue about wishes (see
-/// CoopSave.WishTalk): it needs every other member close by, and each of them pays their own copy of what the board
-/// takes and gets the reward too. Whether they have that copy is asked right then (see CoopSave.WishCopyCheck), and a
-/// wish that any of them is short for stays on the board. A donation asks every other member in the save in a box,
-/// wherever they are (CoopSave.WishCopyCheck, DonationHold), and only waits while one of them turns in or donates at
-/// that board. Without all of them close by, the board still opens to look at and accept wishes, and its wishes that are
-/// ready to turn in stay on it. Every player can look at a board at the same time; while one of them turns in or donates
-/// there, the others' boards open without turning in and don't take a donation.
+/// Wish boards in a checked co-op save. Turning in wishes at a board asks every other member in the save in a box,
+/// wherever they are, as a donation there does (see CoopSave.WishCopyCheck), and each of them pays their own copy of
+/// what the board takes and gets the reward too. What they carry comes with their answer, and a wish that any of them is
+/// short for stays on the board. Where one of them isn't in the save or doesn't agree, the board still opens to look at
+/// and accept wishes, and its wishes that are ready to turn in stay on it. Every player can look at a board at the same
+/// time; while one of them turns in or donates there, the others' boards open without turning in and don't take a
+/// donation.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// How long, in seconds, until opening a board without the partner tells both players again why its wishes stay on
-    /// it.
+    /// How long, in seconds, until opening a board without every member in the save tells the local player again why its
+    /// wishes stay on it.
     /// </summary>
     private const float BoardHoldNoticeInterval = 30f;
 
@@ -60,8 +59,8 @@ internal partial class CoopSave {
     private QuestItemBoard? _donationPrompt;
 
     /// <summary>
-    /// How many openings of boards without the partner close by run right now, during which no wish is ready to turn in
-    /// at a board.
+    /// How many openings of boards that turn nothing in run right now, during which no wish is ready to turn in at a
+    /// board.
     /// </summary>
     private int _boardTurnInBlockDepth;
 
@@ -71,7 +70,7 @@ internal partial class CoopSave {
     private int _boardCompletionDepth;
 
     /// <summary>
-    /// When opening a board without the partner tells both players again why its wishes stay on it.
+    /// When opening a board without every member in the save tells the local player again why its wishes stay on it.
     /// </summary>
     private float _nextBoardHoldNoticeTime;
 
@@ -112,10 +111,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for QuestBoardInteractable.OnStartDialogue: the use of a board is recorded like dialogue about wishes, and its
-    /// wishes that are ready to turn in stay on it while the partner isn't close by or uses the board. Before it hands in
-    /// wishes that take something from both players, it waits for the partner's game to say what they carry, and the
-    /// wishes they are short for stay on it.
+    /// Hook for QuestBoardInteractable.OnStartDialogue: the use of a board is recorded like dialogue about wishes. Before
+    /// it turns wishes in, it waits for the members to agree in their boxes, and the wishes that not every one of them
+    /// agrees to or can pay for stay on it (see <see cref="StartBoardTalk"/>).
     /// </summary>
     private void OnBoardStartDialogue(Action<QuestBoardInteractable> orig, QuestBoardInteractable self) {
         var resumed = _resumedBoardOpen;
@@ -123,7 +121,7 @@ internal partial class CoopSave {
         HashSet<string>? leftOut = null;
         try {
             if (_everChecked && GetCurrentMarker() is { } marker) {
-                // Runs again from UpdateWishCopyChecks once the partner answered or the wait ran out
+                // Runs again from UpdateWishCopyChecks once every member answered or the wait ended
                 if (resumed == null && AskBeforeBoardTurnIns(self, marker, () => OnBoardStartDialogue(orig, self))) {
                     return;
                 }
@@ -163,13 +161,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Starts recording the use of a board. A board with wishes that are ready to turn in is used like key dialogue,
-    /// which needs the partner close by. Once the partner's game said what they carry, the wishes they are short for
-    /// stay on the board.
+    /// Starts recording the use of a board. Its wishes that are ready to turn in are turned in once every member agreed,
+    /// but for those that one of them is short for, which stay on the board.
     /// </summary>
     /// <param name="board">The board.</param>
     /// <param name="marker">The marker of the loaded save.</param>
-    /// <param name="resumed">The opening that waited for the partner's answer, or null if it didn't wait.</param>
+    /// <param name="resumed">The opening that waited for the members' answers, or null if it didn't wait.</param>
     /// <param name="leftOut">The wishes that stay on the board while the others are turned in, or null.</param>
     /// <returns>Whether all the wishes that are ready to turn in stay on the board.</returns>
     private bool StartBoardTalk(
@@ -205,47 +202,52 @@ internal partial class CoopSave {
             return true;
         }
 
-        var members = GetCheckedMembers();
-        var absence = GetBoardAbsence(
-            marker,
-            members,
-            Lang.Pick("turn in wishes at this board", "在这块板子上交愿望"),
-            out var away
-        );
-        if (absence != null) {
+        // Each of them pays and is rewarded, so all of them have to be in the save
+        var missing = GetMissingMemberNames(marker);
+        if (missing.Count > 0) {
+            var names = JoinNames(missing);
+
             // Looking at the board again soon doesn't repeat why its wishes stay
             if (Time.unscaledTime >= _nextBoardHoldNoticeTime) {
                 _nextBoardHoldNoticeTime = Time.unscaledTime + BoardHoldNoticeInterval;
                 Chat(Lang.Pick(
-                    $"{absence} Until then, the board opens without turning them in.",
-                    $"{absence} 在那之前，这块板子只会打开，不交愿望。"
+                    $"{names} {(missing.Count == 1 ? "isn't" : "aren't")} in your {SaveWord()} yet, so this board opens " +
+                    "without turning in its wishes. Each of you pays for them.",
+                    $"{names} 还没进你们的{SaveWord()}，所以这块板子这次只打开，不交愿望（每个人都要出一份）。"
                 ));
-                foreach (var member in away) {
-                    Send(CreateWishTalkUpdate(
-                        member.Id, board.gameObject.scene.name, ScenePath.Get(board.transform), WishTalkRefused
-                    ));
-                }
             }
 
             _wishTalk = new WishTalk(board, fsms, false);
-            Logger.Info($"Wishes stay on the board '{board.name}', because not every member is close by");
+            Logger.Info($"Wishes stay on the board '{board.name}', because not every member is in the save: {names}");
             return true;
         }
 
-        if (resumed != null) {
-            leftOut = GetBoardTurnInsLeftOut(ready, resumed);
-            if (leftOut != null && leftOut.Count >= ready.Count) {
-                // Nothing is left to turn in, so the board opens its list
-                leftOut = null;
-                _wishTalk = new WishTalk(board, fsms, false);
-                return true;
-            }
+        if (resumed == null || !CanTurnInTogether(resumed)) {
+            _wishTalk = new WishTalk(board, fsms, false);
+            return true;
         }
+
+        leftOut = GetBoardTurnInsLeftOut(ready, resumed);
+        if (leftOut != null && leftOut.Count >= ready.Count) {
+            // Nothing is left to turn in, so the board opens its list
+            leftOut = null;
+            _wishTalk = new WishTalk(board, fsms, false);
+            return true;
+        }
+
+        resumed.WentThrough = true;
+        var agreed = JoinNames(resumed.Members.Select(member => member.Name));
+        Chat(Lang.Pick(
+            resumed.Members.Count == 1
+                ? $"{agreed} agreed, so you turn in together."
+                : $"{agreed} all agreed, so you turn in together.",
+            $"{agreed} 也同意了，一起交。"
+        ));
 
         var talk = new WishTalk(board, fsms, true);
         _wishTalk = talk;
         SendToMembers(CreateWishTalkUpdate(CoopTargets.Everyone, talk.Scene, talk.Path, WishTalkStarted));
-        Logger.Info($"Wishes are turned in at the board '{board.name}' with {GetCheckedNames()} close by");
+        Logger.Info($"Wishes are turned in at the board '{board.name}' with {agreed}, who agreed");
         return false;
     }
 
@@ -406,7 +408,7 @@ internal partial class CoopSave {
                             return;
                         }
 
-                        if (!CanPartnerPayDonation(quest, resumed, members)) {
+                        if (!CanPartnerPayDonation(quest, resumed)) {
                             self.DeclineDonation();
                             return;
                         }
@@ -623,47 +625,6 @@ internal partial class CoopSave {
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Why the other members can't join a use of a board now, for the message to the local player, or null if they
-    /// can. A member who isn't checked in is named from the marker.
-    /// </summary>
-    /// <param name="marker">The marker of the loaded save.</param>
-    /// <param name="members">The checked members.</param>
-    /// <param name="use">What the board would be used for, for the message.</param>
-    /// <param name="away">The checked members who aren't close by, who hear that they are wanted.</param>
-    private string? GetBoardAbsence(
-        CoopSaveMarker marker,
-        List<ClientPlayerData> members,
-        string use,
-        out List<ClientPlayerData> away
-    ) {
-        away = members.FindAll(member => GetWishTalkAbsence(member) != null);
-        var missing = GetMissingMemberNames(marker);
-        if (missing.Count > 0) {
-            var names = JoinNames(missing);
-            return Lang.Pick(
-                missing.Count == 1 ? $"{names} needs to be here too to {use}." : $"{names} need to be here too to {use}.",
-                $"{names} 也要在场，才能{use}。"
-            );
-        }
-
-        if (away.Count == 0) {
-            return null;
-        }
-
-        var awayNames = JoinNames(away.Select(member => member.Username));
-        var one = away.Count == 1;
-        return away.TrueForAll(member => member.IsInLocalScene && member.PlayerObject != null)
-            ? Lang.Pick(
-                one ? $"{awayNames} needs to come closer to {use}." : $"{awayNames} need to come closer to {use}.",
-                $"{awayNames} 要再靠近一点，才能{use}。"
-            )
-            : Lang.Pick(
-                one ? $"{awayNames} needs to be here too to {use}." : $"{awayNames} need to be here too to {use}.",
-                $"{awayNames} 也要在场，才能{use}。"
-            );
     }
 
     /// <summary>

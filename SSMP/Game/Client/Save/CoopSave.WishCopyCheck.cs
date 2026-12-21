@@ -9,41 +9,25 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// Asking the other members what they carry at the moment a wish that takes something from every player is handed in.
-/// A turn-in takes a full copy from each of them, and whether the partner had theirs used to be read from amounts that
-/// their game pushed whenever they changed. One push that never arrived, like one that came while the local game was
-/// riding between rooms, which drops what arrives meanwhile, then kept a partner who had plenty "short" until their
-/// amount changed again. So nothing about the partner's bag is kept any more: opening a board that would hand such
-/// wishes in stops for a moment, asks the partner's game, and goes on with its answer.
+/// Asking the other members at the moment that wishes are turned in or donated to at a board, which takes a full copy
+/// from each of them and rewards each. Whether the partner had theirs used to be read from amounts that their game
+/// pushed whenever they changed. One push that never arrived, like one that came while the local game was riding between
+/// rooms, which drops what arrives meanwhile, then kept a partner who had plenty "short" until their amount changed
+/// again. So nothing about the partner's bag is kept any more: each member is asked in a box, wherever they are, and
+/// what they carry comes with their yes, as their game looks at it then.
+/// A donation waits at the board for their answers (the user's rule of 2026-11-01: "捐钱修建可以改成远程弹窗"), and so does the
+/// opening of a board that has wishes ready to turn in, which needed every member close by before (USER 12-21 "一个交付祈愿
+/// 为啥一定要等我朋友靠近我才能交", then "那个交付祈愿改掉吧，改成远程弹窗").
 /// A character's own turn-in needs no question of its own, because the partner says yes at their own prompt, and
-/// their game answers no at once, with what it has, when its own copy is short (see CoopSave.WishConfirm). A donation
-/// at a board asks every member in a box wherever they are, which their game answers no to at once, with what it has,
-/// when their copy is short, and again if it is short by the time they say yes; the donation waits at the board for
-/// their answers (the user's rule of 2026-11-01: "捐钱修建可以改成远程弹窗").
+/// their game answers no at once, with what it has, when its own copy is short (see CoopSave.WishConfirm).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// How long, in seconds, a turn-in waits for the partner's game to say what it carries. The answer takes one round
-    /// trip, so this only runs out when something is wrong. The hero stands at the board meanwhile.
+    /// How long, in seconds, a turn-in or a donation at a board waits for the members' answers. Their games always
+    /// answer: a question waits there at most <see cref="WishConfirmTimeout"/> for a moment when it can be shown, and is
+    /// then in front of them for at most as long again, so this only runs out when the connection lost an answer.
     /// </summary>
-    private const float WishCopyCheckTimeout = 5f;
-
-    /// <summary>
-    /// How long, in seconds, a donation waits for the members' answers. Their games always answer: a question waits
-    /// there at most <see cref="WishConfirmTimeout"/> for a moment when it can be shown, and is then in front of them
-    /// for at most as long again, so this only runs out when the connection lost an answer.
-    /// </summary>
-    private const float DonationAgreeTimeout = 2 * WishConfirmTimeout + 5f;
-
-    /// <summary>
-    /// The value of <see cref="CoopSaveUpdate.PartCount"/> for the question what the partner carries.
-    /// </summary>
-    private const ushort WishCopyAsk = 0;
-
-    /// <summary>
-    /// The value of <see cref="CoopSaveUpdate.PartCount"/> for the answer.
-    /// </summary>
-    private const ushort WishCopyAnswer = 1;
+    private const float BoardAgreeTimeout = 2 * WishConfirmTimeout + 5f;
 
     /// <summary>
     /// The index of the target in an answer for a wish that the answering save completed already, whose turn-in takes
@@ -57,12 +41,12 @@ internal partial class CoopSave {
     private const int MaxShortCopyNotices = 3;
 
     /// <summary>
-    /// The opening of a board that waits for the partner's answer, or null.
+    /// The opening of a board that waits for the members' answers, or null.
     /// </summary>
     private BoardOpenHold? _boardOpenHold;
 
     /// <summary>
-    /// The opening of a board that runs again now that the partner answered or the wait ran out, or null.
+    /// The opening of a board that runs again now that the members answered or the wait ended, or null.
     /// </summary>
     private BoardOpenHold? _resumedBoardOpen;
 
@@ -246,111 +230,22 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Asks the games of the members what they carry for wishes.
-    /// </summary>
-    /// <returns>The key that the answers come back with.</returns>
-    private ulong SendWishCopyAsk(List<string> wishes) {
-        var bytes = new byte[8];
-        Random.NextBytes(bytes);
-        var update = new CoopSaveUpdate {
-            Kind = CoopSaveUpdateKind.WishCopyCheck,
-            PartCount = WishCopyAsk,
-            Key = BitConverter.ToUInt64(bytes, 0)
-        };
-        update.WishNames.AddRange(wishes);
-        SendToMembers(update);
-        return update.Key;
-    }
-
-    /// <summary>
-    /// The partner asked what the local save carries for wishes, or answered the local game's question.
-    /// </summary>
-    private void OnWishCopyCheck(ClientPlayerData player, CoopSaveUpdate update) {
-        try {
-            if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !IsFromMemberInSave(player)) {
-                return;
-            }
-
-            switch (update.PartCount) {
-                case WishCopyAsk:
-                    AnswerWishCopyAsk(player, update);
-                    break;
-                case WishCopyAnswer:
-                    TakeWishCopyAnswer(player, update);
-                    break;
-            }
-        } catch (Exception e) {
-            LogWishTalkError(e);
-        }
-    }
-
-    /// <summary>
-    /// Tells the partner what the local save carries for the wishes they are handing in, as it is right now.
-    /// </summary>
-    private void AnswerWishCopyAsk(ClientPlayerData player, CoopSaveUpdate update) {
-        if (PlayerData.instance is not { } playerData) {
-            return;
-        }
-
-        var answer = new CoopSaveUpdate {
-            TargetId = player.Id,
-            Kind = CoopSaveUpdateKind.WishCopyCheck,
-            PartCount = WishCopyAnswer,
-            Key = update.Key
-        };
-        var found = 0;
-        foreach (var name in update.WishNames) {
-            // A wish that this game can't find is left out, which the partner's game reads as an amount it doesn't know
-            if (FindQuest(name) is not { } quest) {
-                continue;
-            }
-
-            AddCopyEntries(answer, quest, playerData);
-            found++;
-        }
-
-        Send(answer);
-        Logger.Info($"{player.Username} asked what this save carries for {update.WishNames.Count} wishes, told for {found}");
-    }
-
-    /// <summary>
-    /// Takes the partner's answer for the turn-in that waits for it. An answer that comes after the turn-in gave up
-    /// waiting belongs to nothing any more.
-    /// </summary>
-    private void TakeWishCopyAnswer(ClientPlayerData player, CoopSaveUpdate update) {
-        if (_boardOpenHold is not { } hold || hold.Key != update.Key || !hold.IsAsked(player.Id) ||
-            hold.Answers.ContainsKey(player.Id)) {
-            return;
-        }
-
-        hold.Answers[player.Id] = ReadCopies(update);
-        Logger.Info(
-            $"{player.Username} said what they carry for {hold.Wishes.Count} wishes, " +
-            $"{Time.unscaledTime - hold.Started:0.00} s after the question"
-        );
-    }
-
-    /// <summary>
-    /// Goes on with a turn-in that waited for the partner's game once it answered or the wait ran out. Not while the
-    /// game is paused, which would open the board under the pause menu.
+    /// Goes on with a turn-in or a donation that waited for the members once they answered or the wait ended. Not while
+    /// the game is paused, which would open the board under the pause menu.
     /// </summary>
     private void UpdateWishCopyChecks() {
         if (global::GameManager.instance is { } gameManager && gameManager.IsGamePaused()) {
             return;
         }
 
-        if (_boardOpenHold is { IsDue: true } open) {
-            _boardOpenHold = null;
-
-            // A board that went away with its room has nothing left to open. Any other one opens, with or without the
-            // wishes, because the hero stands in its dialogue until it does
-            if (open.Board != null) {
-                _resumedBoardOpen = open;
-                try {
-                    open.Proceed();
-                } finally {
-                    _resumedBoardOpen = null;
-                }
+        if (_boardOpenHold is { } open) {
+            // The hero is held at the board meanwhile, with nothing on it to say no to yet, so the wait has a way out of
+            // its own. It ends as well once a member who has yet to answer is gone
+            open.TakenBack |= _modSettings.Keybinds.CoopLeave.WasPressed;
+            if (open.TakenBack || open.IsDue || open.Members.Exists(
+                    member => !open.IsAnswered(member.Id) && !_checkedMembers.Contains(member.Id)
+                )) {
+                EndBoardWait(open);
             }
         }
 
@@ -368,12 +263,12 @@ internal partial class CoopSave {
                 } finally {
                     _resumedDonation = null;
                     if (!donation.WentThrough) {
-                        TellDonationIsOver(donation);
+                        TellHoldIsOver(donation, WishConfirmDonate);
                     }
                 }
             } else {
                 Logger.Info($"The donation '{donation.Quest.name}' was no longer asked about when the members answered");
-                TellDonationIsOver(donation);
+                TellHoldIsOver(donation, WishConfirmDonate);
             }
         }
     }
@@ -382,8 +277,52 @@ internal partial class CoopSave {
     /// Forgets the turn-ins and the donation that wait for the members, whose board went away with the room.
     /// </summary>
     private void ResetWishCopyChecks() {
-        _boardOpenHold = null;
+        if (_boardOpenHold is { } open) {
+            _boardOpenHold = null;
+            Logger.Info($"No {open.What}: the board that waited for the members went away with the room");
+            TellHoldIsOver(open, WishConfirmBoard);
+        }
+
         DropDonationHold("its board went away with the room");
+    }
+
+    /// <summary>
+    /// Ends the wait of the opening of a board for the members: the board opens, with or without the wishes, because the
+    /// hero stands in its dialogue until it does. The members hear when nothing was turned in.
+    /// </summary>
+    private void EndBoardWait(BoardOpenHold open) {
+        _boardOpenHold = null;
+
+        // A player who ended the wait doesn't turn the wishes in now, so what this game agreed to for them is taken back
+        // where a member still waits for others: nobody pays for what they didn't agree to
+        if (open.TakenBack) {
+            foreach (var (id, key) in open.AgreedTo) {
+                SendConfirmAnswer(id, key, false);
+            }
+        }
+
+        _resumedBoardOpen = open;
+        try {
+            open.Proceed();
+        } finally {
+            _resumedBoardOpen = null;
+        }
+
+        if (!open.WentThrough) {
+            TellHoldIsOver(open, WishConfirmBoard);
+        }
+    }
+
+    /// <summary>
+    /// What the line on the screen says while the opening of a board waits for the members (see UpdateHoldPrompt).
+    /// </summary>
+    private string DescribeBoardWait(BoardOpenHold open) {
+        var names = JoinNames(open.GetUnansweredNames());
+        return Lang.Pick(
+            $"Waiting for {names} to agree to turn in wishes together. Press {LeaveKeyName} to open the board without " +
+            "turning them in",
+            $"等 {names} 同意一起交愿望。按 {LeaveKeyName} 不等了，先看板子"
+        );
     }
 
     /// <summary>
@@ -397,128 +336,267 @@ internal partial class CoopSave {
 
         _donationHold = null;
         Logger.Info($"The donation '{donation.Quest.name}' stops waiting for the members: {why}");
-        TellDonationIsOver(donation);
+        TellHoldIsOver(donation, WishConfirmDonate);
     }
 
     /// <summary>
-    /// Asks the partner what they carry before a board hands in wishes that take something from both players, which
-    /// waits for the answer: the opening of the board runs again once it came (see <see cref="UpdateWishCopyChecks"/>).
-    /// Nothing is asked while the partner isn't close by or uses the board, because then the board opens without
-    /// handing anything in.
+    /// Asks the members in a box, wherever they are, to agree to turning in the wishes that are ready on a board as it
+    /// opens, which waits for their answers: the opening runs again once they came (see
+    /// <see cref="UpdateWishCopyChecks"/>). Nobody is asked while a member uses the board or isn't in the save, because
+    /// then it opens without turning anything in (see <see cref="StartBoardTalk"/>).
     /// </summary>
-    /// <returns>Whether the opening of the board waits for the answer.</returns>
+    /// <returns>Whether the opening of the board waits for the answers.</returns>
     private bool AskBeforeBoardTurnIns(QuestBoardInteractable board, CoopSaveMarker marker, Action proceed) {
-        if (_boardOpenHold != null) {
-            Logger.Info("Forgot the opening of a board that still waited for the partner, since another one opens");
-            _boardOpenHold = null;
-        }
-
-        if (GetMemberTalkingAt(board) != null) {
+        var wishes = GetBoardQuests(board)
+            .Where(quest => quest.GetIsReadyToTurnIn(true))
+            .Select(quest => quest.name)
+            .ToList();
+        if (wishes.Count == 0 || GetMemberTalkingAt(board) != null || GetMissingMemberNames(marker).Count > 0) {
             return false;
         }
 
-        var members = GetCheckedMembers();
-        if (members.Count == 0 || GetBoardAbsence(marker, members, "", out _) != null) {
-            return false;
-        }
-
-        var wishes = new List<string>();
-        foreach (var quest in GetBoardQuests(board)) {
-            if (quest.GetIsReadyToTurnIn(true) && NeedsPartnerCopy(quest)) {
-                wishes.Add(quest.name);
-            }
-        }
-
-        if (wishes.Count == 0) {
-            return false;
-        }
-
-        var key = SendWishCopyAsk(wishes);
+        var ask = CreateConfirm(WishConfirmBoard);
+        ask.WishNames.AddRange(wishes);
+        SendToMembers(ask);
         Logger.Info(
-            $"The board '{board.name}' waits for {GetCheckedNames()} to say what they carry for {wishes.Count} wishes"
+            $"The board '{board.name}' waits for {GetCheckedNames()} to agree to {wishes.Count} wishes, asked in a box " +
+            $"wherever they are: {string.Join(", ", wishes)}"
         );
 
         // Last, so that nothing above throwing can leave the board both opened and waiting
-        _boardOpenHold = new BoardOpenHold(key, members, wishes, board, proceed);
+        _boardOpenHold = new BoardOpenHold(ask.Key, GetCheckedMembers(), wishes, board, proceed);
+
+        // The first thing that the board does as it opens, which it does again then: it takes the hero, whom the walk up
+        // to it has just let go. Free, they could walk away from it, or talk to it again, which asked the members anew
+        board.DisableInteraction();
+
+        // A member who came to a board first and asked about the same, whose question waited here for a moment when it
+        // can be shown as the hero walked up to this one, needs no box any more
+        if (_pendingConfirmAsk is { } waiting &&
+            AgreeToBoardWithoutAsking(waiting.PartnerId, waiting.PartnerName, waiting.Update)) {
+            _pendingConfirmAsk = null;
+        }
+
         return true;
     }
 
     /// <summary>
-    /// Finds the wishes ready on a board that any member is short of, by their games' answers, which stay on the board
-    /// this time, and tells the local player why. Without an answer from every member, every wish that takes something
-    /// from them stays.
+    /// Whether the members' answers let the opening of a board that waited for them turn its wishes in, telling the
+    /// local player why not.
     /// </summary>
-    /// <returns>The wishes that stay on the board, or null if none does.</returns>
-    private HashSet<string>? GetBoardTurnInsLeftOut(List<FullQuestBase> ready, BoardOpenHold resumed) {
-        HashSet<string>? leftOut = null;
-        var notices = 0;
-        var silent = resumed.GetSilentNames();
-        foreach (var quest in ready) {
-            if (!NeedsPartnerCopy(quest)) {
-                continue;
-            }
-
-            // The first member who is short of it, or the ones whose games didn't answer
-            string? shortName = null;
-            var amount = -1;
-            var needed = 0;
-            QuestTargetCounter? counter = null;
-            if (silent.Count > 0) {
-                shortName = JoinNames(silent);
-            } else {
-                foreach (var (id, name) in resumed.Members) {
-                    if (resumed.Answers[id].Lacks(quest, out amount, out needed, out counter)) {
-                        shortName = name;
-                        break;
-                    }
-                }
-
-                if (shortName == null) {
-                    continue;
-                }
-            }
-
-            leftOut ??= new HashSet<string>(StringComparer.Ordinal);
-            leftOut.Add(quest.name);
+    private bool CanTurnInTogether(BoardOpenHold resumed) {
+        if (resumed.TakenBack) {
             Logger.Info(
-                $"The wish '{quest.name}' stays on the board, because {shortName} has " +
-                (amount < 0 ? "an amount that their game didn't say" : $"{amount}") + $" of the {needed} it takes"
+                $"The board '{resumed.Board.name}' opens without turning in, as the wait for the members ended here"
             );
+            return false;
+        }
 
-            if (silent.Count == 0 && notices < MaxShortCopyNotices) {
-                notices++;
-                Chat(
-                    DescribeShortCopy(shortName, amount, needed, counter) + (resumed.Members.Count == 1
-                        ? Lang.Pick(
-                            $" So \"{quest.GetPopupName()}\" stays on the board this time. Both of you pay one to hand it in.",
-                            $"所以「{quest.GetPopupName()}」这次留在板子上没交。要交的话，你们两个各出一份。"
-                        )
-                        : Lang.Pick(
-                            $" So \"{quest.GetPopupName()}\" stays on the board this time. Each of you pays one to hand it in.",
-                            $"所以「{quest.GetPopupName()}」这次留在板子上没交。要交的话，每个人各出一份。"
-                        ))
+        if (WhyNotAgreed(resumed, Lang.Pick("so the wishes stay on the board", "所以愿望先留在板子上")) is not { } why) {
+            return true;
+        }
+
+        Chat(why);
+        return false;
+    }
+
+    /// <summary>
+    /// Why what waited at a board can't go through by the answers of the members, for the message to the local player,
+    /// or null when every one of them agreed.
+    /// </summary>
+    /// <param name="hold">What waited.</param>
+    /// <param name="so">What comes of it, for the message.</param>
+    private string? WhyNotAgreed(BoardHold hold, string so) {
+        // A member who came into the save while the others were asked would pay without having been asked
+        var unasked = GetCheckedMembers().FindAll(member => !hold.IsAsked(member.Id));
+        if (unasked.Count > 0) {
+            var newNames = JoinNames(unasked.Select(member => member.Username));
+            Logger.Info($"No {hold.What}, because {newNames} came in after the question");
+            return Lang.Pick(
+                $"{newNames} came in while the others were asked, {so}. Do it again to ask everyone.",
+                $"{newNames} 是刚进来的，还没问过，{so}。再来一次就会问到所有人。"
+            );
+        }
+
+        foreach (var (id, name) in hold.Members) {
+            if (hold.Refusals.TryGetValue(id, out var no)) {
+                Logger.Info($"No {hold.What}, because {name} answered {DescribeAnswerForLog(no)}");
+                return DescribeNoNobodyGave(name, no.Part) ?? Lang.Pick(
+                    $"{name} didn't agree, {so}.",
+                    $"{name} 没有同意，{so}。"
                 );
             }
         }
 
-        if (leftOut != null && silent.Count > 0) {
-            var names = JoinNames(silent);
-            Chat(resumed.Members.Count == 1
-                ? Lang.Pick(
-                    $"{names}'s game didn't answer in time (the connection may be lagging), so the wishes " +
-                    "that take something from both of you stay on the board this time. Try again in a moment.",
-                    $"没及时收到 {names} 那边的回应（可能是网络卡了），所以要两个人都出东西的愿望这次留在板子上没交。" +
-                    "过一会儿再试。"
-                )
-                : Lang.Pick(
-                    $"The games of {names} didn't answer in time (the connection may be lagging), so the wishes " +
-                    "that take something from all of you stay on the board this time. Try again in a moment.",
-                    $"没及时收到 {names} 那边的回应（可能是网络卡了），所以要大家都出东西的愿望这次留在板子上没交。" +
-                    "过一会儿再试。"
-                ));
+        var silent = hold.GetUnansweredNames();
+        if (silent.Count == 0) {
+            return null;
         }
 
-        return leftOut;
+        var names = JoinNames(silent);
+        Logger.Info($"No {hold.What}, because the games of {names} didn't answer");
+        return Lang.Pick(
+            $"No answer came from the game of {names} (the connection may be lagging), {so}. Try again in a moment.",
+            $"没及时收到 {names} 那边的回应（可能是网络卡了），{so}。过一会儿再试。"
+        );
+    }
+
+    /// <summary>
+    /// Finds the wishes ready on a board that any member is short of, by what came with their yes, which stay on the
+    /// board this time, and tells the local player why. So do those that only became ready as the members were asked.
+    /// </summary>
+    /// <returns>The wishes that stay on the board, or null if none does.</returns>
+    private HashSet<string>? GetBoardTurnInsLeftOut(List<FullQuestBase> ready, BoardOpenHold resumed) {
+        var leftOut = new HashSet<string>(StringComparer.Ordinal);
+        var notices = 0;
+        foreach (var quest in ready) {
+            if (!resumed.Wishes.Contains(quest.name)) {
+                leftOut.Add(quest.name);
+                continue;
+            }
+
+            if (!NeedsPartnerCopy(quest)) {
+                continue;
+            }
+
+            foreach (var (id, name) in resumed.Members) {
+                if (!resumed.Copies[id].Lacks(quest, out var amount, out var needed, out var counter)) {
+                    continue;
+                }
+
+                leftOut.Add(quest.name);
+                Logger.Info(
+                    $"The wish '{quest.name}' stays on the board, because {name} has " +
+                    (amount < 0 ? "an amount that their game didn't say" : $"{amount}") + $" of the {needed} it takes"
+                );
+                if (notices < MaxShortCopyNotices) {
+                    notices++;
+                    var wish = quest.GetPopupName();
+                    Chat(DescribeShortCopy(name, amount, needed, counter) + (resumed.Members.Count == 1
+                        ? Lang.Pick(
+                            $" So \"{wish}\" stays on the board this time. Both of you pay one to hand it in.",
+                            $"所以「{wish}」这次留在板子上没交。要交的话，你们两个各出一份。"
+                        )
+                        : Lang.Pick(
+                            $" So \"{wish}\" stays on the board this time. Each of you pays one to hand it in.",
+                            $"所以「{wish}」这次留在板子上没交。要交的话，每个人各出一份。"
+                        )));
+                }
+
+                break;
+            }
+        }
+
+        return leftOut.Count > 0 ? leftOut : null;
+    }
+
+    /// <summary>
+    /// Whether a question of a member is about turning in wishes at a board.
+    /// </summary>
+    private static bool IsBoardAsk(CoopSaveUpdate ask) {
+        return ask.Records.Count > 0 && ask.Records[0] == WishConfirmBoard;
+    }
+
+    /// <summary>
+    /// The wishes that a member asks to turn in at a board that this save turns in with them: those that it hasn't
+    /// completed and isn't short for, as its bag is right now.
+    /// </summary>
+    private List<FullQuestBase> GetWishesToTurnInWith(CoopSaveUpdate ask) {
+        var wishes = new List<FullQuestBase>();
+        if (PlayerData.instance is not { } playerData) {
+            return wishes;
+        }
+
+        foreach (var name in ask.WishNames) {
+            if (FindQuest(name) is not { IsCompleted: false } quest) {
+                continue;
+            }
+
+            var amounts = GetLocalWishProgress(quest, playerData.QuestCompletionData.GetData(name));
+            if (!NeedsPartnerCopy(quest) || !LacksCopy(quest, amounts, out _, out _, out _)) {
+                wishes.Add(quest);
+            }
+        }
+
+        return wishes;
+    }
+
+    /// <summary>
+    /// Agrees to a turn-in of a member at a board without a box where there is nothing to ask the local player: they
+    /// stand at a board waiting for this member to agree to the same themselves, or none of the wishes is turned in with
+    /// this save, as it is short for them or has them done, in which case those that it is short for stay on the board.
+    /// </summary>
+    /// <returns>Whether it was answered.</returns>
+    private bool AgreeToBoardWithoutAsking(ushort partnerId, string partnerName, CoopSaveUpdate update) {
+        if (!IsBoardAsk(update)) {
+            return false;
+        }
+
+        var sameHere = _boardOpenHold is { } mine && mine.IsAsked(partnerId) &&
+                       mine.Wishes.Exists(update.WishNames.Contains)
+            ? _boardOpenHold
+            : null;
+        if (sameHere == null && GetWishesToTurnInWith(update).Count > 0) {
+            return false;
+        }
+
+        sameHere?.AgreedTo.Add((partnerId, update.Key));
+        SendBoardYes(partnerId, update, YesWithoutBox);
+        Logger.Info(
+            $"Agreed to turn in wishes at the board of {partnerName} without asking, because " +
+            (sameHere != null ? "the local player waits for the same here" : "this save turns none of them in with them")
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// Tells a member that the local player agreed to turn in wishes at a board with them, with what this save carries
+    /// for each right now.
+    /// </summary>
+    /// <param name="partnerId">The member.</param>
+    /// <param name="ask">Their question.</param>
+    /// <param name="why">What the yes says with it when nobody gave it (<see cref="YesWithoutBox"/>), or 0.</param>
+    private void SendBoardYes(ushort partnerId, CoopSaveUpdate ask, ushort why = 0) {
+        var answer = new CoopSaveUpdate {
+            TargetId = partnerId,
+            Kind = CoopSaveUpdateKind.WishConfirm,
+            PartCount = WishConfirmYes,
+            Key = ask.Key,
+            Part = why
+        };
+        if (PlayerData.instance is { } playerData) {
+            foreach (var name in ask.WishNames) {
+                // A wish that this game can't find is left out, which the partner's game reads as an amount it doesn't
+                // know
+                if (FindQuest(name) is { } quest) {
+                    AddCopyEntries(answer, quest, playerData);
+                }
+            }
+        }
+
+        Send(answer);
+    }
+
+    /// <summary>
+    /// What the box says that asks the local player to turn in wishes at a board with a member.
+    /// </summary>
+    private string DescribeBoardAsk(string partnerName, List<FullQuestBase> wishes) {
+        var each = wishes.ConvertAll(quest => {
+            var wish = quest.GetPopupName();
+            var cost = DescribeCost(quest);
+            return cost.Length == 0
+                ? Lang.Pick($"\"{wish}\"", $"「{wish}」")
+                : Lang.Pick($"\"{wish}\" (each of you pays {cost})", $"「{wish}」（每人出 {cost}）");
+        });
+        return _checkedMembers.Count <= 1
+            ? Lang.Pick(
+                $"{partnerName} wants to turn in {string.Join(", ", each)} with you. Agree?",
+                $"{partnerName} 想和你一起交愿望：{string.Join("、", each)}。同意吗？"
+            )
+            : Lang.Pick(
+                $"{partnerName} wants to turn in {string.Join(", ", each)} with all of you. Agree?",
+                $"{partnerName} 想和大家一起交愿望：{string.Join("、", each)}。同意吗？"
+            );
     }
 
     /// <summary>
@@ -554,114 +632,98 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="quest">The wish that the donation completes.</param>
     /// <param name="resumed">The donation that waited.</param>
-    /// <param name="members">The members who pay it now.</param>
-    private bool CanPartnerPayDonation(FullQuestBase quest, DonationHold resumed, List<ClientPlayerData> members) {
-        // A member who came into the save while the others were asked would pay without having been asked
-        var unasked = members.FindAll(member => !resumed.IsAsked(member.Id));
-        if (unasked.Count > 0) {
-            var newNames = JoinNames(unasked.Select(member => member.Username));
-            Chat(Lang.Pick(
-                $"{newNames} came in while the others were asked, so nothing was donated. Donate again to ask everyone.",
-                $"{newNames} 是刚进来的，还没问过，所以这次没捐。再捐一次就会问到所有人。"
-            ));
-            Logger.Info($"The donation '{quest.name}' didn't go through, because {newNames} came in after the question");
-            return false;
-        }
-
+    private bool CanPartnerPayDonation(FullQuestBase quest, DonationHold resumed) {
+        // A member whose game found their own copy short said what it has
         foreach (var (id, name) in resumed.Members) {
-            if (!resumed.Refusals.TryGetValue(id, out var no)) {
+            if (!resumed.Refusals.TryGetValue(id, out var no) || no.WishValues.Count == 0 ||
+                !ReadCopies(no).Lacks(quest, out var amount, out var needed, out var counter)) {
                 continue;
             }
 
-            // A member whose game found their own copy short said what it has
-            if (no.WishValues.Count > 0 && ReadCopies(no).Lacks(quest, out var amount, out var needed, out var counter)) {
-                Chat(DescribeShortCopy(name, amount, needed, counter) + (resumed.Members.Count == 1
-                    ? Lang.Pick(
-                        " So nothing was donated. Both of you pay the donation.",
-                        "所以这次没捐。捐赠需要你们两个各出一份。"
-                    )
-                    : Lang.Pick(
-                        " So nothing was donated. Each of you pays the donation.",
-                        "所以这次没捐。捐赠需要每个人各出一份。"
-                    )));
-                Logger.Info(
-                    $"The donation '{quest.name}' didn't go through, because {name} has " +
-                    (amount < 0 ? "an amount that their game didn't say" : $"{amount}") + $" of the {needed} it takes"
-                );
-                return false;
-            }
-
-            Chat(DescribeNoNobodyGave(name, no.Part) ?? Lang.Pick(
-                $"{name} didn't agree, so nothing was donated.",
-                $"{name} 没有同意，所以这次没捐。"
-            ));
-            Logger.Info($"The donation '{quest.name}' didn't go through, because {name} answered {DescribeAnswerForLog(no)}");
-            return false;
-        }
-
-        var silent = resumed.GetUnansweredNames();
-        if (silent.Count > 0) {
-            var names = JoinNames(silent);
-            Chat(silent.Count == 1
+            Chat(DescribeShortCopy(name, amount, needed, counter) + (resumed.Members.Count == 1
                 ? Lang.Pick(
-                    $"{names}'s game didn't answer in time (the connection may be lagging), so nothing was " +
-                    "donated. Try again in a moment.",
-                    $"没及时收到 {names} 那边的回应（可能是网络卡了），所以这次没捐。过一会儿再试。"
+                    " So nothing was donated. Both of you pay the donation.",
+                    "所以这次没捐。捐赠需要你们两个各出一份。"
                 )
                 : Lang.Pick(
-                    $"The games of {names} didn't answer in time (the connection may be lagging), so nothing was " +
-                    "donated. Try again in a moment.",
-                    $"没及时收到 {names} 那边的回应（可能是网络卡了），所以这次没捐。过一会儿再试。"
-                ));
-            Logger.Info($"The donation '{quest.name}' didn't go through, because the games of {names} didn't answer");
+                    " So nothing was donated. Each of you pays the donation.",
+                    "所以这次没捐。捐赠需要每个人各出一份。"
+                )));
+            Logger.Info(
+                $"The donation '{quest.name}' didn't go through, because {name} has " +
+                (amount < 0 ? "an amount that their game didn't say" : $"{amount}") + $" of the {needed} it takes"
+            );
             return false;
         }
 
-        return true;
+        if (WhyNotAgreed(resumed, Lang.Pick("so nothing was donated", "所以这次没捐")) is not { } why) {
+            return true;
+        }
+
+        Chat(why);
+        return false;
     }
 
     /// <summary>
-    /// Takes a member's answer to the box that asked them about the donation that waits here.
+    /// Takes a member's answer to the box that asked them about what waits at a board here, a donation or a turn-in.
     /// </summary>
     /// <returns>Whether the answer was about it.</returns>
-    private bool TakeDonationAnswer(ClientPlayerData player, CoopSaveUpdate update) {
-        if (_donationHold is not { } hold || hold.Key != update.Key) {
+    private bool TakeBoardAnswer(ClientPlayerData player, CoopSaveUpdate update) {
+        BoardHold? hold = _donationHold?.Key == update.Key ? _donationHold
+            : _boardOpenHold?.Key == update.Key ? _boardOpenHold
+            : null;
+        if (hold == null) {
             return false;
+        }
+
+        // A no after a yes takes back one that a game gave by itself (see EndBoardWait)
+        if (update.PartCount != WishConfirmYes) {
+            hold.Agreed.Remove(player.Id);
         }
 
         if (!hold.IsAsked(player.Id) || hold.IsAnswered(player.Id)) {
             return true;
         }
 
-        var after = Time.unscaledTime - hold.Started;
-        if (update.PartCount == WishConfirmYes) {
-            hold.Agreed.Add(player.Id);
-            if (update.Part == YesSaveHasIt) {
-                hold.AgreedWithoutBox.Add(player.Id);
-            }
-
-            Logger.Info($"{player.Username} agreed to the donation '{hold.Quest.name}', {after:0.0} s after the question");
-            var missing = hold.GetUnansweredNames();
-            if (missing.Count > 0) {
-                ChatStillWaiting(player.Username, missing);
-            }
-
+        Logger.Info(
+            $"{player.Username} answered {DescribeAnswerForLog(update)} about {hold.What}, " +
+            $"{Time.unscaledTime - hold.Started:0.0} s after the question"
+        );
+        if (update.PartCount != WishConfirmYes) {
+            hold.Refusals[player.Id] = update;
             return true;
         }
 
-        hold.Refusals[player.Id] = update;
-        Logger.Info(
-            $"{player.Username} turned the donation '{hold.Quest.name}' down, {after:0.0} s after the question"
-        );
+        if (hold is BoardOpenHold open) {
+            var copies = ReadCopies(update);
+            if (update.Part == YesSaveHasIt) {
+                copies.Completed.UnionWith(open.Wishes);
+            }
+
+            open.Copies[player.Id] = copies;
+        }
+
+        hold.Agreed.Add(player.Id);
+        if (update.Part is YesSaveHasIt or YesWithoutBox) {
+            hold.AgreedWithoutBox.Add(player.Id);
+        }
+
+        var missing = hold.GetUnansweredNames();
+        if (missing.Count > 0) {
+            ChatStillWaiting(player.Username, missing);
+        }
+
         return true;
     }
 
     /// <summary>
-    /// Tells the members who were asked about a donation that didn't go through that it is over, so that a box still
-    /// open for it closes and a member who said yes hears that nothing was taken. A member who said no knows already,
-    /// and one whose save had the wish done already saw no box to hear about.
+    /// Tells the members who were asked about a donation or a turn-in at a board that didn't go through that it is
+    /// over, so that a box still open for it closes and a member who said yes hears that nothing was taken. A member who
+    /// said no knows already, and one whose game said yes by itself saw no box to hear about.
     /// </summary>
-    private void TellDonationIsOver(DonationHold hold) {
+    /// <param name="hold">What didn't go through.</param>
+    /// <param name="kind">The kind of question that they were asked.</param>
+    private void TellHoldIsOver(BoardHold hold, string kind) {
         foreach (var (id, _) in hold.Members) {
             if (hold.Refusals.ContainsKey(id) || hold.AgreedWithoutBox.Contains(id)) {
                 continue;
@@ -673,15 +735,16 @@ internal partial class CoopSave {
                 PartCount = WishConfirmGone,
                 Key = hold.Key
             };
-            gone.Records.Add(WishConfirmDonate);
+            gone.Records.Add(kind);
             Send(gone);
         }
     }
 
     /// <summary>
-    /// What a donation takes from each player, for the box that asks a member about it, in the words of the game.
+    /// What a turn-in or a donation of a wish takes from each player, for the box that asks a member about it, in the
+    /// words of the game, or an empty string when it takes nothing.
     /// </summary>
-    private static string DescribeDonationCost(FullQuestBase quest) {
+    private static string DescribeCost(FullQuestBase quest) {
         var parts = new List<string>();
         foreach (var target in quest.Targets) {
             if (!IsTakenFromEach(target)) {
@@ -695,7 +758,9 @@ internal partial class CoopSave {
                 QuestTargetCurrency { CurrencyType: CurrencyType.Shard } => Lang.Pick(
                     $"{target.Count} shell shards", $"{target.Count} 块甲壳碎片"
                 ),
-                _ => Lang.Pick($"{target.Count} of what it takes", $"{target.Count} 份所需的东西")
+                _ => Lang.Pick(
+                    $"{target.Count} {target.Counter.GetPopupName()}", $"{target.Count} 个{target.Counter.GetPopupName()}"
+                )
             });
         }
 
@@ -755,99 +820,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// A turn-in that waits for the games of the members to say what they carry.
+    /// What waits at a board here for the members to agree to it in their boxes.
     /// </summary>
-    private abstract class CopyCheckHold {
-        protected CopyCheckHold(ulong key, List<ClientPlayerData> members, List<string> wishes) {
+    private abstract class BoardHold {
+        protected BoardHold(ulong key, List<ClientPlayerData> members, Action proceed) {
             Key = key;
             Members = members.ConvertAll(member => (member.Id, member.Username));
-            Wishes = wishes;
-        }
-
-        /// <summary>
-        /// The key that the answers come back with.
-        /// </summary>
-        public ulong Key { get; }
-
-        /// <summary>
-        /// Who was asked, with their names. Only their answers count.
-        /// </summary>
-        public List<(ushort Id, string Name)> Members { get; }
-
-        /// <summary>
-        /// The wishes that they were asked about.
-        /// </summary>
-        public List<string> Wishes { get; }
-
-        /// <summary>
-        /// When they were asked.
-        /// </summary>
-        public float Started { get; } = Time.unscaledTime;
-
-        /// <summary>
-        /// What each member said they carry, by member, as the answers come.
-        /// </summary>
-        public Dictionary<ushort, PartnerCopies> Answers { get; } = new();
-
-        /// <summary>
-        /// Whether a member was asked.
-        /// </summary>
-        public bool IsAsked(ushort id) => Members.Exists(member => member.Id == id);
-
-        /// <summary>
-        /// The names of the members whose games didn't answer.
-        /// </summary>
-        public List<string> GetSilentNames() =>
-            Members.Where(member => !Answers.ContainsKey(member.Id)).Select(member => member.Name).ToList();
-
-        /// <summary>
-        /// Whether the turn-in goes on now: every member answered, or the wait ran out.
-        /// </summary>
-        public bool IsDue => Members.TrueForAll(member => Answers.ContainsKey(member.Id)) ||
-                             Time.unscaledTime - Started > WishCopyCheckTimeout;
-    }
-
-    /// <summary>
-    /// The opening of a board that waits for the members' answers before it hands wishes in.
-    /// </summary>
-    private sealed class BoardOpenHold : CopyCheckHold {
-        public BoardOpenHold(
-            ulong key,
-            List<ClientPlayerData> members,
-            List<string> wishes,
-            QuestBoardInteractable board,
-            Action proceed
-        ) : base(key, members, wishes) {
-            Board = board;
-            Proceed = proceed;
-        }
-
-        /// <summary>
-        /// The board, whose dialogue the hero stands in until it opens.
-        /// </summary>
-        public QuestBoardInteractable Board { get; }
-
-        /// <summary>
-        /// Runs the opening of the board again, which then goes on with the answer.
-        /// </summary>
-        public Action Proceed { get; }
-    }
-
-    /// <summary>
-    /// A donation that waits for the members to agree in their boxes.
-    /// </summary>
-    private sealed class DonationHold {
-        public DonationHold(
-            ulong key,
-            List<ClientPlayerData> members,
-            QuestItemBoard itemBoard,
-            FullQuestBase quest,
-            Action proceed
-        ) {
-            Key = key;
-            Members = members.ConvertAll(member => (member.Id, member.Username));
-            ItemBoard = itemBoard;
-            Quest = quest;
             Proceed = proceed;
         }
 
@@ -862,9 +840,19 @@ internal partial class CoopSave {
         public List<(ushort Id, string Name)> Members { get; }
 
         /// <summary>
+        /// Runs what waited again, which then goes on with the answers.
+        /// </summary>
+        public Action Proceed { get; }
+
+        /// <summary>
         /// When they were asked.
         /// </summary>
         public float Started { get; } = Time.unscaledTime;
+
+        /// <summary>
+        /// What they were asked about, for the log.
+        /// </summary>
+        public abstract string What { get; }
 
         /// <summary>
         /// The members who said yes.
@@ -872,7 +860,7 @@ internal partial class CoopSave {
         public HashSet<ushort> Agreed { get; } = [];
 
         /// <summary>
-        /// The members whose games said yes without a box, because their save has the wish done already.
+        /// The members whose games said yes without a box (<see cref="YesSaveHasIt"/>, <see cref="YesWithoutBox"/>).
         /// </summary>
         public HashSet<ushort> AgreedWithoutBox { get; } = [];
 
@@ -882,7 +870,7 @@ internal partial class CoopSave {
         public Dictionary<ushort, CoopSaveUpdate> Refusals { get; } = new();
 
         /// <summary>
-        /// Whether the yes went through when it ran again, so that the members paid with it.
+        /// Whether it went through when it ran again, so that the members pay with it.
         /// </summary>
         public bool WentThrough { get; set; }
 
@@ -903,12 +891,12 @@ internal partial class CoopSave {
             Members.Where(member => !IsAnswered(member.Id)).Select(member => member.Name).ToList();
 
         /// <summary>
-        /// Whether the donation goes on now: every member said yes, one said no, or the wait ran out. Read every
-        /// frame while it waits, so it makes no garbage.
+        /// Whether it goes on now: every member said yes, one said no, or the wait ran out. Read every frame while it
+        /// waits, so it makes no garbage.
         /// </summary>
         public bool IsDue {
             get {
-                if (Refusals.Count > 0 || Time.unscaledTime - Started > DonationAgreeTimeout) {
+                if (Refusals.Count > 0 || Time.unscaledTime - Started > BoardAgreeTimeout) {
                     return true;
                 }
 
@@ -921,6 +909,67 @@ internal partial class CoopSave {
                 return true;
             }
         }
+    }
+
+    /// <summary>
+    /// The opening of a board that waits for the members to agree before it turns wishes in.
+    /// </summary>
+    private sealed class BoardOpenHold : BoardHold {
+        public BoardOpenHold(
+            ulong key,
+            List<ClientPlayerData> members,
+            List<string> wishes,
+            QuestBoardInteractable board,
+            Action proceed
+        ) : base(key, members, proceed) {
+            Wishes = wishes;
+            Board = board;
+        }
+
+        /// <summary>
+        /// The board, whose dialogue the hero stands in until it opens.
+        /// </summary>
+        public QuestBoardInteractable Board { get; }
+
+        /// <summary>
+        /// The wishes that the members were asked about.
+        /// </summary>
+        public List<string> Wishes { get; }
+
+        /// <summary>
+        /// What each member who said yes carries for them, by member.
+        /// </summary>
+        public Dictionary<ushort, PartnerCopies> Copies { get; } = new();
+
+        /// <summary>
+        /// The questions of members who wait for the same at a board too that this game said yes to by itself, by the
+        /// member and the key of the question (see AgreeToBoardWithoutAsking).
+        /// </summary>
+        public List<(ushort Id, ulong Key)> AgreedTo { get; } = [];
+
+        /// <summary>
+        /// Whether the wait ended here before the members answered, so that the board opens without turning in.
+        /// </summary>
+        public bool TakenBack { get; set; }
+
+        /// <inheritdoc />
+        public override string What => $"turn-in of {string.Join(", ", Wishes)}";
+    }
+
+    /// <summary>
+    /// A donation that waits for the members to agree in their boxes.
+    /// </summary>
+    private sealed class DonationHold : BoardHold {
+        public DonationHold(
+            ulong key,
+            List<ClientPlayerData> members,
+            QuestItemBoard itemBoard,
+            FullQuestBase quest,
+            Action proceed
+        ) : base(key, members, proceed) {
+            ItemBoard = itemBoard;
+            Quest = quest;
+        }
 
         /// <summary>
         /// The list of the board, which asks whether to donate until it is answered.
@@ -932,9 +981,7 @@ internal partial class CoopSave {
         /// </summary>
         public FullQuestBase Quest { get; }
 
-        /// <summary>
-        /// Runs the yes again, which then goes on with the answer.
-        /// </summary>
-        public Action Proceed { get; }
+        /// <inheritdoc />
+        public override string What => $"donation '{Quest.name}'";
     }
 }

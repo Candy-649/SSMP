@@ -22,8 +22,8 @@ namespace SSMP.Game.Client.Save;
 ///
 /// A racer asking whether to start a race is one of them too, because both players run it together: see
 /// <c>CoopSave.Races</c>. So is a character asking whether to help in a fight, which both players fight together:
-/// see <c>CoopSave.Aid</c>. So is a donation at a wish board, which every player pays, and which asks each of them in
-/// a box wherever they are: see <c>CoopSave.WishCopyCheck</c>.
+/// see <c>CoopSave.Aid</c>. So are a donation and a turn-in at a wish board, which every player pays, and which ask
+/// each of them in a box wherever they are: see <c>CoopSave.WishCopyCheck</c>.
 ///
 /// The hold sits on the button rather than on the answer, because the box pays before it answers: the box wraps the
 /// yes it is given so that it takes the currency, locks the tools and takes the items first, and only then runs the
@@ -114,6 +114,13 @@ internal partial class CoopSave {
     private const ushort YesSaveHasIt = 2;
 
     /// <summary>
+    /// What a yes to a turn-in at a board says with it when nobody gave it, because there was nothing to ask its player:
+    /// they wait for the same at a board themselves, or their save turns none of the wishes in, so they saw no box
+    /// (see AgreeToBoardWithoutAsking).
+    /// </summary>
+    private const ushort YesWithoutBox = 3;
+
+    /// <summary>
     /// What a notice that a prompt of the sender is over says with it (CoopSaveUpdate.Part) when the yes went through
     /// and paid. Without it, the prompt ended without going through.
     /// </summary>
@@ -146,6 +153,13 @@ internal partial class CoopSave {
     /// (CoopSave.WishCopyCheck). The user's rule of 2026-11-01: "捐钱修建可以改成远程弹窗".
     /// </summary>
     private const string WishConfirmDonate = "donate";
+
+    /// <summary>
+    /// The turn-in of the wishes that are ready on a wish board as it opens, which every member pays and is rewarded
+    /// for. As for a donation, each of them is asked in a box wherever they are, and their answer goes back to the board
+    /// that waits (CoopSave.WishCopyCheck).
+    /// </summary>
+    private const string WishConfirmBoard = "board";
 
     /// <summary>
     /// The field with the dialogue box of the game.
@@ -837,6 +851,7 @@ internal partial class CoopSave {
             return answer.Part switch {
                 YesWithoutPlaying => "yes, without playing",
                 YesSaveHasIt => "yes, as their save has it already",
+                YesWithoutBox => "yes, without a box, as there was nothing to ask them",
                 _ => "yes"
             };
         }
@@ -1114,11 +1129,11 @@ internal partial class CoopSave {
                 return;
             }
 
-            // Each answer says in the log why it was given, and one about a donation that waits at a board of this game
-            // goes to the donation (CoopSave.WishCopyCheck)
+            // Each answer says in the log why it was given, and one about what waits at a board of this game goes there
+            // (CoopSave.WishCopyCheck)
             if (update.PartCount is WishConfirmYes or WishConfirmNo) {
                 Logger.Info($"{player.Username} answered {DescribeAnswerForLog(update)} to a question of this game");
-                if (TakeDonationAnswer(player, update)) {
+                if (TakeBoardAnswer(player, update)) {
                     return;
                 }
             }
@@ -1211,12 +1226,17 @@ internal partial class CoopSave {
                         Logger.Info($"The question of {player.Username} shown here is over, so its box closes");
                     }
 
-                    // A donation that this player was asked about in a box, or said yes to, didn't go through after
-                    // all. One that never got to be shown here needs no word.
+                    // A donation or a turn-in at a board that this player was asked about in a box, or said yes to,
+                    // didn't go through after all. One that never got to be shown here needs no word.
                     if (!wasWaiting && update.Records.Count > 0 && update.Records[0] == WishConfirmDonate) {
                         Chat(Lang.Pick(
                             $"The donation of {player.Username} didn't go through in the end, so nothing was taken.",
                             $"{player.Username} 那边最后没有捐成，什么都没有拿走。"
+                        ));
+                    } else if (!wasWaiting && IsBoardAsk(update)) {
+                        Chat(Lang.Pick(
+                            $"{player.Username} didn't turn the wishes in after all, so nothing was taken.",
+                            $"{player.Username} 那边最后没有交愿望，什么都没有拿走。"
                         ));
                     }
 
@@ -1533,6 +1553,11 @@ internal partial class CoopSave {
             return;
         }
 
+        // A turn-in at a board that this player waits for themselves, or that takes and gives nothing here
+        if (AgreeToBoardWithoutAsking(player.Id, player.Username, update)) {
+            return;
+        }
+
         // An ask as a check ends whether this save remembers reading to a wish too, which puts nothing in front of
         // this player (CoopSave.WishRead)
         if (AnswerReadCheck(player, update)) {
@@ -1560,8 +1585,9 @@ internal partial class CoopSave {
         // One at a time, so that a second prompt can't replace the one being read or the one waiting. A local
         // button that is itself waiting would keep the box for the whole timeout, so that is refused at once too
         // rather than left to make both players wait it out.
-        // A donation of this player's own that waits for the members at a board is one of those too.
-        if (_partnerConfirm != null || _pendingConfirmAsk != null || _wishConfirm != null || _donationHold != null) {
+        // A donation or a turn-in of this player's own that waits for the members at a board is one of those too.
+        if (_partnerConfirm != null || _pendingConfirmAsk != null || _wishConfirm != null || _donationHold != null ||
+            _boardOpenHold != null) {
             Logger.Info($"A question of {player.Username} was turned down, because another one is going on here");
             SendConfirmAnswer(player.Id, update.Key, false, NoBecauseBusy);
             return;
@@ -1783,6 +1809,9 @@ internal partial class CoopSave {
             WishConfirmAccept => wish.IsAccepted || wish.IsCompleted,
             WishConfirmTurnIn => wish.IsCompleted,
             WishConfirmDonate => wish.IsCompleted,
+            WishConfirmBoard => update.WishNames.TrueForAll(
+                name => playerData.QuestCompletionData.GetData(name).IsCompleted
+            ),
             WishConfirmDeliveryEnd => wish.IsCompleted || !wish.IsAccepted,
             WishConfirmAid => playerData.GetBool(update.WishNames[0]),
             _ => false
@@ -2177,7 +2206,7 @@ internal partial class CoopSave {
             _partnerConfirm = shown;
             StopHeroForConfirm();
             ClearBoxChoice(false);
-            var cost = DescribeDonationCost(donation);
+            var cost = DescribeCost(donation);
             DialogueYesNoBox.Open(
                 DonateYes,
                 No,
@@ -2196,6 +2225,38 @@ internal partial class CoopSave {
                 null
             );
             Logger.Info($"Asked the local player to agree to the donation '{donation.name}' of {partnerName}");
+            return;
+        }
+
+        // A turn-in at a board names the wishes that this save turns in with it. What it carries for them goes with the
+        // yes, as it is by then
+        if (kind == WishConfirmBoard) {
+            var wishes = GetWishesToTurnInWith(update);
+            if (wishes.Count == 0) {
+                // Spent or turned in since the question came
+                SendBoardYes(partnerId, update, YesWithoutBox);
+                return;
+            }
+
+            void BoardYes() {
+                if (!ReferenceEquals(_partnerConfirm, shown)) {
+                    return;
+                }
+
+                _partnerConfirm = null;
+                LetHeroGoAfterConfirm();
+                SendBoardYes(partnerId, update);
+                Logger.Info($"Agreed to turn in wishes at the board of {partnerName}");
+            }
+
+            _partnerConfirm = shown;
+            StopHeroForConfirm();
+            ClearBoxChoice(false);
+            DialogueYesNoBox.Open(BoardYes, No, true, DescribeBoardAsk(partnerName, wishes), null);
+            Logger.Info(
+                $"Asked the local player to turn in {string.Join(", ", wishes.Select(quest => quest.name))} at the board " +
+                $"of {partnerName}"
+            );
             return;
         }
 

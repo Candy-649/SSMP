@@ -443,8 +443,8 @@ internal partial class CoopSave {
             ReleaseHold(hero);
             ReleasePartnerCatch(hero, "the save is no longer a co-op save", null);
 
-            // A board that waited for the partner's answer when the save stopped being a co-op save still has to
-            // open, or the hero would stand in its dialogue for good
+            // A board that waited for the members' answers when the save stopped being a co-op save still has to open,
+            // or the hero would stand in its dialogue for good
             try {
                 UpdateWishCopyChecks();
             } catch (Exception e) {
@@ -1393,9 +1393,6 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.WishProgress:
                 OnWishProgress(player, update);
                 break;
-            case CoopSaveUpdateKind.WishCopyCheck:
-                OnWishCopyCheck(player, update);
-                break;
             case CoopSaveUpdateKind.LiftMove:
                 OnLiftMove(player, update);
                 break;
@@ -1745,7 +1742,14 @@ internal partial class CoopSave {
         // A held player owns this line, because being unable to move with no idea why is the worst thing this mod
         // can do to someone. The chat line that the hold writes is invisible to anyone playing with chat closed.
         if (!_held || !IsInGame()) {
-            prompt.Hide();
+            // Neither held nor waiting at a board for the members (CoopSave.WishCopyCheck). The line of a player who
+            // lies down is shown after this, by the wait they lie in (LieDown)
+            if (_boardOpenHold is { } board) {
+                prompt.Show(DescribeBoardWait(board));
+            } else {
+                prompt.Hide();
+            }
+
             return;
         }
 

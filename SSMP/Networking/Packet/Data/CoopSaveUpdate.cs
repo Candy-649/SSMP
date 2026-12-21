@@ -647,13 +647,8 @@ internal enum CoopSaveUpdateKind : byte {
     LiftUnlock,
 
     /// <summary>
-    /// The sender is handing wishes in, or donating, right now and asks how much the other player carries of what
-    /// those wishes take, or answers such a question with what they carry. <see cref="CoopSaveUpdate.PartCount"/> is
-    /// 0 for the question and 1 for the answer, and <see cref="CoopSaveUpdate.Key"/> pairs the two. The question lists
-    /// the wishes in <see cref="CoopSaveUpdate.WishNames"/>; the answer has an entry for each target of each wish in
-    /// <see cref="CoopSaveUpdate.WishNames"/>, with the index of the target in <see cref="CoopSaveUpdate.WishValues"/>
-    /// (-1 for a wish that the save of the sender completed already) and what they carry in
-    /// <see cref="CoopSaveUpdate.Amounts"/>.
+    /// Unused: what the members carry for a turn-in at a board comes with their yes (0.5.35). It stays so that the
+    /// kinds after it keep their numbers.
     /// </summary>
     WishCopyCheck,
 

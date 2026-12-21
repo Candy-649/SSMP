@@ -1016,10 +1016,12 @@ internal partial class CoopSave {
         ResetWishProgress();
 
         // A donation asked about is asked again by the next yes, and the members asked about it hear that it is over.
-        // A board that waits for the partner's answer is kept: the hero stands in its dialogue until it opens, which
-        // it does once the wait runs out, without handing anything in now that the save isn't shared, and only a
-        // room change takes the board away
+        // A board that waits for the members' answers opens next, without turning anything in: the hero stands in its
+        // dialogue until it does (UpdateWishCopyChecks)
         DropDonationHold("the session of the save is over");
+        if (_boardOpenHold is { } open) {
+            open.TakenBack = true;
+        }
     }
 
     /// <summary>
@@ -1635,18 +1637,10 @@ internal partial class CoopSave {
         try {
             switch (update.PartCount) {
                 case WishTalkRefused:
-                    var refusedAt = ScenePath.Find(update.ObjectPath, update.Scene);
-                    Chat(
-                        refusedAt != null && refusedAt.GetComponent<QuestBoardInteractable>() != null
-                            ? Lang.Pick(
-                                $"{player.Username} wants to use a wish board with you, which needs you close by.",
-                                $"{player.Username} 想和你一起用愿望板，需要你靠近一点。"
-                            )
-                            : Lang.Pick(
-                                $"{player.Username} wants to talk about a wish, which needs you close by.",
-                                $"{player.Username} 想聊一个愿望，需要你靠近一点。"
-                            )
-                    );
+                    Chat(Lang.Pick(
+                        $"{player.Username} wants to talk about a wish, which needs you close by.",
+                        $"{player.Username} 想聊一个愿望，需要你靠近一点。"
+                    ));
                     break;
                 case WishTalkEnded:
                     _partnerTalks.Remove(player.Id);
