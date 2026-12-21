@@ -97,7 +97,7 @@ internal partial class CoopHits {
     /// </summary>
     /// <param name="fsm">The state machine of the action that judges.</param>
     /// <param name="giver">The figure of the partner who gave the sign.</param>
-    /// <returns>Whether the state machine goes the way of a sign of a partner whose figure is in this room.</returns>
+    /// <returns>Whether the state machine goes the way of a sign of a partner.</returns>
     internal static bool TryGetSignGiver(Fsm? fsm, out GameObject giver) {
         giver = null!;
         if (fsm == null || !WalksForJudging.TryGetValue(fsm, out var walk) || walk.Giver == null) {
@@ -105,8 +105,18 @@ internal partial class CoopHits {
         }
 
         giver = walk.Giver;
-        walk.Judged++;
         return true;
+    }
+
+    /// <summary>
+    /// Counts a look on the way of a sign of the partner that judged the partner who gave it (see
+    /// <see cref="TryGetSignGiver"/>), for the log of the walk.
+    /// </summary>
+    /// <param name="fsm">The state machine of the action that judged.</param>
+    internal static void NoteJudgedOfSignGiver(Fsm? fsm) {
+        if (fsm != null && WalksForJudging.TryGetValue(fsm, out var walk)) {
+            walk.Judged++;
+        }
     }
 
     /// <summary>
@@ -399,14 +409,9 @@ internal partial class CoopHits {
             return;
         }
 
-        // What they judge of a player on the way they judge of the partner who gave the sign (see TryGetSignGiver)
-        var giver = FigureOf(update.PlayerId);
-        if (giver == null) {
-            Logger.Info(
-                $"The partner who gave '{update.Responder}' has no figure in this room, so what the room judges of a " +
-                "player on its way it judges of the local player"
-            );
-        }
+        // What they judge of a player on the way they judge of the partner who gave the sign (see TryGetSignGiver), also
+        // one whom nothing goes after by the time this comes, who went down or left right after it (see FigureOf)
+        var giver = _playerData.TryGetValue(update.PlayerId, out var partner) ? partner.PlayerObject : null;
 
         // Each takes the way of its own as the others are told things on theirs
         foreach (var walk in walks) {
@@ -705,7 +710,7 @@ internal partial class CoopHits {
 
         /// <summary>
         /// The figure of the partner who gave the sign, which what it judges of a player on the way judges (see
-        /// <see cref="TryGetSignGiver"/>), or null if they have none in this room.
+        /// <see cref="TryGetSignGiver"/>), or null if this game has none of them.
         /// </summary>
         public GameObject? Giver { get; set; }
 

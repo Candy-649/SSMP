@@ -935,16 +935,25 @@ internal partial class GamePatcher {
     private static void OnTargetedFsmActionEnter(Action<FsmStateAction> orig, FsmStateAction self) {
         // A step of the room that goes the way a sign of the partner took it there judges a player of the partner who
         // gave the sign, as their game judged them, and is given back what it looked at after (see
-        // Save.CoopHits.TryGetSignGiver)
-        if (JudgesAPlayer.Contains(self.GetType().Name) && Save.CoopHits.TryGetSignGiver(self.Fsm, out var giver)) {
+        // Save.CoopHits.TryGetSignGiver). One that reads something else than a player, like where the camera is, goes on
+        // as ever
+        if (Save.CoopHits.TryGetSignGiver(self.Fsm, out var giver) && JudgesAPlayer.Contains(self.GetType().Name)) {
             RetargetFsmActionGameObjectFields(self, giver, onlyWherePlayer: true);
-            orig(self);
-            GiveBackAims(self);
-            if (!LooksAtOwnPlayer(self)) {
-                ForceApprovedTargetOnFsmAction(self);
-            }
+            if (PointsAt(self, giver)) {
+                Save.CoopHits.NoteJudgedOfSignGiver(self.Fsm);
 
-            return;
+                // Given back even if the action throws: kept, the creature would judge the partner at every check after
+                try {
+                    orig(self);
+                } finally {
+                    GiveBackAims(self);
+                    if (!LooksAtOwnPlayer(self)) {
+                        ForceApprovedTargetOnFsmAction(self);
+                    }
+                }
+
+                return;
+            }
         }
 
         if (LooksAtOwnPlayer(self)) {
@@ -1397,8 +1406,7 @@ internal partial class GamePatcher {
         nameof(CheckFacingTarget), nameof(CheckPassedTarget), nameof(CheckTargetDirection), nameof(CheckXPosition),
         nameof(CheckYPosition), nameof(CheckYPositionV2), nameof(CheckCanSeeHero), nameof(GetXDistance),
         nameof(GetYDistance), nameof(GetDistance), nameof(GetDistanceV2), nameof(DistanceBetweenPoints2D),
-        nameof(GetPosition), nameof(GetPosition2D), nameof(GetPosition2d), nameof(GetAngleToTarget2D),
-        nameof(GetDirection2D), nameof(MovedPastTargetEvent)
+        nameof(GetPosition), nameof(GetPosition2D), nameof(GetPosition2d), nameof(MovedPastTargetEvent)
     ];
 
     /// <summary>
