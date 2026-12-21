@@ -1383,23 +1383,39 @@ internal partial class CoopSave {
     private float _lastStoodBackUpTime;
 
     /// <summary>
-    /// Where the local player last stood on the ground, out of water, in the room that <see cref="_lastGroundScene"/>
-    /// names: where they stand up when they went down in the air or in water (see WhereToStandUp). Written every frame
-    /// they stand there (NoteGroundStoodOn).
+    /// Where the local player last stood on each ground, out of water, in the room that <see cref="_groundsScene"/>
+    /// names, the latest last: where they stand up when they went down in the air or in water that harms them (see
+    /// <see cref="WhereToStandUp"/>). Written every frame they stand on one (<see cref="NoteGroundStoodOn"/>). More
+    /// than the latest, which can be gone by then: the floor over a pool fell away under the user as the fight in it
+    /// began, and they stood up at the top of the room, 245 above where they went down, rather than where they came
+    /// in to the fight (the user's log of 12-21, 21:26:53; USER "就算是最近的地面也应该是首领入口那个地方吧").
     /// </summary>
-    private static Vector3 _lastGround;
+    private static readonly List<GroundStoodOn> GroundsStoodOn = [];
 
     /// <summary>
-    /// The room that <see cref="_lastGround"/> is in, or null before the local player stood on the ground in any.
+    /// The room that the <see cref="GroundsStoodOn"/> are in, or null before the local player stood on any.
     /// </summary>
-    private static string? _lastGroundScene;
+    private static string? _groundsScene;
 
     /// <summary>
-    /// The flying ship that <see cref="_lastGround"/> is on, by what the game makes the ship anew from, and where the
-    /// ship was then, or null for any other ground. The place goes along with the ship, which goes up and down by up
-    /// to 6 (see GamePatcher.RoomTimed).
+    /// A ground that the local player stood on (see <see cref="GroundsStoodOn"/>).
     /// </summary>
-    private static (HazardRespawnRestore Ship, Vector3 At)? _lastGroundShip;
+    /// <param name="Ground">The ground.</param>
+    /// <param name="Place">Where they last stood on it.</param>
+    /// <param name="Ship">The flying ship that it is on, by what the game makes the ship anew from, and where the ship
+    /// was then, or null for any other ground. The place goes along with the ship, which goes up and down by up to 6
+    /// (see GamePatcher.RoomTimed).</param>
+    private readonly record struct GroundStoodOn(
+        Collider2D Ground,
+        Vector3 Place,
+        (HazardRespawnRestore Ship, Vector3 At)? Ship
+    );
+
+    /// <summary>
+    /// How far above the top of a water the feet of a player are put who stands up in it, so that they come into it
+    /// from outside, as the game waits for: more than the 0.01 from which its physics takes two things for touching.
+    /// </summary>
+    private const float AboveWater = 0.1f;
 
     /// <summary>
     /// Lays the player down where they are instead of playing the death out, holds them there while the other members
@@ -1583,6 +1599,7 @@ internal partial class CoopSave {
         // control is taken, since some of what stops hands control back as it goes. So does the hold of a creature
         // that killed them in it, which only the room that a death loads would end.
         EndTheHoldOfTheLocalPlayer();
+        EndTheSwim(hero);
         EventRegister.SendEvent(EventRegisterEvents.FsmCancel, null);
         hero.RelinquishControl();
         hero.StopAnimationControl();
@@ -1644,6 +1661,19 @@ internal partial class CoopSave {
         Logger.Info("Ending the hold of a creature on the local player, who goes down in it");
         hold.SendEvent("LEVEL LOADED");
         PlayerData.instance.isInvincible = false;
+    }
+
+    /// <summary>
+    /// Takes the local player out of the water as they go down in it, for good. The game has a swimmer who was struck
+    /// swim again half a second later (HeroWaterController.Update), and a swimmer moves whatever holds them otherwise:
+    /// with their left and right, their dash and their jump, which would take a player away from where they lie.
+    /// </summary>
+    /// <param name="hero">The hero controller.</param>
+    private static void EndTheSwim(HeroController hero) {
+        var water = hero.WaterCtrl;
+        water.ExitWaterRegionIfInside();
+        water.monitorTimer = 0f;
+        water.recoilCheck = false;
     }
 
     /// <summary>
@@ -1750,7 +1780,11 @@ internal partial class CoopSave {
     /// "第17个遭遇战会找不到队友的茧"). One in sight of where they stand up is as near as that: over the sea between two
     /// ships, where a player went down, the place that the ship they leapt from keeps was out of sight, and their
     /// cocoon, which hangs by a thread from a ship there, hung from nothing over its deck (the user's log of 12-12,
-    /// 20:35:41; USER "联机要不然也吊在丝上？").
+    /// 20:35:41; USER "联机要不然也吊在丝上？"). Nor is one too far that is nearer to where they went down than where they
+    /// stand up: a player struck down twelve seconds into a glide had the room's place just off the screen, 9 to the
+    /// right and 12 up, and their cocoon lay on the ledge that they had leapt from, 82 to the left and 60 up, where
+    /// neither of the two looked for it (the user's log of 12-21, 20:50:30; USER "不能看距离吗，如果游戏放的位置更近就放游戏给的
+    /// 位置").
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     /// <returns>The room, the place in it, and which of the places that the room keeps it is, or empty for none of
@@ -1769,15 +1803,17 @@ internal partial class CoopSave {
         }
 
         var away = marker.Position - (Vector2) hero.transform.position;
+        var standsUpAway = Vector2.Distance(place, hero.transform.position);
         // The game works the size of the view out only as something asks for it, which nothing does in most rooms, and
         // every place was out of sight there
         CameraInfoCache.UpdateCache();
-        var inSight = IsInView(away) || IsInView(marker.Position - place);
-        var reached = inSight && !IsShutOffByArena(place, marker.Position);
+        var near = IsInView(away) || IsInView(marker.Position - place) || away.magnitude < standsUpAway;
+        var reached = near && !IsShutOffByArena(place, marker.Position);
         Logger.Info(
             $"The room keeps {marker.Position} for the cocoon, {away.x:F1}, {away.y:F1} from where the player went " +
-            $"down, {(reached ? "where it goes" : $"which is {(inSight ? "shut off by an arena" : "out of sight")}: " +
-            $"it goes to {place}, where they stand up")}"
+            $"down, who stands up {standsUpAway:F1} from there, " +
+            (reached ? "where it goes" : $"which is {(near ? "shut off by an arena" : "out of sight and further")}: " +
+            $"it goes to {place}, where they stand up")
         );
         return reached ? (scene, marker.Position, marker.Guid) : (scene, place, Guid.Empty);
     }
@@ -2475,8 +2511,8 @@ internal partial class CoopSave {
             hero.rb2d.bodyType = RigidbodyType2D.Dynamic;
             hero.AffectedByGravity(true);
 
-            // Put back on their feet where they fell, or, for a player who went down in the air or in water, where
-            // they last stood on the ground (see WhereToStandUp). Lava or spikes there are left to the game: the
+            // Put back on their feet where they fell, or, for a player who went down in the air or in water, in that
+            // water or where they last stood on the ground (see WhereToStandUp). Lava or spikes are left to the game: the
             // first seconds after standing up take no health (below), and the game puts a player who meets them back
             // at its own safe place (USER 10-18, again 11-05: 岩浆尖刺那个判定不是取消了吗，改成2秒无敌了).
             //
@@ -2508,23 +2544,22 @@ internal partial class CoopSave {
                 NoteStandUpAtSafePlace(safe);
             } else {
                 var lying = hero.transform.position;
-                var (place, safe) = WhereToStandUp(hero);
+                var (place, what, safe) = WhereToStandUp(hero);
+
                 hero.transform.position = place;
-                if (safe) {
+                if (place != lying) {
                     Logger.Info(
-                        $"Standing back up at {place}, the game's safe place, instead of {lying}, in the air or in " +
-                        "water, with no ground stood on in this room that is still there"
-                    );
-                    NoteStandUpAtSafePlace(place);
-                } else if (place != lying) {
-                    Logger.Info(
-                        $"Standing back up at {place}, where they last stood on the ground, instead of {lying}, in " +
-                        "the air or in water, where they went down"
+                        $"Standing back up at {place}, {what}, instead of {lying}, in the air or in water, where they " +
+                        "went down"
                     );
                 } else if (rescue.Current is { } current) {
                     // Back in the current they lay in and never left, which going down took off them
                     hero.cState.inConveyorZone = true;
                     hero.SetConveyorSpeed(current);
+                }
+
+                if (safe) {
+                    NoteStandUpAtSafePlace(place);
                 }
             }
 
@@ -2680,69 +2715,129 @@ internal partial class CoopSave {
     /// <param name="passOver">What hurts that is looked through as if it were not there: the lava of a chase, which is
     /// set down below a place a player is put on.</param>
     private static bool IsInOrOverTheRoomsHarm(Vector2 position, ICollection<Collider2D>? passOver = null) {
+        return FirstAtOrBelow(position, IsTheRoomsHarm, passOver) is { } first && IsTheRoomsHarm(first);
+    }
+
+    /// <summary>
+    /// The first thing at a place or straight below it that is ground for the player, or that the one who asks looks
+    /// for, or null for none.
+    /// </summary>
+    /// <param name="position">The place.</param>
+    /// <param name="isLookedFor">Whether something is what the one who asks looks for, at the place itself too.</param>
+    /// <param name="passOver">What is looked through as if it were not there.</param>
+    private static Collider2D? FirstAtOrBelow(
+        Vector2 position,
+        Func<Collider2D, bool> isLookedFor,
+        ICollection<Collider2D>? passOver = null
+    ) {
         // Inside is asked on its own. This game's physics settings keep a query from seeing a collider it starts in
         // (queriesStartInColliders is off), so the look below would pass the lava the player is sunk in and find the
         // floor under it
         var inside = new List<Collider2D>();
         Physics2D.OverlapPoint(position, new ContactFilter2D().NoFilter(), inside);
-        foreach (var collider in inside) {
-            if (passOver?.Contains(collider) != true && IsTheRoomsHarm(collider)) {
-                return true;
-            }
+        if (inside.Find(collider => passOver?.Contains(collider) != true && isLookedFor(collider)) is { } at) {
+            return at;
         }
 
         var hits = new List<RaycastHit2D>();
         Physics2D.Raycast(position, Vector2.down, new ContactFilter2D().NoFilter(), hits, Mathf.Infinity);
-
-        var nearest = Mathf.Infinity;
-        var harm = false;
-        foreach (var hit in hits) {
-            var collider = hit.collider;
-            if (passOver?.Contains(collider) == true) {
-                continue;
-            }
-
-            var isGround = IsGroundForThePlayer(collider);
-            var isHarm = IsTheRoomsHarm(collider);
-            if ((isGround || isHarm) && hit.distance < nearest) {
-                nearest = hit.distance;
-                harm = isHarm;
-            }
-        }
-
-        return harm;
+        return hits
+            .Where(hit => passOver?.Contains(hit.collider) != true &&
+                          (isLookedFor(hit.collider) || IsGroundForThePlayer(hit.collider)))
+            .OrderBy(hit => hit.distance)
+            .Select(hit => hit.collider)
+            .FirstOrDefault();
     }
 
     /// <summary>
     /// Where the local player lying here stands up, and their cocoon lies: where they lie, when that is on the ground
-    /// out of water; otherwise where they last stood on the ground in this room, while that ground is still there; and
-    /// otherwise at the place the game keeps for putting a player back.
+    /// out of water; otherwise in the water there or below them that does them no harm, or where they last stood on
+    /// ground in this room that is still there, whichever is nearer; and otherwise at the place the game keeps for
+    /// putting a player back.
     ///
     /// No cocoon is left where a player would fall a long way from (USER 11-05, 茧就不要摆在可以直接掉下去这么远的地方).
     /// Stood up in the air, a player fell the moment they could move: pulled up where a creature had held them, one fell
     /// into the mist of a maze and woke up back at its start (USER 11-02). Put down where their body would land
     /// instead, one stood up in the water full of maggots that they had gone down far above (USER 11-05,
-    /// 我人出现就已经在蛆里了).
+    /// 我人出现就已经在蛆里了). Every water was kept out of from then on, also the pool that a whole fight is fought in,
+    /// which harms nobody (USER 12-21 "这水不伤人为啥不站水里", "还有蛆水也要算伤人").
     /// </summary>
     /// <param name="hero">The hero controller.</param>
-    /// <returns>The place, and whether it is the place the game keeps for putting a player back.</returns>
-    private static (Vector3 Place, bool Safe) WhereToStandUp(HeroController hero) {
+    /// <returns>The place, what it is, for the log, and whether it is the place the game keeps for putting a player
+    /// back.</returns>
+    private static (Vector3 Place, string What, bool Safe) WhereToStandUp(HeroController hero) {
         var lying = hero.transform.position;
-        if (hero.CheckTouchingGround() && !hero.cState.swimming) {
-            return (lying, false);
+        if (hero.CheckTouchingGround() && SurfaceWaterRegion.InsideCount == 0) {
+            return (lying, "where they went down", false);
         }
 
-        var stood = _lastGround;
-        if (_lastGroundShip is var (ship, at) && ship != null && ship.activeObj != null) {
-            stood += ship.activeObj.transform.position - at;
+        var ground = LastGroundStillThere(hero);
+        if (HarmlessWaterBelow(hero) is { } water &&
+            (ground is not { } near || Vector2.Distance(lying, water) <= Vector2.Distance(lying, near))) {
+            return (water, "in the water there, which does no harm", false);
         }
 
-        // Ground that gave way since, or a lift that moved on, holds nobody up there any more
-        if (_lastGroundScene == hero.gm.GetSceneNameString() && GetGroundRightBelow(hero, stood) != null) {
-            return (stood, false);
+        return ground is { } stood
+            ? (stood, "where they last stood on ground that is still there", false)
+            : (
+                PlayerData.instance.hazardRespawnLocation,
+                "the game's safe place, with no ground stood on in this room that is still there", true
+            );
+    }
+
+    /// <summary>
+    /// Where the local player last stood on ground of this room that is still there (see
+    /// <see cref="GroundsStoodOn"/>), or null for none.
+    /// </summary>
+    private static Vector3? LastGroundStillThere(HeroController hero) {
+        if (_groundsScene != hero.gm.GetSceneNameString()) {
+            return null;
         }
 
-        return (PlayerData.instance.hazardRespawnLocation, true);
+        for (var i = GroundsStoodOn.Count - 1; i >= 0; i--) {
+            var (_, place, on) = GroundsStoodOn[i];
+            if (on is var (ship, at) && ship != null && ship.activeObj != null) {
+                place += ship.activeObj.transform.position - at;
+            }
+
+            // Ground that gave way since, or a lift that moved on, holds nobody up there any more
+            if (GetGroundRightBelow(hero, place) != null) {
+                return place;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The place right above the water that the local player lying here lies in, or would fall into from there, from
+    /// where they come into it as they stand up, or null where there is none that does them no harm (see
+    /// <see cref="Harms"/>).
+    /// </summary>
+    private static Vector3? HarmlessWaterBelow(HeroController hero) {
+        var lying = hero.transform.position;
+        var first = FirstAtOrBelow(
+            lying, collider => IsTheRoomsHarm(collider) || collider.TryGetComponent<SurfaceWaterRegion>(out _)
+        );
+        if (first == null || !first.TryGetComponent<SurfaceWaterRegion>(out var water) || Harms(water, hero)) {
+            return null;
+        }
+
+        var feet = lying.y - hero.col2d.bounds.min.y;
+        return new Vector3(lying.x, water.Bounds.max.y + feet + AboveWater, lying.z);
+    }
+
+    /// <summary>
+    /// Whether a water harms a player who swims in it: one with maggots (USER 12-21 "还有蛆水也要算伤人"), that of the void,
+    /// which burns silk, the salt water of the sea, which takes health once its salt has built up, after 12.5 s (8 of
+    /// 100 a second in the game's settings), one where it is cold, and one whose current takes hold of them. Every
+    /// water of the game has the parts for the first three, and they work by the part of the map that the room is in,
+    /// or as the room has it: the pool of the fight in the bay has the salt switched off.
+    /// </summary>
+    private static bool Harms(SurfaceWaterRegion water, HeroController hero) {
+        return water.GetComponent<MaggotRegion>().IsActive || water.GetComponent<AbyssWater>().IsActive ||
+               water.GetComponent<SaltWater>().IsActive || hero.GetTotalFrostSpeed() > Mathf.Epsilon ||
+               water.IsFlowHazard || water.IsAngled;
     }
 
     /// <summary>
@@ -2852,11 +2947,26 @@ internal partial class CoopSave {
             return;
         }
 
-        _lastGround = hero.transform.position;
-        _lastGroundShip = ground.GetComponentInParent<AirshipControl>() is { respawnRestore: { } ship } flying
-            ? (ship, flying.transform.position)
-            : null;
-        _lastGroundScene = hero.gm.GetSceneNameString();
+        var scene = hero.gm.GetSceneNameString();
+        if (_groundsScene != scene) {
+            _groundsScene = scene;
+            GroundsStoodOn.Clear();
+        }
+
+        for (var i = GroundsStoodOn.Count - 1; i >= 0; i--) {
+            if (GroundsStoodOn[i].Ground == ground) {
+                GroundsStoodOn.RemoveAt(i);
+                break;
+            }
+        }
+
+        GroundsStoodOn.Add(new GroundStoodOn(
+            ground,
+            hero.transform.position,
+            ground.GetComponentInParent<AirshipControl>() is { respawnRestore: { } ship } flying
+                ? (ship, flying.transform.position)
+                : null
+        ));
     }
 
     /// <summary>
