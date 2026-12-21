@@ -162,6 +162,11 @@ internal class BenchCoop {
     private Hook? _animateXEnterHook;
 
     /// <summary>
+    /// Hook for leaving the hero on their side of that seat as the ease ends.
+    /// </summary>
+    private Hook? _animateXUpdateHook;
+
+    /// <summary>
     /// Gets the save key of the local player, which orders the places of more than two players on a bench.
     /// </summary>
     private readonly Func<string> _getLocalKey;
@@ -216,6 +221,11 @@ internal class BenchCoop {
             typeof(AnimateXPositionTo),
             new Action<Action<AnimateXPositionTo>, AnimateXPositionTo>(OnAnimateXPositionToEnter)
         );
+        _animateXUpdateHook = CreateActionHook(
+            typeof(AnimateXPositionTo),
+            "OnUpdate",
+            new Action<Action<AnimateXPositionTo>, AnimateXPositionTo>(OnAnimateXPositionToUpdate)
+        );
 
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
@@ -245,6 +255,9 @@ internal class BenchCoop {
         _animateXEnterHook?.Dispose();
         _animateXEnterHook = null;
 
+        _animateXUpdateHook?.Dispose();
+        _animateXUpdateHook = null;
+
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _wakeUpPositions.Clear();
     }
@@ -270,13 +283,20 @@ internal class BenchCoop {
     }
 
     /// <summary>
-    /// Creates a hook on the OnEnter method of an FSM action type. The action type must declare the method itself,
-    /// otherwise the hook would change the OnEnter of every action that inherits it.
+    /// Creates a hook on the OnEnter method of an FSM action type (see <see cref="CreateActionHook"/>).
     /// </summary>
     private static Hook? CreateOnEnterHook(Type actionType, Delegate detour) {
-        var method = actionType.GetMethod("OnEnter", InstanceFlags);
+        return CreateActionHook(actionType, "OnEnter", detour);
+    }
+
+    /// <summary>
+    /// Creates a hook on a method of an FSM action type. The action type must declare the method itself, otherwise the
+    /// hook would change the method of every action that inherits it.
+    /// </summary>
+    private static Hook? CreateActionHook(Type actionType, string methodName, Delegate detour) {
+        var method = actionType.GetMethod(methodName, InstanceFlags);
         if (method == null || method.DeclaringType != actionType) {
-            Logger.Error($"{actionType.Name} does not declare OnEnter; hook was not registered");
+            Logger.Error($"{actionType.Name} does not declare {methodName}; hook was not registered");
             return null;
         }
 
@@ -484,28 +504,54 @@ internal class BenchCoop {
     /// Eases the hero to their side of the seat of the bench on the boat, rather than to its middle (see
     /// <see cref="BoatSeatFsmName"/>): after the bench sat each player down on their side, it took both back to the one
     /// middle of the seat, where they sat on top of each other (USER 12-20 "这个船夫船上的椅子我俩坐上去是重合的，应该分开坐
-    /// 两边才对"). The target is only changed for the call, which reads it once, so the FSM's variables stay untouched.
+    /// 两边才对").
     /// </summary>
     private void OnAnimateXPositionToEnter(Action<AnimateXPositionTo> orig, AnimateXPositionTo self) {
+        if (EaseToOwnSide(orig, self)) {
+            Logger.Info(
+                $"Sitting down on '{self.Fsm.GameObject.name}', {GetSeatOffset():+0.00;-0.00} to this player's side " +
+                "of the seat that it eases the hero to"
+            );
+        }
+    }
+
+    /// <summary>
+    /// Leaves the hero on their side of the seat of the bench on the boat as the ease to it ends, where it reads its
+    /// target once more and puts the hero right on it: with its start alone changed (0.5.34), each player slid to their
+    /// side and was back in the middle 0.2 seconds later (the user's log of 12-21, 20:51:25.626 and 20:51:26.359, at
+    /// 290.26 for 289.66; USER "船夫的船我们还是坐得重叠").
+    /// </summary>
+    private void OnAnimateXPositionToUpdate(Action<AnimateXPositionTo> orig, AnimateXPositionTo self) {
+        if (EaseToOwnSide(orig, self) && self.Finished) {
+            Logger.Info(
+                $"Sat down on '{self.Fsm.GameObject.name}' at {HeroController.instance.transform.position.x:0.00}, " +
+                $"the middle of its seat at {self.ToValue.Value:0.00}"
+            );
+        }
+    }
+
+    /// <summary>
+    /// Runs a step of an ease of the hero along a seat with its target on their side of the seat, if it is the one of
+    /// the bench on the boat. The target is only changed for the call, so the FSM's variables stay untouched.
+    /// </summary>
+    /// <returns>Whether it was that ease.</returns>
+    private bool EaseToOwnSide(Action<AnimateXPositionTo> orig, AnimateXPositionTo self) {
         var hero = HeroController.instance;
-        if (!ShouldUseSides() || hero == null || self.Fsm?.Name != BoatSeatFsmName ||
+        if (self.Fsm?.Name != BoatSeatFsmName || !ShouldUseSides() || hero == null ||
             self.Fsm.GetOwnerDefaultTarget(self.GameObject) != hero.gameObject) {
             orig(self);
-            return;
+            return false;
         }
 
         var originalTarget = self.ToValue;
-        var offset = GetSeatOffset();
-        self.ToValue = new FsmFloat { Value = originalTarget.Value + offset };
-        Logger.Info(
-            $"Sitting down on '{self.Fsm.GameObject.name}', {offset:+0.00;-0.00} to this player's side of the seat " +
-            "that it eases the hero to"
-        );
+        self.ToValue = new FsmFloat { Value = originalTarget.Value + GetSeatOffset() };
         try {
             orig(self);
         } finally {
             self.ToValue = originalTarget;
         }
+
+        return true;
     }
 
     /// <summary>
