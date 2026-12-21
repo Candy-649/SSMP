@@ -81,6 +81,35 @@ internal partial class CoopHits {
     private readonly Dictionary<Fsm, SignWalk> _signWalks = new();
 
     /// <summary>
+    /// The same walks, for what judges a player on the way (see <see cref="TryGetSignGiver"/>), which the hook of the
+    /// targets of the game's actions asks without this object.
+    /// </summary>
+    private static readonly Dictionary<Fsm, SignWalk> WalksForJudging = new();
+
+    /// <summary>
+    /// The figure of the partner who gave the sign that a state machine goes the way of here (see
+    /// <see cref="WalkSignHere"/>), for what it judges of a player on the way - which way they face, where they stand,
+    /// how far off - which it judges of that partner, as their game judged it of them (USER 12-21 "看扔飞针的那个人的位置").
+    /// Judged of the player of this game, the pirates of the bay that leap out of the way of the Clawline looked at
+    /// the player here, who had not thrown it: two of them that stood behind her, waiting for their wave, found that she
+    /// did not face them, and the game's check of that tells it to the player it checked, which ended her hook in the
+    /// middle without giving her the control back (Luminary's log of 12-20, 21:59:41.44, and its re-enactment).
+    /// </summary>
+    /// <param name="fsm">The state machine of the action that judges.</param>
+    /// <param name="giver">The figure of the partner who gave the sign.</param>
+    /// <returns>Whether the state machine goes the way of a sign of a partner whose figure is in this room.</returns>
+    internal static bool TryGetSignGiver(Fsm? fsm, out GameObject giver) {
+        giver = null!;
+        if (fsm == null || !WalksForJudging.TryGetValue(fsm, out var walk) || walk.Giver == null) {
+            return false;
+        }
+
+        giver = walk.Giver;
+        walk.Judged++;
+        return true;
+    }
+
+    /// <summary>
     /// Has the room hear a sign of the local player, and the others' games take the way it took each state machine of
     /// the room that it moved (see <see cref="WalkSignHere"/>): it is written down as the game tells it, with the dice
     /// the room rolls and what it judges of the local player meanwhile, and sent.
@@ -370,9 +399,20 @@ internal partial class CoopHits {
             return;
         }
 
+        // What they judge of a player on the way they judge of the partner who gave the sign (see TryGetSignGiver)
+        var giver = FigureOf(update.PlayerId);
+        if (giver == null) {
+            Logger.Info(
+                $"The partner who gave '{update.Responder}' has no figure in this room, so what the room judges of a " +
+                "player on its way it judges of the local player"
+            );
+        }
+
         // Each takes the way of its own as the others are told things on theirs
         foreach (var walk in walks) {
+            walk.Giver = giver;
             _signWalks[walk.Fsm] = walk;
+            WalksForJudging[walk.Fsm] = walk;
         }
 
         try {
@@ -384,6 +424,7 @@ internal partial class CoopHits {
         } finally {
             foreach (var walk in walks) {
                 _signWalks.Remove(walk.Fsm);
+                WalksForJudging.Remove(walk.Fsm);
             }
         }
 
@@ -392,6 +433,9 @@ internal partial class CoopHits {
             var turned = walk.Turned > 0 || walk.Redirected > 0
                 ? $", past {walk.Turned} way(s) of its own, {walk.Redirected} decided as there"
                 : "";
+            if (walk.Judged > 0) {
+                turned += $", judging the partner {walk.Judged} time(s) where their figure is here";
+            }
             Logger.Info(
                 walk.At == walk.States.Length
                     ? $"'{name}' '{walk.Fsm.Name}' went the way the partner's '{update.Responder}' took it there, " +
@@ -658,5 +702,16 @@ internal partial class CoopHits {
         /// How many times an action of its own decided otherwise than the partner's, and it went their way.
         /// </summary>
         public int Redirected { get; set; }
+
+        /// <summary>
+        /// The figure of the partner who gave the sign, which what it judges of a player on the way judges (see
+        /// <see cref="TryGetSignGiver"/>), or null if they have none in this room.
+        /// </summary>
+        public GameObject? Giver { get; set; }
+
+        /// <summary>
+        /// How many of its looks on the way judged the partner who gave the sign.
+        /// </summary>
+        public int Judged { get; set; }
     }
 }

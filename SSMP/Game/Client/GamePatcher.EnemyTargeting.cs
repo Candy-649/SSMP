@@ -933,6 +933,20 @@ internal partial class GamePatcher {
     /// <param name="orig">The original action enter method.</param>
     /// <param name="self">The FSM action instance.</param>
     private static void OnTargetedFsmActionEnter(Action<FsmStateAction> orig, FsmStateAction self) {
+        // A step of the room that goes the way a sign of the partner took it there judges a player of the partner who
+        // gave the sign, as their game judged them, and is given back what it looked at after (see
+        // Save.CoopHits.TryGetSignGiver)
+        if (JudgesAPlayer.Contains(self.GetType().Name) && Save.CoopHits.TryGetSignGiver(self.Fsm, out var giver)) {
+            RetargetFsmActionGameObjectFields(self, giver, onlyWherePlayer: true);
+            orig(self);
+            GiveBackAims(self);
+            if (!LooksAtOwnPlayer(self)) {
+                ForceApprovedTargetOnFsmAction(self);
+            }
+
+            return;
+        }
+
         if (LooksAtOwnPlayer(self)) {
             orig(self);
             return;
@@ -1371,6 +1385,38 @@ internal partial class GamePatcher {
     /// </summary>
     private static bool LooksAtOwnPlayer(FsmStateAction action) {
         return action.Fsm?.FsmComponent is { } machine && Entity.OwnCreatures.RunsInEachGame(machine);
+    }
+
+    /// <summary>
+    /// The actions that judge a player - which way they face, where they stand, how far off they are - and do nothing
+    /// to anything: what a step of the room that goes the way of a sign of the partner judges of a player, it judges of
+    /// the partner who gave the sign (see Save.CoopHits.TryGetSignGiver). A turn to a player, a move or an aim is not
+    /// judging and stays as it was.
+    /// </summary>
+    private static readonly HashSet<string> JudgesAPlayer = [
+        nameof(CheckFacingTarget), nameof(CheckPassedTarget), nameof(CheckTargetDirection), nameof(CheckXPosition),
+        nameof(CheckYPosition), nameof(CheckYPositionV2), nameof(CheckCanSeeHero), nameof(GetXDistance),
+        nameof(GetYDistance), nameof(GetDistance), nameof(GetDistanceV2), nameof(DistanceBetweenPoints2D),
+        nameof(GetPosition), nameof(GetPosition2D), nameof(GetPosition2d), nameof(GetAngleToTarget2D),
+        nameof(GetDirection2D), nameof(MovedPastTargetEvent)
+    ];
+
+    /// <summary>
+    /// Gives every field of an action that was pointed at a player back what it held (see <see cref="PointAim"/>).
+    /// </summary>
+    /// <param name="action">The action.</param>
+    private static void GiveBackAims(FsmStateAction action) {
+        foreach (var field in GetFsmGameObjectFields(action.GetType())) {
+            if (field.GetValue(action) is FsmGameObject current) {
+                PointAim(action, field, null, current, null);
+            }
+        }
+
+        foreach (var field in GetFsmOwnerDefaultFields(action.GetType())) {
+            if (field.GetValue(action) is FsmOwnerDefault { GameObject: { } current } owner) {
+                PointAim(action, field, owner, current, null);
+            }
+        }
     }
 
     /// <summary>
