@@ -517,80 +517,46 @@ internal class PacketManager {
     #endregion
 
     /// <summary>
-    /// Parses the raw bytes into a list of packets.
+    /// The packets that a message which arrived over a connection carries: one or more whole ones, or, with the last
+    /// piece of one that goes in pieces (see <see cref="PacketPieces"/>), that one, and none with any other piece.
     /// </summary>
-    /// <param name="data">The raw data buffer.</param>
-    /// <param name="length">The valid length of the data.</param>
-    /// <param name="leftoverData">Reference to leftover data buffer.</param>
-    /// <returns>List of parsed packets.</returns>
-    public static List<Packet> HandleReceivedData(byte[] data, int length, ref byte[]? leftoverData) {
-        return ByteArrayToPackets(data, length, ref leftoverData);
+    /// <param name="data">The message.</param>
+    /// <param name="length">How long it is.</param>
+    /// <param name="pieces">The packets of the connection that wait for the rest of their pieces.</param>
+    /// <returns>The packets.</returns>
+    public static List<Packet> HandleReceivedData(byte[] data, int length, PacketPieces pieces) {
+        var packets = new List<Packet>();
+        if (!PacketPieces.IsPiece(data, length)) {
+            AddPackets(data, length, packets);
+        } else if (pieces.Take(data, length) is { } whole) {
+            AddPackets(whole, whole.Length, packets);
+        }
+
+        return packets;
     }
 
     /// <summary>
-    /// Converts a byte array into a list of Packets, handling fragmentation/leftovers.
+    /// Takes the whole packets that some bytes hold one after the other apart, each of which says how long it is first.
     /// </summary>
-    private static List<Packet> ByteArrayToPackets(byte[] data, int length, ref byte[]? leftoverData) {
-        var packets = new List<Packet>();
+    private static void AddPackets(byte[] data, int length, List<Packet> packets) {
         var readPosition = 0;
-
-        // Prepend leftover data if any
-        if (leftoverData != null) {
-            // Create a new buffer combining leftover + new data
-            // This is unavoidable allocation for stream reassembly
-            var combined = new byte[leftoverData.Length + length];
-            Array.Copy(leftoverData, 0, combined, 0, leftoverData.Length);
-            Array.Copy(data, 0, combined, leftoverData.Length, length);
-
-            data = combined;
-            length = combined.Length;
-            leftoverData = null;
-        }
-
         while (readPosition < length) {
-            // We need at least 2 bytes for the length
-            if (length - readPosition < 2) {
-                leftoverData = new byte[length - readPosition];
-                Array.Copy(data, readPosition, leftoverData, 0, leftoverData.Length);
-                break;
-            }
-
-            // Read packet length (ushort) from little-endian encoded stream
-            // Use explicit little-endian conversion to avoid dependence on system endianness.
-            var packetLengthValue = BitConverter.IsLittleEndian
-                ? BitConverter.ToUInt16(data, readPosition)
-                // Manual little-endian decode: low byte first, then high byte
-                : (ushort) (data[readPosition] | (data[readPosition + 1] << 8));
-            var packetLength = (int) packetLengthValue;
-
-            // Sanity check against allocation attacks or corruption.
-            // If the length reads as invalid, we imply that protocol framing is lost (e.g. we are reading garbage as
-            // length).
-            // In this case, we cannot safely find the next packet in the stream, so we must discard the rest of the
-            // buffer.
-            if (packetLength == 0) {
+            // How long the packet is, in little-endian order whatever the order of this machine
+            var packetLength = length - readPosition < 2 ? 0 : data[readPosition] | data[readPosition + 1] << 8;
+            if (packetLength == 0 || length - readPosition < 2 + packetLength) {
                 Logger.Warn(
-                    $"Invalid packet length read: {packetLength}. Discarding buffer to prevent processing garbage."
+                    $"The {length - readPosition} bytes from {readPosition} on of a message of {length} are no packet " +
+                    $"that is whole (of {packetLength} bytes, as they say), so they are dropped"
                 );
-                break;
+                return;
             }
 
-            if (length - readPosition < 2 + packetLength) {
-                // Incomplete packet
-                leftoverData = new byte[length - readPosition];
-                Array.Copy(data, readPosition, leftoverData, 0, leftoverData.Length);
-                break;
-            }
-
-            // We have a full packet. 
-            // Copy data to ensure packet owns its buffer and is safe from reuse
+            // Copied, so that the packet has bytes of its own that nothing else writes into
             var packetData = new byte[packetLength];
             Array.Copy(data, readPosition + 2, packetData, 0, packetLength);
             packets.Add(new Packet(packetData, 0, packetLength));
 
             readPosition += 2 + packetLength;
         }
-
-        return packets;
     }
 }

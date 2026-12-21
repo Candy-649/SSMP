@@ -95,8 +95,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// The MTU (maximum transfer unit) to use to send packets with. If the length of a packet exceeds this, we break
-    /// it up into smaller packets before sending. This ensures that we control the breaking of packets in most
-    /// cases and do not rely on smaller network devices for the breaking up as this could impact performance.
+    /// it up into pieces before sending (see <see cref="PacketPieces"/>). This ensures that we control the breaking of
+    /// packets in most cases and do not rely on smaller network devices for the breaking up as this could impact
+    /// performance.
     /// This size is lower than the limit for DTLS packets, since there is a slight DTLS overhead for packets.
     /// </summary>
     private const int PacketMtu = 1200;
@@ -981,24 +982,22 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             packetToSend = CurrentUpdatePacket;
             CurrentUpdatePacket = new TOutgoing();
 
+            // Numbered for the next one before any other thread can number a packet, on every transport: numbered after
+            // it, a slice that went out in between had the number of this packet too, and if this one was lost, what it
+            // had that must arrive was taken for something that had arrived as it came again (review)
+            _localSequence++;
+            NoteSent(packetToSend.Sequence);
+
             // Pulse to wake up any threads waiting to set new slice data
             Monitor.PulseAll(Lock);
         }
 
         // Track send time for RTT measurement (all transports)
-        _rttTracker?.OnSendPacket(_localSequence);
+        _rttTracker?.OnSendPacket(packetToSend.Sequence);
 
-        // Transports requiring sequencing: reliability and sequence increment
-        if (_requiresSequencing) {
-            if (RequiresReliability) {
-                _reliabilityManager!.OnSendPacket(_localSequence, packetToSend);
-            }
-        }
-
-        // For Steam: increment sequence for RTT tracking purposes only
-        lock (Lock) {
-            NoteSent(packetToSend.Sequence);
-            _localSequence++;
+        // Transports requiring sequencing: reliability
+        if (_requiresSequencing && RequiresReliability) {
+            _reliabilityManager!.OnSendPacket(packetToSend.Sequence, packetToSend);
         }
 
         if (NumbersReliable) {
@@ -1006,7 +1005,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             return;
         }
 
-        SendWithFragmentation(rawPacket, packetToSend.ContainsReliableData);
+        SendWhole(rawPacket.ToArray(), packetToSend.ContainsReliableData);
     }
 
     /// <summary>
@@ -1046,7 +1045,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
-    /// Sends a packet as it is sent, in one piece if the transport carries it in one.
+    /// Sends a packet as it is sent, in one message if the transport carries it in one, or else in pieces, which the
+    /// other side puts together again (see <see cref="PacketPieces"/>).
     /// </summary>
     /// <param name="raw">The packet as it is sent.</param>
     /// <param name="reliable">Whether it carries reliable data.</param>
@@ -1056,8 +1056,16 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             return;
         }
 
-        SendWithFragmentation(new Packet.Packet(raw), reliable);
+        var number = (ushort) Interlocked.Increment(ref _packetsCut);
+        foreach (var piece in PacketPieces.Cut(raw, _transportMaxPacketSize, number)) {
+            SendBytes(piece, reliable);
+        }
     }
+
+    /// <summary>
+    /// How many packets went out in pieces, which numbers them (see <see cref="PacketPieces"/>).
+    /// </summary>
+    private int _packetsCut;
 
     /// <summary>
     /// What a packet sent now says of what this side took in from the other: the number of the last packet with
@@ -1549,45 +1557,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                 _receivedSequences.RemoveAll(seq =>
                     !SequenceNumbers.IsGreaterThan(seq, threshold) && seq != _remoteSequence
                 );
-            }
-        }
-    }
-
-    /// <summary>
-    /// Sends a packet, fragmenting it into smaller chunks if it exceeds the MTU size.
-    /// Fragments are sent sequentially to ensure they can be reassembled by the receiver.
-    /// Uses CopyTo to avoid an extra full-buffer ToArray() allocation when fragmenting.
-    /// </summary>
-    /// <param name="packet">The packet to send, which may be fragmented if too large.</param>
-    /// <param name="isReliable">Whether the packet data needs to be delivered reliably.</param>
-    private void SendWithFragmentation(Packet.Packet packet, bool isReliable) {
-        // What the transport underneath says it carries, rather than one size for all of them. A transport that
-        // takes the whole thing never reaches the loop below, which is the point: the pieces it would make carry no
-        // mark of their own, so the far end can only glue them back together in the order they arrive.
-        var mostInOnePiece = _transportMaxPacketSize;
-        if (packet.Length <= mostInOnePiece) {
-            SendPacket(packet, isReliable);
-            return;
-        }
-
-        // Held for the whole run of pieces and not for each one on its own. The far end has nothing to tell one
-        // piece from another by, so anything that goes out between two of them is glued into the middle of this
-        // packet - and the sending is done from more than one thread.
-        lock (_transportSendLock) {
-            // Copy directly into fragment buffers, avoiding an intermediate ToArray() of the full packet
-            var remaining = packet.Length;
-            var offset = 0;
-
-            while (remaining > 0) {
-                var chunkSize = System.Math.Min(remaining, mostInOnePiece);
-                var fragment = new byte[chunkSize];
-
-                packet.CopyTo(fragment, 0, offset, chunkSize);
-
-                SendPacket(new Packet.Packet(fragment), isReliable);
-
-                offset += chunkSize;
-                remaining -= chunkSize;
             }
         }
     }

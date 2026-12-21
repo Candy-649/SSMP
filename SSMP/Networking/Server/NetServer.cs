@@ -58,27 +58,14 @@ internal class NetServer : INetServer {
     private readonly AutoResetEvent _processingWaitHandle;
 
     /// <summary>
-    /// The bytes of each connection that did not complete a packet yet, kept apart per connection.
-    ///
-    /// This cannot be one buffer for the whole server. The queue below carries the data of every player mixed
-    /// together, and reassembly glues whatever arrives next onto whatever is held here, so a shared buffer glued one
-    /// player's half-finished packet onto the next player's packet and lost the framing of the stream for good. The
-    /// symptom is "Invalid packet length read: 0", after which that connection receives nothing more and times out
-    /// five seconds later. Only a packet above the MTU is ever split, so this stayed hidden until two players
-    /// exchanged one - which is what the world progress of a two-player save is.
+    /// The packets of each connection that wait for the rest of their pieces (see <see cref="PacketPieces"/>), kept
+    /// apart per connection: the queue below carries the data of every player mixed together, and each numbers the
+    /// packets it cuts by itself.
     ///
     /// Keyed by the transport client itself, not by its identifier: a player who reconnects gets a new transport
-    /// client, and must start from an empty buffer rather than inherit the bytes of the session that died.
+    /// client, and must start with none rather than with the pieces of the session that died.
     /// </summary>
-    private readonly ConcurrentDictionary<IEncryptedTransportClient, LeftoverBuffer> _leftoverByClient = new();
-
-    /// <summary>
-    /// The leftover bytes of a single connection, in a class because a dictionary value cannot be passed by
-    /// reference.
-    /// </summary>
-    private sealed class LeftoverBuffer {
-        public byte[]? Data;
-    }
+    private readonly ConcurrentDictionary<IEncryptedTransportClient, PacketPieces> _piecesByClient = new();
 
     /// <summary>
     /// Cancellation token source for all threads of the server.
@@ -251,11 +238,10 @@ internal class NetServer : INetServer {
                     client = CreateNewClient(transportClient);
                 }
 
-                var leftover = _leftoverByClient.GetOrAdd(transportClient, _ => new LeftoverBuffer());
                 var packets = PacketManager.HandleReceivedData(
                     receivedData.Buffer,
                     receivedData.NumReceived,
-                    ref leftover.Data
+                    _piecesByClient.GetOrAdd(transportClient, _ => new PacketPieces())
                 );
 
                 HandleClientPackets(client, packets);
@@ -326,7 +312,7 @@ internal class NetServer : INetServer {
         client.Dispose();
         _transportServer?.DisconnectClient(client.TransportClient);
         _clientsById.TryRemove(id, out _);
-        _leftoverByClient.TryRemove(client.TransportClient, out _);
+        _piecesByClient.TryRemove(client.TransportClient, out _);
 
         Logger.Info($"Client {id} timed out");
     }
@@ -496,8 +482,8 @@ internal class NetServer : INetServer {
         _taskTokenSource?.Dispose();
         _taskTokenSource = null;
 
-        // Clear leftover data
-        _leftoverByClient.Clear();
+        // Clear the pieces of packets that never came whole
+        _piecesByClient.Clear();
 
         // Deregister the client info handler to prevent leaks when restarting the server
         _packetManager.DeregisterServerConnectionPacketHandler(ServerConnectionPacketId.ClientInfo);
@@ -542,7 +528,7 @@ internal class NetServer : INetServer {
         client.Dispose();
         _transportServer?.DisconnectClient(client.TransportClient);
         _clientsById.TryRemove(id, out _);
-        _leftoverByClient.TryRemove(client.TransportClient, out _);
+        _piecesByClient.TryRemove(client.TransportClient, out _);
 
         Logger.Info($"Client {id} disconnected");
     }

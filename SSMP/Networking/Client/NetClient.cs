@@ -86,9 +86,9 @@ internal class NetClient : INetClient {
     private readonly ClientConnectionManager _connectionManager;
 
     /// <summary>
-    /// Byte array containing received data that was not included in a packet object yet.
+    /// The packets of this connection that wait for the rest of their pieces (see <see cref="PacketPieces"/>).
     /// </summary>
-    private byte[]? _leftoverData;
+    private PacketPieces _pieces = new();
 
     /// <summary>
     /// Lock object for synchronizing connection state changes.
@@ -238,7 +238,7 @@ internal class NetClient : INetClient {
             ConnectionStatus = ClientConnectionStatus.NotConnected;
             transportToDisconnect = _transport;
             _transport = null;
-            _leftoverData = null;
+            _pieces = new PacketPieces();
             _cameBeforeAccepted.Clear();
         }
 
@@ -288,7 +288,7 @@ internal class NetClient : INetClient {
             return;
         }
 
-        var packets = PacketManager.HandleReceivedData(buffer, length, ref _leftoverData);
+        var packets = PacketManager.HandleReceivedData(buffer, length, _pieces);
 
         foreach (var packet in packets) {
             List<ClientUpdatePacket> inOrder;
