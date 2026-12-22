@@ -12,7 +12,9 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// The saved things that break, when the partner broke one that still stands here: the walls, doors, vines and crusts
-/// that give way after a number of strikes, and every breakable object of the game's own kind (<see cref="Breakable"/>).
+/// that give way after a number of strikes. One of the game's own breakable kind (<see cref="Breakable"/>) breaks here
+/// with the partner's as the word of its break comes (see CoopHits.BreakAsTold), and comes to this only where its room
+/// was still loading here as that word came.
 /// Each game counts the hits of both players on its own (see <see cref="CoopHits"/>), and the two counts can come out
 /// apart: a wall broke in one game and still stood in the other, where the player had to strike it again (USER 10-29,
 /// "两边没有同时破墙，我都进去了，她还在外面打门"). The save took the break at once (see OnWorldChange), but the thing
@@ -115,7 +117,8 @@ internal partial class CoopSave {
 
             var left = $"{breakable.hitsLeft} of {breakable.hitsToBreak}";
 
-            // What its saved value does to it when its room loads it broken (Breakable.Awake)
+            // The word of its break found no room here yet. What its saved value does to it when its room loads it
+            // broken (Breakable.Awake)
             breakable.isBroken = true;
             breakable.SetAlreadyBroken();
             Logger.Info(

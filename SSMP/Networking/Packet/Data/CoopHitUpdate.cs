@@ -305,9 +305,9 @@ internal enum CoopHitKind : byte {
     ThrownChase,
 
     /// <summary>
-    /// A thing of the room that breaks and that no save keeps broken, found by its path and its place among the
-    /// breakable parts of its object in <see cref="CoopHitUpdate.Index"/>, which broke in the sender's game, by a hit
-    /// or by anything else; the other game breaks its own too if it still stands (see CoopHits.BreakAsTold).
+    /// A thing of the room that breaks, found by its path and its place among the breakable parts of its object in
+    /// <see cref="CoopHitUpdate.Index"/>, which broke in the sender's game, by a hit or by anything else; the other game
+    /// breaks its own too if it still stands (see CoopHits.BreakAsTold).
     /// </summary>
     ObjectBreak,
 
