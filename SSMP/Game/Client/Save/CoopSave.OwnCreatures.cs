@@ -1612,6 +1612,7 @@ internal partial class CoopSave {
                 : toState.Name;
             _awaitedBlows[self] = (Time.unscaledTime + LocalBlowAnswerWait, strike, into);
             _keptOwnSteps.Remove(self);
+            NoteFight(creature);
         }
 
         SharedDice.NameOwn(creature);
@@ -3621,6 +3622,7 @@ internal partial class CoopSave {
                 );
                 transform.position += off;
                 MoveOwnSteps(creature, off);
+                ForgetRounds(creature);
             } else if (off.magnitude > OwnCreatureDrift) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' as in {player.Username}'s game, " +
@@ -3723,6 +3725,13 @@ internal partial class CoopSave {
         // CoopHits.TakesAnothersBlow), and which this game plays when that player is its own: the knight a moment
         // behind here, still on its way to the guard that parried a blow of this game's player there (review)
         _waysThrough.Remove(fsm);
+
+        // A step that it did not get to by itself is a move of its fight (see CoopSave.OwnRounds)
+        _roundsOff.Remove(fsm);
+        if (update.PartCount != OwnToldPart && !_settingOntoLatest && !_takingKeptSteps) {
+            NoteFight(creature);
+        }
+
         var from = fsm.ActiveStateName;
 
         // What is left of a way of its own here goes on in this frame first, as it would, and then it is put where the
@@ -3752,6 +3761,7 @@ internal partial class CoopSave {
         var away = Vector2.Distance(transform.position, there);
         if (putThere) {
             MoveOwnSteps(creature, there - transform.position);
+            ForgetRounds(creature);
         }
 
         // Drawn to the character of the player who extracts from it, of an extraction that the step goes into

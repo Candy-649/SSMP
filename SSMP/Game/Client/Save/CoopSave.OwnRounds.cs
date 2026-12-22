@@ -19,7 +19,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// player does (see MovesAt). It is put right by every step of that game's all the same, which tells when that game's
 /// took it and where it was then: one that is behind goes half as fast again until it is as far, one that is ahead half
 /// as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never jumps and never slides
-/// while it stands (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"). Nothing did before: a game that came into
+/// while it stands, and none of this goes for one in a fight, which its moves at players put right (see
+/// <see cref="FoughtLately"/>) (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"). Nothing did before: a game that came into
 /// the room a moment later, or stood still as its player was hurt, had its creatures as much behind from then on, up to the
 /// half second after which they are set onto the latest step (see <see cref="MoveThroughWait"/>), which is 3 for a gull:
 /// more than ten seconds after a creature was last put right, 56 in a hundred of its steps came 0.1 s late and more, and
@@ -80,6 +81,12 @@ internal partial class CoopSave {
     private const float SameSpeed = 0.1f;
 
     /// <summary>
+    /// When each creature last made a move at a player as the scene host's game told it, or was struck by this game's
+    /// player (see <see cref="FoughtLately"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, float> _foughtAt = new();
+
+    /// <summary>
     /// What each state machine of a creature that goes round by itself has yet to make up (see <see cref="RoundOff"/>).
     /// </summary>
     private readonly Dictionary<Fsm, RoundOff> _roundsOff = new();
@@ -114,8 +121,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state is one of a round that a state machine goes by itself: the ways that its states take by what they
-    /// do themselves lead from it back to it (see <see cref="WayOnLeadsTo"/>), and so no step ever waits for the scene
-    /// host's.
+    /// do themselves lead from it back to it (see <see cref="WayOnLeadsTo"/>), and so its steps may go on for good with
+    /// none that waits for the scene host's.
     /// </summary>
     private bool GoesRound(Fsm fsm, FsmState state) {
         if (!_goesRound.TryGetValue(state, out var goes)) {
@@ -124,6 +131,34 @@ internal partial class CoopSave {
         }
 
         return goes;
+    }
+
+    /// <summary>
+    /// A creature makes a move at a player, or this game's player strikes it (see <see cref="FoughtLately"/>).
+    /// </summary>
+    private void NoteFight(GameObject creature) {
+        _foughtAt[OwnCreatures.Owning(creature) ?? creature] = Time.unscaledTime;
+    }
+
+    /// <summary>
+    /// Whether a creature is in a fight, which is over as the outline of a fight goes out (see
+    /// <see cref="FightOutline.QuietTime"/>): in both logs of 12-21, 95 in a hundred of the steps that a creature took as
+    /// they came were taken within that of the one before, but for those of the birds that peck the ground. Some ways of a
+    /// fight lead back to where they began by what the creature does itself as well, like the fall of a hunter after its
+    /// jump at the player, and are no round that goes unseen (review of 6dc49851).
+    /// </summary>
+    private bool FoughtLately(GameObject creature) {
+        return _foughtAt.TryGetValue(creature, out var at) && Time.unscaledTime - at < FightOutline.QuietTime;
+    }
+
+    /// <summary>
+    /// A creature is put where the scene host's is: no state machine of it has anything left to make up from before
+    /// (review of 6dc49851: put level by a step taken as it came, it went on past that one by the rest).
+    /// </summary>
+    private void ForgetRounds(GameObject creature) {
+        foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
+            _roundsOff.Remove(machine.Fsm);
+        }
     }
 
     /// <summary>
@@ -136,15 +171,15 @@ internal partial class CoopSave {
     /// <param name="update">The step.</param>
     /// <param name="took">The step as it took it here already, or null while it is on its way to it.</param>
     private void CompareRound(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update, OwnStep? took) {
-        if (OwnCreatures.IsPart(fsm.GameObject) || fsm.GetState(update.StateName) is not { } state ||
-            !GoesRound(fsm, state)) {
+        if (OwnCreatures.IsPart(fsm.GameObject) || FoughtLately(fsm.GameObject) ||
+            fsm.GetState(update.StateName) is not { } state || !GoesRound(fsm, state)) {
             return;
         }
 
         var there = new Vector2(update.Values[0], update.Values[1]);
         if (took is { } own) {
             NoteRound(player, fsm, own.At - update.CameAt, there - (Vector2) own.Place);
-        } else if (TimeTo(fsm, update, there) is { } late) {
+        } else if (TimeTo(fsm, update, there) is { } late and > 0f) {
             NoteRound(player, fsm, late, Vector2.zero);
         }
 
@@ -154,7 +189,7 @@ internal partial class CoopSave {
     /// <summary>
     /// How long a state machine still takes to a step of the scene host's that it gets to by itself, in seconds, by what
     /// ends the state that it is in: the rest of a timer or a clip, or the rest of the way to where the scene host's was,
-    /// at its speed. Null where neither tells.
+    /// at its speed. Null where neither tells; below 0 it goes another way there, and only the step will tell.
     /// </summary>
     private float? TimeTo(Fsm fsm, CoopSaveUpdate update, Vector2 there) {
         if (fsm.ActiveState is not { } state) {
@@ -211,8 +246,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The one way that a state of a state machine moves its creature, across or up and down, while another one may move
-    /// it the other: by the actions that speed it up that way alone. Null for one that moves it otherwise, or not, and
-    /// for the only state machine of its creature.
+    /// it the other: by the actions that set its speed or speed it up that way alone, like the flapping of a bat that
+    /// another one flies about. Null for one that moves it otherwise, or not, and for the only state machine of its
+    /// creature.
     /// </summary>
     private static Vector2? WayOf(Fsm fsm, FsmState state) {
         if (fsm.GameObject.GetComponents<PlayMakerFSM>().Length == 1) {
@@ -225,12 +261,21 @@ internal partial class CoopSave {
                 continue;
             }
 
-            Vector2? moves = action.GetType().Name switch {
-                "AccelerateToX" or "AccelerateToXByScale" or "AccelerateToXByLossyScale" => Vector2.right,
-                "AccelerateToY" => Vector2.up,
-                _ => null
+            var (across, up) = action switch {
+                SetVelocity2d { vector.IsNone: true } set => (!set.x.IsNone, !set.y.IsNone),
+                DecelerateXY slow => (!slow.decelerationX.IsNone, !slow.decelerationY.IsNone),
+                _ => action.GetType().Name switch {
+                    "AccelerateToX" or "AccelerateToXByScale" or "AccelerateToXByLossyScale" => (true, false),
+                    "AccelerateToY" => (false, true),
+                    _ => (true, true)
+                }
             };
-            if (moves == null || way != null && way != moves) {
+            if (!across && !up) {
+                continue;
+            }
+
+            var moves = across ? Vector2.right : Vector2.up;
+            if (across && up || way != null && way != moves) {
                 return null;
             }
 
@@ -248,8 +293,9 @@ internal partial class CoopSave {
     /// <param name="step">The step of the scene host's.</param>
     /// <param name="place">Where the creature is.</param>
     private void ReachRound(Fsm fsm, CoopSaveUpdate step, Vector2 place) {
-        if (OwnCreatures.IsPart(fsm.GameObject) || fsm.GetState(step.StateName) is not { } state ||
-            !GoesRound(fsm, state) || RunnerOf(fsm) is not { } player) {
+        if (OwnCreatures.IsPart(fsm.GameObject) || FoughtLately(fsm.GameObject) ||
+            fsm.GetState(step.StateName) is not { } state || !GoesRound(fsm, state) ||
+            RunnerOf(fsm) is not { } player) {
             return;
         }
 
@@ -269,7 +315,7 @@ internal partial class CoopSave {
     /// <param name="way">How far it is from there to where the scene host's was at the step.</param>
     private void NoteRound(ClientPlayerData player, Fsm fsm, float late, Vector2 way) {
         var early = late <= -WordOnTheWay - LeastEarly && !player.IsBackWithin(WordOnTheWay)
-            ? late + WordOnTheWay
+            ? Mathf.Max(late + WordOnTheWay, -MoveThroughWait)
             : 0f;
         var time = late >= LeastLate
             ? Mathf.Min(late, MoveThroughWait)
@@ -322,7 +368,8 @@ internal partial class CoopSave {
         foreach (var fsm in _roundsLookedAt) {
             if (fsm.FsmComponent == null || fsm.ActiveState is not { } state || !GoesRound(fsm, state) ||
                 !OwnCreatures.FollowsSceneHost(fsm.GameObject) || OwnCreatures.IsMarkedDead(fsm.GameObject) ||
-                PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm)) {
+                FoughtLately(fsm.GameObject) || PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm) ||
+                _heldOwnSteps.ContainsKey(fsm)) {
                 _roundsOff.Remove(fsm);
                 continue;
             }
@@ -331,10 +378,16 @@ internal partial class CoopSave {
                 continue;
             }
 
-            var off = MakeUp(fsm, state, _roundsOff[fsm]);
+            // A step that the clip of the state ended in on the way noted anew what is left
+            var before = _roundsOff[fsm];
+            var off = MakeUp(fsm, state, before);
+            if (!_roundsOff.TryGetValue(fsm, out var noted) || noted != before) {
+                continue;
+            }
+
             if (off.Time == 0f && off.Way == Vector2.zero) {
                 _roundsOff.Remove(fsm);
-            } else if (_roundsOff.ContainsKey(fsm)) {
+            } else {
                 _roundsOff[fsm] = off;
             }
         }
@@ -342,29 +395,66 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a state machine of a creature that goes round by itself make up a frame's share of what it is behind or ahead,
-    /// and gives what is left of it: what its state counts by its own clock runs on by it (see <see cref="RunOnBy"/>), what
-    /// speeds the creature up runs as many steps of the physics more or fewer, and the creature moves on by as much more
-    /// or less at its speed, and that much of the way to where it should be.
+    /// and gives what is left of it: what its state counts by its own clock runs on by it (see <see cref="RunOnBy"/>), so
+    /// do its tweens and the clip that ends it, what speeds the creature up runs as many steps of the physics more or
+    /// fewer, it falls as much faster or slower, so that a jump goes the same way, and it moves on by as much more or less
+    /// at its speed, and that much of the way to where it should be. A clip never runs back: a state that ends by one
+    /// takes its time.
     /// </summary>
     private RoundOff MakeUp(Fsm fsm, FsmState state, RoundOff off) {
         var most = MakeUpShare * Time.deltaTime;
         var by = Mathf.Clamp(off.Time, -most, most);
-        foreach (var action in state.Actions) {
-            if (by != 0f && action.Enabled && !action.Finished) {
-                RunOnBy(action, by);
-            }
+        var clips = state.Actions
+            .Where(action => action.Enabled && !action.Finished && ClipDoneEvent(action) != null)
+            .Select(ClipOf).Where(animator => ClipProgress(animator) != null).Distinct().ToList();
+        if (by < 0f && clips.Count > 0) {
+            by = 0f;
         }
 
-        var left = off with { Time = off.Time - by };
-        if (_ownSteps.TryGetValue(fsm, out var steps)) {
+        if (by != 0f) {
+            foreach (var action in state.Actions) {
+                if (action.Enabled && !action.Finished && !RunOnBy(action, by) &&
+                    action is iTweenFsmAction { itweenEvents: { } events } && TweenTime != null) {
+                    foreach (var tween in events.GetComponents<iTween>()) {
+                        if (by > 0f || tween.isRunning) {
+                            TweenTime.SetValue(tween, (float) TweenTime.GetValue(tween) + by);
+                        }
+                    }
+                }
+            }
+
             // The steps that it took and that no step of the scene host's answered yet it would have taken as much sooner
-            for (var i = 0; i < steps.Count; i++) {
-                steps[i] = steps[i] with { At = steps[i].At - by };
+            if (_ownSteps.TryGetValue(fsm, out var steps)) {
+                for (var i = 0; i < steps.Count; i++) {
+                    steps[i] = steps[i] with { At = steps[i].At - by };
+                }
             }
         }
 
+        var left = MakeUpWay(fsm, state, off with { Time = off.Time - by }, by, most);
+
+        // The clips last, as one that ends takes the state machine out of the state
+        foreach (var animator in clips) {
+            if (by > 0f && fsm.ActiveState == state) {
+                animator!.UpdateAnimation(by);
+            }
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    /// Moves the creature of a state machine by its part of what that makes up in a frame (see <see cref="MakeUp"/>), and
+    /// gives what is left.
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="state">The state that it is in.</param>
+    /// <param name="left">What is left but for the way of this frame.</param>
+    /// <param name="by">How much time it makes up in this frame, in seconds, below 0 where it was ahead.</param>
+    /// <param name="most">How much it would make up at the most.</param>
+    private RoundOff MakeUpWay(Fsm fsm, FsmState state, RoundOff left, float by, float most) {
         var creature = fsm.GameObject;
-        if (!off.Moves || !OwnCreatures.BodyOf(creature).TryGetComponent<Rigidbody2D>(out var body) ||
+        if (!left.Moves || !OwnCreatures.BodyOf(creature).TryGetComponent<Rigidbody2D>(out var body) ||
             by == 0f && body.linearVelocity == Vector2.zero ||
             body.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling) {
             return left;
@@ -372,7 +462,7 @@ internal partial class CoopSave {
 
         // As many steps more of what speeds it up, or as many taken back: one that turned round only went slower on its
         // way back, and got to its next turn sooner for it (12-22, two test games)
-        var stepsOn = off.Steps + by;
+        var stepsOn = left.Steps + by;
         while (Mathf.Abs(stepsOn) >= Time.fixedDeltaTime) {
             var back = stepsOn < 0f;
             stepsOn += back ? Time.fixedDeltaTime : -Time.fixedDeltaTime;
@@ -386,23 +476,29 @@ internal partial class CoopSave {
         }
 
         left = left with { Steps = stepsOn };
-        var speed = body.linearVelocity;
-        if (WayOf(fsm, state) is { } along) {
-            speed = Vector2.Scale(speed, along);
+        var along = WayOf(fsm, state);
+        if (along != Vector2.right && !StandsOnGround(body)) {
+            body.linearVelocity += by * FallOf(body);
         }
 
-        // No way of it is made up where it stands, or where nothing lets it on
-        var way = Vector2.ClampMagnitude(off.Way, most * speed.magnitude);
+        var speed = body.linearVelocity;
+        if (along is { } alone) {
+            speed = Vector2.Scale(speed, alone);
+        }
+
+        // No way of it is made up where it stands, or where nothing lets it on, and less of it up to a wall
+        var way = Vector2.ClampMagnitude(left.Way, most * speed.magnitude);
         var on = by * speed + way;
-        if (on == Vector2.zero || Shift(creature, body, on) == null) {
+        if (on == Vector2.zero || Shift(creature, body, on) is not { } shift) {
             return left;
         }
 
+        way *= Mathf.Min(1f, shift.magnitude / on.magnitude);
         if (way != Vector2.zero) {
             MoveOwnSteps(creature, way);
         }
 
-        return left with { Way = off.Way - way };
+        return left with { Way = left.Way - way };
     }
 
     /// <summary>

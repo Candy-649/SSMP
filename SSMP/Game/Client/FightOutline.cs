@@ -73,7 +73,7 @@ internal class FightOutline {
     /// it going, in seconds of the game: no attack of a player reaching a creature, and no attack of a creature hurting
     /// this player.
     /// </summary>
-    private const float QuietTime = 5f;
+    internal const float QuietTime = 5f;
 
     /// <summary>
     /// The creatures in this room that a player hit, for as long as they keep the fight going: each with its name,

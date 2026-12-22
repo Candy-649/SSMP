@@ -271,11 +271,15 @@ internal partial class CoopSave {
                 count.floatVariable.Value += count.add.Value * by;
                 return true;
             case EaseFsmAction ease when EaseTime != null && EaseDelay != null:
+                // It runs from when its delay is below 0
                 var delay = (float) EaseDelay.GetValue(ease);
-                var easesOn = by >= 0f ? Mathf.Max(0f, by - Mathf.Max(0f, delay)) : delay > 0f ? 0f : by;
-                EaseDelay.SetValue(ease, delay - by);
+                if (delay >= 0f) {
+                    EaseDelay.SetValue(ease, delay - by);
+                    by = Mathf.Max(0f, by - delay);
+                }
+
                 EaseTime.SetValue(
-                    ease, (float) EaseTime.GetValue(ease) + (ease.speed.IsNone ? easesOn : easesOn * ease.speed.Value)
+                    ease, (float) EaseTime.GetValue(ease) + (ease.speed.IsNone ? by : by * ease.speed.Value)
                 );
                 return true;
             default:
@@ -355,7 +359,7 @@ internal partial class CoopSave {
         bool across,
         bool up
     ) {
-        var fall = body.bodyType == RigidbodyType2D.Dynamic ? Physics2D.gravity * body.gravityScale : Vector2.zero;
+        var fall = FallOf(body);
         var grounded = StandsOnGround(body);
         var speed = body.linearVelocity;
         var way = Vector2.zero;
@@ -393,6 +397,13 @@ internal partial class CoopSave {
     /// The first thing that a creature's body runs into (see <see cref="Rigidbody2D.Cast"/>), kept to make no garbage.
     /// </summary>
     private static readonly RaycastHit2D[] FirstHit = new RaycastHit2D[1];
+
+    /// <summary>
+    /// How much faster a creature's body falls in a second.
+    /// </summary>
+    private static Vector2 FallOf(Rigidbody2D body) {
+        return body.bodyType == RigidbodyType2D.Dynamic ? Physics2D.gravity * body.gravityScale : Vector2.zero;
+    }
 
     /// <summary>
     /// Whether a creature that falls stands on the ground.

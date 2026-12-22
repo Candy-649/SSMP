@@ -966,6 +966,7 @@ internal partial class CoopSave {
         _ownWays.Clear();
         _roundsOff.Clear();
         _earlyBefore.Clear();
+        _foughtAt.Clear();
         _goesRound.Clear();
         _keptOwnSteps.Clear();
         _stepsInLine.Clear();
