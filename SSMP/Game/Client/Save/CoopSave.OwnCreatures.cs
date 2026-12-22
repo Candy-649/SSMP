@@ -1586,14 +1586,18 @@ internal partial class CoopSave {
             TellOwnTell(machine, toState);
         }
 
+        // A part tells only the steps that the others wait for, which it took by where the players are, by a count or
+        // as it was told, or into a state that picks a part of the room or puts something where the player is, and
+        // those that what tells it in every game told it, which the others take by themselves where they can, and
+        // otherwise as they come (review of the tells of every game: one held here for another step would have waited
+        // for good): the rest of them the others take by themselves, and a part steps on many times in each move
+        var tells = !OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame;
+
         // A blow of this game's player sets it off on a way of its own here a round trip before the scene host's game
         // has the blow: the steps that that game took before go by (see AwaitsLocalBlow), and so do the steps of the
-        // scene host's that it kept to get to by itself (review of a0d1558). Only where that game tells its answer,
-        // which a part tells only of the steps that the others wait for, that pick or that put something where the
-        // player is, or that what tells it in every game told it (see below): one that a part takes by itself, like a
-        // tink, waits for no answer (review of 45dad32)
-        if (Blow.IsLocalPlayers && OwnCreatures.FollowsSceneHost(creature) &&
-            (!OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame)) {
+        // scene host's that it kept to get to by itself (review of a0d1558). Only where that game tells its answer: a
+        // step that a part takes by itself, like a tink, waits for none (review of 45dad32)
+        if (Blow.IsLocalPlayers && OwnCreatures.FollowsSceneHost(creature) && tells) {
             var strike = blow!.Number;
             var into = _awaitedBlows.TryGetValue(self, out var armed) && armed.Strike == strike
                 ? armed.Into
@@ -1612,7 +1616,8 @@ internal partial class CoopSave {
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), body.position, body.localScale.x,
             target != null ? target.transform.position.x - body.position.x : 0f, _ownWays.Contains(self),
-            Time.unscaledTime, looks, self.ActiveStateName, alone, Blow.IsLocalPlayers ? blow?.Number ?? 0 : 0
+            Time.unscaledTime, looks, self.ActiveStateName, alone,
+            Blow.IsLocalPlayers && tells ? blow?.Number ?? 0 : 0
         );
         if (KeptOwnSteps(self) is not { } steps) {
             steps = [];
@@ -1675,19 +1680,13 @@ internal partial class CoopSave {
             TellOwnHit(machine, toState, OwnHostHitPart);
         }
 
-        // A part tells only the steps that the others wait for, which it took by where the players are, by a count or
-        // as it was told, or into a state that picks a part of the room or puts something where the player is, and
-        // those that what tells it in every game told it, which the others take by themselves where they can, and
-        // otherwise as they come (review of the tells of every game: one held here for another step would have waited
-        // for good): the rest of them the others take by themselves, and a part steps on many times in each move. One
-        // that a blow set off is told as such, of another player, with whose it was, or of this game's own, and so is
+        // One that a blow set off is told as such, of another player, with whose it was, or of this game's own, and so is
         // one of a strike back at a blow of another player that this game takes at the word of their game (see
         // MovesAt). One that dances tells none but those that a blow sets off and those of its death (see
         // CoopSave.BeatMachines). Nor does one into the third round of a search within a frame, from which on it goes
         // round silently (see Search)
         var dances = DancesTo(creature) != null;
-        if (OwnCreatures.RunsHere(self.GameObject) && !hit &&
-            (!OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame) &&
+        if (OwnCreatures.RunsHere(self.GameObject) && !hit && tells &&
             (!dances || struck || CoopHits.TakesAnothersBlow || _dyingOfBlow != null || DyingOf(creature) != null) &&
             !StartsSilentRounds(self, toState, creature, teller, struck)) {
             Logger.Info(
@@ -8060,7 +8059,8 @@ internal partial class CoopSave {
     /// TakeOwnStep), when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>), whether the step looks
     /// at the players (see <see cref="LooksAtPlayersAt"/>), the state that it left, whether it took it by itself as
     /// nothing came of the game that runs the creature (see CoopSave.OwnAlone), and the number of the blow of this
-    /// game's player that it took it at, or 0 (see <see cref="FirstOwnStepAt"/>).
+    /// game's player that it took it at, or 0 for none and for a step that that game never tells of, whose answer would
+    /// never come (see <see cref="FirstOwnStepAt"/>).
     /// </summary>
     private readonly record struct OwnStep(
         string State,
