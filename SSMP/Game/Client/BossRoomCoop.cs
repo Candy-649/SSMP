@@ -255,12 +255,14 @@ internal partial class BossRoomCoop {
         NetClient netClient,
         Dictionary<ushort, ClientPlayerData> playerData,
         EntityManager entityManager,
-        Func<bool> isPartnerMissing
+        Func<bool> isPartnerMissing,
+        Func<BattleScene, bool> hasBattleStarted
     ) {
         _netClient = netClient;
         _playerData = playerData;
         _entityManager = entityManager;
         _isPartnerMissing = isPartnerMissing;
+        _hasBattleStarted = hasBattleStarted;
 
         // For as long as the game runs, since what other players said holds across connections
         SceneManager.activeSceneChanged += ClearStoryReportsOnMenu;
@@ -320,10 +322,15 @@ internal partial class BossRoomCoop {
 
         EventHooks.HeroControllerUpdate -= OnHeroControllerUpdate;
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+        var heldArenas = _waitingRooms.Where(room => room.BattleHeld).Select(room => room.Arena!).ToList();
         ClearScene();
 
         // Last, once the hooks are off and no room waits any more
         SendHeldEventsAlone();
+        foreach (var arena in heldArenas) {
+            Logger.Info($"Boss arena '{arena.name}' starts without the other players, as this game is no longer connected");
+            arena.StartBattle();
+        }
     }
 
     /// <summary>
@@ -416,10 +423,9 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Tells the other players, wherever they are, that the local player waits for them in a room. Arenas that count as
-    /// bosses wait for every player the same way.
+    /// Tells the other players, wherever they are, that the local player waits for them in a room.
     /// </summary>
-    public void TellTeammatesWaiting() {
+    private void TellTeammatesWaiting() {
         Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
     }
 
@@ -566,9 +572,9 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        if (Hold(fsm, state, eventName, "every player reached it", arrivals.Local) != null &&
+        if (Hold(fsm, state, eventName, "every player reached it", arrivals.Local) is { } held &&
             GetBossRoom(fsm) is { } bossRoom) {
-            BeginRoomWait(bossRoom, null, fsm, true);
+            BeginRoomWait(bossRoom, null, held, fsm, true);
         }
 
         return true;
@@ -637,7 +643,7 @@ internal partial class BossRoomCoop {
     /// A later film of the local player's own is not waited for: what waits may be what ends it.
     /// </summary>
     /// <param name="isAtPlace">Whether another player, who is in the scene, is or has been at the place.</param>
-    public bool HaveAllArrivedAt(Func<ClientPlayerData, bool> isAtPlace) {
+    private bool HaveAllArrivedAt(Func<ClientPlayerData, bool> isAtPlace) {
         return AreOthers(
             player => player.IsInLocalScene && isAtPlace(player) && !_playersInCutscene.Contains(player.Id) &&
                       !IsLocalPlayerArriving

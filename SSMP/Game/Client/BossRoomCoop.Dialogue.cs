@@ -438,7 +438,7 @@ internal partial class BossRoomCoop {
             FreeHero(held);
             held.HoldStill(fsm.GameObject);
             if (GetBossRoom(fsm) is { } bossRoom) {
-                BeginRoomWait(bossRoom, null, fsm, false);
+                BeginRoomWait(bossRoom, null, held, fsm, false);
             }
         }
 

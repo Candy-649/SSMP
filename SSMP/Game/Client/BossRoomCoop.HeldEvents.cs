@@ -74,6 +74,7 @@ internal partial class BossRoomCoop {
             held.EventName = eventName;
             held.IsAfterDialogue = false;
             held.Shape = null;
+            held.Room = null;
         }
 
         held.Why = why;
@@ -128,7 +129,10 @@ internal partial class BossRoomCoop {
         _heldEvents.Remove(fsm);
         RestoreHero(held);
         held.LetGo(true);
-        EndRoomWaitFor(fsm);
+        if (held.Room is { } room) {
+            EndRoomWait(room, true);
+        }
+
         Logger.Info($"'{GetPath(fsm)}' goes on with '{held.EventName}' in '{held.StateName}': {held.Why}");
     }
 
@@ -146,11 +150,19 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        if (Time.unscaledTime < held.NextNoticeTime) {
+        NotifyLocalWaits(ref held.NextNoticeTime);
+    }
+
+    /// <summary>
+    /// Tells the local player that they wait, and the others that someone does, if they weren't told recently.
+    /// </summary>
+    /// <param name="nextNoticeTime">When they hear it next, in unscaled seconds.</param>
+    private void NotifyLocalWaits(ref float nextNoticeTime) {
+        if (Time.unscaledTime < nextNoticeTime) {
             return;
         }
 
-        held.NextNoticeTime = Time.unscaledTime + NoticeInterval;
+        nextNoticeTime = Time.unscaledTime + NoticeInterval;
         UiManager.InternalChatBox.AddMessage(WaitingMessage);
         TellTeammatesWaiting();
     }
@@ -221,6 +233,11 @@ internal partial class BossRoomCoop {
         /// The part of its boss room that players must be in, for an event that waits for everyone to be in the room.
         /// </summary>
         public RoomShape? Shape;
+
+        /// <summary>
+        /// The room that waits for the other players with it, or null.
+        /// </summary>
+        public BossRoom? Room;
 
         /// <summary>
         /// Whether the local player is there for it, and waits for the others.

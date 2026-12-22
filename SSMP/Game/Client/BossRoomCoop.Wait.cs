@@ -45,6 +45,11 @@ internal partial class BossRoomCoop {
     private static readonly string[] GateOpenEvents = [OpenGateEventName];
 
     /// <summary>
+    /// The rooms that wait for the other players.
+    /// </summary>
+    private readonly List<BossRoom> _waitingRooms = [];
+
+    /// <summary>
     /// Gates that kept the local player in a room that started, which open again unless the fight closes them in time.
     /// </summary>
     private readonly List<UnclaimedGate> _unclaimedGates = [];
@@ -158,7 +163,7 @@ internal partial class BossRoomCoop {
     /// other players.
     /// </summary>
     private IEnumerable<FreedHero> FreedHeroes() {
-        return _bossRooms.Values.Select(room => room.Wait).OfType<FreedHero>().Concat(_heldEvents.Values);
+        return _waitingRooms.Select(room => room.Wait).OfType<FreedHero>().Concat(_heldEvents.Values);
     }
 
     /// <summary>
@@ -168,10 +173,12 @@ internal partial class BossRoomCoop {
     /// <param name="room">The boss room.</param>
     /// <param name="shape">The part of the room that players must be in, or null to find it from the FSM that waits.
     /// </param>
-    /// <param name="fsm">The FSM that waits, or null for an event that was passed on to the scene host.</param>
+    /// <param name="held">The event that is kept for it, or null for one that was passed on to the scene host and for the
+    /// battle of an arena.</param>
+    /// <param name="fsm">The FSM that waits for that event, or null.</param>
     /// <param name="freeHero">Whether to give control back to the local player right away, instead of after the intro
     /// kept it for a while. Not to one who is still walked in, whose way in gives it back as it ends.</param>
-    private void BeginRoomWait(BossRoom room, RoomShape? shape, Fsm? fsm, bool freeHero) {
+    private void BeginRoomWait(BossRoom room, RoomShape? shape, HeldEvent? held, Fsm? fsm, bool freeHero) {
         if (room.Wait is not { } wait) {
             if (shape == null && fsm == null) {
                 return;
@@ -179,7 +186,12 @@ internal partial class BossRoomCoop {
 
             wait = new RoomWait(shape ?? GetRoomShape(room, GetLocalAnchor(room, fsm!)));
             room.Wait = wait;
+            _waitingRooms.Add(room);
             Logger.Info($"Boss room '{GetRoomPath(room)}' waits for the other players");
+        }
+
+        if (held != null) {
+            held.Room = room;
         }
 
         var heroController = HeroController.instance;
@@ -188,15 +200,27 @@ internal partial class BossRoomCoop {
             FreeHero(wait);
         }
 
-        if (fsm?.GameObject == null || !GetInfo(fsm).IsCreature) {
-            return;
+        if (fsm?.GameObject != null && GetInfo(fsm).IsCreature &&
+            (fsm.GameObject.GetComponentInParent<HealthManager>(true) ??
+             fsm.GameObject.GetComponentInChildren<HealthManager>(true)) is { } boss) {
+            KeepFromHarm(wait, boss);
         }
 
-        var healthManager = fsm.GameObject.GetComponentInParent<HealthManager>(true) ??
-                            fsm.GameObject.GetComponentInChildren<HealthManager>(true);
-        if (healthManager != null && !wait.Invincible.ContainsKey(healthManager)) {
-            wait.Invincible[healthManager] = healthManager.IsInvincible;
-            healthManager.IsInvincible = true;
+        // What is out in an arena before its fight is a boss that waits, whatever calls it
+        if (room.Arena != null) {
+            foreach (var creature in room.Arena.GetComponentsInChildren<HealthManager>()) {
+                KeepFromHarm(wait, creature);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Has a creature take no harm while a room waits (see <see cref="EndRoomWait"/>).
+    /// </summary>
+    private static void KeepFromHarm(RoomWait wait, HealthManager creature) {
+        if (!wait.Invincible.ContainsKey(creature)) {
+            wait.Invincible[creature] = creature.IsInvincible;
+            creature.IsInvincible = true;
         }
     }
 
@@ -214,8 +238,9 @@ internal partial class BossRoomCoop {
         }
 
         room.Wait = null;
+        _waitingRooms.Remove(room);
 
-        // A player who left the room, like after giving up, doesn't lose control where they are now
+        // A player who left the room doesn't lose control where they are now
         var heroController = HeroController.instance;
         if (restoreHero && heroController != null && wait.Shape.Contains(heroController.transform.position)) {
             RestoreHero(wait);
@@ -237,20 +262,18 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Stops waiting in the boss room of an FSM, right before what waited in it goes on.
+    /// Whether something in a boss room waits for the other players: an event or a trigger that starts its fight, the
+    /// fight after its dialogue, an event that the local player passed on to the scene host, or the battle of an arena.
     /// </summary>
-    private void EndRoomWaitFor(Fsm fsm) {
-        if (GetBossRoom(fsm) is { } room) {
-            EndRoomWait(room, true);
-        }
+    private bool IsRoomHeld(BossRoom room) {
+        return room.ForwardPending || room.BattleHeld || HoldsEventOf(room);
     }
 
     /// <summary>
-    /// Whether something in a boss room waits for the other players: an event or a trigger that starts its fight, the
-    /// fight after its dialogue, or an event that the local player passed on to the scene host.
+    /// Whether an event is kept with which a boss room waits for the other players.
     /// </summary>
-    private bool IsRoomHeld(BossRoom room) {
-        return room.ForwardPending || _heldEvents.Keys.Any(fsm => GetBossRoom(fsm) == room);
+    private bool HoldsEventOf(BossRoom room) {
+        return _heldEvents.Values.Any(held => held.Room == room);
     }
 
     /// <summary>
@@ -258,22 +281,9 @@ internal partial class BossRoomCoop {
     /// </summary>
     public bool IsLocalHeroInWaitingRoom() {
         var heroController = HeroController.instance;
-        return heroController != null && _bossRooms.Values.Any(room =>
-            room.Wait is { } wait && wait.Shape.Contains(heroController.transform.position)
+        return heroController != null && _waitingRooms.Any(room =>
+            room.Wait!.Shape.Contains(heroController.transform.position)
         );
-    }
-
-    /// <summary>
-    /// Whether a boss room waits for players. A loop rather than a query, as this is asked every frame.
-    /// </summary>
-    private bool HasRoomWait() {
-        foreach (var room in _bossRooms.Values) {
-            if (room.Wait != null) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -282,12 +292,13 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void UpdateRoomWaits() {
         OpenUnclaimedGates();
-        if (!HasRoomWait()) {
+        if (_waitingRooms.Count == 0) {
             return;
         }
 
-        // Finding the rooms of held FSMs may read new rooms
-        foreach (var room in _bossRooms.Values.ToList()) {
+        // Waits end meanwhile
+        foreach (var room in _waitingRooms.ToList()) {
+            ReleaseHeldBattle(room);
             if (room.Wait is not { } wait) {
                 continue;
             }
@@ -313,6 +324,9 @@ internal partial class BossRoomCoop {
 
             LockGates(room, wait);
             KeepHeroFree(heroController, wait);
+            if (room.BattleHeld) {
+                NotifyLocalWaits(ref wait.NextNoticeTime);
+            }
         }
     }
 
@@ -394,15 +408,14 @@ internal partial class BossRoomCoop {
     /// the local player in if they are still there.
     /// </summary>
     private void ClearRoomWaits() {
-        foreach (var room in _bossRooms.Values) {
+        foreach (var room in _waitingRooms.ToList()) {
             // The scene may be changing, so the local player's control stays as it is
             if (room.Root != null) {
                 EndRoomWait(room, false);
-            } else {
-                room.Wait = null;
             }
         }
 
+        _waitingRooms.Clear();
         foreach (var unclaimed in _unclaimedGates) {
             if (unclaimed.Gate.GameObject != null &&
                 GetGateEventName(unclaimed.Gate, GateOpenEvents) is { } openEvent) {
@@ -504,6 +517,11 @@ internal partial class BossRoomCoop {
         /// Since when, in unscaled seconds, the local player has been without control, or null while they have it.
         /// </summary>
         public float? RestrictedSince;
+
+        /// <summary>
+        /// When the players hear next that the local player waits for the battle of an arena, in unscaled seconds.
+        /// </summary>
+        public float NextNoticeTime;
 
         public RoomWait(RoomShape shape) {
             Shape = shape;

@@ -78,7 +78,7 @@ internal partial class BossRoomCoop {
     /// game's data: each room shows its scene only while the scene's flag, quest or wish isn't set as the room loads.
     /// Left out: a way out of a room whose scene plays as the player comes into the next one, where holding the way
     /// out would only shut it while the scene in the next room is still decided as that room loads; and the talk
-    /// before a fight in a boss arena, which already waits for every player there (ArenaCoop.BossStarts). A scene that
+    /// before a fight in a boss arena, which already waits for every player there (BossRoomCoop.ArenaStarts). A scene that
     /// the game sets in several rooms has an entry in each, with the same path, FSM and state.
     /// </summary>
     private static readonly StoryScene[] StoryScenes = [

@@ -298,15 +298,15 @@ internal partial class ArenaCoop {
         Dictionary<ushort, ClientPlayerData> playerData,
         EntityManager entityManager,
         Func<bool> isSharedSave,
-        Func<Func<ClientPlayerData, bool>, bool> haveAllArrivedAt,
-        Action tellTeammatesWaiting
+        Func<BattleScene, bool> holdsBossBattle,
+        Func<BattleScene, Vector2, bool> isInBossArena
     ) {
         _netClient = netClient;
         _playerData = playerData;
         _entityManager = entityManager;
         _isSharedSave = isSharedSave;
-        _haveAllArrivedAt = haveAllArrivedAt;
-        _tellTeammatesWaiting = tellTeammatesWaiting;
+        _holdsBossBattle = holdsBossBattle;
+        _isInBossArena = isInBossArena;
     }
 
     /// <summary>
@@ -352,7 +352,6 @@ internal partial class ArenaCoop {
         _hooks.Add(typeof(BattleScene), "WaveEnd", new Action<Action<BattleScene>, BattleScene>(OnWaveEnd));
         _hooks.Add(typeof(BattleScene), "Update", new Action<Action<BattleScene>, BattleScene>(OnUpdate));
         _hooks.Add(typeof(BattleWave), "WaveStarted", new WaveStartedHook(OnWaveStarted));
-        RegisterBossArenaHooks();
         RegisterSharedWinHooks();
 
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -363,7 +362,6 @@ internal partial class ArenaCoop {
     /// </summary>
     public void DeregisterHooks() {
         _hooks.TakeOff();
-        LeaveBossArenas();
         ForgetRescueThanks();
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
@@ -377,12 +375,6 @@ internal partial class ArenaCoop {
     /// <param name="update">The BattleSceneUpdate packet data.</param>
     public void OnBattleSceneUpdate(BattleSceneUpdate update) {
         if (SceneManager.GetActiveScene().name != update.SceneName) {
-            return;
-        }
-
-        // Word from any player about a boss arena, not only from the scene host
-        if (update.Status == BattleSceneStatus.Waiting) {
-            OnBossWaiting();
             return;
         }
 
@@ -547,7 +539,8 @@ internal partial class ArenaCoop {
         }
 
         // A boss arena starts once every player is in it
-        if (TryHoldBossTriggerStart(self, state)) {
+        if (_heroTriggerTarget == self && IsBossArena(self) && !state.Started && !IsCompleted(self) &&
+            _holdsBossBattle(self)) {
             return;
         }
 
@@ -883,8 +876,6 @@ internal partial class ArenaCoop {
 
         StartOwnArena(self, state);
 
-        ReleaseHeldTriggerStart(self, state);
-        ReleaseHeldBossEvents(self, state);
         UpdateLiveEnd(self, state);
         WatchForABattleThatStopped(self, state);
         OpenGatesThatFinishedClosing(state);
@@ -1629,7 +1620,7 @@ internal partial class ArenaCoop {
     /// <summary>
     /// Whether the battle of an arena was won.
     /// </summary>
-    private static bool IsCompleted(BattleScene battleScene) {
+    internal static bool IsCompleted(BattleScene battleScene) {
         return CompletedField?.GetValue(battleScene) is true;
     }
 
@@ -1660,7 +1651,6 @@ internal partial class ArenaCoop {
     private void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
         _arenas.Clear();
         _lockingHatches.Clear();
-        _heldBossEvents.Clear();
         OnRescueSceneChanged(newScene.name);
         _waveEnemyPlaces.Clear();
         _waveOfMachine.Clear();
@@ -1777,16 +1767,6 @@ internal partial class ArenaCoop {
         /// they walk in.
         /// </summary>
         public readonly List<Gate> HeldGates = [];
-
-        /// <summary>
-        /// Whether the local player walked into the trigger of a boss arena whose start waits for the other players.
-        /// </summary>
-        public bool TriggerStartHeld;
-
-        /// <summary>
-        /// The part of the room that a boss arena takes, once it was worked out.
-        /// </summary>
-        public BossArenaShape? BossShape;
 
         /// <summary>
         /// Whether the end of the fight of an arena without a saved win is still to be played for the local player,

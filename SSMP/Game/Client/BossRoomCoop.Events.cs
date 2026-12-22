@@ -16,8 +16,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// Rules for boss rooms whose fight starts from an event instead of a trigger, like talking, challenging the boss, or a
 /// signal from another object: the event waits until every player is in the room. The room is where the camera locks
-/// inside the boss scene, bounded by the gates of the room. Events that other players' objects send to bosses are
-/// passed on to the scene host, whose game leads the bosses.
+/// inside the boss scene, bounded by the gates of the room. An arena that counts as a boss waits the same way (see
+/// BossRoomCoop.Arenas). Events that other players' objects send to bosses are passed on to the scene host, whose game
+/// leads the bosses.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -169,11 +170,10 @@ internal partial class BossRoomCoop {
         // The scene host holds the event for its bosses, so the local player waits in the room until everyone is in,
         // while the intro of the room plays on for a while first
         room.ForwardPending = true;
-        BeginRoomWait(room, shape, null, false);
+        BeginRoomWait(room, shape, null, null, false);
 
         // The local player wouldn't know why nothing happens, unless an object of the room already waits here
-        if (Time.unscaledTime >= _nextForwardNoticeTime &&
-            !_heldEvents.Keys.Any(fsm => GetBossRoom(fsm) == room)) {
+        if (Time.unscaledTime >= _nextForwardNoticeTime && !HoldsEventOf(room)) {
             _nextForwardNoticeTime = Time.unscaledTime + NoticeInterval;
             UiManager.InternalChatBox.AddMessage(WaitingMessage);
         }
@@ -219,7 +219,33 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Holds back an event that starts the fight of a boss room until every player is in the room.
+    /// The boss room whose fight an event in a state of an FSM starts, or null if it starts none, or one that started
+    /// already.
+    /// </summary>
+    private BossRoom? FindRoomStartedBy(Fsm fsm, FsmState state, string eventName) {
+        var room = GetBossRoom(fsm);
+        if (room == null || room.Started || !room.StartEventNames.Contains(eventName)) {
+            return null;
+        }
+
+        // Triggers wait in their own way
+        if (!IsEventStart(room, fsm, state, eventName) || GetStartTrigger(fsm, state, eventName) != null) {
+            return null;
+        }
+
+        // When the boss of the room waits for every player, the room's own objects play their part of the intro for
+        // each player as they come in
+        if (room.HasBossStarts && !GetInfo(fsm).IsCreature) {
+            return null;
+        }
+
+        // Of the events that an object sends itself, only those of noticing players are caused by players
+        return FsmExecutionStack.ExecutingFsm == fsm && !IsDetectionEvent(state, eventName) ? null : room;
+    }
+
+    /// <summary>
+    /// Holds back an event that starts the fight of a boss room, or of an arena that counts as a boss, until every
+    /// player is in the room.
     /// </summary>
     /// <returns>Whether the event is held back.</returns>
     private bool TryHoldEventStart(Fsm fsm, FsmState state, string eventName) {
@@ -228,24 +254,8 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        var room = GetBossRoom(fsm);
-        if (room == null || room.Started || !room.StartEventNames.Contains(eventName)) {
-            return false;
-        }
-
-        // Triggers wait in their own way
-        if (!IsEventStart(room, fsm, state, eventName) || GetStartTrigger(fsm, state, eventName) != null) {
-            return false;
-        }
-
-        // When the boss of the room waits for every player, the room's own objects play their part of the intro for
-        // each player as they come in
-        if (room.HasBossStarts && !GetInfo(fsm).IsCreature) {
-            return false;
-        }
-
-        // Of the events that an object sends itself, only those of noticing players are caused by players
-        if (FsmExecutionStack.ExecutingFsm == fsm && !IsDetectionEvent(state, eventName)) {
+        var room = FindRoomStartedBy(fsm, state, eventName) ?? FindArenaStartedBy(fsm, state.Name, eventName);
+        if (room == null) {
             return false;
         }
 
@@ -280,7 +290,7 @@ internal partial class BossRoomCoop {
             // intro that sent the event plays on for a while first. An event that another player passed on didn't take
             // control from the local player, who may be busy elsewhere, like sitting on a bench
             var sender = FsmExecutionStack.ExecutingFsm;
-            BeginRoomWait(room, shape, fsm, _forwardedAnchor == null && (sender == null || sender == fsm));
+            BeginRoomWait(room, shape, held, fsm, _forwardedAnchor == null && (sender == null || sender == fsm));
         }
 
         return true;
@@ -368,34 +378,10 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Gets the shape of the part of a room that contains a point: the camera locks of the room around it, on its side
-    /// of each gate.
+    /// of each gate. A boss arena is one part, wherever it is asked from.
     /// </summary>
     private static RoomShape GetRoomShape(BossRoom room, Vector2 anchor) {
-        var shape = new RoomShape(anchor);
-        foreach (var lockArea in room.LockAreas) {
-            if (lockArea != null && ContainsPoint(lockArea, anchor)) {
-                shape.LockAreas.Add(lockArea);
-            }
-        }
-
-        foreach (var gate in room.GateColliders) {
-            if (gate == null || GetWorldBounds(gate) is not { } bounds) {
-                continue;
-            }
-
-            // A gate blocks along its thin side; a point within its span can't tell which side is inside
-            var isVertical = bounds.height >= bounds.width;
-            var coordinate = isVertical ? anchor.x : anchor.y;
-            var min = isVertical ? bounds.xMin : bounds.yMin;
-            var max = isVertical ? bounds.xMax : bounds.yMax;
-            if (coordinate < min) {
-                shape.Limits.Add(new RoomLimit(isVertical, min, true));
-            } else if (coordinate > max) {
-                shape.Limits.Add(new RoomLimit(isVertical, max, false));
-            }
-        }
-
-        return shape;
+        return room.ArenaShape ?? RoomShape.Around(anchor, room.LockAreas, room.GateColliders);
     }
 
     /// <summary>
@@ -717,6 +703,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void ClearBossRooms() {
         _bossRooms.Clear();
+        _arenaRooms.Clear();
         _fsmBossRooms.Clear();
         _fightGraphs.Clear();
         _nextForwardTimes.Clear();
@@ -806,6 +793,21 @@ internal partial class BossRoomCoop {
         public bool ForwardPending;
 
         /// <summary>
+        /// The arena, for one that counts as a boss (see BossRoomCoop.Arenas), or null for a boss room.
+        /// </summary>
+        public BattleScene? Arena;
+
+        /// <summary>
+        /// The part of the scene that such an arena takes.
+        /// </summary>
+        public RoomShape? ArenaShape;
+
+        /// <summary>
+        /// Whether the local player walked into the trigger of such an arena, whose battle waits for the other players.
+        /// </summary>
+        public bool BattleHeld;
+
+        /// <summary>
         /// The wait of the room for the other players, or null while it doesn't wait.
         /// </summary>
         public RoomWait? Wait;
@@ -834,15 +836,65 @@ internal partial class BossRoomCoop {
         /// </summary>
         public readonly List<RoomLimit> Limits = [];
 
-        public RoomShape(Vector2 anchor) {
+        /// <summary>
+        /// The areas that are part of the room whatever its camera locks and gates say.
+        /// </summary>
+        public readonly List<Collider2D> OwnAreas = [];
+
+        /// <summary>
+        /// How far, in units, outside its camera locks a point still counts as within them.
+        /// </summary>
+        private readonly float _lockMargin;
+
+        private RoomShape(Vector2 anchor, float lockMargin) {
             Anchor = anchor;
+            _lockMargin = lockMargin;
+        }
+
+        /// <summary>
+        /// Makes the shape of the part of a room around a point: the camera locks around it, on its side of each gate.
+        /// </summary>
+        /// <param name="anchor">The point.</param>
+        /// <param name="lockAreas">The camera locks of the room.</param>
+        /// <param name="gates">The solid colliders of the gates that bound the room.</param>
+        /// <param name="lockMargin">How far outside its camera locks a point still counts as within them.</param>
+        public static RoomShape Around(
+            Vector2 anchor,
+            IEnumerable<Collider2D> lockAreas,
+            IEnumerable<Collider2D> gates,
+            float lockMargin = 0f
+        ) {
+            var shape = new RoomShape(anchor, lockMargin);
+            shape.LockAreas.AddRange(lockAreas.Where(area => area != null && ContainsPoint(area, anchor)));
+            foreach (var gate in gates) {
+                if (gate == null || GetWorldBounds(gate) is not { } bounds) {
+                    continue;
+                }
+
+                // A gate blocks along its thin side; a point within its span can't tell which side is inside
+                var isVertical = bounds.height >= bounds.width;
+                var coordinate = isVertical ? anchor.x : anchor.y;
+                var min = isVertical ? bounds.xMin : bounds.yMin;
+                var max = isVertical ? bounds.xMax : bounds.yMax;
+                if (coordinate < min) {
+                    shape.Limits.Add(new RoomLimit(isVertical, min, true));
+                } else if (coordinate > max) {
+                    shape.Limits.Add(new RoomLimit(isVertical, max, false));
+                }
+            }
+
+            return shape;
         }
 
         /// <summary>
         /// Whether a point is in the room.
         /// </summary>
         public bool Contains(Vector2 point) {
-            if (LockAreas.Count > 0 && !IsInRegions(LockAreas, point)) {
+            if (IsInRegions(OwnAreas, point)) {
+                return true;
+            }
+
+            if (LockAreas.Count > 0 && !IsWithinLocks(point)) {
                 return false;
             }
 
@@ -855,6 +907,21 @@ internal partial class BossRoomCoop {
 
             return LockAreas.Count > 0 ||
                    Vector2.Distance(point, Anchor) <= (Limits.Count > 0 ? GateRoomRadius : FallbackRoomRadius);
+        }
+
+        /// <summary>
+        /// Whether a point is within the camera locks of the room, or no further outside of one than its margin.
+        /// </summary>
+        private bool IsWithinLocks(Vector2 point) {
+            if (IsInRegions(LockAreas, point)) {
+                return true;
+            }
+
+            return _lockMargin > 0f && LockAreas.Any(area =>
+                area != null && GetWorldBounds(area) is { } bounds &&
+                point.x >= bounds.xMin - _lockMargin && point.x <= bounds.xMax + _lockMargin &&
+                point.y >= bounds.yMin - _lockMargin && point.y <= bounds.yMax + _lockMargin
+            );
         }
     }
 
