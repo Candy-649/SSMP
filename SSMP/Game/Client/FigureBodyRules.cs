@@ -172,6 +172,10 @@ internal static class FigureBodyRules {
         // volley of flares, once each
         new("Control", ["Dust Trap Spike Plate", "Hunter Trap Plate", "Pirate_Flare_Volley"]),
 
+        // The hatch of the submarine, which opens for a player who comes to it, from outside or out of it, and closes
+        // behind them: a partner came out through a hatch that stayed shut (USER 12-22 "我朋友从潜艇出来我看不到门打开")
+        new("Control", ["submersible_outer"]),
+
         // Platforms and parts of floors that only dip and come up again, the scaffolds among them: the kind that hears
         // its own collider, not the kind that hears those of its children and reads where the local player is
         new("depress_plat", ["terrain collider"], idleAction: "Collision2dEventLayer"),
