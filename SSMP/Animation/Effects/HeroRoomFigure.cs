@@ -502,20 +502,11 @@ internal class HeroRoomFigure : ILook {
             return;
         }
 
-        string path;
-        ClipPlay play;
-        Vector3 position;
-        float angle;
-        try {
-            using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
-            path = reader.ReadString();
-            play = ClipPlay.Read(reader);
-            position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            angle = reader.ReadSingle();
-        } catch (IOException) {
-            return;
-        }
-
+        using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
+        var path = reader.ReadString();
+        var play = ClipPlay.Read(reader);
+        var position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+        var angle = reader.ReadSingle();
         copy.Show(path, play, position + new Vector3(0f, 0f, CopyBehind), angle);
     }
 
@@ -530,24 +521,13 @@ internal class HeroRoomFigure : ILook {
     /// Shows the copy of a figure made during play, from the look that <see cref="WriteLoose"/> wrote.
     /// </summary>
     private static void PlayLoose(RoomFigureCopy copy, byte[] info) {
-        string key;
-        ClipPlay play;
-        Vector3 offset;
-        Vector3 scale;
-        float angle;
-        string thrown;
-        try {
-            using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
-            key = reader.ReadString();
-            play = ClipPlay.Read(reader);
-            offset = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            scale = new Vector3(reader.ReadSingle(), reader.ReadSingle(), 1f);
-            angle = reader.ReadSingle();
-            thrown = reader.ReadString();
-        } catch (IOException) {
-            return;
-        }
-
+        using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
+        var key = reader.ReadString();
+        var play = ClipPlay.Read(reader);
+        var offset = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+        var scale = new Vector3(reader.ReadSingle(), reader.ReadSingle(), 1f);
+        var angle = reader.ReadSingle();
+        var thrown = reader.ReadString();
         var shown = copy.ShowLoose(key, play, offset + new Vector3(0f, 0f, CopyBehind), scale, angle);
 
         // With every update rather than when the copy is made: the copy stays for a thing that shows the player right

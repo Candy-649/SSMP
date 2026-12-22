@@ -1168,7 +1168,11 @@ internal class AnimationManager {
             SetShouldDoDamage(id, damageAnimationEffect);
         }
 
-        effect.Play(playerObject, crestType, effectInfo);
+        try {
+            effect.Play(playerObject, crestType, effectInfo);
+        } catch (Exception e) {
+            PartSteps.Tell($"play '{effect.GetType().Name}' on the character of another player", e);
+        }
     }
 
     /// <summary>
@@ -1521,8 +1525,12 @@ internal class AnimationManager {
         _nextLooksAt = Time.unscaledTime + ClipStateEvery;
         var looks = new List<LookInfo>();
         foreach (var (kind, effect) in LookEffects) {
-            if (effect.LocalLook() is { } info) {
-                looks.Add(new LookInfo { Kind = (byte) kind, Info = info });
+            try {
+                if (effect.LocalLook() is { } info) {
+                    looks.Add(new LookInfo { Kind = (byte) kind, Info = info });
+                }
+            } catch (Exception e) {
+                PartSteps.Tell($"say the look '{kind}' of the hero to the other players", e);
             }
         }
 
@@ -1574,7 +1582,11 @@ internal class AnimationManager {
             }
 
             shown |= bit;
-            effect.Show(playerObject!, look.Info);
+            try {
+                effect.Show(playerObject!, look.Info);
+            } catch (Exception e) {
+                PartSteps.Tell($"show the look '{kind}' of another player", e);
+            }
         }
 
         foreach (var (kind, effect) in LookEffects) {
@@ -1587,10 +1599,21 @@ internal class AnimationManager {
                 Logger.Info($"[Looks] Player {id} no longer shows '{kind}' on their character");
             }
 
-            effect.End(playerObject!);
+            EndLook(kind, effect, playerObject!);
         }
 
         _looksShown[id] = shown;
+    }
+
+    /// <summary>
+    /// Ends a look on the character of another player.
+    /// </summary>
+    private static void EndLook(LookKind kind, ILook look, GameObject playerObject) {
+        try {
+            look.End(playerObject);
+        } catch (Exception e) {
+            PartSteps.Tell($"end the look '{kind}' of another player", e);
+        }
     }
 
     /// <summary>
@@ -1598,8 +1621,8 @@ internal class AnimationManager {
     /// </summary>
     /// <param name="playerObject">The character.</param>
     public static void EndLooks(GameObject playerObject) {
-        foreach (var look in LookEffects.Values) {
-            look.End(playerObject);
+        foreach (var (kind, look) in LookEffects) {
+            EndLook(kind, look, playerObject);
         }
     }
 

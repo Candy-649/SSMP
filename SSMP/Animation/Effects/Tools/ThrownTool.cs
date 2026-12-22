@@ -56,90 +56,84 @@ internal class ThrownTool : BaseAttackTool {
             return;
         }
 
-        try {
-            using var reader = new BinaryReader(new MemoryStream(effectInfo));
-            var kind = (ToolMessageKind) reader.ReadByte();
-            var key = (playerObject.GetInstanceID(), reader.ReadByte());
-            switch (kind) {
-                case ToolMessageKind.Spawn:
-                    Spawn(playerObject, key, reader);
-                    break;
-                case ToolMessageKind.State:
-                    ChangeState(key, reader);
-                    break;
-                case ToolMessageKind.Hit:
-                    LandHit(key, reader.ReadByte());
-                    break;
-                case ToolMessageKind.Motion:
-                    Move(key, reader);
-                    break;
-                case ToolMessageKind.Break:
-                    var how = reader.ReadByte();
-                    if (Copies.TryGetValue(key, out var broken) && broken != null) {
-                        ToolCopyRules.GetState(broken.PrefabName)?.Break(broken.gameObject, how);
+        using var reader = new BinaryReader(new MemoryStream(effectInfo));
+        var kind = (ToolMessageKind) reader.ReadByte();
+        var key = (playerObject.GetInstanceID(), reader.ReadByte());
+        switch (kind) {
+            case ToolMessageKind.Spawn:
+                Spawn(playerObject, key, reader);
+                break;
+            case ToolMessageKind.State:
+                ChangeState(key, reader);
+                break;
+            case ToolMessageKind.Hit:
+                LandHit(key, reader.ReadByte());
+                break;
+            case ToolMessageKind.Motion:
+                Move(key, reader);
+                break;
+            case ToolMessageKind.Break:
+                var how = reader.ReadByte();
+                if (Copies.TryGetValue(key, out var broken) && broken != null) {
+                    ToolCopyRules.GetState(broken.PrefabName)?.Break(broken.gameObject, how);
+                    Logger.Info(
+                        $"[Tools] The copy of the partner's '{broken.PrefabName}' ({key.Item2}) breaks ({how}) as " +
+                        $"the partner's did; {DescribePictures(broken.gameObject)}"
+                    );
+                }
+
+                break;
+            case ToolMessageKind.End:
+                if (Copies.TryGetValue(key, out var copy) && copy != null) {
+                    if (ToolCopyRules.GetEveryGamesOwn(copy.PrefabName) != null) {
+                        var from = ToolCopies.MakeGo(copy);
                         Logger.Info(
-                            $"[Tools] The copy of the partner's '{broken.PrefabName}' ({key.Item2}) breaks ({how}) as " +
-                            $"the partner's did; {DescribePictures(broken.gameObject)}"
+                            $"[Tools] The partner's '{copy.PrefabName}' ({key.Item2}) is gone in their game, so " +
+                            $"this game's own goes, in '{from}'"
                         );
-                    }
-
-                    break;
-                case ToolMessageKind.End:
-                    if (Copies.TryGetValue(key, out var copy) && copy != null) {
-                        if (ToolCopyRules.GetEveryGamesOwn(copy.PrefabName) != null) {
-                            var from = ToolCopies.MakeGo(copy);
-                            Logger.Info(
-                                $"[Tools] The partner's '{copy.PrefabName}' ({key.Item2}) is gone in their game, so " +
-                                $"this game's own goes, in '{from}'"
-                            );
-                        } else if (ToolCopyRules.AsInTheGame.Contains(copy.PrefabName)) {
-                            Logger.Info(
-                                $"[Tools] The partner's '{copy.PrefabName}' ({key.Item2}) is gone, and its copy here " +
-                                "goes when it is done"
-                            );
-                        } else {
-                            var drawn = SaysPictures(copy.PrefabName)
-                                ? $"; it was drawn as {DescribePictures(copy.gameObject)}"
-                                : "";
-                            Logger.Info(
-                                $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Item2}) goes, as the " +
-                                $"partner's is gone{drawn}"
-                            );
-                            Object.Destroy(copy.gameObject);
-                        }
-                    }
-
-                    Copies.Remove(key);
-                    break;
-                case ToolMessageKind.Beam:
-                    BeamShot.Play(playerObject, reader);
-                    break;
-                case ToolMessageKind.LiveList:
-                    KeepLive(playerObject, reader);
-                    break;
-                case ToolMessageKind.HurtBy:
-                    // Every game hears it; only the thrower's breaks the thing
-                    if (IsOwnNumber(reader.ReadUInt16())) {
-                        ToolCopies.BreakHurting(key.Item2);
-                    }
-
-                    break;
-                case ToolMessageKind.TakenBy:
-                    // Every game hears it, and its own of the thing goes: the thrower's as well, which stops following
-                    // it
-                    var thrower = reader.ReadUInt16();
-                    if (IsOwnNumber(thrower)) {
-                        ToolCopies.TakenElsewhere(key.Item2);
+                    } else if (ToolCopyRules.AsInTheGame.Contains(copy.PrefabName)) {
+                        Logger.Info(
+                            $"[Tools] The partner's '{copy.PrefabName}' ({key.Item2}) is gone, and its copy here " +
+                            "goes when it is done"
+                        );
                     } else {
-                        TakenElsewhere(thrower, key.Item2);
+                        var drawn = SaysPictures(copy.PrefabName)
+                            ? $"; it was drawn as {DescribePictures(copy.gameObject)}"
+                            : "";
+                        Logger.Info(
+                            $"[Tools] The copy of the partner's '{copy.PrefabName}' ({key.Item2}) goes, as the " +
+                            $"partner's is gone{drawn}"
+                        );
+                        Object.Destroy(copy.gameObject);
                     }
+                }
 
-                    break;
-            }
-        } catch (IOException) {
-            Logger.Warn("Could not read a message about a tool of the partner");
-        } catch (Exception e) {
-            Logger.Warn($"Could not show a tool of the partner: {e.Message}");
+                Copies.Remove(key);
+                break;
+            case ToolMessageKind.Beam:
+                BeamShot.Play(playerObject, reader);
+                break;
+            case ToolMessageKind.LiveList:
+                KeepLive(playerObject, reader);
+                break;
+            case ToolMessageKind.HurtBy:
+                // Every game hears it; only the thrower's breaks the thing
+                if (IsOwnNumber(reader.ReadUInt16())) {
+                    ToolCopies.BreakHurting(key.Item2);
+                }
+
+                break;
+            case ToolMessageKind.TakenBy:
+                // Every game hears it, and its own of the thing goes: the thrower's as well, which stops following
+                // it
+                var thrower = reader.ReadUInt16();
+                if (IsOwnNumber(thrower)) {
+                    ToolCopies.TakenElsewhere(key.Item2);
+                } else {
+                    TakenElsewhere(thrower, key.Item2);
+                }
+
+                break;
         }
     }
 

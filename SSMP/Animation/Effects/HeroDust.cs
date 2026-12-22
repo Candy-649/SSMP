@@ -328,28 +328,24 @@ internal class HeroDust : AnimationEffect, ILook {
         }
 
         var ground = (EnvironmentTypes) effectInfo[1];
-        try {
-            switch ((Kind) effectInfo[0]) {
-                case Kind.SoftLand:
-                    RaiseLanding(hero.softLandingEffectPrefab, playerObject, ground);
-                    break;
-                case Kind.HardLand:
-                    RaiseLanding(hero.hardLandingEffectPrefab, playerObject, ground);
-                    break;
-                case Kind.Jump when effectInfo.Length >= 10:
-                    RaiseJump(
-                        hero.jumpEffectPrefab != null ? hero.jumpEffectPrefab.gameObject : null,
-                        playerObject,
-                        ground,
-                        new Vector2(BitConverter.ToSingle(effectInfo, 2), BitConverter.ToSingle(effectInfo, 6))
-                    );
-                    break;
-                case Kind.BackDash:
-                    RaiseBackDash(hero.backDashPrefab != null ? hero.backDashPrefab.gameObject : null, playerObject);
-                    break;
-            }
-        } catch (Exception e) {
-            Logger.Warn($"Could not raise dust of kind {effectInfo[0]} for another player: {e}");
+        switch ((Kind) effectInfo[0]) {
+            case Kind.SoftLand:
+                RaiseLanding(hero.softLandingEffectPrefab, playerObject, ground);
+                break;
+            case Kind.HardLand:
+                RaiseLanding(hero.hardLandingEffectPrefab, playerObject, ground);
+                break;
+            case Kind.Jump when effectInfo.Length >= 10:
+                RaiseJump(
+                    hero.jumpEffectPrefab != null ? hero.jumpEffectPrefab.gameObject : null,
+                    playerObject,
+                    ground,
+                    new Vector2(BitConverter.ToSingle(effectInfo, 2), BitConverter.ToSingle(effectInfo, 6))
+                );
+                break;
+            case Kind.BackDash:
+                RaiseBackDash(hero.backDashPrefab != null ? hero.backDashPrefab.gameObject : null, playerObject);
+                break;
         }
     }
 
@@ -377,20 +373,16 @@ internal class HeroDust : AnimationEffect, ILook {
             }
         }
 
-        try {
-            for (var at = 0; at + RunLookSize <= info.Length; at += RunLookSize) {
-                KeepRun(
-                    hero.runEffectPrefab != null ? hero.runEffectPrefab.gameObject : null,
-                    playerObject,
-                    copy,
-                    (EnvironmentTypes) info[at + 2],
-                    ReadRunId(info, at),
-                    info[at + 3],
-                    info[at + 4] != 0
-                );
-            }
-        } catch (Exception e) {
-            Logger.Warn($"Could not raise dust of running for another player: {e}");
+        for (var at = 0; at + RunLookSize <= info.Length; at += RunLookSize) {
+            KeepRun(
+                hero.runEffectPrefab != null ? hero.runEffectPrefab.gameObject : null,
+                playerObject,
+                copy,
+                (EnvironmentTypes) info[at + 2],
+                ReadRunId(info, at),
+                info[at + 3],
+                info[at + 4] != 0
+            );
         }
     }
 

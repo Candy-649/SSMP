@@ -111,11 +111,6 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     private static Action<byte[]>? _send;
 
     /// <summary>
-    /// Whether watching the local needle threw, which is logged once and stops it.
-    /// </summary>
-    private static bool _failed;
-
-    /// <summary>
     /// When to look again for a local needle that could not be found, in unscaled time.
     /// </summary>
     private static float _lookAgainAt;
@@ -281,21 +276,17 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// Watches the local needle and tells the other players of a thread to a ring, once a frame.
     /// </summary>
     internal static void WatchLocal() {
-        if (_send == null || _failed || _hero == null) {
+        if (_send == null || _hero == null) {
             return;
         }
 
-        try {
-            WatchNeedle();
-            WatchRingThread();
+        PartSteps.RunOver("watch the harpoon's needle", WatchNeedle);
+        PartSteps.RunOver("watch the harpoon's thread to a ring", WatchRingThread);
+        PartSteps.RunOver("watch the ring that the harpoon struck", static () => {
             if (_fsm != null) {
                 HarpoonRingLook.WatchLocal(_fsm);
             }
-        } catch (Exception e) {
-            _failed = true;
-            HarpoonRingLook.Forget();
-            Logger.Error($"Watching the harpoon's needle to show it to other players threw, so it stops:\n{e}");
-        }
+        });
     }
 
     /// <summary>
@@ -324,18 +315,12 @@ internal class HeroHarpoon : AnimationEffect, ILook {
 
     /// <inheritdoc/>
     public byte[]? LocalLook() {
-        if (_failed || _hero == null || _needle == null || !_needle.gameObject.activeInHierarchy) {
+        if (_hero == null || _needle == null || !_needle.gameObject.activeInHierarchy) {
             return null;
         }
 
-        try {
-            ReadPlace(out var attached, out var position, out var scale, out var angle);
-            return WriteNeedle(attached, position, scale, angle, _thread != null && _thread.activeSelf);
-        } catch (Exception e) {
-            _failed = true;
-            Logger.Error($"Watching the harpoon's needle to show it to other players threw, so it stops:\n{e}");
-            return null;
-        }
+        ReadPlace(out var attached, out var position, out var scale, out var angle);
+        return WriteNeedle(attached, position, scale, angle, _thread != null && _thread.activeSelf);
     }
 
     /// <summary>
@@ -436,26 +421,18 @@ internal class HeroHarpoon : AnimationEffect, ILook {
             return;
         }
 
-        try {
-            using var reader = new BinaryReader(new MemoryStream(effectInfo));
-            switch ((Kind) reader.ReadByte()) {
-                case Kind.RingThread:
-                    PlayRingThread(playerObject, reader);
-                    break;
-            }
-        } catch (IOException) {
-            // A message cut short
+        using var reader = new BinaryReader(new MemoryStream(effectInfo));
+        switch ((Kind) reader.ReadByte()) {
+            case Kind.RingThread:
+                PlayRingThread(playerObject, reader);
+                break;
         }
     }
 
     /// <inheritdoc/>
     public void Show(GameObject playerObject, byte[] info) {
-        try {
-            using var reader = new BinaryReader(new MemoryStream(info));
-            ShowNeedle(playerObject, reader);
-        } catch (IOException) {
-            // A look cut short
-        }
+        using var reader = new BinaryReader(new MemoryStream(info));
+        ShowNeedle(playerObject, reader);
     }
 
     /// <inheritdoc/>

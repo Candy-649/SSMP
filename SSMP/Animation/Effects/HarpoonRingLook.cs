@@ -218,14 +218,8 @@ internal class HarpoonRingLook : ILook {
 
     /// <inheritdoc/>
     public void Show(GameObject playerObject, byte[] info) {
-        try {
-            using var reader = new BinaryReader(new MemoryStream(info));
-            ShowOnRing(playerObject, reader);
-        } catch (IOException) {
-            // A look cut short
-        } catch (Exception e) {
-            PartSteps.Tell("show another player's hold of a ring", e);
-        }
+        using var reader = new BinaryReader(new MemoryStream(info));
+        ShowOnRing(playerObject, reader);
     }
 
     /// <inheritdoc/>

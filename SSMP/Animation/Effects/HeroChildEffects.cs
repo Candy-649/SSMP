@@ -482,15 +482,10 @@ internal class HeroChildEffects : AnimationEffect, ILook {
 
         shown.Said++;
         var changed = false;
-        try {
-            using var stream = new MemoryStream(info);
-            using var reader = new BinaryReader(stream);
-            while (stream.Position < stream.Length) {
-                changed |= ShowPart(playerObject, shown, reader);
-            }
-        } catch (IOException) {
-            // A look cut short
-            return;
+        using var stream = new MemoryStream(info);
+        using var reader = new BinaryReader(stream);
+        while (stream.Position < stream.Length) {
+            changed |= ShowPart(playerObject, shown, reader);
         }
 
         SwitchOffUnsaid(playerObject, shown, changed);

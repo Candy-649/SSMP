@@ -128,11 +128,7 @@ internal class HeroHit : AnimationEffect {
         var prefab = (Kind) effectInfo[0] == Kind.Double
             ? hero.takeHitDoubleEffectPrefab
             : hero.takeHitSingleEffectPrefab;
-        try {
-            Show(prefab, playerObject);
-        } catch (Exception e) {
-            Logger.Warn($"Could not show another player being hit: {e}");
-        }
+        Show(prefab, playerObject);
     }
 
     /// <summary>

@@ -7,7 +7,8 @@ namespace SSMP.Animation;
 /// hidden or the dust of running. The local player says every look that shows with every update of theirs, and says
 /// none that does not (see <see cref="AnimationManager.SendLooks"/>), the way they say what their character plays: a
 /// look that showed and is not in the newest update of theirs ends at once on their character, and one lost on the way
-/// is put right by the next update that arrives.
+/// is put right by the next update that arrives. What one of them throws is told in the log by the one that asks them
+/// all, and leaves the others as they are: none of them catches it for itself.
 /// </summary>
 internal interface ILook {
     /// <summary>
