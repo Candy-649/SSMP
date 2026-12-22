@@ -5762,12 +5762,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature that every game runs by itself is left where it is here as it takes a step of the scene
     /// host's that it would be put at: as it stays where it is (see <see cref="StaysWhereItIs"/>), or as it would touch
-    /// the local player put where the scene host's was, with a part of it that hurts the player (see
-    /// Catches.WouldTouchTheLocalPlayer). It then makes the move from where it is, and a later move puts it there. Of
-    /// the hurts of the user's game of 12-05 that came after a creature was put half a unit and more, four came from
-    /// its body within 0.06 s, after a put of up to 4.6 (19:36:40.668) (USER 12-06: "那个出招挪动，导致偏一点点被打到，
-    /// 改成如果挪动位置会碰到大黄蜂就不挪呢", "挪位置去做吧"). Not where a member who has just come in is told of it, nor
-    /// in a catch, which plays where the player it holds is.
+    /// the local player there (see <see cref="WouldTouchAt"/>). It then makes the move from where it is, and a later
+    /// move puts it there. Not where a member who has just come in is told of it, nor in a catch, which plays where the
+    /// player it holds is.
     /// </summary>
     private bool StaysAtPut(Fsm fsm, CoopSaveUpdate update) {
         if (StaysWhereItIs(fsm, update)) {
@@ -5779,16 +5776,34 @@ internal partial class CoopSave {
         }
 
         var creature = fsm.GameObject;
-        var by = new Vector2(update.Values[0], update.Values[1]) - (Vector2) OwnCreatures.BodyOf(creature).position;
-        if (by.sqrMagnitude < 0.0001f || !Catches.WouldTouchTheLocalPlayer(creature, by)) {
+        var place = new Vector2(update.Values[0], update.Values[1]);
+        if (!WouldTouchAt(creature, place)) {
             return false;
         }
 
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' stays where it is here for '{update.StateName}' of " +
-            $"'{fsm.Name}': put where the scene host's was, {by.magnitude:F1} away, it would touch the local player"
+            $"'{fsm.Name}': put where the scene host's was, " +
+            $"{Vector2.Distance(OwnCreatures.BodyOf(creature).position, place):F1} away, it would touch the local player"
         );
         return true;
+    }
+
+    /// <summary>
+    /// Whether a creature here, put at a place where another game has it, would touch the local player there with a part
+    /// of it that hurts them (see Catches.WouldTouchTheLocalPlayer): it is not put there, and goes on from where it is,
+    /// at the start of a move (see <see cref="StaysAtPut"/>), in one after a player (see CoopSave.OwnFollows), at what
+    /// something outside told it (see <see cref="StaysNear"/>) and where it is moved on by as much as it is late (see
+    /// CoopSave.OwnCatchUp). Of the hurts of the user's game of 12-05 that came after a creature was put half a unit and
+    /// more, four came from its body within 0.06 s, after a put of up to 4.6 (19:36:40.668) (USER 12-06: "那个出招挪动，
+    /// 导致偏一点点被打到，改成如果挪动位置会碰到大黄蜂就不挪呢", "挪位置去做吧"; of a creature after the partner that is put
+    /// more than 3 units off, onto a player who stands by, 12-22: "可以"). Not asked where a member who has just come in
+    /// is told where it is, in a catch or another move that a player's game leads, which plays where that player is,
+    /// nor of a thing that flies by itself and goes off where it hit a player (see <see cref="IsFlyingThing"/>).
+    /// </summary>
+    private static bool WouldTouchAt(GameObject creature, Vector2 place) {
+        var by = place - (Vector2) OwnCreatures.BodyOf(creature).position;
+        return by.sqrMagnitude >= 0.0001f && Catches.WouldTouchTheLocalPlayer(creature, by);
     }
 
     /// <summary>
@@ -5803,15 +5818,15 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature that every game runs by itself is near enough to where that of another game was, as something
     /// outside told it of something there, to be told the same where it is here (see <see cref="OwnCreatureNear"/>;
-    /// USER 12-01 "着重于演出的，就并不需要卡的这么死"). Not one out of sight here (see <see cref="IsUnseen"/>), nor one that a
-    /// member who has just come in is told of. What is wrong of where it is does not grow: it is put where the scene
-    /// host's was as it makes its next move (see <see cref="StaysWhereItIs"/>).
+    /// USER 12-01 "着重于演出的，就并不需要卡的这么死"), or would touch the local player there (see
+    /// <see cref="WouldTouchAt"/>). Not one out of sight here (see <see cref="IsUnseen"/>). What is wrong of where it is
+    /// does not grow: it is put where the scene host's was as it makes its next move (see <see cref="StaysWhereItIs"/>).
     /// </summary>
     private static bool StaysNear(GameObject creature, CoopSaveUpdate update) {
-        return update.PartCount != OwnToldPart &&
-               Vector2.Distance(
-                   OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
-               ) <= OwnCreatureNear && !IsUnseen(creature);
+        var place = new Vector2(update.Values[0], update.Values[1]);
+        return !IsUnseen(creature) &&
+               (Vector2.Distance(OwnCreatures.BodyOf(creature).position, place) <= OwnCreatureNear ||
+                WouldTouchAt(creature, place));
     }
 
     /// <summary>

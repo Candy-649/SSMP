@@ -99,10 +99,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The creatures that are compared with the scene host's in a move after a player, with the state machine and the
-    /// state that they are in, when it started, the farthest they were from where that game's is and how many times
-    /// they were put there, for the log.
+    /// state that they are in, when it started, the farthest they were from where that game's is, how many times they
+    /// were put there and how many they were left where they are, for the log.
     /// </summary>
-    private readonly Dictionary<GameObject, (string Fsm, string State, float Since, float Farthest, int Puts)>
+    private readonly Dictionary<GameObject, (string Fsm, string State, float Since, float Farthest, int Puts, int Left)>
         _followingHost = new();
 
     /// <summary>
@@ -215,7 +215,10 @@ internal partial class CoopSave {
                 $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' goes from '{held.In}' to '{word.StateName}' of " +
                 $"'{machine.FsmName}', in which the game that runs it has it"
             );
-            PutThere(moving, word);
+            if (!WouldTouchAt(moving, word.Place)) {
+                PutThere(moving, word);
+            }
+
             machine.Fsm.SetStateAsItRuns(word.StateName);
             return;
         }
@@ -237,8 +240,8 @@ internal partial class CoopSave {
     /// went there, if it is farther from it than <see cref="OwnCreatureNear"/>; not one knocked back here, through its
     /// knockback and a round trip after (see <see cref="OwnFollowAfterKnock"/>), nor any as long after this game stood
     /// still (see <see cref="_stoodStillAt"/>). By the first word of the game that it was handed to, as it
-    /// turned to another player in the middle of the move, it is put there however near, but where it would touch the
-    /// local player there with a part of it that hurts them (see StaysAtPut).
+    /// turned to another player in the middle of the move, it is put there however near. Where it would touch the local
+    /// player there, it goes on from where it is (see WouldTouchAt), and the next word may put it.
     /// </summary>
     /// <param name="moving">The creature, or a part of one.</param>
     /// <param name="word">Where that of the game that runs it was.</param>
@@ -252,14 +255,19 @@ internal partial class CoopSave {
             : _stoodStillAt;
         if (Time.unscaledTime < stirredAt + word.RoundTrip + OwnFollowAfterKnock ||
             (turned
-                ? moving.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling ||
-                  Catches.WouldTouchTheLocalPlayer(moving, word.Place - (Vector2) at)
+                ? moving.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling
                 : away <= OwnCreatureNear)) {
             return;
         }
 
+        var following = _followingHost[moving];
+        if (WouldTouchAt(moving, word.Place)) {
+            _followingHost[moving] = following with { Left = following.Left + 1 };
+            return;
+        }
+
         PutThere(moving, word);
-        _followingHost[moving] = _followingHost[moving] with { Puts = _followingHost[moving].Puts + 1 };
+        _followingHost[moving] = following with { Puts = following.Puts + 1 };
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' was {away:F1} from where the game that runs it has it in its " +
             $"move '{word.StateName}' after a player" + (turned ? ", as it turned to another," : ",") + " and is put there"
@@ -317,7 +325,7 @@ internal partial class CoopSave {
         if (!_followingHost.TryGetValue(moving, out var following) || following.Fsm != word.FsmName ||
             following.State != word.StateName) {
             EndFollowingHost(moving);
-            following = (word.FsmName, word.StateName, Time.unscaledTime, away, 0);
+            following = (word.FsmName, word.StateName, Time.unscaledTime, away, 0, 0);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' goes after a player by itself in its move " +
                 $"'{word.StateName}' of '{word.FsmName}', {away:F1} from where the game that runs it has it"
@@ -352,7 +360,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Ends the comparing of a creature here with the scene host's, which logs how long it went, how far it was from
-    /// it at the most and how many times it was put there.
+    /// it at the most, how many times it was put there and how many it was not as it would touch the local player.
     /// </summary>
     private void EndFollowingHost(GameObject? moving) {
         if (moving is null || !_followingHost.Remove(moving, out var following)) {
@@ -365,7 +373,9 @@ internal partial class CoopSave {
                 $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' went after a player by itself in " +
                 $"'{following.State}' for {Time.unscaledTime - following.Since:F2} s, " +
                 $"{following.Farthest:F1} from where the game that runs it had it at the most, put there {following.Puts} " +
-                "time(s)"
+                "time(s)" + (following.Left > 0
+                    ? $", and left {following.Left} time(s) as it would touch the local player there"
+                    : "")
             );
         }
     }
