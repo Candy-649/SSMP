@@ -381,13 +381,9 @@ internal partial class ArenaCoop {
         }
 
         // Word from any player about a boss arena, not only from the scene host
-        switch (update.Status) {
-            case BattleSceneStatus.Waiting:
-                OnBossWaiting();
-                return;
-            case BattleSceneStatus.TalkDone:
-                OnBossTalkDone(update.Path, update.PlayerId);
-                return;
+        if (update.Status == BattleSceneStatus.Waiting) {
+            OnBossWaiting();
+            return;
         }
 
         var battleScene = FindBattleScene(update.Path);
@@ -1791,16 +1787,6 @@ internal partial class ArenaCoop {
         /// The part of the room that a boss arena takes, once it was worked out.
         /// </summary>
         public BossArenaShape? BossShape;
-
-        /// <summary>
-        /// Whether the local player finished the talk before the fight of a boss arena.
-        /// </summary>
-        public bool LocalTalkDone;
-
-        /// <summary>
-        /// The other players in the scene who finished the talk before the fight of a boss arena, by their IDs.
-        /// </summary>
-        public readonly HashSet<ushort> TalkDoneBy = [];
 
         /// <summary>
         /// Whether the end of the fight of an arena without a saved win is still to be played for the local player,

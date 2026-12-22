@@ -21,8 +21,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// once every player stands in it, and the players fight it together. What starts the fight differs from arena to arena:
 /// the arena's own trigger, a boss that wakes when a player comes near or hits it, a trigger of the room, or something
 /// the player strikes. Each of them waits until every player is in the arena, and the players hear that someone waits
-/// for them. Where a talk comes before the fight, the fight also waits until every player finished the talk, and a
-/// player who finished first can move while they wait, like in a boss room.
+/// for them. Where a talk comes before the fight, what the talk leads into waits until every player got there (see
+/// BossRoomCoop.SharedSteps).
 /// </summary>
 internal partial class ArenaCoop {
     /// <summary>
@@ -44,14 +44,6 @@ internal partial class ArenaCoop {
         // What lies in the middle of the arena, which a player reaches for, and its trigger once the fight was met
         new("bay_cave_11", "Inspect Region", "Control", "Unencountered", ["INTERACT"]),
         new("bay_cave_11", "Inspect Region", "Control", "Encountered", ["REFIGHT"])
-    ];
-
-    /// <summary>
-    /// The ends of talks before the fight in boss arenas, which wait until every player finished the talk, so that the
-    /// fight doesn't start around a player who is still reading.
-    /// </summary>
-    private static readonly BossStart[] BossTalkEnds = [
-        new("bone_steel_servant", "Steel Servant Scene", "Control", "End Dialogue", ["FINISHED"])
     ];
 
     /// <summary>
@@ -94,13 +86,6 @@ internal partial class ArenaCoop {
     private string BossTeammateWaitingMessage => _playerData.Count <= 1
         ? Lang.Pick("Your teammate is waiting for you.", "你的队友正在等你。")
         : Lang.Pick("A teammate is waiting for you.", "有队友正在等你。");
-
-    /// <summary>
-    /// The message for a player who finished the talk before the fight of a boss arena while a teammate still reads.
-    /// </summary>
-    private string BossTalkWaitingMessage => _playerData.Count <= 1
-        ? Lang.Pick("Waiting for your teammate to finish the dialogue...", "正在等队友看完对话……")
-        : Lang.Pick("Waiting for your teammates to finish the dialogue...", "正在等队友们看完对话……");
 
     /// <summary>
     /// The events of boss arenas that wait for the other players, by the FSM that waits for them.
@@ -183,8 +168,7 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Holds back an event that starts the fight of a boss arena, or ends the talk before it, until every player is
-    /// there.
+    /// Holds back an event that starts the fight of a boss arena until every player is there.
     /// </summary>
     private void OnProcessEvent(
         Action<Fsm, FsmEvent, FsmEventData> orig,
@@ -201,15 +185,13 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Holds back an event of a boss arena that starts its fight or ends the talk before it, while not every player is
-    /// there for it.
+    /// Holds back an event of a boss arena that starts its fight while not every player is in it.
     /// </summary>
     /// <returns>Whether the event is held back.</returns>
     private bool TryHoldBossEvent(Fsm fsm, string stateName, string eventName) {
         // Every event of every FSM of these scenes comes here. The names of the FSM, the state and the event are looked
         // at first, as they cost nothing, while those of the object and its scene are a new string each time
-        if (!MatchesBossStart(BossTalkEnds, fsm.Name, stateName, eventName) &&
-            !MatchesBossStart(BossStarts, fsm.Name, stateName, eventName)) {
+        if (!MatchesBossStart(fsm.Name, stateName, eventName)) {
             return false;
         }
 
@@ -218,9 +200,7 @@ internal partial class ArenaCoop {
             return false;
         }
 
-        var sceneName = gameObject.scene.name;
-        var isTalkEnd = FindBossStart(BossTalkEnds, sceneName, gameObject.name, fsm.Name, stateName, eventName);
-        if (!isTalkEnd && !FindBossStart(BossStarts, sceneName, gameObject.name, fsm.Name, stateName, eventName)) {
+        if (!IsBossStart(gameObject.scene.name, gameObject.name, fsm.Name, stateName, eventName)) {
             return false;
         }
 
@@ -230,48 +210,29 @@ internal partial class ArenaCoop {
         }
 
         var state = GetState(battleScene);
-        if (state.Started) {
-            return false;
-        }
-
-        if (isTalkEnd) {
-            if (!state.LocalTalkDone) {
-                state.LocalTalkDone = true;
-                Send(state.Path, BattleSceneStatus.TalkDone);
-            }
-
-            if (!IsBossHoldActive() || HaveAllFinishedTheTalk(state)) {
-                return false;
-            }
-        } else if (HaveAllArrivedAtBossArena(battleScene, state)) {
+        if (state.Started || HaveAllArrivedAtBossArena(battleScene, state)) {
             return false;
         }
 
         if (!_heldBossEvents.TryGetValue(fsm, out var held) || held.StateName != stateName ||
             held.EventName != eventName) {
-            held = new HeldBossEvent(battleScene, stateName, eventName, isTalkEnd);
+            held = new HeldBossEvent(battleScene, stateName, eventName);
             _heldBossEvents[fsm] = held;
             Logger.Info(
                 $"Holding back '{eventName}' of '{gameObject.name}' in boss arena '{state.Path}' until every player " +
-                (isTalkEnd ? "finished the talk" : "is in the arena")
+                "is in the arena"
             );
-
-            // Like in a boss room, a player who finished the talk can move while the others still read, instead of
-            // standing still for as long as that takes
-            if (isTalkEnd) {
-                BossRoomCoop.FreeHero(held);
-            }
         }
 
-        NotifyBossWait(battleScene, state, isTalkEnd);
+        NotifyBossWait(battleScene, state);
         return true;
     }
 
     /// <summary>
-    /// Whether an FSM, its state and the event could be one of the given starts of boss arenas, by their names alone.
+    /// Whether an FSM, its state and the event could be one of the starts of boss arenas, by their names alone.
     /// </summary>
-    private static bool MatchesBossStart(BossStart[] starts, string fsmName, string stateName, string eventName) {
-        foreach (var start in starts) {
+    private static bool MatchesBossStart(string fsmName, string stateName, string eventName) {
+        foreach (var start in BossStarts) {
             if (start.StateName == stateName && start.FsmName == fsmName && start.EventNames.Contains(eventName)) {
                 return true;
             }
@@ -281,17 +242,16 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Whether an FSM state and event are one of the given starts of boss arenas.
+    /// Whether an FSM state and event are one of the starts of boss arenas.
     /// </summary>
-    private static bool FindBossStart(
-        BossStart[] starts,
+    private static bool IsBossStart(
         string sceneName,
         string objectName,
         string fsmName,
         string stateName,
         string eventName
     ) {
-        foreach (var start in starts) {
+        foreach (var start in BossStarts) {
             if (start.StateName == stateName && start.ObjectName == objectName && start.FsmName == fsmName &&
                 start.EventNames.Contains(eventName) &&
                 string.Equals(start.SceneName, sceneName, StringComparison.OrdinalIgnoreCase)) {
@@ -308,9 +268,6 @@ internal partial class ArenaCoop {
     /// like it does for a player who comes in late.
     /// </summary>
     private void ReleaseHeldBossEvents(BattleScene battleScene, ArenaState state) {
-        // A player who left the scene finishes the talk again when they come back
-        state.TalkDoneBy.RemoveWhere(id => !_playerData.TryGetValue(id, out var other) || !other.IsInLocalScene);
-
         if (_heldBossEvents.Count == 0) {
             return;
         }
@@ -330,15 +287,12 @@ internal partial class ArenaCoop {
                 continue;
             }
 
-            var ready = state.Started || (held.IsTalkEnd
-                ? !IsBossHoldActive() || HaveAllFinishedTheTalk(state)
-                : HaveAllArrivedAtBossArena(battleScene, state));
-            if (ready) {
+            if (state.Started || HaveAllArrivedAtBossArena(battleScene, state)) {
                 _releasedBossEvents.Add(fsm);
                 continue;
             }
 
-            NotifyBossWait(battleScene, state, held.IsTalkEnd);
+            NotifyBossWait(battleScene, state);
         }
 
         foreach (var fsm in _forgottenBossEvents) {
@@ -359,8 +313,7 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Sends an event of a boss arena that waited, if its FSM still waits for it. The end of a talk first takes control
-    /// from the local player again, as the talk had it before they were let move while waiting.
+    /// Sends an event of a boss arena that waited, if its FSM still waits for it.
     /// </summary>
     private void SendHeldBossEvent(Fsm fsm, HeldBossEvent held, string reason) {
         if (fsm.GameObject == null || fsm.ActiveState?.Name != held.StateName) {
@@ -368,10 +321,6 @@ internal partial class ArenaCoop {
         }
 
         Logger.Info($"Sending '{held.EventName}' of '{fsm.GameObject.name}' that waited, since {reason}");
-        if (held.IsTalkEnd) {
-            BossRoomCoop.RestoreHero(held);
-        }
-
         _resendingBossEvent = true;
         try {
             fsm.Event(held.EventName);
@@ -395,7 +344,7 @@ internal partial class ArenaCoop {
             Logger.Info($"Holding back the start of boss arena '{state.Path}' until every player is in the arena");
         }
 
-        NotifyBossWait(battleScene, state, false);
+        NotifyBossWait(battleScene, state);
         return true;
     }
 
@@ -413,7 +362,7 @@ internal partial class ArenaCoop {
         }
 
         if (!HaveAllArrivedAtBossArena(battleScene, state)) {
-            NotifyBossWait(battleScene, state, false);
+            NotifyBossWait(battleScene, state);
             return;
         }
 
@@ -542,20 +491,6 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Whether the other players in the scene finished the talk before the fight of a boss arena, every one of them. A
-    /// player who left the scene isn't waited for.
-    /// </summary>
-    private bool HaveAllFinishedTheTalk(ArenaState state) {
-        foreach (var playerData in _playerData.Values) {
-            if (playerData.IsInLocalScene && !state.TalkDoneBy.Contains(playerData.Id)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
     /// Whether a point lies in a boss arena (see <see cref="GetBossShape"/>).
     /// </summary>
     private static bool IsInBossArena(BattleScene battleScene, ArenaState state, Vector2 point) {
@@ -675,21 +610,14 @@ internal partial class ArenaCoop {
     /// <summary>
     /// Tells the players who waits for whom at a boss arena whose start is held back: a local player who is in the arena
     /// waits for the others, who hear that a teammate waits for them, and a local player whose teammate stands in the
-    /// arena hears that the teammate waits for them, while the teammate hears that they wait. A local player who
-    /// finished the talk before the fight waits for the others to finish it, who hear that a teammate waits for them.
+    /// arena hears that the teammate waits for them, while the teammate hears that they wait.
     /// </summary>
-    private void NotifyBossWait(BattleScene battleScene, ArenaState state, bool isTalkEnd) {
+    private void NotifyBossWait(BattleScene battleScene, ArenaState state) {
         if (Time.unscaledTime < _nextBossNoticeTime || !IsBossHoldActive()) {
             return;
         }
 
         _nextBossNoticeTime = Time.unscaledTime + BossNoticeInterval;
-        if (isTalkEnd) {
-            UiManager.InternalChatBox.AddMessage(BossTalkWaitingMessage);
-            _tellTeammatesWaiting();
-            return;
-        }
-
         var heroController = HeroController.instance;
         if (heroController != null && IsInBossArena(battleScene, state, heroController.transform.position)) {
             UiManager.InternalChatBox.AddMessage(BossWaitingMessage);
@@ -712,21 +640,6 @@ internal partial class ArenaCoop {
 
         _nextBossNoticeTime = Time.unscaledTime + BossNoticeInterval;
         UiManager.InternalChatBox.AddMessage(BossWaitingMessage);
-    }
-
-    /// <summary>
-    /// Remembers that another player finished the talk before the fight of a boss arena.
-    /// </summary>
-    private void OnBossTalkDone(string path, ushort playerId) {
-        var battleScene = FindBattleScene(path);
-        if (battleScene == null) {
-            return;
-        }
-
-        var state = GetState(battleScene);
-        if (state.TalkDoneBy.Add(playerId)) {
-            Logger.Info($"Player {playerId} finished the talk of boss arena '{state.Path}'");
-        }
     }
 
     /// <summary>
@@ -779,7 +692,7 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// An event of an FSM state that starts the fight of a boss arena, or ends the talk before it.
+    /// An event of an FSM state that starts the fight of a boss arena.
     /// </summary>
     private class BossStart {
         public BossStart(string sceneName, string objectName, string fsmName, string stateName, string[] eventNames) {
@@ -817,15 +730,13 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// An event of a boss arena that waits for the other players. For the end of a talk, it also remembers what was
-    /// given back to the local player while they wait.
+    /// An event of a boss arena that waits for the other players.
     /// </summary>
-    private class HeldBossEvent : BossRoomCoop.FreedHero {
-        public HeldBossEvent(BattleScene battleScene, string stateName, string eventName, bool isTalkEnd) {
+    private class HeldBossEvent {
+        public HeldBossEvent(BattleScene battleScene, string stateName, string eventName) {
             BattleScene = battleScene;
             StateName = stateName;
             EventName = eventName;
-            IsTalkEnd = isTalkEnd;
         }
 
         /// <summary>
@@ -842,12 +753,6 @@ internal partial class ArenaCoop {
         /// The event.
         /// </summary>
         public string EventName { get; }
-
-        /// <summary>
-        /// Whether the event ends the talk before the fight, which waits until every player finished the talk rather
-        /// than until every player is in the arena.
-        /// </summary>
-        public bool IsTalkEnd { get; }
     }
 
     /// <summary>

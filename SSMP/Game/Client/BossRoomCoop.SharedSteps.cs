@@ -29,7 +29,8 @@ internal partial class BossRoomCoop {
             "Outro Control"
         ),
         new("aqueduct_05_festival", "Caravan_States", "Conditions", "Festival Outro Finish"),
-        new("bay_fort_12", "Bay Smeebug Scene/Alive/Bay Smeebug", "Dialogue", "Start Battle")
+        new("bay_fort_12", "Bay Smeebug Scene/Alive/Bay Smeebug", "Dialogue", "Start Battle"),
+        new("bone_steel_servant", "Steel Servant Scene", "Control", "Summon Start")
     ];
 
     /// <summary>

@@ -107,10 +107,5 @@ internal enum BattleSceneStatus : byte {
     /// The fight of an arena that counts as a boss waits for a player who is not in it yet, while the player who gets
     /// this stands in it.
     /// </summary>
-    Waiting,
-
-    /// <summary>
-    /// The player finished the talk before the fight of an arena that counts as a boss.
-    /// </summary>
-    TalkDone
+    Waiting
 }
