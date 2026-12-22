@@ -634,12 +634,13 @@ internal partial class BossRoomCoop {
     /// was asked of the shape of a boss room alone, so a fight that starts from a trigger, or in a boss arena, began
     /// around a player who was still walked in through its door and could not move yet. Asked of the others alone, the
     /// game of the one walked in started the room at once, and the others' only once they could move (review of 12-22).
+    /// A later film of the local player's own is not waited for: what waits may be what ends it.
     /// </summary>
     /// <param name="isAtPlace">Whether another player, who is in the scene, is or has been at the place.</param>
     public bool HaveAllArrivedAt(Func<ClientPlayerData, bool> isAtPlace) {
         return AreOthers(
             player => player.IsInLocalScene && isAtPlace(player) && !_playersInCutscene.Contains(player.Id) &&
-                      !IsLocalPlayerArriving && !_localInCutscene
+                      !IsLocalPlayerArriving
         );
     }
 

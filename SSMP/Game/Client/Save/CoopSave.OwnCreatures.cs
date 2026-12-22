@@ -161,6 +161,12 @@ internal partial class CoopSave {
     private const int OwnShownValue = 10;
 
     /// <summary>
+    /// Where in the values of an update of a creature that every game runs by itself its speed is, with how it falls
+    /// after it (see <see cref="GoOnAsThere"/>).
+    /// </summary>
+    private const int OwnSpeedValue = 5;
+
+    /// <summary>
     /// Where in the values of an update of a creature that every game runs by itself its health is, which a member who
     /// has just come into the room is told with it (see TellOwnState).
     /// </summary>
@@ -3208,11 +3214,7 @@ internal partial class CoopSave {
             // A death that its state machines play goes on as fast as it went there, and from as many rolls as the
             // scene host's, and the blow that it died of there, which comes after this word, kills it no more
             if (update.Key == 0) {
-                if (OwnCreatures.BodyOf(creature).TryGetComponent<Rigidbody2D>(out var body)) {
-                    body.linearVelocity = new Vector2(update.Values[7], update.Values[8]);
-                    body.gravityScale = update.Values[9];
-                }
-
+                GoOnAsThere(OwnCreatures.BodyOf(creature), update, 7);
                 if (update.Amounts.Count > 1) {
                     SharedDice.NameOwn(creature);
                     SharedDice.SetRollCounts(creature, update.Amounts.GetRange(1, update.Amounts.Count - 1));
@@ -3635,6 +3637,11 @@ internal partial class CoopSave {
                     "by that"
                 );
                 PutAt(creature, transform.position + off);
+
+                // And goes as there: a gull that had turned round a moment before in the scene host's game, and was
+                // still slowing down, flew on the new way at its full speed here, 5.2 ahead of it until it turned
+                // again (two test games, 12-22)
+                GoOnAsThere(transform, update, OwnSpeedValue);
             } else if (off.magnitude > OwnCreatureDrift) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' as in {player.Username}'s game, " +
@@ -3915,6 +3922,19 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Has a creature go on as fast as it went in the game of a word of it, and fall as there.
+    /// </summary>
+    /// <param name="moves">What moves of the creature.</param>
+    /// <param name="update">The word.</param>
+    /// <param name="at">Where in its values the speed is, with how it falls after it.</param>
+    private static void GoOnAsThere(Transform moves, CoopSaveUpdate update, int at) {
+        if (moves.TryGetComponent<Rigidbody2D>(out var body)) {
+            body.linearVelocity = new Vector2(update.Values[at], update.Values[at + 1]);
+            body.gravityScale = update.Values[at + 2];
+        }
+    }
+
+    /// <summary>
     /// Puts a creature that every game runs by itself where the scene host's was as it took a step, turned the way it
     /// was turned there, going as fast and falling as it fell there, with the rolls and the song that it took the step
     /// with, with what its picks at random kept of their past picks there (see SharedDice.PutPastPicks), with what the
@@ -3963,11 +3983,7 @@ internal partial class CoopSave {
                 // Its fall too, which a state that the way here left out may have switched off: the knight's choice of
                 // a slash of wind in the air did, and the jump that it was then set into never came down (Luminary's
                 // log of 11-19, 20:39:34.777)
-                if (transform.TryGetComponent<Rigidbody2D>(out var body)) {
-                    body.linearVelocity = new Vector2(update.Values[5], update.Values[6]);
-                    body.gravityScale = update.Values[7];
-                }
-
+                GoOnAsThere(transform, update, OwnSpeedValue);
                 ClimbOnFromPut(creature);
             }
         } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&

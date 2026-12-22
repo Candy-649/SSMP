@@ -12,6 +12,10 @@ and `_checkedWith`/`CheckedPartnerId`, `GetCheckedPartner` and `FindPartner` are
 `CheckedMemberIds` and `FindMembers`. The flea game score's `Part` carries bit 1 for playing and bit 2 for running
 the room.
 
+Since 0.5.36 the scene host's game decides the lifts, whatever the save keys are; a player who rides one is told by
+where they are on it (`PlayerUpdate.Carrier`), and one who comes in is told where the lifts are with how the rest of the
+room stands (`CoopSave.Newcomers`), rather than asking for it. Section 5 tells how they went before.
+
 ---------------------------------------------------------------------------------------------------------------------
 ## 0. Cross-cutting facts every model needs
 
