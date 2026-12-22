@@ -169,7 +169,7 @@ internal partial class GamePatcher {
             }
         }
 
-        var zone = new NpcZone(self, trigger, trigger.GetComponents<Collider2D>());
+        var zone = new NpcZone(self, trigger);
 
         // The game hears its player come into a zone only while a state listens to it: one who is already in it as a
         // state begins to listen wakes nothing until they come in again. So does another player who came in while this
@@ -178,12 +178,11 @@ internal partial class GamePatcher {
         // they are coming in.
         var firstListen = NpcZonesHeard.Add(trigger);
         foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player == null || IsLocalHero(player) || !IsInZone(zone.Colliders, player)) {
+            if (player == null || IsLocalHero(player) || !IsPlayerInside(trigger, player)) {
                 continue;
             }
 
-            if (!firstListen ||
-                (NpcZoneArrivals.TryGetValue(player, out var arrival) && !IsInZone(zone.Colliders, arrival))) {
+            if (!firstListen || NpcZoneArrivals.TryGetValue(player, out var arrival) && !WasInside(trigger, arrival)) {
                 zone.PartnersInside.Add(player);
             }
         }
@@ -258,14 +257,14 @@ internal partial class GamePatcher {
 
             NpcZoneLeavers.Clear();
             foreach (var partner in zone.PartnersInside) {
-                if (partner == null || !players.Contains(partner) || !IsInZone(zone.Colliders, partner)) {
+                if (partner == null || !players.Contains(partner) || !IsPlayerInside(zone.Trigger, partner)) {
                     NpcZoneLeavers.Add(partner!);
                 }
             }
 
             foreach (var player in players) {
                 if (player == null || IsLocalHero(player) || zone.PartnersInside.Contains(player) ||
-                    !IsInZone(zone.Colliders, player)) {
+                    !IsPlayerInside(zone.Trigger, player)) {
                     continue;
                 }
 
@@ -288,7 +287,7 @@ internal partial class GamePatcher {
 
             if (NpcZoneLeavers.Count > 0 && zone.PartnersInside.Count == 0 &&
                 zone.Action.triggerExitedEvent is { } exited && !string.IsNullOrEmpty(exited.Name) &&
-                !IsLocalHeroInZone(zone.Colliders)) {
+                (HeroController.SilentInstance is not { } hero || !IsPlayerInside(zone.Trigger, hero.gameObject))) {
                 fsm.Event(exited);
                 continue;
             }
@@ -343,7 +342,7 @@ internal partial class GamePatcher {
         }
 
         if (!NpcZonePartnerCounts.TryGetValue(track, out var counted)) {
-            counted = new NpcZoneCount(track.GetComponents<Collider2D>());
+            counted = new NpcZoneCount();
             NpcZonePartnerCounts[track] = counted;
         }
 
@@ -352,7 +351,7 @@ internal partial class GamePatcher {
             counted.Frame = frame;
             counted.Count = 0;
             foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-                if (player != null && !IsLocalHero(player) && IsInZone(counted.Colliders, player)) {
+                if (player != null && !IsLocalHero(player) && IsPlayerInside(track, player)) {
                     counted.Count++;
                 }
             }
@@ -547,35 +546,23 @@ internal partial class GamePatcher {
         HeroController.SilentInstance is { } hero && hero.gameObject == player;
 
     /// <summary>
-    /// Whether the player of this game is in a zone.
-    /// </summary>
-    private static bool IsLocalHeroInZone(Collider2D[] zone) =>
-        HeroController.SilentInstance is { } hero && IsInZone(zone, hero.gameObject);
-
-    /// <summary>
     /// The collider of a player's body, if they are in the room with it on.
     /// </summary>
     private static Collider2D? GetBody(GameObject player) =>
         player.activeInHierarchy && player.GetComponent<Collider2D>() is { enabled: true } body ? body : null;
 
     /// <summary>
-    /// Whether the body of a player is in a zone.
+    /// Whether a player whose body was somewhere stood in a zone there: whether the place in the zone that is nearest
+    /// to them was within their body.
     /// </summary>
-    private static bool IsInZone(Collider2D[] zone, GameObject player) =>
-        GetBody(player) is { } body && IsInZone(zone, body.bounds);
-
-    /// <summary>
-    /// Whether the bounds of a body meet those of a zone.
-    /// </summary>
-    private static bool IsInZone(Collider2D[] zone, Bounds body) {
-        foreach (var collider in zone) {
-            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy) {
+    private static bool WasInside(TriggerEnterEvent zone, Bounds body) {
+        foreach (var collider in zone.GetComponents<Collider2D>()) {
+            if (!collider.isActiveAndEnabled) {
                 continue;
             }
 
-            var bounds = collider.bounds;
-            if (bounds.min.x <= body.max.x && bounds.max.x >= body.min.x &&
-                bounds.min.y <= body.max.y && bounds.max.y >= body.min.y) {
+            var away = collider.ClosestPoint(body.center) - (Vector2) body.center;
+            if (Mathf.Abs(away.x) <= body.extents.x && Mathf.Abs(away.y) <= body.extents.y) {
                 return true;
             }
         }
@@ -588,8 +575,7 @@ internal partial class GamePatcher {
     /// </summary>
     /// <param name="action">The action that listens to the zone.</param>
     /// <param name="trigger">The zone.</param>
-    /// <param name="colliders">The colliders of the zone.</param>
-    private sealed class NpcZone(TriggerEnterEventSubscribe action, TriggerEnterEvent trigger, Collider2D[] colliders) {
+    private sealed class NpcZone(TriggerEnterEventSubscribe action, TriggerEnterEvent trigger) {
         /// <summary>
         /// The action that listens to the zone.
         /// </summary>
@@ -601,11 +587,6 @@ internal partial class GamePatcher {
         public TriggerEnterEvent Trigger { get; } = trigger;
 
         /// <summary>
-        /// The colliders of the zone.
-        /// </summary>
-        public Collider2D[] Colliders { get; } = colliders;
-
-        /// <summary>
         /// The other players in the zone.
         /// </summary>
         public HashSet<GameObject> PartnersInside { get; } = [];
@@ -614,13 +595,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// How many other players are in a zone that an NPC counts the players in, as of a frame.
     /// </summary>
-    /// <param name="colliders">The colliders of the zone.</param>
-    private sealed class NpcZoneCount(Collider2D[] colliders) {
-        /// <summary>
-        /// The colliders of the zone.
-        /// </summary>
-        public Collider2D[] Colliders { get; } = colliders;
-
+    private sealed class NpcZoneCount {
         /// <summary>
         /// The frame the count is of, or -1 for none yet.
         /// </summary>

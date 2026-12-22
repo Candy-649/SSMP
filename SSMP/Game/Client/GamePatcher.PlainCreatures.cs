@@ -66,9 +66,9 @@ internal partial class GamePatcher {
         typeof(RangeAttacker).GetField("isTargetTrigger", InstanceNonPublicFlags);
 
     /// <summary>
-    /// The flyers of the flocks that are out, with the colliders of the range of each.
+    /// The flyers of the flocks that are out, with the range of each.
     /// </summary>
-    private static readonly Dictionary<FlockFlyer, Collider2D[]> Flyers = new();
+    private static readonly Dictionary<FlockFlyer, TriggerEnterEvent> Flyers = new();
 
     /// <summary>
     /// The flyers that are no longer out, to be let go of.
@@ -150,7 +150,7 @@ internal partial class GamePatcher {
     private static void OnFlyerEnable(Action<FlockFlyer> orig, FlockFlyer self) {
         RollAlike(self.gameObject, "OnEnable", () => orig(self));
         if (self.isActiveAndEnabled && FlyerRangeField?.GetValue(self) is TriggerEnterEvent range && range != null) {
-            Flyers[self] = range.GetComponents<Collider2D>();
+            Flyers[self] = range;
         }
     }
 
@@ -344,7 +344,7 @@ internal partial class GamePatcher {
                 continue;
             }
 
-            var holds = HoldsOther(range.Colliders);
+            var holds = HoldsOther(trigger);
             if (range.HoldsOthers == holds) {
                 continue;
             }
@@ -361,25 +361,9 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Whether the body of another player in the room is in a range.
+    /// Whether another player in the room is in a range.
     /// </summary>
-    private static bool HoldsOther(Collider2D[] range) {
-        foreach (var other in OthersThere) {
-            foreach (var body in PlayerTargetRegistry.GetPlayerColliders(other)) {
-                if (!body.enabled) {
-                    continue;
-                }
-
-                foreach (var part in range) {
-                    if (part != null && part.isActiveAndEnabled && part.Distance(body).isOverlapped) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
+    private static bool HoldsOther(Component range) => OthersThere.Any(other => IsPlayerInside(range, other));
 
     /// <summary>
     /// Does what rolls by dice that every game has alike, those of what rolls, what it rolls, the visit of its room
@@ -407,11 +391,6 @@ internal partial class GamePatcher {
         /// The range.
         /// </summary>
         public TrackTriggerObjects Trigger { get; } = trigger;
-
-        /// <summary>
-        /// The colliders of the range.
-        /// </summary>
-        public Collider2D[] Colliders { get; } = trigger.GetComponents<Collider2D>();
 
         /// <summary>
         /// The larvae that go in for the players in the range.

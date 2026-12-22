@@ -117,7 +117,7 @@ internal partial class GamePatcher {
     /// Cache mapping AlertRange instances to their CachedCollider to avoid frame-by-frame GetComponent allocations.
     /// Uses ConditionalWeakTable to prevent memory leaks from keeping alive AlertRange instances that should be GC'ed.
     /// </summary>
-    private static readonly ConditionalWeakTable<AlertRange, CachedCollider> AlertColliderCache = [];
+    private static readonly ConditionalWeakTable<Component, CachedCollider> RangeColliderCache = [];
 
     /// <summary>
     /// Cache mapping player GameObjects to their CachedPlayerInfo to avoid frame-by-frame native calls.
@@ -614,36 +614,49 @@ internal partial class GamePatcher {
     /// range; otherwise <see langword="false"/>.
     /// </returns>
     private static bool IsPlayerInsideAlertRange(AlertRange alertRange, GameObject player) {
+        return player != null && player.activeInHierarchy && alertRange.InsideGameObjects.Contains(player) ||
+               IsPlayerInside(alertRange, player);
+    }
+
+    /// <summary>
+    /// Whether a player, this game's or another, stands in a range of the room: whether their body touches a shape of
+    /// it that is switched on, as the game hears its own player in it, or, for a figure with its body off, whether
+    /// their place is in one. The one answer for every range, whatever asks it: the alert ranges, the zones of NPCs,
+    /// the ranges of flocks and larvae, of the timers that strike by a player and of the walls of an escape. Each had
+    /// a way of its own, and what was found wrong of one stayed in the others: the zones went by the boxes around the
+    /// shapes alone, which the alert ranges no longer do since 11-15, and the timers asked the game who of this game's
+    /// players is in it, which counts the bodies of the others too since 12-21, so that the lightning struck by a
+    /// player who stood outside of its range while the partner stood in it.
+    /// </summary>
+    /// <param name="range">The range, by any component of its object.</param>
+    /// <param name="player">The player.</param>
+    private static bool IsPlayerInside(Component range, GameObject? player) {
         if (player == null || !player.activeInHierarchy) {
             return false;
-        }
-
-        if (alertRange.InsideGameObjects.Contains(player)) {
-            return true;
         }
 
         // Every collider of the range, as the game hears its own player in any of them that is switched on. A range
         // can keep a shape that is switched off beside the one it reaches with: the attack range of the bombers keeps
         // a switched-off polygon ahead of its box, and the first collider alone was that polygon, so a bomber that
         // went after the partner never had them in reach and never threw (USER 10-24 "不扔炸弹")
-        if (!AlertColliderCache.TryGetValue(alertRange, out var cached)) {
-            cached = new CachedCollider(alertRange.GetComponents<Collider2D>());
-            AlertColliderCache.Add(alertRange, cached);
+        if (!RangeColliderCache.TryGetValue(range, out var cached)) {
+            cached = new CachedCollider(range.GetComponents<Collider2D>());
+            RangeColliderCache.Add(range, cached);
         }
 
-        var alertColliders = cached.Colliders;
-        if (alertColliders.Length == 0) {
+        var rangeColliders = cached.Colliders;
+        if (rangeColliders.Length == 0) {
             return false;
         }
 
         var currentFrame = Time.frameCount;
 
-        // Cache alert collider bounds per frame
+        // Cache the bounds of the range's colliders per frame
         if (cached.FrameCount != currentFrame) {
             cached.FrameCount = currentFrame;
-            for (var i = 0; i < alertColliders.Length; i++) {
-                var alertCollider = alertColliders[i];
-                cached.Bounds[i] = alertCollider != null && alertCollider.enabled ? alertCollider.bounds : default;
+            for (var i = 0; i < rangeColliders.Length; i++) {
+                var collider = rangeColliders[i];
+                cached.Bounds[i] = collider != null && collider.isActiveAndEnabled ? collider.bounds : default;
             }
         }
 
@@ -674,13 +687,10 @@ internal partial class GamePatcher {
             }
         }
 
-        for (var i = 0; i < alertColliders.Length; i++) {
-            var alertCollider = alertColliders[i];
-            if (alertCollider == null || !alertCollider.enabled) {
-                continue;
-            }
-
-            if (IsPlayerInsideAlertCollider(alertCollider, cached.Bounds[i], playerInfo)) {
+        for (var i = 0; i < rangeColliders.Length; i++) {
+            var collider = rangeColliders[i];
+            if (collider != null && collider.isActiveAndEnabled &&
+                IsPlayerInsideCollider(collider, cached.Bounds[i], playerInfo)) {
                 return true;
             }
         }
@@ -689,14 +699,14 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Whether a tracked player overlaps one switched-on collider of an alert range.
+    /// Whether a player overlaps one switched-on collider of a range.
     /// </summary>
-    /// <param name="alertCollider">The collider of the alert range.</param>
-    /// <param name="alertBounds">Its bounds, as they were cached this frame.</param>
+    /// <param name="rangeCollider">The collider of the range.</param>
+    /// <param name="rangeBounds">Its bounds, as they were cached this frame.</param>
     /// <param name="playerInfo">The player's colliders and position, as they were cached this frame.</param>
-    private static bool IsPlayerInsideAlertCollider(
-        Collider2D alertCollider,
-        Bounds alertBounds,
+    private static bool IsPlayerInsideCollider(
+        Collider2D rangeCollider,
+        Bounds rangeBounds,
         CachedPlayerInfo playerInfo
     ) {
         // The boxes around the two first, and then the shapes themselves, as the game's own trigger meets them. A range
@@ -711,18 +721,18 @@ internal partial class GamePatcher {
             }
 
             // 2D box intersection check (ignores Z)
-            if (alertBounds.min.x <= playerBounds.max.x && alertBounds.max.x >= playerBounds.min.x &&
-                alertBounds.min.y <= playerBounds.max.y && alertBounds.max.y >= playerBounds.min.y &&
-                alertCollider.Distance(playerInfo.Colliders[i]).isOverlapped) {
+            if (rangeBounds.min.x <= playerBounds.max.x && rangeBounds.max.x >= playerBounds.min.x &&
+                rangeBounds.min.y <= playerBounds.max.y && rangeBounds.max.y >= playerBounds.min.y &&
+                rangeCollider.Distance(playerInfo.Colliders[i]).isOverlapped) {
                 return true;
             }
         }
 
-        // Fallback check (only if player position is inside the alert bounds in 2D)
+        // Fallback check (only if player position is inside the bounds of the range in 2D)
         var playerPos = playerInfo.Position;
-        if (playerPos.x >= alertBounds.min.x && playerPos.x <= alertBounds.max.x &&
-            playerPos.y >= alertBounds.min.y && playerPos.y <= alertBounds.max.y) {
-            return alertCollider.OverlapPoint(playerPos);
+        if (playerPos.x >= rangeBounds.min.x && playerPos.x <= rangeBounds.max.x &&
+            playerPos.y >= rangeBounds.min.y && playerPos.y <= rangeBounds.max.y) {
+            return rangeCollider.OverlapPoint(playerPos);
         }
 
         return false;
@@ -820,11 +830,11 @@ internal class BoxedBool {
 }
 
 /// <summary>
-/// A wrapper class for the Collider2D references of an alert range to allow caching them in a ConditionalWeakTable.
+/// A wrapper class for the Collider2D references of a range to allow caching them in a ConditionalWeakTable.
 /// </summary>
 internal class CachedCollider(Collider2D[] colliders) {
     /// <summary>
-    /// Every collider on the alert range's object, switched on or not; empty if none is attached.
+    /// Every collider on the range's object, switched on or not; empty if none is attached.
     /// </summary>
     public readonly Collider2D[] Colliders = colliders;
 

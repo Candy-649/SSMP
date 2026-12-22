@@ -154,7 +154,7 @@ internal partial class GamePatcher {
     /// which is the way from the wall to its range, along the one of the two axes that it mostly goes.
     /// </summary>
     private static bool IsPastEscapeWall(EscapeWall wall, GameObject player) {
-        if (IsInZone(wall.Range, player)) {
+        if (IsPlayerInside(wall.Range[0], player)) {
             return true;
         }
 

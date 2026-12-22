@@ -298,15 +298,17 @@ internal static class FigureBodyRules {
     /// <summary>
     /// The scripts of the game that read a tracker of who is in a place through a field of theirs and are mechanisms of
     /// the room, by their class: plates, bridges, gates, bells and spikes that a player sets off by standing in them, the
-    /// sparking grass, the salt spores, which burst at a player within their sight, the things that only take a blow
-    /// while a player is near, and the little things that fly, sway or sing as a player comes near. From the fields of
-    /// every class of the game that hold a tracker (12-21). A tracker read by a script of any other class, by one that
-    /// reads it some other way, or by nothing found, counts no body.
+    /// sparking grass, the salt spores, which burst at a player within their sight, and the little things that fly, sway
+    /// or sing as a player comes near. From the fields of every class of the game that hold a tracker (12-21). A tracker
+    /// read by a script of any other class, by one that reads it some other way, or by nothing found, counts no body.
+    /// Neither does one of a thing that only takes a blow while its player is near (Breakable, Lever, Lever_tk2d,
+    /// SuspendedPlatformCut): whether a blow counts goes by the player who strikes alone (D16, see
+    /// Save.CoopHits.RangeCheckedTypes). They were among these at first, and a lever turned at a strike from outside of
+    /// its range while the partner stood in it (0.5.35).
     /// </summary>
     private static readonly HashSet<string> TrackerReaders = new(StringComparer.Ordinal) {
-        "ActivateRandomChildrenTimer", "BasicSpikes", "BlackThreadStrand", "Breakable", "DriftflyCloud", "FloorBells",
-        "FlockFlyer", "Lever", "Lever_tk2d", "Saltspore", "SilkGrubCocoon", "SuspendedPlatformCut", "TempGate",
-        "TrapBridge", "TrapPressurePlate", "ZapGrassCluster"
+        "ActivateRandomChildrenTimer", "BasicSpikes", "BlackThreadStrand", "DriftflyCloud", "FloorBells", "FlockFlyer",
+        "Saltspore", "SilkGrubCocoon", "TempGate", "TrapBridge", "TrapPressurePlate", "ZapGrassCluster"
     };
 
     /// <summary>

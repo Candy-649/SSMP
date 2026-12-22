@@ -85,7 +85,7 @@ internal partial class GamePatcher {
 
                 foreach (var machine in root.GetComponentsInChildren<PlayMakerFSM>(true)) {
                     if (machine.FsmName == kind.Fsm && machine.name.StartsWith(kind.Zone, StringComparison.Ordinal)) {
-                        CreatureZones[machine.Fsm] = new CreatureZone(machine.GetComponents<Collider2D>());
+                        CreatureZones[machine.Fsm] = new CreatureZone(machine);
                         Logger.Info($"[Zone] '{machine.name}' of '{root.name}' counts every player");
                     }
                 }
@@ -122,7 +122,7 @@ internal partial class GamePatcher {
             zone.WasPartnerInside = zone.PartnerInside;
             zone.PartnerInside = false;
             foreach (var player in players) {
-                if (player != null && !IsLocalHero(player) && IsInZone(zone.Colliders, player)) {
+                if (player != null && !IsLocalHero(player) && IsPlayerInside(zone.Machine, player)) {
                     zone.PartnerInside = true;
                     break;
                 }
@@ -131,7 +131,8 @@ internal partial class GamePatcher {
 
         foreach (var (fsm, zone) in CreatureZones) {
             var heard = zone.PartnerInside ? ZoneEnterEvent :
-                zone.WasPartnerInside && !IsLocalHeroInZone(zone.Colliders) ? ZoneExitEvent : null;
+                zone.WasPartnerInside && (HeroController.SilentInstance is not { } hero ||
+                                          !IsPlayerInside(zone.Machine, hero.gameObject)) ? ZoneExitEvent : null;
             if (heard != null && fsm.ActiveState is { } state && FsmReader.FindTransition(fsm, state, heard) != null) {
                 fsm.Event(heard);
             }
@@ -141,12 +142,12 @@ internal partial class GamePatcher {
     /// <summary>
     /// A zone by which a room goes by where its player is with its creatures.
     /// </summary>
-    /// <param name="colliders">The colliders of the zone.</param>
-    private sealed class CreatureZone(Collider2D[] colliders) {
+    /// <param name="machine">The state machine of the zone.</param>
+    private sealed class CreatureZone(PlayMakerFSM machine) {
         /// <summary>
-        /// The colliders of the zone.
+        /// The state machine of the zone.
         /// </summary>
-        public Collider2D[] Colliders { get; } = colliders;
+        public PlayMakerFSM Machine { get; } = machine;
 
         /// <summary>
         /// Whether another player is in it.

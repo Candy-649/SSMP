@@ -683,34 +683,9 @@ internal partial class GamePatcher {
     /// its reach of a place it may strike if it strikes by a player, as the game asks of its own player.
     /// </summary>
     private static bool CanStrikeBy(ActivateRandomChildrenTimer timer, GameObject player) {
-        return (timer.heroTrigger == null || IsInTracker(timer.heroTrigger, player)) &&
+        return (timer.heroTrigger == null ||
+                timer.heroTrigger.isActiveAndEnabled && IsPlayerInside(timer.heroTrigger, player)) &&
                (timer.heroRadius <= Mathf.Epsilon || HasPlaceWithinReach(timer, player.transform.position));
-    }
-
-    /// <summary>
-    /// Whether a player is in what a range that the game watches for its own player covers, such as that of a timer or
-    /// of a trap bridge: the game's own player as the range has found them, another by their body, or by their place
-    /// for a figure with its body off, as the range is switched on.
-    /// </summary>
-    private static bool IsInTracker(TrackTriggerObjects range, GameObject player) {
-        if (IsLocalHero(player)) {
-            return range.IsInside;
-        }
-
-        if (!range.isActiveAndEnabled) {
-            return false;
-        }
-
-        var body = GetBody(player);
-        foreach (var collider in range.GetComponents<Collider2D>()) {
-            if (collider.enabled && (body != null
-                    ? collider.Distance(body).isOverlapped
-                    : collider.OverlapPoint(player.transform.position))) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
