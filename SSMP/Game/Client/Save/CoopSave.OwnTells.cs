@@ -124,10 +124,10 @@ internal partial class CoopSave {
     /// <summary>
     /// The latest tell from outside a creature that every game runs by itself that each of its state machines took in
     /// the scene host's game: the event, when, by Time.unscaledTime, and whether at the word of another game. In a game
-    /// that follows, the event by which each took a step of the scene host's last (see
+    /// that follows, each event by which it took a step of the scene host's, with when it last did (see
     /// <see cref="ToldAsThereAlready"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, (string Event, float At, bool Worded)> _tellsTaken = new();
+    private readonly Dictionary<Fsm, Dictionary<string, (float At, bool Worded)>> _tellsTaken = new();
 
     /// <summary>
     /// The variables of a state machine that what told it in another game set on it there, while the scene host's game
@@ -601,12 +601,12 @@ internal partial class CoopSave {
     /// </summary>
     private bool TellTakenAlready(Fsm fsm, string by, bool worded) {
         var now = Time.unscaledTime;
-        if (_tellsTaken.TryGetValue(fsm, out var taken) && taken.Event == by && (worded || taken.Worded) &&
-            now - taken.At < OwnTellWindow) {
+        if (_tellsTaken.TryGetValue(fsm, out var events) && events.TryGetValue(by, out var taken) &&
+            (worded || taken.Worded) && now - taken.At < OwnTellWindow) {
             return true;
         }
 
-        _tellsTaken[fsm] = (by, now, worded);
+        _tellsTaken[fsm] = new() { [by] = (now, worded) };
         return false;
     }
 
@@ -616,15 +616,14 @@ internal partial class CoopSave {
     /// scene host's: that tell is the step, which plays once. Told once more, the creature that had come out began to
     /// come out again, from in the middle of its first moves, and the scene host's game was told so (the user's log of
     /// 11-29, 20:12:44.879). The step is taken for one tell of its event alone, and a tell of another event leaves it
-    /// be: one used up by such a tell would let its own come again (review of the tells of every game).
+    /// be: one used up by such a tell would let its own come again (review of the tells of every game). So do the steps
+    /// that it takes after it: kept as the last step alone, that by which a hand of a boss had begun to swipe was
+    /// forgotten with its next two, and told to swipe as the boss got there here 0.04 s later, it began once more, and
+    /// waited 24 away from where it was there for three seconds (two test games, 12-22).
     /// </summary>
     private bool ToldAsThereAlready(Fsm fsm, string by) {
-        if (!_tellsTaken.TryGetValue(fsm, out var taken) || taken.Event != by || !taken.Worded) {
-            return false;
-        }
-
-        _tellsTaken.Remove(fsm);
-        return Time.unscaledTime - taken.At < OwnTellWindow;
+        return _tellsTaken.TryGetValue(fsm, out var events) && events.TryGetValue(by, out var taken) && taken.Worded &&
+               events.Remove(by) && Time.unscaledTime - taken.At < OwnTellWindow;
     }
 
     /// <summary>

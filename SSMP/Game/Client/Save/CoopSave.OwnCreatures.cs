@@ -3767,7 +3767,11 @@ internal partial class CoopSave {
         }
 
         if (way != null) {
-            _tellsTaken[fsm] = (way.Name, Time.unscaledTime, true);
+            if (!_tellsTaken.TryGetValue(fsm, out var events)) {
+                _tellsTaken[fsm] = events = new();
+            }
+
+            events[way.Name] = (Time.unscaledTime, true);
         }
 
         var stays = StaysAtPut(fsm, update);
@@ -7581,6 +7585,7 @@ internal partial class CoopSave {
             var steps = line.Steps;
             var onItsWay = false;
             List<(ClientPlayerData Player, CoopSaveUpdate Step, bool ByItself)>? kept = null;
+
             // Gone with the creature, or with the part of it alone whose move the line waited for: the rest go on
             if (line.MoveThrough is var (gone, _) && gone.FsmComponent == null) {
                 if (creature == null) {
