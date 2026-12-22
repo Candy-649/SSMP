@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using SSMP.Networking.Packet.Data;
-using SSMP.Util;
 
 namespace SSMP.Game.Client.Save;
 
@@ -35,14 +33,6 @@ internal partial class CoopHits {
     private Breakable? _breakingAsTold;
 
     /// <summary>
-    /// The breaks here of this frame, with what broke each, which go at its end, after the hit that broke one: told
-    /// before the hit, which goes as it is made, the other game broke the thing as a touch does, its pieces flung
-    /// straight up and without what a hit does with its break, like the body that some leave, and the hit then found it
-    /// broken (review of 283def0).
-    /// </summary>
-    private readonly List<(CoopHitUpdate Update, string By)> _toldBreaks = [];
-
-    /// <summary>
     /// Registers the hook that tells the others of a break here.
     /// </summary>
     private void RegisterBreakHooks() {
@@ -50,20 +40,13 @@ internal partial class CoopHits {
             BreakMethod,
             new Action<Action<Breakable, float, float, float>, Breakable, float, float, float>(OnBreak)
         );
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent += SendToldBreaks;
     }
 
     /// <summary>
-    /// Stops telling the others of the breaks here.
-    /// </summary>
-    private void ForgetToldBreaks() {
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= SendToldBreaks;
-        _toldBreaks.Clear();
-    }
-
-    /// <summary>
-    /// Hook for a thing that breaks: one of the room, which broke here now, is told to the members in the room at the
-    /// end of the frame (see <see cref="_toldBreaks"/>).
+    /// Hook for a thing that breaks: one of the room, which broke here now, is told to the members in the room, behind
+    /// the hit that broke it, if one did (see ClientUpdateManager.KeepPlace): told before it, the other game broke the
+    /// thing as a touch does, its pieces flung straight up and without what a hit does with its break, like the body
+    /// that some leave, and the hit then found it broken (review of 283def0).
     /// </summary>
     private void OnBreak(
         Action<Breakable, float, float, float> orig,
@@ -82,30 +65,15 @@ internal partial class CoopHits {
         var by = Blow.IsLocalPlayers ? "a hit of this player's"
             : Blow.IsReplayed ? "the replay of a hit of another player's"
             : "something of this game, not a hit: a breaker like the harpoon dash, a touch, a creature or a trap";
-        _toldBreaks.Add((new CoopHitUpdate {
-            Kind = CoopHitKind.ObjectBreak,
-            Scene = scene,
-            Path = path,
-            Responder = nameof(Breakable),
-            Index = (byte) Array.IndexOf(self.GetComponents<Breakable>(), self)
-        }, by));
-    }
-
-    /// <summary>
-    /// Tells the members in the room of the breaks here of this frame (see <see cref="_toldBreaks"/>).
-    /// </summary>
-    private void SendToldBreaks() {
-        if (_toldBreaks.Count == 0) {
-            return;
+        if (SendToRoomMembers(new CoopHitUpdate {
+                Kind = CoopHitKind.ObjectBreak,
+                Scene = scene,
+                Path = path,
+                Responder = nameof(Breakable),
+                Index = (byte) Array.IndexOf(self.GetComponents<Breakable>(), self)
+            })) {
+            NoteTraffic(scene, path, $"broke here by {by}, which the others are told");
         }
-
-        foreach (var (update, by) in _toldBreaks) {
-            if (SendToRoomMembers(update)) {
-                NoteTraffic(update.Scene, update.Path, $"broke here by {by}, which the others are told");
-            }
-        }
-
-        _toldBreaks.Clear();
     }
 
     /// <summary>

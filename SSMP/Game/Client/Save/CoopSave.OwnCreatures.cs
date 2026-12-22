@@ -135,7 +135,7 @@ internal partial class CoopSave {
     /// first (see CoopSave.OwnStrikeBacks), and a step that a blow by no player set off here, which this game alone
     /// takes as the scene host's, for every game, and the others replay as a blow of this game's player (see
     /// CoopHits.TakeByNoPlayer). The number of a blow of this game's player, or of one by no player, is in
-    /// <see cref="CoopSaveUpdate.Key"/> (see CoopSave.OwnBlowSteps).
+    /// <see cref="CoopSaveUpdate.Key"/> (see CoopSave.OwnBlows).
     /// </summary>
     private const ushort OwnHostStruckPart = 11;
 
@@ -193,14 +193,6 @@ internal partial class CoopSave {
     /// their game, or null for none.
     /// </summary>
     private (ushort Striker, uint Strike)? _dyingOfBlow;
-
-    /// <summary>
-    /// The blow of another player, by their ID and its number in their game, that each creature whose state machines
-    /// play its death died of there, as their game told, and died of here as told: the blow comes after the word of the
-    /// death, and kills it no second time, nor do the blows of theirs before it that waited here (see
-    /// <see cref="DiedOfBlow"/>).
-    /// </summary>
-    private readonly Dictionary<HealthManager, (ushort Striker, uint Strike)> _diedOfBlows = new();
 
     /// <summary>
     /// The creatures that every game runs by itself that the game has die now (HealthManager.Die), with, for one whose
@@ -821,10 +813,9 @@ internal partial class CoopSave {
     private void RegisterOwnCreatureHooks() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         OwnThreads.SendToRoomMembers = SendToRoomMembers;
-        CoopHits.ReplayedStrike = TookOthersBlow;
+        CoopHits.ReplayedStrike = TellStrikeDone;
         CoopHits.TakesOthersExtract = TakeOthersExtract;
-        CoopHits.WaitsForAMove = struck => PlaysMoveThrough(struck) != null;
-        CoopHits.DiedOfBlow = DiedOfBlow;
+        CoopHits.LinesUp = LinesUp;
         OwnCreatures.HasNoHealthAsTold = HasNoHealthAsTold;
         OwnCreatures.MakesAlike = machine => LayoutOf(machine.gameObject) != null;
         OwnCreatures.VisitOf = VisitOf;
@@ -1356,14 +1347,16 @@ internal partial class CoopSave {
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
-        // A blow of another player whose steps there it took as they came does not set it off (see
-        // CoopSave.OwnBlowSteps)
-        if (follows && !dies && TookBlowAsThere(self)) {
+        // A blow of another player does not set it off while it is behind the game that tells the blow, whose step at
+        // it comes right behind (see CoopSave.OwnBlows), but for a part of a creature that tells no such step (see
+        // TakeStepHere)
+        if (follows && !dies && IsBehindBlow(self) &&
+            (!OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame)) {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' is not set off from '{self.ActiveStateName}' to " +
                 $"'{toState.Name}' of '{self.Name}' by blow {Blow.Now!.Number} of the player " +
-                $"{Blow.Now.Player}, whose steps in the scene host's game it took already"
+                $"{Blow.Now.Player}, as it is on its way to steps of the scene host's from before it"
             );
             return;
         }
@@ -1737,7 +1730,7 @@ internal partial class CoopSave {
                     update.PartCount = OwnHostStruckPart;
 
                     // The number of the blow of this game's player, or of one by no player, by which every game knows
-                    // the steps at one blow (see CoopSave.OwnBlowSteps)
+                    // the steps at one blow (see CoopSave.OwnBlows)
                     if (blow != null) {
                         update.Key = blow.Number;
                     }
@@ -2077,9 +2070,13 @@ internal partial class CoopSave {
         // with no health left
         var othersToTell = (Blow.IsReplayed || _takingToldLoss) &&
                            !OwnCreatures.RunsHere(self.gameObject) && !DealtFromOutside(self);
-        if (tells && othersToTell && self.hasSpecialDeath && !overrideSpecialDeath &&
-            OwnCreatures.FollowsSceneHost(self.gameObject) && !OwnCreatures.IsMarkedDead(self.gameObject) &&
-            HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm == null && HearsNoHealth(self)) {
+
+        // Nor does it die here at the blow that it died of in the game that tells the blow, in whichever game: the word
+        // of the death comes right behind, with where it looked and which way it fell there (see CoopHitUpdate.Killed)
+        if (tells && (CoopHits.TakesWhatKilledItThere(self) ||
+                      othersToTell && self.hasSpecialDeath && !overrideSpecialDeath &&
+                      OwnCreatures.FollowsSceneHost(self.gameObject) && !OwnCreatures.IsMarkedDead(self.gameObject) &&
+                      HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm == null && HearsNoHealth(self))) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(self.gameObject)}' has no health left here, {self.hp}, at a " +
                 "blow of another player, and plays its death as the scene host's game or theirs tells it"
@@ -2144,15 +2141,6 @@ internal partial class CoopSave {
     /// </summary>
     private bool IsStepOfDeath(Fsm fsm, GameObject creature) {
         return _dying.Count > 0 && DyingOf(creature) != null && (_dyingAsTold || HandedInDeath(fsm));
-    }
-
-    /// <summary>
-    /// Whether a blow of another player is the one that a creature died of there, as their game told, and died of here
-    /// as told, or one of theirs before it: the maestro's little automatons died three times over here, at the step of
-    /// their death, at the word of it and at the blow (the user's log of 11-29, 20:31:47.023).
-    /// </summary>
-    private bool DiedOfBlow(HealthManager health, ushort striker, uint strike) {
-        return _diedOfBlows.TryGetValue(health, out var blow) && blow.Striker == striker && strike <= blow.Strike;
     }
 
     /// <summary>
@@ -3119,7 +3107,7 @@ internal partial class CoopSave {
         }
 
         // Died there just now: it dies here too, as the game has a creature die, though the blow that killed it there
-        // did not here, or has not come yet
+        // did not here
         if (update.PartCount == 2) {
             ForgetAwaitedBlows(creature);
             if (!OwnCreatures.TakeDeath(creature, update.Sequence)) {
@@ -3192,10 +3180,10 @@ internal partial class CoopSave {
                 );
             }
 
-            // It has no health here either, as there, where the blow that killed it did not land here, or has not come
-            // yet: the health that it still had here was taken for health that it has again after a death that it comes
-            // back from at the first step of its death, and a blow of this game's player in it told a death of it once
-            // more (review of cfaf69f)
+            // It has no health here either, as there, where the blow that killed it did not land here: the health that
+            // it still had here was taken for health that it has again after a death that it comes back from at the
+            // first step of its death, and a blow of this game's player in it told a death of it once more (review of
+            // cfaf69f)
             health.hp = 0;
 
             // One that died there for good, not by a death of its own that its state machines play, dies so here too:
@@ -3212,7 +3200,7 @@ internal partial class CoopSave {
             }
 
             // A death that its state machines play goes on as fast as it went there, and from as many rolls as the
-            // scene host's, and the blow that it died of there, which comes after this word, kills it no more
+            // scene host's
             if (update.Key == 0) {
                 GoOnAsThere(OwnCreatures.BodyOf(creature), update, 7);
                 if (update.Amounts.Count > 1) {
@@ -3222,7 +3210,6 @@ internal partial class CoopSave {
 
                 if (update.Amounts[0] > 0) {
                     _dyingOfBlow = (player.Id, (uint) update.Amounts[0]);
-                    _diedOfBlows[health] = (player.Id, (uint) update.Amounts[0]);
                 }
             }
 
@@ -3276,17 +3263,23 @@ internal partial class CoopSave {
         // that the scene host's game is through with the blow, which goes at once, went past the steps there from
         // before the blow, which waited behind the move, and these were then taken over what the blow set off here,
         // and its answer played that again from its start (review of 1397e10). Nor the word that another player struck
-        // it free of the local player, which is of the move that it plays here (see CoopSave.OwnStruckFree)
-        if (!_takingStepsAfterMove &&
-            update.PartCount is not (OwnEmptiedPart or OwnStrikeDonePart or OwnStruckFreePart) &&
-            LineOf(creature) is { MoveThrough: var (waiting, _) } afterMove &&
+        // it free of the local player, which is of the move that it plays here (see CoopSave.OwnStruckFree). The word
+        // that its health came to none waits for no move, but behind a blow of another player that waits here, which
+        // may have been the one that took the last of it, as does everything that that game told after such a blow (see
+        // CoopSave.OwnBlows)
+        if (!_takingStepsAfterMove && update.PartCount is not (OwnStrikeDonePart or OwnStruckFreePart) &&
+            LineOf(creature) is { } waitsIn && (update.PartCount == OwnEmptiedPart
+                ? WaitsBehindBlow(waitsIn, player, update.Order)
+                : WaitsBehind(waitsIn, player, update.Order)) &&
             (MachineKeys.FindOn(creature, update.FsmName) is not { } its || !AwaitsLocalBlow(its.Fsm))) {
-            var at = PlaceInLine(afterMove, player, update);
-            afterMove.Steps.Insert(at, (player, update));
+            var at = PlaceInLine(waitsIn, player, update);
+            waitsIn.Steps.Insert(at, (player, update));
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{update.FsmName}' in " +
-                $"{player.Username}'s game (part {update.PartCount}), which waits behind {at} step(s) of that game " +
-                $"until its move in '{waiting.Name}' is through here"
+                $"{player.Username}'s game (part {update.PartCount}), which waits behind {at} word(s) of that game " +
+                (waitsIn.MoveThrough is var (waiting, _)
+                    ? $"until its move in '{waiting.Name}' is through here"
+                    : "for a blow of another player that waits here")
             );
             return;
         }
@@ -3336,7 +3329,7 @@ internal partial class CoopSave {
 
         // Its health came to none there, after which the next blow, of any player, plays here as the game has it
         if (update.PartCount == OwnEmptiedPart && hasHealth) {
-            TakeOwnEmptied(player, health, update);
+            TakeOwnEmptied(player, health);
             return;
         }
 
@@ -3467,14 +3460,6 @@ internal partial class CoopSave {
             return;
         }
 
-        // A step at a blow of another player on a thing that takes blows by itself waits for the replay of the blow
-        // here, and so does every one after it (see CoopSave.OwnBlowSteps), also as the creature is set onto the scene
-        // host's latest, after which the replays that waited for its move are made (review of 638a2ec: walked in,
-        // the step counted the blow, and the replay counted it again)
-        if (update.PartCount != OwnToldPart && WaitsForReplayedBlow(player, fsm, update)) {
-            return;
-        }
-
         // One out of a state that it went on from by itself another way here, as nothing came of that game (see
         // CoopSave.OwnAlone), is none of the steps that it took since, and takes it out of those at once
         var transform = OwnCreatures.BodyOf(creature);
@@ -3490,10 +3475,10 @@ internal partial class CoopSave {
         }
 
         // One that it did not take here already, and that came after a step there of another state machine of the
-        // creature, or of a part of it, that that one has not got to here yet, as it is on its way there, plays a move
-        // here by itself meanwhile or waits for the replay of a blow, waits behind that one unlooked at, and so does
-        // every one that comes after it, as they came: it is looked at once nothing before it is held here any more,
-        // when what the steps before it tell it is told (see WaitsInLine)
+        // creature, or of a part of it, that that one has not got to here yet, as it is on its way there or plays a
+        // move here by itself meanwhile, waits behind that one unlooked at, and so does every one that comes after it,
+        // as they came: it is looked at once nothing before it is held here any more, when what the steps before it
+        // tell it is told (see WaitsInLine)
         if (found == null && WaitsInLine(player, creature, fsm, update)) {
             return;
         }
@@ -3594,6 +3579,17 @@ internal partial class CoopSave {
                     $"game, which it played here already, as a blow or a hurt set it off, {ahead.Count / 2} kinds " +
                     "of rolls later there"
                 );
+
+                // The last that a blow of another player set off here, as there: it goes on from here by the steps of
+                // that game again, with what that game's worked with and turned as there (see CoopSave.OwnBlows)
+                if (newest && IsAtOthersBlow(player, update)) {
+                    _ownWays.Remove(fsm);
+                    TakeFoundAsTold(fsm, update);
+                    if (FacesOtherwiseThere(took)) {
+                        TurnAsThere();
+                    }
+                }
+
                 return;
             }
 
@@ -3661,9 +3657,7 @@ internal partial class CoopSave {
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
                     $"{player.Username}'s game, and turns round"
                 );
-            } else if (newest && took.Looks && !TurnsByItself(creature, update) &&
-                       !Mathf.Approximately(took.Facing, update.Values[2]) &&
-                       Mathf.Approximately(transform.localScale.x, took.Facing)) {
+            } else if (newest && took.Looks && FacesOtherwiseThere(took)) {
                 // Facing the way it faced there as it took the step, when that is the step it is at, the step looks at
                 // the players (see LooksAtPlayersAt), it does not crawl turned by itself (see TurnsByItself) and the
                 // state has not turned it here since: it faced the player it went after where this game has them. A
@@ -3672,11 +3666,22 @@ internal partial class CoopSave {
                 // that the state gave it the way it faced turns with it: turned alone, a flying pilgrim charged on
                 // backwards the way it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left, and
                 // died 18.9 from where it died there (the user's log of 12-01, 21:23:25.720)
-                Logger.Info($"[Own creatures] '{place}' faces the way it does in {player.Username}'s game");
-                TurnTo(creature, fsm.ActiveState, update.Values[2]);
+                TurnAsThere();
             }
 
             return;
+
+            // Whether it faced the other way there as it took the step, does not crawl turned by itself, and was not
+            // turned here since
+            bool FacesOtherwiseThere(OwnStep step) {
+                return !TurnsByItself(creature, update) && !Mathf.Approximately(step.Facing, update.Values[2]) &&
+                       Mathf.Approximately(transform.localScale.x, step.Facing);
+            }
+
+            void TurnAsThere() {
+                Logger.Info($"[Own creatures] '{place}' faces the way it does in {player.Username}'s game");
+                TurnTo(creature, fsm.ActiveState, update.Values[2]);
+            }
         }
 
         // A step that it gets to by itself from where it is, a moment behind, as fast and as far as there, does not
@@ -3694,10 +3699,10 @@ internal partial class CoopSave {
             return;
         }
 
-        // At a blow of another player, whose replay here comes after it, and sets this state machine off no more (see
-        // CoopSave.OwnBlowSteps)
-        if (IsAtOthersBlow(player, update)) {
-            _blowsAsThere[fsm] = BlowOf(player, update);
+        // At a blow of another player, which set it off another way here, if at all (see CoopSave.OwnBlows): what it
+        // took on that way is no step of that game's
+        if (IsAtOthersBlow(player, update) && _ownSteps.TryGetValue(fsm, out var taken)) {
+            taken.RemoveAll(step => step.OwnWay);
         }
 
         // One into a state that the creature here is past on its way, as the two games went on from the same state by
@@ -6844,13 +6849,13 @@ internal partial class CoopSave {
     /// with every step after it of the creature's state machines and of its parts, as they came (see
     /// <see cref="InLine"/>), until it is through its move here (see <see cref="UpdateStepsInLine"/>), or is set onto
     /// them half a second after the first of the steps before it came (see <see cref="UpdateKeptSteps"/>), and every
-    /// blow of another player on its creature too (see CoopHits.WaitsForAMove). Taken
-    /// as it came, after the steps before it, all at once, the map seller, still in the air in her stomp here a moment
-    /// behind, was put down where the scene host's had landed, 6.7 away, and set into her next move (Luminary's log of
-    /// 11-22, 20:39:03.332; USER 11-23 "都说了多少遍了让客机一招演完，怎么还会有沙克拉被直接拉到地上的道理？"). So does one that
-    /// is still on its way to where the scene host's was (see <see cref="StillOnItsWay"/>). Not one on a way of its own
-    /// from a blow or a hurt here, nor one that does not get to the first of the steps before it by itself any more,
-    /// whose steps are taken as they came at once (see <see cref="TakeKeptSteps"/>). Whether it keeps the step.
+    /// blow of another player on its creature too (see <see cref="LinesUp"/>). Taken as it came, after the steps before
+    /// it, all at once, the map seller, still in the air in her stomp here a moment behind, was put down where the
+    /// scene host's had landed, 6.7 away, and set into her next move (Luminary's log of 11-22, 20:39:03.332; USER
+    /// 11-23 " 都说了多少遍了让客机一招演完，怎么还会有沙克拉被直接拉到地上的道理？"). So does one that is still on its way to where the scene host's
+    /// was (see <see cref="StillOnItsWay"/>). Not one on a way of its own from a blow or a hurt here, nor one that
+    /// does not get to the first of the steps before it by itself any more, whose steps are taken as they came at
+    /// once (see <see cref="TakeKeptSteps"/>). Whether it keeps the step.
     /// </summary>
     private bool KeepsForAfterMove(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
         if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart || _ownWays.Contains(fsm)) {
@@ -6880,8 +6885,8 @@ internal partial class CoopSave {
         // ToldOnTheWay), only the steps of this one wait, and the creature goes on, the blows on it too (review of
         // 410e06d: the whole brawler of the coral would have waited, and the blows on it, up to 0.3 s, for its
         // breaking of the spikes to be told); behind one of the creature's own, it waits in line already, and the
-        // blows go on as well (see WaitsInLine). Not one at a blow, whose replay comes here right after it, and would
-        // set this one off as well (see CoopSave.OwnBlowSteps): those before it go with it, as they came
+        // blows go on as well (see WaitsInLine). Not one at a blow, which played here just now and left this one where
+        // it was for it (see CoopSave.OwnBlows): those before it go with it, as they came
         if (!Reaches(fsm, kept[0].Step.StateName, [])) {
             if (update.PartCount is OwnStruckPart or OwnHostStruckPart) {
                 return false;
@@ -6933,12 +6938,9 @@ internal partial class CoopSave {
     /// (Luminary's log of 12-12, 20:26:30, 20:27:53 and 20:28:19.203). And put ahead of the creature here, a step took
     /// the counts of the rolls of its object there with it, which the steps that were yet to come here counted once
     /// more: the hunter of the bone town called its spikes up elsewhere than there (the user's log of 12-06,
-    /// 21:31:03.894). A step at a blow of another player plays the blow here once it is taken, and the replay of the
-    /// blow, which comes meanwhile, sets its state machine off no more (review of 6da54a5: played from where the state
-    /// machine was here, and then by the step, the blow counted twice). A step at a blow, which answers the blow here
-    /// too, waits only behind a step that another state machine is on its way to or that waits for the replay of a
-    /// blow (see HeldBefore), not behind a move played here by itself nor the steps in line behind one (review of
-    /// 3c95bf49: it joined those, its blow was not played here, and its state machine took the blow seconds late). Not
+    /// 21:31:03.894). A step at a blow waits only behind a step that another state machine is on its way to (see
+    /// HeldBefore), not behind a move played here by itself nor the steps in line behind one (review of 3c95bf49: it
+    /// joined those, and its state machine took the blow seconds late). Not
     /// while this game takes steps in one go, nor a step for a member who has just come in, nor one of a state machine
     /// on a way of its own or in a move that another player's game leads, which goes by the scene host's steps alone.
     /// Whether it waits.
@@ -6966,10 +6968,6 @@ internal partial class CoopSave {
                   (at > 0 ? $" and {at} step(s) of that game" : "")
                 : $"and waits in line behind {at} step(s) of that game")
         );
-
-        if (IsAtOthersBlow(player, update)) {
-            _blowsAsThere[fsm] = BlowOf(player, update);
-        }
 
         return true;
     }
@@ -7019,10 +7017,9 @@ internal partial class CoopSave {
     /// every game runs by itself, or of a part of it, still holds here, and that came from the same game before a step
     /// of that game's of this one (CoopSaveUpdate.Order), with that state machine, or null: one that it is on its way
     /// to (see <see cref="KeepOwnStep"/>), but for one on a way of its own or in a move that another player's game
-    /// leads, whose kept steps may be past (as for ToldOnTheWay); or one that waits for the replay of a blow (see
-    /// <see cref="WaitsForReplayedBlow"/>). Those that wait for a move that the creature plays here by itself are in its
-    /// line already (see <see cref="WaitsForOwnMove"/>). Not for one of a state machine on a way of its own or in a move
-    /// that another player's game leads, which goes by the scene host's steps alone.
+    /// leads, whose kept steps may be past (as for ToldOnTheWay). Those that wait for a move that the creature plays
+    /// here by itself are in its line already (see <see cref="WaitsForOwnMove"/>). Not for one of a state machine on a
+    /// way of its own or in a move that another player's game leads, which goes by the scene host's steps alone.
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="player">The player whose game the step came from.</param>
@@ -7043,13 +7040,6 @@ internal partial class CoopSave {
             var (from, first, _) = pair.Value[0];
             if (IsOther(pair.Key) && !_ownWays.Contains(pair.Key) && !_ledMoves.ContainsKey(pair.Key) &&
                 IsBefore(from, first)) {
-                return (pair.Key, first);
-            }
-        }
-
-        foreach (var pair in _stepsForBlows) {
-            var (from, first) = pair.Value[0];
-            if (IsOther(pair.Key) && IsBefore(from, first)) {
                 return (pair.Key, first);
             }
         }
@@ -7141,7 +7131,8 @@ internal partial class CoopSave {
     /// <see cref="InLine"/>), as they came, up to one that still waits behind a step held here of another state
     /// machine of the creature (see <see cref="HeldFor"/>), or after one that puts it into a line again, behind which
     /// the rest wait as they came, but for one that waits for a move that the creature plays here by itself, after which
-    /// each of the rest is looked at still (see <see cref="WaitsForOwnMove"/>). The steps that the state machines of
+    /// each of the rest is looked at still (see <see cref="WaitsForOwnMove"/>), or up to a blow of another player whose
+    /// thing cannot take it yet (see <see cref="TakeWord"/>). The steps that the state machines of
     /// the creature took by themselves since the line began are looked at for them all the while (see
     /// <see cref="_lineTaken"/>).
     /// </summary>
@@ -7165,7 +7156,10 @@ internal partial class CoopSave {
                     return;
                 }
 
-                OnOwnCreature(steps[i].Player, steps[i].Step);
+                if (!TakeWord(steps[i].Player, steps[i].Step)) {
+                    PutInLine(creature, steps.Skip(i), line.Since);
+                    return;
+                }
             }
         } finally {
             _lineTaken = taken;
@@ -7367,7 +7361,7 @@ internal partial class CoopSave {
             try {
                 TakeKeptSteps(fsm);
                 foreach (var (player, step) in after) {
-                    OnOwnCreature(player, step);
+                    TakeWord(player, step, true);
                 }
             } finally {
                 _takingStepsAfterMove = false;
@@ -7551,13 +7545,13 @@ internal partial class CoopSave {
     /// machine: the state machine that plays its move through first got by itself to the last of the steps before them
     /// (USER 11-23 "一招演完立刻演下一招"), or is no longer on its way to where the scene host's was as it took the
     /// first of them (see <see cref="StillOnItsWay"/>), and no other state machine of the creature, or of a part of
-    /// it, still holds a step of that game's from before it (see <see cref="HeldFor"/>), as it got there or had the
-    /// replay of the blow. One that went on a way of its own from a blow or a hurt here meanwhile, or that does not get
-    /// to the first of those by itself any more, takes them now as well, after those, as before (see
-    /// <see cref="TakeKeptSteps"/>), and one that does not get to those in time is set onto them and these (see
-    /// <see cref="UpdateKeptSteps"/>). Where one of them is a step that a state machine of the creature gets
-    /// to by itself again, or one that waits behind a step held here again, the rest wait once more (see
-    /// <see cref="TakeLine"/>).
+    /// it, still holds a step of that game's from before it (see <see cref="HeldFor"/>), as it got there. A blow of
+    /// another player at the head of the line is taken as soon as its thing can take it (see
+    /// <see cref="TakeStrikesAtHead"/>). One that went on a way of its own from a blow or a hurt here meanwhile, or
+    /// that does not get to the first of those by itself any more, takes them now as well, after those, as before (see
+    /// <see cref="TakeKeptSteps"/>), and one that does not get to those in time is set onto them and these (see <see
+    /// cref="UpdateKeptSteps"/>). Where one of them is a step that a state machine of the creature gets to by itself
+    /// again, or one that waits behind a step held here again, the rest wait once more (see <see cref="TakeLine"/>).
     /// </summary>
     private void UpdateStepsInLine() {
         if (_stepsInLine.Count == 0) {
@@ -7596,7 +7590,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            if (HeldFor(steps[0]) is var (_, held) && held != steps[0].Step) {
+            if (HeldFor(steps[0]) is var (_, held) && held != steps[0].Step || !TakeStrikesAtHead(creature, line)) {
                 continue;
             }
 
@@ -7696,7 +7690,7 @@ internal partial class CoopSave {
             }
 
             foreach (var (player, step) in line?.Steps ?? []) {
-                OnOwnCreature(player, step);
+                TakeWord(player, step, true);
             }
         } finally {
             _takingStepsAfterMove = false;
@@ -7705,16 +7699,6 @@ internal partial class CoopSave {
             _stepsAsIs.Clear();
             _atStepAsIs.Clear();
         }
-    }
-
-    /// <summary>
-    /// The state machine of a creature that every game runs by itself, which an object is or is a part of, that plays
-    /// a move through here before steps of the scene host's that came meanwhile, behind which every step of the
-    /// creature, what a step did there and every blow of another player on it wait in its line (see
-    /// <see cref="KeepsForAfterMove"/>; CoopHits.WaitsForAMove), or null.
-    /// </summary>
-    private Fsm? PlaysMoveThrough(GameObject of) {
-        return LineOf(of)?.MoveThrough?.Fsm;
     }
 
     /// <summary>
@@ -8000,8 +7984,9 @@ internal partial class CoopSave {
     /// gets to by itself (see _keptOwnSteps), or to where that one was (see StillOnItsWay), and that it does not get to
     /// by itself, as it plays its move through first (see KeepsForAfterMove), with what that game told of what its
     /// steps did there; from one that came while another state machine of the creature, or of a part of it, still
-    /// held a step of that game's from before it here (see WaitsInLine); or from one that came while the creature played
-    /// a move here by itself (see WaitsForOwnMove). Every step after it of the creature's state machines and of its
+    /// held a step of that game's from before it here (see WaitsInLine); from one that came while the creature played
+    /// a move here by itself (see WaitsForOwnMove); or from a blow of another player whose thing could not take it yet
+    /// (see LinesUp). Every step after it of the creature's state machines and of its
     /// parts waits behind it, and they are taken in that order once nothing before them is held here any more (see
     /// UpdateStepsInLine). A creature has one line at a time.
     /// </summary>
@@ -8009,7 +7994,7 @@ internal partial class CoopSave {
         /// <summary>
         /// The state machine that plays its move through first, with its step that it does not get to by itself (see
         /// KeepsForAfterMove), behind which what a step did there and the blows of other players on the creature wait
-        /// as well (see PlaysMoveThrough), or null for a line behind steps that other state machines hold, which those
+        /// as well (see WaitsBehind), or null for a line behind steps that other state machines hold, which those
         /// do not wait for, as they did not before.
         /// </summary>
         public (Fsm Fsm, CoopSaveUpdate Step)? MoveThrough;

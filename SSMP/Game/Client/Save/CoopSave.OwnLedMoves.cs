@@ -69,9 +69,8 @@ internal partial class CoopSave {
     /// <summary>
     /// The steps of moves of other players' that came to the scene host's game before it met the move, in the order
     /// that they came, each taken as the move starts here or let go of where it never does (see
-    /// <see cref="MeetLedMove"/>). The steps that the state machine of a creature takes at once as a blow extracts from
-    /// it are told before the blow, and come before it, and the blow may be held besides (review of 92d7aab: the
-    /// scene host's game let them go, and the fat one stood where it gave way to the blow all through the extraction).
+    /// <see cref="MeetLedMove"/>): let go of, those of an extraction left the fat one standing where it gave way to the
+    /// blow all through it (review of 92d7aab).
     /// </summary>
     private readonly Dictionary<Fsm, List<(ushort Leader, ulong Number, ulong Step, CoopSaveUpdate Word)>>
         _earlyLedSteps = new();

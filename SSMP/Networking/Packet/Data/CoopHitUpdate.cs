@@ -108,6 +108,13 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
     public ushort Sets { get; set; }
 
     /// <summary>
+    /// For a blow on a creature that every game runs by itself: that the creature died of it in the game it comes from,
+    /// whose word of the death comes right behind it. It takes the health of the creature in every other game, and that
+    /// word has it die there, where it looks and falls as there (see CoopSave.OnOwnCreatureDie).
+    /// </summary>
+    public bool Killed { get; set; }
+
+    /// <summary>
     /// For damage without a hit that is a tick of what a player left on a creature that every game runs by itself, the
     /// poison of a tool or the zap of a rod, or of what the room left on it, like the dust of a barnacle: its name (see
     /// CoopHits.OwnTags). "" for any other.
@@ -149,6 +156,12 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
     public float CameAt { get; set; }
 
     /// <summary>
+    /// The player whose game this game got it from, which gave it its <see cref="Order"/>, also where that game passed
+    /// it on for another (see <see cref="PassedOn"/>). It is not sent.
+    /// </summary>
+    public ushort Teller { get; set; }
+
+    /// <summary>
     /// A copy of this update, for sending the same hit to one more player. The hit itself is shared: nothing changes it
     /// once it is queued.
     /// </summary>
@@ -170,6 +183,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
             ExtraDamage = ExtraDamage,
             Took = Took,
             Sets = Sets,
+            Killed = Killed,
             Tag = Tag,
             ByNoPlayer = ByNoPlayer,
             AwardsJournal = AwardsJournal,
@@ -197,6 +211,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         packet.Write(ExtraDamage);
         packet.Write(Took);
         packet.Write(Sets);
+        packet.Write(Killed);
         packet.Write(Tag);
         packet.Write(ByNoPlayer);
         packet.Write(AwardsJournal);
@@ -224,6 +239,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         ExtraDamage = packet.ReadBool();
         Took = packet.ReadInt();
         Sets = packet.ReadUShort();
+        Killed = packet.ReadBool();
         Tag = packet.ReadString();
         ByNoPlayer = packet.ReadBool();
         AwardsJournal = packet.ReadBool();

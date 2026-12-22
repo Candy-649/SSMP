@@ -16,8 +16,6 @@ namespace SSMP.Game.Client.Save;
 ///   vine took the first and turned the second away in one game only. It opened in one game and stood in the other (USER
 ///   10-29, "两边没有同时破墙，我都进去了，她还在外面打门"). The same as <see cref="LetReplaysPastHitPause"/> does for the
 ///   game's own breakable things.
-/// - A creature plays a move through here before steps of the scene host's that came before (see
-///   <see cref="WaitsForAMove"/>).
 /// - A state machine is on its way to the state that theirs took it in (see <see cref="ComesToTake"/>), or a thing that
 ///   caught a player there is (see <see cref="CatchWaits"/>), or one that chases is still coming out (see
 ///   <see cref="ApplyThrownChase"/>).
@@ -25,7 +23,8 @@ namespace SSMP.Game.Client.Save;
 ///   come, the strikes on all 15 were dropped, and they stayed whole here (12-01 22:11:29; USER 12-04 "123去修", to
 ///   "这一下先留 1 秒左右，泡泡出来了再算到它身上").
 /// What comes while something earlier for the same thing waits, waits behind it, so that a thing takes everything in the
-/// order in which it was done to it there.
+/// order in which it was done to it there. A strike on a creature that every game runs by itself waits in the line of
+/// that creature instead, in its place among the steps of the game that runs it (see <see cref="LinesUp"/>).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -62,18 +61,59 @@ internal partial class CoopHits {
     }
 
     /// <summary>
+    /// Whether this game takes a strike now whether its thing can take it or not (see <see cref="TakeFromLine"/>).
+    /// </summary>
+    private static bool _takesNow;
+
+    /// <summary>
     /// Takes what another game told, or has it wait.
     /// </summary>
     private void TakeOrWait(CoopHitUpdate update) {
-        if (!Take(update)) {
+        if (!WaitsInLine(update, false) && !Take(update) && !WaitsInLine(update, true)) {
             _waiting.Add(update);
         }
     }
 
     /// <summary>
+    /// Has a strike on a creature that every game runs by itself wait in the line of that creature (see
+    /// <see cref="LinesUp"/>), returning whether it does: behind what waits there that it waits behind, or, where its
+    /// thing cannot take it yet, in any case.
+    /// </summary>
+    private static bool WaitsInLine(CoopHitUpdate update, bool cannotTakeIt) {
+        return IsStrike(update) && FindPlace(update) is { } struck &&
+               LinesUp?.Invoke(update, struck, cannotTakeIt) == true;
+    }
+
+    /// <summary>
+    /// Takes a strike that waited in the line of its creature (see <see cref="TakesFromLine"/>).
+    /// </summary>
+    private bool TakeFromLine(CoopHitUpdate update, bool now) {
+        var before = _takesNow;
+        _takesNow = now;
+        try {
+            return Take(update);
+        } finally {
+            _takesNow = before;
+        }
+    }
+
+    /// <summary>
+    /// Whether what another game told is a strike on a thing: a hit, what a tink told of one, or a touch by which an
+    /// attack came into the thing, not one of an attack that stays in it or goes out of it.
+    /// </summary>
+    private static bool IsStrike(CoopHitUpdate update) {
+        return update.Kind is CoopHitKind.Object or CoopHitKind.ObjectEvents ||
+               update.Kind == CoopHitKind.ObjectTouch &&
+               (update.Responder == typeof(PlayMakerTriggerEnter2D).FullName ||
+                update.Responder == $"{typeof(PlayMakerUnity2DProxy).FullName}.{ProxyEnter}");
+    }
+
+    /// <summary>
     /// Whether what another game told may still wait for its thing (see <see cref="WaitTime"/>).
     /// </summary>
-    private static bool MayWait(CoopHitUpdate update) => Time.unscaledTime - update.CameAt < WaitTime;
+    private static bool MayWait(CoopHitUpdate update) {
+        return !_takesNow && Time.unscaledTime - update.CameAt < WaitTime;
+    }
 
     /// <summary>
     /// How long what another game told waited here before it was taken, for the log, or "" for one taken as it came.
@@ -84,10 +124,29 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Takes what another game told, unless its thing cannot take it yet.
+    /// Takes what another game told, unless its thing cannot take it yet. A strike on a creature that every game runs
+    /// by itself that came to this game as the game that runs it (see SendBlow) goes on to the others once this game is
+    /// through with it, taken or with nothing here to take it, before what it set off here (see PassOnBlow).
     /// </summary>
     /// <returns>Whether this game is through with it: false for what waits.</returns>
     private bool Take(CoopHitUpdate update) {
+        if (!update.ForRunner) {
+            return Play(update);
+        }
+
+        using var kept = _netClient.UpdateManager.KeepPlace();
+        if (!Play(update)) {
+            return false;
+        }
+
+        PassOnBlow(update, kept);
+        return true;
+    }
+
+    /// <summary>
+    /// Plays what another game told here (see <see cref="Take"/>), returning whether this game is through with it.
+    /// </summary>
+    private bool Play(CoopHitUpdate update) {
         // What is shown on a creature, and what is about no one thing, waits for nothing
         if (update.Kind is not (CoopHitKind.EnemyTag or CoopHitKind.ObjectSignWalk or CoopHitKind.Freeze or
                 CoopHitKind.Noise) && MayWait(update) && (WaitsBehindAnother(update) || IsStillToCome(update))) {

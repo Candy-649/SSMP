@@ -262,8 +262,6 @@ internal partial class CoopSave {
             // their knockbacks here noted and the words forgotten as they grow old, also once the partner is gone (see
             // CoopSave.OwnFollows)
             ("keep the creatures in place that go after a player", UpdateOwnFollows),
-            // Also once the partner is gone, so that a step at a blow whose replay never came here is taken
-            ("take the steps at blows that never came here", UpdateStepsForBlows),
             // Also once the partner is gone, so that a creature takes the steps of the scene host's that waited in line
             // once nothing before them is held here any more, in the frame in which the last of those went
             ("take the steps that wait in line", UpdateStepsInLine),
@@ -778,7 +776,6 @@ internal partial class CoopSave {
         _toldInARow.Clear();
         _searches.Clear();
         _search = null;
-        _blowsAsThere.Clear();
         _runEnds.Clear();
         _repeats.Clear();
         _checksRepeat.Clear();
@@ -794,16 +791,12 @@ internal partial class CoopSave {
         _keptOwnSteps.Clear();
         _stepsInLine.Clear();
         _stepsCame.Clear();
-        _stepsForBlows.Clear();
         _waysThrough.Clear();
         _awaitedBlows.Clear();
         _stepsBeforeBlow.Clear();
         ForgetPartLooks();
-        _diedOfBlows.Clear();
         _emptiedTold.Clear();
         _emptiedWords.Clear();
-        _emptiedAtBlows.Clear();
-        _othersBlowsTaken.Clear();
         _keptOut.Clear();
         _specialDeathBefore.Clear();
         _keptOutTold.Clear();

@@ -651,6 +651,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private bool _isUpdating;
 
     /// <summary>
+    /// How many words that are still to come the current packet waits for (see <see cref="HoldPacket"/>), under
+    /// <see cref="Lock"/>.
+    /// </summary>
+    private int _packetHolds;
+
+    /// <summary>
     /// The transport sender instance to use to send packets.
     /// Can be either IEncryptedTransport (client-side) or IEncryptedTransportClient (server-side).
     /// </summary>
@@ -926,6 +932,27 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     }
 
     /// <summary>
+    /// Has the current packet wait to be sent for a word that is still to come, until as many calls of
+    /// <see cref="LetGoOfPacket"/> as there were of this.
+    /// </summary>
+    protected void HoldPacket() {
+        lock (Lock) {
+            _packetHolds++;
+        }
+    }
+
+    /// <summary>
+    /// Has the current packet wait no more for a word that it waited for (see <see cref="HoldPacket"/>).
+    /// </summary>
+    protected void LetGoOfPacket() {
+        lock (Lock) {
+            if (--_packetHolds == 0) {
+                Monitor.PulseAll(Lock);
+            }
+        }
+    }
+
+    /// <summary>
     /// Creates an update packet with current data and sends it through the transport.
     /// For UDP/HolePunch: handles sequence numbers, ACK fields, and congestion management.
     /// For Steam: bypasses reliability features and sends packet directly.
@@ -936,6 +963,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         TOutgoing packetToSend;
 
         lock (Lock) {
+            // Not without a word that is still to come, which goes before others in it (see HoldPacket). The last
+            // packet of a connection goes as it is
+            while (_packetHolds > 0 && _isUpdating) {
+                Monitor.Wait(Lock);
+            }
+
             // Numbered for every transport, not only the ones this mod keeps reliable itself. The number is written
             // into the packet either way, so this costs nothing, and without it there is no way at all to tell an
             // older packet from a newer one on a transport that does not order what it carries - which is how an

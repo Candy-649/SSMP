@@ -8,7 +8,7 @@ namespace SSMP.Game.Client.Save;
 /// player, a blow by no player that this game takes for every game (see CoopHits.TakeByNoPlayer), or what another game
 /// told, which plays here as it came (see CoopHits.Replay). Each game numbers the ones that it makes, and the number
 /// goes with one and with all that it sets off there, so that every game knows the steps at one blow (see
-/// CoopSave.OwnBlowSteps). One made within another is the one of the moment, and the other is again once it is through.
+/// CoopSave.OwnBlows). One made within another is the one of the moment, and the other is again once it is through.
 /// </summary>
 internal sealed class Blow : IDisposable {
     /// <summary>

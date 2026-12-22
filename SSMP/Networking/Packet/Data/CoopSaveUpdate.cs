@@ -188,6 +188,13 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
     /// </summary>
     public float StayedThere { get; set; }
 
+    /// <summary>
+    /// The blow of another player that waits here in the line of a creature that every game runs by itself, in its
+    /// place among the steps of the game that runs it (see CoopSave.LinesUp), or null for any other word. It is not
+    /// sent.
+    /// </summary>
+    public CoopHitUpdate? Blow { get; set; }
+
     /// <inheritdoc />
     public uint Order { get; set; }
 

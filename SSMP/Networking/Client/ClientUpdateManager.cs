@@ -302,14 +302,50 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     private uint _madeOrder;
 
     /// <summary>
+    /// Keeps the next place in the order of what happens in the world of this game (see <see cref="IMadeInOrder"/>) for
+    /// a word that is still to come, until it is disposed: what is queued meanwhile goes behind it, and in no packet
+    /// before it. A blow is told once it is through, with what it took and what it rolled, and what it set off, its
+    /// steps, its breaks and its death, is told as it comes: before, that went first, and each game took a blow after
+    /// what the blow had done (USER 12-22 "改吧", of "先说'砍中了'，再说它做了什么").
+    /// </summary>
+    public PlaceInOrder KeepPlace() {
+        lock (Lock) {
+            HoldPacket();
+            return new PlaceInOrder(this, ++_madeOrder);
+        }
+    }
+
+    /// <summary>
+    /// A place kept in the order of what happens in the world of this game (see <see cref="KeepPlace"/>).
+    /// </summary>
+    public sealed class PlaceInOrder : System.IDisposable {
+        private readonly ClientUpdateManager _words;
+
+        /// <summary>
+        /// The number of the place.
+        /// </summary>
+        public uint Order { get; }
+
+        public PlaceInOrder(ClientUpdateManager words, uint order) {
+            _words = words;
+            Order = order;
+        }
+
+        /// <inheritdoc />
+        public void Dispose() => _words.LetGoOfPacket();
+    }
+
+    /// <summary>
     /// Adds what happens in the world of this game to the current packet, numbered among all of it that this game
     /// queued, whatever its kind (see <see cref="IMadeInOrder"/>).
     /// </summary>
     /// <param name="packetId">The ID of its kind.</param>
     /// <param name="update">What happens.</param>
-    public void QueueInOrder<T>(ServerUpdatePacketId packetId, T update) where T : IMadeInOrder, new() {
+    /// <param name="place">The place that was kept for it, or null for the next one.</param>
+    public void QueueInOrder<T>(ServerUpdatePacketId packetId, T update, PlaceInOrder? place = null)
+        where T : IMadeInOrder, new() {
         lock (Lock) {
-            update.Order = ++_madeOrder;
+            update.Order = place?.Order ?? ++_madeOrder;
             GetOrCreateCollection<T>(packetId).DataInstances.Add(update);
         }
     }

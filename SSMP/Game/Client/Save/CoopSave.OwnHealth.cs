@@ -64,23 +64,6 @@ internal partial class CoopSave {
     private readonly Dictionary<HealthManager, int> _emptiedWords = new();
 
     /// <summary>
-    /// The creatures whose health came to none in the scene host's game at a blow of another player than this game's,
-    /// as it told this game, which this game had not played yet as the word came, with that player and the number of
-    /// the blow in their game, and the health that it had here as the word came: the word counts here as it plays that
-    /// blow, and is let go of at a later one of theirs, which tells that that blow never played here, where the scene
-    /// host's steps take the creature on (see <see cref="TookOthersBlow"/>). The blow can play here after the next
-    /// part's health: kept behind a move that the creature plays through here, as are the scene host's steps after
-    /// it, which go first as the move ends (review of 6be63b5).
-    /// </summary>
-    private readonly Dictionary<HealthManager, (ushort Striker, uint Strike, int HadThen)> _emptiedAtBlows = [];
-
-    /// <summary>
-    /// The newest blow or touch of each other player that this game played on the health of a creature that every game
-    /// runs by itself, by its number in their game (see <see cref="TookOthersBlow"/>).
-    /// </summary>
-    private readonly Dictionary<(HealthManager Health, ushort Striker), uint> _othersBlowsTaken = [];
-
-    /// <summary>
     /// Registers the hook on the look of a creature at its health.
     /// </summary>
     private void RegisterOwnHealthHook() {
@@ -94,9 +77,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells the members in the room that the health of a creature that every game runs by itself came to none here,
-    /// in the scene host's game, once each time, and at which blow (see <see cref="TakeOwnEmptied"/>): of this game's
-    /// player, or by no player, whose word of the blow goes after this one, or of another, whose blow this game plays
-    /// as it came.
+    /// in the scene host's game, once each time, and at which blow, for the log (see <see cref="TakeOwnEmptied"/>): of
+    /// this game's player, or by no player, or of another, whose blow this game plays as it came. The word of the blow
+    /// goes before this one (see CoopSave.OwnBlows).
     /// </summary>
     private void TellOwnEmptied(HealthManager health) {
         if (OwnCreatures.OwningHealth(health) is not { } emptied || !OwnCreatures.RunsHere(emptied) ||
@@ -127,80 +110,24 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a creature that every game runs by itself go on here as it has no health, after the scene host's game told
     /// that it came to none there (see <see cref="TellOwnEmptied"/>): the next look of it at its health that finds
-    /// none here goes as the game has it. Where a blow of another player than this game's emptied it there, the word
-    /// counts as this game plays that blow too, which mostly comes after the word: the blow plays here as there, as one
-    /// before its health came to none, and the next one as the one after. One that played here already, which a later
-    /// blow of theirs here tells as well, as each player's blows come in their order, counts at once.
+    /// none here goes as the game has it. The blow that emptied it there played here before this word, as one before
+    /// its health came to none, and the next one plays as the one after.
     /// </summary>
-    private void TakeOwnEmptied(ClientPlayerData player, HealthManager health, CoopSaveUpdate update) {
-        var place = OwnCreatures.PlaceOf(health.gameObject);
-        if (update.Sequence > 0 && !IsLocalPlayersBlow(player, update)) {
-            var striker = update.Key == ThrownThings.ThrowersPlayer ? player.Id : (ushort) update.Key;
-            var strike = (uint) update.Sequence;
-            if (!_othersBlowsTaken.TryGetValue((health, striker), out var taken) || taken < strike) {
-                _emptiedAtBlows[health] = (striker, strike, health.hp);
-                Logger.Info(
-                    $"[Own creatures] '{place}' has no health left in {player.Username}'s game since blow " +
-                    $"{strike} of the player {striker}, which this game has not played yet, with {health.hp} health " +
-                    "here"
-                );
-                return;
-            }
-        }
-
-        _emptiedAtBlows.Remove(health);
+    private void TakeOwnEmptied(ClientPlayerData player, HealthManager health) {
         _emptiedWords[health] = health.hp;
         Logger.Info(
-            $"[Own creatures] '{place}' has no health left in {player.Username}'s game, and goes on here as it has " +
-            $"none at its next look, with {health.hp} health here"
+            $"[Own creatures] '{OwnCreatures.PlaceOf(health.gameObject)}' has no health left in {player.Username}'s " +
+            $"game, and goes on here as it has none at its next look, with {health.hp} health here"
         );
     }
 
     /// <summary>
     /// Whether the health of a creature that every game runs by itself came to none in the scene host's game, as it
-    /// told this game, and was given no more here since: its bar shows none then, as the scene host's does, also while
-    /// the blow that emptied it there is still on its way (USER 11-24 "丝母假死在我这里血条没有到0", "死了就死了不行吗").
+    /// told this game, and was given no more here since: its bar shows none then, as the scene host's does (USER
+    /// 11-24 "丝母假死在我这里血条没有到0", "死了就死了不行吗").
     /// </summary>
     private bool HasNoHealthAsTold(HealthManager health) {
         return _emptiedWords.TryGetValue(health, out var hadThen) && health.hp <= Mathf.Max(hadThen, 1);
-    }
-
-    /// <summary>
-    /// A blow or touch of another player that this game played on an object of the room, with what it set off here
-    /// (see CoopHits.ReplayedStrike): one on the health of a creature that every game runs by itself is kept, and the
-    /// scene host's word that its health came to none there at it counts from now on (see
-    /// <see cref="TakeOwnEmptied"/>). A word of one of theirs before it is let go of, as that blow never played here:
-    /// counted at a later one, a held blow played after it as the next one (review of 1655e30). The steps of the scene
-    /// host's that waited for it are taken (see CoopSave.OwnBlowSteps). The scene host's game tells the others that it
-    /// is through with it (see TellStrikeDone).
-    /// </summary>
-    /// <param name="struck">What the blow or touch reached.</param>
-    /// <param name="striker">The player who struck.</param>
-    /// <param name="strike">The number of the strike in the game of that player.</param>
-    private void TookOthersBlow(GameObject struck, ushort striker, uint strike) {
-        TakeStepsForBlow(struck, striker, strike);
-        if (struck.TryGetComponent<HealthManager>(out var health) && OwnCreatures.Has(struck)) {
-            _othersBlowsTaken[(health, striker)] = strike;
-            if (_emptiedAtBlows.TryGetValue(health, out var at) && at.Striker == striker && at.Strike <= strike) {
-                _emptiedAtBlows.Remove(health);
-                var place = OwnCreatures.PlaceOf(struck);
-                if (at.Strike == strike) {
-                    _emptiedWords[health] = Mathf.Min(at.HadThen, health.hp);
-                    Logger.Info(
-                        $"[Own creatures] '{place}' took blow {strike} of the player {striker} here, and goes on as " +
-                        $"it has no health at its next look, with {health.hp} health here"
-                    );
-                } else {
-                    Logger.Info(
-                        $"[Own creatures] '{place}' took blow {strike} of the player {striker} here, and never blow " +
-                        $"{at.Strike}, at which its health came to none in the scene host's game: it goes on by the " +
-                        "scene host's steps"
-                    );
-                }
-            }
-        }
-
-        TellStrikeDone(struck, striker, strike);
     }
 
     /// <summary>

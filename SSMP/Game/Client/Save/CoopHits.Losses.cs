@@ -114,6 +114,14 @@ internal partial class CoopHits {
     private static Loss? _loss;
 
     /// <summary>
+    /// Whether a creature takes the blow here now that it died of in the game that tells it, whose word of the death
+    /// comes right behind (see CoopHitUpdate.Killed).
+    /// </summary>
+    internal static bool TakesWhatKilledItThere(HealthManager health) {
+        return _loss is { Told.Killed: true } loss && loss.Struck == health;
+    }
+
+    /// <summary>
     /// What this game does as a creature that every game runs by itself loses health by no blow of a player's, as this
     /// game works out, and lives on (see CoopSave.TellOwnLoss).
     /// </summary>

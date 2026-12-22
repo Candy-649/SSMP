@@ -1317,7 +1317,7 @@ internal partial class CoopSave {
         _settingOntoLatest = true;
         try {
             foreach (var (player, step) in words) {
-                OnOwnCreature(player, step);
+                TakeWord(player, step, true);
             }
         } finally {
             _lineTaken = taken;
