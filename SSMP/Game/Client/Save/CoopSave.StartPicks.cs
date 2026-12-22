@@ -87,11 +87,6 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, StartPickKind?> _personStartPicks = new();
 
     /// <summary>
-    /// The members that this game saw in the room as it last looked, by ID, so that it tells one who walks in.
-    /// </summary>
-    private readonly HashSet<ushort> _startPickMembers = [];
-
-    /// <summary>
     /// What a change of state out of the state where an object picks how it starts does (see
     /// <see cref="StartPickKinds"/>). Its start is noted; it picked under the visit of the room, alike in every game.
     /// A start that goes by the local player, like the beast that carried them in, the others in the room are told
@@ -193,37 +188,17 @@ internal partial class CoopSave {
     /// Tells a member who walked into the room how the objects of the room that started so for a player started here,
     /// as every game in the room does that knows so. A member who left and comes back walks in anew.
     /// </summary>
-    private void TellStartPicksToWalkIns() {
-        var walkedIn = false;
-        var inRoom = 0;
-        foreach (var id in _checkedMembers) {
-            if (_playerData.TryGetValue(id, out var member) && member.IsInLocalScene) {
-                inRoom++;
-                walkedIn |= _startPickMembers.Add(id);
-            } else {
-                _startPickMembers.Remove(id);
-            }
-        }
-
-        // A player who is no longer one of them walks in anew if they come back
-        if (_startPickMembers.Count != inRoom) {
-            _startPickMembers.IntersectWith(_checkedMembers);
-        }
-
-        if (!walkedIn) {
-            return;
-        }
-
+    private void SendStartPicksTo(ClientPlayerData player) {
         foreach (var start in _startPicksHere.Values) {
             if (!start.Told) {
                 continue;
             }
 
             Logger.Info(
-                $"Telling the players who walked in that '{start.ObjectPath}' in '{start.Scene}' started in " +
+                $"Telling {player.Username}, who came in, that '{start.ObjectPath}' in '{start.Scene}' started in " +
                 $"'{start.StateName}' for a player"
             );
-            SendToRoomMembers(StartPickWord(start));
+            SendToMember(player.Id, StartPickWord(start));
         }
     }
 
@@ -236,7 +211,8 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update, which names the object by its path in its scene.</param>
     private void OnStartPick(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !player.IsInLocalScene) {
+        // Also from a member who is in the save while this game still finishes the round (see CoopSave.Newcomers)
+        if (!IsFromMemberInSave(player) || !player.IsInLocalScene) {
             return;
         }
 
@@ -289,7 +265,6 @@ internal partial class CoopSave {
     private void ResetStartPicks() {
         _startPicksHere.Clear();
         _toldStartPicks.Clear();
-        _startPickMembers.Clear();
         _personStartPicks.Clear();
     }
 

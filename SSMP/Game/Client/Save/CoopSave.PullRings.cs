@@ -590,8 +590,8 @@ internal partial class CoopSave {
     /// <param name="player">The member.</param>
     /// <param name="update">The update, which names what the ring hangs from by its path in its scene.</param>
     private void OnRingHold(ClientPlayerData player, CoopSaveUpdate update) {
-        if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) ||
-            !_checkedMembers.Contains(player.Id) ||
+        // Also from a member who is in the save while this game still finishes the round (see CoopSave.Newcomers)
+        if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !IsFromMemberInSave(player) ||
             ScenePath.Find(update.ObjectPath, update.Scene) is not { activeInHierarchy: true } holder) {
             return;
         }

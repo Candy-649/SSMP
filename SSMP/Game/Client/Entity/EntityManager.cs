@@ -62,8 +62,8 @@ internal class EntityManager {
 
     /// <summary>
     /// Called once this game is settled as the one that runs the room it is in, after other players walked into it
-    /// while that was not settled yet: what the scene host's game tells a player who walks in, which their walking in
-    /// did not, goes to them now (see <see cref="InitializeSceneHost"/>).
+    /// while that was not settled yet: how the battles of the room stand, which the scene host's game tells a player
+    /// who walks in and their walking in did not, goes to them now (see <see cref="InitializeSceneHost"/>).
     /// </summary>
     public event System.Action? SettledAsHostWithOthersIn;
 

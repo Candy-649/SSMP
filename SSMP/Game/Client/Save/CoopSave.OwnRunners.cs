@@ -402,10 +402,6 @@ internal partial class CoopSave {
     /// out here (see <see cref="AskForIt"/>). Every game tells its own.
     /// </summary>
     private void TellRunsTo(ClientPlayerData player) {
-        if (!_checkedMembers.Contains(player.Id)) {
-            return;
-        }
-
         foreach (var (creature, runner) in OwnCreatures.AllRunners()) {
             if (!runner.Here || creature == null) {
                 continue;

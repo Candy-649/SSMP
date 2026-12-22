@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using SSMP.Game.Client.Entity;
+using Logger = SSMP.Logging.Logger;
+
+namespace SSMP.Game.Client.Save;
+
+/// <summary>
+/// What a member who comes into the room is told of how it stands in this game, and what a member whose room the local
+/// player comes into is told of the local player: all of it at one moment, once the round of the save with them is
+/// through and it is settled whose game runs the room.
+///
+/// A player who joins comes into the room of the scene host's player as their game loads the save, a moment before the
+/// round with them is through (0.6 s and 0.7 s at both joins of the evening of 12-01), and a game that comes in hears
+/// who is there before it hears whether it runs the room. What was told as they came in went untold then, and it was
+/// mended for one kind of word at a time: the creatures once the role was settled (review of 6db4406), the creatures
+/// once the round was through (the user's log of 12-01, 20:10:32.898 to 38.949: a flyer set off from the start in the
+/// user's game, waited 6.0 s and was put 19.0 to where the scene host's was), and the starts of the beasts and the
+/// clocks by a look at who was there in every frame. The plates of doors, what went off for good, the rings, the
+/// lanterns, the maggots and the deliveries went untold until the room was loaded again: a door that was open for one
+/// player was shut for the friend who had joined into that room.
+///
+/// With three or four players each game tells each member who comes in, once.
+/// </summary>
+internal partial class CoopSave {
+    /// <summary>
+    /// The players in the room whom this game has not told how it stands here yet, by ID, and whether they came into it
+    /// while this game was in it, which their game loaded it for, rather than were there as this game came in. One who
+    /// left the room and comes back is one of them again.
+    /// </summary>
+    private readonly Dictionary<ushort, bool> _newcomers = new();
+
+    /// <summary>
+    /// Called when another player comes into the room of the local player, or was in it as the local player came in.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="cameIn">Whether they just came in, which their game loaded the room for, rather than were here
+    /// already as this game came in or without this game having heard of them.</param>
+    internal void OnPlayerEnterScene(ClientPlayerData player, bool cameIn) {
+        _newcomers[player.Id] = cameIn;
+
+        // The heat lamps are whole in their game, which just loaded the room, whether or not the round of the save with
+        // them is through (see CoopSave.HeatLamps)
+        if (cameIn) {
+            try {
+                RestoreHeatLamps(player, true);
+            } catch (Exception e) {
+                Logger.Warn($"Could not bring back the heat lamps for {player.Username}, who came in: {e.Message}");
+            }
+        }
+
+        TellNewcomers();
+    }
+
+    /// <summary>
+    /// Tells each of <see cref="_newcomers"/> whose round of the save is through how the room stands here, once it is
+    /// settled whose game runs it: as they come in, as the role of this game in the room is settled and as a round of
+    /// the save is through, whichever comes last. Not while the local player is on the debug trip out of the room (see
+    /// <see cref="IsLeavingOnDebugTrip"/>), in which a member came into the new load of the room first: on the trip
+    /// before, the silk boss, won here, was told dead to them, died once more in their game, and as the local player
+    /// came in, their game told it dead to them in turn, which made the fight won twice (the user's log of 11-22,
+    /// 20:50:14.756 and 17.140; USER "我们打了第二次，好诡异，丝母在左下角苏醒，然后最后打死了莫名其妙判赢两次（").
+    /// </summary>
+    internal void TellNewcomers() {
+        if (OwnCreatures.SceneRole?.Invoke() == null) {
+            return;
+        }
+
+        foreach (var member in GetCheckedMembers()) {
+            if (!member.IsInLocalScene || !_newcomers.Remove(member.Id, out var cameIn)) {
+                continue;
+            }
+
+            if (IsLeavingOnDebugTrip?.Invoke() == true) {
+                Logger.Info(
+                    $"[Newcomers] {member.Username} is told nothing of the room here: the local player is on the " +
+                    "debug trip out of it, to the new load of it that they came into"
+                );
+                continue;
+            }
+
+            Logger.Info(
+                $"[Newcomers] {member.Username}, who {(cameIn ? "came into the room" : "was in the room already")}, " +
+                "is told how it stands here"
+            );
+            TellHowRoomStands(member, cameIn);
+        }
+    }
+
+    /// <summary>
+    /// Tells a member all that one who comes into the room is told.
+    /// </summary>
+    /// <param name="member">The member.</param>
+    /// <param name="cameIn">Whether they came into the room while this game was in it.</param>
+    private void TellHowRoomStands(ClientPlayerData member, bool cameIn) {
+        // Their game made the character of the local player anew, without the maggots of the local hero (see
+        // CoopSave.Maggots) or the looks of the deliveries it carries (see CoopSave.DeliveryLooks)
+        SendMaggotsTo(member);
+        SendDeliveryLooksTo(member);
+
+        // Their game has the creatures that every game runs by itself where the room starts them, and let out of
+        // their groups as their game picked, before what the creatures here do comes (see CoopSave.RoomPicks)
+        SendOwnRoomTo(member);
+
+        // The people that the local player talks to are busy in their game too (see CoopSave.NpcTalks)
+        SendNpcTalksTo(member);
+
+        // What went off here and stays so until the room loads again (see CoopSave.WorldTriggers)
+        try {
+            SendLastingTriggersTo(member);
+        } catch (Exception e) {
+            Logger.Warn($"Could not send what went off here to {member.Username}, who came in: {e.Message}");
+        }
+
+        // The rings that the local player holds here (see CoopSave.PullRings), and the plates of doors that are down
+        // here (see SendDownDoorPlatesTo). The plates that the local player stands on feel the local player's body in
+        // their game (see FigureBody)
+        try {
+            SendRingHoldsTo(member);
+            SendDownDoorPlatesTo(member);
+        } catch (Exception e) {
+            Logger.Warn(
+                $"Could not send the rings and plates held here to {member.Username}, who came in: {e.Message}"
+            );
+        }
+
+        // How the lanterns stand (see CoopSave.BreakingCreatures), which their game loaded from its own save as they
+        // came in. One who was here already has them as they stand in the room, which this game loaded after them
+        if (cameIn) {
+            try {
+                SendBreakingCreaturesTo(member);
+            } catch (Exception e) {
+                Logger.Warn($"Could not send how the lanterns stand to {member.Username}, who came in: {e.Message}");
+            }
+        }
+
+        // How the objects of the room started that started so for a player (see CoopSave.StartPicks)
+        SendStartPicksTo(member);
+
+        // And the clocks of the room with the next frame that is not held still (see CoopSave.RoomClocks), rather than
+        // in up to the time between two words of them
+        _roomClocksDueAt = 0f;
+    }
+}

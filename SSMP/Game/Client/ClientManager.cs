@@ -459,12 +459,9 @@ internal class ClientManager : IClientManager {
         };
         _bossRoomCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
 
-        // What the scene host's game tells a player who walks in, for those who walked in before it was settled that
-        // this game runs the room (see EntityManager.SettledAsHostWithOthersIn)
-        _entityManager.SettledAsHostWithOthersIn += () => {
-            _arenaCoop.OnPlayerEnterScene();
-            _coopSave.TellEarlyComers();
-        };
+        // How the battles stand, for those who walked in before it was settled that this game runs the room (see
+        // EntityManager.SettledAsHostWithOthersIn)
+        _entityManager.SettledAsHostWithOthersIn += _arenaCoop.OnPlayerEnterScene;
         _arenaCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
         _arenaCoop.BossArenaWonEvent += _coopSave.OnBossArenaWon;
         _arenaCoop.ArenaWonEvent += _coopSave.OnArenaWon;
@@ -1372,6 +1369,9 @@ internal class ClientManager : IClientManager {
         // Whether there were players in the scene or not, we have now determined whether
         // we are the scene host
         _sceneHostDetermined = true;
+
+        // Who was in the scene already, or came in meanwhile, is told how it stands here now that this is settled
+        _coopSave.TellNewcomers();
 
         return true;
     }

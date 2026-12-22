@@ -495,13 +495,6 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // Whoever walked into the room is told how its objects started that started so for a player
-        try {
-            TellStartPicksToWalkIns();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
         // Also while nobody else is in, so that a member who comes into the room later gets its layout
         try {
             UpdateRoomLayouts();
@@ -881,8 +874,8 @@ internal partial class CoopSave {
         // The load that a new save starts with the opening in has ended by now, either way
         _openingSlot = -1;
 
-        // Who came into the room before the round of the save with them was through is of the room left
-        _comersBeforeCheck.Clear();
+        // Who is in the room is heard anew in the next one
+        _newcomers.Clear();
         if (newScene.name == MenuSceneName) {
             OnReturnToMainMenu();
             return;
@@ -2596,7 +2589,7 @@ internal partial class CoopSave {
     /// Sends an update to each member that the saves were checked with who is in the room of the local player, and to
     /// nobody else: what only matters in a room doesn't go to the members elsewhere. Nor while the local player is on
     /// the debug trip out of the room (see IsLeavingOnDebugTrip): the steps of a creature here went to a member who had
-    /// come into the new load of the room, as the word of where it was did (see SendOwnCreaturesTo; the silk boss of
+    /// come into the new load of the room, as the word of where it was did (see TellNewcomers; the silk boss of
     /// the trip before, the user's log of 11-22, 20:50:15.112).
     /// </summary>
     private void SendToRoomMembers(CoopSaveUpdate update) {

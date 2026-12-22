@@ -38,16 +38,11 @@ internal partial class CoopSave {
     private const float RoomClockTolerance = 0.05f;
 
     /// <summary>
-    /// When the scene host last told the clocks of its room.
+    /// When the scene host tells the clocks of its room next, by the unscaled time. A member who walks in, or is in the
+    /// room as this game comes to run it, is told them at once rather than in up to
+    /// <see cref="RoomClockTellInterval"/>, with its clocks where its room started them until then: it is 0 then.
     /// </summary>
-    private float _roomClocksToldAt;
-
-    /// <summary>
-    /// The players that the saves were checked with who were in the room as the scene host last looked, by ID: one
-    /// that walks in, or is in the room as this game comes to run it, is told the clocks at once rather than in up to
-    /// <see cref="RoomClockTellInterval"/>, with its clocks where its room started them until then.
-    /// </summary>
-    private readonly HashSet<ushort> _roomClockMembers = [];
+    private float _roomClocksDueAt;
 
     /// <summary>
     /// How far each clock here still has to go to be where the scene host's is, in its own seconds: forward, or back
@@ -68,42 +63,23 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Brings the clocks here along to the scene host's, and in the scene host's game tells them every so often while
-    /// another player is in the room, and as one walks in. Not while the host's game stands still: its clocks stand
-    /// with it, and the other games, told the same every time, held theirs still or ran them on by turns.
+    /// another player is in the room, and as one walks in (see CoopSave.Newcomers). Not while the host's game stands
+    /// still: its clocks stand with it, and the other games, told the same every time, held theirs still or ran them on
+    /// by turns.
     /// </summary>
     private void UpdateRoomClocks() {
         CatchUpRoomClocks();
 
         if (IsSceneHost?.Invoke() != true) {
-            _roomClockMembers.Clear();
+            _roomClocksDueAt = 0f;
             return;
         }
 
-        if (Time.timeScale <= 0f) {
+        if (Time.timeScale <= 0f || Time.unscaledTime < _roomClocksDueAt || !IsMemberInRoom()) {
             return;
         }
 
-        var walkedIn = false;
-        var inRoom = 0;
-        foreach (var id in _checkedMembers) {
-            if (_playerData.TryGetValue(id, out var member) && member.IsInLocalScene) {
-                inRoom++;
-                walkedIn |= _roomClockMembers.Add(id);
-            } else {
-                _roomClockMembers.Remove(id);
-            }
-        }
-
-        // A player who is no longer one of them, who left, walks in anew if they come back
-        if (_roomClockMembers.Count != inRoom) {
-            _roomClockMembers.IntersectWith(_checkedMembers);
-        }
-
-        if (inRoom == 0 || !walkedIn && Time.unscaledTime - _roomClocksToldAt < RoomClockTellInterval) {
-            return;
-        }
-
-        _roomClocksToldAt = Time.unscaledTime;
+        _roomClocksDueAt = Time.unscaledTime + RoomClockTellInterval;
         var word = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomClocks,
             Values = [_netClient.UpdateManager.AverageRtt, RoomTime]
@@ -138,7 +114,8 @@ internal partial class CoopSave {
     /// server and back in milliseconds, the time of the room, then how far each clock is along, and in
     /// <see cref="CoopSaveUpdate.Amounts"/> the clocks by their keys (see <see cref="GetRoomClocks"/>).</param>
     private void OnRoomClocks(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || IsSceneHost?.Invoke() != false || !player.IsInLocalScene ||
+        // Also from a member who is in the save while this game still finishes the round (see CoopSave.Newcomers)
+        if (!IsFromMemberInSave(player) || IsSceneHost?.Invoke() != false || !player.IsInLocalScene ||
             update.Values.Count != update.Amounts.Count + 2) {
             return;
         }

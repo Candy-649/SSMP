@@ -259,92 +259,31 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends a partner who has just walked into the room the ones of <see cref="WorldTriggerKinds"/> that went off here
+    /// Sends a member who has just walked into the room the ones of <see cref="WorldTriggerKinds"/> that went off here
     /// and stay that way until the room loads again (<see cref="WorldTriggerKind.Lasting"/>). Otherwise what goes off
     /// is only sent at the moment it does, which a partner who came in later never hears: the character that the room
-    /// had them rescue stayed cowering in their game, and the conversation that follows was lost to them. Also that the
-    /// local hero is maggoted (see CoopSave.Maggots), the looks of the deliveries it carries (see
-    /// CoopSave.DeliveryLooks), how the things here that break and count as creatures stand (see
-    /// CoopSave.BreakingCreatures), which of the groups of the room that let some of those creatures out at random are
-    /// out (see CoopSave.RoomPicks), and where the creatures that every game runs by itself are and what they do (see
-    /// CoopSave.OwnCreatures).
+    /// had them rescue stayed cowering in their game, and the conversation that follows was lost to them.
     /// </summary>
-    /// <param name="player">The player who walked in.</param>
-    /// <param name="cameIn">Whether they just came in, which their game loaded the room for, rather than were here
-    /// already as this game came in or without this game having heard of them.</param>
-    internal void OnPlayerEnterScene(ClientPlayerData player, bool cameIn) {
-        // Their game makes the character of the local player anew, without the maggots of the local hero or the looks
-        // of the deliveries it carries
-        SendMaggotsTo(player);
-        SendDeliveryLooksTo(player);
-
-        // Their game has the creatures that every game runs by itself where the room starts them, and let out of
-        // their groups as their game picked, before what the creatures here do comes
-        SendOwnRoomTo(player);
-
-        // The people that the local player talks to are busy in their game too (see CoopSave.NpcTalks)
-        SendNpcTalksTo(player);
-
-        // The heat lamps are whole in their game, which just loaded the room (see CoopSave.HeatLamps)
-        if (cameIn) {
-            try {
-                RestoreHeatLamps(player, true);
-            } catch (Exception e) {
-                Logger.Warn($"Could not bring back the heat lamps for {player.Username}, who came in: {e.Message}");
-            }
-        }
-
-        try {
-            if (!_checkedMembers.Contains(player.Id) || GetCurrentMarker() is not { } marker ||
-                !IsMember(player, marker)) {
-                return;
+    /// <param name="player">The member who walked in.</param>
+    private void SendLastingTriggersTo(ClientPlayerData player) {
+        // Switched off ones too, since some of these switch themselves off as they end
+        foreach (var fsm in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None
+                 )) {
+            if (fsm == null || GetLastingGoneOffStateName(fsm) is not { } stateName) {
+                continue;
             }
 
-            // Switched off ones too, since some of these switch themselves off as they end
-            foreach (var fsm in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
-                         FindObjectsInactive.Include, FindObjectsSortMode.None
-                     )) {
-                if (fsm == null || GetLastingGoneOffStateName(fsm) is not { } stateName) {
-                    continue;
-                }
-
-                var path = ScenePath.Get(fsm.transform);
-                Send(new CoopSaveUpdate {
-                    TargetId = player.Id,
-                    Kind = CoopSaveUpdateKind.WorldTrigger,
-                    Scene = fsm.gameObject.scene.name,
-                    ObjectPath = path,
-                    FsmName = fsm.FsmName,
-                    StateName = stateName
-                });
-                Logger.Info($"Sent '{path}', which went off here before {player.Username} came in, to them");
-            }
-        } catch (Exception e) {
-            Logger.Warn($"Could not send what went off here to {player.Username}, who came in: {e.Message}");
-        }
-
-        // And the rings that the local player holds here (see CoopSave.PullRings), and the plates of doors that are
-        // down here (see SendDownDoorPlatesTo). The plates that the local player stands on feel the local player's body
-        // in their game (see FigureBody)
-        try {
-            if (_checkedMembers.Contains(player.Id) && GetCurrentMarker() is { } marker && IsMember(player, marker)) {
-                SendRingHoldsTo(player);
-                SendDownDoorPlatesTo(player);
-            }
-        } catch (Exception e) {
-            Logger.Warn($"Could not send the rings and plates held here to {player.Username}, who came in: {e.Message}");
-        }
-
-        // Their game loaded these from its own save, as a creature of a room that others are in is not
-        if (cameIn) {
-            try {
-                if (_checkedMembers.Contains(player.Id) && GetCurrentMarker() is { } marker &&
-                    IsMember(player, marker)) {
-                    SendBreakingCreaturesTo(player);
-                }
-            } catch (Exception e) {
-                Logger.Warn($"Could not send how the lanterns stand to {player.Username}, who came in: {e.Message}");
-            }
+            var path = ScenePath.Get(fsm.transform);
+            Send(new CoopSaveUpdate {
+                TargetId = player.Id,
+                Kind = CoopSaveUpdateKind.WorldTrigger,
+                Scene = fsm.gameObject.scene.name,
+                ObjectPath = path,
+                FsmName = fsm.FsmName,
+                StateName = stateName
+            });
+            Logger.Info($"Sent '{path}', which went off here before {player.Username} came in, to them");
         }
     }
 
@@ -417,8 +356,9 @@ internal partial class CoopSave {
     /// <param name="player">The player the update came from.</param>
     /// <param name="update">The update, which names the trap by its path in its scene.</param>
     private void OnWorldTrigger(ClientPlayerData player, CoopSaveUpdate update) {
-        if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) ||
-            !_checkedMembers.Contains(player.Id)) {
+        // Also from a member who is in the save while this game still finishes the round: what went off before they met
+        // comes once the round is through in the member's game (see CoopSave.Newcomers)
+        if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !IsFromMemberInSave(player)) {
             return;
         }
 
@@ -854,7 +794,7 @@ internal partial class CoopSave {
         /// <summary>
         /// Whether it stays gone off until its room loads again, in <see cref="GoneOffStateName"/> or switched off
         /// (<see cref="EndsSwitchedOff"/>), so that a partner who walks in afterwards is sent it too
-        /// (<see cref="OnPlayerEnterScene"/>).
+        /// (<see cref="SendLastingTriggersTo"/>).
         /// </summary>
         public bool Lasting { get; }
 

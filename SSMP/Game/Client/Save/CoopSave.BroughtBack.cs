@@ -293,15 +293,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells a member who came into the room how often each creature, ship and pod here came back, and which ships
-    /// something was done to or were shot down, if this game is the scene host's, before they hear of the creatures
+    /// something was done to or were shot down, in the scene host's game, before they hear of the creatures
     /// here (see <see cref="SendOwnCreaturesTo"/>).
     /// </summary>
     private void SendBroughtBackTo(ClientPlayerData player) {
-        if (!_checkedMembers.Contains(player.Id) || IsSceneHost?.Invoke() != true ||
-            IsLeavingOnDebugTrip?.Invoke() == true) {
-            return;
-        }
-
         var word = new CoopSaveUpdate {
             TargetId = player.Id,
             Kind = CoopSaveUpdateKind.BroughtBack,
@@ -333,7 +328,8 @@ internal partial class CoopSave {
     /// local player came in, unless this game has brought it back as often already.
     /// </summary>
     private void OnBroughtBack(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || update.Scene != SceneUtil.GetCurrentSceneName()) {
+        // Also from a member who is in the save while this game still finishes the round (see CoopSave.Newcomers)
+        if (!IsFromMemberInSave(player) || update.Scene != SceneUtil.GetCurrentSceneName()) {
             return;
         }
 

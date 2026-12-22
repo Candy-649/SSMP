@@ -110,27 +110,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The members who came into the room before the round of the save with them was through, which they are told
-    /// nothing of the creatures here before (see SendOwnCreaturesTo), and are told once it is (see
-    /// <see cref="TellComersBeforeCheck"/>).
-    /// </summary>
-    private readonly HashSet<ushort> _comersBeforeCheck = [];
-
-    /// <summary>
-    /// Tells a member who came into the room what is told of the creatures here that every game runs by itself, if
-    /// this game is the scene host's: which of the groups of the room are out, and then where the creatures are and
-    /// what they do (see CoopSave.OwnCreatures). A member who comes in before this game knows whether it runs the room
-    /// is told so once it knows that it does (see <see cref="TellEarlyComers"/>), and one who comes in before the round
-    /// of the save with them is through, once it is (see <see cref="TellComersBeforeCheck"/>).
+    /// Tells a member who came into the room what is told of the creatures here that every game runs by itself: which
+    /// of them this game runs, whether it runs the room or not (see CoopSave.OwnRunners), and, if this game is the
+    /// scene host's, which of the groups of the room are out, and then where the creatures are and what they do (see
+    /// CoopSave.OwnCreatures).
     /// </summary>
     private void SendOwnRoomTo(ClientPlayerData player) {
-        if (!_checkedMembers.Contains(player.Id)) {
-            _comersBeforeCheck.Add(player.Id);
-        }
-
-        // Which creatures this game runs, whether it runs the room or not (see CoopSave.OwnRunners)
         TellRunsTo(player);
-        if (OwnCreatures.SceneRole?.Invoke() == null) {
+        if (IsSceneHost?.Invoke() != true) {
             return;
         }
 
@@ -140,64 +127,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members of a round of the save that just finished who came into the room while it ran what a member who
-    /// comes in is told of the creatures here (see <see cref="SendOwnRoomTo"/>). A player who joins comes into the room
-    /// of the scene host's player as their game loads the save, a moment before the round with them is through: their
-    /// game had every creature here where the room starts it, and ran it from there by itself. The flyer of the bone
-    /// town that patrols up high set off on its round from the start there, ahead of the scene host's, whose steps the
-    /// user's game then took for the ones it had taken by itself already: it waited 6.0 s for one it had not, and was
-    /// put 19.0 to where the scene host's was (the user's log of 12-01, 20:10:32.898 to 38.949; both joins of that
-    /// evening came in 0.6 s and 0.7 s before the round was through, and were told nothing).
-    /// </summary>
-    private void TellComersBeforeCheck(List<ClientPlayerData> members) {
-        foreach (var member in members) {
-            if (!_comersBeforeCheck.Remove(member.Id) || !member.IsInLocalScene) {
-                continue;
-            }
-
-            Logger.Info(
-                $"[Own creatures] {member.Username} came in before the round of the save with them was through, and " +
-                "is told now what a member who comes in is told"
-            );
-            SendOwnRoomTo(member);
-        }
-    }
-
-    /// <summary>
-    /// Tells the members in the room what is told of the creatures here that every game runs by itself, once this
-    /// game is settled as the one that runs the room after they came in (EntityManager.SettledAsHostWithOthersIn):
-    /// as a game is told who is in the room as it comes in, before it is told that it runs it, the members in the
-    /// room went untold, and one whose game had out another pattern of the drillers of a room kept it all through the
-    /// visit, as the group never picks again there (review of 6db4406). They were not told either where the creatures
-    /// are, which the creatures' next steps mend, nor of a creature dead here, which no step mends.
-    /// </summary>
-    public void TellEarlyComers() {
-        foreach (var member in GetCheckedMembers()) {
-            if (!member.IsInLocalScene) {
-                continue;
-            }
-
-            Logger.Info(
-                $"[Own creatures] {member.Username} came in before this game knew that it runs the room, and is told " +
-                "now what a member who comes in is told"
-            );
-            SendBroughtBackTo(member);
-            SendRoomPicksTo(member);
-            SendOwnCreaturesTo(member);
-        }
-    }
-
-    /// <summary>
     /// Tells a member who came into the room which of the children of each group here that holds creatures that every
-    /// game runs by itself are out, if this game is the scene host's (see <see cref="TellRoomPick"/>): their game,
-    /// which picked as it loaded the room, has them out so too.
+    /// game runs by itself are out, in the scene host's game (see <see cref="TellRoomPick"/>): their game, which picked
+    /// as it loaded the room, has them out so too. A member who had out another pattern of the drillers of a room, and
+    /// was not told, kept it all through the visit, as the group never picks again there (review of 6db4406).
     /// </summary>
     private void SendRoomPicksTo(ClientPlayerData player) {
-        if (!_checkedMembers.Contains(player.Id) || IsSceneHost?.Invoke() != true ||
-            IsLeavingOnDebugTrip?.Invoke() == true) {
-            return;
-        }
-
         foreach (var piles in Object.FindObjectsByType<ActivateRandomObjectsPersistent>(FindObjectsSortMode.None)) {
             TellRoomPick(piles.transform, ScenePath.Get(piles.transform), player);
         }
