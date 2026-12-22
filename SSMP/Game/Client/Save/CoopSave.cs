@@ -1100,7 +1100,7 @@ internal partial class CoopSave {
 
         // A step of dialogue that waits for them to begin a wish goes on without the wish, which waits for them to
         // read to it too. One that ends a delivery wish waits on for the members still there (CoopSave.WishRead).
-        if (_heldStep is { IsEnd: false } heldStep && heldStep.HasMember(id)) {
+        if (_heldStep is { IsEnd: false } heldStep && heldStep.IsAsked(id)) {
             EndHeldStep(
                 GetPartnerGoneMessage(
                     heldStep.Members.Find(member => member.Id == id).Name ?? name ?? "?", heldStep.Members.Count

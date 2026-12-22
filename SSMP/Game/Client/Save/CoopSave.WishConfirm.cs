@@ -450,7 +450,7 @@ internal partial class CoopSave {
         if (TakeWaitingQuestionAsAnswered(ask) is { } agreed) {
             BoxSelectedStateField?.SetValue(self, false);
             _wishConfirm = new HeldConfirm(
-                [], ask.Key, GetLivePrompt(), self, BoxCurrentYesField?.GetValue(self), () => orig(self), what, "",
+                ask.Key, [], GetLivePrompt(), self, BoxCurrentYesField?.GetValue(self), () => orig(self), what, "",
                 GetItemsKey(ask)
             ) { Follows = agreed };
 
@@ -477,8 +477,8 @@ internal partial class CoopSave {
 
         // Nothing has been taken: the box pays only once the real button runs, which is what every member agreeing does
         var held = new HeldConfirm(
-            members.ConvertAll(member => (member.Id, member.Username)), ask.Key, GetLivePrompt(), self,
-            BoxCurrentYesField?.GetValue(self), () => orig(self), what, GetWishKey(meeting), GetItemsKey(ask)
+            ask.Key, members, GetLivePrompt(), self, BoxCurrentYesField?.GetValue(self), () => orig(self), what,
+            GetWishKey(meeting), GetItemsKey(ask)
         );
 
         // A member who said yes at their own box already said yes to this, and goes on once the rest of them have
@@ -1143,7 +1143,7 @@ internal partial class CoopSave {
                     QueuePartnerConfirm(player, update);
                     break;
                 case WishConfirmYes:
-                    AnswerHeldConfirm(player, update.Key, true, IsRaceHold(update.Key)
+                    AnswerHeldConfirm(player, update, IsRaceHold(update.Key)
                         ? Lang.Pick(
                             $"{player.Username} said yes too, so you race together.",
                             $"{player.Username} 也选了「是」，一起跑。"
@@ -1178,9 +1178,9 @@ internal partial class CoopSave {
                 case WishConfirmNo:
                     // A turn-in that the partner's game refused because their copy is short says what they have, and
                     // a no that nobody gave says why rather than that the partner said no
-                    AnswerHeldConfirm(player, update.Key, false, GetShortCopyRefusal(player, update) ??
-                                                                 DescribeNoNobodyGave(player.Username, update.Part) ??
-                                                                 (IsRaceHold(update.Key)
+                    AnswerHeldConfirm(player, update, GetShortCopyRefusal(player, update) ??
+                                                      DescribeNoNobodyGave(player.Username, update.Part) ??
+                                                      (IsRaceHold(update.Key)
                         ? Lang.Pick(
                             $"{player.Username} didn't say yes, so the race didn't start.",
                             $"{player.Username} 没有选「是」，比赛没有开始。"
@@ -1271,13 +1271,14 @@ internal partial class CoopSave {
     /// runs, and a refusal of any of them answers it no.
     /// </summary>
     /// <param name="player">The member who answered.</param>
-    /// <param name="key">The key of the yes that they answered.</param>
-    /// <param name="agreed">Whether they agreed.</param>
+    /// <param name="answer">Their answer, with the key of the yes that they answered.</param>
     /// <param name="message">What to tell the local player once this answer decides it.</param>
-    private void AnswerHeldConfirm(ClientPlayerData player, ulong key, bool agreed, string message) {
+    private void AnswerHeldConfirm(ClientPlayerData player, CoopSaveUpdate answer, string message) {
+        var agreed = answer.PartCount == WishConfirmYes;
+
         // A step of dialogue that begins a wish, or ends a delivery wish, has no no to answer. It waits until every
         // member reads to the same step, or for a wish to begin, until its own time runs out (CoopSave.WishRead).
-        if (_heldStep is { } begin && begin.Key == key) {
+        if (_heldStep is { } begin && begin.Key == answer.Key) {
             if (!agreed) {
                 Logger.Info(
                     $"The game of {player.Username} turned down the wait at '{begin.Wish}', which waits on all the same"
@@ -1300,11 +1301,11 @@ internal partial class CoopSave {
         }
 
         // The answer to a wait at a step of dialogue that ended already, or to an ask as a check ended
-        if (AnswerEndedRead(player, key, agreed)) {
+        if (AnswerEndedRead(player, answer, agreed)) {
             return;
         }
 
-        if (_wishConfirm is not { } held || held.Key != key || !held.IsAsked(player.Id)) {
+        if (_wishConfirm is not { } held || held.Key != answer.Key || !held.IsAsked(player.Id)) {
             return;
         }
 
@@ -1673,7 +1674,7 @@ internal partial class CoopSave {
 
         // This player stands at the step of dialogue that begins the same wish, or ends the same delivery wish, waiting
         // for exactly this
-        if (_heldStep is { } begin && begin.WishKey == wishKey && begin.HasMember(player.Id)) {
+        if (_heldStep is { } begin && begin.WishKey == wishKey && begin.IsAsked(player.Id)) {
             SendConfirmAnswer(player.Id, update.Key, true);
             KeepWishWait(wait);
             begin.Yes.Add(player.Id);
@@ -2580,13 +2581,11 @@ internal partial class CoopSave {
     /// A yes of the local player that waits for every other member to agree, or for the question of a member that it
     /// agreed to (see <see cref="Follows"/>).
     /// </summary>
-    private sealed class HeldConfirm {
+    private sealed class HeldConfirm : MemberAnswers {
         public HeldConfirm(
-            List<(ushort Id, string Name)> members, ulong key, YesNoAction? action, YesNoBox box, object? callback,
+            ulong key, List<ClientPlayerData> members, YesNoAction? action, YesNoBox box, object? callback,
             Action proceed, string what, string wish, string items
-        ) {
-            Members = members;
-            Key = key;
+        ) : base(key, members) {
             Action = action;
             Box = box;
             Callback = callback;
@@ -2610,17 +2609,6 @@ internal partial class CoopSave {
         public string WishKey { get; }
 
         /// <summary>
-        /// Who was asked, with their names, and who is told when this ends. Kept here rather than read from the
-        /// check, which can be cleared while the button still waits - and the telling would then go nowhere.
-        /// </summary>
-        public List<(ushort Id, string Name)> Members { get; }
-
-        /// <summary>
-        /// The members who said yes, in answer to this one or at their own box.
-        /// </summary>
-        public HashSet<ushort> Yes { get; } = [];
-
-        /// <summary>
         /// The question of a member about using up the same thing at the same prompt that this yes agreed to, or null.
         /// Nobody is asked about such a yes: it goes the way that question goes, through with this game's own yes once
         /// that question went through, and with a no if it didn't.
@@ -2632,36 +2620,15 @@ internal partial class CoopSave {
         /// </summary>
         /// <param name="question">The question it agreed to.</param>
         public HeldConfirm Following(AgreedQuestion question) {
-            return new HeldConfirm([], Key, Action, Box, Callback, Proceed, What, WishKey, ItemsKey) {
+            return new HeldConfirm(Key, [], Action, Box, Callback, Proceed, What, WishKey, ItemsKey) {
                 Follows = question
             };
         }
 
         /// <summary>
-        /// Whether every member who was asked said yes.
-        /// </summary>
-        public bool IsAgreed => Members.TrueForAll(member => Yes.Contains(member.Id));
-
-        /// <summary>
-        /// Whether a member was asked.
-        /// </summary>
-        public bool IsAsked(ushort id) => Members.Exists(member => member.Id == id);
-
-        /// <summary>
-        /// The names of the members who haven't said yes yet.
-        /// </summary>
-        public List<string> GetMissingNames() =>
-            Members.Where(member => !Yes.Contains(member.Id)).Select(member => member.Name).ToList();
-
-        /// <summary>
         /// The answer the box held when it was asked about, which says whether it still shows the same prompt.
         /// </summary>
         public object? Callback { get; }
-
-        /// <summary>
-        /// The key that the answer of the partner comes back with.
-        /// </summary>
-        public ulong Key { get; }
 
         /// <summary>
         /// The prompt that was answered, so that its end can be told apart from any other, or null when the box was
@@ -2683,11 +2650,6 @@ internal partial class CoopSave {
         /// What the prompt was about, for the log.
         /// </summary>
         public string What { get; }
-
-        /// <summary>
-        /// When the answer started waiting.
-        /// </summary>
-        public float Started { get; } = Time.unscaledTime;
     }
 
     /// <summary>

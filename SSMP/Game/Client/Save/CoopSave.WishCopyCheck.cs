@@ -240,16 +240,14 @@ internal partial class CoopSave {
 
         if (_boardOpenHold is { } open) {
             // The hero is held at the board meanwhile, with nothing on it to say no to yet, so the wait has a way out of
-            // its own. It ends as well once a member who has yet to answer is gone
+            // its own
             open.TakenBack |= _modSettings.Keybinds.CoopLeave.WasPressed;
-            if (open.TakenBack || open.IsDue || open.Members.Exists(
-                    member => !open.IsAnswered(member.Id) && !_checkedMembers.Contains(member.Id)
-                )) {
+            if (open.TakenBack || open.IsDue(_checkedMembers)) {
                 EndBoardWait(open);
             }
         }
 
-        if (_donationHold is { IsDue: true } donation) {
+        if (_donationHold is { } donation && donation.IsDue(_checkedMembers)) {
             _donationHold = null;
 
             // The board asks about the donation until it is answered, so a question that was answered, taken down or
@@ -317,7 +315,7 @@ internal partial class CoopSave {
     /// What the line on the screen says while the opening of a board waits for the members (see UpdateHoldPrompt).
     /// </summary>
     private string DescribeBoardWait(BoardOpenHold open) {
-        var names = JoinNames(open.GetUnansweredNames());
+        var names = JoinNames(open.GetMissingNames());
         return Lang.Pick(
             $"Waiting for {names} to agree to turn in wishes together. Press {LeaveKeyName} to open the board without " +
             "turning them in",
@@ -419,7 +417,7 @@ internal partial class CoopSave {
         }
 
         foreach (var (id, name) in hold.Members) {
-            if (hold.Refusals.TryGetValue(id, out var no)) {
+            if (hold.No.TryGetValue(id, out var no)) {
                 Logger.Info($"No {hold.What}, because {name} answered {DescribeAnswerForLog(no)}");
                 return DescribeNoNobodyGave(name, no.Part) ?? Lang.Pick(
                     $"{name} didn't agree, {so}.",
@@ -428,7 +426,7 @@ internal partial class CoopSave {
             }
         }
 
-        var silent = hold.GetUnansweredNames();
+        var silent = hold.GetMissingNames();
         if (silent.Count == 0) {
             return null;
         }
@@ -635,7 +633,7 @@ internal partial class CoopSave {
     private bool CanPartnerPayDonation(FullQuestBase quest, DonationHold resumed) {
         // A member whose game found their own copy short said what it has
         foreach (var (id, name) in resumed.Members) {
-            if (!resumed.Refusals.TryGetValue(id, out var no) || no.WishValues.Count == 0 ||
+            if (!resumed.No.TryGetValue(id, out var no) || no.WishValues.Count == 0 ||
                 !ReadCopies(no).Lacks(quest, out var amount, out var needed, out var counter)) {
                 continue;
             }
@@ -678,10 +676,10 @@ internal partial class CoopSave {
 
         // A no after a yes takes back one that a game gave by itself (see EndBoardWait)
         if (update.PartCount != WishConfirmYes) {
-            hold.Agreed.Remove(player.Id);
+            hold.Yes.Remove(player.Id);
         }
 
-        if (!hold.IsAsked(player.Id) || hold.IsAnswered(player.Id)) {
+        if (!hold.IsAsked(player.Id) || hold.HasAnswered(player.Id)) {
             return true;
         }
 
@@ -690,7 +688,7 @@ internal partial class CoopSave {
             $"{Time.unscaledTime - hold.Started:0.0} s after the question"
         );
         if (update.PartCount != WishConfirmYes) {
-            hold.Refusals[player.Id] = update;
+            hold.No[player.Id] = update;
             return true;
         }
 
@@ -703,12 +701,12 @@ internal partial class CoopSave {
             open.Copies[player.Id] = copies;
         }
 
-        hold.Agreed.Add(player.Id);
+        hold.Yes.Add(player.Id);
         if (update.Part is YesSaveHasIt or YesWithoutBox) {
             hold.AgreedWithoutBox.Add(player.Id);
         }
 
-        var missing = hold.GetUnansweredNames();
+        var missing = hold.GetMissingNames();
         if (missing.Count > 0) {
             ChatStillWaiting(player.Username, missing);
         }
@@ -725,7 +723,7 @@ internal partial class CoopSave {
     /// <param name="kind">The kind of question that they were asked.</param>
     private void TellHoldIsOver(BoardHold hold, string kind) {
         foreach (var (id, _) in hold.Members) {
-            if (hold.Refusals.ContainsKey(id) || hold.AgreedWithoutBox.Contains(id)) {
+            if (hold.No.ContainsKey(id) || hold.AgreedWithoutBox.Contains(id)) {
                 continue;
             }
 
@@ -822,22 +820,10 @@ internal partial class CoopSave {
     /// <summary>
     /// What waits at a board here for the members to agree to it in their boxes.
     /// </summary>
-    private abstract class BoardHold {
-        protected BoardHold(ulong key, List<ClientPlayerData> members, Action proceed) {
-            Key = key;
-            Members = members.ConvertAll(member => (member.Id, member.Username));
+    private abstract class BoardHold : MemberAnswers {
+        protected BoardHold(ulong key, List<ClientPlayerData> members, Action proceed) : base(key, members) {
             Proceed = proceed;
         }
-
-        /// <summary>
-        /// The key of the question, which the answers come back with.
-        /// </summary>
-        public ulong Key { get; }
-
-        /// <summary>
-        /// Who was asked, with their names. Only their answers count.
-        /// </summary>
-        public List<(ushort Id, string Name)> Members { get; }
 
         /// <summary>
         /// Runs what waited again, which then goes on with the answers.
@@ -845,19 +831,9 @@ internal partial class CoopSave {
         public Action Proceed { get; }
 
         /// <summary>
-        /// When they were asked.
-        /// </summary>
-        public float Started { get; } = Time.unscaledTime;
-
-        /// <summary>
         /// What they were asked about, for the log.
         /// </summary>
         public abstract string What { get; }
-
-        /// <summary>
-        /// The members who said yes.
-        /// </summary>
-        public HashSet<ushort> Agreed { get; } = [];
 
         /// <summary>
         /// The members whose games said yes without a box (<see cref="YesSaveHasIt"/>, <see cref="YesWithoutBox"/>).
@@ -865,49 +841,34 @@ internal partial class CoopSave {
         public HashSet<ushort> AgreedWithoutBox { get; } = [];
 
         /// <summary>
-        /// The no of each member who gave one, which says why, or what their copy has when it is short.
-        /// </summary>
-        public Dictionary<ushort, CoopSaveUpdate> Refusals { get; } = new();
-
-        /// <summary>
         /// Whether it went through when it ran again, so that the members pay with it.
         /// </summary>
         public bool WentThrough { get; set; }
 
         /// <summary>
-        /// Whether a member was asked.
+        /// Whether it goes on now: every member said yes, one said no, one who has yet to answer is gone, or the wait
+        /// ran out. Read every frame while it waits, so it makes no garbage.
         /// </summary>
-        public bool IsAsked(ushort id) => Members.Exists(member => member.Id == id);
+        /// <param name="checkedMembers">The members who are in the save now.</param>
+        public bool IsDue(HashSet<ushort> checkedMembers) {
+            if (No.Count > 0 || Time.unscaledTime - Started > BoardAgreeTimeout) {
+                return true;
+            }
 
-        /// <summary>
-        /// Whether a member answered.
-        /// </summary>
-        public bool IsAnswered(ushort id) => Agreed.Contains(id) || Refusals.ContainsKey(id);
+            var isAgreed = true;
+            foreach (var (id, _) in Members) {
+                if (Yes.Contains(id)) {
+                    continue;
+                }
 
-        /// <summary>
-        /// The names of the members who haven't answered.
-        /// </summary>
-        public List<string> GetUnansweredNames() =>
-            Members.Where(member => !IsAnswered(member.Id)).Select(member => member.Name).ToList();
-
-        /// <summary>
-        /// Whether it goes on now: every member said yes, one said no, or the wait ran out. Read every frame while it
-        /// waits, so it makes no garbage.
-        /// </summary>
-        public bool IsDue {
-            get {
-                if (Refusals.Count > 0 || Time.unscaledTime - Started > BoardAgreeTimeout) {
+                if (!checkedMembers.Contains(id)) {
                     return true;
                 }
 
-                foreach (var (id, _) in Members) {
-                    if (!Agreed.Contains(id)) {
-                        return false;
-                    }
-                }
-
-                return true;
+                isAgreed = false;
             }
+
+            return isAgreed;
         }
     }
 

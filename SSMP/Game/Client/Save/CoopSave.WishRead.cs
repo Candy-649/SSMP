@@ -147,8 +147,7 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Decides whether a step that begins a wish waits for the partner. Meeting a partner who waits at the same wish
-    /// tells them to go on, and this step goes on too.
+    /// Decides whether a step that begins a wish waits for the members (see <see cref="HoldStep"/>).
     /// </summary>
     /// <returns>Whether the step waits, in which case it doesn't run now.</returns>
     private bool HoldsBegin(
@@ -175,33 +174,50 @@ internal partial class CoopSave {
             return false;
         }
 
-        // Every member got to this same wish first and stands there waiting for this game to get here too. All have
+        return HoldStep(step, orig, quest, false);
+    }
+
+    /// <summary>
+    /// Has a step of dialogue that begins a wish, or ends a delivery wish, wait until every member read to it too, and
+    /// says so. With all of them waiting there already it goes on, and they are told to go on as well.
+    /// </summary>
+    /// <param name="step">The step.</param>
+    /// <param name="orig">What runs its start.</param>
+    /// <param name="quest">The wish.</param>
+    /// <param name="isEnd">Whether the step ends a delivery wish rather than begins a wish.</param>
+    /// <returns>Whether the step waits, in which case it doesn't run now.</returns>
+    private bool HoldStep(
+        QuestPlaymakerActions.QuestFsmAction step,
+        Action<QuestPlaymakerActions.QuestFsmAction> orig,
+        FullQuestBase quest,
+        bool isEnd
+    ) {
+        var wish = quest.name;
+        var kind = isEnd ? WishConfirmDeliveryEnd : WishConfirmAccept;
+
+        // Every member got to this same step first and stands there waiting for this game to get here too. All have
         // now, so they are told to go on and so does this step. A word from an earlier check is nobody's any more.
         var members = GetCheckedMembers();
-        var waits = members.Count > 0 ? GetWishWaits((WishConfirmAccept, wish)) : [];
+        var waits = members.Count > 0 ? GetWishWaits((kind, wish)) : [];
         if (members.Count > 0 && members.TrueForAll(member => waits.Exists(wait => wait.PartnerId == member.Id))) {
             foreach (var wait in waits) {
                 _partnerWishWaits.Remove(wait.PartnerId);
                 SendConfirmAnswer(wait.PartnerId, wait.Key, true);
             }
 
-            ForgetWishRead(wish);
-            var names = JoinNames(waits.Select(wait => wait.PartnerName));
-            Chat(members.Count == 1
-                ? Lang.Pick(
-                    $"{names} got to it too, so you both take the wish.",
-                    $"{names} 也到了这一步，你们一起接下这个愿望。"
-                )
-                : Lang.Pick(
-                    $"{names} got to it too, so you all take the wish.",
-                    $"{names} 也到了这一步，你们一起接下这个愿望。"
-                ));
-            Logger.Info($"Every member waited at the wish '{wish}', which a step of dialogue begins here, so all go on");
+            if (!isEnd) {
+                ForgetWishRead(wish);
+            }
+
+            Chat(GetHeldStepGoesOnMessage(JoinNames(waits.Select(wait => wait.PartnerName)), members.Count, isEnd));
+            Logger.Info(isEnd
+                ? $"[Deliveries] Every member waited at the step that ends '{wish}', so all go on and end it"
+                : $"Every member waited at the wish '{wish}', which a step of dialogue begins here, so all go on");
             return false;
         }
 
         if (_applyingPartnerTalk || !_everChecked || members.Count == 0 || GetCurrentMarker() == null ||
-            FindTalkFor(step, false) is not { } talk) {
+            FindTalkFor(step, isEnd) is not { } talk) {
             return false;
         }
 
@@ -211,15 +227,18 @@ internal partial class CoopSave {
             EndHeldStep(null, !ReferenceEquals(older.Step, step));
         }
 
-        // Kept from the start, so that a game that closes while the step waits still knows its player read to it
-        NoteWishRead(wish);
+        if (!isEnd) {
+            // Kept from the start, so that a game that closes while the step waits still knows its player read to it
+            NoteWishRead(wish);
+        } else if (IsCarriedDelivery(quest)) {
+            SendHandIn(talk, quest);
+        }
 
-        var ask = CreateConfirm(WishConfirmAccept);
+        var ask = CreateConfirm(kind);
         ask.Records.Add(WishConfirmRead);
         ask.WishNames.Add(wish);
         var held = new HeldStep(
-            members.ConvertAll(member => (member.Id, member.Username)), ask.Key, step, () => orig(step), wish,
-            GetWishKey((WishConfirmAccept, wish)), talk.Npc, false
+            ask.Key, members, step, () => orig(step), wish, GetWishKey((kind, wish)), talk.Npc, isEnd
         );
 
         // A member who read to it already said yes to it, and goes on once the rest of them have
@@ -230,21 +249,28 @@ internal partial class CoopSave {
         _heldStep = held;
         SendToMembers(ask);
         var missing = held.GetMissingNames();
-        var missingNames = JoinNames(missing);
+        var names = JoinNames(missing);
+        var read = missing.Count == 1 ? "reads" : "read";
+        var done = isEnd ? "completed" : "taken";
         Chat(members.Count == 1
             ? Lang.Pick(
-                $"The wish here is taken once {missingNames} reads to this point too, by both of you at once. What " +
-                "comes after it waits until then.",
-                $"要等 {missingNames} 也读到这一步，这个愿望才会接下，你们两个一起接；这一步后面的事也等到那时候。"
+                $"The wish here is {done} once {names} reads to this point too, by both of you at once. What comes " +
+                "after it waits until then.",
+                isEnd
+                    ? $"要等 {names} 也读到这一步，这个愿望才会完成，你们两个一起完成；这一步后面的事也等到那时候。"
+                    : $"要等 {names} 也读到这一步，这个愿望才会接下，你们两个一起接；这一步后面的事也等到那时候。"
             )
             : Lang.Pick(
-                $"The wish here is taken once {missingNames} {(missing.Count == 1 ? "reads" : "read")} to this point " +
-                "too, by all of you at once. What comes after it waits until then.",
-                $"要等 {missingNames} 也读到这一步，这个愿望才会接下，大家一起接；这一步后面的事也等到那时候。"
+                $"The wish here is {done} once {names} {read} to this point too, by all of you at once. What comes " +
+                "after it waits until then.",
+                isEnd
+                    ? $"要等 {names} 也读到这一步，这个愿望才会完成，大家一起完成；这一步后面的事也等到那时候。"
+                    : $"要等 {names} 也读到这一步，这个愿望才会接下，大家一起接；这一步后面的事也等到那时候。"
             ));
         Logger.Info(
-            $"A step of dialogue begins the wish '{wish}' in '{step.State?.Name}' of '{step.Fsm?.GameObjectName}', " +
-            $"and waits for {missingNames} to read to it too"
+            (isEnd ? $"[Deliveries] A step of dialogue ends the delivery '{wish}'"
+                : $"A step of dialogue begins the wish '{wish}'") +
+            $" in '{step.State?.Name}' of '{step.Fsm?.GameObjectName}', and waits for {names} to read to it too"
         );
         return true;
     }
@@ -377,7 +403,7 @@ internal partial class CoopSave {
         // player read to it. A word of theirs that crossed this end still counts.
         TellHeldStepIsOver(held);
         if (!held.IsEnd) {
-            _endedBegins.Add(new ReadWait(held.Key, held.Wish, held.Members.ConvertAll(member => member.Id), held.Yes));
+            _endedBegins.Add(new ReadWait(held, held.Wish));
             if (_endedBegins.Count > MaxEndedBegins) {
                 _endedBegins.RemoveAt(0);
             }
@@ -535,17 +561,17 @@ internal partial class CoopSave {
     /// the wish too, and a save that remembers reading to it takes it once every member has.
     /// </summary>
     /// <returns>Whether the key was one of these.</returns>
-    private bool AnswerEndedRead(ClientPlayerData player, ulong key, bool agreed) {
-        var fromCheck = _readChecks.TryGetValue(key, out var wait);
+    private bool AnswerEndedRead(ClientPlayerData player, CoopSaveUpdate answer, bool agreed) {
+        var fromCheck = _readChecks.TryGetValue(answer.Key, out var wait);
         if (!fromCheck) {
-            wait = _endedBegins.Find(ended => ended.Key == key);
+            wait = _endedBegins.Find(ended => ended.Key == answer.Key);
         }
 
         if (wait == null) {
             return false;
         }
 
-        if (!wait.Members.Contains(player.Id)) {
+        if (!wait.IsAsked(player.Id)) {
             return true;
         }
 
@@ -555,7 +581,7 @@ internal partial class CoopSave {
             wait.Yes.Add(player.Id);
             NoteMemberReadWish(wait.Wish, player.Id);
         } else {
-            wait.No.Add(player.Id);
+            wait.No[player.Id] = answer;
         }
 
         if (!wait.IsAnswered) {
@@ -568,7 +594,7 @@ internal partial class CoopSave {
         }
 
         if (fromCheck) {
-            _readChecks.Remove(key);
+            _readChecks.Remove(answer.Key);
         } else {
             _endedBegins.Remove(wait);
         }
@@ -600,7 +626,6 @@ internal partial class CoopSave {
             return;
         }
 
-        var ids = members.ConvertAll(member => member.Id);
         foreach (var wish in marker.WishesRead.ToArray()) {
             // The check may have brought the wish in from the save of a member already
             var completion = playerData.QuestCompletionData.GetData(wish);
@@ -612,7 +637,7 @@ internal partial class CoopSave {
             var ask = CreateConfirm(WishConfirmAccept);
             ask.Records.Add(WishConfirmReadCheck);
             ask.WishNames.Add(wish);
-            _readChecks[ask.Key] = new ReadWait(ask.Key, wish, ids, []);
+            _readChecks[ask.Key] = new ReadWait(ask.Key, members, wish);
             SendToMembers(ask);
         }
     }
@@ -842,13 +867,11 @@ internal partial class CoopSave {
     /// A step of key dialogue that begins a wish, or of delivery dialogue that ends a delivery wish, and waits for
     /// every member to read to the same step.
     /// </summary>
-    private sealed class HeldStep {
+    private sealed class HeldStep : MemberAnswers {
         public HeldStep(
-            List<(ushort Id, string Name)> members, ulong key, QuestPlaymakerActions.QuestFsmAction step,
-            Action proceed, string wish, string wishKey, NPCControlBase npc, bool isEnd
-        ) {
-            Members = members;
-            Key = key;
+            ulong key, List<ClientPlayerData> members, QuestPlaymakerActions.QuestFsmAction step, Action proceed,
+            string wish, string wishKey, NPCControlBase npc, bool isEnd
+        ) : base(key, members) {
             Step = step;
             Proceed = proceed;
             Wish = wish;
@@ -861,38 +884,6 @@ internal partial class CoopSave {
         /// Whether the step ends a delivery wish rather than begins a wish.
         /// </summary>
         public bool IsEnd { get; }
-
-        /// <summary>
-        /// The members who were told, with their names, who are told when the wait ends. A member who leaves stops
-        /// being one at the end of a delivery wish, which goes on without them.
-        /// </summary>
-        public List<(ushort Id, string Name)> Members { get; }
-
-        /// <summary>
-        /// The members who got to the same step, or said yes to the wish at a prompt.
-        /// </summary>
-        public HashSet<ushort> Yes { get; } = [];
-
-        /// <summary>
-        /// Whether every member got there.
-        /// </summary>
-        public bool IsAgreed => Members.TrueForAll(member => Yes.Contains(member.Id));
-
-        /// <summary>
-        /// Whether a player is one of the members it waits for.
-        /// </summary>
-        public bool HasMember(ushort id) => Members.Exists(member => member.Id == id);
-
-        /// <summary>
-        /// The names of the members who haven't got there yet.
-        /// </summary>
-        public List<string> GetMissingNames() =>
-            Members.Where(member => !Yes.Contains(member.Id)).Select(member => member.Name).ToList();
-
-        /// <summary>
-        /// The key that the answers of the members come back with.
-        /// </summary>
-        public ulong Key { get; }
 
         /// <summary>
         /// The step that waits, whose start didn't run.
@@ -920,11 +911,6 @@ internal partial class CoopSave {
         public NPCControlBase Npc { get; }
 
         /// <summary>
-        /// When the step started waiting.
-        /// </summary>
-        public float Started { get; } = Time.unscaledTime;
-
-        /// <summary>
         /// When a member who is still to get there was last seen reading the dialogue of the same character.
         /// </summary>
         public float PartnerReadAt { get; set; } = -1f;
@@ -934,47 +920,18 @@ internal partial class CoopSave {
     /// A wish that this save read to and that waits for the members' word that they read to it too: a wait that ended,
     /// or an ask as a check ended.
     /// </summary>
-    private sealed class ReadWait {
-        public ReadWait(ulong key, string wish, List<ushort> members, IEnumerable<ushort> yes) {
-            Key = key;
+    private sealed class ReadWait : MemberAnswers {
+        public ReadWait(ulong key, List<ClientPlayerData> members, string wish) : base(key, members) {
             Wish = wish;
-            Members = members;
-            Yes = [..yes];
         }
 
-        /// <summary>
-        /// The key that the answers come back with.
-        /// </summary>
-        public ulong Key { get; }
+        public ReadWait(MemberAnswers ended, string wish) : base(ended) {
+            Wish = wish;
+        }
 
         /// <summary>
         /// The name of the wish.
         /// </summary>
         public string Wish { get; }
-
-        /// <summary>
-        /// The members it waits for.
-        /// </summary>
-        public List<ushort> Members { get; }
-
-        /// <summary>
-        /// The members who said they got there.
-        /// </summary>
-        public HashSet<ushort> Yes { get; }
-
-        /// <summary>
-        /// The members who said they didn't.
-        /// </summary>
-        public HashSet<ushort> No { get; } = [];
-
-        /// <summary>
-        /// Whether every member said they got there.
-        /// </summary>
-        public bool IsAgreed => Members.TrueForAll(Yes.Contains);
-
-        /// <summary>
-        /// Whether every member answered.
-        /// </summary>
-        public bool IsAnswered => Members.TrueForAll(member => Yes.Contains(member) || No.Contains(member));
     }
 }

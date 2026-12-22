@@ -772,8 +772,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Decides whether a step of delivery dialogue that ends a delivery wish waits for the members, the way a step that
     /// begins a wish waits for them (CoopSave.WishRead). Reaching it hands the delivery in when the local player still
-    /// carries its item, which the end itself takes: a plain delivery. Meeting members who wait at the same step tells
-    /// them to go on, and this step goes on too.
+    /// carries its item, which the end itself takes: a plain delivery (see <see cref="HoldStep"/>).
     /// </summary>
     /// <returns>Whether the step waits, in which case it doesn't run now.</returns>
     private bool HoldsDeliveryEnd(
@@ -786,74 +785,12 @@ internal partial class CoopSave {
         }
 
         // A wish that the save doesn't have open ends the way the game always ends it
-        var wish = quest.name;
-        var completion = playerData.QuestCompletionData.GetData(wish);
+        var completion = playerData.QuestCompletionData.GetData(quest.name);
         if (!completion.IsAccepted || completion.IsCompleted) {
             return false;
         }
 
-        // Every member got to this same step first and stands there waiting for this game to get here too. All have
-        // now, so they are told to go on and so does this step.
-        var members = GetCheckedMembers();
-        var waits = members.Count > 0 ? GetWishWaits((WishConfirmDeliveryEnd, wish)) : [];
-        if (members.Count > 0 && members.TrueForAll(member => waits.Exists(wait => wait.PartnerId == member.Id))) {
-            foreach (var wait in waits) {
-                _partnerWishWaits.Remove(wait.PartnerId);
-                SendConfirmAnswer(wait.PartnerId, wait.Key, true);
-            }
-
-            Chat(GetHeldStepGoesOnMessage(JoinNames(waits.Select(wait => wait.PartnerName)), members.Count, true));
-            Logger.Info($"[Deliveries] Every member waited at the step that ends '{wish}', so all go on and end it");
-            return false;
-        }
-
-        if (_applyingPartnerTalk || !_everChecked || members.Count == 0 || GetCurrentMarker() == null ||
-            FindTalkFor(step, true) is not { } talk) {
-            return false;
-        }
-
-        // One step waits at a time. One that waited and is entered again is simply waited at anew.
-        if (_heldStep is { } older) {
-            EndHeldStep(null, !ReferenceEquals(older.Step, step));
-        }
-
-        if (IsCarriedDelivery(quest)) {
-            SendHandIn(talk, quest);
-        }
-
-        var ask = CreateConfirm(WishConfirmDeliveryEnd);
-        ask.Records.Add(WishConfirmRead);
-        ask.WishNames.Add(wish);
-        var held = new HeldStep(
-            members.ConvertAll(member => (member.Id, member.Username)), ask.Key, step, () => orig(step), wish,
-            GetWishKey((WishConfirmDeliveryEnd, wish)), talk.Npc, true
-        );
-
-        // A member who read to it already goes on once the rest of them have
-        foreach (var wait in waits) {
-            held.Yes.Add(wait.PartnerId);
-        }
-
-        _heldStep = held;
-        SendToMembers(ask);
-        var missing = held.GetMissingNames();
-        var missingNames = JoinNames(missing);
-        Chat(members.Count == 1
-            ? Lang.Pick(
-                $"The wish here is completed once {missingNames} reads to this point too, by both of you at once. " +
-                "What comes after it waits until then.",
-                $"要等 {missingNames} 也读到这一步，这个愿望才会完成，你们两个一起完成；这一步后面的事也等到那时候。"
-            )
-            : Lang.Pick(
-                $"The wish here is completed once {missingNames} {(missing.Count == 1 ? "reads" : "read")} to this " +
-                "point too, by all of you at once. What comes after it waits until then.",
-                $"要等 {missingNames} 也读到这一步，这个愿望才会完成，大家一起完成；这一步后面的事也等到那时候。"
-            ));
-        Logger.Info(
-            $"[Deliveries] A step of dialogue ends the delivery '{wish}' in '{step.State?.Name}' of " +
-            $"'{step.Fsm?.GameObjectName}', and waits for {missingNames} to read to it too"
-        );
-        return true;
+        return HoldStep(step, orig, quest, true);
     }
 
     /// <summary>
