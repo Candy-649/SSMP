@@ -303,7 +303,7 @@ internal static partial class FsmReader {
     /// listens for what the player presses: whether they struggle is theirs to say, and nobody else's buttons.
     ///
     /// The game of the player whom a creature caught runs these; a game that plays a catch of another player leaves
-    /// them out, as its own player was not the one caught (see CoopSave.KeepOffLocalPlayer).
+    /// them out, as its own player was not the one caught (see Save.KeptOff).
     ///
     /// So is, in a state that deals with the player, what acts on their game as a whole (see
     /// <see cref="PlayerGameNames"/>), and what the creature writes of their state into the player data - whether they

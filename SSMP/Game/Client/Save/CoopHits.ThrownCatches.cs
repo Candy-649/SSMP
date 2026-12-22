@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Entity.Action;
@@ -30,9 +29,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 internal partial class CoopHits {
     /// <summary>
     /// The state machines of thrown things that play the catch of another player here, with the thing, the states of
-    /// the catch and what of them is kept off this game's player meanwhile: each action switched off, or pointed at the
-    /// figure of the player caught, with the field that named this game's player and what it held (see
-    /// <see cref="ShowThrownCatch"/>).
+    /// the catch and what of them is kept off this game's player meanwhile (see <see cref="ShowThrownCatch"/>).
     /// </summary>
     private readonly Dictionary<Fsm, ShownCatch> _thrownCatchesShown = new();
 
@@ -115,12 +112,11 @@ internal partial class CoopHits {
     /// Plays the catch of another player by a thrown thing, as their game told (see <see cref="TellThrownCatch"/>), on
     /// their figure here: the twin goes after the figure, is put where the thing was from that player there and goes on
     /// by the way of the catch, with what the states of the catch do to the player caught kept off this game's player
-    /// until it is through them (see CoopSave.PlayersOwnIn), pointed at the figure where it takes where the player is
-    /// or puts something at them, and switched off otherwise. Not where it holds this game's player, who was caught by
-    /// it first (USER 12-04 "如果本地玩家被抓早于消息到达就不管这条"), nor where it plays that catch already, nor where it
-    /// is through already: it is not in the state that theirs caught the player from, and the part that caught them
-    /// there catches no one here (see <see cref="CanCatch"/>), as the thing burst here already or flew off: its catch
-    /// would bring it back unseen, and it would burst a second time
+    /// until it is through them (see CoopSave.PlayersOwnIn, KeptOff). Not where it holds this game's player, who was
+    /// caught by it first (USER 12-04 "如果本地玩家被抓早于消息到达就不管这条"), nor where it plays that catch already, nor
+    /// where it is through already: it is not in the state that theirs caught the player from, and the part that
+    /// caught them there catches no one here (see <see cref="CanCatch"/>), as the thing burst here already or flew
+    /// off: its catch would bring it back unseen, and it would burst a second time
     /// (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"). One that is a moment behind there, on its way to that
     /// state, is not through: the catch waits for it (see <see cref="CatchWaits"/>). Before, whether it was through
     /// went by that part alone, which catches no one either in a thing not out yet: a sickle that caught Luminary was
@@ -178,16 +174,8 @@ internal partial class CoopHits {
         var at = figure.transform.position + beside;
         mark.transform.position = new Vector3(at.x, at.y, mark.transform.position.z);
 
-        var kept = new List<(FsmStateAction Action, FieldInfo? Field, object? Before)>();
-        foreach (var action in CoopSave.PlayersOwnIn(fsm, states)) {
-            if (FsmReader.PointAtFigure(action, figure) is { } pointed) {
-                kept.Add((action, pointed.Field, pointed.Before));
-            } else {
-                action.Enabled = false;
-                kept.Add((action, null, null));
-            }
-        }
-
+        var kept = new KeptOff();
+        kept.Keep(CoopSave.PlayersOwnIn(fsm, states), figure);
         _thrownCatchesShown[fsm] = new ShownCatch(mark, states, kept);
         Logger.Info(
             $"{told}, and goes from '{fsm.ActiveStateName}' to '{into.Name}' of '{fsm.Name}' here too, on their " +
@@ -257,14 +245,7 @@ internal partial class CoopHits {
             return;
         }
 
-        foreach (var (action, field, before) in shown.Kept) {
-            if (field != null) {
-                FsmReader.PointBack(action, field, before);
-            } else {
-                action.Enabled = true;
-            }
-        }
-
+        shown.Kept.LetBackIn();
         Logger.Info(
             $"[Thrown] '{shown.Mark.Key}' ({fsm.Name}) is through the catch of another player that it played here, " +
             $"as it {why}, with the local player let back in"
@@ -299,12 +280,6 @@ internal partial class CoopHits {
     /// </summary>
     /// <param name="Mark">The mark of the thing.</param>
     /// <param name="States">The states of the catch.</param>
-    /// <param name="Kept">What of them is kept off this game's player: each action, with the field that named the
-    /// player and what it held where it is pointed at the figure of the player caught, or with none where it is
-    /// switched off.</param>
-    private sealed record ShownCatch(
-        ThrownMark Mark,
-        HashSet<FsmState> States,
-        List<(FsmStateAction Action, FieldInfo? Field, object? Before)> Kept
-    );
+    /// <param name="Kept">What of them is kept off this game's player.</param>
+    private sealed record ShownCatch(ThrownMark Mark, HashSet<FsmState> States, KeptOff Kept);
 }

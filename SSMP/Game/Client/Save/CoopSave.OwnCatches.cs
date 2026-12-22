@@ -100,22 +100,14 @@ internal partial class CoopSave {
     /// states of the catch, what is kept off this game's player meanwhile and the state that the catch came from (see
     /// <see cref="KeepOut"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, (HashSet<FsmState> States, List<FsmStateAction> Muted, FsmState From)> _keptOut =
-        new();
+    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept, FsmState From)> _keptOut = new();
 
     /// <summary>
     /// The other state machines of creatures that every game runs by itself that a catch of another player tells to do
     /// something, with the states it tells them into and what is kept off this game's player in those (see
     /// <see cref="KeepOutTold"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, (HashSet<FsmState> States, List<FsmStateAction> Muted)> _keptOutTold = new();
-
-    /// <summary>
-    /// The actions of a catch of another player that go by the figure of the player caught meanwhile, with the field
-    /// that named this game's player and what it held (see <see cref="KeepOffLocalPlayer"/>).
-    /// </summary>
-    private readonly Dictionary<FsmStateAction, (System.Reflection.FieldInfo Field, object? Before)> _pointedAtCaught =
-        new();
+    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept)> _keptOutTold = new();
 
     /// <summary>
     /// The state machines of creatures that every game runs by itself, each with the first state of a catch of each of
@@ -539,10 +531,7 @@ internal partial class CoopSave {
         behind.Add(toState.Name);
         if (_keptOutTold.TryGetValue(fsm, out var told) &&
             (!told.States.Contains(toState) || GoesAfterLocalPlayer(fsm.GameObject))) {
-            foreach (var action in told.Muted) {
-                LetLocalPlayerBackIn(action);
-            }
-
+            told.Kept.LetBackIn();
             _keptOutTold.Remove(fsm);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes to '{toState.Name}' of '{fsm.Name}', " +
@@ -553,10 +542,7 @@ internal partial class CoopSave {
         if (_keptOut.TryGetValue(fsm, out var kept) &&
             (CatchesLocalPlayer(fsm, toState, fsm.GameObject) ||
              !kept.States.Contains(toState) && !KeepOutOfTheAftermath(fsm, toState, kept))) {
-            foreach (var action in kept.Muted) {
-                LetLocalPlayerBackIn(action);
-            }
-
+            kept.Kept.LetBackIn();
             _keptOut.Remove(fsm);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' is through the catch in '{fsm.Name}' and " +
@@ -649,11 +635,9 @@ internal partial class CoopSave {
         var muted = PlayersOwnIn(fsm, states);
         var notes = GrabNotesPutOutIn(fsm, states);
         muted.AddRange(notes);
-        foreach (var action in muted) {
-            KeepOffLocalPlayer(action);
-        }
-
-        _keptOut[fsm] = (states, muted, fsm.ActiveState);
+        var kept = new KeptOff();
+        kept.Keep(muted, FigureCaughtBy(fsm));
+        _keptOut[fsm] = (states, kept, fsm.ActiveState);
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes into '{toState.Name}' of '{fsm.Name}', a " +
             $"catch of another player, with {muted.Count} of what it does to the player caught kept off the local " +
@@ -678,35 +662,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Keeps an action that is this game's player's own off them while a creature that every game runs by itself plays
-    /// a catch of another player: one with which it takes where the player is, or puts its own things at them, goes by
-    /// the figure of the player it goes after, the one caught (see Entity.Action.FsmReader.PointAtFigure), and any
-    /// other is switched off. The conch fly that drills along the player it caught took where the player was with an
-    /// action that was switched off, drilled to the corner of the world and flew back from there, 92 away (Luminary's
-    /// log of 11-29, 15:18:02.168; USER "这个小螺蝇好像有bug").
+    /// The figure of the player that a creature caught, the one it goes after, or null where that is this game's.
     /// </summary>
-    private void KeepOffLocalPlayer(FsmStateAction action) {
-        if (action.Fsm?.GameObject is { } creature && GamePatcher.TargetOf(creature) is { } caught &&
-            !(HeroController.SilentInstance is { } hero && caught == hero.gameObject) &&
-            Entity.Action.FsmReader.PointAtFigure(action, caught) is { } pointed) {
-            _pointedAtCaught[action] = pointed;
-            return;
-        }
-
-        action.Enabled = false;
-    }
-
-    /// <summary>
-    /// Lets an action that was kept off this game's player in a catch of another player (see
-    /// <see cref="KeepOffLocalPlayer"/>) back at them.
-    /// </summary>
-    private void LetLocalPlayerBackIn(FsmStateAction action) {
-        if (_pointedAtCaught.Remove(action, out var pointed)) {
-            Entity.Action.FsmReader.PointBack(action, pointed.Field, pointed.Before);
-            return;
-        }
-
-        action.Enabled = true;
+    private static GameObject? FigureCaughtBy(Fsm fsm) {
+        var caught = GamePatcher.TargetOf(fsm.GameObject);
+        return HeroController.SilentInstance is { } hero && caught == hero.gameObject ? null : caught;
     }
 
     /// <summary>
@@ -812,16 +772,13 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var action in muted) {
-            KeepOffLocalPlayer(action);
-        }
-
         if (_keptOutTold.TryGetValue(fsm, out var told)) {
             told.States.UnionWith(states);
-            told.Muted.AddRange(muted);
         } else {
-            _keptOutTold[fsm] = (states, muted);
+            _keptOutTold[fsm] = told = (states, new KeptOff());
         }
+
+        told.Kept.Keep(muted, FigureCaughtBy(fsm));
 
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' may be told into '{into.Name}' of " +
@@ -842,7 +799,7 @@ internal partial class CoopSave {
     private bool KeepOutOfTheAftermath(
         Fsm fsm,
         FsmState toState,
-        (HashSet<FsmState> States, List<FsmStateAction> Muted, FsmState From) kept
+        (HashSet<FsmState> States, KeptOff Kept, FsmState From) kept
     ) {
         if (fsm.LastTransition is not { } way || way.ToState != toState.Name ||
             Array.IndexOf(fsm.GlobalTransitions, way) < 0) {
@@ -855,12 +812,8 @@ internal partial class CoopSave {
         }
 
         var muted = PlayersOwnIn(fsm, after);
-        foreach (var action in muted) {
-            KeepOffLocalPlayer(action);
-        }
-
         kept.States.UnionWith(after);
-        kept.Muted.AddRange(muted);
+        kept.Kept.Keep(muted, FigureCaughtBy(fsm));
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes out of the catch in '{fsm.Name}' by " +
             $"'{way.EventName}' to '{toState.Name}', with {muted.Count} more of what it does to the player caught " +

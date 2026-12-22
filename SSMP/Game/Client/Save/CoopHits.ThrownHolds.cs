@@ -2,11 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
-using SSMP.Game.Client.Entity.Action;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine.SceneManagement;
@@ -140,16 +138,8 @@ internal partial class CoopHits {
                                              action is SendEventByName { Enabled: true } tell &&
                                              fsm.GetOwnerDefaultTarget(tell.eventTarget.gameObject) == part)
             ).ToList();
-            var kept = new List<(FsmStateAction Action, FieldInfo? Field, object? Before)>();
-            foreach (var action in actions) {
-                if (FsmReader.PointAtFigure(action, figure) is { } pointed) {
-                    kept.Add((action, pointed.Field, pointed.Before));
-                } else {
-                    action.Enabled = false;
-                    kept.Add((action, null, null));
-                }
-            }
-
+            var kept = new KeptOff();
+            kept.Keep(actions, figure);
             _thrownCatchesShown[fsm] = new ShownCatch(mark, states, kept);
             told += $", with {kept.Count} of what it does to them kept off the local player";
         }

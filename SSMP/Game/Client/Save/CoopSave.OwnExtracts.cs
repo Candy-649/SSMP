@@ -61,8 +61,7 @@ internal partial class CoopSave {
     /// What each state machine kept off the character of another player who extracts from its creature here (see
     /// <see cref="KeepOffHeroMoves"/>), with the states that it is kept off in.
     /// </summary>
-    private readonly Dictionary<Fsm, (HashSet<FsmState> States, List<FsmStateAction> Muted)> _heroMovesKeptOff =
-        new();
+    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept)> _heroMovesKeptOff = new();
 
     /// <summary>
     /// The states of the extraction of a state machine: the one that it gives way to extracting in, and those that it
@@ -154,7 +153,7 @@ internal partial class CoopSave {
             }
         }
 
-        var muted = new List<FsmStateAction>();
+        var muted = new KeptOff();
         foreach (var state in kept) {
             foreach (var action in state.Actions) {
                 var body = action switch {
@@ -164,8 +163,7 @@ internal partial class CoopSave {
                 };
                 if (action.Enabled && body is { OwnerOption: OwnerDefaultOption.SpecifyGameObject } &&
                     body.GameObject.Name == "Hero") {
-                    action.Enabled = false;
-                    muted.Add(action);
+                    muted.Off(action);
                 }
             }
         }
@@ -191,10 +189,7 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var action in kept.Muted) {
-            action.Enabled = true;
-        }
-
+        kept.Kept.LetBackIn();
         _heroMovesKeptOff.Remove(fsm);
     }
 

@@ -51,17 +51,14 @@ internal partial class CoopSave {
         public readonly List<FsmStateAction> AtStart = [];
 
         /// <summary>
-        /// What is done as the scene is over: each change made for it is taken back.
+        /// What is kept off this game's player until the scene is over.
         /// </summary>
-        public readonly List<Action> PutBack = [];
+        public readonly KeptOff Kept = new();
 
         /// <summary>
-        /// Switches an action off until the scene is over.
+        /// What else is done as the scene is over: each other change made for it is taken back.
         /// </summary>
-        public void KeepOff(FsmStateAction action) {
-            action.Enabled = false;
-            PutBack.Add(() => action.Enabled = true);
-        }
+        public readonly List<Action> PutBack = [];
     }
 
     /// <summary>
@@ -91,20 +88,22 @@ internal partial class CoopSave {
         var caught = GamePatcher.TargetOf(catcher.GameObject)!;
         var scene = new CatchScene(fsm, fsm.GetState(way.ToState));
         foreach (var action in FsmReader.PlayersOwnActionsOf(fsm)) {
-            if (action is SetPositionToObject2D && FsmReader.PointAtFigure(action, caught) is { } pointed) {
-                scene.PutBack.Add(() => FsmReader.PointBack(action, pointed.Field, pointed.Before));
-            } else if (action.State == scene.Start) {
-                scene.KeepOff(action);
+            if (action is SetPositionToObject2D && scene.Kept.Point(action, caught)) {
+                continue;
+            }
+
+            if (action.State == scene.Start) {
+                scene.Kept.Off(action);
                 scene.AtStart.Add(action);
             } else if (FsmReader.ActsOnTheHero(action)) {
-                scene.KeepOff(action);
+                scene.Kept.Off(action);
             }
         }
 
         // The creature is in the catch here already
         foreach (var tells in scene.Start.Actions.OfType<SendEventByName>()) {
             if (IsCatchEvent(catcher, tells.sendEvent.Value)) {
-                scene.KeepOff(tells);
+                scene.Kept.Off(tells);
             }
         }
 
@@ -114,8 +113,8 @@ internal partial class CoopSave {
         _catchScene = scene;
         Logger.Info(
             $"[Own creatures] '{place}' caught another player, and '{name}' plays the scene of it here too, with " +
-            $"{scene.PutBack.Count} changes, of which {scene.AtStart.Count} keep '{scene.Start.Name}' off the player " +
-            "and their camera"
+            $"{scene.Kept.Count} of what it does kept off the local player, {scene.AtStart.Count} of them in " +
+            $"'{scene.Start.Name}', which are of them or of their camera"
         );
         fsm.DoAsItRuns(() => fsm.Event(way.FsmEvent));
     }
@@ -207,6 +206,7 @@ internal partial class CoopSave {
     /// </summary>
     private void EndCatchScene(CatchScene scene) {
         _catchScene = null;
+        scene.Kept.LetBackIn();
         foreach (var putBack in scene.PutBack) {
             putBack();
         }

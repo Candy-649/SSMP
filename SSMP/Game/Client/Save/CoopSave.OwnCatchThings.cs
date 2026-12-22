@@ -15,15 +15,16 @@ namespace SSMP.Game.Client.Save;
 /// game that only follows the catch, where the boss switches them on too, that is the player there, who was not caught
 /// (USER 11-08 "每次我被抓她都被抓了", "…然后扣三血", 11-09 "我们两个都有一次被丝母抓人打掉2血", "总之本机自己认吧，没被丝线碰
 /// 就不扣血"). Switched on for a catch of another player, what the state machines of the object do to this game's player is
-/// kept off them until the object is switched on again or off. Not a part of the creature itself, whose own catch keeps
-/// itself (see <see cref="KeepOut"/>), nor another creature.
+/// kept off them until the object is switched on again or off, and goes by the figure of the player caught where it can
+/// (see <see cref="KeptOff"/>): the stand-in of the player whom those slashes cut turns the way that player faces. Not
+/// a part of the creature itself, whose own catch keeps itself (see <see cref="KeepOut"/>), nor another creature.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// The objects of the room that a creature switched on for a catch of another player, with the actions of their
-    /// state machines that are kept off this game's player, switched off.
+    /// The objects of the room that a creature switched on for a catch of another player, with what of their state
+    /// machines is kept off this game's player.
     /// </summary>
-    private readonly Dictionary<GameObject, List<FsmStateAction>> _keptOffForTheCaught = new();
+    private readonly Dictionary<GameObject, KeptOff> _keptOffForTheCaught = new();
 
     /// <summary>
     /// Registers the hook on an action switching an object on or off.
@@ -47,9 +48,7 @@ internal partial class CoopSave {
         }
 
         if (_keptOffForTheCaught.Remove(target, out var earlier)) {
-            foreach (var action in earlier) {
-                action.Enabled = true;
-            }
+            earlier.LetBackIn();
         }
 
         if (!self.activate.Value || !KeepsLocalPlayerOut(self.Fsm, self.State) ||
@@ -60,10 +59,11 @@ internal partial class CoopSave {
 
         // Those that ran before start over the moment the object is switched on (Fsm.OnEnable); those that never ran
         // wake as it is switched on, and start after (PlayMakerFSM.Start)
-        var kept = new List<FsmStateAction>();
-        KeepOffMachines(target, true, kept);
+        var caught = FigureCaughtBy(self.Fsm);
+        var kept = new KeptOff();
+        KeepOffMachines(target, true, kept, caught);
         orig(self);
-        KeepOffMachines(target, false, kept);
+        KeepOffMachines(target, false, kept, caught);
         if (kept.Count == 0) {
             return;
         }
@@ -84,16 +84,14 @@ internal partial class CoopSave {
     /// <param name="started">Whether to go through the state machines that ran before, or through those that did not
     /// and are on now.</param>
     /// <param name="kept">What is kept off, which is added to.</param>
-    private static void KeepOffMachines(GameObject target, bool started, List<FsmStateAction> kept) {
+    /// <param name="caught">The figure of the player caught.</param>
+    private static void KeepOffMachines(GameObject target, bool started, KeptOff kept, GameObject? caught) {
         foreach (var machine in target.GetComponentsInChildren<PlayMakerFSM>(true)) {
             if (machine.Fsm.Started != started || !started && !machine.gameObject.activeInHierarchy) {
                 continue;
             }
 
-            foreach (var action in FsmReader.PlayersOwnActionsOf(machine.Fsm)) {
-                action.Enabled = false;
-                kept.Add(action);
-            }
+            kept.Keep(FsmReader.PlayersOwnActionsOf(machine.Fsm), caught);
         }
     }
 }

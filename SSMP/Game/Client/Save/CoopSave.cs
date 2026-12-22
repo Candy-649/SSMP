@@ -932,7 +932,6 @@ internal partial class CoopSave {
         _specialDeathBefore.Clear();
         _keptOutTold.Clear();
         _keptOffForTheCaught.Clear();
-        _pointedAtCaught.Clear();
         _deathsOwed.Clear();
         _wordsAsItComesOut.Clear();
         _broughtOut.Clear();
