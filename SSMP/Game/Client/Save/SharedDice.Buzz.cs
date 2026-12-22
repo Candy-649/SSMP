@@ -53,9 +53,12 @@ internal static partial class SharedDice {
     /// (see <see cref="RunOf"/>).
     /// </summary>
     private static void OnBuzz(Action<FsmStateAction> orig, FsmStateAction self) {
-        if (RunOf(self) is { } run) {
-            run.Roll(() => orig(self));
-        } else {
+        if (RunOf(self) is not { } run) {
+            orig(self);
+            return;
+        }
+
+        using (run.Roll()) {
             orig(self);
         }
     }

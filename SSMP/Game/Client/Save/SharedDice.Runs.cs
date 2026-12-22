@@ -88,24 +88,45 @@ internal static partial class SharedDice {
         }
 
         /// <summary>
-        /// Does something that rolls with the dice of the run, and hands the game back its own. What is done so within
-        /// it, as the wisp's buzz within its start, goes on with the same dice.
+        /// Has everything roll with the dice of the run until what this gives is disposed of, which hands the game back
+        /// its own. What is done so within it, as the wisp's buzz within its start, goes on with the same dice.
         /// </summary>
-        public void Roll(Action roll) {
-            if (_rolls) {
-                roll();
-                return;
+        public Rolls Roll() => new(this);
+
+        /// <summary>
+        /// The time for which everything rolls with the dice of a run (see <see cref="Roll"/>): a value, as what buzzes
+        /// rolls at each step of the game's physics.
+        /// </summary>
+        public readonly struct Rolls : IDisposable {
+            /// <summary>
+            /// The run, or null within a time of it that began before.
+            /// </summary>
+            private readonly Run? _run;
+
+            /// <summary>
+            /// The dice of the game, as they were before.
+            /// </summary>
+            private readonly Random.State _own;
+
+            public Rolls(Run run) {
+                if (run._rolls) {
+                    return;
+                }
+
+                (_run, _own) = (run, Random.state);
+                Random.state = run._dice;
+                run._rolls = true;
             }
 
-            var own = Random.state;
-            Random.state = _dice;
-            _rolls = true;
-            try {
-                roll();
-            } finally {
-                _rolls = false;
-                _dice = Random.state;
-                Random.state = own;
+            /// <inheritdoc/>
+            public void Dispose() {
+                if (_run == null) {
+                    return;
+                }
+
+                _run._rolls = false;
+                _run._dice = Random.state;
+                Random.state = _own;
             }
         }
     }

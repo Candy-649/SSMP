@@ -192,8 +192,8 @@ internal partial class CoopSave {
         var parts = GamePatcher.PathsFromShared(update.Names);
         if (cameIn) {
             Logger.Info(
-                $"[Room dice] {parts.Count} part(s) of '{update.Scene}' rolled more than once in " +
-                $"{player.Username}'s game before this game came in"
+                $"[Room dice] {parts.Count} part(s) of '{update.Scene}' rolled in {player.Username}'s game since the " +
+                "room loaded there, before this game came in"
             );
             GamePatcher.TakeRoomRollsCameIn(update.Scene);
         }

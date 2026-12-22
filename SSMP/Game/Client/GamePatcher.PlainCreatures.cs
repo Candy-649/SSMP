@@ -351,7 +351,13 @@ internal partial class GamePatcher {
     /// Whether another player in the room is in a range.
     /// </summary>
     private static bool HoldsOther(Component range) {
-        return PlayerTargetRegistry.GetOtherPlayers().Exists(other => IsPlayerInside(range, other));
+        foreach (var other in PlayerTargetRegistry.GetOtherPlayers()) {
+            if (IsPlayerInside(range, other)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

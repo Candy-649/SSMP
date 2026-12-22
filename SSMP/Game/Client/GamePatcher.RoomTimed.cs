@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using MonoMod.Cil;
+using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -132,8 +133,9 @@ internal partial class GamePatcher {
     /// <summary>
     /// Hook for the start of something that goes along a curve: one of the room that goes on over and over, seen or
     /// not, goes by the time of the room from then on (see <see cref="RoomLoops"/>). Where the game rolls where along
-    /// its curve it starts, as for the vines, the dice of the room do (see <see cref="RollAsRoom"/>). One that the room
-    /// starts by itself starts where the time of the room has it by now.
+    /// its curve it starts, as for the vines, it rolls the same each time that it starts in a visit of the room, however
+    /// often one of the games started it. One that the room starts by itself starts where the time of the room has it by
+    /// now.
     /// </summary>
     private void OnCurveStarts(Action<VectorCurveAnimator, bool> orig, VectorCurveAnimator self, bool isFlipped) {
         if (!self.loop || self.cullingMode != 0 || !IsOfTheRoom(self)) {
@@ -144,7 +146,9 @@ internal partial class GamePatcher {
         if (self.startElapsed.Start.Equals(self.startElapsed.End)) {
             orig(self, isFlipped);
         } else {
-            RollAsRoom(self.gameObject, "place on its curve", () => orig(self, isFlipped));
+            Save.SharedDice.Rolling(
+                OwnCreatures.RoomRollName(self.gameObject) + " place on its curve", () => orig(self, isFlipped)
+            );
         }
 
         foreach (var gone in RoomLoops.Keys.Where(loop => loop == null).ToList()) {

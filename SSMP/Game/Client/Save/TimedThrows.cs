@@ -134,26 +134,18 @@ internal static class TimedThrows {
     /// comes out of the pool, more in the game that has to make a new one, is not of the run.
     /// </summary>
     private static float Roll(float min, float max) {
-        if (_run == null) {
+        using (_run?.Roll()) {
             return Random.Range(min, max);
         }
-
-        var rolled = 0f;
-        _run.Roll(() => rolled = Random.Range(min, max));
-        return rolled;
     }
 
     /// <summary>
     /// A roll of a whole number of the action whose update runs now, as <see cref="Roll(float, float)"/>.
     /// </summary>
     private static int Roll(int min, int max) {
-        if (_run == null) {
+        using (_run?.Roll()) {
             return Random.Range(min, max);
         }
-
-        var rolled = 0;
-        _run.Roll(() => rolled = Random.Range(min, max));
-        return rolled;
     }
 
     /// <summary>

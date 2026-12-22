@@ -31,7 +31,10 @@ namespace SSMP.Game.Client;
 /// counted by each game alone, a game that came into the room after a part had rolled began at the first round, and
 /// rolled another round than the other games for as long as it stayed (USER 12-18 "这个为啥不每次骰都把第几轮发过去校准，
 /// 这样客机下一轮不就对了嘛", "为什么这里差了就一直岔了"). A player who comes in hears how many times each part rolled
-/// more than once there.
+/// there since the room had loaded. A game counts by how many rolls it is ahead of the words or behind them (see
+/// <see cref="RoomRoll.Ahead"/>): it kept only whether it had rolled since the last word, so that two touches of an egg
+/// within a word's way had the first word put it back to the round after that one, and it rolled another round than
+/// the scene host's at about half of such touches from then on (review of 12-22, counted in a model of it).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -58,20 +61,19 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// What the parts of the room rolled in this visit in this game, by scene, for a player who comes in: the parts that
-    /// rolled more than once, with what they roll and the round that they roll next. One that rolled
-    /// once rolled as the room loaded, as it does in their game too, or its next roll is put right by the word that goes
-    /// with it. Every scene of the room where a part rolled is told, with no parts if none rolled more than once, as the
-    /// word also tells their game that what it rolled so far gets no word of its own (see
+    /// rolled since the room had loaded, with what they roll and the round that they roll next. One that rolled only as
+    /// the room loaded does so in their game too. Every scene of the room where a part rolled is told, with no parts if
+    /// none rolled since, as the word also tells their game that what it rolled so far gets no word of its own (see
     /// <see cref="TakeRoomRollsCameIn"/>).
     /// </summary>
     internal static IEnumerable<(string Scene, List<string> Parts, List<int> Next)> RoomRollsToTell =>
         RoomRolls.Where(roll => roll.Key.Part != null)
             .GroupBy(roll => roll.Key.Part.scene.name)
             .Select(scene => {
-                var again = scene.Where(roll => roll.Value.Next > 1).ToList();
+                var since = scene.Where(roll => roll.Value.Next > 1 || roll.Value.SinceLoaded).ToList();
                 return (
-                    scene.Key, again.Select(roll => WordOf(roll.Key.Part, roll.Key.What)).ToList(),
-                    again.Select(roll => roll.Value.Next).ToList()
+                    scene.Key, since.Select(roll => WordOf(roll.Key.Part, roll.Key.What)).ToList(),
+                    since.Select(roll => roll.Value.Next).ToList()
                 );
             });
 
@@ -195,10 +197,9 @@ internal partial class GamePatcher {
     /// <summary>
     /// Rolls what a part of the room rolls by dice that every game has alike: those of its place in the room and the
     /// visit of the room (see OwnCreatures.RoomRollName), what it rolls and the round of it in the visit, then gives
-    /// the game its own dice back. The round is the one after the last, or the one that the scene host's game told it
-    /// rolled where this game has not rolled that one yet (see <see cref="TakeRoomRoll"/>); the scene host's game tells
-    /// it. A part that is not one of the room, such as one taken from the pool, rolls as the game does. Which round
-    /// of the visit it was.
+    /// the game its own dice back. The round is the one after the last, which the words of the scene host's game, which
+    /// tells each of its rolls, keep to that game's (see <see cref="TakeRoomRoll"/>). A part that is not one of the
+    /// room, such as one taken from the pool, rolls as the game does. Which round of the visit it was.
     /// </summary>
     internal static int RollAsRoom(GameObject part, string what, Action roll) {
         if (!IsOfTheRoom(part.transform)) {
@@ -211,28 +212,15 @@ internal partial class GamePatcher {
             RoomRolls[key] = rolls = new RoomRoll();
         }
 
+        rolls.Stir();
+        var round = rolls.Next++;
+
+        // Before it is settled whose game runs the room, it rolls as the room loads, in the scene host's game as here,
+        // which tells no word of that
         var role = OwnCreatures.SceneRole?.Invoke();
-        int round;
-        if (rolls.Told is { } told) {
-            round = told - 1;
-            if (round != rolls.Next) {
-                Logger.Info(
-                    $"[Room dice] '{ScenePath.Get(part.transform)}' rolls its {what} for round {round}, as the scene " +
-                    $"host's game did, where this game was at round {rolls.Next}"
-                );
-            }
-
-            rolls.Next = told;
-            rolls.Told = null;
-        } else {
-            round = rolls.Next++;
-
-            // A roll of a game that is not the scene host's, which the word of the scene host's roll answers. Not one
-            // before it is settled who that is: the scene host's game rolled that one with no word, and its next word
-            // is of a roll after it
-            if (role == false) {
-                rolls.RolledUntold = true;
-            }
+        rolls.SinceLoaded |= role != null;
+        if (role == false) {
+            rolls.Ahead++;
         }
 
         Save.SharedDice.Rolling($"{OwnCreatures.RoomRollName(part)} {what} {round}", roll);
@@ -264,10 +252,9 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Takes the round that a part of the room rolls next in the scene host's game. Where this game rolled since the
-    /// last word, the word is of that roll, and this game goes on from the round told; and so it does with what the
-    /// part rolled before the player of this game came in. Otherwise the scene host's game rolled one that this game has
-    /// not yet, which this game then rolls for the round told.
+    /// Takes the round that a part of the room rolls next in the scene host's game: this game rolls next for that one,
+    /// on by the rolls that it made and that no word came for yet, or back by those told that it has not made yet (see
+    /// <see cref="RoomRoll.Ahead"/>).
     /// </summary>
     /// <param name="scene">The scene of the part.</param>
     /// <param name="word">The part and what it rolls, as the word names them (see <see cref="WordOf"/>).</param>
@@ -287,29 +274,28 @@ internal partial class GamePatcher {
             RoomRolls[key] = rolls = new RoomRoll();
         }
 
-        if (!cameIn && !rolls.RolledUntold) {
-            rolls.Told = next;
-            return;
+        rolls.Stir();
+        rolls.SinceLoaded = true;
+        if (!cameIn) {
+            rolls.Ahead--;
         }
 
-        if (rolls.Next != next) {
+        if (rolls.Next != next + rolls.Ahead) {
             Logger.Info(
-                $"[Room dice] '{ScenePath.Get(thing.transform)}' goes on from round {next} of its {what} as the scene " +
-                $"host's game, where this game was at round {rolls.Next}"
+                $"[Room dice] '{ScenePath.Get(thing.transform)}' goes on from round {next + rolls.Ahead} of its " +
+                $"{what} as the scene host's game, which rolls round {next} next, where this game was at round " +
+                rolls.Next
             );
+            rolls.Next = next + rolls.Ahead;
         }
-
-        rolls.Next = next;
-        rolls.Told = null;
-        rolls.RolledUntold = false;
     }
 
     /// <summary>
     /// Takes the word of the scene host's game, as the player of this game comes into the room or it is settled whose
     /// game that is, that what this game rolled in a scene of the room so far gets no word of its own: it rolled as the
     /// room loaded, as the scene host's game did with no word, or before the scene host's game knew that this one was
-    /// there. Kept as rolls that a word answers, they took the word of the next roll of the scene host's game for theirs,
-    /// and this game rolled one round ahead of it from then on.
+    /// there. Kept as rolls that a word comes for, they took the word of the next roll of the scene host's game for
+    /// theirs, and this game rolled one round ahead of it from then on.
     /// </summary>
     /// <param name="scene">The name of the scene.</param>
     internal static void TakeRoomRollsCameIn(string scene) {
@@ -319,7 +305,7 @@ internal partial class GamePatcher {
 
         foreach (var (key, rolls) in RoomRolls) {
             if (key.Part != null && key.Part.scene.name == scene) {
-                rolls.RolledUntold = false;
+                rolls.Ahead = 0;
             }
         }
     }
@@ -334,15 +320,34 @@ internal partial class GamePatcher {
         public int Next;
 
         /// <summary>
-        /// The round after one that the scene host's game told it rolled, which this game has not rolled yet and rolls
-        /// next, or null.
+        /// How many rolls of this game no word of the scene host's game came for yet, or, less than 0, how many it told
+        /// that this game has not made yet.
         /// </summary>
-        public int? Told;
+        public int Ahead;
 
         /// <summary>
-        /// Whether this game rolled it since the last word of the scene host's game, so that the next word is of that
-        /// roll.
+        /// Whether it rolled since it was settled whose game runs the room, and not only as the room loaded.
         /// </summary>
-        public bool RolledUntold;
+        public bool SinceLoaded;
+
+        /// <summary>
+        /// When it last rolled here, or was last told to have rolled in the scene host's game.
+        /// </summary>
+        private float _stirredAt;
+
+        /// <summary>
+        /// Notes that it rolls here now, or is told to have rolled in the scene host's game. Where nothing came of it
+        /// for as long as a step here waits for its word, what this game is ahead or behind by is of rolls that only
+        /// one of the games made, as at a touch of a player whose figure went by beside it in the other: it goes on
+        /// from the round of the scene host's then.
+        /// </summary>
+        public void Stir() {
+            if (Time.unscaledTime - _stirredAt >= Save.CoopSave.OwnStepsKeptFor) {
+                Next -= Ahead;
+                Ahead = 0;
+            }
+
+            _stirredAt = Time.unscaledTime;
+        }
     }
 }
