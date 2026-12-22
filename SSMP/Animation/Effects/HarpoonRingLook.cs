@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using SSMP.Game.Client;
-using SSMP.Util;
 using UnityEngine;
 
 namespace SSMP.Animation.Effects;
