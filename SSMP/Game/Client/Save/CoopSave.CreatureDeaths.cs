@@ -1,5 +1,6 @@
 using System;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -14,11 +15,6 @@ namespace SSMP.Game.Client.Save;
 /// saves as the player leaves it.
 /// </summary>
 internal partial class CoopSave {
-    /// <summary>
-    /// Whether telling the partner of a death threw, which is only logged once.
-    /// </summary>
-    private bool _creatureDeathFailed;
-
     /// <summary>
     /// Registers the hook on the items of the world saving a yes or no.
     /// </summary>
@@ -53,10 +49,7 @@ internal partial class CoopSave {
                    (self.TryGetComponent<HealthManager>(out _) && Entity.OwnCreatures.Has(self.gameObject) ||
                     CountsAsAKill(self));
         } catch (Exception e) {
-            if (!_creatureDeathFailed) {
-                _creatureDeathFailed = true;
-                Logger.Error($"Could not tell whether '{self.name}' died:\n{e}");
-            }
+            PartSteps.Tell($"tell whether '{self.name}' died", e);
         }
 
         orig(self, data);

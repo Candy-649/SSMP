@@ -69,11 +69,6 @@ internal static class CreatureMoves {
     private static int _lines, _leftOut;
 
     /// <summary>
-    /// Whether a line failed to be made, which is told once.
-    /// </summary>
-    private static bool _failed;
-
-    /// <summary>
     /// Hooks states being entered, and forgets the creatures of a room as it is left.
     /// </summary>
     internal static void Initialize() {
@@ -107,10 +102,7 @@ internal static class CreatureMoves {
     /// Says once that a line failed to be made.
     /// </summary>
     private static void Failed(Exception e) {
-        if (!_failed) {
-            _failed = true;
-            Logger.Error($"Could not write where a creature went:\n{e}");
-        }
+        PartSteps.Tell("write where a creature went", e);
     }
 
     /// <summary>

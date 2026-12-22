@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -43,11 +44,6 @@ internal partial class CoopHits {
     /// until they are put back where they stood last (HAZARD RESPAWN RESET), so it is the game's of that player alone.
     /// </summary>
     private const string ZapTendrilName = "Zap Hazard GrabTendril";
-
-    /// <summary>
-    /// Whether telling the others of a hurt by a part of the room failed, which is written to the log only once.
-    /// </summary>
-    private bool _partHurtFailed;
 
     /// <summary>
     /// Lets the game tell a part of the room that it hurt the local player, and tells the others which part it was and
@@ -100,10 +96,7 @@ internal partial class CoopHits {
                 );
             }
         } catch (Exception e) {
-            if (!_partHurtFailed) {
-                _partHurtFailed = true;
-                Logger.Error($"Could not send a hurt of the player by a part of the room:\n{e}");
-            }
+            PartSteps.Tell("send a hurt of the player by a part of the room", e);
         }
     }
 

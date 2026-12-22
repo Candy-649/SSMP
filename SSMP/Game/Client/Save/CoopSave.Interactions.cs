@@ -148,11 +148,6 @@ internal partial class CoopSave {
     private Fsm? _captureFsm;
 
     /// <summary>
-    /// Whether syncing a mechanism threw, which is only logged once.
-    /// </summary>
-    private bool _interactionFailed;
-
-    /// <summary>
     /// A use of a mechanism or item receptacle by the local player, from its prompt on, with what they paid for it.
     /// </summary>
     private sealed class LocalInteraction {
@@ -1727,12 +1722,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Logs the first error of syncing a mechanism.
+    /// Tells in the log that syncing a mechanism threw.
     /// </summary>
     private void LogInteractionError(Exception e) {
-        if (!_interactionFailed) {
-            _interactionFailed = true;
-            Logger.Error($"Could not sync a mechanism of the two-player save:\n{e}");
-        }
+        PartSteps.Tell("sync a mechanism of the co-op save", e);
     }
 }

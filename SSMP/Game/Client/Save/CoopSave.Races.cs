@@ -173,11 +173,6 @@ internal partial class CoopSave {
     private readonly Dictionary<ushort, float> _raceReadyAt = new();
 
     /// <summary>
-    /// Whether syncing a race threw, which is only logged once.
-    /// </summary>
-    private bool _raceSyncFailed;
-
-    /// <summary>
     /// Whether a prompt is a racer asking whether to start a race, and the box on screen is the one it opens.
     /// </summary>
     private static bool IsRacePrompt(YesNoAction action, YesNoBox box) {
@@ -817,12 +812,7 @@ internal partial class CoopSave {
     }
 
     private void LogRaceError(Exception e) {
-        if (_raceSyncFailed) {
-            return;
-        }
-
-        _raceSyncFailed = true;
-        Logger.Error($"Could not sync a race of the two-player save:\n{e}");
+        PartSteps.Tell("sync a race of the co-op save", e);
     }
 
     /// <summary>

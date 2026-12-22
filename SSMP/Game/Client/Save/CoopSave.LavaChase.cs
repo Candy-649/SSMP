@@ -251,11 +251,6 @@ internal partial class CoopSave {
     private readonly HashSet<ushort> _chaseHiddenMembers = [];
 
     /// <summary>
-    /// Whether a failure of this has been logged already.
-    /// </summary>
-    private bool _lavaChaseFailed;
-
-    /// <summary>
     /// A lava that chases, in the room the local player is in.
     /// </summary>
     private sealed class LavaChase {
@@ -1800,14 +1795,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Logs a failure of the chase once, so that a room does not fill the log with the same line.
+    /// Tells in the log that the chase threw.
     /// </summary>
     private void LogLavaChaseError(Exception e) {
-        if (_lavaChaseFailed) {
-            return;
-        }
-
-        _lavaChaseFailed = true;
-        Logger.Error($"Could not keep the rising lava in step between the games:\n{e}");
+        PartSteps.Tell("keep the rising lava in step between the games", e);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -33,11 +34,6 @@ internal static class HeroCopies {
     /// Where copies are made, switched off, so that nothing on them wakes before they are dressed.
     /// </summary>
     private static GameObject? _holder;
-
-    /// <summary>
-    /// Whether dressing a copy threw, which is only logged once.
-    /// </summary>
-    private static bool _dressFailed;
 
     /// <summary>
     /// The parts of the local hero as the game made them, copied as the hero started and kept switched off, which every
@@ -348,10 +344,7 @@ internal static class HeroCopies {
             Dress?.Invoke(character, copy);
             Game.Client.Skin.AtlasSlashes.Track(copy, character);
         } catch (Exception e) {
-            if (!_dressFailed) {
-                _dressFailed = true;
-                Logger.Error($"Could not dress '{copy.name}' as the character of another player:\n{e}");
-            }
+            PartSteps.Tell($"dress '{copy.name}' as the character of another player", e);
         }
 
         // The embers and their sound of the element of that player's needle, rather than of the local one's

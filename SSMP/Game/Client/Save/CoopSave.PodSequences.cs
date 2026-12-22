@@ -38,11 +38,6 @@ internal partial class CoopSave {
     private bool _playingPodOutcome;
 
     /// <summary>
-    /// Whether keeping a music box together threw, which is only logged once.
-    /// </summary>
-    private bool _podSequenceFailed;
-
-    /// <summary>
     /// How long a strike of the partner that reached this game while its music box still played the tune waits for
     /// the tune to end, in seconds.
     /// </summary>
@@ -505,14 +500,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Logs that keeping a music box together threw, the first time.
+    /// Tells in the log that keeping a music box together threw.
     /// </summary>
     private void LogPodSequenceError(Exception e) {
-        if (_podSequenceFailed) {
-            return;
-        }
-
-        _podSequenceFailed = true;
-        Logger.Error($"Could not keep a music box together with the partner:\n{e}");
+        PartSteps.Tell("keep a music box together with the partner", e);
     }
 }

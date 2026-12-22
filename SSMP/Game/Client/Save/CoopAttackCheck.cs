@@ -264,11 +264,6 @@ internal class CoopAttackCheck {
     /// </summary>
     private readonly Stopwatch _stopwatch = new();
 
-    /// <summary>
-    /// Whether an error was written down in this room, so that it is written once.
-    /// </summary>
-    private bool _failed;
-
     public CoopAttackCheck(
         NetClient netClient,
         Dictionary<ushort, ClientPlayerData> playerData,
@@ -315,7 +310,6 @@ internal class CoopAttackCheck {
     private void ForgetRoom() {
         _watches.Clear();
         _sceneEnteredAt = Time.unscaledTime;
-        _failed = false;
     }
 
     /// <summary>
@@ -325,17 +319,7 @@ internal class CoopAttackCheck {
         try {
             Update();
         } catch (Exception e) {
-            Fail($"The watching of the room failed:\n{e}");
-        }
-    }
-
-    /// <summary>
-    /// Writes down an error the first time one happens in a room.
-    /// </summary>
-    private void Fail(string message) {
-        if (!_failed) {
-            _failed = true;
-            Logger.Error($"[Attacks] {message}");
+            PartSteps.Tell("watch what the attacks of the room reach", e);
         }
     }
 
@@ -720,7 +704,7 @@ internal class CoopAttackCheck {
             writer.Flush();
             var data = stream.ToArray();
             if (data.Length > ushort.MaxValue) {
-                Fail($"What came up was too long to send ({data.Length} bytes)");
+                Logger.Error($"[Attacks] What came up was too long to send ({data.Length} bytes)");
                 continue;
             }
 
@@ -824,7 +808,7 @@ internal class CoopAttackCheck {
                 partner.Count++;
             }
         } catch (Exception e) {
-            Fail($"Could not read what came up in the game of a member:\n{e}");
+            PartSteps.Tell("read what came up in the game of a member", e);
         }
     }
 

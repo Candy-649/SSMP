@@ -142,13 +142,10 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Writes down once that picking or sending the chase of a thing threw.
+    /// Tells in the log that picking or sending the chase of a thing threw.
     /// </summary>
     private void SayChaseFailed(Exception e) {
-        if (!_thrownFailed) {
-            _thrownFailed = true;
-            Logger.Error($"Could not pick or send whom a thing that chases goes after:\n{e}");
-        }
+        PartSteps.Tell("pick or send whom a thing that chases goes after", e);
     }
 
     /// <summary>

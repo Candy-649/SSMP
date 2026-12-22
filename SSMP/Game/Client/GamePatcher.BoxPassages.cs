@@ -71,12 +71,6 @@ internal partial class GamePatcher {
         BoxControllerMachines = new();
 
     /// <summary>
-    /// Whether looking at which side of a controller of dropping boxes the player stands on threw, which is only
-    /// logged once.
-    /// </summary>
-    private static bool _boxSideFailed;
-
-    /// <summary>
     /// What a controller of dropping boxes that goes by the side of it that the player stands on is told to look at,
     /// with two players in the room: an object put on the side that its order is set for. Made the first time it is
     /// needed, kept across rooms, and never switched on.
@@ -454,10 +448,7 @@ internal partial class GamePatcher {
                 lookAt = BoxSideToLookAt(passage);
             }
         } catch (Exception e) {
-            if (!_boxSideFailed) {
-                _boxSideFailed = true;
-                Logger.Warn($"Could not find the side a controller of dropping boxes goes by: {e}");
-            }
+            PartSteps.Tell("find the side a controller of dropping boxes goes by", e);
         }
 
         if (target == null || lookAt == null || lookAt == target.Value) {

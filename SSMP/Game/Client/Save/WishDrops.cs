@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using SSMP.Hooks;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -31,11 +32,6 @@ internal static class WishDrops {
     /// switched on again, and is said again each time it is switched off.
     /// </summary>
     private static readonly ConditionalWeakTable<CollectableItemPickup, string> Dropped = new();
-
-    /// <summary>
-    /// Whether looking at a drop went wrong, which is only logged once.
-    /// </summary>
-    private static bool _failed;
 
     /// <summary>
     /// Registers the hooks on a body's drop and on the item it drops.
@@ -215,14 +211,9 @@ internal static class WishDrops {
     }
 
     /// <summary>
-    /// Says in the log, once, that looking at a drop went wrong.
+    /// Says in the log that looking at a drop went wrong.
     /// </summary>
     private static void SayFailed(Exception e) {
-        if (_failed) {
-            return;
-        }
-
-        _failed = true;
-        Logger.Warn($"Could not look at the item of a wish that a body dropped:\n{e}");
+        PartSteps.Tell("look at the item of a wish that a body dropped", e);
     }
 }

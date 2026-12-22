@@ -839,7 +839,6 @@ internal partial class CoopSave {
     private void ResetShownParts() {
         _shownControllers.Clear();
         _shownControllerList.Clear();
-        ToldParts.Forget();
     }
 
     /// <summary>

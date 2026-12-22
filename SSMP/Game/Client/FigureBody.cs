@@ -490,11 +490,6 @@ internal static class FigureBodyGate {
     private static readonly HashSet<(BoxCollider2D Box, Collider2D Other)> KeptForNow = [];
 
     /// <summary>
-    /// Whether a throw of the rules was written down in this room, once.
-    /// </summary>
-    private static bool _judgeFailed;
-
-    /// <summary>
     /// Sets the body to ignore every collider near where it is and where it goes that may not feel it, before the
     /// step of the physics in which it could touch them.
     /// </summary>
@@ -586,10 +581,7 @@ internal static class FigureBodyGate {
             verdict = false;
             listener = null;
             settled = true;
-            if (!_judgeFailed) {
-                _judgeFailed = true;
-                Logger.Error($"Could not judge whether '{ScenePath.Get(collider.transform)}' feels the bodies:\n{e}");
-            }
+            PartSteps.Tell($"judge whether '{ScenePath.Get(collider.transform)}' feels the bodies", e);
         }
 
         if (settled) {
@@ -615,6 +607,5 @@ internal static class FigureBodyGate {
         KeptAway.Clear();
         KeptWhileBusy.Clear();
         KeptForNow.Clear();
-        _judgeFailed = false;
     }
 }

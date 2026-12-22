@@ -233,11 +233,6 @@ internal partial class CoopSave {
     private readonly List<PendingTurnIn> _pendingWishTurnIns = [];
 
     /// <summary>
-    /// Whether dialogue about wishes threw, which is only logged once.
-    /// </summary>
-    private bool _wishTalkFailed;
-
-    /// <summary>
     /// What dialogue with a character is about right now.
     /// </summary>
     private enum TalkKind {
@@ -2422,12 +2417,9 @@ internal partial class CoopSave {
     #endregion
 
     /// <summary>
-    /// Logs the first error of dialogue about wishes.
+    /// Tells in the log that dialogue about wishes threw.
     /// </summary>
     private void LogWishTalkError(Exception e) {
-        if (!_wishTalkFailed) {
-            _wishTalkFailed = true;
-            Logger.Error($"Could not sync dialogue about wishes of the two-player save:\n{e}");
-        }
+        PartSteps.Tell("sync dialogue about wishes of the co-op save", e);
     }
 }

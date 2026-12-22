@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -193,17 +194,9 @@ internal partial class CoopSave {
         } catch (Exception e) {
             // It runs inside the check, the game's passing of time and the taking of the partner's changes, none of
             // which it may stop
-            if (!_departuresFailed) {
-                _departuresFailed = true;
-                Logger.Error($"[Departures] Could not hold back the leaving of characters:\n{e}");
-            }
+            PartSteps.Tell("hold back the leaving of characters", e);
         }
     }
-
-    /// <summary>
-    /// Whether holding back the leaving of characters threw, which is only logged once.
-    /// </summary>
-    private bool _departuresFailed;
 
     /// <inheritdoc cref="HoldDepartures" />
     private void HoldDeparturesNow(string when) {

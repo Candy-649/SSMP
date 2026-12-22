@@ -5,6 +5,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Hooks;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -39,11 +40,6 @@ internal static class ToldParts {
     /// The hooks on the actions that tell or broadcast.
     /// </summary>
     private static readonly HookSet Hooks = new();
-
-    /// <summary>
-    /// Whether something went wrong here already and was said in the log, which is said once in each room.
-    /// </summary>
-    private static bool _failed;
 
     /// <summary>
     /// Whether a state machine of the room is a controller of a fight that the other game follows in every state, with
@@ -126,13 +122,6 @@ internal static class ToldParts {
         } catch (Exception e) {
             SayFailed(e);
         }
-    }
-
-    /// <summary>
-    /// Forgets that something went wrong here, as the room is left.
-    /// </summary>
-    public static void Forget() {
-        _failed = false;
     }
 
     /// <summary>
@@ -277,15 +266,10 @@ internal static class ToldParts {
     }
 
     /// <summary>
-    /// Says in the log, once in each room, that naming what a creature told went wrong.
+    /// Says in the log that naming what a creature told went wrong.
     /// </summary>
     private static void SayFailed(Exception e) {
-        if (_failed) {
-            return;
-        }
-
-        _failed = true;
-        Logger.Error($"Could not name what a creature told:\n{e}");
+        PartSteps.Tell("name what a creature told", e);
     }
 
     /// <summary>

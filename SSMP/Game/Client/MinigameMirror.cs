@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -798,11 +799,6 @@ internal sealed class MinigameMirror {
     private Vector2? _cameraTarget;
 
     /// <summary>
-    /// Whether taking a piece went wrong, which is only logged once.
-    /// </summary>
-    private bool _takeFailed;
-
-    /// <summary>
     /// A figure that shows a part of the place, or a thing that it threw out, of the player who plays.
     /// </summary>
     private sealed class Figure {
@@ -929,10 +925,7 @@ internal sealed class MinigameMirror {
                 TakeParts(piece);
             }
         } catch (Exception e) {
-            if (!_takeFailed) {
-                _takeFailed = true;
-                Logger.Warn($"Could not take a piece of the picture of a round: {e.GetType()}, {e.Message}");
-            }
+            PartSteps.Tell("take a piece of the picture of a round", e);
         }
     }
 

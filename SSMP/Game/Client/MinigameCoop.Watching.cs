@@ -117,11 +117,6 @@ internal partial class MinigameCoop {
     private int _room = -1;
 
     /// <summary>
-    /// Whether taking note of what a round throws out went wrong, which is only logged once.
-    /// </summary>
-    private bool _thrownFailed;
-
-    /// <summary>
     /// Takes whether a member watches the round that the local player plays.
     /// </summary>
     /// <param name="player">The player who sent it.</param>
@@ -166,10 +161,7 @@ internal partial class MinigameCoop {
                 _mirror.AddThrown(thing);
             }
         } catch (Exception e) {
-            if (!_thrownFailed) {
-                _thrownFailed = true;
-                Logger.Warn($"Could not take note of what a round threw out: {e.GetType()}, {e.Message}");
-            }
+            PartSteps.Tell("take note of what a round threw out", e);
         }
     }
 

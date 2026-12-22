@@ -643,11 +643,6 @@ internal partial class CoopSave {
     private readonly Dictionary<ushort, float> _membersBeingPulledUp = new();
 
     /// <summary>
-    /// Whether a failure of this has been logged already.
-    /// </summary>
-    private bool _rescueFailed;
-
-    /// <summary>
     /// Takes over how a death of the local player plays out.
     /// </summary>
     private void RegisterRescueHooks() {
@@ -3850,15 +3845,10 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Logs a failure of a rescue once, so that a room does not fill the log with the same line.
+    /// Tells in the log that a rescue threw.
     /// </summary>
     /// <param name="e">The exception.</param>
     private void LogRescueError(Exception e) {
-        if (_rescueFailed) {
-            return;
-        }
-
-        _rescueFailed = true;
-        Logger.Error($"Could not hold a death for a rescue:\n{e}");
+        PartSteps.Tell("hold a death for a rescue", e);
     }
 }

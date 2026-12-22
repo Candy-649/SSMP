@@ -133,11 +133,6 @@ internal partial class CoopSave {
     private bool _flippingPartnerTollBench;
 
     /// <summary>
-    /// Whether following the toll benches failed once already, so that it is logged only once.
-    /// </summary>
-    private bool _tollBenchFailed;
-
-    /// <summary>
     /// Follows a toll bench that changes state: whether the local player now keeps it up, and turns the actions back on
     /// that were turned off while it flipped up for the partner. Called from the hook on FSMs changing state, before the
     /// change.
@@ -266,10 +261,7 @@ internal partial class CoopSave {
                 }
             }
         } catch (Exception e) {
-            if (!_tollBenchFailed) {
-                _tollBenchFailed = true;
-                Logger.Error($"Could not keep the toll benches in step with the partner:\n{e}");
-            }
+            PartSteps.Tell("keep the toll benches in step with the partner", e);
         }
     }
 

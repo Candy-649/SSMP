@@ -56,11 +56,6 @@ internal partial class CoopHits {
     private static readonly Dictionary<Fsm, FsmState?> StruckStates = new();
 
     /// <summary>
-    /// Whether naming a thrown thing or sending what happened to one threw, which is only logged once.
-    /// </summary>
-    private bool _thrownFailed;
-
-    /// <summary>
     /// The spawn method of the pool that all others end in.
     /// </summary>
     private delegate GameObject PoolSpawn(
@@ -149,10 +144,7 @@ internal partial class CoopHits {
             runeNaming = RuneRolls.ExpectSpawn(prefab);
             naming = ExpectThrown(prefab);
         } catch (Exception e) {
-            if (!_thrownFailed) {
-                _thrownFailed = true;
-                Logger.Error($"Could not name what a creature threw:\n{e}");
-            }
+            PartSteps.Tell("name what a creature threw", e);
         }
 
         try {
@@ -224,10 +216,7 @@ internal partial class CoopHits {
             ThrownThings.OnActivating(gameObject);
             RuneRolls.OnActivating(gameObject);
         } catch (Exception e) {
-            if (!_thrownFailed) {
-                _thrownFailed = true;
-                Logger.Error($"Could not name what a creature threw:\n{e}");
-            }
+            PartSteps.Tell("name what a creature threw", e);
         }
 
         orig(gameObject, alreadyActive);
@@ -295,10 +284,7 @@ internal partial class CoopHits {
             SendToRoomMembers(update);
             NoteTraffic(update.Scene, update.Path, "sent a hurt of the player");
         } catch (Exception e) {
-            if (!_thrownFailed) {
-                _thrownFailed = true;
-                Logger.Error($"Could not send a hurt of the player by a thrown thing:\n{e}");
-            }
+            PartSteps.Tell("send a hurt of the player by a thrown thing", e);
         }
     }
 
@@ -472,10 +458,7 @@ internal partial class CoopHits {
                 chaserKind = kind;
             }
         } catch (Exception e) {
-            if (!_thrownFailed) {
-                _thrownFailed = true;
-                Logger.Error($"Could not look at where a thrown thing goes on a replay:\n{e}");
-            }
+            PartSteps.Tell("look at where a thrown thing goes on a replay", e);
         }
 
         return chaser != null && chaserKind != null

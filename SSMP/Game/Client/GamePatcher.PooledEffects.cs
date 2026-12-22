@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -53,11 +54,6 @@ internal partial class GamePatcher {
     /// The names of the effects that were found still on after the pool took them back, which are said once each.
     /// </summary>
     private static readonly HashSet<string> ToldStuckEffects = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Whether finishing the pool's switch-off threw, which is said once.
-    /// </summary>
-    private static bool _stuckEffectFailed;
 
     /// <summary>
     /// Registers the hooks that finish switching off what the pool took back.
@@ -160,12 +156,9 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Logs the first error of finishing the pool's switch-off.
+    /// Tells in the log that finishing the pool's switch-off threw.
     /// </summary>
     private static void LogStuckEffectError(Exception e) {
-        if (!_stuckEffectFailed) {
-            _stuckEffectFailed = true;
-            Logger.Error($"Could not switch off a pooled effect that was still on after the pool took it back:\n{e}");
-        }
+        PartSteps.Tell("switch off a pooled effect that was still on after the pool took it back", e);
     }
 }

@@ -116,11 +116,6 @@ internal static class CustomizerT2D {
     private static readonly Dictionary<string, string?> ImageOfPage = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Whether something here failed, which is logged once.
-    /// </summary>
-    private static bool _failed;
-
-    /// <summary>
     /// Whether the plugin is loaded and this hooked into it.
     /// </summary>
     public static bool IsLoaded { get; private set; }
@@ -308,7 +303,10 @@ internal static class CustomizerT2D {
 
             if ((SystemInfo.copyTextureSupport & CopyTextureSupport.Basic) == 0 ||
                 (SystemInfo.copyTextureSupport & CopyTextureSupport.RTToTexture) == 0) {
-                Fail("this computer can't copy textures on the graphics card");
+                Logger.Warn(
+                    "This computer can't copy textures on the graphics card, so a charged slash drawn in the game's " +
+                    $"own art of '{name}' may show its skin"
+                );
                 return;
             }
 
@@ -323,7 +321,7 @@ internal static class CustomizerT2D {
             Graphics.CopyTexture(__0, 0, 0, copy, 0, 0);
             __state = copy;
         } catch (Exception e) {
-            Fail(e.Message);
+            Fail(e);
         }
     }
 
@@ -349,7 +347,7 @@ internal static class CustomizerT2D {
                 Object.Destroy(__state);
             }
         } catch (Exception e) {
-            Fail(e.Message);
+            Fail(e);
         }
     }
 
@@ -393,21 +391,18 @@ internal static class CustomizerT2D {
             ImageOfPage.Clear();
             NotDressed.Clear();
         } catch (Exception e) {
-            Fail(e.Message);
+            Fail(e);
         }
     }
 
     /// <summary>
-    /// Logs the first thing that failed here.
+    /// Tells in the log that something failed here.
     /// </summary>
-    private static void Fail(string message) {
-        if (_failed) {
-            return;
-        }
-
-        _failed = true;
-        Logger.Warn("Could not keep the game's own art of the attacks from CustomizerT2D, so a charged slash drawn " +
-                    $"in the game's own art may show its skin: {message}");
+    private static void Fail(Exception e) {
+        PartSteps.Tell(
+            "keep the game's own art of the attacks from CustomizerT2D, so that a charged slash drawn in it may show " +
+            "its skin", e
+        );
     }
 }
 

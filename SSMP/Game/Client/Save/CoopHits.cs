@@ -289,16 +289,6 @@ internal partial class CoopHits {
     private bool _isMakingRemoteHit;
 
     /// <summary>
-    /// Whether sending a hit threw, which is only logged once.
-    /// </summary>
-    private bool _sendFailed;
-
-    /// <summary>
-    /// Whether looking at what a pull holds threw, which is only logged once.
-    /// </summary>
-    private bool _pullFailed;
-
-    /// <summary>
     /// The state that each state machine was in before it first changed state during a hit or touch of the local
     /// player's attack, which tells whether the object answered it (see <see cref="AnswersAttack"/>).
     /// </summary>
@@ -2345,10 +2335,7 @@ internal partial class CoopHits {
                 enemy.Obj == null || enemy.Transform == null || enemy.Collider == null || enemy.Recoil == null
             );
         } catch (Exception e) {
-            if (!_pullFailed) {
-                _pullFailed = true;
-                Logger.Error($"Could not look at what a pull holds:\n{e}");
-            }
+            PartSteps.Tell("look at what a pull holds", e);
         }
 
         orig(self);
@@ -2508,10 +2495,7 @@ internal partial class CoopHits {
                 update = CreateDirectionUpdate(self, source, direction);
             }
         } catch (Exception e) {
-            if (!_sendFailed) {
-                _sendFailed = true;
-                Logger.Error($"Could not send a hit of the local player in a direction:\n{e}");
-            }
+            PartSteps.Tell("send a hit of the local player in a direction", e);
         }
 
         if (update == null) {

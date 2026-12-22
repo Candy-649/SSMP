@@ -89,11 +89,6 @@ internal partial class CoopSave {
     private readonly HashSet<ushort> _membersWereInScene = [];
 
     /// <summary>
-    /// Whether updating the boss checkpoint threw, which is only logged once.
-    /// </summary>
-    private bool _checkpointFailed;
-
-    /// <summary>
     /// The frame that <see cref="_partnerMissing"/> was worked out in.
     /// </summary>
     private int _partnerMissingFrame = -1;

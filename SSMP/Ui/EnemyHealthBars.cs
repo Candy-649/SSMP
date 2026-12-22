@@ -226,11 +226,6 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     private RectTransform? _canvasTransform;
 
     /// <summary>
-    /// Whether a failure to draw the bars was logged already, which is done once.
-    /// </summary>
-    private bool _failed;
-
-    /// <summary>
     /// The creatures of the scene whose own FSM recorded their kill, whose bars are gone from then on (see
     /// <see cref="NoteKillRecorded"/>).
     /// </summary>
@@ -379,10 +374,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         try {
             UpdateBars();
         } catch (Exception e) {
-            if (!_failed) {
-                _failed = true;
-                Logger.Error($"Could not draw the health bars of creatures:\n{e}");
-            }
+            PartSteps.Tell("draw the health bars of creatures", e);
         }
     }
 

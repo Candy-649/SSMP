@@ -102,11 +102,6 @@ internal partial class CoopSave {
     private string? _storyFlagsFrom;
 
     /// <summary>
-    /// Whether syncing the story flags threw, which is only logged once.
-    /// </summary>
-    private bool _storyFlagsFailed;
-
-    /// <summary>
     /// Forgets the story flags that both games know, for a new session.
     /// </summary>
     private void ResetStoryFlags() {
@@ -236,10 +231,7 @@ internal partial class CoopSave {
                 );
             }
         } catch (Exception e) {
-            if (!_storyFlagsFailed) {
-                _storyFlagsFailed = true;
-                Logger.Error($"Could not send the story flags of the two-player save:\n{e}");
-            }
+            PartSteps.Tell("send the story flags of the co-op save", e);
         }
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -34,11 +35,6 @@ internal partial class CoopSave {
     /// world that the save shows leave out.
     /// </summary>
     private readonly HashSet<string> _dialKeys = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Whether telling the partner where a thing came to rest threw, which is only logged once.
-    /// </summary>
-    private bool _restFailed;
 
     /// <summary>
     /// Registers the hooks on such things coming to rest. The dial says so by the event that it fires itself as its
@@ -90,10 +86,7 @@ internal partial class CoopSave {
                 Amounts = [at, item is PersistentBoolItem ? 1 : 0]
             });
         } catch (Exception e) {
-            if (!_restFailed) {
-                _restFailed = true;
-                Logger.Error($"Could not tell the partner where '{thing.name}' came to rest:\n{e}");
-            }
+            PartSteps.Tell($"tell the partner where '{thing.name}' came to rest", e);
         }
     }
 

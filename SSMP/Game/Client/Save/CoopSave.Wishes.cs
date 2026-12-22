@@ -95,11 +95,6 @@ internal partial class CoopSave {
     private readonly HashSet<string> _mergedWishKeys = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether syncing the wish log threw, which is only logged once.
-    /// </summary>
-    private bool _wishSyncFailed;
-
-    /// <summary>
     /// Forgets the wish log that both games know, for a new check or session.
     /// </summary>
     private void ResetWishes() {
@@ -481,12 +476,9 @@ internal partial class CoopSave {
         Lang.Pick(count == 1 ? "a wish" : $"{count} wishes", $"{count} 个愿望");
 
     /// <summary>
-    /// Logs the first error of syncing the wish log.
+    /// Tells in the log that syncing the wish log threw.
     /// </summary>
     private void LogWishError(Exception e) {
-        if (!_wishSyncFailed) {
-            _wishSyncFailed = true;
-            Logger.Error($"Could not sync the wish log of the two-player save:\n{e}");
-        }
+        PartSteps.Tell("sync the wish log of the co-op save", e);
     }
 }

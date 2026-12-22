@@ -99,11 +99,6 @@ internal partial class CoopSave {
     private OwnCatch? _ownCatch;
 
     /// <summary>
-    /// Whether updating the capture threw already, which is logged once.
-    /// </summary>
-    private bool _prisonCaptureFailed;
-
-    /// <summary>
     /// Watches for the local player being caught.
     /// </summary>
     private void RegisterPrisonCaptureHooks() {

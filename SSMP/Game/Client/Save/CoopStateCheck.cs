@@ -412,11 +412,6 @@ internal class CoopStateCheck {
     private readonly HashSet<string> _visitOnlyThere = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether an error was written down in this room already, which happens once per room.
-    /// </summary>
-    private bool _failed;
-
-    /// <summary>
     /// Builds the text of values that take a few parts.
     /// </summary>
     private readonly StringBuilder _builder = new();
@@ -494,7 +489,7 @@ internal class CoopStateCheck {
                     break;
             }
         } catch (Exception e) {
-            Fail($"Could not read a comparison of the room from the partner:\n{e}");
+            PartSteps.Tell("read a comparison of the room from the partner", e);
         }
     }
 
@@ -527,7 +522,6 @@ internal class CoopStateCheck {
         _sampling = false;
         _sampleCursor = 0;
         _firstSampleAt = -1f;
-        _failed = false;
     }
 
     /// <summary>
@@ -537,17 +531,7 @@ internal class CoopStateCheck {
         try {
             Update();
         } catch (Exception e) {
-            Fail($"The comparison of the room failed:\n{e}");
-        }
-    }
-
-    /// <summary>
-    /// Writes down an error the first time one happens in a room.
-    /// </summary>
-    private void Fail(string message) {
-        if (!_failed) {
-            _failed = true;
-            Logger.Error($"[State check] {message}");
+            PartSteps.Tell("compare the room", e);
         }
     }
 
@@ -1669,7 +1653,7 @@ internal class CoopStateCheck {
     /// </summary>
     private void Send(ushort memberId, CoopCheckKind kind, byte[] data) {
         if (data.Length > ushort.MaxValue) {
-            Fail($"A comparison of the room was too long to send ({data.Length} bytes)");
+            Logger.Error($"[State check] A comparison of the room was too long to send ({data.Length} bytes)");
             return;
         }
 

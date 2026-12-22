@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using SSMP.Game.Client;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -224,10 +225,7 @@ internal class HarpoonRingLook : ILook {
         } catch (IOException) {
             // A look cut short
         } catch (Exception e) {
-            if (!_showFailed) {
-                _showFailed = true;
-                Logger.Warn($"Could not show another player's hold of a ring: {e}");
-            }
+            PartSteps.Tell("show another player's hold of a ring", e);
         }
     }
 
@@ -238,11 +236,6 @@ internal class HarpoonRingLook : ILook {
             shown.LookAgainAt = 0f;
         }
     }
-
-    /// <summary>
-    /// Whether showing another player's hold of a ring threw, which is logged once.
-    /// </summary>
-    private static bool _showFailed;
 
     /// <summary>
     /// Shows on a ring in this game what it shows in the game of the player who holds it, unless the local player holds

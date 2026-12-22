@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Util;
 
@@ -23,26 +22,6 @@ internal sealed class TimedEvent {
         /// What the handler does.
         /// </summary>
         public readonly Action Action = action;
-
-        /// <summary>
-        /// How many times it threw.
-        /// </summary>
-        private int _failures;
-
-        /// <summary>
-        /// Writes down that the handler threw: the first time with all of it, and after that only how often, at every
-        /// tenfold, since a handler that throws once usually throws every frame.
-        /// </summary>
-        public void SayItFailed(Exception exception) {
-            _failures++;
-            if (_failures == 1) {
-                Logger.Error($"'{Name}', which runs every frame, failed; what runs after it still does:\n{exception}");
-            } else if (_failures is 10 or 100 or 1000 or 10000 or 100000) {
-                Logger.Error(
-                    $"'{Name}' has failed {_failures} times now: {exception.GetType().Name}: {exception.Message}"
-                );
-            }
-        }
     }
 
     /// <summary>
@@ -118,7 +97,7 @@ internal sealed class TimedEvent {
                 try {
                     handler.Action();
                 } catch (Exception e) {
-                    handler.SayItFailed(e);
+                    PartSteps.Tell($"run '{handler.Name}', which runs every frame", e);
                 }
 
                 var now = Stopwatch.GetTimestamp();

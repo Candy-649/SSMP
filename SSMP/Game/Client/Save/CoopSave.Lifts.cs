@@ -43,11 +43,6 @@ internal partial class CoopSave {
     private const float LiftStateRequestDelay = 0.5f;
 
     /// <summary>
-    /// How long is left between saying that lifts could not be synced, in seconds.
-    /// </summary>
-    private const float LiftErrorLogTime = 10f;
-
-    /// <summary>
     /// How long a lift is asked again to take a ride of a member that it could not take at once, in seconds.
     /// </summary>
     private const float LiftMoveRetryTime = 2f;
@@ -92,16 +87,6 @@ internal partial class CoopSave {
     /// Whether the state of the lifts of the current room was asked for.
     /// </summary>
     private bool _liftStateRequested;
-
-    /// <summary>
-    /// Whether an error of lifts was logged, so that it isn't logged every frame.
-    /// </summary>
-    private bool _liftFailed;
-
-    /// <summary>
-    /// When the last error of lifts was said.
-    /// </summary>
-    private float _liftFailedAt;
 
     /// <summary>
     /// A lift that the sync keeps in the same place in every game. Its stops count from 0.
@@ -383,20 +368,10 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Logs an error of lifts, at most every <see cref="LiftErrorLogTime"/> seconds.
-    ///
-    /// Said again rather than once ever. One throw in here stops every lift in the room from being updated at all,
-    /// every frame, for as long as it keeps throwing - and saying it once left that looking like a single stray
-    /// line in the log rather than the thing that had stopped everything.
+    /// Tells in the log that lifts could not be synced.
     /// </summary>
-    private void LogLiftError(Exception e) {
-        if (_liftFailed && Time.unscaledTime - _liftFailedAt < LiftErrorLogTime) {
-            return;
-        }
-
-        _liftFailed = true;
-        _liftFailedAt = Time.unscaledTime;
-        Logger.Error($"Could not sync a lift of the two-player save:\n{e}");
+    private static void LogLiftError(Exception e) {
+        PartSteps.Tell("sync the lifts of the co-op save", e);
     }
 
     /// <summary>

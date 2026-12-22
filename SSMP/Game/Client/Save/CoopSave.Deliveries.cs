@@ -149,11 +149,6 @@ internal partial class CoopSave {
     private PendingSummon? _summon;
 
     /// <summary>
-    /// Whether syncing deliveries threw, which is only logged once.
-    /// </summary>
-    private bool _deliveryFailed;
-
-    /// <summary>
     /// How far bringing the local player to a delivery got.
     /// </summary>
     private enum SummonStage {
@@ -1211,12 +1206,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Logs the first error of syncing deliveries.
+    /// Tells in the log that syncing deliveries threw.
     /// </summary>
     private void LogDeliveryError(Exception e) {
-        if (!_deliveryFailed) {
-            _deliveryFailed = true;
-            Logger.Error($"Could not sync deliveries of the two-player save:\n{e}");
-        }
+        PartSteps.Tell("sync deliveries of the co-op save", e);
     }
 }

@@ -47,11 +47,6 @@ internal static class SceneEventGuard {
     private static readonly HookSet Hooks = new();
 
     /// <summary>
-    /// How many times each handler threw, by its name.
-    /// </summary>
-    private static readonly Dictionary<string, int> Failures = new();
-
-    /// <summary>
     /// Raised as a scene has loaded, before every handler of Unity's event of it: for what is to be in place before the
     /// game and the mods see the room, as the pictures of skins kept here (see KeptSkinArt). Its handlers are called as
     /// those of Unity's event are.
@@ -181,34 +176,15 @@ internal static class SceneEventGuard {
             try {
                 call(handler);
             } catch (Exception e) {
-                SayItFailed(handler, sceneEvent, scene, next, e);
+                var when = sceneEvent switch {
+                    SceneEvent.Loaded => $"'{scene.name}' is loaded",
+                    SceneEvent.Unloaded => $"'{scene.name}' is unloaded",
+                    _ => $"the room changes from '{scene.name}' to '{next.name}'"
+                };
+                PartSteps.Tell($"run '{TimedEvent.Describe(handler)}', which runs when {when}", e);
             }
 
             LoadWatch.CountSceneEventHandler(handler, Stopwatch.GetTimestamp() - start);
-        }
-    }
-
-    /// <summary>
-    /// Writes down that a handler of a scene event threw: the first time with all of it, and after that in a line.
-    /// </summary>
-    private static void SayItFailed(Delegate handler, SceneEvent sceneEvent, Scene scene, Scene next, Exception e) {
-        var name = TimedEvent.Describe(handler);
-        Failures.TryGetValue(name, out var before);
-        Failures[name] = before + 1;
-
-        var when = sceneEvent switch {
-            SceneEvent.Loaded => $"'{scene.name}' is loaded",
-            SceneEvent.Unloaded => $"'{scene.name}' is unloaded",
-            _ => $"the room changes from '{scene.name}' to '{next.name}'"
-        };
-
-        if (before == 0) {
-            Logger.Error($"'{name}', which runs when {when}, failed; what runs after it still does:\n{e}");
-        } else {
-            Logger.Error(
-                $"'{name}', which runs when {when}, failed again, {before + 1} times now: " +
-                $"{e.GetType().Name}: {e.Message}"
-            );
         }
     }
 }

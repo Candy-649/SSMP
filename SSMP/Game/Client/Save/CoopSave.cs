@@ -191,14 +191,14 @@ internal partial class CoopSave {
     private readonly HashSet<ushort> _checkedMembers = [];
 
     /// <summary>
-    /// Whether updating the session threw, which is only logged once.
+    /// What each frame of a co-op save does for the machines of the room, in turn, each on its own (see PartSteps).
     /// </summary>
-    private bool _updateFailed;
+    private readonly (string What, Action Part)[] _partsOfRoom;
 
     /// <summary>
-    /// Whether moving the check along threw, which is only logged once.
+    /// What each frame of a co-op save does for the creatures after it, in turn, each on its own.
     /// </summary>
-    private bool _checkFailed;
+    private readonly (string What, Action Part)[] _partsOfCreatures;
 
     public CoopSave(
         NetClient netClient,
@@ -210,6 +210,72 @@ internal partial class CoopSave {
         _playerData = playerData;
         _modSettings = modSettings;
         _uiManager = uiManager;
+        _partsOfRoom = [
+            // Also once the partner is gone, so that machines waiting for their word go by themselves
+            ("keep the machines of the room in step", UpdateMachines),
+            ("tell the time of the room", TellRoomTime),
+            // Also while nobody else is in, so that a member who comes into the room later gets its layout
+            ("lay the rooms of the maze out", UpdateRoomLayouts),
+            // Also once the partner is gone, so that a pole that bent as far as it goes for both still throws the local
+            // player off once they hang on it
+            ("throw the local player off a pole that bent", UpdatePendingPoleThrow),
+            // Also once the partner is gone, so that a wall they broke shows broken here once it stands still
+            ("show what waited to break", ShowWaitingBreaks)
+        ];
+        _partsOfCreatures = [
+            // Also once the partner is gone, so that a creature that waited here for a step of the scene host's goes on
+            // when the scene host left and this game runs the room
+            ("let go of the creatures that wait for a step", UpdateOwnCreatureHolds),
+            // Also once the partner is gone, so that a creature in a move that another game led, which this game
+            // followed the scene host's steps of, goes on when the scene host left and this game runs the room
+            ("follow the moves that another game leads", UpdateLedMoves),
+            // The creatures that this game runs that go after another player now, which go to that player's game (see
+            // CoopSave.OwnRunners)
+            ("hand the creatures over to the games of the players they go after", UpdateRunners),
+            // Also once the partner is gone, so that a miss at a try that waits for theirs goes on once they left (see
+            // CoopSave.OwnTries)
+            ("settle the tries that wait for the other players", UpdateTries),
+            // What came back here in this frame as the local player rested, fell or was pulled up
+            ("tell what came back in the room", TellBroughtBack),
+            // A state machine set off here by a blow of this game's player, which the scene host's game did not answer
+            ("settle the blows that wait for an answer", UpdateAwaitedBlows),
+            // A part of the room that waited here for where the scene host's game had the player as it looked, and
+            // words of it that came for no look here (see CoopSave.PartLooks)
+            ("settle the looks of the parts of the room", UpdateHeldLooks),
+            // Also once the partner is gone, so that a creature through a leap at the local player goes on from the
+            // latest step of the scene host's
+            ("go on after a move that a creature played here by itself", UpdateOwnLeaps),
+            // A creature that is to let go of the local player, as another game told, as soon as it is where it can
+            ("have a creature let go of the local player", UpdateFreesOwed),
+            // Also once the partner is gone, so that a creature half a second behind the steps of the scene host's that
+            // came is set onto the latest, before the creatures through their move here take those that came meanwhile
+            ("catch up with the steps of the creatures", UpdateKeptSteps),
+            // The creatures that go round by themselves, which make up what they are behind or ahead (see
+            // CoopSave.OwnRounds)
+            ("put the creatures right that go round by themselves", UpdateRounds),
+            // The creatures that wait in a check for the scene host's step, which are held still there
+            ("hold the creatures still that wait in a check", UpdateHeldStill),
+            // The beats of the machines that every game runs to a beat of its own, where they are apart from the scene
+            // host's (see CoopSave.BeatMachines)
+            ("put the beats of the machines right", PutBeatRight),
+            // Where the creatures in moves after a player are: told, in the game that runs the room; in the others,
+            // their knockbacks here noted and the words forgotten as they grow old, also once the partner is gone (see
+            // CoopSave.OwnFollows)
+            ("keep the creatures in place that go after a player", UpdateOwnFollows),
+            // Also once the partner is gone, so that a step at a blow whose replay never came here is taken
+            ("take the steps at blows that never came here", UpdateStepsForBlows),
+            // Also once the partner is gone, so that a creature takes the steps of the scene host's that waited in line
+            // once nothing before them is held here any more, in the frame in which the last of those went
+            ("take the steps that wait in line", UpdateStepsInLine),
+            // Also once the partner is gone, so that a creature that died in their game before it came out here dies
+            // here as it comes out
+            ("play the deaths that waited", UpdateDeathsOwed),
+            // Also once the partner is gone, so that what a creature lost in their game before it started here comes
+            // off
+            ("take off what the creatures lost before they started", Entity.OwnLosses.UpdateStarting),
+            // Also once the partner is gone, so that what came for an ally that came out here at their word is taken
+            ("take the words that waited for a creature to come out", UpdateComingOut)
+        ];
     }
 
     /// <summary>
@@ -336,10 +402,7 @@ internal partial class CoopSave {
             TakeHeldBeastLocation();
             UpdateSession(hero);
         } catch (Exception e) {
-            if (!_updateFailed) {
-                _updateFailed = true;
-                Logger.Error($"Could not update the two-player save:\n{e}");
-            }
+            PartSteps.Tell("update the co-op save", e);
         }
 
         // Its own try, because a line of text failing must not stop the save from keeping step with the partner, and
@@ -347,10 +410,7 @@ internal partial class CoopSave {
         try {
             UpdateHoldPrompt();
         } catch (Exception e) {
-            if (!_holdPromptFailed) {
-                _holdPromptFailed = true;
-                Logger.Error($"Could not show the co-op save prompt:\n{e}");
-            }
+            PartSteps.Tell("show the co-op save prompt", e);
         }
 
         // Its own try too. The host's save goes out from every frame, the menu included (OnHostSaveUpdate)
@@ -436,10 +496,7 @@ internal partial class CoopSave {
             try {
                 UpdateCheck(marker, members);
             } catch (Exception e) {
-                if (!_checkFailed) {
-                    _checkFailed = true;
-                    Logger.Error($"Could not check the two-player save:\n{e}");
-                }
+                PartSteps.Tell("check the co-op save", e);
             }
         }
 
@@ -451,10 +508,7 @@ internal partial class CoopSave {
         try {
             UpdateCheckpoint(hero, marker, members);
         } catch (Exception e) {
-            if (!_checkpointFailed) {
-                _checkpointFailed = true;
-                Logger.Error($"Could not update the boss checkpoint of the two-player save:\n{e}");
-            }
+            PartSteps.Tell("update the boss checkpoint of the co-op save", e);
         }
 
         // First and in its own try: one of the others throwing must not keep a hold for the partner's catch from
@@ -462,10 +516,7 @@ internal partial class CoopSave {
         try {
             UpdatePrisonCapture(hero);
         } catch (Exception e) {
-            if (!_prisonCaptureFailed) {
-                _prisonCaptureFailed = true;
-                Logger.Error($"Could not update the capture of the two-player save:\n{e}");
-            }
+            PartSteps.Tell("update the capture of the co-op save", e);
         }
 
         UpdateWishTalk();
@@ -479,39 +530,8 @@ internal partial class CoopSave {
         // Also once the partner is gone, so that a bench they kept up flips back
         UpdateTollBenches();
 
-        // Also once the partner is gone, so that machines waiting for their word go by themselves
-        try {
-            UpdateMachines();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        try {
-            TellRoomTime();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also while nobody else is in, so that a member who comes into the room later gets its layout
-        try {
-            UpdateRoomLayouts();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a pole that bent as far as it goes for both still throws the local
-        // player off once they hang on it
-        try {
-            UpdatePendingPoleThrow();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a wall they broke shows broken here once it stands still
-        try {
-            ShowWaitingBreaks();
-        } catch (Exception e) {
-            LogInteractionError(e);
+        foreach (var (what, part) in _partsOfRoom) {
+            PartSteps.RunOver(what, part);
         }
 
         // Also while another member is gone, so that the members who are in keep in step with each other
@@ -524,150 +544,8 @@ internal partial class CoopSave {
             UpdateTrapdoors();
         }
 
-        // Also once the partner is gone, so that a creature that waited here for a step of the scene host's goes on
-        // when the scene host left and this game runs the room
-        try {
-            UpdateOwnCreatureHolds();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a creature in a move that another game led, which this game followed
-        // the scene host's steps of, goes on when the scene host left and this game runs the room
-        try {
-            UpdateLedMoves();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // The creatures that this game runs that go after another player now, which go to that player's game (see
-        // CoopSave.OwnRunners)
-        try {
-            UpdateRunners();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a miss at a try that waits for theirs goes on once they left (see
-        // CoopSave.OwnTries)
-        try {
-            UpdateTries();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // What came back here in this frame as the local player rested, fell or was pulled up
-        try {
-            TellBroughtBack();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // A state machine set off here by a blow of this game's player, which the scene host's game did not answer
-        try {
-            UpdateAwaitedBlows();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // A part of the room that waited here for where the scene host's game had the player as it looked, and words
-        // of it that came for no look here (see CoopSave.PartLooks)
-        try {
-            UpdateHeldLooks();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a creature through a leap at the local player goes on from the latest
-        // step of the scene host's
-        try {
-            UpdateOwnLeaps();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // A creature that is to let go of the local player, as another game told, as soon as it is where it can
-        try {
-            UpdateFreesOwed();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a creature half a second behind the steps of the scene host's that
-        // came is set onto the latest, before the creatures through their move here take those that came meanwhile
-        try {
-            UpdateKeptSteps();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // The creatures that go round by themselves, which make up what they are behind or ahead (see
-        // CoopSave.OwnRounds)
-        try {
-            UpdateRounds();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // The creatures that wait in a check for the scene host's step, which are held still there
-        try {
-            UpdateHeldStill();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // The beats of the machines that every game runs to a beat of its own, where they are apart from the scene
-        // host's (see CoopSave.BeatMachines)
-        try {
-            PutBeatRight();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Where the creatures in moves after a player are: told, in the game that runs the room; in the others, their
-        // knockbacks here noted and the words forgotten as they grow old, also once the partner is gone (see
-        // CoopSave.OwnFollows)
-        try {
-            UpdateOwnFollows();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a step at a blow whose replay never came here is taken
-        try {
-            UpdateStepsForBlows();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a creature takes the steps of the scene host's that waited in line
-        // once nothing before them is held here any more, in the frame in which the last of those went
-        try {
-            UpdateStepsInLine();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that a creature that died in their game before it came out here dies here
-        // as it comes out
-        try {
-            UpdateDeathsOwed();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that what a creature lost in their game before it started here comes off
-        try {
-            Entity.OwnLosses.UpdateStarting();
-        } catch (Exception e) {
-            LogInteractionError(e);
-        }
-
-        // Also once the partner is gone, so that what came for an ally that came out here at their word is taken
-        try {
-            UpdateComingOut();
-        } catch (Exception e) {
-            LogInteractionError(e);
+        foreach (var (what, part) in _partsOfCreatures) {
+            PartSteps.RunOver(what, part);
         }
 
         if (IsGroupComplete(marker, members)) {
@@ -1567,11 +1445,6 @@ internal partial class CoopSave {
         var button = action.GetControllerButtonBinding();
         return button != InputControlType.None && pad.GetControl(button).IsPressed;
     }
-
-    /// <summary>
-    /// Whether showing the line of a held player failed, so it is only logged once.
-    /// </summary>
-    private bool _holdPromptFailed;
 
     /// <summary>
     /// Whether the players of the session were taken for the loaded co-op save (<see cref="StartRoster"/>).

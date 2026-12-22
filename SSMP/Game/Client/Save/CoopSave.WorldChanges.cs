@@ -85,11 +85,6 @@ internal partial class CoopSave {
     private global::GameManager? _watchedGameManager;
 
     /// <summary>
-    /// Whether checking the world for changes threw, which is only logged once.
-    /// </summary>
-    private bool _worldChangeFailed;
-
-    /// <summary>
     /// The players and reasons for which a dropped change of the world was reported already, as "id:reason".
     /// </summary>
     private readonly HashSet<string> _worldChangeDropsTold = new(StringComparer.Ordinal);
@@ -326,10 +321,7 @@ internal partial class CoopSave {
                 Logger.Info($"Sent {update.ItemIds.Count} changes of the world to {GetCheckedNames()}");
             }
         } catch (Exception e) {
-            if (!_worldChangeFailed) {
-                _worldChangeFailed = true;
-                Logger.Error($"Could not send the changes of the world of the two-player save:\n{e}");
-            }
+            PartSteps.Tell("send the changes of the world of the co-op save", e);
         }
     }
 
