@@ -45,6 +45,8 @@ namespace SSMP.Game.Client;
 ///   the time of the room all along in a session, the way and the beat alike (USER 12-17 "可以同步一下拍子呢，虽然就算同
 ///   步了也有半个ping的延迟"). The game's own way to have the pendulums that swung in a row of the same kind follow the
 ///   scene host's rounds (see CoopSave.PacedMachines) never reached these: they put away their state machine as they wake.
+///   Two in one room still swing by theirs, out at one tick and in at the next, and swung the other way in one of two
+///   test games than in the other (12-22): their states go by the time of the room (see <see cref="OnRegisterHears"/>).
 /// - The platforms and things that float up and down (FloatingPlatform, FloatingObject), each by the time that its game
 ///   has been running and a place along its sway that the platform rolled for itself as it started: the same platform
 ///   was up to 0.6 higher or lower in one game than in another, and a partner on it stood in the air or in it. They sway
@@ -75,6 +77,12 @@ internal partial class GamePatcher {
     private static readonly Dictionary<VectorCurveAnimator, float> RoomLoops = new();
 
     /// <summary>
+    /// The pendulums here that swing by a state machine, in a session by the time of the room (see
+    /// <see cref="OnRegisterHears"/>).
+    /// </summary>
+    private static readonly HashSet<PlayMakerFSM> RoomPendulums = [];
+
+    /// <summary>
     /// Whether a machine here goes by the time of the room, for which the scene host's game tells it.
     /// </summary>
     public static bool HasRoomTimed {
@@ -95,6 +103,7 @@ internal partial class GamePatcher {
     private void RegisterRoomTimedHooks() {
         _hooks.Add(typeof(AirshipControl), "MoveRoutine", OnShipMoves);
         _hooks.Add(typeof(TickedPendulum), "TickRoutine", OnPendulumTicks);
+        _hooks.Add(typeof(EventRegister), nameof(EventRegister.ReceiveEvent), OnRegisterHears);
         foreach (var (type, method) in new[] {
                      (typeof(FloatingPlatform), "DoUpdate"),
                      (typeof(FloatingObject), "Update")
@@ -116,6 +125,7 @@ internal partial class GamePatcher {
     private void ForgetRoomLoops() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= UpdateRoomLoops;
         RoomLoops.Clear();
+        RoomPendulums.Clear();
     }
 
     /// <summary>
@@ -164,7 +174,8 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Takes each loop of the room towards where the time of the room has it, in a session. Not one that something else
-    /// speeds up or slows down, like the cogs of a gate as it opens.
+    /// speeds up or slows down, like the cogs of a gate as it opens. And has each pendulum that swings by a state
+    /// machine swing out and in with the others (see <see cref="SwingPendulum"/>).
     /// </summary>
     private void UpdateRoomLoops() {
         if (!_netClient.IsConnected) {
@@ -177,6 +188,29 @@ internal partial class GamePatcher {
                     loop.elapsed + TowardsRoomTime(loop.elapsed - start, loop.duration, Time.deltaTime), loop.duration
                 );
             }
+        }
+
+        var swing = Mathf.Repeat(RoomTimeNow, 2f) < 1f ? "Out" : "In";
+        foreach (var pendulum in RoomPendulums) {
+            if (pendulum != null && pendulum.isActiveAndEnabled && pendulum.ActiveStateName != swing) {
+                pendulum.SetStateAsItRuns(swing);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hook for what a thing of the room hears by its register: a pendulum that swings by a state machine hears no tick
+    /// of the clock of its room in a session, and swings by the time of the room from the first on (see
+    /// <see cref="UpdateRoomLoops"/>).
+    /// </summary>
+    private void OnRegisterHears(Action<EventRegister> orig, EventRegister self) {
+        if (self.SubscribedEvent != "TICK" || !self.name.StartsWith("Spike Pendulum (", StringComparison.Ordinal) ||
+            !_netClient.IsConnected || !self.TryGetComponent<PlayMakerFSM>(out var pendulum)) {
+            orig(self);
+        } else {
+            RoomPendulums.RemoveWhere(gone => gone == null);
+            RoomPendulums.Add(pendulum);
+            RoomTimed.Add(pendulum);
         }
     }
 
