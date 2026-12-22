@@ -16,7 +16,8 @@ namespace SSMP.Game.Client.Save;
 /// player starts and serves the calls that the other games send instead of starting a ride themselves, and the other
 /// games play the same rides. A started ride goes at once, and a call from the other stop waits until the lift arrived.
 /// A lift waits at a stop for a short time while another player is on it or at that stop, then serves a call if the
-/// caller still waits. A player who enters a room takes the lifts from the scene host's game. Nobody is moved: a member
+/// caller still waits. A player who enters a room is told where the scene host's lifts are, with how the rest of the
+/// room stands (see CoopSave.Newcomers), and their lifts are put there. Nobody is moved: a member
 /// who rides a lift is told by where they are on it, and their character shown there on the lift here (see
 /// <see cref="FindLiftUnder"/>). The kinds of lifts are in CoopSave.CageLift, CoopSave.FsmLift and CoopSave.Carriage.
 /// </summary>
@@ -35,11 +36,6 @@ internal partial class CoopSave {
     /// How often a game that doesn't decide about a lift sends the same call again, in seconds.
     /// </summary>
     private const float LiftCallResendTime = 1f;
-
-    /// <summary>
-    /// How long after entering a room the game asks for the state of its lifts, in seconds, so the lifts started.
-    /// </summary>
-    private const float LiftStateRequestDelay = 0.5f;
 
     /// <summary>
     /// How long a lift is asked again to take a ride of a member that it could not take at once, in seconds.
@@ -76,16 +72,6 @@ internal partial class CoopSave {
     /// (see <see cref="FindLiftUnder"/>).
     /// </summary>
     private SyncedLift? _riddenLift;
-
-    /// <summary>
-    /// When the local player entered the current room.
-    /// </summary>
-    private float _liftRoomStart;
-
-    /// <summary>
-    /// Whether the state of the lifts of the current room was asked for.
-    /// </summary>
-    private bool _liftStateRequested;
 
     /// <summary>
     /// A lift that the sync keeps in the same place in every game. Its stops count from 0.
@@ -445,41 +431,19 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Forgets the lifts of the room that the local player left.
-    /// </summary>
-    private void OnLiftSceneChanged() {
-        ResetLifts();
-        _liftRoomStart = Time.unscaledTime;
-    }
-
-    /// <summary>
-    /// Forgets the lifts, for when the room or the session ends.
+    /// Forgets the lifts, as the local player leaves their room or the session ends.
     /// </summary>
     private void ResetLifts() {
         _lifts.Clear();
         _riddenLift = null;
         ResetFsmLifts();
-        _liftStateRequested = false;
     }
 
     /// <summary>
-    /// Asks the members for the state of the lifts after entering a room, notices when lifts arrive, and serves the
-    /// calls that wait.
+    /// Notices when lifts arrive, and serves the calls that wait.
     /// </summary>
     private void UpdateLifts() {
         try {
-            if (!_liftStateRequested && Time.unscaledTime - _liftRoomStart >= LiftStateRequestDelay) {
-                _liftStateRequested = true;
-                if (FindRoomLifts().Count > 0) {
-                    // To every member, of whom the scene host answers and everyone in the room starts to count the
-                    // rides and drives of this player over
-                    SendToMembers(new CoopSaveUpdate {
-                        Kind = CoopSaveUpdateKind.LiftStateRequest,
-                        Scene = SceneManager.GetActiveScene().name
-                    });
-                }
-            }
-
             var members = GetLiftMembers();
             var decides = DecidesLifts(members);
             List<object>? gone = null;

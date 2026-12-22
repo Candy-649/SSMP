@@ -434,11 +434,6 @@ internal enum CoopSaveUpdateKind : byte {
     LiftCall,
 
     /// <summary>
-    /// The sender entered a room and asks for the state of its lifts, which the scene host's game sends.
-    /// </summary>
-    LiftStateRequest,
-
-    /// <summary>
     /// Where a lift in the room of the sender, the scene host, is and whether it moves, for a player who entered that
     /// room or called the lift to where it stands.
     /// </summary>

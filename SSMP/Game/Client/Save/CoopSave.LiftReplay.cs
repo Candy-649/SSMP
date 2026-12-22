@@ -26,7 +26,7 @@ internal partial class CoopSave {
     /// Plays a ride that the game of a member started on the same lift.
     /// </summary>
     private void OnLiftMove(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene)) {
+        if (!IsFromMemberInSave(player) || !IsLiftRoom(update.Scene)) {
             return;
         }
 
@@ -100,7 +100,7 @@ internal partial class CoopSave {
     /// Serves a call of a lift that the game of a member sent because the local game decides about the lift.
     /// </summary>
     private void OnLiftCall(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene)) {
+        if (!IsFromMemberInSave(player) || !IsLiftRoom(update.Scene)) {
             return;
         }
 
@@ -146,7 +146,7 @@ internal partial class CoopSave {
     /// here goes down for them as well, but tells the lift nothing (see <see cref="OnLiftPlateActivate"/>).
     /// </summary>
     private void OnLiftUnlock(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene)) {
+        if (!IsFromMemberInSave(player) || !IsLiftRoom(update.Scene)) {
             return;
         }
 
@@ -216,16 +216,15 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends the state of the lifts of the current room to a member who entered it, if the local game decides about
-    /// them.
+    /// Tells a member who came into the room, or was in it as this game came in, where its lifts are, if the local game
+    /// decides about them, and which way the local player drives one (see CoopSave.Newcomers). Their game asked for it
+    /// before, once, half a second after it had come in: a friend who joined straight into the room of the scene host
+    /// could ask while that game had yet to finish the round of the save with them, which dropped the question, and
+    /// their lifts stayed where their own save had them (review of 12-22).
     /// </summary>
-    private void OnLiftStateRequest(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || update.Scene != SceneManager.GetActiveScene().name) {
-            return;
-        }
-
+    private void SendLiftsTo(ClientPlayerData player) {
         try {
-            // The member entered the room, maybe after their game started again, so their counts start over
+            // Their game may have started again since they were last here, so their counts start over
             foreach (var known in _lifts.Values) {
                 known.MemberRides.Remove(player.Id);
                 if (known is Carriage carriage) {
@@ -273,7 +272,7 @@ internal partial class CoopSave {
     /// lift there comes to the hero instead.
     /// </summary>
     private void OnLiftState(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene)) {
+        if (!IsFromMemberInSave(player) || !IsLiftRoom(update.Scene)) {
             return;
         }
 
@@ -407,7 +406,7 @@ internal partial class CoopSave {
     /// Finds what moves of the lift that another player rides, by the number that every game has for it.
     /// </summary>
     /// <param name="carrierId">The number.</param>
-    /// <returns>What moves, or null while the lifts of the room are not looked at yet or if it is not here.</returns>
+    /// <returns>What moves, or null while this game does not know of a ride of it or if it is not here.</returns>
     public Transform? FindLiftBody(uint carrierId) {
         foreach (var lift in _lifts.Values) {
             if (lift.CarrierId == carrierId && lift.Owner != null) {

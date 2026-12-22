@@ -844,7 +844,7 @@ internal partial class CoopSave {
         OnCheckpointSceneChanged(newScene.name);
         ResetInteractions();
         OnWishTalkSceneChanged();
-        OnLiftSceneChanged();
+        ResetLifts();
         OnDeliverySceneChanged();
         OnRescueSceneChanged();
         OnLavaChaseSceneChanged(newScene);
@@ -1228,9 +1228,6 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.LiftCall:
                 OnLiftCall(player, update);
-                break;
-            case CoopSaveUpdateKind.LiftStateRequest:
-                OnLiftStateRequest(player, update);
                 break;
             case CoopSaveUpdateKind.LiftState:
                 OnLiftState(player, update);

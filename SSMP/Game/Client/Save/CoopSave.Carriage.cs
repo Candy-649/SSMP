@@ -502,7 +502,7 @@ internal partial class CoopSave {
     /// players started at once.
     /// </summary>
     private void OnLiftDrive(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene) || update.Values.Count < 5) {
+        if (!IsFromMemberInSave(player) || !IsLiftRoom(update.Scene) || update.Values.Count < 5) {
             return;
         }
 

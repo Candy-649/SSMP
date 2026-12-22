@@ -129,6 +129,9 @@ internal partial class CoopSave {
             }
         }
 
+        // Where the lifts of the room are (see CoopSave.Lifts)
+        SendLiftsTo(member);
+
         // How the objects of the room started that started so for a player (see CoopSave.StartPicks)
         SendStartPicksTo(member);
 
