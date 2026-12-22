@@ -850,6 +850,10 @@ internal partial class CoopSave {
             new Action<Action<HutongGames.PlayMaker.Actions.GetRandomChild>,
                 HutongGames.PlayMaker.Actions.GetRandomChild>(OnChildPick)
         );
+        _hooks.Add(
+            typeof(ChildList).GetMethod(nameof(ChildList.GetRandomChild), InstanceFlags),
+            new Func<Func<ChildList, GameObject>, ChildList, GameObject?>(OnPickFromChildList)
+        );
 
         // Its checks of what a player has on (see CoopSave.OwnToolChecks)
         _hooks.Add(

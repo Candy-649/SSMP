@@ -80,7 +80,7 @@ internal partial class CoopSave {
     /// All the children of each line that a creature picked from by a roll here, out of it or in it, each with its whole
     /// name, its name without its number and the number (see <see cref="NumberOf"/>), in the order of their numbers, and
     /// the same children as a set: those in it as it was first picked from, and each other one as it is first found in
-    /// it (see <see cref="PickFromLine"/>).
+    /// it (see <see cref="PickAmongAll"/>).
     /// </summary>
     private static readonly Dictionary<GameObject, (List<(GameObject Child, string Whole, string Name, int Number)> All,
         HashSet<GameObject> Known)> LineMembers = new();
@@ -291,26 +291,60 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Picks a child of a line by a roll, or of an object whose child the state then tells something or goes to (see
-    /// <see cref="ChildPicksIn"/>), alike in every game wherever the same children are in it (USER 12-08 "维护一张
-    /// 全部刺的列表，刺分成空闲和不空闲…在一招里面循环抽出足够数量的刺，最大程度保证刺都一致", "也行"; "试试吧，改一下"): it rolls among all the children of the line, out
-    /// of it or in it, in the order of their numbers (see <see cref="LineMembers"/>), and rolls again while the one it
-    /// came to is out, so that each child in it is as likely as the game has it. The rolls come from the dice of this
-    /// pick, which every game rolls alike (see SharedDice.RollByName: the creature, the action and how many times it
-    /// rolled before, which the steps of the scene host's set), and not from dice of a move (USER
-    /// "以第几招加招式编号为种子…下一招就用下一个种子"): a child in it here and out there parts the pick that comes to it, and no other pick.
-    /// As the game, it picks nothing where the object has no child. Says the pick, where it is in the whole line and
-    /// those that the rolls came to that were out, in every game.
+    /// <see cref="ChildPicksIn"/>), as <see cref="PickAmongAll"/> does. As the game, it picks nothing where the object
+    /// has no child.
     /// </summary>
     private static void PickFromLine(GetRandomChild pick, GameObject line) {
         var picker = pick.Fsm.GameObject;
         var pickerName = IsOwnSummoner(pick.Fsm) ? ScenePath.Get(picker.transform) : OwnCreatures.PlaceOf(picker);
-        var folder = line.transform;
-        if (folder.childCount == 0) {
-            Logger.Info(
-                $"[Own creatures] '{pickerName}' picks nothing at '{pick.State.Name}' of '{pick.Fsm.Name}' by a " +
-                $"roll, as all of '{line.name}' are out"
-            );
-            return;
+        var inIt = new List<GameObject>();
+        foreach (Transform child in line.transform) {
+            inIt.Add(child.gameObject);
+        }
+
+        if (PickAmongAll($"'{pickerName}' at '{pick.State.Name}' of '{pick.Fsm.Name}'", line, inIt) is { } picked) {
+            pick.storeResult.Value = picked;
+        }
+    }
+
+    /// <summary>
+    /// Hook for the pick out of a list of children that takes what it picks off the list, until that comes back to the
+    /// end of it (GetRandomFromChildList, ReturnToChildList), like the vines that a boss calls up, which picks as from
+    /// a line (see <see cref="PickAmongAll"/>). Each game had them come back in an order of its own, as the boss broke
+    /// one a moment sooner in one of them, and the same dice then picked another vine in each for good, whose bulbs a
+    /// blow of one player missed in the other games.
+    /// </summary>
+    private static GameObject? OnPickFromChildList(Func<ChildList, GameObject> orig, ChildList self) {
+        var picked = PickAmongAll(
+            $"'{self.name}'", self.gameObject, self.children.ConvertAll(each => each.gameObject)
+        );
+        if (picked != null) {
+            self.children.Remove(picked.transform);
+            self.spawnedChildren.Add(picked.transform);
+        }
+
+        return picked;
+    }
+
+    /// <summary>
+    /// Picks one of the children of a line, which leave it and come back, by a roll, alike in every game wherever the
+    /// same children are in it (USER 12-08 "维护一张全部刺的列表，刺分成空闲和不空闲…在一招里面循环抽出足够数量的刺，最大程度
+    /// 保证刺都一致", "也行"; "试试吧，改一下"): it rolls among all the children of the line, out of it or in it, in the
+    /// order of their numbers (see <see cref="LineMembers"/>), and rolls again while the one it came to is out, so that
+    /// each child in it is as likely as the game has it. The rolls come from the dice of this pick, which every game
+    /// rolls alike (see SharedDice.RollByName: the creature, the action and how many times it rolled before, which the
+    /// steps of the scene host's set), and not from dice of a move (USER "以第几招加招式编号为种子…下一招就用下一个种子"): a
+    /// child in it here and out there parts the pick that comes to it, and no other pick. Says the pick, where it is in
+    /// the whole line and those that the rolls came to that were out, in every game.
+    /// </summary>
+    /// <param name="picker">What picks it, for the log.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="inIt">The children that are in it now.</param>
+    /// <returns>The child, or null where all of them are out.</returns>
+    private static GameObject? PickAmongAll(string picker, GameObject line, List<GameObject> inIt) {
+        if (inIt.Count == 0) {
+            Logger.Info($"[Own creatures] {picker} picks nothing by a roll, as all of '{line.name}' are out");
+            return null;
         }
 
         if (!LineMembers.TryGetValue(line, out var members)) {
@@ -319,8 +353,7 @@ internal partial class CoopSave {
         }
 
         var all = members.All;
-        for (var i = 0; i < folder.childCount; i++) {
-            var child = folder.GetChild(i).gameObject;
+        foreach (var child in inIt) {
             if (!members.Known.Add(child)) {
                 continue;
             }
@@ -336,8 +369,7 @@ internal partial class CoopSave {
         int drawn;
         while (true) {
             drawn = UnityEngine.Random.Range(0, all.Count);
-            if (all[drawn].Child is { } member && member != null && member.transform.parent == folder) {
-                pick.storeResult.Value = member;
+            if (inIt.Contains(all[drawn].Child)) {
                 break;
             }
 
@@ -345,11 +377,11 @@ internal partial class CoopSave {
         }
 
         Logger.Info(
-            $"[Own creatures] '{pickerName}' picks '{all[drawn].Whole}' at " +
-            $"'{pick.State.Name}' of '{pick.Fsm.Name}' by a roll, number {drawn + 1} of all {all.Count} of " +
-            $"'{line.name}', {folder.childCount} of them in it" +
+            $"[Own creatures] {picker} picks '{all[drawn].Whole}' by a roll, number {drawn + 1} of all {all.Count} of " +
+            $"'{line.name}', {inIt.Count} of them in it" +
             (passed != null ? $", after {string.Join(", ", passed)}, which were out" : "")
         );
+        return all[drawn].Child;
     }
 
     /// <summary>

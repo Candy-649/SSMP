@@ -240,11 +240,6 @@ internal static partial class SharedDice {
             yield return (onEnter, new Action<Action<FsmStateAction>, FsmStateAction>(OnRollingActionEnter));
         }
 
-        yield return (
-            typeof(ChildList).GetMethod(nameof(ChildList.GetRandomChild), flags)!,
-            new Func<Func<ChildList, GameObject>, ChildList, GameObject>(OnPickFromChildList)
-        );
-
         foreach (var buzz in GetBuzzHooks()) {
             yield return buzz;
         }
@@ -258,18 +253,6 @@ internal static partial class SharedDice {
 
             yield return (isTrue, new Func<Func<FsmStateAction, bool>, FsmStateAction, bool>(OnJudge));
         }
-    }
-
-    /// <summary>
-    /// Hook for the pick out of a list of children that takes what it picks off the list, until that comes back to the
-    /// end of it (GetRandomFromChildList, ReturnToChildList), like the vines that a boss calls up: the list stands in
-    /// the order of the room as it is picked from. Each game had them come back in an order of its own, as the boss
-    /// broke one a moment sooner in one of them, and the same dice then picked another vine in each for good, whose
-    /// bulbs a blow of one player missed in the other games.
-    /// </summary>
-    private static GameObject OnPickFromChildList(Func<ChildList, GameObject> orig, ChildList self) {
-        self.children.Sort((one, other) => one.GetSiblingIndex().CompareTo(other.GetSiblingIndex()));
-        return orig(self);
     }
 
     /// <summary>
