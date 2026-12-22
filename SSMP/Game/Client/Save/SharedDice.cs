@@ -87,17 +87,6 @@ internal static partial class SharedDice {
     internal static int SeedOf(string name) => unchecked((int) StableHash.Of(name));
 
     /// <summary>
-    /// The dice that a seed gives, without touching the game's own.
-    /// </summary>
-    internal static Random.State DiceOf(int seed) {
-        var own = Random.state;
-        Random.InitState(seed);
-        var dice = Random.state;
-        Random.state = own;
-        return dice;
-    }
-
-    /// <summary>
     /// How many numbers the state of <see cref="Random"/> is.
     /// </summary>
     private const int StateSize = 4;
@@ -1080,10 +1069,6 @@ internal static partial class SharedDice {
             OwnThrows.Remove(fsm);
         }
 
-        foreach (var action in BuzzDice.Keys.Where(action => Left(action.Fsm?.GameObject)).ToList()) {
-            BuzzDice.Remove(action);
-        }
-
         foreach (var fsm in FoundMachines.Keys.Where(fsm => Left(fsm.GameObject)).ToList()) {
             FoundMachines.Remove(fsm);
         }
@@ -1518,14 +1503,14 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// The seed of a run of an action of an object of the room that rolls under a name, an action that rolls on a clock
-    /// for as long as its state lasts rather than as it starts (TimedThrows): from the name and how
-    /// many runs of the action came before, the same in every game, each run counted as a roll of the action. Null for
+    /// The seed of a run of an action of an object of the room that rolls under a name, an action that rolls on for as
+    /// long as its state lasts rather than as it starts (see <see cref="RunOf"/>): from the name and how many runs of
+    /// the action came before, the same in every game, each run counted as a roll of the action. Null for
     /// an object that rolls with the game's own dice, and for a creature that every game runs by itself: its steps are
     /// found by how many times its actions rolled (CoopSave.TakeOwnStep), which a run that one game left out, as its
     /// state was left before it updated, would put off.
     /// </summary>
-    public static int? NextSeedByName(FsmStateAction action) {
+    private static int? NextSeedByName(FsmStateAction action) {
         if (NamedRollers.Count == 0 || action.Fsm?.FsmComponent is not { } fsm || fsm == null) {
             return null;
         }
@@ -1589,12 +1574,12 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// The seed of the next run of an action of a creature that every game runs by itself, or of a part of it, that
-    /// throws on a clock for as long as its state lasts (TimedThrows), the same in every game, as the
-    /// name of a throw (see <see cref="NextOwnThrowKey"/>). The run is no roll of its own, as the steps of such a
+    /// rolls on for as long as its state lasts (see <see cref="RunOf"/>), the same in every game, as the name of a
+    /// throw (see <see cref="NextOwnThrowKey"/>). The run is no roll of its own, as the steps of such a
     /// creature are found by how many times its actions rolled (CoopSave.TakeOwnStep), which a run that one game left
     /// out, as its state was left before it updated, would put off. Null for any other action.
     /// </summary>
-    public static int? NextOwnRunSeed(FsmStateAction action) {
+    private static int? NextOwnRunSeed(FsmStateAction action) {
         return NextOwnThrow(action) is { } thrown
             ? ThrownThings.Seed(
                 thrown.Name.ToString("x8", CultureInfo.InvariantCulture), thrown.Roller,
