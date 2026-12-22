@@ -18,8 +18,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <see cref="PlayerUpdate.Carrier"/>), and their character is shown there on the boat as it is here. Told by where
 /// they were in the room, one who left slid off a boat that lay still, and one who arrived slid onto it from 6 away
 /// (USER 12-22 "船滑动的时候队友能看见我平移出去了", "能不能用相对位置的办法给队友那边我的影子绑定在船这个物体上"). How high they are
-/// goes by the boat as well, whose sea stands still in the game of a player who just came in until it is where the
-/// others' is (see Save.CoopSave.RoomClocks), up to 0.7 off for some seconds.
+/// goes by the boat as well, whose sea hurries or stands still in the game of a player who just came in, if it had no
+/// time of a room from the others yet, until it is where the others' is (see GamePatcher.RoomTimed), up to 0.7 off for
+/// some seconds.
 /// </summary>
 internal static class TravelBoat {
     /// <summary>

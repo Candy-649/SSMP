@@ -695,13 +695,11 @@ internal enum CoopSaveUpdateKind : byte {
     PutBack,
 
     /// <summary>
-    /// How far along the things of its room that go round by a clock of their own are in the game of the sender, who
-    /// is the scene host, so that the other games in the room bring theirs there (see CoopSave.RoomClocks).
-    /// <see cref="CoopSaveUpdate.Values"/> holds the time of the sender's game to the server and back in milliseconds,
-    /// the time of the room in seconds, then the time of each clock, and <see cref="CoopSaveUpdate.Amounts"/> the
-    /// clocks by their keys.
+    /// The time of the room in the game of the sender, who is the scene host, by which the things of the room go that
+    /// go round by a clock of their own (see CoopSave.RoomTime). <see cref="CoopSaveUpdate.Values"/> holds the time of
+    /// the sender's game to the server and back in milliseconds and the time of the room in seconds.
     /// </summary>
-    RoomClocks,
+    RoomTime,
 
     /// <summary>
     /// The player of the sender struck a bell of a music box in the room that <see cref="CoopSaveUpdate.Scene"/> names,

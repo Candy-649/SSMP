@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using MonoMod.Cil;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -10,7 +12,16 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// The machines of a room that go round by a clock of their own and by no state machine, which go by the time of the
 /// room (see <see cref="RoomTime"/>) with another player in it: one that is behind goes up to twice as fast, and one
-/// ahead stands still, until it is there, as the cogs on their rails do (see CoopSave.RoomClocks).
+/// ahead stands still, until it is there, rather than being put there at once, which could drop it on a player.
+/// - The things that go along a curve over and over and keep going where no one looks (a VectorCurveAnimator that
+///   loops): the spiked cogs that run back and forth along their rails in four rooms, 30 of them, the sea of the rooms
+///   of game 1.1 and the vines that swing in three (census of 12-22: 100 that move and 21 that turn). Each game started
+///   them as its room loaded and stopped them for the moments that it held still, so one ran through where the cog was
+///   for the other, and was hurt where the other saw nothing. They go by the time of the room all along in a session,
+///   from the place where it has them as the room starts them. One that something sets off later starts where the game
+///   has it start, and gets there. The rest stop wherever the game does not show them, by its own camera, so where they
+///   are is each game's own: following another's, the partner's held still on their screen while the other looked
+///   elsewhere.
 /// - The flying ships that the players cross a room by, which go up and down and carry creatures. The game moves each
 ///   by a clock that starts as the ship does, and stands while the ship is off its player's screen or the player climbs
 ///   onto it (AirshipControl.MoveRoutine), so each game had a ship up to 6 higher or lower than another: a partner on
@@ -57,6 +68,12 @@ internal partial class GamePatcher {
     private static readonly HashSet<Component> RoomTimed = [];
 
     /// <summary>
+    /// The things here that go along a curve over and over by the time of the room, each with how far along its curve
+    /// it is at the time 0 of the room, in seconds (see <see cref="OnCurveStarts"/>).
+    /// </summary>
+    private static readonly Dictionary<VectorCurveAnimator, float> RoomLoops = new();
+
+    /// <summary>
     /// Whether a machine here goes by the time of the room, for which the scene host's game tells it.
     /// </summary>
     public static bool HasRoomTimed {
@@ -88,6 +105,16 @@ internal partial class GamePatcher {
         _hooks.Add(typeof(BounceBubbleSpawner), "OnEnable", OnBubblePlantEnable);
         _hooks.Add(typeof(BounceBubbleSpawner), "Start", OnBubblePlantStart);
         _hooks.Add(typeof(BounceBubble), "MoveRoutine", OnBubbleMoves);
+        _hooks.Add(typeof(VectorCurveAnimator), "StartAnimation", OnCurveStarts, takes: [typeof(bool)]);
+        MonoBehaviourUtil.Instance.OnUpdateEvent += UpdateRoomLoops;
+    }
+
+    /// <summary>
+    /// Lets go of the loops of the room.
+    /// </summary>
+    private void ForgetRoomLoops() {
+        MonoBehaviourUtil.Instance.OnUpdateEvent -= UpdateRoomLoops;
+        RoomLoops.Clear();
     }
 
     /// <summary>
@@ -100,6 +127,53 @@ internal partial class GamePatcher {
     private static float TowardsRoomTime(float along, float round, float step) {
         var behind = Mathf.Repeat(RoomTimeNow - along + round / 2f, round) - round / 2f;
         return Mathf.Abs(behind) > RoomTimedTolerance ? Mathf.Clamp(behind, -step, step) : 0f;
+    }
+
+    /// <summary>
+    /// Hook for the start of something that goes along a curve: one of the room that goes on over and over, seen or
+    /// not, goes by the time of the room from then on (see <see cref="RoomLoops"/>). Where the game rolls where along
+    /// its curve it starts, as for the vines, the dice of the room do (see <see cref="RollAsRoom"/>). One that the room
+    /// starts by itself starts where the time of the room has it by now.
+    /// </summary>
+    private void OnCurveStarts(Action<VectorCurveAnimator, bool> orig, VectorCurveAnimator self, bool isFlipped) {
+        if (!self.loop || self.cullingMode != 0 || !IsOfTheRoom(self)) {
+            orig(self, isFlipped);
+            return;
+        }
+
+        if (self.startElapsed.Start.Equals(self.startElapsed.End)) {
+            orig(self, isFlipped);
+        } else {
+            RollAsRoom(self.gameObject, "place on its curve", () => orig(self, isFlipped));
+        }
+
+        foreach (var gone in RoomLoops.Keys.Where(loop => loop == null).ToList()) {
+            RoomLoops.Remove(gone);
+        }
+
+        RoomLoops[self] = self.elapsed;
+        RoomTimed.Add(self);
+        if (self.playOnEnable && _netClient.IsConnected) {
+            self.elapsed = Mathf.Repeat(RoomTimeNow + self.elapsed, self.duration);
+        }
+    }
+
+    /// <summary>
+    /// Takes each loop of the room towards where the time of the room has it, in a session. Not one that something else
+    /// speeds up or slows down, like the cogs of a gate as it opens.
+    /// </summary>
+    private void UpdateRoomLoops() {
+        if (!_netClient.IsConnected) {
+            return;
+        }
+
+        foreach (var (loop, start) in RoomLoops) {
+            if (loop != null && loop.isAnimating && loop.speedMultiplier.Equals(1f)) {
+                loop.elapsed = Mathf.Repeat(
+                    loop.elapsed + TowardsRoomTime(loop.elapsed - start, loop.duration, Time.deltaTime), loop.duration
+                );
+            }
+        }
     }
 
     /// <summary>

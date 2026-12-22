@@ -486,9 +486,8 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // Also once the partner is gone, so that a clock on its way to theirs gets there
         try {
-            UpdateRoomClocks();
+            TellRoomTime();
         } catch (Exception e) {
             LogInteractionError(e);
         }
@@ -1428,8 +1427,8 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.PutBack:
                 OnPutBack(player, update);
                 break;
-            case CoopSaveUpdateKind.RoomClocks:
-                OnRoomClocks(player, update);
+            case CoopSaveUpdateKind.RoomTime:
+                OnRoomTime(player, update);
                 break;
             case CoopSaveUpdateKind.StartPick:
                 OnStartPick(player, update);

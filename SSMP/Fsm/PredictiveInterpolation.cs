@@ -563,7 +563,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// <summary>
     /// The height of the floor under a place, if it is one that carries a player who stands on it along (see the
     /// game's HeroPlatformStick), or null. A position is of where such a floor was a moment ago, also where it moves
-    /// alike in every game (see CoopSave.RoomClocks): on the raft of game 1.1, which bobs on the water, a character
+    /// alike in every game (see GamePatcher.RoomTimed): on the raft of game 1.1, which bobs on the water, a character
     /// sank into the deck and rose off it by up to 0.32 at each turn of it, and 0.76 through it while the connection
     /// was quiet for 2 s (both logs of 12-12, 20:22:40 to 20:24:30; USER "56场的场地会上下浮动，两边不同步").
     /// </summary>

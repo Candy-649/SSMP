@@ -132,8 +132,8 @@ internal partial class CoopSave {
         // How the objects of the room started that started so for a player (see CoopSave.StartPicks)
         SendStartPicksTo(member);
 
-        // And the clocks of the room with the next frame that is not held still (see CoopSave.RoomClocks), rather than
-        // in up to the time between two words of them
-        _roomClocksDueAt = 0f;
+        // And the time of the room with the next frame (see CoopSave.RoomTime), rather than in up to the time between
+        // two words of it
+        _roomTimeDueAt = 0f;
     }
 }

@@ -203,6 +203,7 @@ internal partial class GamePatcher {
         ForgetBoxPassages();
         ForgetTimedPicks();
         ForgetRoomRolls();
+        ForgetRoomLoops();
         ForgetEscapeWalls();
 
         _suppressHeroKnockback = false;

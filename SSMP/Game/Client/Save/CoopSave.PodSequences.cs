@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
@@ -500,7 +501,7 @@ internal partial class CoopSave {
     /// The key of a music box, which is the same in every game: the hash of its scene and its path in it.
     /// </summary>
     private static uint GetPodSequenceKey(BouncePodSequence sequence) {
-        return HashText(sequence.gameObject.scene.name + ":" + ScenePath.Get(sequence.transform));
+        return StableHash.Of(sequence.gameObject.scene.name + ":" + ScenePath.Get(sequence.transform));
     }
 
     /// <summary>
