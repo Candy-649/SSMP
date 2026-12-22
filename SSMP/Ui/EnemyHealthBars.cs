@@ -24,7 +24,8 @@ namespace SSMP.Ui;
 /// lingers for a moment before it drains away, so that a hit can be seen even when both players land them.
 ///
 /// A boss is full at the health it has as the first blow of a player lands on it, which its room can set below what it
-/// was made with as its fight starts, and a fight that puts its boss out of reach between its parts and then gives it
+/// was made with as its fight starts, or for a player who came in after that, at what it was full at for the others (see
+/// OwnLosses.FullAsToldTo), and a fight that puts its boss out of reach between its parts and then gives it
 /// health for the next part starts that part full.
 ///
 /// A player can switch them off on the settings page of the multiplayer menu (ModSettings.ShowEnemyHealthBars). While
@@ -697,13 +698,16 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     /// <param name="readFull">What reads the full health of the creature, for one whose full health is known (see
     /// <see cref="FsmHealth.Full"/>); null to learn it from the health (see <see cref="FollowHealth"/>).
     /// </param>
+    /// <param name="readFullAsTold">What reads the health that another player's game told that the creature was full at,
+    /// as the local player came into the room during its fight (see <see cref="OwnLosses.FullAsToldTo"/>).</param>
     private class Bar(
         GameObject creature,
         Func<int> readHealth,
         Func<bool> isDead,
         int initialHealth,
         bool isBoss,
-        Func<int>? readFull = null
+        Func<int>? readFull = null,
+        Func<int?>? readFullAsTold = null
     ) {
         /// <summary>
         /// The event by which the game tells the state machines of a creature that it has no health left.
@@ -734,7 +738,8 @@ internal class EnemyHealthBars(ModSettings modSettings) {
             return new Bar(
                 healthManager.gameObject,
                 () => OwnCreatures.HasNoHealthAsTold?.Invoke(healthManager) == true ? 0 : healthManager.hp,
-                () => healthManager == null || healthManager.isDead, GetInitialHealth(healthManager), isBoss
+                () => healthManager == null || healthManager.isDead, GetInitialHealth(healthManager), isBoss,
+                readFullAsTold: () => OwnLosses.FullAsToldTo(healthManager)
             );
         }
 
@@ -992,12 +997,19 @@ internal class EnemyHealthBars(ModSettings modSettings) {
             }
 
             // Where a boss starts, which its room can set lower than what the boss was made with as its fight starts:
-            // its full health is what it has until the first blow of a player lands on it, and a bar made after that
-            // starts from what it has then. Taken for a hit, the bars of two bosses that are given 190 of the 300 they
+            // its full health is what it has until the first blow of a player lands on it, and for a player who came in
+            // after that, what it was full at in the game of one who was there. Taken for a hit, the bars of two bosses that are given 190 of the 300 they
             // are made with showed, part empty, as soon as their room was entered. A second after the bar was made
             // used to settle it instead, and a boss given 100 of its 1204 later than that showed a sliver before
             // anyone struck it (USER 11-09 "去掉“推测”，就是拿到1204当成满血了")
-            if (IsBoss && !_isStartSettled) {
+            if (IsBoss && !_isStartSettled && readFullAsTold?.Invoke() is { } told && told > health) {
+                _fullHealth = told;
+                _isStartSettled = true;
+                Logger.Info(
+                    $"[Bars] The boss '{_creature.name}' was full at {told} as its fight started, which the local " +
+                    $"player came into with {health} left"
+                );
+            } else if (IsBoss && !_isStartSettled) {
                 if (!blowLanded || _lastHealth < 0) {
                     _fullHealth = health;
                 }

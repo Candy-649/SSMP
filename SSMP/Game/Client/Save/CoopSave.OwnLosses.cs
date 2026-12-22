@@ -29,7 +29,7 @@ internal partial class CoopSave {
     /// state machine gave it its health anew there: how much in <see cref="CoopSaveUpdate.Amounts"/>, for which time in
     /// <see cref="CoopSaveUpdate.Key"/>, and the step in <see cref="CoopSaveUpdate.FsmName"/> and
     /// <see cref="CoopSaveUpdate.StateName"/>, or none, as a member who has come into the room is told of it (see
-    /// <see cref="TellHealthTo"/>).
+    /// <see cref="TellHealthTo"/>), with what it is full at behind how much it has.
     /// </summary>
     private const ushort OwnSetPart = 25;
 
@@ -239,6 +239,7 @@ internal partial class CoopSave {
             $"[Own creatures] {player.Username} is told that '{word.ObjectPath}' has {health.hp} health here, given " +
             $"anew {sets} time(s)"
         );
+        word.Amounts.Add(OwnLosses.FullOf(health));
         word.TargetId = player.Id;
         Send(word);
     }
@@ -280,7 +281,7 @@ internal partial class CoopSave {
                 break;
             case OwnSetPart:
                 var step = update.StateName.Length > 0 ? StepName(update.FsmName, update.StateName) : null;
-                OwnLosses.TakeSet(health, sets, amount, step);
+                OwnLosses.TakeSet(health, sets, amount, step, step == null ? update.Amounts[1] : null);
                 break;
             default:
                 TakeOwnHeal(player, health, amount, sets);

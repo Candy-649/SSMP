@@ -47,6 +47,18 @@ internal static class OwnLosses {
         public int Lost;
 
         /// <summary>
+        /// The health that it was full at: what it had as it first lost some, since it was given its health anew last or
+        /// had come to none, or was given then; null for none lost yet.
+        /// </summary>
+        public int? Full;
+
+        /// <summary>
+        /// The health that it was full at in the game that told of its health as the local player came into the room, or
+        /// null (see <see cref="FullAsToldTo"/>).
+        /// </summary>
+        public int? FullAsTold;
+
+        /// <summary>
         /// In a game that follows the scene host's, the step that gave it its health anew here last, whose word has not
         /// come yet, with how much it gave and what it had lost before; null for none.
         /// </summary>
@@ -68,7 +80,7 @@ internal static class OwnLosses {
         /// The word of the health that it was given in the scene host's game last, for one that has not started here
         /// yet, or null (see <see cref="TakeSet"/>).
         /// </summary>
-        public (ushort Sets, int To, string? Step)? ToStart;
+        public (ushort Sets, int To, string? Step, int? Full)? ToStart;
     }
 
     /// <summary>
@@ -97,7 +109,42 @@ internal static class OwnLosses {
     /// Notes what a creature loses that this game works out.
     /// </summary>
     public static void Lose(HealthManager health, int amount) {
-        KeptOf(health).Lost += amount;
+        var kept = KeptOf(health);
+        NoteFull(health, kept, amount);
+        kept.Lost += amount;
+    }
+
+    /// <summary>
+    /// Notes the health that a creature is full at, as it is about to lose some of it (see <see cref="Kept.Full"/>).
+    /// </summary>
+    private static void NoteFull(HealthManager health, Kept kept, int amount) {
+        if (amount <= 0) {
+            return;
+        }
+
+        if (kept.Full is not { } full || health.hp > full) {
+            kept.Full = health.hp;
+        }
+
+        if (health.hp - amount <= 0) {
+            kept.Full = null;
+        }
+    }
+
+    /// <summary>
+    /// The health that a creature is full at here, for a member who comes into the room (see <see cref="Kept.Full"/>).
+    /// </summary>
+    public static int FullOf(HealthManager health) {
+        return Keeps.TryGetValue(health, out var kept) && kept.Full is { } full ? Mathf.Max(full, health.hp) : health.hp;
+    }
+
+    /// <summary>
+    /// The health that a creature was full at in the game that told the local player of its health as they came into the
+    /// room, or null for none told. Its bar is as full as that says (see Ui.EnemyHealthBars): from what it had as they
+    /// came in, it was full with 790 of 1000 left (USER 12-22 "我朋友进酒馆再出酒馆怪血条又满血了呢").
+    /// </summary>
+    public static int? FullAsToldTo(HealthManager health) {
+        return Keeps.TryGetValue(health, out var kept) ? kept.FullAsTold : null;
     }
 
     /// <summary>
@@ -111,6 +158,7 @@ internal static class OwnLosses {
     public static int Take(HealthManager health, int amount, ushort sets) {
         var kept = KeptOf(health);
         if (sets == kept.Sets && health.hasStarted) {
+            NoteFull(health, kept, amount);
             kept.Lost += amount;
             return amount;
         }
@@ -151,6 +199,7 @@ internal static class OwnLosses {
     /// <param name="leads">Whether this game is the scene host's.</param>
     public static int? SetAnew(HealthManager health, string step, bool leads) {
         var kept = KeptOf(health);
+        kept.Full = null;
         if (leads) {
             var given = health.hp;
             kept.Sets++;
@@ -172,6 +221,7 @@ internal static class OwnLosses {
             );
         }
 
+        kept.Full = told;
         health.hp = Mathf.Max(told - kept.Lost, LeastHealth);
         return null;
     }
@@ -185,7 +235,8 @@ internal static class OwnLosses {
     /// <param name="to">The health that it was given there.</param>
     /// <param name="step">The step of a state machine that gave it to it, or null for the health that it has there as
     /// the local player comes into the room.</param>
-    public static void TakeSet(HealthManager health, ushort sets, int to, string? step) {
+    /// <param name="full">The health that it is full at there, as the local player comes into the room.</param>
+    public static void TakeSet(HealthManager health, ushort sets, int to, string? step, int? full) {
         var kept = KeptOf(health);
 
         // What came before the word of a member who comes in is in it
@@ -194,11 +245,11 @@ internal static class OwnLosses {
         }
 
         if (health.hasStarted) {
-            Give(health, kept, sets, to, step);
+            Give(health, kept, sets, to, step, full);
             return;
         }
 
-        kept.ToStart = (sets, to, step);
+        kept.ToStart = (sets, to, step, full);
         Starting.Add(health);
         Logger.Info(
             $"[Own creatures] '{health.name}' has {to} health in the scene host's game, time {sets}, which it has " +
@@ -209,7 +260,7 @@ internal static class OwnLosses {
     /// <summary>
     /// Has a creature have the health that it was given in the scene host's game (see <see cref="TakeSet"/>).
     /// </summary>
-    private static void Give(HealthManager health, Kept kept, ushort sets, int to, string? step) {
+    private static void Give(HealthManager health, Kept kept, ushort sets, int to, string? step, int? full) {
         var had = health.hp;
         var given = kept.Early is { } early && early.Step == step ? early : ((string, int To, int LostBefore)?) null;
         health.hp = given is { } here ? had + to - here.To + kept.Lost - here.LostBefore : to;
@@ -223,6 +274,8 @@ internal static class OwnLosses {
         kept.Late = given == null ? step : null;
         kept.Sets = sets;
         kept.Told = to;
+        kept.Full = full ?? to;
+        kept.FullAsTold = full;
         kept.Lost = 0;
         TakeOwed(health, kept);
         OwnThreads.TookHealth(health.gameObject);
@@ -244,7 +297,7 @@ internal static class OwnLosses {
         var kept = KeptOf(health);
         if (kept.ToStart is { } told) {
             kept.ToStart = null;
-            Give(health, kept, told.Sets, told.To, told.Step);
+            Give(health, kept, told.Sets, told.To, told.Step, told.Full);
         } else {
             TakeOwed(health, kept);
         }
@@ -321,6 +374,7 @@ internal static class OwnLosses {
     private static void TakeOwed(HealthManager health, Kept kept) {
         foreach (var (sets, amount) in kept.Owed) {
             if (sets == kept.Sets) {
+                NoteFull(health, kept, amount);
                 kept.Lost += amount;
                 health.hp = Mathf.Max(health.hp - amount, LeastHealth);
             }
