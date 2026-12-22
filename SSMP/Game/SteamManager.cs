@@ -125,9 +125,6 @@ public static class SteamManager {
     private const string LobbyKeyName = "name";
     private const string LobbyKeyVersion = "version";
     /// <summary>
-    /// Cached mod version string from assembly metadata.
-    /// </summary>
-    /// <summary>
     /// The build this game is running, as told to the other player. The informational version carries the commit it
     /// was built from, so two builds of the same mod are told apart; the plain assembly version has stood still for
     /// every build handed out so far and would report two different games as the same one.
