@@ -211,9 +211,7 @@ internal partial class GamePatcher {
     /// for its WalkerV2 (see <see cref="TakeWalkWord"/>): whether it has a player in its range and on which side, kept
     /// whether it walks here or not, as nothing of it changes the walk itself, which takes them as it goes on: one that
     /// came while the state machine here held the walk in a move was left, and the walk faced the old side here as it
-    /// went on, which the scene host's game, which had told it, never told again (review of 5471e9d). A word that comes
-    /// once this game runs the room, from the game that ran it before, is left too: the side that it told would stand
-    /// for what this game told the others.
+    /// went on, which the scene host's game, which had told it, never told again (review of 5471e9d).
     /// </summary>
     private static void TakeWalkV2Word(
         WalkerV2 walker,
@@ -223,14 +221,6 @@ internal partial class GamePatcher {
         BinaryReader reader,
         string from
     ) {
-        var place = Entity.OwnCreatures.PlaceOf(creature);
-        if (!Entity.OwnCreatures.FollowsSceneHost(creature)) {
-            Logger.Info(
-                $"[Own creatures] '{place}' is told of its walk in {from}'s game, which no longer runs the room: left"
-            );
-            return;
-        }
-
         if (sees) {
             SeenThere.Add(walker);
         } else {
@@ -244,7 +234,7 @@ internal partial class GamePatcher {
             : sees ? "has a player in its range"
             : "no longer has a player in its range";
         Logger.Info(
-            $"[Own creatures] '{place}' {what} in {from}'s game as it walks there" +
+            $"[Own creatures] '{Entity.OwnCreatures.PlaceOf(creature)}' {what} in {from}'s game as it walks there" +
             (walks ? "" : ", and does not walk here")
         );
         if (walks) {

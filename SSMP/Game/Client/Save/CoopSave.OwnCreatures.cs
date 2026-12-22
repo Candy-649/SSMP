@@ -2996,13 +2996,15 @@ internal partial class CoopSave {
             return;
         }
 
-        // A step of another game's of a creature that this game runs, which it decides itself: a game that handed it
-        // over tells every step of it before the word of the handover (see CoopSave.OwnRunners)
-        if (update.PartCount is 0 or OwnStruckPart or OwnHostStruckPart or OwnHostHitPart &&
+        // A step or the walk of a creature that this game runs, which it decides itself, from another game: a game that
+        // handed it over tells all that it did with it before the word of the handover (see CoopSave.OwnRunners)
+        if (update.PartCount is 0 or OwnStruckPart or OwnHostStruckPart or OwnHostHitPart or OwnWalkPart &&
             OwnCreatures.RunsHere(creature)) {
+            var what = update.PartCount == OwnWalkPart
+                ? $"the walk of '{place}'"
+                : $"a step of '{place}' to '{update.StateName}'";
             Logger.Info(
-                $"[Own creatures] {player.Username}'s game told of a step of '{place}' to '{update.StateName}', which " +
-                "this game runs, and it is let go of"
+                $"[Own creatures] {player.Username}'s game told of {what}, which this game runs, and it is let go of"
             );
             return;
         }
