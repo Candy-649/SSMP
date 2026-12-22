@@ -135,8 +135,6 @@ internal partial class CoopSave {
             update.TargetId = player.Id;
             Send(update);
         }
-
-        SendRoomCountsTo(player);
     }
 
     /// <summary>

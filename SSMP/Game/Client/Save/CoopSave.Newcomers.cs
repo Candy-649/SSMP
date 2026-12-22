@@ -102,10 +102,14 @@ internal partial class CoopSave {
 
         // What went off here and stays so until the room loads again (see CoopSave.WorldTriggers)
         try {
-            SendLastingTriggersTo(member);
+            SendGoneOffTo(member);
         } catch (Exception e) {
             Logger.Warn($"Could not send what went off here to {member.Username}, who came in: {e.Message}");
         }
+
+        // How often what rolls by the dice of the room rolled here, after what goes off there as they come in, which
+        // rolls what it rolled here so
+        SendRoomCountsTo(member);
 
         // The rings that the local player holds here (see CoopSave.PullRings), and the plates of doors that are down
         // here (see SendDownDoorPlatesTo). The plates that the local player stands on feel the local player's body in

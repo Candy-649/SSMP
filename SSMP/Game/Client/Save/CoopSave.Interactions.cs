@@ -509,7 +509,7 @@ internal partial class CoopSave {
         }
 
         // Traps of the world ride along with this hook rather than putting a second one on the same method. One that
-        // goes off is sent once it has, with what it rolled
+        // goes off is sent once it has
         CoopSaveUpdate? trap = null;
         try {
             trap = OnWorldTriggerSwitch(self, toState);

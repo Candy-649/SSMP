@@ -29,9 +29,17 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// This is not the same thing as <see cref="CoopSave.ReplayLoadedCollapses"/>, which carries the floors that give way
 /// as the save has them: those are written down, so the save of the partner has them either way and that replay is only
-/// about how it looks when a room loads. Most of what is here is saved nowhere. It waits there again the next time the
-/// room loads, so there is nothing to put in the save and nothing to send to a partner in another room - only the
-/// moment itself, while both of them are there to see it.
+/// about how it looks when a room loads. Most of what is here is saved nowhere, or only until the next rest. It waits
+/// there again the next time the room loads, so there is nothing to put in the save and nothing to send to a partner in
+/// another room - only the moment itself, while both of them are there to see it.
+///
+/// One who comes in later is told of what went off here for good, whatever set it off (see
+/// <see cref="SendGoneOffTo"/>): theirs is as the game has it once it went off, where the game knows such a state, and
+/// goes off again otherwise. Before, a trap that went off while they were still loading the room, or before they came,
+/// waited in their game for good (USER 12-22 "我觉得这个不能容忍呢").
+///
+/// What a trap rolls as it goes off, like where a mine lands, comes from the dice of the room, the same in every game
+/// (see <see cref="RoomRollNameOf"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -75,9 +83,10 @@ internal partial class CoopSave {
     /// </summary>
     private static readonly WorldTriggerKind[] WorldTriggerKinds = [
         // Boulders hanging over a path. Two of the waiting states are the same boulder being shaken loose and one
-        // that was switched off, both of which can still come down.
+        // that was switched off, both of which can still come down. One that fell into water, into lava or out of
+        // reach switches itself off
         new(["Bone_Boulder"], "Control", "DROP", "Drop Antic", ["Idle", "Shake", "Drop Skip"],
-            ["Idle", "Shake", "Idle Inert"]),
+            ["Idle", "Shake", "Idle Inert"], endsSwitchedOff: true),
 
         // Floors that crumble under a player and come back a moment later are not here: each player has their own (see
         // PersonalPlaces). Breaking them together left the other player waiting for the floor, or falling into lava.
@@ -88,7 +97,7 @@ internal partial class CoopSave {
         // Wires across a path, which tell their own spikes and stones to come down once they are walked through.
         // The pilgrim one looks at the camera first, so replaying it for a partner who is off screen quietly does
         // nothing - which is the right answer anyway.
-        new(["Swamp Trap Wire"], "Control", "TOUCH", "Touch", ["Idle"], ["Idle"]),
+        new(["Swamp Trap Wire"], "Control", "TOUCH", "Touch", ["Idle"], ["Idle"], after: "Activated"),
         new(["Pilgrim Trap Wire"], "Control", "TOUCH", "Cam Check", ["Idle"], ["Idle"]),
 
         // A mine that throws itself at a player who comes within its sight
@@ -102,8 +111,8 @@ internal partial class CoopSave {
         // open. Snapped at a mite that walked in, they snap in every other game too, whose own mite died at the word of
         // its death on its way there and would never walk in: the jaws there snap on nothing (its InstaDeath of the
         // mite it holds holds none)
-        new(["Mite Trap"], "Control", "", "Antic", ["Idle", "Mite?"], ["Idle", "Gleam"]),
-        new(["Mite Trap"], "Control", "", "Antic Q", ["Snap Mite"], ["Idle", "Gleam"]),
+        new(["Mite Trap"], "Control", "", "Antic", ["Idle", "Mite?"], ["Idle", "Gleam"], after: "Activated"),
+        new(["Mite Trap"], "Control", "", "Antic Q", ["Snap Mite"], ["Idle", "Gleam"], after: "Activated"),
 
         // Things overhead that a player walking under brings down or wakes
         new(["Drop Bell"], "Control", "DROP", "Drop Antic", ["Idle"], ["Idle"]),
@@ -112,12 +121,13 @@ internal partial class CoopSave {
 
         // A ledge that breaks away. It is written into the save as well, so a partner in another room gets it when
         // their own room loads; this is only about seeing it happen while both are standing there.
-        new(["Abyss_Weaver_Hanging_Plat"], "Break Control", "ENTER", "Tendrils Up", ["Idle"], ["Idle"]),
+        new(["Abyss_Weaver_Hanging_Plat"], "Break Control", "ENTER", "Tendrils Up", ["Idle"], ["Idle"],
+            after: "Activated"),
 
         // A chunk of a pillar that breaks off and falls as a player strikes it (FsmScan --hazards), which it hears as
         // the same event as a touch. A touch sets it off in every game by itself, by the partner's body; one that came
         // here first finds it falling already.
-        new(["drop pillar_chunk"], "Control", "TOUCH", "Break Antic 1", ["Idle"], ["Idle"]),
+        new(["drop pillar_chunk"], "Control", "TOUCH", "Break Antic 1", ["Idle"], ["Idle"], after: "Activated"),
 
         // A roof that bursts open as a player walks under it, letting in the creatures that wait above, once
         new(["Dock Bomber Ambush"], "Control", "ENTER", "Explode", ["Idle"], ["Idle"]),
@@ -125,7 +135,8 @@ internal partial class CoopSave {
         // A bench that gives way under whoever sits on it and drops them down with it. It is written into the save as
         // well; this is the floor going here as it goes over there. The copy here only falls: taking the sitter off
         // the bench, carrying them down, the camera on them and handing them back their controls are about them.
-        new(["Fake Bench Collapser"], "Control", "FAKE BENCH SIT", "Antic", ["Idle"], ["Idle"], keepOffThePlayer: true),
+        new(["Fake Bench Collapser"], "Control", "FAKE BENCH SIT", "Antic", ["Idle"], ["Idle"], after: "Activate",
+            keepOffThePlayer: true),
 
         // A sickle that swings down at a bench as a player sits on it, or that a plate sets swinging. The bench of one
         // room sets it off by sitting the player down itself, with all that is about them, which has nothing here to
@@ -139,8 +150,7 @@ internal partial class CoopSave {
         // left. The room counts what is still in the group of those creatures every few seconds. There is no event
         // that takes it there from where it waits, so its state is set. It stays rescued until the room loads again,
         // so a partner who walks in later is told too, or they never have the conversation that follows.
-        new(["Courier Scene"], "Save Courier", "", "Send Event", ["Count Enemies"], ["Idle", "Count Enemies"],
-            lasting: true),
+        new(["Courier Scene"], "Save Courier", "", "Send Event", ["Count Enemies"], ["Idle", "Count Enemies"]),
 
         // Not a trap either: a flea asleep in the open, which wakes and flies off as a player walks into it, sings
         // near it or strikes it in sight of it. Only the game of the player who woke it saw that. The other was told
@@ -155,11 +165,25 @@ internal partial class CoopSave {
         // sent at the moment itself. A partner who walked in later had them perched again with nothing left to wake
         // them, and walking up to them did nothing; now they are sent the ones that flew, which fly off as they come in.
         new(["FlyAway Crow"], "Control", "FLY AWAY", "Deactivate", [], ["Init", "Idle L", "Idle R"],
-            lasting: true, endsSwitchedOff: true)
+            endsSwitchedOff: true),
+
+        // What every game's own player and the bodies of the others set off by themselves (see FigureBodyRules), so
+        // that nothing is sent at the moment itself either: spikes that a step brings out of the floor, a boat that
+        // fires its flares, plates that set off what they are wired to, cages that drop, and floors and platforms that
+        // give way. A cage or a plate that the save has gone off until the next rest is so in the game of a player who
+        // was there alone.
+        new(["Dust Trap Spike Plate"], "Control", "STEP", "Step", [], ["Idle"]),
+        new(["Pirate_Flare_Volley"], "Control", "ENTER", "Fire Flares", [], ["Idle"]),
+        new(["Hunter Trap Plate"], "Control", "", "Step", [], ["Idle"], after: "Activated"),
+        new(["Plat Collider"], "Detect Landing", "", "Break", [], ["Idle"], after: "Activated"),
+        new(["Collapser Small", "Pipe_Vent_Hatch Broken"], "Control", "BREAK", "Antic", [], ["Idle"],
+            after: "Activate"),
+        new(["Chain Drop Platform"], "Control", "LAND", "Break Antic", [], ["Idle"], after: "Activate")
     ];
 
     /// <summary>
-    /// The states that a trap going off puts it into, taken from <see cref="WorldTriggerKinds"/>.
+    /// The states that a trap going off puts it into, of those of <see cref="WorldTriggerKinds"/> that the others are
+    /// told of as they go off.
     ///
     /// Kept as a set because the hook this serves is called for every change of state of every state machine in the
     /// game. One lookup here turns almost all of them away before anything else is asked.
@@ -179,22 +203,14 @@ internal partial class CoopSave {
     private bool _replayingWorldTrigger;
 
     /// <summary>
-    /// What the names that the traps set off here roll under start with, so that the names of two games never meet.
-    /// </summary>
-    private static readonly string TrapNamePrefix = "trap." + Guid.NewGuid().ToString("N").Substring(0, 8);
-
-    /// <summary>
-    /// The number of the last name that a trap set off here was given.
-    /// </summary>
-    private static int _lastTrapName;
-
-    /// <summary>
     /// Collects the states of <see cref="WorldTriggerKinds"/> that say a trap has gone off.
     /// </summary>
     private static HashSet<string> BuildWorldTriggerGoneOffStateNames() {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var kind in WorldTriggerKinds) {
-            names.Add(kind.GoneOffStateName);
+            if (kind.IsTold) {
+                names.Add(kind.GoneOffStateName);
+            }
         }
 
         return names;
@@ -204,7 +220,7 @@ internal partial class CoopSave {
     /// Makes the update that sends a trap that a player set off here to the partner, if the change of state is a trap
     /// going off. Called from the hook on changes of FSM state that <see cref="RegisterInteractionHooks"/> puts in
     /// place, because one hook on it is enough, before the change: the trap goes off in the change, and the update
-    /// goes once it has, with the dice it rolled (see <see cref="SetOffWorldTrigger"/>).
+    /// goes once it has (see <see cref="SetOffWorldTrigger"/>).
     /// </summary>
     /// <param name="fsm">The FSM that is changing state.</param>
     /// <param name="toState">The state it is changing into.</param>
@@ -219,38 +235,31 @@ internal partial class CoopSave {
             return null;
         }
 
-        // From here on the trap rolls under a name that goes with it, as the partner's does: the dice of its going off
-        // only cover what rolls as it goes off, and some roll later or tell parts that do, like the spikes that a wire
-        // tells to come up once it has snapped, which then roll under a name made from it (see ToldParts.PassOn). One
-        // that was just given a name for this, which nothing rolled under yet, keeps it: the partner's game gives it
-        // the same one, as another trap here told it to go off, or as the partner's trap went off here and only came
-        // to this state a frame later (review of the traps that roll under names, 10-13)
-        var name = SharedDice.FreshName(gameObject) ?? $"{TrapNamePrefix}.{++_lastTrapName}";
-        var seeds = new NamedSeeds();
-        SharedDice.RollByName(gameObject, name, seeds);
+        return WorldTriggerWord(gameObject, fsm.Name, toState.Name);
+    }
+
+    /// <summary>
+    /// The update that a trap goes off, or went off, with the state that it is to go into in the other game.
+    /// </summary>
+    private static CoopSaveUpdate WorldTriggerWord(GameObject gameObject, string fsmName, string stateName) {
         return new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.WorldTrigger,
             Scene = gameObject.scene.name,
             ObjectPath = ScenePath.Get(gameObject.transform),
-            FsmName = fsm.Name,
-            StateName = toState.Name,
-            Names = [name],
-            Bytes = seeds.ToBytes()
+            FsmName = fsmName,
+            StateName = stateName
         };
     }
 
     /// <summary>
-    /// Lets a trap that a player set off here go off, writing down what it rolls, and sends it to the partner with
-    /// those dice for their game to roll the same: a mine leaps out, turns and lands by them (see
-    /// <see cref="SharedDice"/>). A trap that it sets off in turn is sent before it, having gone off first; the dice
-    /// of each roll go by the action that rolled, so it does not matter which goes off first over there. It is sent
-    /// even if going off here broke, as it was before the dice went with it.
+    /// Lets a trap that a player set off here go off, and sends it to the others. A trap that it sets off in turn is
+    /// sent before it, having gone off first. It is sent even if going off here broke.
     /// </summary>
     /// <param name="trap">The update of the trap, from <see cref="OnWorldTriggerSwitch"/>.</param>
     /// <param name="goOff">Lets it go off.</param>
     private void SetOffWorldTrigger(CoopSaveUpdate trap, Action goOff) {
         try {
-            trap.Amounts = [.. SharedDice.Record(goOff)];
+            goOff();
         } finally {
             SendToMembers(trap);
             Logger.Info($"Sent the trap '{trap.ObjectPath}' going off to {GetCheckedNames()}");
@@ -259,30 +268,28 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Sends a member who has just walked into the room the ones of <see cref="WorldTriggerKinds"/> that went off here
-    /// and stay that way until the room loads again (<see cref="WorldTriggerKind.Lasting"/>). Otherwise what goes off
-    /// is only sent at the moment it does, which a partner who came in later never hears: the character that the room
-    /// had them rescue stayed cowering in their game, and the conversation that follows was lost to them.
+    /// for good, or until the room loads again. What goes off is only sent at the moment it does, or not at all where
+    /// every game has it go off by itself, which one who was still loading the room, or came later, never hears: a
+    /// trap waited in their game that was sprung here, and a character that the room had them rescue stayed cowering
+    /// there, so that the conversation that follows was lost to them.
     /// </summary>
     /// <param name="player">The member who walked in.</param>
-    private void SendLastingTriggersTo(ClientPlayerData player) {
+    private void SendGoneOffTo(ClientPlayerData player) {
         // Switched off ones too, since some of these switch themselves off as they end
         foreach (var fsm in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
                      FindObjectsInactive.Include, FindObjectsSortMode.None
                  )) {
-            if (fsm == null || GetLastingGoneOffStateName(fsm) is not { } stateName) {
+            if (fsm == null || GetStateForNewcomer(fsm) is not { } stateName) {
                 continue;
             }
 
-            var path = ScenePath.Get(fsm.transform);
-            Send(new CoopSaveUpdate {
-                TargetId = player.Id,
-                Kind = CoopSaveUpdateKind.WorldTrigger,
-                Scene = fsm.gameObject.scene.name,
-                ObjectPath = path,
-                FsmName = fsm.FsmName,
-                StateName = stateName
-            });
-            Logger.Info($"Sent '{path}', which went off here before {player.Username} came in, to them");
+            var word = WorldTriggerWord(fsm.gameObject, fsm.FsmName, stateName);
+            word.TargetId = player.Id;
+            Send(word);
+            Logger.Info(
+                $"Sent '{word.ObjectPath}', which went off here before {player.Username} came in, to them, to go into " +
+                $"'{stateName}'"
+            );
         }
     }
 
@@ -320,33 +327,58 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The state that one of <see cref="WorldTriggerKinds"/> that lasts went off into here, or null if the FSM is none
-    /// of them or hasn't gone off. One that switches itself off as it ends forgets its state as it goes off (it starts
-    /// over when switched on), so it is known by being off, having run, while what it is in is on.
+    /// The state that one of <see cref="WorldTriggerKinds"/> that went off here for good is to go into in the game of a
+    /// member who walked in, or null if the FSM is none of them, waits, or comes back to wait by itself. One that
+    /// switches itself off as it ends forgets its state as it goes off (it starts over when switched on), so it is
+    /// known by being off, having run, while what it is in is on. Not one that each player has to themselves.
     /// </summary>
-    private static string? GetLastingGoneOffStateName(PlayMakerFSM fsm) {
-        var gameObject = fsm.gameObject;
-        if (gameObject.activeInHierarchy) {
-            return fsm.ActiveStateName is { } stateName && WorldTriggerGoneOffStateNames.Contains(stateName) &&
-                   FindWorldTriggerKind(gameObject, fsm.FsmName, stateName) is { Lasting: true }
-                ? stateName
-                : null;
-        }
-
-        // One that its room keeps off never started, and one whose parent is off went off with it, not by itself
-        if (gameObject.activeSelf || fsm.Fsm is not { Started: true } ||
-            gameObject.transform.parent is { } parent && !parent.gameObject.activeInHierarchy) {
+    private static string? GetStateForNewcomer(PlayMakerFSM machine) {
+        var gameObject = machine.gameObject;
+        if (machine.Fsm is not { Started: true } fsm ||
+            FindWorldTriggerKind(gameObject, machine.FsmName) is not { } kind || PersonalPlaces.Contains(gameObject)) {
             return null;
         }
 
-        foreach (var kind in WorldTriggerKinds) {
-            if (kind is { Lasting: true, EndsSwitchedOff: true } && kind.FsmName == fsm.FsmName &&
-                FindWorldTriggerKind(gameObject, fsm.FsmName, kind.GoneOffStateName) == kind) {
-                return kind.GoneOffStateName;
+        var isGone = gameObject.activeInHierarchy
+            ? IsGoneForGood(fsm, kind)
+            : kind.EndsSwitchedOff && !gameObject.activeSelf &&
+              (gameObject.transform.parent is not { } parent || parent.gameObject.activeInHierarchy);
+        if (!isGone) {
+            return null;
+        }
+
+        return kind.AfterStateName is { } after && fsm.GetState(after) != null ? after
+            : fsm.GetState(kind.GoneOffStateName) != null ? kind.GoneOffStateName
+            : null;
+    }
+
+    /// <summary>
+    /// Whether no way leads from where the FSM of a trap is back to a state that it waits in.
+    /// </summary>
+    private static bool IsGoneForGood(Fsm fsm, WorldTriggerKind kind) {
+        if (fsm.ActiveState is not { } active) {
+            return false;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Queue<string>();
+        next.Enqueue(active.Name);
+        while (next.Count > 0) {
+            var name = next.Dequeue();
+            if (!seen.Add(name)) {
+                continue;
+            }
+
+            if (Array.IndexOf(kind.WaitingStateNames, name) >= 0) {
+                return false;
+            }
+
+            foreach (var way in fsm.GetState(name)?.Transitions ?? []) {
+                next.Enqueue(way.ToState);
             }
         }
 
-        return null;
+        return true;
     }
 
     /// <summary>
@@ -374,11 +406,8 @@ internal partial class CoopSave {
             return;
         }
 
-        // The seeds that the partner's game rolled for the trap wait for its name here
-        NamedSeeds.Read(update.Bytes);
         MonoBehaviourUtil.Instance.StartCoroutine(SpringWorldTrigger(
-            player.Username, update.Scene, update.ObjectPath, update.FsmName, update.StateName, update.Amounts,
-            update.Names.Count > 0 ? update.Names[0] : null
+            player.Username, update.Scene, update.ObjectPath, update.FsmName, update.StateName
         ));
     }
 
@@ -389,17 +418,13 @@ internal partial class CoopSave {
     /// <param name="scene">The scene the trap is in.</param>
     /// <param name="path">The path of the trap in that scene.</param>
     /// <param name="fsmName">The name of the FSM that runs it.</param>
-    /// <param name="goneOffStateName">The state it went into over there, which says which trap this is.</param>
-    /// <param name="dice">The dice of the partner's game as it went off there.</param>
-    /// <param name="rollName">The name it rolls under from then on in the partner's game, or null for none.</param>
+    /// <param name="stateName">The state it is to go into, which says which trap this is.</param>
     private IEnumerator SpringWorldTrigger(
         string username,
         string scene,
         string path,
         string fsmName,
-        string goneOffStateName,
-        List<int> dice,
-        string? rollName
+        string stateName
     ) {
         var until = Time.unscaledTime + WorldTriggerRetryTime;
 
@@ -411,7 +436,7 @@ internal partial class CoopSave {
                 yield break;
             }
 
-            if (FindWorldTriggerKind(target, fsmName, goneOffStateName) is not { } kind) {
+            if (FindWorldTriggerKind(target, fsmName, stateName) is not { } kind) {
                 yield break;
             }
 
@@ -421,8 +446,8 @@ internal partial class CoopSave {
                     continue;
                 }
 
-                if (IsWaitingWorldTrigger(fsm, kind)) {
-                    ReplayWorldTrigger(fsm, kind, target.name, username, dice, rollName);
+                if (IsWaitingWorldTrigger(fsm, kind, stateName)) {
+                    ReplayWorldTrigger(fsm, kind, stateName, username);
 
                     yield break;
                 }
@@ -444,41 +469,29 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends a waiting trap the event that sets it off, without letting that go back to the partner, with the dice
-    /// that the partner's game had as it went off there.
+    /// Sends a waiting trap the event that sets it off, without letting that go back to the partner, or puts it where it
+    /// is once it went off (see <see cref="WorldTriggerKind.AfterStateName"/>).
     /// </summary>
     /// <param name="fsm">The FSM that runs the trap.</param>
     /// <param name="kind">What kind of trap it is.</param>
-    /// <param name="name">The name of the trap, for the log.</param>
+    /// <param name="stateName">The state it is to go into.</param>
     /// <param name="username">The name of the partner, for the log.</param>
-    /// <param name="dice">The dice of the partner's game.</param>
-    /// <param name="rollName">The name the trap rolls under from then on in the partner's game, or null.</param>
-    private void ReplayWorldTrigger(
-        PlayMakerFSM fsm,
-        WorldTriggerKind kind,
-        string name,
-        string username,
-        List<int> dice,
-        string? rollName
-    ) {
+    private void ReplayWorldTrigger(PlayMakerFSM fsm, WorldTriggerKind kind, string stateName, string username) {
+        var name = fsm.gameObject.name;
+        var goesOff = stateName == kind.GoneOffStateName;
         _replayingWorldTrigger = true;
         try {
-            if (rollName is { Length: > 0 }) {
-                SharedDice.RollByName(fsm.gameObject, rollName);
+            var keptOff = goesOff && kind.KeepOffThePlayer ? KeepTrapOffThePlayer(fsm) : 0;
+            if (goesOff && kind.EventName.Length > 0) {
+                fsm.SendEvent(kind.EventName);
+            } else {
+                fsm.SetStateAsItRuns(stateName);
             }
 
-            var keptOff = kind.KeepOffThePlayer ? KeepTrapOffThePlayer(fsm) : 0;
-            SharedDice.Throw(dice, () => {
-                if (kind.EventName.Length == 0) {
-                    fsm.SetStateAsItRuns(kind.GoneOffStateName);
-                } else {
-                    fsm.SendEvent(kind.EventName);
-                }
-            });
             Logger.Info(
-                keptOff > 0
-                    ? $"Set off '{name}' the way {username} did, without the {keptOff} of its actions about them"
-                    : $"Set off '{name}' the way {username} did"
+                !goesOff ? $"'{name}' is in '{stateName}' here, as it went off for {username} before"
+                : keptOff > 0 ? $"Set off '{name}' the way {username} did, without the {keptOff} of its actions about them"
+                : $"Set off '{name}' the way {username} did"
             );
         } catch (Exception e) {
             Logger.Warn($"Could not set off '{name}' the way the partner did: {e.Message}");
@@ -495,7 +508,7 @@ internal partial class CoopSave {
     internal static bool IsWorldTrigger(PlayMakerFSM machine) {
         var name = machine.gameObject.name;
         foreach (var kind in WorldTriggerKinds) {
-            if (kind.FsmName != machine.FsmName) {
+            if (!kind.IsTold || kind.FsmName != machine.FsmName) {
                 continue;
             }
 
@@ -515,11 +528,11 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="gameObject">The object.</param>
     /// <param name="fsmName">The name of the FSM in question.</param>
-    /// <param name="goneOffStateName">The state that says it has gone off.</param>
+    /// <param name="stateName">The state that says it has gone off, or null for a trap in any state.</param>
     private static WorldTriggerKind? FindWorldTriggerKind(
         GameObject gameObject,
         string fsmName,
-        string goneOffStateName
+        string? stateName = null
     ) {
         // A boulder that a trap makes when it springs has no copy over there to bring down, and anything belonging
         // to a boss fight is set off by the fight in both games already
@@ -530,7 +543,7 @@ internal partial class CoopSave {
 
         // The kind before the parents: some of the states these go into, such as "Antic", are ones that creatures
         // go into all the time, and none of those is one of these
-        if (MatchWorldTriggerKind(name, fsmName, goneOffStateName) is not { } kind) {
+        if (MatchWorldTriggerKind(name, fsmName, stateName) is not { } kind) {
             return null;
         }
 
@@ -544,11 +557,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The kind of trap that objects of a name are, going by the FSM and the state that says it went off.
+    /// The kind of trap that objects of a name are, going by the FSM and the state that says it went off, if any.
     /// </summary>
-    private static WorldTriggerKind? MatchWorldTriggerKind(string name, string fsmName, string goneOffStateName) {
+    private static WorldTriggerKind? MatchWorldTriggerKind(string name, string fsmName, string? stateName) {
         foreach (var kind in WorldTriggerKinds) {
-            if (kind.FsmName != fsmName || kind.GoneOffStateName != goneOffStateName) {
+            if (kind.FsmName != fsmName ||
+                stateName != null && kind.GoneOffStateName != stateName && kind.AfterStateName != stateName) {
                 continue;
             }
 
@@ -681,9 +695,8 @@ internal partial class CoopSave {
     /// twice when both players walk into it at once, and keeps one that resets from being sprung again by the echo
     /// of its own.
     /// </summary>
-    private static bool IsWaitingWorldTrigger(PlayMakerFSM fsm, WorldTriggerKind kind) {
-        return Array.IndexOf(kind.WaitingStateNames, fsm.ActiveStateName) >= 0 &&
-               fsm.GetStateOrNull(kind.GoneOffStateName) != null;
+    private static bool IsWaitingWorldTrigger(PlayMakerFSM fsm, WorldTriggerKind kind, string stateName) {
+        return Array.IndexOf(kind.WaitingStateNames, fsm.ActiveStateName) >= 0 && fsm.GetStateOrNull(stateName) != null;
     }
 
     /// <summary>
@@ -733,8 +746,8 @@ internal partial class CoopSave {
             string goneOffStateName,
             string[] fromStateNames,
             string[] waitingStateNames,
+            string? after = null,
             bool keepOffThePlayer = false,
-            bool lasting = false,
             bool endsSwitchedOff = false
         ) {
             NamePrefixes = namePrefixes;
@@ -743,8 +756,8 @@ internal partial class CoopSave {
             GoneOffStateName = goneOffStateName;
             FromStateNames = fromStateNames;
             WaitingStateNames = waitingStateNames;
+            AfterStateName = after;
             KeepOffThePlayer = keepOffThePlayer;
-            Lasting = lasting;
             EndsSwitchedOff = endsSwitchedOff;
         }
 
@@ -774,14 +787,28 @@ internal partial class CoopSave {
 
         /// <summary>
         /// The states it comes into <see cref="GoneOffStateName"/> from when a player set it off here. Anything else
-        /// means it was already going off, which must not be sent again.
+        /// means it was already going off, which must not be sent again. None for one that every game has go off by
+        /// itself.
         /// </summary>
         public string[] FromStateNames { get; }
+
+        /// <summary>
+        /// Whether the others are told of one as it goes off. The bodies of other players are kept from these (see
+        /// FigureBodyRules), or they would go off twice.
+        /// </summary>
+        public bool IsTold => FromStateNames.Length > 0;
 
         /// <summary>
         /// The states it can still be set off from.
         /// </summary>
         public string[] WaitingStateNames { get; }
+
+        /// <summary>
+        /// The state that the game puts it into as its room loads where it went off before, without any of the show of
+        /// it, which one of a member who walks in later goes into (see <see cref="SendGoneOffTo"/>); or null for one
+        /// that has none, which goes off again there.
+        /// </summary>
+        public string? AfterStateName { get; }
 
         /// <summary>
         /// Whether it does things to the player who set it off, which the copy here must not do to the local player.
@@ -791,15 +818,8 @@ internal partial class CoopSave {
         public bool KeepOffThePlayer { get; }
 
         /// <summary>
-        /// Whether it stays gone off until its room loads again, in <see cref="GoneOffStateName"/> or switched off
-        /// (<see cref="EndsSwitchedOff"/>), so that a partner who walks in afterwards is sent it too
-        /// (<see cref="SendLastingTriggersTo"/>).
-        /// </summary>
-        public bool Lasting { get; }
-
-        /// <summary>
-        /// Whether going off ends with it switching its own object off, which also makes its FSM forget its state, so
-        /// one that lasts is found by being off rather than by its state.
+        /// Whether going off can end with it switching its own object off, which also makes its FSM forget its state, so
+        /// that it is found by being off rather than by its state.
         /// </summary>
         public bool EndsSwitchedOff { get; }
     }

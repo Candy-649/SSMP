@@ -17,16 +17,13 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// The dice of the game, carried with something that one player set off, so that the other game throws the same numbers
-/// when it does the same thing. The game that set it off decides: a trap that its own player walked into, a bell that
-/// its own player struck.
+/// when it does the same thing. The game that set it off decides: a bell that its own player struck.
 ///
-/// A mine that its player walks near leaps out, turns, flips and lands a little higher or lower, all by the dice, and
-/// each game rolled its own: the mine that went off beside one player lay somewhere else for the other. What goes with
-/// it is the state of <see cref="Random"/> as it was set off, and again as each action of a state machine of the room
-/// that rolls started. Everything such an action rolls comes out the same from the same state, however many numbers
-/// and of whatever kind. The start of each action is written down, and not only the start of the whole, because the
-/// game rolls for other things in between that the two games do not do alike: a sound that was played a moment ago is
-/// not played again, and the pitch it would have rolled is not rolled.
+/// What goes with it is the state of <see cref="Random"/> as it was set off, and again as each action of a state machine
+/// of the room that rolls started. Everything such an action rolls comes out the same from the same state, however many
+/// numbers and of whatever kind. The start of each action is written down, and not only the start of the whole, because
+/// the game rolls for other things in between that the two games do not do alike: a sound that was played a moment ago
+/// is not played again, and the pitch it would have rolled is not rolled.
 ///
 /// Each roll is written down under the action that made it: its object, state machine, state and place in the state.
 /// The other game gives an action the first roll written down under the same action that no action took yet, wherever
@@ -46,22 +43,19 @@ namespace SSMP.Game.Client.Save;
 /// in the same moment. A list that doesn't hold the same things over there is shuffled there by itself, with a line in
 /// the log.
 ///
-/// It covers only what happens at once, in the same call: what the thing rolls later, after a wait, each game rolls
-/// again. This is no seed shared by the room. That was turned down, since each game rolls at its own frame rate and for
-/// its own player, so the same seed soon gives different numbers. Here the dice are lent for the one thing and handed
-/// back.
+/// It covers only what happens at once, in the same call, and the dice are lent for the one thing and handed back.
 ///
 /// What rolls under a name rolls the same later too, as the creatures and the things that they throw do
 /// (<see cref="RollByName"/>), and every other thing of the room, which rolls under its place in the room from its first
 /// roll until something else names it (see <see cref="RoomRollName"/>): each roll comes from the name and how many times
-/// that action rolled under it before, whatever the frame rate. What a player sets off goes by the dice that come with it
-/// for a thing under its place, as each game may have had it roll more or fewer times (see
-/// <see cref="RollInTheMoment"/>). Where one game names a thing for the others, like what was struck, that game rolls a
-/// seed for each of the first uses of each of its actions that roll and sends them with the name, which come first (see
-/// <see cref="WaitingTables"/>). A part that a controller of a fight sends off is given a name by the word that tells
-/// the other game, for as long as it goes, and so is a machine of the room for each round that the scene host paces
-/// (see CoopSave.PacedMachines). What such a part tells in turn, and what a creature tells, is named after it in every
-/// game alike, and rolls from the name alone (see ToldParts).
+/// that action rolled under it before, whatever the frame rate. (One seed for the whole room, rolled on by everything in
+/// it, was turned down: each game rolls at its own frame rate and for its own player, so it soon gives other numbers.)
+/// What a player sets off goes by the dice that come with it for a thing under its place, as each game may have had it
+/// roll more or fewer times (see <see cref="RollInTheMoment"/>). Where one game names a thing for the others, like what
+/// was struck, that game rolls a seed for each of the first uses of each of its actions that roll and sends them with
+/// the name, which come first (see <see cref="WaitingTables"/>). A machine of the room is given a name for each round
+/// that the scene host paces (see CoopSave.PacedMachines). What a creature tells, and what such a part tells in turn, is
+/// named after it in every game alike, and rolls from the name alone (see ToldParts).
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
@@ -996,16 +990,6 @@ internal static partial class SharedDice {
         Rolling(
             ThrownThings.Seed(named.Name, Identify("", nameof(EnemyDeathEffects), "", 0), named.Corpses++), roll
         );
-    }
-
-    /// <summary>
-    /// The name an object of the room rolls under now if nothing rolled or was told under it yet, or null: a name
-    /// that the object was just given for what it is about to do, like a trap that another one tells to go off.
-    /// </summary>
-    public static string? FreshName(GameObject gameObject) {
-        return NamedRollers.TryGetValue(gameObject, out var named) && !named.OfRoom && named.Times.Count == 0
-            ? named.Name
-            : null;
     }
 
     /// <summary>

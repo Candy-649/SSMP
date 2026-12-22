@@ -533,11 +533,11 @@ internal enum CoopSaveUpdateKind : byte {
     RescueLost,
 
     /// <summary>
-    /// A trap of the world went off for the sender, so the game of the other player sets the same one off.
+    /// A trap of the world went off for the sender, or had before the player it is for came into the room, so the game
+    /// of the other player sets the same one off, or has it as it is once it went off.
     /// <see cref="CoopSaveUpdate.Scene"/>, <see cref="CoopSaveUpdate.ObjectPath"/>,
-    /// <see cref="CoopSaveUpdate.FsmName"/> and <see cref="CoopSaveUpdate.StateName"/> name it and what it went into.
-    /// Nothing is kept for a player in another room: these traps are saved nowhere and are back the next time their
-    /// room loads.
+    /// <see cref="CoopSaveUpdate.FsmName"/> and <see cref="CoopSaveUpdate.StateName"/> name it and what it goes into.
+    /// Nothing is kept for a player in another room, who is told as they come in.
     /// </summary>
     WorldTrigger,
 
