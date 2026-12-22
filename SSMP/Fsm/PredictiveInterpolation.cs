@@ -9,8 +9,8 @@ namespace SSMP.Fsm;
 /// speed they show it going, until either the packets that keep coming show that it stopped or the connection has been
 /// quiet for too long, with how far the next position puts it from there smoothed away rather than jumped, over a time
 /// that follows the round trip. One whose player stands on a floor that carries them along stands on that floor as it
-/// is here now (see <see cref="FloorUnder"/>), and one whose player is told by where they are on something that each game
-/// moves by itself goes along with it here (see <see cref="_carrier"/>).
+/// is here now (see <see cref="FloorUnder"/>), and one whose player is told by where they are on something that carries
+/// them, a boat or a lift, goes along with it here (see <see cref="_carrier"/>).
 /// </summary>
 internal class PredictiveInterpolation : MonoBehaviour {
     #region Settings
@@ -179,11 +179,16 @@ internal class PredictiveInterpolation : MonoBehaviour {
     internal Vector3 LastHeard => Origin + _lastServerPosition;
 
     /// <summary>
-    /// What the positions of the object are from: the boat that its player is on (see Game.Client.TravelBoat), or null
-    /// for places in the room. All that is reckoned of where the object is goes by it too, so that the object goes
-    /// along with it, wherever it is here.
+    /// What the positions of the object are from: the boat that its player is on (see Game.Client.TravelBoat) or the
+    /// lift that they ride (see CoopSave.FindLiftUnder), or null for places in the room. All that is reckoned of where
+    /// the object is goes by it too, so that the object goes along with it, wherever it is here.
     /// </summary>
     private Transform? _carrier;
+
+    /// <summary>
+    /// Whether the object goes along with a thing that carries its player.
+    /// </summary>
+    internal bool GoesAlongWith(Transform thing) => _carrier == thing;
 
     /// <summary>
     /// Where <see cref="_carrier"/> is, and was last once it went with its room.
@@ -272,7 +277,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Whether the object was put straight where its positions have it since the last frame, for <see cref="Moves"/>.
     /// </summary>
     private bool _putStraight;
-    private bool _predictionDisabled;
     private bool _isInitialized;
     private bool _hasNewServerData;
 
@@ -325,8 +329,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// </summary>
     /// <param name="dt">The delta time for this frame.</param>
     public void ManualUpdate(float dt) {
-        if (_predictionDisabled) return;
-
         // Skip integration until the first authoritative packet arrives. Without
         // this guard, a freshly-recycled container would run extrapolation
         // against its seed position before the server has confirmed anything.
@@ -390,7 +392,8 @@ internal class PredictiveInterpolation : MonoBehaviour {
 
     /// <summary>
     /// Takes the object along as far as what carries it moved since the object was put on it, right before the frame is
-    /// drawn: the sea that the boat floats on goes up and down after all else of a frame.
+    /// drawn: the sea that the boat floats on goes up and down after all else of a frame, and a cage
+    /// lift moves after the scripts that put the object there.
     /// </summary>
     private void GoAlong() {
         if (_carrier == null) {
@@ -415,6 +418,14 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _lastServerPosition += by;
         _logicalPosition += by;
         _putFrom = Origin;
+        Logger.Info(
+            carrier != null
+                ? $"{name} is shown by where its player is on '{carrier.name}' from now on, which is at " +
+                  $"({_putFrom.x:0.00}, {_putFrom.y:0.00}) here, and was at ({_logicalPosition.x:0.00}, " +
+                  $"{_logicalPosition.y:0.00}) from it"
+                : $"{name} is shown by where its player is in the room again, and was at ({_logicalPosition.x:0.00}, " +
+                  $"{_logicalPosition.y:0.00})"
+        );
     }
 
     /// <summary>
@@ -594,14 +605,14 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _hasNewServerData = true;
 
         // As it steps onto the boat or off it, how far this position is from the last tells how far apart the boats of
-        // the two games are, not how fast it goes (review of 6ba0a15e)
+        // the two games are, not how fast it goes (review of 6ba0a15e), and with a lift how far it went on meanwhile
         var fromElsewhere = !ReferenceEquals(carrier, _carrier);
         if (fromElsewhere) {
             MeasureFrom(carrier);
         }
 
         // 1. Initialization Safety
-        if (!_isInitialized || _predictionDisabled) {
+        if (!_isInitialized) {
             _isInitialized = true;
             ForceSnap(newPos);
             return;
@@ -772,18 +783,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
 
         _cachedTransform.position = _putFrom + position;
         _putStraight = true;
-    }
-
-    /// <summary>
-    /// Sets whether prediction should be enabled.
-    /// </summary>
-    /// <param name="shouldEnable">True if prediction should be enabled, otherwise false.</param>
-    public void SetPredictionEnabled(bool shouldEnable) {
-        EnsureTransformCached();
-        _predictionDisabled = !shouldEnable;
-        if (_predictionDisabled) {
-            ForceSnap(_cachedTransform.position - Origin);
-        }
     }
 
     /// <summary>

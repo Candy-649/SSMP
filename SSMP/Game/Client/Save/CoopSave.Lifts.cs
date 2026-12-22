@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SSMP.Fsm;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -15,8 +17,9 @@ namespace SSMP.Game.Client.Save;
 /// the same rides. A started ride goes at once, and a call from the other stop waits until the lift arrived. A lift waits
 /// at a stop for a short time while another player is on it or at that stop, then serves a call if the caller still
 /// waits. A player who enters a room takes the lifts from the game of a member who has been in it longer. Nobody is
-/// moved: the avatar of a member who rides a lift moves with the lift. The kinds of lifts are in CoopSave.CageLift and
-/// CoopSave.FsmLift.
+/// moved: a member who rides a lift is told by where they are on it, and their character shown there on the lift here
+/// (see <see cref="FindLiftUnder"/>). The kinds of lifts are in CoopSave.CageLift, CoopSave.FsmLift and
+/// CoopSave.Carriage.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -87,10 +90,10 @@ internal partial class CoopSave {
     private ulong _liftRideCount;
 
     /// <summary>
-    /// The count of what the local game told of where its hero is on lifts that move (LiftRide), which tells newer
-    /// from older.
+    /// The lift that the local player rides, by whose place the others in the room are told where they are, or null
+    /// (see <see cref="FindLiftUnder"/>).
     /// </summary>
-    private ulong _liftRiderCount;
+    private SyncedLift? _riddenLift;
 
     /// <summary>
     /// When the local player entered the current room.
@@ -140,6 +143,18 @@ internal partial class CoopSave {
         /// The object that moves.
         /// </summary>
         public virtual Transform Transform => Owner.transform;
+
+        /// <summary>
+        /// The number by which the games name the lift to each other with the place of a player on it, or null until it
+        /// is asked for.
+        /// </summary>
+        private uint? _carrierId;
+
+        /// <summary>
+        /// The number by which the games name the lift to each other with the place of a player on it: alike in every
+        /// game, as the path and the name are.
+        /// </summary>
+        public uint CarrierId => _carrierId ??= StableHash.Of($"{Path}|{FsmName}");
 
         /// <summary>
         /// Whether the lift is on a ride.
@@ -208,11 +223,6 @@ internal partial class CoopSave {
         public virtual bool CanCall => true;
 
         /// <summary>
-        /// Whether the lift moves sideways rather than up and down.
-        /// </summary>
-        public virtual bool MovesSideways => false;
-
-        /// <summary>
         /// Whether the local hero is in or on the lift.
         /// </summary>
         public bool ContainsHero(HeroController hero) {
@@ -266,6 +276,13 @@ internal partial class CoopSave {
         public bool WasMoving { get; set; }
 
         /// <summary>
+        /// Whether the lift moves, or arrived so short a time ago that it may still do in another game (see
+        /// <see cref="LiftSettleTime"/>). Moving in the last frame counts, as until this one is looked at it is not
+        /// known when it arrived.
+        /// </summary>
+        public bool IsUnderWay => IsMoving || WasMoving || Time.unscaledTime - ArrivedAt < LiftSettleTime;
+
+        /// <summary>
         /// The stop the members in the room have been told this lift is on its way to, or -1 when they have not been
         /// told of a ride at all.
         ///
@@ -301,127 +318,6 @@ internal partial class CoopSave {
         /// When the local game last sent a call to the game that decides.
         /// </summary>
         public float SentCallTime { get; set; } = float.NegativeInfinity;
-
-        /// <summary>
-        /// The avatars of members that ride the lift, by member.
-        /// </summary>
-        public Dictionary<ushort, AvatarRide> Avatars { get; } = new();
-
-        /// <summary>
-        /// Where the lift was when the sync last looked at it for the avatar.
-        /// </summary>
-        public Vector3 LastPosition { get; set; }
-
-        /// <summary>
-        /// When the lift last changed its position.
-        /// </summary>
-        public float MovedAt { get; set; } = float.NegativeInfinity;
-
-        /// <summary>
-        /// When the lift last set off from standing still, which begins the trip that members tell their place on
-        /// it in.
-        /// </summary>
-        public float SetOffAt { get; set; } = float.NegativeInfinity;
-
-        /// <summary>
-        /// The ride of the local hero on the lift while it moves, as the members were told of it, or null.
-        /// </summary>
-        public LocalLiftRide? LocalRide { get; set; }
-
-        /// <summary>
-        /// What the game of each member told last of where their hero is on the lift while it moves, by member.
-        /// </summary>
-        public Dictionary<ushort, ToldLiftRide> ToldRides { get; } = new();
-    }
-
-    /// <summary>
-    /// The avatar of a member riding a lift.
-    /// </summary>
-    private sealed class AvatarRide {
-        /// <summary>
-        /// The container of the avatar, whose prediction the ride turned off.
-        /// </summary>
-        public required GameObject Container { get; init; }
-
-        /// <summary>
-        /// Where the avatar is relative to the lift while it rides.
-        /// </summary>
-        public Vector3 Offset { get; set; }
-
-        /// <summary>
-        /// Where the sync last put the avatar.
-        /// </summary>
-        public Vector3 Placed { get; set; }
-
-        /// <summary>
-        /// How far from the lift along its way the avatar was as the ride began, which is on the lift.
-        /// </summary>
-        public float StartAlong { get; init; }
-
-        /// <summary>
-        /// How far from the lift the avatar is shown along its way.
-        /// </summary>
-        public float Along { get; set; }
-
-        /// <summary>
-        /// How fast that changes, for smoothing it toward what the member's game says.
-        /// </summary>
-        public float AlongSpeed;
-
-        /// <summary>
-        /// Whether the ride follows what the member's game says of where they are on the lift.
-        /// </summary>
-        public bool Told { get; set; }
-    }
-
-    /// <summary>
-    /// The ride of the local hero on a lift that moves, as the members were told of it.
-    /// </summary>
-    private sealed class LocalLiftRide {
-        /// <summary>
-        /// How far from the lift along its way the hero was in what was told last.
-        /// </summary>
-        public float SentAlong { get; set; }
-
-        /// <summary>
-        /// When that was told.
-        /// </summary>
-        public float SentAt { get; set; }
-
-        /// <summary>
-        /// How many times it was told in this ride, for the log.
-        /// </summary>
-        public int Sent { get; set; }
-
-        /// <summary>
-        /// Whether the hero stood on the lift when that was told.
-        /// </summary>
-        public bool SentGrounded { get; set; }
-    }
-
-    /// <summary>
-    /// What the game of a member told last of where their hero is on a lift that moves.
-    /// </summary>
-    private sealed class ToldLiftRide {
-        /// <summary>
-        /// The member's count of what they told, which tells newer from older.
-        /// </summary>
-        public required ulong Key { get; init; }
-
-        /// <summary>
-        /// How far from the lift along its way their hero is.
-        /// </summary>
-        public required float Along { get; init; }
-
-        /// <summary>
-        /// Whether they ride it, or stepped off it while it moves.
-        /// </summary>
-        public required bool Riding { get; init; }
-
-        /// <summary>
-        /// When it came.
-        /// </summary>
-        public required float At { get; init; }
     }
 
     /// <summary>
@@ -460,7 +356,6 @@ internal partial class CoopSave {
             typeof(TempPressurePlate).GetMethod("Activate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<TempPressurePlate>, TempPressurePlate>(OnLiftPlateActivate)
         );
-        Application.onBeforeRender += OnLiftBeforeRender;
     }
 
     /// <summary>
@@ -615,8 +510,8 @@ internal partial class CoopSave {
     /// Forgets the lifts, for when the room or the session ends.
     /// </summary>
     private void ResetLifts() {
-        EndAvatarRides();
         _lifts.Clear();
+        _riddenLift = null;
         ResetFsmLifts();
         _liftStateRequested = false;
         _liftStateReceived = false;
@@ -655,8 +550,6 @@ internal partial class CoopSave {
 
             if (gone != null) {
                 foreach (var key in gone) {
-                    // A lift that is gone can't end the rides of the avatars on it anymore
-                    EndAvatarRides(_lifts[key]);
                     _lifts.Remove(key);
                 }
             }
@@ -672,7 +565,6 @@ internal partial class CoopSave {
     /// </summary>
     private void UpdateLift(SyncedLift lift, List<ClientPlayerData> members, bool decides) {
         lift.Update();
-        UpdateLocalLiftRide(lift, members);
         if (lift is FsmLift fsmLift) {
             UpdateFsmLiftRide(fsmLift, members);
         }
@@ -904,11 +796,13 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the avatar of a member is in or on a lift, or rides it.
+    /// Whether the avatar of a member is in or on a lift, or rides it, as in a jump that takes it higher than the lift
+    /// reaches.
     /// </summary>
     private static bool IsAvatarOn(SyncedLift lift, ClientPlayerData member) {
-        return lift.Avatars.ContainsKey(member.Id) ||
-               member.PlayerContainer is { } container && lift.Contains(container.transform.position);
+        return member.PlayerContainer is { } container &&
+               (container.GetComponent<PredictiveInterpolation>().GoesAlongWith(lift.Transform) ||
+                lift.Contains(container.transform.position));
     }
 
     /// <summary>

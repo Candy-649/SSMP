@@ -19,10 +19,15 @@ internal class PlayerUpdate : GenericClientData {
     public HashSet<PlayerUpdateType> UpdateTypes { get; }
 
     /// <summary>
-    /// The position of the player in the room, or from the ferryman's boat while they are on it (see
-    /// <see cref="PlayerUpdateType.OnBoat"/>).
+    /// The position of the player in the room, or from what carries them along (see <see cref="Carrier"/>).
     /// </summary>
     public Vector2 Position { get; private set; } = Vector2.Zero;
+
+    /// <summary>
+    /// What carries the player along, which <see cref="Position"/> is from, by the number that every game has for it
+    /// (see <see cref="PlayerUpdateType.OnCarrier"/>), or null for a position in the room.
+    /// </summary>
+    public uint? Carrier { get; private set; }
 
     /// <summary>
     /// The sequence number of the packet this arrived in, filled in on reading rather than sent: it belongs to the
@@ -94,15 +99,16 @@ internal class PlayerUpdate : GenericClientData {
     /// <summary>
     /// Says where the player is.
     /// </summary>
-    /// <param name="position">Their position in the room, or from the boat while they are on it.</param>
-    /// <param name="onBoat">Whether it is from the boat (see <see cref="PlayerUpdateType.OnBoat"/>).</param>
-    public void SetPosition(Vector2 position, bool onBoat) {
+    /// <param name="position">Their position in the room, or from what carries them along.</param>
+    /// <param name="carrier">What that is (see <see cref="Carrier"/>), or null for a position in the room.</param>
+    public void SetPosition(Vector2 position, uint? carrier) {
         UpdateTypes.Add(PlayerUpdateType.Position);
         Position = position;
-        if (onBoat) {
-            UpdateTypes.Add(PlayerUpdateType.OnBoat);
+        Carrier = carrier;
+        if (carrier != null) {
+            UpdateTypes.Add(PlayerUpdateType.OnCarrier);
         } else {
-            UpdateTypes.Remove(PlayerUpdateType.OnBoat);
+            UpdateTypes.Remove(PlayerUpdateType.OnCarrier);
         }
     }
 
@@ -186,6 +192,10 @@ internal class PlayerUpdate : GenericClientData {
         // Conditionally write the position, scale, map position and animation info
         if (UpdateTypes.Contains(PlayerUpdateType.Position)) {
             packet.Write(Position);
+        }
+
+        if (Carrier is { } carrier) {
+            packet.Write(carrier);
         }
 
         if (UpdateTypes.Contains(PlayerUpdateType.Scale)) {
@@ -278,6 +288,10 @@ internal class PlayerUpdate : GenericClientData {
         // Based on the update types, we read the corresponding values
         if (UpdateTypes.Contains(PlayerUpdateType.Position)) {
             Position = packet.ReadVector2();
+        }
+
+        if (UpdateTypes.Contains(PlayerUpdateType.OnCarrier)) {
+            Carrier = packet.ReadUInt();
         }
 
         if (UpdateTypes.Contains(PlayerUpdateType.Scale)) {
@@ -377,10 +391,12 @@ internal enum PlayerUpdateType {
     Looks,
 
     /// <summary>
-    /// Says of the <see cref="Position"/> with it that it is from the ferryman's boat of the room, which the player is
-    /// on and which each game has where it is for its own player (see Game.Client.TravelBoat).
+    /// Says of the <see cref="Position"/> with it that it is from what carries the player along, which
+    /// <see cref="PlayerUpdate.Carrier"/> names: the ferryman's boat, which each game has where it is for its own
+    /// player (see Game.Client.TravelBoat), or a lift under way, which has moved on by the time that a place in the
+    /// room arrives (see CoopSave.FindLiftUnder).
     /// </summary>
-    OnBoat,
+    OnCarrier,
 }
 
 /// <summary>

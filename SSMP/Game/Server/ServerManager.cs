@@ -573,10 +573,11 @@ internal abstract class ServerManager : IServerManager {
         }
 
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
-            // Where they are on a boat is no place in the room: one who comes in meets them where they last had one
-            // until the next position, a quarter of a second later at most
-            var onBoat = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.OnBoat);
-            if (!onBoat) {
+            // Where they are on a boat or a lift is no place in the room: one who comes in meets them where they last
+            // had one, until the next position, a quarter of a second later at most, or until their game knows the
+            // lifts of its room, half a second after it came in (CoopSave.UpdateLifts). A player on a lift with nobody
+            // else in the room goes on telling places in it (CoopSave.AreLiftsAlikeHere)
+            if (playerUpdate.Carrier == null) {
                 playerData.Position = playerUpdate.Position;
             }
 
@@ -590,7 +591,7 @@ internal abstract class ServerManager : IServerManager {
                 }
 
                 _netServer.GetUpdateManagerForClient(otherId)?
-                    .UpdatePlayerPosition(id, playerUpdate.Position, onBoat);
+                    .UpdatePlayerPosition(id, playerUpdate.Position, playerUpdate.Carrier);
             }
         }
 

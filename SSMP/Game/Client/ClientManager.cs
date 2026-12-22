@@ -1629,14 +1629,15 @@ internal class ClientManager : IClientManager {
             player.Hear();
         }
 
-        // Update the values of the player objects in the packet
+        // Update the values of the player objects in the packet. One who is on something that this game does not have,
+        // or does not know yet, as the lifts of a room it just came into, stays where they last were
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
-            _playerManager.UpdatePosition(
-                playerUpdate.Id,
-                playerUpdate.Position,
-                playerUpdate.UpdateTypes.Contains(PlayerUpdateType.OnBoat),
-                playerUpdate.ReceivedSequence
-            );
+            var carrier = playerUpdate.Carrier is { } id ? FindCarrier(id) : null;
+            if (carrier != null || playerUpdate.Carrier == null) {
+                _playerManager.UpdatePosition(
+                    playerUpdate.Id, playerUpdate.Position, carrier, playerUpdate.ReceivedSequence
+                );
+            }
         }
 
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Scale)) {
@@ -1923,23 +1924,24 @@ internal class ClientManager : IClientManager {
         // Update rate of 60 Hz
         const int updateRate = 1000 / 60;
         if (_lastPositionStopwatch.ElapsedMilliseconds > updateRate) {
-            var onBoat = TravelBoat.Carries(heroTransform.position, out var newPosition);
-            if (!onBoat) {
-                newPosition = heroTransform.position;
-            }
+            var carrier = FindCarrierUnder(self, out var newPosition);
 
             // If the position changed since last check, or was last sent a while ago: a position goes in an update
             // that is not sent again if it goes missing, nor taken by a game that has not yet seen the player come
             // into its room, so a player who then stayed where they were was shown where they had been for as long
             // as they stayed. One who woke on a bench after a death was moved to their side of it as they came into
-            // the room, and sat in its middle for the other player (USER 10-23: "她坐在椅子中间", "还坐在我的座位上")
-            if (newPosition != _lastPosition || _lastPositionStopwatch.ElapsedMilliseconds > StillPositionEvery) {
+            // the room, and sat in its middle for the other player (USER 10-23: "她坐在椅子中间", "还坐在我的座位上").
+            // On what carries them along it is sent each time, changed or not, as it is for one who walks: standing
+            // still on it, they had one word of getting on it, and with that lost, a carriage at 25 units a second went
+            // on 6 without them until the next
+            if (carrier != null || newPosition != _lastPosition ||
+                _lastPositionStopwatch.ElapsedMilliseconds > StillPositionEvery) {
                 // Update the last position, since it changed
                 _lastPosition = newPosition;
                 // Restart the stopwatch
                 _lastPositionStopwatch.Restart();
 
-                _netClient.UpdateManager.UpdatePlayerPosition(new Vector2(newPosition.x, newPosition.y), onBoat);
+                _netClient.UpdateManager.UpdatePlayerPosition(new Vector2(newPosition.x, newPosition.y), carrier);
 
                 // Which way the player is facing rides along with every position they send. On its own it is only
                 // ever sent on the frame it changes, in a packet that is not resent if it goes missing, and the
@@ -1959,6 +1961,36 @@ internal class ClientManager : IClientManager {
             _lastScale = scale;
         }
     }
+
+    /// <summary>
+    /// Finds what carries the local player along, by whose place the others are told where they are: the ferryman's
+    /// boat or a lift.
+    /// </summary>
+    /// <param name="hero">The hero.</param>
+    /// <param name="place">Where they are from it, or in the room if nothing carries them.</param>
+    /// <returns>The number that every game has for it, or null if nothing carries them.</returns>
+    private uint? FindCarrierUnder(HeroController hero, out Vector3 place) {
+        place = hero.transform.position;
+        if (TravelBoat.Carries(place, out var onBoat)) {
+            place = onBoat;
+            return TravelBoat.CarrierId;
+        }
+
+        if (_coopSave.FindLiftUnder(hero) is not { } lift) {
+            return null;
+        }
+
+        place -= lift.Body.position;
+        return lift.CarrierId;
+    }
+
+    /// <summary>
+    /// Finds what carries another player along as it is in this game (see <see cref="FindCarrierUnder"/>).
+    /// </summary>
+    /// <param name="carrierId">The number that every game has for it.</param>
+    /// <returns>What moves of it, or null if this game does not have it or does not know it yet.</returns>
+    private Transform? FindCarrier(uint carrierId) =>
+        carrierId == TravelBoat.CarrierId ? TravelBoat.Here : _coopSave.FindLiftBody(carrierId);
 
     /// <summary>
     /// Callback method for the local player enters a scene. Used to network to the server that a scene is entered.

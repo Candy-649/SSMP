@@ -224,9 +224,6 @@ internal partial class CoopSave {
         public override bool CanCall => false;
 
         /// <inheritdoc />
-        public override bool MovesSideways => true;
-
-        /// <inheritdoc />
         public override bool HasStop(int stop) => stop is 0 or 1;
 
         /// <inheritdoc />

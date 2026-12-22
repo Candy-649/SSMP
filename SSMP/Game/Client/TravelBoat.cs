@@ -3,6 +3,7 @@ using System.Reflection;
 using GlobalEnums;
 using SSMP.Hooks;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 
 namespace SSMP.Game.Client;
@@ -14,7 +15,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// The ferryman's boat in a room of the bay. Each game sails it for its own player alone: it slides in from the left with
 /// them as they arrive by it, and off to the left as they leave, while the boat of the other games lies still or slides
 /// for a player of their own. So a player on it is told by where they are on the boat, wherever it is (see
-/// <see cref="PlayerUpdateType.OnBoat"/>), and their character is shown there on the boat as it is here. Told by where
+/// <see cref="PlayerUpdate.Carrier"/>), and their character is shown there on the boat as it is here. Told by where
 /// they were in the room, one who left slid off a boat that lay still, and one who arrived slid onto it from 6 away
 /// (USER 12-22 "船滑动的时候队友能看见我平移出去了", "能不能用相对位置的办法给队友那边我的影子绑定在船这个物体上"). How high they are
 /// goes by the boat as well, whose sea stands still in the game of a player who just came in until it is where the
@@ -25,6 +26,11 @@ internal static class TravelBoat {
     /// The name of the FSM of the door on the boat, which has its hero arrive by it.
     /// </summary>
     public const string ArrivalFsmName = "Arrive By Boat";
+
+    /// <summary>
+    /// The number by which the games name the boat to each other: a room has one at most.
+    /// </summary>
+    public static readonly uint CarrierId = StableHash.Of(ArrivalFsmName);
 
     /// <summary>
     /// The variable of that FSM that holds the boat.
@@ -38,7 +44,8 @@ internal static class TravelBoat {
     private const string SetAsideStateName = "Set Up Pos";
 
     /// <summary>
-    /// How far below the hero the deck may be for them to be on the boat, in units: in a jump off it they still are.
+    /// How far below the hero the deck of the boat may be, or the floor of a lift that they rode, for them to be on it,
+    /// in units: in a jump off it they still are.
     /// </summary>
     private const float DeckReach = 10f;
 
@@ -122,13 +129,22 @@ internal static class TravelBoat {
         var boat = _boat.position;
         if (_arrival?.ActiveStateName == SetAsideStateName) {
             boat.x = _liesAt;
-        } else if (!Helper.Raycast2DHit(hero, Vector2.down, DeckReach, TerrainMask, out var ground) ||
-                   !ground.collider.transform.IsChildOf(_boat)) {
+        } else if (!IsBelow(_boat, hero)) {
             return null;
         }
 
         return hero - boat;
     }
+
+    /// <summary>
+    /// Whether a thing that carries players along is the ground below a hero, as far down as they may be from it in a
+    /// jump off it.
+    /// </summary>
+    /// <param name="carrier">The thing.</param>
+    /// <param name="hero">Where in the room the hero is.</param>
+    public static bool IsBelow(Transform carrier, Vector3 hero) =>
+        Helper.Raycast2DHit(hero, Vector2.down, DeckReach, TerrainMask, out var ground) &&
+        ground.collider.transform.IsChildOf(carrier);
 
     /// <summary>
     /// Takes the boat of a room that loads, while it still lies in its place.

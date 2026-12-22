@@ -249,10 +249,11 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="position">The position of the player.</param>
-    /// <param name="onBoat">Whether it is from the boat that they are on (see PlayerUpdateType.OnBoat).</param>
-    public void UpdatePlayerPosition(ushort id, Vector2 position, bool onBoat) {
+    /// <param name="carrier">What carries them along, which it is from (see PlayerUpdate.Carrier), or null for a
+    /// position in the room.</param>
+    public void UpdatePlayerPosition(ushort id, Vector2 position, uint? carrier) {
         lock (Lock) {
-            FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate).SetPosition(position, onBoat);
+            FindOrCreatePacketData<PlayerUpdate>(id, ClientUpdatePacketId.PlayerUpdate).SetPosition(position, carrier);
         }
     }
 
