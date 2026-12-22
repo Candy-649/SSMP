@@ -567,6 +567,7 @@ internal class ClientManager : IClientManager {
         PartSteps.Run("hook the pauses", _pauseManager.RegisterHooks);
         PartSteps.Run("hook the patches of the game", _gamePatcher.RegisterHooks);
         PartSteps.Run("hook the benches", _benchCoop.RegisterHooks);
+        PartSteps.Run("hook the boats", TravelBoat.RegisterHooks);
         PartSteps.Run("hook the health of the enemies", _enemyHealthCoop.RegisterHooks);
         PartSteps.Run("hook the outline in fights", _fightOutline.RegisterHooks);
         PartSteps.Run("hook the binds", _bindCoop.RegisterHooks);
@@ -605,6 +606,7 @@ internal class ClientManager : IClientManager {
         PartSteps.Run("unhook the pauses", _pauseManager.DeregisterHooks);
         PartSteps.Run("unhook the patches of the game", _gamePatcher.DeregisterHooks);
         PartSteps.Run("unhook the benches", _benchCoop.DeregisterHooks);
+        PartSteps.Run("unhook the boats", TravelBoat.DeregisterHooks);
         PartSteps.Run("unhook the health of the enemies", _enemyHealthCoop.DeregisterHooks);
         PartSteps.Run("unhook the outline in fights", _fightOutline.DeregisterHooks);
         PartSteps.Run("unhook the binds", _bindCoop.DeregisterHooks);
@@ -1629,7 +1631,12 @@ internal class ClientManager : IClientManager {
 
         // Update the values of the player objects in the packet
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
-            _playerManager.UpdatePosition(playerUpdate.Id, playerUpdate.Position, playerUpdate.ReceivedSequence);
+            _playerManager.UpdatePosition(
+                playerUpdate.Id,
+                playerUpdate.Position,
+                playerUpdate.UpdateTypes.Contains(PlayerUpdateType.OnBoat),
+                playerUpdate.ReceivedSequence
+            );
         }
 
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Scale)) {
@@ -1916,7 +1923,10 @@ internal class ClientManager : IClientManager {
         // Update rate of 60 Hz
         const int updateRate = 1000 / 60;
         if (_lastPositionStopwatch.ElapsedMilliseconds > updateRate) {
-            var newPosition = heroTransform.position;
+            var onBoat = TravelBoat.Carries(heroTransform.position, out var newPosition);
+            if (!onBoat) {
+                newPosition = heroTransform.position;
+            }
 
             // If the position changed since last check, or was last sent a while ago: a position goes in an update
             // that is not sent again if it goes missing, nor taken by a game that has not yet seen the player come
@@ -1929,7 +1939,7 @@ internal class ClientManager : IClientManager {
                 // Restart the stopwatch
                 _lastPositionStopwatch.Restart();
 
-                _netClient.UpdateManager.UpdatePlayerPosition(new Vector2(newPosition.x, newPosition.y));
+                _netClient.UpdateManager.UpdatePlayerPosition(new Vector2(newPosition.x, newPosition.y), onBoat);
 
                 // Which way the player is facing rides along with every position they send. On its own it is only
                 // ever sent on the frame it changes, in a packet that is not resent if it goes missing, and the

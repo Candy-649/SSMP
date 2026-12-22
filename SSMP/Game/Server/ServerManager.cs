@@ -586,7 +586,12 @@ internal abstract class ServerManager : IServerManager {
         }
 
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
-            playerData.Position = playerUpdate.Position;
+            // Where they are on a boat is no place in the room: one who comes in meets them where they last had one
+            // until the next position, a quarter of a second later at most
+            var onBoat = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.OnBoat);
+            if (!onBoat) {
+                playerData.Position = playerUpdate.Position;
+            }
 
             foreach (var (otherId, otherPd) in _playerData) {
                 if (otherId == id) {
@@ -597,7 +602,8 @@ internal abstract class ServerManager : IServerManager {
                     continue;
                 }
 
-                _netServer.GetUpdateManagerForClient(otherId)?.UpdatePlayerPosition(id, playerUpdate.Position);
+                _netServer.GetUpdateManagerForClient(otherId)?
+                    .UpdatePlayerPosition(id, playerUpdate.Position, onBoat);
             }
         }
 

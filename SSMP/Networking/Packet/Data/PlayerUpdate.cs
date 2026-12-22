@@ -19,9 +19,10 @@ internal class PlayerUpdate : GenericClientData {
     public HashSet<PlayerUpdateType> UpdateTypes { get; }
 
     /// <summary>
-    /// The position of the player.
+    /// The position of the player in the room, or from the ferryman's boat while they are on it (see
+    /// <see cref="PlayerUpdateType.OnBoat"/>).
     /// </summary>
-    public Vector2 Position { get; set; } = Vector2.Zero;
+    public Vector2 Position { get; private set; } = Vector2.Zero;
 
     /// <summary>
     /// The sequence number of the packet this arrived in, filled in on reading rather than sent: it belongs to the
@@ -88,6 +89,21 @@ internal class PlayerUpdate : GenericClientData {
 
         IsReliable = false;
         DropReliableDataIfNewerExists = false;
+    }
+
+    /// <summary>
+    /// Says where the player is.
+    /// </summary>
+    /// <param name="position">Their position in the room, or from the boat while they are on it.</param>
+    /// <param name="onBoat">Whether it is from the boat (see <see cref="PlayerUpdateType.OnBoat"/>).</param>
+    public void SetPosition(Vector2 position, bool onBoat) {
+        UpdateTypes.Add(PlayerUpdateType.Position);
+        Position = position;
+        if (onBoat) {
+            UpdateTypes.Add(PlayerUpdateType.OnBoat);
+        } else {
+            UpdateTypes.Remove(PlayerUpdateType.OnBoat);
+        }
     }
 
     /// <summary>
@@ -359,6 +375,12 @@ internal enum PlayerUpdateType {
     /// a while without a word. Said with every update, a look that showed and is not in the newest one ends at once.
     /// </summary>
     Looks,
+
+    /// <summary>
+    /// Says of the <see cref="Position"/> with it that it is from the ferryman's boat of the room, which the player is
+    /// on and which each game has where it is for its own player (see Game.Client.TravelBoat).
+    /// </summary>
+    OnBoat,
 }
 
 /// <summary>

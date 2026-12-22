@@ -443,8 +443,9 @@ internal class PlayerManager : IPlayerManager {
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="position">The new position of the player.</param>
+    /// <param name="onBoat">Whether it is from the ferryman's boat, which they are on (see TravelBoat).</param>
     /// <param name="sequence">The sequence number of the packet it arrived in.</param>
-    public void UpdatePosition(ushort id, Math_Vector2 position, ushort sequence) {
+    public void UpdatePosition(ushort id, Math_Vector2 position, bool onBoat, ushort sequence) {
         if (!_playerData.TryGetValue(id, out var playerData) || !playerData.IsInLocalScene) {
             return;
         }
@@ -456,10 +457,11 @@ internal class PlayerManager : IPlayerManager {
         }
 
         var playerContainer = playerData.PlayerContainer;
-        if (playerContainer) {
+        var boat = onBoat ? TravelBoat.Here : null;
+        if (playerContainer && onBoat == (boat != null)) {
             var unityPosition = new Vector3(position.X, position.Y);
 
-            playerContainer.GetComponent<PredictiveInterpolation>().SetNewPosition(unityPosition, packetsCovered);
+            playerContainer.GetComponent<PredictiveInterpolation>().SetNewPosition(unityPosition, packetsCovered, boat);
         }
     }
 

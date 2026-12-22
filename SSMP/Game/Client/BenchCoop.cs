@@ -167,6 +167,11 @@ internal class BenchCoop {
     private Hook? _animateXUpdateHook;
 
     /// <summary>
+    /// Hook for holding the hero on their side of that seat while they arrive on it by the boat.
+    /// </summary>
+    private Hook? _holdOnSeatHook;
+
+    /// <summary>
     /// Gets the save key of the local player, which orders the places of more than two players on a bench.
     /// </summary>
     private readonly Func<string> _getLocalKey;
@@ -226,6 +231,11 @@ internal class BenchCoop {
             "OnUpdate",
             new Action<Action<AnimateXPositionTo>, AnimateXPositionTo>(OnAnimateXPositionToUpdate)
         );
+        _holdOnSeatHook = CreateActionHook(
+            typeof(SetPositionToObject2DV2),
+            "DoSetPosition",
+            new Action<Action<SetPositionToObject2DV2>, SetPositionToObject2DV2>(OnSetPositionToObject)
+        );
 
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
@@ -257,6 +267,9 @@ internal class BenchCoop {
 
         _animateXUpdateHook?.Dispose();
         _animateXUpdateHook = null;
+
+        _holdOnSeatHook?.Dispose();
+        _holdOnSeatHook = null;
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _wakeUpPositions.Clear();
@@ -552,6 +565,28 @@ internal class BenchCoop {
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Holds the hero on their side of the seat of the bench on the boat while they arrive by it, rather than in its
+    /// middle, where every player that arrives is held: shown on the boat where they are on it (see TravelBoat), two who
+    /// arrived together sat on top of each other. The offset is only changed for the call, so the action stays as it is.
+    /// </summary>
+    private void OnSetPositionToObject(Action<SetPositionToObject2DV2> orig, SetPositionToObject2DV2 self) {
+        var hero = HeroController.instance;
+        if (self.Fsm?.Name != TravelBoat.ArrivalFsmName || !ShouldUseSides() || hero == null ||
+            self.Fsm.GetOwnerDefaultTarget(self.gameObject) != hero.gameObject) {
+            orig(self);
+            return;
+        }
+
+        var originalOffset = self.xOffset;
+        self.xOffset = new FsmFloat { Value = originalOffset.Value + GetSeatOffset() };
+        try {
+            orig(self);
+        } finally {
+            self.xOffset = originalOffset;
+        }
     }
 
     /// <summary>

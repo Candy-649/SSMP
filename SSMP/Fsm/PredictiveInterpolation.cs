@@ -9,7 +9,8 @@ namespace SSMP.Fsm;
 /// speed they show it going, until either the packets that keep coming show that it stopped or the connection has been
 /// quiet for too long, with how far the next position puts it from there smoothed away rather than jumped, over a time
 /// that follows the round trip. One whose player stands on a floor that carries them along stands on that floor as it
-/// is here now (see <see cref="FloorUnder"/>).
+/// is here now (see <see cref="FloorUnder"/>), and one whose player is told by where they are on something that each game
+/// moves by itself goes along with it here (see <see cref="_carrier"/>).
 /// </summary>
 internal class PredictiveInterpolation : MonoBehaviour {
     #region Settings
@@ -175,7 +176,37 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// before any of the going on by itself that this object does to hide the gaps. Where the character's body stands,
     /// which the room's mechanisms feel (see Game.Client.FigureBody).
     /// </summary>
-    internal Vector3 LastHeard => _lastServerPosition;
+    internal Vector3 LastHeard => Origin + _lastServerPosition;
+
+    /// <summary>
+    /// What the positions of the object are from: the boat that its player is on (see Game.Client.TravelBoat), or null
+    /// for places in the room. All that is reckoned of where the object is goes by it too, so that the object goes
+    /// along with it, wherever it is here.
+    /// </summary>
+    private Transform? _carrier;
+
+    /// <summary>
+    /// Where <see cref="_carrier"/> is, and was last once it went with its room.
+    /// </summary>
+    private Vector3 _origin;
+
+    /// <summary>
+    /// Where <see cref="_carrier"/> was as the object was last put on it.
+    /// </summary>
+    private Vector3 _putFrom;
+
+    /// <summary>
+    /// Where the positions of the object are from in the room.
+    /// </summary>
+    private Vector3 Origin {
+        get {
+            if (_carrier != null) {
+                _origin = new Vector3(_carrier.position.x, _carrier.position.y);
+            }
+
+            return _origin;
+        }
+    }
 
     // Where the object is reckoned to be now: its last position, and as far on from there as it went by itself
     private Vector3 _logicalPosition;
@@ -262,6 +293,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _isInitialized = false;
         _hasNewServerData = false;
         Moves = null;
+        _carrier = null;
+        _origin = Vector3.zero;
+        Application.onBeforeRender -= GoAlong;
     }
 
     private void OnEnable() {
@@ -275,7 +309,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _visualOffset = Vector3.zero;
         _visualOffsetVelocity = Vector3.zero;
         _typicalCover = 1f;
+        _putFrom = Vector3.zero;
         TookPosition();
+        Application.onBeforeRender += GoAlong;
 
         // Initialize the adaptive value from the "Good" tier so the first few frames
         // after spawn match the tier system instead of arbitrary magic numbers.
@@ -330,23 +366,55 @@ internal class PredictiveInterpolation : MonoBehaviour {
         }
 
         // 3. Apply Final State - direct position set
+        var origin = Origin;
         var applied = new Vector3(
-            _logicalPosition.x + _visualOffset.x,
-            _logicalPosition.y + _visualOffset.y,
-            _logicalPosition.z + _visualOffset.z
+            origin.x + _logicalPosition.x + _visualOffset.x,
+            origin.y + _logicalPosition.y + _visualOffset.y,
+            origin.z + _logicalPosition.z + _visualOffset.z
         );
         if (_standsOnMovingFloor && FloorUnder(applied) is { } floor) {
             applied.y = floor + StandingHeight;
         }
 
-        // As far as its own speed takes it in this frame is no jump, however long the frame was
+        // As far as its own speed takes it in this frame is no jump, however long the frame was, nor what carries it
         SayItMovedALongWay(
-            "what it was predicted to be doing", _cachedTransform.position, applied, Velocity.magnitude * dt
+            "what it was predicted to be doing", _cachedTransform.position + (origin - _putFrom), applied,
+            Velocity.magnitude * dt
         );
 
         _cachedTransform.position = applied;
-        Moves?.Frame(applied, _lastServerPosition, _logicalPosition - _lastServerPosition, _visualOffset, _putStraight);
+        _putFrom = origin;
+        Moves?.Frame(applied, LastHeard, _logicalPosition - _lastServerPosition, _visualOffset, _putStraight);
         _putStraight = false;
+    }
+
+    /// <summary>
+    /// Takes the object along as far as what carries it moved since the object was put on it, right before the frame is
+    /// drawn: the sea that the boat floats on goes up and down after all else of a frame.
+    /// </summary>
+    private void GoAlong() {
+        if (_carrier == null) {
+            return;
+        }
+
+        var origin = Origin;
+        _cachedTransform.position += origin - _putFrom;
+        _putFrom = origin;
+    }
+
+    /// <summary>
+    /// Goes by positions from something else from now on. What is reckoned of where the object is stays where that is
+    /// in the room.
+    /// </summary>
+    /// <param name="carrier">What they are from, or null for places in the room.</param>
+    private void MeasureFrom(Transform? carrier) {
+        var before = Origin;
+        _carrier = carrier;
+        _origin = Vector3.zero;
+        var by = before - Origin;
+        _lastServerPosition += by;
+        _logicalPosition += by;
+        _putFrom = Origin;
     }
 
     /// <summary>
@@ -384,8 +452,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
             if (flatLength > 0f) {
                 var direction = new Vector2(step.x / flatLength, step.y / flatLength);
                 if (Helper.Raycast2DHit(
-                        new Vector2(_logicalPosition.x, _logicalPosition.y), direction, flatLength + WallLookAhead,
-                        TerrainMask, out var hit
+                        Origin + _logicalPosition, direction, flatLength + WallLookAhead, TerrainMask, out var hit
                     ) && hit.distance > InsideTerrain) {
                     var free = Mathf.Max(0f, hit.distance - WallLookAhead);
                     if (free < flatLength) {
@@ -500,7 +567,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Starts the reckoning of how far the object goes on afresh, from a position that was just taken.
     /// </summary>
     private void TookPosition() {
-        _standsOnMovingFloor = FloorUnder(_lastServerPosition) is { } floor &&
+        _standsOnMovingFloor = _carrier == null && FloorUnder(_lastServerPosition) is { } floor &&
                                Mathf.Abs(_lastServerPosition.y - floor - StandingHeight) < StandingSlack;
         _heardAtPosition = LinkWatch.Heard;
         _reckoned = 0f;
@@ -518,10 +585,15 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// were deliberately put aside, so that the speed worked out from the distance is not worked out against the
     /// length of a single tick and come out several times too fast.
     /// </param>
-    public void SetNewPosition(Vector3 newPos, int snapshotsSinceLast) {
+    /// <param name="carrier">What the position is from (see <see cref="_carrier"/>), or null for a place in the
+    /// room.</param>
+    public void SetNewPosition(Vector3 newPos, int snapshotsSinceLast, Transform? carrier) {
         EnsureTransformCached();
 
         _hasNewServerData = true;
+        if (!ReferenceEquals(carrier, _carrier)) {
+            MeasureFrom(carrier);
+        }
 
         // 1. Initialization Safety
         if (!_isInitialized || _predictionDisabled) {
@@ -597,7 +669,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         // Maintain visual continuity: VisualPos = LogicalPos + Offset.
         // NewOffset = OldVisualPos - NewLogicalPos (which will be newPos)
         // This ensures the object doesn't visually jump when logical position updates.
-        _visualOffset = _cachedTransform.position - newPos;
+        _visualOffset = _cachedTransform.position - _putFrom - newPos;
 
         // FIX: Dampen velocity slightly on new packet to reduce oscillation from SmoothDamp
         _visualOffsetVelocity *= 0.9f;
@@ -676,11 +748,12 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// <summary>
     /// Forces the position to the given position.
     /// </summary>
-    /// <param name="position">Vector3 containing the position to snap to.</param>
+    /// <param name="position">Vector3 containing the position to snap to, from <see cref="Origin"/>.</param>
     private void ForceSnap(Vector3 position) {
         EnsureTransformCached();
 
-        SayItMovedALongWay("being put straight there", _cachedTransform.position, position);
+        _putFrom = Origin;
+        SayItMovedALongWay("being put straight there", _cachedTransform.position, _putFrom + position);
 
         _lastServerPosition = position;
         _logicalPosition = position;
@@ -692,7 +765,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         TookPosition();
         _lastUpdateTime = Time.time;
 
-        _cachedTransform.position = position;
+        _cachedTransform.position = _putFrom + position;
         _putStraight = true;
     }
 
@@ -704,7 +777,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         EnsureTransformCached();
         _predictionDisabled = !shouldEnable;
         if (_predictionDisabled) {
-            ForceSnap(_cachedTransform.position);
+            ForceSnap(_cachedTransform.position - Origin);
         }
     }
 

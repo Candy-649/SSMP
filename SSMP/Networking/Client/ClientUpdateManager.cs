@@ -102,11 +102,10 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     /// Update the player position in the current packet.
     /// </summary>
     /// <param name="position">Vector2 representing the new position.</param>
-    public void UpdatePlayerPosition(Vector2 position) {
+    /// <param name="onBoat">Whether it is from the boat that they are on (see PlayerUpdateType.OnBoat).</param>
+    public void UpdatePlayerPosition(Vector2 position, bool onBoat) {
         lock (Lock) {
-            var playerUpdate = FindOrCreatePlayerUpdate();
-            playerUpdate.UpdateTypes.Add(PlayerUpdateType.Position);
-            playerUpdate.Position = position;
+            FindOrCreatePlayerUpdate().SetPosition(position, onBoat);
         }
     }
 
