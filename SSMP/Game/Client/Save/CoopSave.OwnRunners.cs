@@ -478,8 +478,9 @@ internal partial class CoopSave {
     /// it as the scene host's (see the summary above): what this game kept as one that followed the game that ran it
     /// goes, as it would as this game came to run the room. Its steps held for a step of that game take their states
     /// again by themselves (see UpdateOwnCreatureHolds), the moves of another player's that it followed end (see
-    /// UpdateLedMoves), and a move that it played here by itself as a follower goes on as its own, telling no one. Handed
-    /// to this game, it goes after this game's player, as it went after them there, also with what it does now, and the
+    /// UpdateLedMoves), and a move that it played here by itself as a follower goes on as its own, telling no one. The
+    /// strikes that waited among the steps in its line are taken all the same, as every other game took them. Handed to
+    /// this game, it goes after this game's player, as it went after them there, also with what it does now, and the
     /// others are told at once where it is in a move after them (see CoopSave.OwnFollows).
     /// </summary>
     /// <param name="creature">The creature.</param>
@@ -494,13 +495,16 @@ internal partial class CoopSave {
         _ownFollows.Remove(creature);
         EndFollowingHost(creature);
         ForgetWordsForComingOut(creature);
-        _stepsInLine.Remove(creature);
+        _stepsInLine.Remove(creature, out var line);
         GamePatcher.RetellOwnWalksOf(creature);
         ForgetOf(creature, _ownLeaps);
         ForgetOf(creature, _awaitedBlows);
         ForgetOf(creature, _stepsBeforeBlow);
         ForgetOf(creature, _keptOwnSteps);
         ForgetOf(creature, _earlyWords);
+        foreach (var (player, strike) in line?.Steps.Where(each => each.Step.Blow != null) ?? []) {
+            TakeWord(player, strike, true);
+        }
     }
 
     /// <summary>
