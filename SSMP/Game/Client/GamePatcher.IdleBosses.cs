@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using HutongGames.PlayMaker;
+using SSMP.Game.Client.Entity;
 using SSMP.Ui;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -122,6 +123,13 @@ internal partial class GamePatcher {
             var watch = pair.Value;
             if (watch.Owner == null || watch.Health == null || watch.Health.GetIsDead()) {
                 IdleWatchesGone.Add(pair.Key);
+                continue;
+            }
+
+            // One that another player's game runs starts its moves there: it is looked at from when this game runs it again
+            if (!OwnCreatures.RunsHere(watch.Owner)) {
+                watch.MoveAt = now;
+                watch.Said = false;
                 continue;
             }
 
