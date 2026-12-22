@@ -420,35 +420,16 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether the local player and every other connected player are in a room. Players in other scenes aren't, nor
-    /// are players in a film of the game.
+    /// Whether the local player and every other connected player are in a room (see <see cref="HaveOthersArrived"/>).
+    /// With nobody to wait for, it isn't asked where the local player is either.
     /// </summary>
     private bool AreAllInRoom(RoomShape shape) {
-        if (!IsHoldActive()) {
-            return true;
-        }
-
-        // The partner of a two-player save counts as not there while they aren't on the server
-        if (_isPartnerMissing()) {
-            return false;
-        }
-
         var heroController = HeroController.instance;
-        if (heroController == null || !shape.Contains(heroController.transform.position)) {
-            return false;
-        }
+        return HaveOthersArrived(
+            player => heroController != null && IsIn(heroController.gameObject) && IsIn(player.PlayerContainer)
+        );
 
-        // A player in a film of the game, or still arriving, is not there yet, wherever their character stands (see
-        // TellCutscene)
-        foreach (var playerData in _playerData.Values) {
-            var container = playerData.PlayerContainer;
-            if (!playerData.IsInLocalScene || container == null || !shape.Contains(container.transform.position) ||
-                _playersInCutscene.Contains(playerData.Id)) {
-                return false;
-            }
-        }
-
-        return true;
+        bool IsIn(GameObject? figure) => figure != null && shape.Contains(figure.transform.position);
     }
 
     /// <summary>

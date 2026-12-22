@@ -615,41 +615,58 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether the local player and every other connected player have reached the room of an FSM. Players in other
-    /// scenes haven't.
+    /// Whether the local player and every other connected player have reached the room of an FSM. A player who went
+    /// through its triggers while they were still walked in counts from when they are free to act, wherever they are by
+    /// then (see <see cref="UpdateArrivals"/>).
     /// </summary>
     private bool HaveAllArrived(Fsm fsm, RoomArrivals arrivals) {
-        if (!arrivals.Local) {
-            return false;
-        }
+        return arrivals.Local && HaveOthersArrived(player => {
+            if (arrivals.Remote.Contains(player.Id)) {
+                return true;
+            }
 
+            var container = player.PlayerContainer;
+            return container != null && IsInRegions(GetRegions(fsm), container.transform.position) &&
+                   arrivals.Remote.Add(player.Id);
+        });
+    }
+
+    /// <summary>
+    /// Whether every other player is where something that waits for all wants them: true with nobody to wait for (see
+    /// <see cref="IsHoldActive"/>), and false while the partner of a two-player save isn't on the server. Every player
+    /// is looked at, so that one who is there now counts as having been there while another is still on the way (review
+    /// of 17e47be: with three players, one who came and went while the first was missing was never counted).
+    /// </summary>
+    /// <param name="isThere">Whether a player is there.</param>
+    private bool AreOthers(Func<ClientPlayerData, bool> isThere) {
         if (!IsHoldActive()) {
             return true;
         }
 
-        // The partner of a two-player save counts as not there while they aren't on the server
         if (_isPartnerMissing()) {
             return false;
         }
 
+        var all = true;
         foreach (var playerData in _playerData.Values) {
-            if (!playerData.IsInLocalScene) {
-                return false;
-            }
-
-            if (arrivals.Remote.Contains(playerData.Id)) {
-                continue;
-            }
-
-            var container = playerData.PlayerContainer;
-            if (container == null || !IsInRegions(GetRegions(fsm), container.transform.position)) {
-                return false;
-            }
-
-            arrivals.Remote.Add(playerData.Id);
+            all &= isThere(playerData);
         }
 
-        return true;
+        return all;
+    }
+
+    /// <summary>
+    /// Whether every other player has arrived where something waits for all to be: in the scene of the local player, at
+    /// the place, and free to act there. A player in a film of the game, or still walked in, is not there yet, wherever
+    /// their character stands (see <see cref="TellCutscene"/>). It was asked of the shape of a boss room alone, so a
+    /// fight that starts from a trigger, or in a boss arena, began around a player who was still walked in through its
+    /// door and could not move yet.
+    /// </summary>
+    /// <param name="isAtPlace">Whether a player in the scene is, or has been, at the place.</param>
+    public bool HaveOthersArrived(Func<ClientPlayerData, bool> isAtPlace) {
+        return AreOthers(
+            player => player.IsInLocalScene && isAtPlace(player) && !_playersInCutscene.Contains(player.Id)
+        );
     }
 
     /// <summary>

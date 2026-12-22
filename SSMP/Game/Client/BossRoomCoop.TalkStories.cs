@@ -221,36 +221,16 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        foreach (var playerData in _playerData.Values) {
-            if (!playerData.IsInLocalScene || !IsFigureInStoryTriggers(visit.Where.Triggers, playerData)) {
-                return false;
-            }
-        }
-
-        return true;
+        return AreOthers(
+            player => player.IsInLocalScene && IsFigureInStoryTriggers(visit.Where.Triggers, player)
+        );
     }
 
     /// <summary>
     /// Whether every other player handed over their share for a story scene that a talk sets off, as they said in the
-    /// room. The partner of a two-player save hasn't while they aren't on the server.
+    /// room.
     /// </summary>
-    private bool HaveOthersPaid(TalkStoryVisit visit) {
-        if (!IsHoldActive()) {
-            return true;
-        }
-
-        if (_isPartnerMissing()) {
-            return false;
-        }
-
-        foreach (var playerData in _playerData.Values) {
-            if (!visit.Payers.Contains(playerData.Id)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private bool HaveOthersPaid(TalkStoryVisit visit) => AreOthers(player => visit.Payers.Contains(player.Id));
 
     /// <summary>
     /// Whether the local player handed over their share for a story scene that a talk sets off, in this session or, in

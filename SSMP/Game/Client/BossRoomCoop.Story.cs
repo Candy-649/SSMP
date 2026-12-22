@@ -239,44 +239,21 @@ internal partial class BossRoomCoop {
     /// Whether every other player has reached a story scene: is in the local scene and their figure has been in one of
     /// the scene's triggers since it was held, or is now. Without triggers to look at, being in the scene is enough.
     /// For a scene that the game sets in several rooms, a player who waits at it in any of them, or for whom it
-    /// started, has reached it too. The partner of a two-player save counts as not there while they aren't on the
-    /// server. True when nobody else plays. Every player is looked at, so that one who is in a trigger now counts as
-    /// having been there while another is still on the way (review of 17e47be: with three players, one who came and
-    /// went while the first was missing was never counted).
+    /// started, has reached it too. Players still walked in count, as the way in goes through some of the triggers.
     /// </summary>
     private bool HaveAllReachedStory(HeldStory held) {
-        if (!IsHoldActive()) {
-            return true;
-        }
-
-        if (_isPartnerMissing()) {
-            return false;
-        }
-
-        var all = true;
-        foreach (var playerData in _playerData.Values) {
-            if (held.Shared is { } story && HasReachedSharedStory(playerData, story)) {
-                continue;
+        return AreOthers(player => {
+            if (held.Shared is { } story && HasReachedSharedStory(player, story)) {
+                return true;
             }
 
-            if (!playerData.IsInLocalScene) {
-                all = false;
-                continue;
+            if (!player.IsInLocalScene) {
+                return false;
             }
 
-            if (held.Triggers.Count == 0 || held.Arrived.Contains(playerData.Id)) {
-                continue;
-            }
-
-            if (!IsFigureInStoryTriggers(held.Triggers, playerData)) {
-                all = false;
-                continue;
-            }
-
-            held.Arrived.Add(playerData.Id);
-        }
-
-        return all;
+            return held.Triggers.Count == 0 || held.Arrived.Contains(player.Id) ||
+                   IsFigureInStoryTriggers(held.Triggers, player) && held.Arrived.Add(player.Id);
+        });
     }
 
     /// <summary>

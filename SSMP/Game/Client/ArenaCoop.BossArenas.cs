@@ -124,9 +124,9 @@ internal partial class ArenaCoop {
     private readonly Action _tellTeammatesWaiting;
 
     /// <summary>
-    /// Whether the loaded save is a two-player save whose partner isn't on the server, so that boss arenas wait for them.
+    /// Whether every other player has arrived in the room and is at a place (see BossRoomCoop.HaveOthersArrived).
     /// </summary>
-    private readonly Func<bool> _isPartnerMissing;
+    private readonly Func<Func<ClientPlayerData, bool>, bool> _haveOthersArrived;
 
     /// <summary>
     /// Registers the hook that holds the events which start boss arenas.
@@ -454,40 +454,18 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Whether boss arenas wait for other players: other players are connected, or the partner of a two-player save is
-    /// expected.
-    /// </summary>
-    private bool IsBossHoldActive() {
-        return (_playerData.Count > 0 || _isPartnerMissing()) && _netClient.IsConnected;
-    }
-
-    /// <summary>
-    /// Whether the local player and every other player stand in a boss arena. Players in other scenes, and the missing
-    /// partner of a two-player save, aren't there.
+    /// Whether the local player and every other player stand in a boss arena (see BossRoomCoop.HaveOthersArrived). With
+    /// nobody to wait for, it isn't asked where the local player is either.
     /// </summary>
     private bool HaveAllArrivedAtBossArena(BattleScene battleScene, ArenaState state) {
-        if (!IsBossHoldActive()) {
-            return true;
-        }
-
-        if (_isPartnerMissing()) {
-            return false;
-        }
-
         var heroController = HeroController.instance;
-        if (heroController == null || !IsInBossArena(battleScene, state, heroController.transform.position)) {
-            return false;
-        }
+        return _haveOthersArrived(
+            player => heroController != null && IsIn(heroController.gameObject) && IsIn(player.PlayerContainer)
+        );
 
-        foreach (var playerData in _playerData.Values) {
-            var container = playerData.PlayerContainer;
-            if (!playerData.IsInLocalScene || container == null ||
-                !IsInBossArena(battleScene, state, container.transform.position)) {
-                return false;
-            }
+        bool IsIn(GameObject? figure) {
+            return figure != null && IsInBossArena(battleScene, state, figure.transform.position);
         }
-
-        return true;
     }
 
     /// <summary>
@@ -613,7 +591,7 @@ internal partial class ArenaCoop {
     /// arena hears that the teammate waits for them, while the teammate hears that they wait.
     /// </summary>
     private void NotifyBossWait(BattleScene battleScene, ArenaState state) {
-        if (Time.unscaledTime < _nextBossNoticeTime || !IsBossHoldActive()) {
+        if (Time.unscaledTime < _nextBossNoticeTime) {
             return;
         }
 

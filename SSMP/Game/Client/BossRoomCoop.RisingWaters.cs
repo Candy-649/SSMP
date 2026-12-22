@@ -1,4 +1,3 @@
-using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
@@ -32,7 +31,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     /// <returns>Whether the event is held back.</returns>
     private bool TryHoldWater(Fsm fsm, string eventName) {
-        if (eventName != RisingWater.StartEventName || !RisingWater.WaitsToStart(fsm) || IsEveryoneInScene()) {
+        if (eventName != RisingWater.StartEventName || !RisingWater.WaitsToStart(fsm) || IsEveryoneIn()) {
             return false;
         }
 
@@ -58,7 +57,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        if (!IsEveryoneInScene()) {
+        if (!IsEveryoneIn()) {
             if (Time.unscaledTime >= _nextWaterNoticeTime) {
                 _nextWaterNoticeTime = Time.unscaledTime + NoticeInterval;
                 UiManager.InternalChatBox.AddMessage(WaitingMessage);
@@ -74,10 +73,7 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether every player is in the scene of the local player. The partner of a two-player save counts as not there
-    /// while they aren't on the server.
+    /// Whether every player is in the room of the local player, wherever they are in it.
     /// </summary>
-    private bool IsEveryoneInScene() {
-        return !IsHoldActive() || !_isPartnerMissing() && _playerData.Values.All(player => player.IsInLocalScene);
-    }
+    private bool IsEveryoneIn() => HaveOthersArrived(_ => true);
 }

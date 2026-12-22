@@ -800,26 +800,7 @@ internal partial class BossRoomCoop {
     /// Whether the local player and every other connected player got somewhere. Players in other scenes haven't.
     /// </summary>
     private bool HaveAllReached(RoomArrivals progress) {
-        if (!progress.Local) {
-            return false;
-        }
-
-        if (!IsHoldActive()) {
-            return true;
-        }
-
-        // The partner of a two-player save counts as not there while they aren't on the server
-        if (_isPartnerMissing()) {
-            return false;
-        }
-
-        foreach (var playerData in _playerData.Values) {
-            if (!playerData.IsInLocalScene || !progress.Remote.Contains(playerData.Id)) {
-                return false;
-            }
-        }
-
-        return true;
+        return progress.Local && AreOthers(player => player.IsInLocalScene && progress.Remote.Contains(player.Id));
     }
 
     /// <summary>

@@ -298,14 +298,14 @@ internal partial class ArenaCoop {
         Dictionary<ushort, ClientPlayerData> playerData,
         EntityManager entityManager,
         Func<bool> isSharedSave,
-        Func<bool> isPartnerMissing,
+        Func<Func<ClientPlayerData, bool>, bool> haveOthersArrived,
         Action tellTeammatesWaiting
     ) {
         _netClient = netClient;
         _playerData = playerData;
         _entityManager = entityManager;
         _isSharedSave = isSharedSave;
-        _isPartnerMissing = isPartnerMissing;
+        _haveOthersArrived = haveOthersArrived;
         _tellTeammatesWaiting = tellTeammatesWaiting;
     }
 
