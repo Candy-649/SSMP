@@ -2762,6 +2762,21 @@ internal partial class CoopHits {
             return false;
         }
 
+        // Nothing strikes a thing while its tinks are off, as a ball of a fight that fell out of sight here a moment
+        // before the one there was struck away on the last of its fall: told so all the same, it flew off once more from
+        // where it lay, unseen, and was still away as the next volley called it (two test games, 12-22). One on its way
+        // to where theirs was struck waits for it
+        if (!CanBeStruck(told)) {
+            if (MayWait(update) && told.Fsm.ActiveState is { } here && told.Fsm.GetState(fromThere) is { } there &&
+                Entity.Action.FsmReader.StatesAfter(here).Contains(there)) {
+                return false;
+            }
+
+            NotReplayed(update, "events", $"nothing can strike it in '{told.ActiveStateName}' here");
+            ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
+            return true;
+        }
+
         TurnThrownToStriker(target, update);
         if (toldThere.Place is { } place && told.Fsm.ActiveState is { } now &&
             EventsWay(told.Fsm, now, events) != null) {
@@ -2798,6 +2813,31 @@ internal partial class CoopHits {
         NoteReplayed(update, "events", answered, decided > 0 ? $"{decided} way(s) decided as there" : null);
         ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
         return true;
+    }
+
+    /// <summary>
+    /// Whether an attack can reach one of the tinks that tell a state machine of being struck now, or none does.
+    /// </summary>
+    private static bool CanBeStruck(PlayMakerFSM told) {
+        var tells = false;
+        foreach (var tink in told.GetComponentsInChildren<TinkEffect>(true)) {
+            if (!ReferenceEquals(TinkFsmField?.GetValue(tink), told)) {
+                continue;
+            }
+
+            // An attack finds it by a collider of its own, or of what is under it
+            tells = true;
+            var colliders = tink.GetComponents<Collider2D>();
+            if (colliders.Length == 0) {
+                colliders = tink.GetComponentsInChildren<Collider2D>();
+            }
+
+            if (tink.isActiveAndEnabled && Array.Exists(colliders, each => each.enabled)) {
+                return true;
+            }
+        }
+
+        return !tells;
     }
 
     /// <summary>
