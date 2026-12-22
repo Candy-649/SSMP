@@ -140,10 +140,10 @@ internal partial class CoopSave {
     private const ushort OwnHostStruckPart = 11;
 
     /// <summary>
-    /// What an update of a creature that every game runs by itself is when it tells that the scene host's game is
-    /// through with a blow of another player on it, whatever the blow set off there, with that player in
-    /// <see cref="CoopSaveUpdate.Key"/> and the number of the blow in their game in
-    /// <see cref="CoopSaveUpdate.Sequence"/>: their game waits for an answer to it no more (see TellStrikeDone).
+    /// What an update of a creature that every game runs by itself is when the scene host's game tells the game of
+    /// another player that it is through with a blow of theirs on it, whatever the blow set off there, with the number
+    /// of the blow in their game in <see cref="CoopSaveUpdate.Sequence"/>: that game waits for an answer to it no more
+    /// (see TellStrikeDone).
     /// </summary>
     private const ushort OwnStrikeDonePart = 14;
 
@@ -2457,6 +2457,37 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The word of what a state machine of a creature that every game runs by itself did here first by something of this
+    /// game's player - a catch, a strike back at their blow, a hurt, something that their thing told it, a step of a
+    /// move that this game leads, a strike that frees another player - for the game that takes it to have its own do:
+    /// as the step into the state that it is still in, with the rolls up to then, where it is and how it goes.
+    /// </summary>
+    /// <param name="machine">The state machine.</param>
+    /// <param name="part">What kind of word it is, in <see cref="CoopSaveUpdate.PartCount"/>.</param>
+    /// <param name="names">What the word tells in <see cref="CoopSaveUpdate.Names"/>.</param>
+    /// <param name="setOnIt">The names of the variables that something else set on it.</param>
+    private CoopSaveUpdate FirstStepWord(
+        PlayMakerFSM machine,
+        ushort part,
+        List<string> names,
+        IEnumerable<string>? setOnIt = null
+    ) {
+        var creature = machine.gameObject;
+        var body = OwnCreatures.BodyOf(creature);
+        SharedDice.NameOwn(creature);
+        var word = OwnCreatureUpdate(
+            machine,
+            new OwnStep(
+                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), body.position, body.localScale.x
+            ),
+            setOnIt
+        );
+        word.PartCount = part;
+        word.Names = names;
+        return word;
+    }
+
+    /// <summary>
     /// Has a state machine that gets by itself to a step of the scene host's go on with what the looks at the players
     /// of the state that it leaves found there. A state that aims some time after it starts and ends after a while by
     /// itself aimed where each game had the player: the great jellyfish of the coral tower charged up to 29° apart in
@@ -3010,9 +3041,9 @@ internal partial class CoopSave {
         }
 
         // What only the game that runs a creature takes, sent to this game as the player's game had not heard yet that
-        // another runs it: that game plays it by itself, a catch or a strike back of its own player, or the move that
-        // it leads, and it reaches every other game in its steps (see CoopSave.OwnRunners)
-        if (update.PartCount is OwnCatchPart or OwnStrikeBackPart or OwnLedStepPart &&
+        // another runs it: that game plays it by itself, a catch, a strike back or a hurt of its own player, or the
+        // move that it leads, and it reaches every other game in its steps (see CoopSave.OwnRunners)
+        if (update.PartCount is OwnCatchPart or OwnStrikeBackPart or OwnHitPart or OwnLedStepPart &&
             !OwnCreatures.RunsHere(creature)) {
             Logger.Info(
                 $"[Own creatures] {player.Username}'s game told the game that runs '{place}' of what it did from " +
@@ -6556,9 +6587,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members in the room that this game, the scene host's, is through with a blow or touch of another
-    /// player on a creature that every game runs by itself, or on a part of it, after the steps that it set off here,
-    /// if any (see <see cref="OwnStrikeDonePart"/>). A blow that came after the creature had left what it set off in
+    /// Tells the game of another player that this one, the scene host's, is through with a blow or touch of theirs on a
+    /// creature that every game runs by itself, or on a part of it, after the steps that it set off here, if any (see
+    /// <see cref="OwnStrikeDonePart"/>). A blow that came after the creature had left what it set off in
     /// the game of the player who struck, like a stun that a blow of this game's player had ended, set off nothing
     /// here, and that game waited for an answer for a second, its creature held in the stun: the map seller that the
     /// user struck at 16:42:26.849, which Luminary's blow had woken at 26.899 there, rose only at 27.850 in the user's
@@ -6574,30 +6605,24 @@ internal partial class CoopSave {
             return;
         }
 
-        SendToRoomMembers(new CoopSaveUpdate {
+        SendToMember(striker, new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.OwnCreature,
             Scene = creature.scene.name,
             ObjectPath = OwnCreatures.PlaceOf(creature),
             PartCount = OwnStrikeDonePart,
-            Key = striker,
             Sequence = strike
         });
     }
 
     /// <summary>
-    /// The scene host's game is through with a blow of a player on a creature that every game runs by itself (see
-    /// <see cref="TellStrikeDone"/>), after the steps that it set off there, which came before. If the blow was this
-    /// game's player's, each state machine that still waits for an answer to that blow, by its number, had none, and
-    /// takes the newest step of the scene host's that it let go of meanwhile, as when the wait runs out (see
-    /// <see cref="UpdateAwaitedBlows"/>). One that waits for a later blow waits on: the word of the first of two blows
+    /// The scene host's game is through with a blow of this game's player on a creature that every game runs by itself
+    /// (see <see cref="TellStrikeDone"/>), after the steps that it set off there, which came before: each state machine
+    /// that still waits for an answer to that blow, by its number, had none, and takes the newest step of the scene
+    /// host's that it let go of meanwhile, as when the wait runs out (see <see cref="UpdateAwaitedBlows"/>). One that waits for a later blow waits on: the word of the first of two blows
     /// let go of the wait for the second, and the step of that game from before the second played over what it set
     /// off here (review of f2a55f9).
     /// </summary>
     private void TakeStrikeDone(ClientPlayerData player, CoopSaveUpdate update) {
-        if (_awaitedBlows.Count == 0 || !IsLocalPlayersBlow(player, update)) {
-            return;
-        }
-
         foreach (var pair in _awaitedBlows.ToList()) {
             if (pair.Value.Strike != update.Sequence) {
                 continue;

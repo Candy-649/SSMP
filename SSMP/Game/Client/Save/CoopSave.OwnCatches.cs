@@ -1371,24 +1371,14 @@ internal partial class CoopSave {
     /// game leads (see CoopSave.OwnLedMoves), or 0.
     /// </summary>
     private void TellOwnCatch(PlayMakerFSM machine, FsmState into, ulong move = 0) {
-        var creature = machine.gameObject;
-        SharedDice.NameOwn(creature);
-        var word = OwnCreatureUpdate(
-            machine,
-            new OwnStep(
-                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
-                OwnCreatures.BodyOf(creature).localScale.x
-            )
-        );
-        word.PartCount = OwnCatchPart;
+        var word = FirstStepWord(machine, OwnCatchPart, [into.Name]);
         word.Part = ThrownThings.ThrowersPlayer;
         word.Sequence = move;
-        word.Names = [into.Name];
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' caught the local player from '{word.StateName}' into " +
             $"'{into.Name}' of '{word.FsmName}' and plays the catch here by itself, as the game that runs it is told"
         );
-        SendToRunnerOf(creature, word);
+        SendToRunnerOf(machine.gameObject, word);
     }
 
     /// <summary>

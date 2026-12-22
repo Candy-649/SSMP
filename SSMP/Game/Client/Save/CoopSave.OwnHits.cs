@@ -116,25 +116,18 @@ internal partial class CoopSave {
     /// to then, and the way, by its event and the state that it leads to (see <see cref="TakeOwnHit"/>).
     /// </summary>
     private void TellOwnHit(PlayMakerFSM machine, FsmState toState, ushort part) {
-        var creature = machine.gameObject;
-        var fsm = machine.Fsm;
-        SharedDice.NameOwn(creature);
-        var word = OwnCreatureUpdate(
-            machine,
-            new OwnStep(
-                fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
-                OwnCreatures.BodyOf(creature).localScale.x
-            )
-        );
-        word.PartCount = part;
-        word.Names = [fsm.LastTransition!.EventName, toState.Name];
+        var word = FirstStepWord(machine, part, [machine.Fsm.LastTransition!.EventName, toState.Name]);
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' hurt " +
-            (_takingHit == fsm ? "a player of another game" : "the local player") +
+            (_takingHit == machine.Fsm ? "a player of another game" : "the local player") +
             $" and goes from '{word.StateName}' to '{toState.Name}' of '{word.FsmName}' by '{word.Names[0]}', as " +
-            (part == OwnHitPart ? "the scene host's game is told" : "the members in the room are told")
+            (part == OwnHitPart ? "the game that runs it is told" : "the members in the room are told")
         );
-        SendToRoomMembers(word);
+        if (part == OwnHitPart) {
+            SendToRunnerOf(machine.gameObject, word);
+        } else {
+            SendToRoomMembers(word);
+        }
     }
 
     /// <summary>
@@ -149,19 +142,11 @@ internal partial class CoopSave {
     /// own player or at an earlier word, goes on with that.
     /// </summary>
     private void TakeOwnHit(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
-        var place = update.ObjectPath;
         var sceneHost = OwnCreatures.RunsHere(creature);
-        if (!sceneHost && update.PartCount == OwnHitPart) {
-            Logger.Info(
-                $"[Own creatures] '{place}' hurt {player.Username} in their game, which comes here with the scene " +
-                "host's word of it"
-            );
-            return;
-        }
-
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         var (by, into) = (update.Names[0], update.Names[1]);
-        var told = $"'{place}' hurt a player in {player.Username}'s game, from '{update.StateName}' into '{into}'";
+        var told = $"'{update.ObjectPath}' hurt a player in {player.Username}'s game, from '{update.StateName}' into " +
+                   $"'{into}'";
 
         // The scene host's game plays no move after a hurt by itself, and one left from before it was the scene host's
         // keeps it from no word (review)

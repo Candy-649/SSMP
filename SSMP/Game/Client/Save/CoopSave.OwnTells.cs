@@ -566,25 +566,17 @@ internal partial class CoopSave {
     /// machine of it here to go on, from the state it was in, by the event (see <see cref="TakeOwnTell"/>).
     /// </summary>
     private void TellOwnTell(PlayMakerFSM machine, FsmState toState) {
-        var creature = machine.gameObject;
         var fsm = machine.Fsm;
         var teller = Fsm.EventData?.SentByFsm;
 
         // A touch of this game's player that the state machine feels itself, or through a component of its own
         // object, whose tell no state machine sends, sets nothing on it from outside (see FeltByLocalPlayer)
         var felt = teller == null || teller == fsm;
-        SharedDice.NameOwn(creature);
-        var word = OwnCreatureUpdate(
-            machine,
-            new OwnStep(
-                fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
-                OwnCreatures.BodyOf(creature).localScale.x
-            ),
-            teller != null && !felt ? ToldValues.SetBy(teller, creature, machine) : null
+        var word = FirstStepWord(
+            machine, OwnTellPart, [fsm.LastTransition!.EventName, toState.Name],
+            teller != null && !felt ? ToldValues.SetBy(teller, machine.gameObject, machine) : null
         );
-        word.PartCount = OwnTellPart;
         word.Key = felt ? FeltTellKey : ToldByLocalPlayer() ? PlayersTellKey : 0UL;
-        word.Names = [fsm.LastTransition!.EventName, toState.Name];
         var by = felt
             ? "is set off by this game's player"
             : $"is told by '{teller?.Name}' of '{(teller?.GameObject != null ? teller.GameObject.name : "?")}'";

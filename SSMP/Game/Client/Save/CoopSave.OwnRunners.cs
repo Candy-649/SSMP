@@ -551,9 +551,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Sends an update that only the game that runs a creature takes to that game alone: the catch of a player, the
-    /// strike back at their blow and the steps of a move that their game leads, which the scene host's game took for
-    /// every creature before (see SendToSceneHost). Nothing goes for one that this game runs now, as it was handed to
-    /// this game in the move: what it does here is its own.
+    /// strike back at their blow, a hurt of theirs and the steps of a move that their game leads, which the scene
+    /// host's game took for every creature before (see SendToSceneHost). Nothing goes for one that this game runs now,
+    /// as it was handed to this game in the move: what it does here is its own.
     /// </summary>
     private void SendToRunnerOf(GameObject part, CoopSaveUpdate update) {
         if (OwnCreatures.RunsHere(part)) {
@@ -561,20 +561,20 @@ internal partial class CoopSave {
         }
 
         if (OwnCreatures.Owning(part) is { } creature && OwnCreatures.RunnerOf(creature) is { Here: false } runner) {
-            if (IsLeavingOnDebugTrip?.Invoke() != true) {
-                SendToMember(runner.Player, update);
-            }
-
-            return;
+            SendToMember(runner.Player, update);
+        } else {
+            SendToSceneHost(update);
         }
-
-        SendToSceneHost(update);
     }
 
     /// <summary>
     /// Sends an update to one member, as one in the room is sent (see SendToRoomMembers).
     /// </summary>
     private void SendToMember(ushort id, CoopSaveUpdate update) {
+        if (IsLeavingOnDebugTrip?.Invoke() == true) {
+            return;
+        }
+
         update.TargetId = id;
         Send(update);
     }

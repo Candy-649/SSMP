@@ -370,29 +370,18 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members in the room a step of a move that this game leads, in a game that follows the scene host's
-    /// (see <see cref="LeadsMove"/>), which the scene host's game takes (see <see cref="TakeLedStep"/>), with the
-    /// number that this game gave the move and the number of the step in it.
+    /// Tells the game that runs a creature a step of a move of it that this game leads (see <see cref="LeadsMove"/>,
+    /// <see cref="TakeLedStep"/>), with the number that this game gave the move and the number of the step in it.
     /// </summary>
     private void TellLedStep(PlayMakerFSM machine, FsmState toState, ulong number, ulong step) {
-        var creature = machine.gameObject;
-        SharedDice.NameOwn(creature);
-        var word = OwnCreatureUpdate(
-            machine,
-            new OwnStep(
-                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
-                OwnCreatures.BodyOf(creature).localScale.x
-            )
-        );
-        word.PartCount = OwnLedStepPart;
-        word.Names = [toState.Name];
+        var word = FirstStepWord(machine, OwnLedStepPart, [toState.Name]);
         word.Sequence = number;
         word.Key = step;
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' goes from '{word.StateName}' to '{toState.Name}' of " +
             $"'{word.FsmName}', step {step} of move {number}, which this game leads, as the game that runs it is told"
         );
-        SendToRunnerOf(creature, word);
+        SendToRunnerOf(machine.gameObject, word);
     }
 
     /// <summary>

@@ -101,23 +101,13 @@ internal partial class CoopSave {
     /// goes right after it, as blocked (CoopHitUpdate.Blocked).
     /// </summary>
     private void TellOwnStrikeBack(PlayMakerFSM machine, string into) {
-        var creature = machine.gameObject;
-        SharedDice.NameOwn(creature);
-        var word = OwnCreatureUpdate(
-            machine,
-            new OwnStep(
-                machine.Fsm.ActiveStateName, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
-                OwnCreatures.BodyOf(creature).localScale.x
-            )
-        );
-        word.PartCount = OwnStrikeBackPart;
+        var word = FirstStepWord(machine, OwnStrikeBackPart, [into]);
         word.Part = ThrownThings.ThrowersPlayer;
-        word.Names = [into];
         Logger.Info(
             $"[Own creatures] '{word.ObjectPath}' struck back at a blow of the local player from " +
             $"'{word.StateName}' into '{into}' of '{word.FsmName}', as the game that runs it is told"
         );
-        SendToRunnerOf(creature, word);
+        SendToRunnerOf(machine.gameObject, word);
     }
 
     /// <summary>

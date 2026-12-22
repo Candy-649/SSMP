@@ -40,9 +40,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 internal partial class CoopSave {
     /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells the game of the player that it
-    /// holds that the player of the game that sent it struck it free of them (see <see cref="TellStruckFree"/>): the
-    /// state that it holds them in there, the player held in <see cref="CoopSaveUpdate.Part"/>, and the event that
-    /// lets them go in <see cref="CoopSaveUpdate.Names"/>.
+    /// holds, and no other, that the player of the game that sent it struck it free of them (see
+    /// <see cref="TellStruckFree"/>): the state that it holds them in there, and the event that lets them go in
+    /// <see cref="CoopSaveUpdate.Names"/>.
     /// </summary>
     private const ushort OwnStruckFreePart = 19;
 
@@ -80,23 +80,13 @@ internal partial class CoopSave {
                     continue;
                 }
 
-                SharedDice.NameOwn(creature);
-                var word = OwnCreatureUpdate(
-                    holder,
-                    new OwnStep(
-                        at.Name, SharedDice.RollCounts(creature), OwnCreatures.BodyOf(creature).position,
-                        OwnCreatures.BodyOf(creature).localScale.x
-                    )
-                );
-                word.PartCount = OwnStruckFreePart;
-                word.Part = move.Leader;
-                word.Names = [freeing];
+                var word = FirstStepWord(holder, OwnStruckFreePart, [freeing]);
                 Logger.Info(
                     $"[Own creatures] '{word.ObjectPath}' holds the player {move.Leader} in '{at.Name}' of " +
                     $"'{fsm.Name}', and the local player struck it by '{struck}', which lets them go by '{freeing}', " +
                     "as their game is told"
                 );
-                SendToRoomMembers(word);
+                SendToMember(move.Leader, word);
             }
         }
     }
@@ -110,14 +100,8 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeStruckFree(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var freeing = update.Names[0];
-        var told = $"'{update.ObjectPath}' held the player {update.Part} in '{update.StateName}' of " +
-                   $"'{update.FsmName}' in {player.Username}'s game, whose player struck it free of them";
-        if (ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is not { } held ||
-            HeroController.SilentInstance is not { } hero || held != hero.gameObject) {
-            Logger.Info($"[Own creatures] {told}, which their game lets go of");
-            return;
-        }
-
+        var told = $"'{update.ObjectPath}' held the local player in '{update.StateName}' of '{update.FsmName}' in " +
+                   $"{player.Username}'s game, whose player struck it free of them";
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         if (!HoldsLocalPlayer(fsm)) {
             Logger.Info(
