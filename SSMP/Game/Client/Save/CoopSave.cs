@@ -817,7 +817,6 @@ internal partial class CoopSave {
         _refusedCatches.Clear();
         _lookStates.Clear();
         _ownLeaps.Clear();
-        _stepsHeldInMove.Clear();
         _earlyWords.Clear();
         _othersCatchWay = null;
         Lines.Clear();

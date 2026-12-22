@@ -463,6 +463,8 @@ internal partial class CoopSave {
     /// here by itself, like a catch of this game's player, which goes on.
     /// </summary>
     private void TakeStepsBeforeRunning(GameObject creature) {
+        // One that is through such a move goes on from the steps that waited for the end of it first
+        UpdateOwnLeaps();
         if (InOwnLeap(creature) || HoldsAPlayer(creature) ||
             LineOf(creature) == null && !_keptOwnSteps.Keys.Any(fsm => IsOf(fsm, creature))) {
             return;
@@ -502,7 +504,6 @@ internal partial class CoopSave {
         ForgetOf(creature, _awaitedBlows);
         ForgetOf(creature, _stepsBeforeBlow);
         ForgetOf(creature, _keptOwnSteps);
-        ForgetOf(creature, _stepsHeldInMove);
         ForgetOf(creature, _earlyWords);
     }
 
