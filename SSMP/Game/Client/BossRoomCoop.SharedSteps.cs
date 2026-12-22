@@ -65,5 +65,10 @@ internal partial class BossRoomCoop {
     /// <param name="Path">The path in the scene of the object of its FSM.</param>
     /// <param name="FsmName">The name of its FSM.</param>
     /// <param name="StateName">The state that the step goes into.</param>
-    private record SharedStep(string SceneName, string Path, string FsmName, string StateName);
+    private record SharedStep(string SceneName, string Path, string FsmName, string StateName) {
+        /// <summary>
+        /// Why it goes on, for the log.
+        /// </summary>
+        public readonly string Why = $"every player got to the step into '{StateName}'";
+    }
 }

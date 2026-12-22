@@ -11,7 +11,7 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// Films of the game, which a room plays for each player in their own game, like the one some rooms play as a player
 /// comes in. A player in one can do nothing yet, however near the boss their character stands, so they are not in the
-/// room yet (see HaveOthersArrived): the boss's intro waits for every player (USER 09-15). The boss of a room whose
+/// room yet (see HaveAllArrivedAt): the boss's intro waits for every player (USER 09-15). The boss of a room whose
 /// arrival film starts its fight waited for nobody: the first player's film ended, the fight began, and the other
 /// player came out of theirs a second later with the boss already at them (USER 11-07 "我朋友说上去刚开始不知道为什么动不了"). So each
 /// game tells the others as its player goes into a film and comes out of it.

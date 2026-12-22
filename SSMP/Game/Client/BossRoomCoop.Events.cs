@@ -336,12 +336,12 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether the local player and every other connected player are in a room (see <see cref="HaveOthersArrived"/>).
+    /// Whether the local player and every other connected player are in a room (see <see cref="HaveAllArrivedAt"/>).
     /// With nobody to wait for, it isn't asked where the local player is either.
     /// </summary>
     private bool AreAllInRoom(RoomShape shape) {
         var heroController = HeroController.instance;
-        return HaveOthersArrived(
+        return HaveAllArrivedAt(
             player => heroController != null && IsIn(heroController.gameObject) && IsIn(player.PlayerContainer)
         );
 

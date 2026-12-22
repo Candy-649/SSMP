@@ -592,7 +592,7 @@ internal partial class BossRoomCoop {
     /// then (see <see cref="UpdateArrivals"/>).
     /// </summary>
     private bool HaveAllArrived(Fsm fsm, RoomArrivals arrivals) {
-        return arrivals.Local && HaveOthersArrived(player => {
+        return arrivals.Local && HaveAllArrivedAt(player => {
             if (arrivals.Remote.Contains(player.Id)) {
                 return true;
             }
@@ -628,16 +628,18 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether every other player has arrived where something waits for all to be: in the scene of the local player, at
-    /// the place, and free to act there. A player in a film of the game, or still walked in, is not there yet, wherever
-    /// their character stands (see <see cref="TellCutscene"/>). It was asked of the shape of a boss room alone, so a
-    /// fight that starts from a trigger, or in a boss arena, began around a player who was still walked in through its
-    /// door and could not move yet.
+    /// Whether every player has arrived where something waits for all to be: the others in the scene of the local
+    /// player and at the place, and all of them, the local player too, free to act there. A player in a film of the
+    /// game, or still walked in, is not there yet, wherever their character stands (see <see cref="TellCutscene"/>). It
+    /// was asked of the shape of a boss room alone, so a fight that starts from a trigger, or in a boss arena, began
+    /// around a player who was still walked in through its door and could not move yet. Asked of the others alone, the
+    /// game of the one walked in started the room at once, and the others' only once they could move (review of 12-22).
     /// </summary>
-    /// <param name="isAtPlace">Whether a player in the scene is, or has been, at the place.</param>
-    public bool HaveOthersArrived(Func<ClientPlayerData, bool> isAtPlace) {
+    /// <param name="isAtPlace">Whether another player, who is in the scene, is or has been at the place.</param>
+    public bool HaveAllArrivedAt(Func<ClientPlayerData, bool> isAtPlace) {
         return AreOthers(
-            player => player.IsInLocalScene && isAtPlace(player) && !_playersInCutscene.Contains(player.Id)
+            player => player.IsInLocalScene && isAtPlace(player) && !_playersInCutscene.Contains(player.Id) &&
+                      !IsLocalPlayerArriving && !_localInCutscene
         );
     }
 

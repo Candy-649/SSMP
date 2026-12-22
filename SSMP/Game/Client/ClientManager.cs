@@ -428,7 +428,7 @@ internal class ClientManager : IClientManager {
             _entityManager,
             // Made here and called later, by which time the two-player save and the boss rooms below exist
             () => _coopSave!.CheckedMemberIds.Count > 0,
-            isAtPlace => _bossRoomCoop!.HaveOthersArrived(isAtPlace),
+            isAtPlace => _bossRoomCoop!.HaveAllArrivedAt(isAtPlace),
             () => _bossRoomCoop!.TellTeammatesWaiting()
         ) {
             IsLeavingOnDebugTrip = () => _bossRoomCoop!.IsLeavingOnDebugTrip

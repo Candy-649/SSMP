@@ -124,9 +124,9 @@ internal partial class ArenaCoop {
     private readonly Action _tellTeammatesWaiting;
 
     /// <summary>
-    /// Whether every other player has arrived in the room and is at a place (see BossRoomCoop.HaveOthersArrived).
+    /// Whether every player has arrived in the room and is at a place (see BossRoomCoop.HaveAllArrivedAt).
     /// </summary>
-    private readonly Func<Func<ClientPlayerData, bool>, bool> _haveOthersArrived;
+    private readonly Func<Func<ClientPlayerData, bool>, bool> _haveAllArrivedAt;
 
     /// <summary>
     /// Registers the hook that holds the events which start boss arenas.
@@ -454,12 +454,12 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Whether the local player and every other player stand in a boss arena (see BossRoomCoop.HaveOthersArrived). With
+    /// Whether the local player and every other player stand in a boss arena (see BossRoomCoop.HaveAllArrivedAt). With
     /// nobody to wait for, it isn't asked where the local player is either.
     /// </summary>
     private bool HaveAllArrivedAtBossArena(BattleScene battleScene, ArenaState state) {
         var heroController = HeroController.instance;
-        return _haveOthersArrived(
+        return _haveAllArrivedAt(
             player => heroController != null && IsIn(heroController.gameObject) && IsIn(player.PlayerContainer)
         );
 

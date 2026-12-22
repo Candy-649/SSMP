@@ -432,9 +432,7 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        var why = SharedStepOf(fsm) is { } step
-            ? $"every player got to the step into '{step.StateName}'"
-            : "every player finished its dialogue";
+        var why = SharedStepOf(fsm)?.Why ?? "every player finished its dialogue";
         if (Hold(fsm, state, eventName, why, readiness.Local) is { } held) {
             held.IsAfterDialogue = true;
             FreeHero(held);

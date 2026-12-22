@@ -19,7 +19,7 @@ internal partial class BossRoomCoop {
     /// <returns>Whether the event is held back.</returns>
     private bool TryHoldWater(Fsm fsm, FsmState state, string eventName) {
         if (eventName != RisingWater.StartEventName || !RisingWater.WaitsToStart(fsm) ||
-            HaveOthersArrived(_ => true)) {
+            HaveAllArrivedAt(_ => true)) {
             return false;
         }
 

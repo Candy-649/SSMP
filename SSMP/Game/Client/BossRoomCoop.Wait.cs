@@ -170,7 +170,7 @@ internal partial class BossRoomCoop {
     /// </param>
     /// <param name="fsm">The FSM that waits, or null for an event that was passed on to the scene host.</param>
     /// <param name="freeHero">Whether to give control back to the local player right away, instead of after the intro
-    /// kept it for a while.</param>
+    /// kept it for a while. Not to one who is still walked in, whose way in gives it back as it ends.</param>
     private void BeginRoomWait(BossRoom room, RoomShape? shape, Fsm? fsm, bool freeHero) {
         if (room.Wait is not { } wait) {
             if (shape == null && fsm == null) {
@@ -183,7 +183,8 @@ internal partial class BossRoomCoop {
         }
 
         var heroController = HeroController.instance;
-        if (freeHero && heroController != null && wait.Shape.Contains(heroController.transform.position)) {
+        if (freeHero && !IsLocalPlayerArriving && heroController != null &&
+            wait.Shape.Contains(heroController.transform.position)) {
             FreeHero(wait);
         }
 
