@@ -64,7 +64,7 @@ internal partial class CoopSave {
         var words = new List<string>();
         if (_toolChecks.TryGetValue(fsm, out var noted)) {
             foreach (var (check, found) in noted.Found) {
-                words.Add($"{Array.IndexOf(check.State.Actions, check)}:{(found ? 1 : 0)}:{check.State.Name}");
+                words.Add($"{MachineKeys.PlaceOf(check)}:{(found ? 1 : 0)}:{check.State.Name}");
             }
         }
 

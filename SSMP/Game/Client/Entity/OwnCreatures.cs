@@ -556,7 +556,16 @@ internal static class OwnCreatures {
     /// creature (see <see cref="TakeLetOut"/>), or nothing for the maker itself, by which the scene host's game has a
     /// member who comes in make it too (see CoopSave.OwnSummons).
     /// </summary>
-    public readonly record struct SummonMaker(string Place, string Fsm, string State, int Action, string Under);
+    public readonly record struct SummonMaker(string Place, string Fsm, string State, int Action, string Under) {
+        /// <summary>
+        /// The maker at the given place that made a summon by the given action.
+        /// </summary>
+        public static SummonMaker Of(string place, HutongGames.PlayMaker.FsmStateAction action, string under = "") {
+            return new SummonMaker(
+                place, MachineKeys.Of(action.Fsm.FsmComponent), action.State.Name, MachineKeys.PlaceOf(action), under
+            );
+        }
+    }
 
     /// <summary>
     /// What made each summon here (see <see cref="SummonMaker"/>).
@@ -665,10 +674,7 @@ internal static class OwnCreatures {
             return false;
         }
 
-        var made = new SummonMaker(
-            isOwn ? PlaceOf(maker) : ScenePath.Get(maker.transform), MachineKeys.Of(machine), action.State.Name,
-            Array.IndexOf(action.State.Actions, action), ""
-        );
+        var made = SummonMaker.Of(isOwn ? PlaceOf(maker) : ScenePath.Get(maker.transform), action);
         var named = Find(SceneManager.GetActiveScene().name, SummonStart + key);
         var summon = named ?? (PlaysSceneHostsStep(action.Fsm) ? MadeAsToldBy(made) : null);
         if (summon != null) {
@@ -726,10 +732,7 @@ internal static class OwnCreatures {
 
         var place = NextRoomPlace(machine, action);
         if (byVisit) {
-            var made = new SummonMaker(
-                ScenePath.Get(machine.transform), MachineKeys.Of(machine), action.State.Name,
-                Array.IndexOf(action.State.Actions, action), ""
-            );
+            var made = SummonMaker.Of(ScenePath.Get(machine.transform), action);
             var had = Find(machine.gameObject.scene.name, place);
             if (had != null) {
                 MadeAsTold.Remove(had);
@@ -764,20 +767,11 @@ internal static class OwnCreatures {
     /// of the action and of how many it made in the room before (see <see cref="RoomMakes"/>).
     /// </summary>
     private static string NextRoomPlace(PlayMakerFSM machine, HutongGames.PlayMaker.FsmStateAction action) {
-        var made = RoomMakeOf(machine, action);
+        var made = MachineKeys.OfAction(machine, action);
         RoomMakes.TryGetValue(made, out var before);
         RoomMakes[made] = before + 1;
         return SummonStart + "r." + StableHash.Of(made).ToString("x8", CultureInfo.InvariantCulture) + "." +
                before.ToString(CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>
-    /// What names an action of a state machine of the room, the same in every game, by which its makes are counted (see
-    /// <see cref="RoomMakes"/>).
-    /// </summary>
-    private static string RoomMakeOf(PlayMakerFSM machine, HutongGames.PlayMaker.FsmStateAction action) {
-        return ScenePath.Get(machine.transform) + "|" + MachineKeys.Of(machine) + "|" + action.State.Name + "|" +
-               Array.IndexOf(action.State.Actions, action);
     }
 
     /// <summary>
@@ -811,10 +805,7 @@ internal static class OwnCreatures {
         MadeAsTold.Remove(creature);
         if (!Has(creature)) {
             var machine = action.Fsm.FsmComponent;
-            var made = new SummonMaker(
-                ScenePath.Get(machine.transform), MachineKeys.Of(machine), action.State.Name,
-                Array.IndexOf(action.State.Actions, action), ""
-            );
+            var made = SummonMaker.Of(ScenePath.Get(machine.transform), action);
             TakeSummon(creature, entry.Type, NextRoomPlace(machine, action), made, machine.gameObject);
         }
 
@@ -879,11 +870,7 @@ internal static class OwnCreatures {
         PreInstantiateGameObject shell,
         GetPreInstantiatedGameObject action
     ) {
-        var machine = action.Fsm.FsmComponent;
-        var made = new SummonMaker(
-            PlaceOf(owner), MachineKeys.Of(machine), action.State.Name, Array.IndexOf(action.State.Actions, action),
-            PathUnder(owner, machine.transform)
-        );
+        var made = SummonMaker.Of(PlaceOf(owner), action, PathUnder(owner, action.Fsm.FsmComponent.transform));
         var shellPath = made.Place + SummonPartStart + PathUnder(owner, shell.transform);
         var place = SummonStart + "l." + StableHash.Of(shellPath).ToString("x8", CultureInfo.InvariantCulture);
         TakeSummon(creature, type, place, made, owner);
@@ -981,7 +968,7 @@ internal static class OwnCreatures {
         // itself as the room starts: the action here names its own by the count, the same as there, and finds this one
         // by its name as it comes to make it (see MakesRoomCreature)
         if (own == null && !IsRoomMaker(machine.gameObject)) {
-            var made = RoomMakeOf(machine, state.Actions[maker.Action]);
+            var made = MachineKeys.OfAction(machine, state.Actions[maker.Action]);
             RoomMakes.TryGetValue(made, out var before);
             var number = int.Parse(place.Substring(place.LastIndexOf('.') + 1), CultureInfo.InvariantCulture);
             RoomMakes[made] = System.Math.Max(before, number + 1);

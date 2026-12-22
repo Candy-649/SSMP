@@ -806,7 +806,7 @@ internal partial class CoopSave {
             layout.Machines.Add(fsm);
         }
 
-        RollForLayout(layout, "p|" + ActionKey(machine, self), () => orig(self));
+        RollForLayout(layout, "p|" + MachineKeys.OfAction(machine, self), () => orig(self));
     }
 
     /// <summary>
@@ -824,7 +824,7 @@ internal partial class CoopSave {
                 return;
             }
 
-            var key = "i|" + ActionKey(machine, self);
+            var key = "i|" + MachineKeys.OfAction(machine, self);
             if (layout == _recordingLayout) {
                 layout.Machines.Add(fsm);
                 if (!layout.Rolls.TryGetValue(key, out var values)) {
@@ -936,15 +936,6 @@ internal partial class CoopSave {
         var doors = TransitionPoint.TransitionPoints.Where(door => door != null && door.gameObject.scene == scene);
         LinkDoorsAs(controller, doors.ToList(), layout);
         Logger.Info($"The doors of '{layout.Scene}' lead where those of the layout that counts lead");
-    }
-
-    /// <summary>
-    /// The name of an action of a state machine for a layout: its object, state machine, state and place in the state.
-    /// </summary>
-    private static string ActionKey(PlayMakerFSM machine, FsmStateAction action) {
-        var state = action.State;
-        var index = state?.Actions != null ? Array.IndexOf(state.Actions, action) : -1;
-        return $"{ScenePath.Get(machine.transform)}|{machine.FsmName}|{state?.Name}|{index}";
     }
 
     /// <summary>

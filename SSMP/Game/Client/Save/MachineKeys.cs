@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -43,6 +44,21 @@ internal static class MachineKeys {
     /// </summary>
     public static string Of(HutongGames.PlayMaker.Fsm fsm) {
         return fsm.FsmComponent is { } machine && machine != null && machine.Fsm == fsm ? Of(machine) : fsm.Name;
+    }
+
+    /// <summary>
+    /// What names an action of a state machine of the room in every game: the path of its object, the state machine,
+    /// the state, and which of the actions of the state it is.
+    /// </summary>
+    public static string OfAction(PlayMakerFSM machine, HutongGames.PlayMaker.FsmStateAction action) {
+        return $"{ScenePath.Get(machine.transform)}|{Of(machine)}|{action.State.Name}|{PlaceOf(action)}";
+    }
+
+    /// <summary>
+    /// Which of the actions of its state an action is.
+    /// </summary>
+    public static int PlaceOf(HutongGames.PlayMaker.FsmStateAction action) {
+        return Array.IndexOf(action.State.Actions, action);
     }
 
     /// <summary>

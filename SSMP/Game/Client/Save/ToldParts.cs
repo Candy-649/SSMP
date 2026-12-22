@@ -240,29 +240,10 @@ internal static class ToldParts {
             }
 
             last = gameObject;
-            var partName = name + PartStart + PathUnder(machine.transform, told.Target);
+            var partName = name + PartStart + ScenePath.Get(machine.transform, told.Target);
             SharedDice.RollByName(gameObject, partName);
             Logger.Info($"[Told parts] '{ScenePath.Get(machine.transform)}' rolls under '{partName}' from now on");
         }
-    }
-
-    /// <summary>
-    /// The path of a part under what was told, by the names of the objects between them, each numbered after the
-    /// earlier siblings of its name (see ScenePath); empty for that itself. Parts of one name told at once each roll
-    /// under a name of their own.
-    /// </summary>
-    private static string PathUnder(Transform part, Transform target) {
-        if (part == target) {
-            return "";
-        }
-
-        var names = new List<string>();
-        for (var current = part; current != null && current != target; current = current.parent) {
-            names.Add(ScenePath.GetIndexedName(current));
-        }
-
-        names.Reverse();
-        return string.Join("/", names);
     }
 
     /// <summary>

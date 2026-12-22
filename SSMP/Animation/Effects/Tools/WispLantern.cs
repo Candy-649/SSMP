@@ -1,3 +1,4 @@
+using SSMP.Game.Client;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -130,20 +131,11 @@ internal class WispLantern : ILook {
             return null;
         }
 
-        _parts = (PathOf(lantern.haze.transform, hero.transform), PathOf(lantern.idlePt.transform, hero.transform),
-            lantern.idlePt.gameObject.activeSelf);
+        _parts = (
+            ScenePath.GetUnder(hero.transform, lantern.haze.transform),
+            ScenePath.GetUnder(hero.transform, lantern.idlePt.transform),
+            lantern.idlePt.gameObject.activeSelf
+        );
         return _parts;
-    }
-
-    /// <summary>
-    /// The path of a part of the hero under the hero.
-    /// </summary>
-    private static string PathOf(Transform part, Transform hero) {
-        var path = part.name;
-        for (var step = part.parent; step != null && step != hero; step = step.parent) {
-            path = $"{step.name}/{path}";
-        }
-
-        return path;
     }
 }

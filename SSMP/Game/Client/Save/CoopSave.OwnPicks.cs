@@ -144,7 +144,7 @@ internal partial class CoopSave {
             PartCount = OwnPickPart,
             Amounts = [_pickTells],
             Names = [path, variable],
-            Values = [Array.IndexOf(action.State.Actions, action)]
+            Values = [MachineKeys.PlaceOf(action)]
         });
     }
 
@@ -281,7 +281,7 @@ internal partial class CoopSave {
         if (OwnCreatures.Count == 0 || pick.Fsm is not { } fsm || fsm.GameObject is not { } picker || picker == null ||
             !OwnCreatures.Has(picker) && !OwnCreatures.IsPart(picker) && !IsOwnSummoner(fsm) ||
             fsm.GetOwnerDefaultTarget(pick.gameObject) is not { } line || line == null ||
-            !IsLine(line) && !ChildPicksIn(pick.State).Contains(Array.IndexOf(pick.State.Actions, pick))) {
+            !IsLine(line) && !ChildPicksIn(pick.State).Contains(MachineKeys.PlaceOf(pick))) {
             return null;
         }
 
