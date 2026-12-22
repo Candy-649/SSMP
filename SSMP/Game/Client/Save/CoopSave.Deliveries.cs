@@ -88,9 +88,9 @@ internal partial class CoopSave {
     private const float SummonNearDistance = 3f;
 
     /// <summary>
-    /// What keeps the hero from getting hurt while the screen is dark for a delivery.
+    /// Holds the hero still and out of harm's way while the screen is dark for a delivery.
     /// </summary>
-    private static readonly object SummonInvulnerability = new();
+    private readonly HeroHold _summonHold = new(isSafe: true);
 
     /// <summary>
     /// Whether the local player is behind the closed gates of an arena, which they aren't taken out of for a delivery.
@@ -108,12 +108,6 @@ internal partial class CoopSave {
     /// BossRoomCoop.HeartEnds).
     /// </summary>
     public Func<bool>? IsReadingMissedWords { get; set; }
-
-    /// <summary>
-    /// Gives control back to the local player after the co-op save took it for a moment, like to bring them to a
-    /// delivery or to pull them up, or leaves it to words that they still read, or null to give it back directly.
-    /// </summary>
-    public Action<HeroController>? GiveBackHeroControl { get; set; }
 
     /// <summary>
     /// Ends the words of an end that are shown to the local player, counting them as read and closing their box, so
@@ -271,11 +265,6 @@ internal partial class CoopSave {
         /// When the current stage started.
         /// </summary>
         public float StageTime { get; set; } = Time.unscaledTime;
-
-        /// <summary>
-        /// Whether the hero was made to not take input or damage while the screen is dark.
-        /// </summary>
-        public bool TookHero { get; set; }
     }
 
     /// <summary>
@@ -892,7 +881,7 @@ internal partial class CoopSave {
 
         try {
             if (!_checkedMembers.Contains(summon.PlayerId) || !_playerData.TryGetValue(summon.PlayerId, out var partner)) {
-                FinishSummon(hero);
+                FinishSummon();
                 return;
             }
 
@@ -911,7 +900,7 @@ internal partial class CoopSave {
 
                     // Something that happened while the screen got dark, like a hazard, leaves the hero where they are
                     if (!CanPlaceSummonedHero(hero, partner, summon)) {
-                        FinishSummon(hero);
+                        FinishSummon();
                         break;
                     }
 
@@ -922,14 +911,14 @@ internal partial class CoopSave {
                     break;
                 case SummonStage.FadingIn:
                     if (now - summon.StageTime >= SummonFadeTime) {
-                        FinishSummon(hero);
+                        FinishSummon();
                     }
 
                     break;
             }
         } catch (Exception e) {
             LogDeliveryError(e);
-            FinishSummon(hero);
+            FinishSummon();
         }
     }
 
@@ -1060,9 +1049,7 @@ internal partial class CoopSave {
     /// Fades the screen out before the hero is moved, while the hero takes no input and no damage.
     /// </summary>
     private void StartSummonFade(HeroController hero, PendingSummon summon, float now) {
-        hero.RelinquishControl();
-        hero.AddInvulnerabilitySource(SummonInvulnerability);
-        summon.TookHero = true;
+        _summonHold.Take(hero);
         ScreenFaderUtils.Fade(Color.clear, Color.black, SummonFadeTime);
         summon.Stage = SummonStage.FadingOut;
         summon.StageTime = now;
@@ -1074,18 +1061,8 @@ internal partial class CoopSave {
     /// </summary>
     private static bool CanPlaceSummonedHero(HeroController hero, ClientPlayerData partner, PendingSummon summon) {
         var gameManager = global::GameManager.instance;
-        return gameManager != null && gameManager.GameState == GameState.PLAYING && !IsHeroTakenByGame(hero) &&
+        return gameManager != null && gameManager.GameState == GameState.PLAYING && !HeroHold.IsTakenByGame(hero) &&
                (SceneUtil.GetCurrentSceneName() == summon.Scene || partner.IsInLocalScene);
-    }
-
-    /// <summary>
-    /// Whether the game has the hero to itself right now, like during a death, a hazard or a scene change, after which
-    /// it gives control back itself, or the hero is lying down waiting to be pulled up.
-    /// </summary>
-    private static bool IsHeroTakenByGame(HeroController hero) {
-        return hero.cState.dead || PlayerTargetRegistry.IsPlayerDown(hero.gameObject) || hero.cState.hazardDeath ||
-               hero.cState.hazardRespawning || hero.cState.transitioning ||
-               (global::GameManager.instance != null && global::GameManager.instance.IsInSceneTransition);
     }
 
     /// <summary>
@@ -1141,30 +1118,16 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Ends bringing the local player to a delivery, giving the hero back and fading the screen in if it was dark.
-    /// Words of an end that the local player missed (BossRoomCoop.HeartEnds) keep control until they are read, and
-    /// after a death, a hazard or a scene change the game gives control back itself.
+    /// Words of an end that the local player missed (BossRoomCoop.HeartEnds) keep control until they are read (see
+    /// <see cref="HeroHold"/>).
     /// </summary>
-    private void FinishSummon(HeroController? hero) {
+    private void FinishSummon() {
         if (_summon is not { } summon) {
             return;
         }
 
         _summon = null;
-        if (!summon.TookHero) {
-            return;
-        }
-
-        if (hero != null) {
-            hero.RemoveInvulnerabilitySource(SummonInvulnerability);
-            if (!IsHeroTakenByGame(hero)) {
-                if (GiveBackHeroControl != null) {
-                    GiveBackHeroControl(hero);
-                } else {
-                    hero.RegainControl();
-                }
-            }
-        }
-
+        _summonHold.LetGo();
         if (summon.Stage == SummonStage.FadingOut) {
             ScreenFaderUtils.Fade(Color.black, Color.clear, SummonFadeTime);
         }
@@ -1205,7 +1168,7 @@ internal partial class CoopSave {
     /// </summary>
     private void OnDeliverySceneChanged() {
         if (_summon is { Stage: SummonStage.FadingOut or SummonStage.FadingIn }) {
-            FinishSummon(HeroController.instance);
+            FinishSummon();
         }
     }
 
@@ -1213,7 +1176,7 @@ internal partial class CoopSave {
     /// Forgets deliveries and gives the hero back, for a new session.
     /// </summary>
     private void ResetDeliveries() {
-        FinishSummon(HeroController.instance);
+        FinishSummon();
         _brokenDeliveries.Clear();
         _handedInDeliveries.Clear();
         _wishesCompletedHere.Clear();

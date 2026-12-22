@@ -46,11 +46,6 @@ internal partial class BossRoomCoop {
     private static readonly string[] GateOpenEvents = [OpenGateEventName];
 
     /// <summary>
-    /// Whether this class changes the control of the local player itself, which the hooks ignore.
-    /// </summary>
-    private static bool _changingHero;
-
-    /// <summary>
     /// Gates that kept the local player in a room that started, which open again unless the fight closes them in time.
     /// </summary>
     private readonly List<UnclaimedGate> _unclaimedGates = [];
@@ -138,7 +133,7 @@ internal partial class BossRoomCoop {
     /// 47.008; USER "最开始的时候我飞针完突然卡死在一个地方了，沙克拉打了一下我又好了").
     /// </summary>
     private void ForgetTakenControl() {
-        if (_changingHero) {
+        if (HeroHold.IsChangingHero) {
             return;
         }
 

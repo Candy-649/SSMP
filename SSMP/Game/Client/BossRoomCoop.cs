@@ -710,7 +710,7 @@ internal partial class BossRoomCoop {
         }
 
         // Pausing that the game allowed again itself isn't disallowed again when a waiting room starts
-        if (!value && boolName == DisablePauseName && !_changingHero) {
+        if (!value && boolName == DisablePauseName && !HeroHold.IsChangingHero) {
             ForgetDisabledPause();
         }
     }

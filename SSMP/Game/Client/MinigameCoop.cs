@@ -298,7 +298,7 @@ internal partial class MinigameCoop {
     public void DeregisterHooks() {
         StopWatching("this game left the session", tell: false);
         CloseWatchBox();
-        LetHeroGo();
+        _heroHold.LetGo();
         _mirror.StopSending();
         _watchers.Clear();
         ShowEverything();

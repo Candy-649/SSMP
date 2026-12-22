@@ -23,12 +23,6 @@ namespace SSMP.Game.Client;
 /// </summary>
 internal partial class MinigameCoop {
     /// <summary>
-    /// The source of the invulnerability of a player who is asked whether to watch, or watches, since they stand still
-    /// with their hero out of their hands.
-    /// </summary>
-    private static readonly object WatchInvulnerability = new();
-
-    /// <summary>
     /// How often the line that says who is watched is written again, in seconds, for the score in it.
     /// </summary>
     private const float WatchLineEvery = 0.25f;
@@ -87,15 +81,9 @@ internal partial class MinigameCoop {
     private (ushort Id, int Score, int Index, int Playing)? _watchLineSaid;
 
     /// <summary>
-    /// Whether the hero is held for watching, or for the box that asks about it.
+    /// Holds the hero still and out of harm's way for watching, and for the box that asks about it.
     /// </summary>
-    private bool _heroHeld;
-
-    /// <summary>
-    /// The count of the game's taking control of the hero as of when it was held here: when another took it since,
-    /// giving it back is theirs to do.
-    /// </summary>
-    private int _heroControlVersion;
+    private readonly HeroHold _heroHold = new(isSafe: true);
 
     /// <summary>
     /// Whether the camera was held still for watching.
@@ -291,7 +279,7 @@ internal partial class MinigameCoop {
     /// <param name="first">The member who is watched first, whom the box names.</param>
     /// <param name="playing">How many members play a round that can be watched.</param>
     private void AskToWatch(HeroController hero, ushort first, int playing) {
-        HoldHero(hero);
+        _heroHold.Take(hero);
 
         var shown = new object();
         _watchBox = shown;
@@ -312,7 +300,7 @@ internal partial class MinigameCoop {
                 Logger.Info("The local player chose not to watch");
             }
 
-            LetHeroGo();
+            _heroHold.LetGo();
         }
 
         var name = _playerData.TryGetValue(first, out var player) ? player.Username : "";
@@ -334,7 +322,7 @@ internal partial class MinigameCoop {
         _watchBoxYes = CoopSave.GetItemBoxYes();
         if (_watchBoxYes == null) {
             _watchBox = null;
-            LetHeroGo();
+            _heroHold.LetGo();
             Logger.Warn("Could not ask the local player whether to watch: the game's box did not open");
             return;
         }
@@ -355,7 +343,7 @@ internal partial class MinigameCoop {
         Logger.Info("The box that asked whether to watch went away without an answer");
         _watchBox = null;
         _watchBoxYes = null;
-        LetHeroGo();
+        _heroHold.LetGo();
     }
 
     /// <summary>
@@ -422,7 +410,7 @@ internal partial class MinigameCoop {
     /// plays, the local player's hero is taken by the game, or the local player presses jump.
     /// </summary>
     private void KeepWatching(HeroController hero, ushort id) {
-        if (IsHeroTaken(hero)) {
+        if (HeroHold.IsTakenByGame(hero)) {
             StopWatching("the game took the local player's hero");
             return;
         }
@@ -500,7 +488,7 @@ internal partial class MinigameCoop {
         }
 
         LetCameraGo();
-        LetHeroGo();
+        _heroHold.LetGo();
         _uiManager.MinigamePrompt.Hide();
         Logger.Info($"Stopped watching, since no other round could be watched: {reason}");
     }
@@ -530,7 +518,7 @@ internal partial class MinigameCoop {
 
         EndView(tell);
         LetCameraGo();
-        LetHeroGo();
+        _heroHold.LetGo();
         _uiManager.MinigamePrompt.Hide();
         Logger.Info($"Stopped watching the round of {_watchedName}: {reason}");
     }
@@ -571,53 +559,8 @@ internal partial class MinigameCoop {
     /// hands, and not paused.
     /// </summary>
     private static bool IsHeroFree(HeroController hero) {
-        return hero.acceptingInput && !hero.controlReqlinquished && hero.cState.onGround && !IsHeroTaken(hero) &&
-               global::GameManager.instance is { isPaused: false } gameManager && !gameManager.IsInSceneTransition;
-    }
-
-    /// <summary>
-    /// Whether the game has the hero for itself: dead, down, hurt by the room or on the way to another room.
-    /// </summary>
-    private static bool IsHeroTaken(HeroController hero) {
-        return hero.cState.dead || hero.cState.hazardDeath || hero.cState.hazardRespawning ||
-               hero.cState.transitioning || PlayerTargetRegistry.IsPlayerDown(hero.gameObject);
-    }
-
-    /// <summary>
-    /// Holds the hero still and out of harm's way, for the box and for watching.
-    /// </summary>
-    private void HoldHero(HeroController hero) {
-        if (_heroHeld) {
-            return;
-        }
-
-        _heroControlVersion = HeroController.ControlVersion + 1;
-        hero.RelinquishControl();
-        hero.AddInvulnerabilitySource(WatchInvulnerability);
-        _heroHeld = true;
-    }
-
-    /// <summary>
-    /// Gives the hero back, unless something else took it since it was held here.
-    /// </summary>
-    private void LetHeroGo() {
-        if (!_heroHeld) {
-            return;
-        }
-
-        _heroHeld = false;
-        var hero = HeroController.instance;
-        if (hero == null) {
-            return;
-        }
-
-        hero.RemoveInvulnerabilitySource(WatchInvulnerability);
-
-        // Anyone taking control counts up the version, so one that still matches says the hero is ours to give back
-        if (HeroController.ControlVersion == _heroControlVersion && hero.controlReqlinquished && !IsHeroTaken(hero) &&
-            PlayerData.instance?.atBench != true) {
-            hero.RegainControl();
-        }
+        return hero.acceptingInput && !hero.controlReqlinquished && hero.cState.onGround &&
+               !HeroHold.IsTakenByGame(hero) && global::GameManager.instance is { isPaused: false };
     }
 
     /// <summary>

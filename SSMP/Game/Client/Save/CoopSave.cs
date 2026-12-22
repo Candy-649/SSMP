@@ -174,9 +174,9 @@ internal partial class CoopSave {
     private bool _held;
 
     /// <summary>
-    /// Whether this class took control from the hero while holding them away from a bench, so it gives control back.
+    /// Holds the hero still while the local player waits for the partner away from a bench.
     /// </summary>
-    private bool _tookControl;
+    private readonly HeroHold _saveHold = new(isSafe: false);
 
     /// <summary>
     /// Whether the saves of every member were checked together since the save was loaded, after which a missing member
@@ -410,8 +410,8 @@ internal partial class CoopSave {
         }
 
         if (marker == null) {
-            FinishSummon(hero);
-            ReleaseHold(hero);
+            FinishSummon();
+            ReleaseHold();
             ReleasePartnerCatch(hero, "the save is no longer a co-op save", null);
 
             // A board that waited for the members' answers when the save stopped being a co-op save still has to open,
@@ -675,14 +675,14 @@ internal partial class CoopSave {
 
         if (IsGroupComplete(marker, members)) {
             UpdateCheckedPlayTime(marker);
-            ReleaseHold(hero);
+            ReleaseHold();
             return;
         }
 
         // Off the server nobody can come into the session, so a hold would freeze the player for good.
         // OnLocalDisconnect lets go of them for that reason, and this keeps the hold from coming straight back.
         if (!_netClient.IsConnected) {
-            ReleaseHold(hero);
+            ReleaseHold();
             return;
         }
 
@@ -736,27 +736,19 @@ internal partial class CoopSave {
             );
         }
 
-        // The bench keeps a seated hero without control, so control is only taken away from a bench
-        if (!atBench && !hero.controlReqlinquished) {
-            hero.RelinquishControl();
-            _tookControl = true;
+        // The bench keeps a seated hero without control, so control is only taken away from a bench. In every frame, as
+        // a hit or a scene of the game gives it back
+        if (!atBench) {
+            _saveHold.Take(hero);
         }
     }
 
     /// <summary>
     /// Lets the hero get up or move again once the partner is in.
     /// </summary>
-    private void ReleaseHold(HeroController? hero) {
-        if (!_held) {
-            return;
-        }
-
+    private void ReleaseHold() {
         _held = false;
-        if (_tookControl && hero != null && hero.controlReqlinquished && PlayerData.instance?.atBench != true) {
-            hero.RegainControl();
-        }
-
-        _tookControl = false;
+        _saveHold.LetGo();
     }
 
     /// <summary>
@@ -815,8 +807,7 @@ internal partial class CoopSave {
             SaveMarkers();
         }
 
-        _held = false;
-        _tookControl = false;
+        ReleaseHold();
         _everChecked = false;
         _holdOnlyAtBench = false;
         _rosterStarted = false;
@@ -1169,7 +1160,7 @@ internal partial class CoopSave {
         // Leaving the server while the save holds the player has to give them back, or they stay frozen with nothing
         // left that could ever free them: the hold only lifts when a partner checks in, and there is no partner any
         // more. Reloading the save does not help either, since a save whose partner is missing holds them again.
-        ReleaseHold(HeroController.instance);
+        ReleaseHold();
 
         // The IDs are handed out again on the next connection, to whoever comes
         _declinedBy.Clear();
@@ -1821,7 +1812,7 @@ internal partial class CoopSave {
             // The save is its player's alone now, and so is a wish that a step of dialogue waits to begin or end with
             // the partner: the step goes on and takes or ends it (CoopSave.WishRead)
             EndHeldStep(null, true);
-            ReleaseHold(HeroController.instance);
+            ReleaseHold();
             ResetSession(true);
         }
 

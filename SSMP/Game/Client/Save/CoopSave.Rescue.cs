@@ -1440,7 +1440,7 @@ internal partial class CoopSave {
         );
 
         // No longer down before being put back on their feet, since giving the body back asks whether anything still
-        // holds it (IsHeroTakenByGame)
+        // holds it (HeroHold.IsTakenByGame)
         if (lying.Outcome == RescueOutcome.Rescued) {
             EndRescueWait(true);
 
@@ -2563,12 +2563,8 @@ internal partial class CoopSave {
             MonoBehaviourUtil.Instance.StartCoroutine(EndRescueInvulnerability(hero));
             MonoBehaviourUtil.Instance.StartCoroutine(LetTheSandSeeThePlayer(hero));
 
-            if (!IsHeroTakenByGame(hero)) {
-                if (GiveBackHeroControl != null) {
-                    GiveBackHeroControl(hero);
-                } else {
-                    hero.RegainControl();
-                }
+            if (!HeroHold.IsTakenByGame(hero)) {
+                HeroHold.GiveBack(hero);
             }
 
             // What the game itself runs when the hero is alive again (HeroController.HeroRespawned), but for its word

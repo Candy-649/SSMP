@@ -273,21 +273,11 @@ internal partial class CoopSave {
     private readonly Dictionary<ushort, PartnerWishWait> _partnerWishWaits = new();
 
     /// <summary>
-    /// Whether the hero was stopped so that the local player could answer about the partner. The box opens while they
-    /// are free to move, which the game never does on its own, so it is taken here and given back after.
+    /// Holds the hero still and out of harm's way while the local player is asked about a prompt of the partner. The
+    /// game only ever opens these boxes out of dialogue, which stops the hero by itself; this one opens while they are
+    /// free to move.
     /// </summary>
-    private bool _heroHeldForConfirm;
-
-    /// <summary>
-    /// What keeps the hero from getting hurt while they are stopped to answer about the partner.
-    /// </summary>
-    private static readonly object ConfirmInvulnerability = new();
-
-    /// <summary>
-    /// The control version when the hero was stopped. The game counts every time anyone takes control, so a version
-    /// that still matches is what says the hero is ours to give back rather than somebody else's to finish with.
-    /// </summary>
-    private int _heroControlVersion;
+    private readonly HeroHold _confirmHold = new(isSafe: true);
 
     /// <summary>
     /// Hooks the answer of every yes/no prompt of the game, and the end of one. They all go through the two methods of
@@ -1221,7 +1211,7 @@ internal partial class CoopSave {
 
                     if (_partnerConfirm is { } shown && shown.Key == update.Key) {
                         _partnerConfirm = null;
-                        LetHeroGoAfterConfirm();
+                        _confirmHold.LetGo();
                         CloseConfirmBox(shown.IsWish);
                         Logger.Info($"The question of {player.Username} shown here is over, so its box closes");
                     }
@@ -1948,7 +1938,7 @@ internal partial class CoopSave {
             return CantShowHeroHeld;
         }
 
-        return IsHeroTakenByGame(hero) ? CantShowHeroTaken : null;
+        return HeroHold.IsTakenByGame(hero) ? CantShowHeroTaken : null;
     }
 
     /// <summary>
@@ -2156,7 +2146,7 @@ internal partial class CoopSave {
             }
 
             _partnerConfirm = null;
-            LetHeroGoAfterConfirm();
+            _confirmHold.LetGo();
             SendConfirmAnswer(partnerId, key, agreed);
             Logger.Info($"Answered {(agreed ? "yes" : "no")} to the question of {partnerName}");
         }
@@ -2176,7 +2166,7 @@ internal partial class CoopSave {
             }
 
             _partnerConfirm = shown;
-            StopHeroForConfirm();
+            _confirmHold.Take(HeroController.instance);
             ClearBoxChoice(true);
             // The wish itself is begun or turned in by the sync of wishes in both saves, so this box only asks. The
             // HUD comes back afterwards, which the box does only when it is told to.
@@ -2197,7 +2187,7 @@ internal partial class CoopSave {
                 if (ReferenceEquals(_partnerConfirm, shown) &&
                     RefuseThisSaveCannotPay(partnerId, partnerName, key, donation, true)) {
                     _partnerConfirm = null;
-                    LetHeroGoAfterConfirm();
+                    _confirmHold.LetGo();
                     return;
                 }
 
@@ -2205,7 +2195,7 @@ internal partial class CoopSave {
             }
 
             _partnerConfirm = shown;
-            StopHeroForConfirm();
+            _confirmHold.Take(HeroController.instance);
             ClearBoxChoice(false);
             var cost = DescribeCost(donation);
             DialogueYesNoBox.Open(
@@ -2245,13 +2235,13 @@ internal partial class CoopSave {
                 }
 
                 _partnerConfirm = null;
-                LetHeroGoAfterConfirm();
+                _confirmHold.LetGo();
                 SendBoardYes(partnerId, update);
                 Logger.Info($"Agreed to turn in wishes at the board of {partnerName}");
             }
 
             _partnerConfirm = shown;
-            StopHeroForConfirm();
+            _confirmHold.Take(HeroController.instance);
             ClearBoxChoice(false);
             DialogueYesNoBox.Open(BoardYes, No, true, DescribeBoardAsk(partnerName, wishes), null);
             Logger.Info(
@@ -2268,7 +2258,7 @@ internal partial class CoopSave {
         }
 
         _partnerConfirm = shown;
-        StopHeroForConfirm();
+        _confirmHold.Take(HeroController.instance);
         ClearBoxChoice(false);
         // The items themselves aren't handed to the box: it greys its yes out when the local save is short of them,
         // and both players keep their own copies, so the box would often be impossible to agree to. It names them
@@ -2289,46 +2279,6 @@ internal partial class CoopSave {
             null
         );
         Logger.Info($"Asked the local player to agree to what {partnerName} is using up");
-    }
-
-    /// <summary>
-    /// Stops the hero while the local player is asked about a prompt of the partner. The game only ever opens these
-    /// boxes out of dialogue, which stops the hero by itself; this one opens while they are walking around.
-    /// </summary>
-    private void StopHeroForConfirm() {
-        var hero = HeroController.instance;
-        if (_heroHeldForConfirm || hero == null || hero.controlReqlinquished) {
-            return;
-        }
-
-        _heroControlVersion = HeroController.ControlVersion + 1;
-        hero.RelinquishControl();
-        hero.AddInvulnerabilitySource(ConfirmInvulnerability);
-        _heroHeldForConfirm = true;
-    }
-
-    /// <summary>
-    /// Gives the hero back after the local player answered about a prompt of the partner.
-    /// </summary>
-    private void LetHeroGoAfterConfirm() {
-        if (!_heroHeldForConfirm) {
-            return;
-        }
-
-        _heroHeldForConfirm = false;
-        var hero = HeroController.instance;
-        if (hero == null) {
-            return;
-        }
-
-        hero.RemoveInvulnerabilitySource(ConfirmInvulnerability);
-
-        // Anyone taking control counts up the version, so one that still matches says the hero is ours to give back.
-        // A changed one means something else holds them now and will finish with them in its own time.
-        if (HeroController.ControlVersion == _heroControlVersion && hero.controlReqlinquished &&
-            !IsHeroTakenByGame(hero) && PlayerData.instance?.atBench != true) {
-            hero.RegainControl();
-        }
     }
 
     /// <summary>
@@ -2407,7 +2357,7 @@ internal partial class CoopSave {
 
         if (_partnerConfirm is { } shown && now - shown.Started > WishConfirmTimeout) {
             _partnerConfirm = null;
-            LetHeroGoAfterConfirm();
+            _confirmHold.LetGo();
             CloseConfirmBox(shown.IsWish);
             SendConfirmAnswer(shown.PartnerId, shown.Key, false, NoBecauseNoAnswer);
             Logger.Info($"A question shown here went unanswered for {WishConfirmTimeout:0} s, so it answers no");
@@ -2566,7 +2516,7 @@ internal partial class CoopSave {
         _openPrompt = null;
         if (_partnerConfirm is { } shown) {
             _partnerConfirm = null;
-            LetHeroGoAfterConfirm();
+            _confirmHold.LetGo();
 
             // Answered to whoever asked, so they are not left waiting out their timeout for a question that is
             // already off the screen here

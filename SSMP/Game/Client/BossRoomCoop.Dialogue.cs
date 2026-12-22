@@ -106,9 +106,10 @@ internal partial class BossRoomCoop {
     private float _shownDialogueTime;
 
     /// <summary>
-    /// Whether control was taken from the local player to read missed words.
+    /// Holds the local player still while they read words they missed, so that continuing them doesn't also make them
+    /// jump or attack. Control that something of the game took already is left alone.
     /// </summary>
-    private bool _tookHeroControl;
+    private readonly HeroHold _wordsHold = new(isSafe: false);
 
     /// <summary>
     /// When the local player next checks whether the rooms that other players wait at can still get to their fight.
@@ -307,7 +308,7 @@ internal partial class BossRoomCoop {
             }
 
             Logger.Info($"Showing the words that the local player missed ({text.Length} characters)");
-            TakeHeroControl();
+            _wordsHold.Take(HeroController.instance);
         }
     }
 
@@ -342,7 +343,7 @@ internal partial class BossRoomCoop {
         }
 
         _shownDialogue = null;
-        GiveHeroControlBack();
+        _wordsHold.LetGo();
         ShowNextDialogue();
     }
 
@@ -368,71 +369,9 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Takes control from the local player while they read words they missed, so that continuing them doesn't also make
-    /// them jump or attack. Control that something else took already is left alone.
-    /// </summary>
-    private void TakeHeroControl() {
-        var heroController = HeroController.instance;
-        if (heroController == null || heroController.controlReqlinquished) {
-            return;
-        }
-
-        _changingHero = true;
-        try {
-            heroController.RelinquishControl();
-        } finally {
-            _changingHero = false;
-        }
-
-        _tookHeroControl = true;
-    }
-
-    /// <summary>
-    /// Gives control back to the local player after they read words they missed.
-    /// </summary>
-    private void GiveHeroControlBack() {
-        if (!_tookHeroControl) {
-            return;
-        }
-
-        _tookHeroControl = false;
-        var heroController = HeroController.instance;
-        if (heroController == null) {
-            return;
-        }
-
-        // Giving back the control that the words took doesn't count as the game giving control back to a room
-        _changingHero = true;
-        try {
-            heroController.RegainControl();
-        } finally {
-            _changingHero = false;
-        }
-    }
-
-    /// <summary>
     /// Whether words that the local player missed are shown to them and took control from them.
     /// </summary>
-    public bool ShowsMissedWords => _shownDialogue != null && _tookHeroControl;
-
-    /// <summary>
-    /// Gives control back to the local player after something else took it for a moment, like bringing them to a
-    /// delivery of a two-player save. Missed words that are shown keep control until they are read instead. Giving
-    /// control back this way doesn't count as the game giving it back to a room that waits.
-    /// </summary>
-    public void GiveBackTakenControl(HeroController heroController) {
-        if (_shownDialogue != null) {
-            _tookHeroControl = true;
-            return;
-        }
-
-        _changingHero = true;
-        try {
-            heroController.RegainControl();
-        } finally {
-            _changingHero = false;
-        }
-    }
+    public bool ShowsMissedWords => _shownDialogue != null && _wordsHold.Held;
 
     /// <summary>
     /// Holds back the transition of a room with dialogue into its fight until every player got there, so that nobody
@@ -556,7 +495,7 @@ internal partial class BossRoomCoop {
     /// pause instead of standing still for as long as that takes. What was changed is remembered to restore it.
     /// </summary>
     private static void FreeHero(FreedHero freed) {
-        _changingHero = true;
+        HeroHold.IsChangingHero = true;
         try {
             var heroController = HeroController.instance;
             if (heroController != null) {
@@ -584,7 +523,7 @@ internal partial class BossRoomCoop {
                 freed.EnabledPause = true;
             }
         } finally {
-            _changingHero = false;
+            HeroHold.IsChangingHero = false;
         }
     }
 
@@ -592,7 +531,7 @@ internal partial class BossRoomCoop {
     /// Takes control from the local player again as their room took it, before the room continues to its fight.
     /// </summary>
     private static void RestoreHero(FreedHero freed) {
-        _changingHero = true;
+        HeroHold.IsChangingHero = true;
         try {
             var heroController = HeroController.instance;
             if (heroController != null) {
@@ -619,7 +558,7 @@ internal partial class BossRoomCoop {
                 PlayerData.instance.disablePause = true;
             }
         } finally {
-            _changingHero = false;
+            HeroHold.IsChangingHero = false;
         }
 
         freed.RegainedControl = false;
@@ -936,7 +875,7 @@ internal partial class BossRoomCoop {
         if (_shownDialogue != null) {
             _shownDialogue = null;
             _shownDialogueId++;
-            GiveHeroControlBack();
+            _wordsHold.LetGo();
         }
 
         _dialogueQueue.Clear();

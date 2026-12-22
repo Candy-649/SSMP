@@ -449,7 +449,6 @@ internal class ClientManager : IClientManager {
             IsHeroLockedInArena = _arenaCoop.IsLocalHeroLockedIn,
             IsHeroInWaitingBossRoom = _bossRoomCoop.IsLocalHeroInWaitingRoom,
             IsReadingMissedWords = () => _bossRoomCoop.ShowsMissedWords,
-            GiveBackHeroControl = _bossRoomCoop.GiveBackTakenControl,
             EndMissedWords = () => _bossRoomCoop.EndMissedWordsNow(),
             IsSceneHost = () => _entityManager.IsSceneRoleDetermined && _entityManager.IsSceneHost,
             IsSceneClient = () => _entityManager.IsSceneRoleDetermined && !_entityManager.IsSceneHost,
