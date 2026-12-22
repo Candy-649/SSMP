@@ -17,8 +17,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Rules for boss rooms whose fight starts from an event instead of a trigger, like talking, challenging the boss, or a
 /// signal from another object: the event waits until every player is in the room. The room is where the camera locks
 /// inside the boss scene, bounded by the gates of the room. An arena that counts as a boss waits the same way (see
-/// BossRoomCoop.Arenas). Events that other players' objects send to bosses are passed on to the scene host, whose game
-/// leads the bosses.
+/// BossRoomCoop.Arenas). Events that other players' objects send to bosses before the fight are passed on to the scene
+/// host, whose game starts it.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>

@@ -51,8 +51,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// 12-21, 21:28:08; both games have them for their own player, as each has the room around them).
 ///
 /// A creature that goes after no one stays with the game that ran it last. One that was never handed over is the scene
-/// host's, and so is one whose runner left the room or the game (see <see cref="GiveBackRunsOf"/>), and a boss, whose
-/// fight the scene host's game runs. Only a member in the room whose game is told the creatures here is handed one (see
+/// host's, and so is one whose runner left the room or the game (see <see cref="GiveBackRunsOf"/>). A boss is handed
+/// over like any creature (USER 12-22 "那首领也可以追谁谁跑呀，这个不冲突呀"); until 0.5.35 it stayed with the scene host's
+/// game, whoever it went after. What of its fight is no creature, like the controller that calls its moves (see
+/// CoopSave.DirectedFights) and the start of the fight, stays with that game, and tells the boss there and in every
+/// other game. Only a member in the room whose game is told the creatures here is handed one (see
 /// SendOwnCreaturesTo): a game that has them where the room starts them would run them from there. A member who comes
 /// in is told by each game which creatures it runs (see <see cref="TellRunsTo"/>). With three or four players, each
 /// creature is run by the game of the one it goes after, and every other game follows that one; two handovers of one
@@ -219,7 +222,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Asks the game that runs a creature for it, as a state machine of it has waited here for a step of that game's for
     /// <see cref="AskAfter"/>, and each time that it has for as long again: that game may not have it out, and would never
-    /// take one (see <see cref="OnAskedFor"/>). Not for a boss, which the scene host's game runs however long it takes.
+    /// take one (see <see cref="OnAskedFor"/>).
     /// </summary>
     /// <param name="fsm">The state machine that waits.</param>
     /// <param name="held">How it waits.</param>
@@ -232,8 +235,7 @@ internal partial class CoopSave {
         var creature = OwnCreatures.Owning(fsm.GameObject);
         if (creature == null || !creature.activeInHierarchy ||
             _askedAt.TryGetValue(creature, out var asked) && now - asked < AskAfter ||
-            !OwnCreatures.FollowsSceneHost(creature) || OwnCreatures.IsMarkedDead(creature) ||
-            BossRoomCoop.FindBossRoot(creature.transform) != null) {
+            !OwnCreatures.FollowsSceneHost(creature) || OwnCreatures.IsMarkedDead(creature)) {
             return;
         }
 
@@ -270,12 +272,6 @@ internal partial class CoopSave {
     /// <param name="creature">The creature.</param>
     /// <param name="code">The number of the player.</param>
     private void HandOver(GameObject creature, ushort code) {
-        // A boss stays with the scene host's game, which runs its room, its arena and the parts of its fight, and every
-        // step of it goes with those there
-        if (BossRoomCoop.FindBossRoot(creature.transform) != null) {
-            return;
-        }
-
         var number = ++_handOvers;
         OwnCreatures.SetRunner(creature, new OwnCreatures.Runner(code, false, number));
         ForgetStepsCame(creature);
