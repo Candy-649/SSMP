@@ -33,6 +33,14 @@ internal partial class CoopSave {
     private readonly Dictionary<string, int> _roomVisits = new();
 
     /// <summary>
+    /// The number after which the visits of a room that nobody was in yet are counted: another one each time the
+    /// player who comes to the server first does so, told with the visits to who comes after. Counted from none, the
+    /// first visit of each room rolled the same every time that the game was started: the same gulls rested for the
+    /// same moments in two test runs (12-22; USER 11-30 "如果是同一个种子，每次抽出来的也不是一个数啊").
+    /// </summary>
+    private int _visitsFrom = RollVisitsFrom();
+
+    /// <summary>
     /// The visit of each load of a room that this game is in or on its way into, by the handle of its scene: as the
     /// next room loads, the things of the room being left go on in its visit, as they do in the game of a member who
     /// stays there.
@@ -158,7 +166,11 @@ internal partial class CoopSave {
     /// <returns>The number of the visit.</returns>
     private int StartVisit(Scene room) {
         TellStartedVisit();
-        _roomVisits.TryGetValue(room.name, out var last);
+        var heard = _roomVisits.TryGetValue(room.name, out var last);
+        if (!heard) {
+            last = _visitsFrom;
+        }
+
         var inIt = _playerData.Values.FirstOrDefault(player => player.Room == room.name);
         var visit = inIt != null ? last : last + 1;
         _visitsByLoad[room.handle] = visit;
@@ -167,7 +179,7 @@ internal partial class CoopSave {
         if (inIt != null) {
             Logger.Info(
                 $"[Room visits] '{room.name}' goes on in its visit {last} here, which {inIt.Username} is in" +
-                (last == 0 ? ", though this game has heard of no visit of it" : "")
+                (heard ? "" : ", though this game has heard of no visit of it")
             );
             return visit;
         }
@@ -208,6 +220,7 @@ internal partial class CoopSave {
     /// </summary>
     private void ForgetRoomVisits() {
         _roomVisits.Clear();
+        _visitsFrom = RollVisitsFrom();
         if (IsInGame() && _visitRoom.Length > 0) {
             _roomVisits[_visitRoom] = _visit;
         }
@@ -215,17 +228,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells a player who came to the server, or the members once the saves were checked with them (see FinishCheck),
-    /// how many visits each room had, as this game counts them.
+    /// how many visits each room had, as this game counts them, and from what number those of the others are counted.
     /// </summary>
     /// <param name="to">The player who came to the server, or null for every member.</param>
     private void SendRoomVisits(ushort? to = null) {
-        if (_roomVisits.Count == 0) {
-            return;
-        }
-
         var update = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomVisit,
-            Key = 1,
+            Key = (ulong) _visitsFrom,
             Names = _roomVisits.Keys.ToList(),
             Amounts = _roomVisits.Values.ToList()
         };
@@ -242,11 +251,21 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Rolls a number after which the visits of rooms are counted (see <see cref="_visitsFrom"/>), none of the game's
+    /// own rolls.
+    /// </summary>
+    private static int RollVisitsFrom() => new System.Random().Next(1, 1 << 20);
+
+    /// <summary>
     /// Takes the number of a visit that another game started, or how many visits each room had there (see
     /// <see cref="SendRoomVisits"/>), of which this game keeps the higher.
     /// </summary>
     private void OnRoomVisit(ClientPlayerData player, CoopSaveUpdate update) {
-        var counts = update.Key == 1;
+        var counts = update.Key != 0;
+        if (counts) {
+            _visitsFrom = (int) update.Key;
+        }
+
         var count = update.Names.Count;
         for (var i = 0; i < count; i++) {
             var room = update.Names[i];

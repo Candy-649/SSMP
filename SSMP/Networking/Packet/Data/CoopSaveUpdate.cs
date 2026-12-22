@@ -926,8 +926,9 @@ internal enum CoopSaveUpdateKind : byte {
     /// The visits of rooms, under which what a room rolls as it starts rolls alike in every game (see
     /// CoopSave.RoomVisits): <see cref="CoopSaveUpdate.Names"/> holds the scenes of the rooms and
     /// <see cref="CoopSaveUpdate.Amounts"/> the number of each one's visit. With <see cref="CoopSaveUpdate.Key"/> 0,
-    /// the sender's player came into the room with nobody else in it and started that visit; with 1, they are how many
-    /// visits each room had in the sender's game, of which every member keeps the higher.
+    /// the sender's player came into the room with nobody else in it and started that visit; else they are how many
+    /// visits each room had in the sender's game, of which every member keeps the higher, and the key is the number
+    /// after which those of a room that nobody was in yet are counted.
     /// </summary>
     RoomVisit,
 
