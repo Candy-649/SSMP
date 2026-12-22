@@ -318,10 +318,19 @@ public static class EventHooks {
         }
     }
 
+    /// <summary>
+    /// Whether the hooks on what the game reads its texts by are set.
+    /// </summary>
+    private static bool _languageIsHooked;
+
     private static void OnUIManagerAwake(Action<UIManager> orig, UIManager self) {
         orig(self);
 
-        HookLanguage();
+        // Once: the game makes its UI anew each time that it goes back to the main menu
+        if (!_languageIsHooked) {
+            _languageIsHooked = true;
+            HookLanguage();
+        }
     }
 
     /// <summary>

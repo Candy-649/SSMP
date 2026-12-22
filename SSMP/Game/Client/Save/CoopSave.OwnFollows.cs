@@ -27,7 +27,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// it, gone on from the word at its speed and pulled toward it: there it went after where the player was a whole ping
 /// before, as the scene host's went after the figure of that player, and the player chased saw it answer them a ping
 /// late. A knockback here plays out first, as there (see <see cref="OwnFollowAfterKnock"/>), and so does a stand still
-/// of the whole game (see <see cref="_followHeldAfterStill"/>).
+/// of the whole game (see <see cref="_stoodStillAt"/>).
 ///
 /// Handed over in the middle of such a move, as it turned to another player (see CoopSave.OwnRunners), the creature
 /// goes after them at once in the game of that player, which tells where it is there, and in every other game from that
@@ -41,8 +41,8 @@ internal partial class CoopSave {
     /// What an update of a creature that every game runs by itself is when the scene host's game tells where it is in a
     /// move after a player (see <see cref="TellOwnFollows"/>): the state machine and state of the move, whom it goes
     /// after in <see cref="CoopSaveUpdate.Part"/>, where it is and how fast it goes in
-    /// <see cref="CoopSaveUpdate.Values"/>, x, y and the two speeds, and how many such words that game sent before it
-    /// in <see cref="CoopSaveUpdate.Sequence"/>.
+    /// <see cref="CoopSaveUpdate.Values"/>, x, y and the two speeds, with the time of that game to the server and back
+    /// after them, and how many such words that game sent before it in <see cref="CoopSaveUpdate.Sequence"/>.
     /// </summary>
     private const ushort OwnFollowPart = 23;
 
@@ -58,10 +58,10 @@ internal partial class CoopSave {
     private const float OwnFollowLifetime = 0.6f;
 
     /// <summary>
-    /// How long after its knockback here ends a creature is still not put where the scene host's is, besides the
-    /// round trip: the word of where it is there tells of the knockback only a round trip after the blow, and put
-    /// where that one was, its knockback was undone (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而
-    /// 重置部分位移").
+    /// How long after its knockback here ends a creature is still not put where the scene host's is, besides the time
+    /// there and back between the two games (see <see cref="OwnFollow.RoundTrip"/>): the word of where it is there tells
+    /// of the knockback only that long after the blow, and put where that one was, its knockback was undone (USER 11-18
+    /// "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移").
     /// </summary>
     private const float OwnFollowAfterKnock = 0.1f;
 
@@ -76,7 +76,9 @@ internal partial class CoopSave {
     private ulong _ownFollowWords;
 
     /// <summary>
-    /// A word of the scene host's game of where a creature, or a part of one, is in a move after a player.
+    /// A word of the scene host's game of where a creature, or a part of one, is in a move after a player, with the time
+    /// in seconds that a word takes from this game to that one and back: that of each of the two to the server and back,
+    /// which is nothing for the game that runs the server.
     /// </summary>
     private sealed record OwnFollow(
         ushort From,
@@ -86,6 +88,7 @@ internal partial class CoopSave {
         Vector2 Place,
         Vector2 Speed,
         float CameAt,
+        float RoundTrip,
         bool Over = false
     );
 
@@ -103,19 +106,19 @@ internal partial class CoopSave {
         _followingHost = new();
 
     /// <summary>
-    /// Until when a creature knocked back here is not put where the scene host's is (see
+    /// When a creature was last seen knocked back here, for which it is not put where the scene host's is a while (see
     /// <see cref="OwnFollowAfterKnock"/>).
     /// </summary>
-    private readonly Dictionary<GameObject, float> _followHeldAfterKnock = new();
+    private readonly Dictionary<GameObject, float> _knockedHereAt = new();
 
     /// <summary>
-    /// Until when no creature here is put where the game that runs it has it, as this game stood still or went slower,
-    /// as at a clash: as long after that as after a knockback (see <see cref="OwnFollowAfterKnock"/>). Both games stand
+    /// When this game last stood still or went slower, as at a clash, for which no creature here is put where the game
+    /// that runs it has it for as long as after a knockback (see <see cref="OwnFollowAfterKnock"/>). Both games stand
     /// still for as long, but each at the moment of the move that its creature is at then, and the words of that while
     /// tell of another moment of it: a flyer in the middle of its leap was put on 3.6 and back 5.6 at one clash of
     /// another creature (12-21, two test games).
     /// </summary>
-    private float _followHeldAfterStill;
+    private float _stoodStillAt = float.NegativeInfinity;
 
     /// <summary>
     /// Tells where its creatures in moves after a player are, if this game is the scene host's, and looks over the
@@ -123,8 +126,7 @@ internal partial class CoopSave {
     /// </summary>
     private void UpdateOwnFollows() {
         if (Time.timeScale < 1f) {
-            _followHeldAfterStill =
-                Time.unscaledTime + _netClient.UpdateManager.AverageRtt / 1000f + OwnFollowAfterKnock;
+            _stoodStillAt = Time.unscaledTime;
         }
 
         TellOwnFollows();
@@ -166,7 +168,7 @@ internal partial class CoopSave {
                     FsmName = MachineKeys.Of(machine),
                     StateName = state.Name,
                     Part = ThrownThings.CodeOf?.Invoke(AimedAtHere(moving)) ?? ThrownThings.NoPlayer,
-                    Values = [at.x, at.y, speed.x, speed.y],
+                    Values = [at.x, at.y, speed.x, speed.y, _netClient.UpdateManager.AverageRtt],
                     Sequence = ++_ownFollowWords
                 });
                 break;
@@ -180,7 +182,7 @@ internal partial class CoopSave {
     /// way, and, if it is in the move here too, whom it goes after there, and puts it there if it is far from it.
     /// </summary>
     private void TakeOwnFollow(ClientPlayerData player, GameObject moving, CoopSaveUpdate update) {
-        if (update.Values.Count < 4 || player.IsBackWithin(OwnFollowInterval) ||
+        if (update.Values.Count < 5 || player.IsBackWithin(OwnFollowInterval) ||
             _ownFollows.TryGetValue(moving, out var had) && had.From == player.Id && had.Number >= update.Sequence) {
             return;
         }
@@ -188,7 +190,7 @@ internal partial class CoopSave {
         var word = _ownFollows[moving] = new OwnFollow(
             player.Id, update.Sequence, update.FsmName, update.StateName,
             new Vector2(update.Values[0], update.Values[1]), new Vector2(update.Values[2], update.Values[3]),
-            Time.unscaledTime
+            Time.unscaledTime, 2f * WordAge(update.Values[4])
         );
         if (MachineKeys.FindOn(moving, update.FsmName) is not { } machine) {
             return;
@@ -234,7 +236,7 @@ internal partial class CoopSave {
     /// Puts a creature in a move after a player where the scene host's was as that game told it, going as fast as it
     /// went there, if it is farther from it than <see cref="OwnCreatureNear"/>; not one knocked back here, through its
     /// knockback and a round trip after (see <see cref="OwnFollowAfterKnock"/>), nor any as long after this game stood
-    /// still (see <see cref="_followHeldAfterStill"/>). By the first word of the game that it was handed to, as it
+    /// still (see <see cref="_stoodStillAt"/>). By the first word of the game that it was handed to, as it
     /// turned to another player in the middle of the move, it is put there however near, but where it would touch the
     /// local player there with a part of it that hurts them (see StaysAtPut).
     /// </summary>
@@ -245,8 +247,10 @@ internal partial class CoopSave {
         var at = OwnCreatures.BodyOf(moving).position;
         var away = Vector2.Distance(word.Place, at);
         NoteFollowing(moving, word, away);
-        if (_followHeldAfterKnock.TryGetValue(moving, out var until) && Time.unscaledTime < until ||
-            Time.unscaledTime < _followHeldAfterStill ||
+        var stirredAt = _knockedHereAt.TryGetValue(moving, out var knockedAt)
+            ? Mathf.Max(knockedAt, _stoodStillAt)
+            : _stoodStillAt;
+        if (Time.unscaledTime < stirredAt + word.RoundTrip + OwnFollowAfterKnock ||
             (turned
                 ? moving.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling ||
                   Catches.WouldTouchTheLocalPlayer(moving, word.Place - (Vector2) at)
@@ -341,8 +345,7 @@ internal partial class CoopSave {
                        !ComparesWith(word, machine.Fsm)) {
                 EndFollowingHost(moving);
             } else if (moving.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling) {
-                _followHeldAfterKnock[moving] =
-                    Time.unscaledTime + _netClient.UpdateManager.AverageRtt / 1000f + OwnFollowAfterKnock;
+                _knockedHereAt[moving] = Time.unscaledTime;
             }
         }
     }
@@ -356,7 +359,7 @@ internal partial class CoopSave {
             return;
         }
 
-        _followHeldAfterKnock.Remove(moving);
+        _knockedHereAt.Remove(moving);
         if (moving != null) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(moving)}' went after a player by itself in " +
@@ -373,7 +376,7 @@ internal partial class CoopSave {
     private void ForgetOwnFollows() {
         _ownFollows.Clear();
         _followingHost.Clear();
-        _followHeldAfterKnock.Clear();
+        _knockedHereAt.Clear();
         _nextOwnFollowWord = 0f;
     }
 }
