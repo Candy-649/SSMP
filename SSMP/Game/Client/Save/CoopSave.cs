@@ -272,7 +272,8 @@ internal partial class CoopSave {
             // off
             ("take off what the creatures lost before they started", Entity.OwnLosses.UpdateStarting),
             // Also once the partner is gone, so that what came for an ally that came out here at their word is taken
-            ("take the words that waited for a creature to come out", UpdateComingOut)
+            ("take the words that waited for a creature to come out", UpdateComingOut),
+            ("take the local player along with the submarine", UpdateSubmarine)
         ];
     }
 
@@ -365,6 +366,7 @@ internal partial class CoopSave {
         RegisterWorldRumbleHooks();
         RegisterJournalKillHooks();
         RegisterNpcTalkHooks();
+        RegisterSubmarineHooks();
         ToldParts.RegisterHooks();
         TimedThrows.RegisterHooks();
         WishDrops.RegisterHooks();
@@ -1323,6 +1325,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.RoomCounts:
                 OnRoomCounts(player, update);
+                break;
+            case CoopSaveUpdateKind.SubmarineLeaves:
+                OnSubmarineLeaves(player, update);
                 break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);

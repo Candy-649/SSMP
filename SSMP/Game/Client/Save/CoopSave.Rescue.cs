@@ -1933,15 +1933,26 @@ internal partial class CoopSave {
         HutongGames.PlayMaker.Fsm fsm,
         HutongGames.PlayMaker.FsmState toState
     ) {
-        if (_rescue is not { Outcome: RescueOutcome.Waiting } rescue || fsm.GameObject == null ||
-            !TakesEveryoneAlong.Contains((fsm.GameObject.name, fsm.Name, toState.Name))) {
+        if (fsm.GameObject != null && TakesEveryoneAlong.Contains((fsm.GameObject.name, fsm.Name, toState.Name))) {
+            StandUpTakenAlong(
+                $"'{fsm.GameObject.name}'",
+                Lang.Pick("Your teammate opened the way on. You are back on your feet.", "队友把路打通了，你站起来了。")
+            );
+        }
+    }
+
+    /// <summary>
+    /// Stands the local player up where they lie, if they lie in their cocoon, as something takes everyone along.
+    /// </summary>
+    /// <param name="what">What takes them along, for the log.</param>
+    /// <param name="note">What the local player is told.</param>
+    private void StandUpTakenAlong(string what, string note) {
+        if (_rescue is not { Outcome: RescueOutcome.Waiting } rescue) {
             return;
         }
 
-        Logger.Info($"'{fsm.GameObject.name}' takes everyone along while the local player lay waiting, so they get up");
-        rescue.StandUpNote = Lang.Pick(
-            "Your teammate opened the way on. You are back on your feet.", "队友把路打通了，你站起来了。"
-        );
+        Logger.Info($"{what} takes everyone along while the local player lay waiting, so they get up");
+        rescue.StandUpNote = note;
         rescue.Outcome = RescueOutcome.Rescued;
     }
 

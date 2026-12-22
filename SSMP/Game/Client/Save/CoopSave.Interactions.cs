@@ -429,6 +429,12 @@ internal partial class CoopSave {
 
         StandUpAsTheRoomTakesThemAlong(self, toState);
 
+        try {
+            NoteSubmarineLeaves(self, toState);
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // The chain of a pull switch, or a pole that bends, whose ring the local player let go of while a member still
         // holds it here stays held, and a pole that bent as far as it goes for members alone throws nobody off here
         // (see CoopSave.PullRings)

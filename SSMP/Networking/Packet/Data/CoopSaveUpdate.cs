@@ -965,5 +965,12 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Amounts"/> holds for each how many numbers follow for it, then the number of each of
     /// its actions that rolled with how often it did.
     /// </summary>
-    RoomCounts
+    RoomCounts,
+
+    /// <summary>
+    /// The submarine that the sender's player is in leaves for the place that they picked (see CoopSave.Submarine):
+    /// <see cref="CoopSaveUpdate.Scene"/> names its scene, <see cref="CoopSaveUpdate.Amounts"/> holds the number of the
+    /// place and <see cref="CoopSaveUpdate.Values"/> the way that the film shows it going.
+    /// </summary>
+    SubmarineLeaves
 }
