@@ -133,7 +133,7 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Ends the talks of a player who left the room or the game.
+    /// Ends the talks of a player who left the room or the game, or whose game this one no longer hears.
     /// </summary>
     private void EndNpcTalksOf(ushort id, string username) {
         foreach (var person in BusyPeople.EndAllOf(id)) {

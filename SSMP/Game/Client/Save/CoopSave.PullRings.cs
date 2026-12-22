@@ -700,9 +700,6 @@ internal partial class CoopSave {
             Logger.Warn($"Could not give back the creatures that {player.Username}'s game ran: {e.Message}");
         }
 
-        // The people they talked to are free (see CoopSave.NpcTalks)
-        EndNpcTalksOf(player.Id, player.Username);
-
         // The heat lamps are whole for them when they come back, as the room loads anew (see CoopSave.HeatLamps)
         try {
             RestoreHeatLamps(player, false);
@@ -712,12 +709,13 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Lets go of every ring that members hold here and every cog that stands still for them here, for a session that
-    /// ends while the room stays: nothing comes of them from their games any more.
+    /// Lets go of every ring that members hold here, every cog that stands still for them here and every person whom
+    /// they talk to, for a session that ends while the room stays: nothing comes of them from their games any more.
     /// </summary>
     private void LetGoOfMemberHolds() {
         var holders = _ringHolders.Members
             .Concat(_cogsStoppedForMembers.Members)
+            .Concat(BusyPeople.Members)
             .Distinct()
             .ToList();
         foreach (var id in holders) {
@@ -726,15 +724,17 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Lets go of all that a member held in the room: the plates they stood on, the cogs that held them and the rings
-    /// they held, for a member who left the room or the save, or whose session ended (D48). The hatches and toll
-    /// benches that they keep open or up in their games go with the save (ForgetTrapdoorsOf, ForgetTollBenchesOf).
+    /// Lets go of all that a member held in the room: the cogs that held them, the rings they held and the people they
+    /// talked to (see CoopSave.NpcTalks), for a member who left the room or the save, or whose session ended (D48). The
+    /// hatches and toll benches that they keep open or up in their games go with the save (ForgetTrapdoorsOf,
+    /// ForgetTollBenchesOf).
     /// </summary>
     /// <param name="id">The ID of the member.</param>
     /// <param name="name">The name of the member, for the log.</param>
     private void LetGoOfHoldsOf(ushort id, string name) {
         ForgetCogsOf(id);
         ForgetRingHoldsOf(id, name);
+        EndNpcTalksOf(id, name);
     }
 
     /// <summary>

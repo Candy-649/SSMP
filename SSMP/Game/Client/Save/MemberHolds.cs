@@ -5,9 +5,9 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// The members who hold each thing of a kind that stays held while anyone holds it (D48): the plates they stand on, the
-/// rings they hang on, the cogs that caught them, the hatches and toll benches they keep open or up in their games.
-/// Each kind does what holding and letting go do in its own code, and asks this whether a member's word let a thing go
-/// as the last of them, and which things a member who left held.
+/// rings they hang on, the cogs that caught them, the hatches and toll benches they keep open or up in their games, the
+/// people they talk to. Each kind does what holding and letting go do in its own code, and asks this whether a member's
+/// word let a thing go as the last of them, and which things a member who left held.
 /// </summary>
 /// <typeparam name="TKey">What a thing of the kind is known by.</typeparam>
 internal sealed class MemberHolds<TKey> where TKey : notnull {

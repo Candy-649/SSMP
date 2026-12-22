@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using SSMP.Game.Client.Save;
 using UnityEngine;
 
 namespace SSMP.Game.Client;
@@ -25,18 +27,14 @@ internal static class BusyPeople {
     internal const ushort LocalPlayer = ushort.MaxValue;
 
     /// <summary>
-    /// A talk of one or more players with a person, with the parts of the person besides the character's object and
-    /// what is under it.
+    /// The players in a talk now, by the object of the character that each talk is with.
     /// </summary>
-    private sealed class Talk {
-        public readonly HashSet<ushort> Players = [];
-        public readonly HashSet<GameObject> Parts = [];
-    }
+    private static readonly MemberHolds<GameObject> Talkers = new();
 
     /// <summary>
-    /// The talks there are now, by the object of the character that each is with.
+    /// The parts of each person in a talk besides the character's object and what is under it.
     /// </summary>
-    private static readonly Dictionary<GameObject, Talk> Talks = new();
+    private static readonly Dictionary<GameObject, HashSet<GameObject>> Parts = new();
 
     /// <summary>
     /// The state machine that a part that takes blows tells of them, which is private.
@@ -63,27 +61,25 @@ internal static class BusyPeople {
     /// <summary>
     /// Whether anyone is in a talk now.
     /// </summary>
-    internal static bool Any => Talks.Count > 0;
+    internal static bool Any => Parts.Count > 0;
 
     /// <summary>
-    /// Notes that a player started a talk with a character, returning whether it was free before.
+    /// The other players who are in a talk now.
+    /// </summary>
+    internal static IEnumerable<ushort> Members => Talkers.Members.Where(player => player != LocalPlayer);
+
+    /// <summary>
+    /// Notes that a player started a talk with a character.
     /// </summary>
     /// <param name="person">The object of the character.</param>
     /// <param name="npc">The character, if this game has it there.</param>
     /// <param name="player">The number of the player, or <see cref="LocalPlayer"/>.</param>
-    internal static bool Start(GameObject person, NPCControlBase? npc, ushort player) {
-        if (!Talks.TryGetValue(person, out var talk)) {
-            talk = new Talk();
-            Talks[person] = talk;
-        }
-
+    internal static void Start(GameObject person, NPCControlBase? npc, ushort player) {
+        Talkers.Hold(person, player);
+        Parts.TryAdd(person, []);
         if (npc != null) {
-            AddPartsOf(npc, talk.Parts);
+            AddPartsOf(npc, Parts[person]);
         }
-
-        var wasFree = talk.Players.Count == 0;
-        talk.Players.Add(player);
-        return wasFree;
     }
 
     /// <summary>
@@ -91,8 +87,8 @@ internal static class BusyPeople {
     /// character is named only as it begins.
     /// </summary>
     internal static void AddParts(GameObject person, NPCControlBase npc) {
-        if (Talks.TryGetValue(person, out var talk)) {
-            AddPartsOf(npc, talk.Parts);
+        if (Parts.TryGetValue(person, out var parts)) {
+            AddPartsOf(npc, parts);
         }
     }
 
@@ -102,16 +98,12 @@ internal static class BusyPeople {
     /// <param name="person">The object of the character, which may be gone.</param>
     /// <param name="player">The number of the player, or <see cref="LocalPlayer"/>.</param>
     internal static bool End(GameObject person, ushort player) {
-        if (!Talks.TryGetValue(person, out var talk)) {
+        Talkers.Release(person, player);
+        if (Talkers.IsHeld(person)) {
             return false;
         }
 
-        talk.Players.Remove(player);
-        if (talk.Players.Count > 0) {
-            return false;
-        }
-
-        Talks.Remove(person);
+        Parts.Remove(person);
         return true;
     }
 
@@ -120,15 +112,9 @@ internal static class BusyPeople {
     /// free now.
     /// </summary>
     internal static List<GameObject> EndAllOf(ushort player) {
-        var freed = new List<GameObject>();
-        foreach (var pair in Talks) {
-            if (pair.Value.Players.Remove(player) && pair.Value.Players.Count == 0) {
-                freed.Add(pair.Key);
-            }
-        }
-
+        var freed = Talkers.Forget(player);
         foreach (var person in freed) {
-            Talks.Remove(person);
+            Parts.Remove(person);
         }
 
         return freed;
@@ -138,7 +124,8 @@ internal static class BusyPeople {
     /// Forgets every talk, as the room goes.
     /// </summary>
     internal static void Clear() {
-        Talks.Clear();
+        Talkers.Clear();
+        Parts.Clear();
     }
 
     /// <summary>
@@ -146,7 +133,7 @@ internal static class BusyPeople {
     /// noises for a state machine of theirs is too.
     /// </summary>
     internal static bool IsBusy(Component part) {
-        if (Talks.Count == 0 || part == null) {
+        if (!Any || part == null) {
             return false;
         }
 
@@ -167,12 +154,12 @@ internal static class BusyPeople {
     /// a state machine that runs the talk.
     /// </summary>
     internal static bool IsBusy(GameObject thing) {
-        if (Talks.Count == 0 || thing == null) {
+        if (!Any || thing == null) {
             return false;
         }
 
-        foreach (var pair in Talks) {
-            if (pair.Key != null && (thing.transform.IsChildOf(pair.Key.transform) || pair.Value.Parts.Contains(thing))) {
+        foreach (var pair in Parts) {
+            if (pair.Key != null && (thing.transform.IsChildOf(pair.Key.transform) || pair.Value.Contains(thing))) {
                 return true;
             }
         }

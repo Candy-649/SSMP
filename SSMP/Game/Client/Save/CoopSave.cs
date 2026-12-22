@@ -1057,9 +1057,6 @@ internal partial class CoopSave {
             Logger.Warn($"Could not give back the creatures that {username}'s game ran: {e.Message}");
         }
 
-        // The people they talked to are free (see CoopSave.NpcTalks)
-        EndNpcTalksOf(id, username);
-
         // What they held in the room lets go even where the check with them was over already, as when a newer round
         // began before their hello came (review of 6411a46: a cog that held them stood still for good)
         LetGoOfHoldsOf(id, username);
