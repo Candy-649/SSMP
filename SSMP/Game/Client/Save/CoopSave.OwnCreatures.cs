@@ -698,14 +698,15 @@ internal partial class CoopSave {
     /// way of their own here, in a game that follows the scene host's, with until when, in unscaled time, the steps of
     /// the scene host's of them are from before the blow there (see <see cref="AwaitsLocalBlow"/>), the number of the
     /// blow (see Blow.Number), which the answer of that game names: an answer to an earlier blow is from
-    /// before this one there, and the state that the blow set it off into here, the first of its way, into which a
-    /// blow there turns it only from some states (see <see cref="CanTurnInto"/>).
+    /// before this one there, and the state that the blow set it off into here, the first of its way that the answer
+    /// has not come to yet, into which a blow there turns it only from some states (see <see cref="CanTurnInto"/>).
     /// </summary>
     private readonly Dictionary<Fsm, (float Until, uint Strike, string Into)> _awaitedBlows = new();
 
     /// <summary>
     /// The newest step of the scene host's of each state machine in <see cref="_awaitedBlows"/> that was let go of as
-    /// from before the blow there, with whose game it came from: taken as the wait for the answer runs out with no
+    /// from before the blow there, or as one of the answer that the creature did not take here on its way to what the
+    /// blow set off, with whose game it came from: taken as the wait for the answer runs out with no
     /// answer, as the scene host's creature, in which the blow set nothing off there, went on meanwhile, and a state
     /// machine here waited for the step after it (review of 45dad32).
     /// </summary>
@@ -1611,7 +1612,7 @@ internal partial class CoopSave {
         var step = new OwnStep(
             toState.Name, SharedDice.RollCounts(creature), body.position, body.localScale.x,
             target != null ? target.transform.position.x - body.position.x : 0f, _ownWays.Contains(self),
-            Time.unscaledTime, looks, self.ActiveStateName, alone
+            Time.unscaledTime, looks, self.ActiveStateName, alone, Blow.IsLocalPlayers ? blow?.Number ?? 0 : 0
         );
         if (KeptOwnSteps(self) is not { } steps) {
             steps = [];
@@ -3385,8 +3386,8 @@ internal partial class CoopSave {
         // (review of f2a55f9: the answer to the first of two blows let go of the wait for the second, and the steps of
         // that game from before the second played over what it set off here)
         var answersOwnBlowOtherwise = false;
-        if (update.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, update) &&
-            _awaitedBlows.TryGetValue(fsm, out var awaited) && awaited.Strike == update.Sequence) {
+        var isAtOwnBlow = update.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, update);
+        if (isAtOwnBlow && _awaitedBlows.TryGetValue(fsm, out var awaited) && awaited.Strike == update.Sequence) {
             _awaitedBlows.Remove(fsm);
             _stepsBeforeBlow.Remove(fsm);
             answersOwnBlowOtherwise = !HasOwnStep(fsm, update);
@@ -3420,6 +3421,31 @@ internal partial class CoopSave {
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
                 $"game, which it is past here, in '{fsm.ActiveStateName}', where it goes on"
+            );
+            return;
+        }
+
+        // A step of the answer of the scene host's game to a blow of this game's player that the creature did not take
+        // here is let go of while the answer has yet to come to one that the blow set off here, among which its next
+        // steps are found, and the wait for the answer goes on. The one here had held still at the blow before a step
+        // that waits for that game's, which there it went through, and the same blow took both on from there. Taken,
+        // that step put it back before what the blow had set off here, and what came after it was found to be played
+        // already: the great gull of the tavern, which Luminary's blow had stunned to fly off, was put back into its
+        // fight in her game, which ran it from then on for both, and as its stun had put it out of reach, no needle
+        // reached it any more (both logs of 12-22, 22:47:42.404; USER "我突然打不到这个boss了"). Where the answer never
+        // comes to it, the last one let go of is taken (see TakeStepLetGo)
+        var strikeThere = (uint) update.Sequence;
+        if (isAtOwnBlow && !HasOwnStep(fsm, update) && FirstOwnStepAt(fsm, strikeThere) is { } yetToCome) {
+            if (!_awaitedBlows.ContainsKey(fsm)) {
+                _awaitedBlows[fsm] = (Time.unscaledTime + LocalBlowAnswerWait, strikeThere, yetToCome.State);
+            }
+
+            _stepsBeforeBlow[fsm] = (player, update);
+            TakeWhomItGoesAfter(player, creature, update);
+            Logger.Info(
+                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
+                $"game at the blow of this game's player on its way to '{yetToCome.State}', which the blow took it " +
+                $"to here already, and goes on from '{fsm.ActiveStateName}'"
             );
             return;
         }
@@ -6616,8 +6642,22 @@ internal partial class CoopSave {
                 $"blow of this game's player in {LocalBlowAnswerWait:F0}s, and takes the newest step of " +
                 $"'{pair.Key.Name}' that it let go of meanwhile, '{newest.Step.StateName}'"
             );
-            OnOwnCreature(newest.Player, newest.Step);
+            TakeStepLetGo(pair.Key, newest.Player, newest.Step);
         }
+    }
+
+    /// <summary>
+    /// Has a state machine take the newest step of the scene host's that it let go of as it waited for the answer to a
+    /// blow of this game's player (see <see cref="_stepsBeforeBlow"/>). One of the answer itself, which came to an end
+    /// before it came to what the blow set off here, takes the creature out of that: it is no step of that game's.
+    /// </summary>
+    private void TakeStepLetGo(Fsm fsm, ClientPlayerData player, CoopSaveUpdate step) {
+        if (step.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, step) &&
+            _ownSteps.TryGetValue(fsm, out var own)) {
+            own.RemoveAll(each => each.Strike == step.Sequence);
+        }
+
+        OnOwnCreature(player, step);
     }
 
     /// <summary>
@@ -6673,7 +6713,7 @@ internal partial class CoopSave {
                 $"{update.Sequence} of this game's player, and takes the newest step of '{fsm.Name}' that it let go " +
                 $"of meanwhile, '{newest.Step.StateName}'"
             );
-            OnOwnCreature(newest.Player, newest.Step);
+            TakeStepLetGo(fsm, newest.Player, newest.Step);
         }
     }
 
@@ -7882,6 +7922,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The first of the steps that a state machine here took at a blow of this game's player that no step of the scene
+    /// host's answered yet (see <see cref="TakeOwnStep"/>), or null for none.
+    /// </summary>
+    private OwnStep? FirstOwnStepAt(Fsm fsm, uint strike) {
+        return KeptOwnSteps(fsm) is { } steps && steps.FindIndex(step => step.Strike == strike) is >= 0 and var index
+            ? steps[index]
+            : null;
+    }
+
+    /// <summary>
     /// The steps that a state machine of a creature that every game runs by itself keeps, the last one last, those
     /// taken longer ago than they are kept let go of but for the step that it is at (see
     /// <see cref="OwnStepsKeptFor"/>), or null for one that took none. In a leap that it plays here by itself, those
@@ -7984,8 +8034,9 @@ internal partial class CoopSave {
     /// its actions had rolled before (see SharedDice.RollCounts), where the creature was, the way it faced, how far
     /// across from it the player was that it looked at, whether it took it on a way of its own from a blow (see
     /// TakeOwnStep), when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>), whether the step looks
-    /// at the players (see <see cref="LooksAtPlayersAt"/>), the state that it left, and whether it took it by itself as
-    /// nothing came of the game that runs the creature (see CoopSave.OwnAlone).
+    /// at the players (see <see cref="LooksAtPlayersAt"/>), the state that it left, whether it took it by itself as
+    /// nothing came of the game that runs the creature (see CoopSave.OwnAlone), and the number of the blow of this
+    /// game's player that it took it at, or 0 (see <see cref="FirstOwnStepAt"/>).
     /// </summary>
     private readonly record struct OwnStep(
         string State,
@@ -7997,7 +8048,8 @@ internal partial class CoopSave {
         float At = 0f,
         bool Looks = false,
         string? From = null,
-        bool Alone = false
+        bool Alone = false,
+        uint Strike = 0
     );
 
     /// <summary>
