@@ -266,7 +266,7 @@ internal partial class CoopHits {
     /// Whether a creature that every game runs by itself, which an object is or is a part of, plays a move through here
     /// before steps of the scene host's that came meanwhile (see CoopSave.KeepsForAfterMove): a replay of a blow, a
     /// touch or a tink of another player on it waits until it has taken them, as they came before it there (see
-    /// <see cref="HoldReplay"/>; review of 06e0bad: a blow of the scene host's player set it off on a way of its own
+    /// <see cref="WaitTime"/>; review of 06e0bad: a blow of the scene host's player set it off on a way of its own
     /// here in the move before, and the steps from before the blow there played over that way after it).
     /// </summary>
     public static Func<GameObject, bool>? WaitsForAMove { get; set; }
@@ -282,36 +282,6 @@ internal partial class CoopHits {
     /// its number in their game, as their game told (see CoopSave.DiedOfBlow).
     /// </summary>
     public static Func<HealthManager, ushort, uint, bool>? DiedOfBlow { get; set; }
-
-    /// <summary>
-    /// How long a replay of the partner's hit or touch waits at most for a thing that counts hits to wait for hits again,
-    /// in seconds (see <see cref="HoldReplay"/>). The walls and the vines are back within a few tenths of a second after
-    /// a hit; one that is not by then won't be, and the replay is made all the same.
-    /// </summary>
-    private const float HeldReplayTime = 1f;
-
-    /// <summary>
-    /// The replays of the partner's hits and touches that wait for a thing that counts hits to wait for hits again, in
-    /// the order that they came, with the object and when each came (see <see cref="HoldReplay"/>).
-    /// </summary>
-    private readonly List<(CoopHitUpdate Update, GameObject Target, float Since)> _heldReplays = [];
-
-    /// <summary>
-    /// The replays that waited, taken out of <see cref="_heldReplays"/> to be gone through while those that still wait
-    /// go back into it (see <see cref="ReleaseHeldReplays"/>).
-    /// </summary>
-    private readonly List<(CoopHitUpdate Update, GameObject Target, float Since)> _releasingReplays = [];
-
-    /// <summary>
-    /// The state machine of another object that counts the hits on an object, by that object (see
-    /// <see cref="NoteCounter"/>).
-    /// </summary>
-    private static readonly ConditionalWeakTable<GameObject, PlayMakerFSM> CountersElsewhere = new();
-
-    /// <summary>
-    /// The test for a state that waits for hits, kept so that it is not made anew each time it is handed on.
-    /// </summary>
-    private static readonly Func<FsmState, bool> ListensForHitsTest = HitMachines.ListensForHits;
 
     /// <summary>
     /// Whether a copy of an attack of another player is hitting something here, which pays this game's player nothing.
@@ -657,9 +627,8 @@ internal partial class CoopHits {
         RegisterNoiseHooks();
         RegisterCannonHooks();
         RegisterPushHooks();
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent += ReleaseHeldReplays;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += TakeWaiting;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateEarlyThingStrikes;
     }
 
     /// <summary>
@@ -669,14 +638,10 @@ internal partial class CoopHits {
         GamePatcher.HitInDirectionDetour = null;
 
         _hooks.TakeOff();
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= TakeWaiting;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
-        MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateEarlyThingStrikes;
-        _heldReplays.Clear();
-        _earlyChases.Clear();
-        _earlyThingStrikes.Clear();
+        _waiting.Clear();
         _heldChasers.Clear();
-        _releasingReplays.Clear();
         ForgetThrownThings();
         ForgetToldBreaks();
         ForgetToldNoises();
@@ -719,77 +684,8 @@ internal partial class CoopHits {
             update.PlayerId = update.Striker;
         }
 
-        // A strike on a thing that a creature here has not thrown yet, as this game is a moment behind, waits for it
-        if (WaitsForItsThing(update)) {
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.EnemyTag) {
-            ShowTagPut(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ObjectTouch) {
-            ReplayTouch(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ObjectEvents) {
-            ReplayObjectEvents(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ObjectDirection) {
-            ReplayHitInDirection(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ObjectHurtPlayer) {
-            ReplayHurt(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ThrownChase) {
-            ApplyThrownChase(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ObjectSignWalk) {
-            WalkSignHere(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ObjectBreak) {
-            BreakAsTold(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.Freeze) {
-            FreezeAsTold(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.Noise) {
-            NoiseAsTold(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ThrownCatch) {
-            ShowThrownCatch(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.ThrownHold) {
-            ShowThrownHold(update);
-            return;
-        }
-
-        if (update.Kind == CoopHitKind.Push) {
-            PushAsTold(update);
-            return;
-        }
-
-        ReplayHit(update);
+        update.CameAt = Time.unscaledTime;
+        TakeOrWait(update);
     }
 
     /// <summary>
@@ -822,23 +718,24 @@ internal partial class CoopHits {
     /// the game that runs it (see SendBlow) goes on to the others once this game is through with it, replayed or with
     /// nothing here to take it, but not while it waits (see PassOnBlow).
     /// </summary>
-    /// <param name="update">The hit.</param>
-    /// <param name="waited">For a replay that waited for its thing to wait for hits again, how long it waited, in
-    /// seconds; null for one that has just come (see <see cref="HoldReplay"/>).</param>
-    private void ReplayHit(CoopHitUpdate update, float? waited = null) {
+    /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
+    private bool ReplayHit(CoopHitUpdate update) {
         // Passed on also by a game that does not run it now: the game of the player who struck had not heard yet that
         // it was handed to another, and the others get it from here all the same, the game that runs it too (see
         // CoopSave.OwnRunners)
-        if (TakeHit(update, waited) && update.ForRunner) {
+        var through = TakeHit(update);
+        if (through && update.ForRunner) {
             PassOnBlow(update);
         }
+
+        return through;
     }
 
     /// <summary>
     /// Replays a hit of the partner's attack here (see <see cref="ReplayHit"/>), returning whether this game is through
-    /// with it: false for one that waits (see <see cref="HoldReplay"/>).
+    /// with it: false where the thing cannot take it yet (see <see cref="WaitTime"/>).
     /// </summary>
-    private bool TakeHit(CoopHitUpdate update, float? waited) {
+    private bool TakeHit(CoopHitUpdate update) {
         var type = typeof(IHitResponder).Assembly.GetType(update.Responder);
         if (type == null || !typeof(IHitResponder).IsAssignableFrom(type)) {
             NotReplayed(update, "hit", "that kind of object is unknown here");
@@ -902,7 +799,7 @@ internal partial class CoopHits {
             return true;
         }
 
-        if (waited == null && HoldReplay(update, target)) {
+        if (MayWait(update) && (IsBetweenHits(target) || WaitsForAMove?.Invoke(target) == true)) {
             return false;
         }
 
@@ -977,8 +874,7 @@ internal partial class CoopHits {
 
         NoteCounter(component.gameObject);
         NoteReplayed(
-            update, "hit", response.response != IHitResponder.Response.None || answered, DescribeMoves(component),
-            waited
+            update, "hit", response.response != IHitResponder.Response.None || answered, DescribeMoves(component)
         );
 
         ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
@@ -1004,138 +900,6 @@ internal partial class CoopHits {
             NoteTraffic(
                 update.Scene, update.Path, $"passed on a hit of player {update.PlayerId} on {update.Responder}"
             );
-        }
-    }
-
-    /// <summary>
-    /// Keeps a replay of the partner's hit or touch on a thing that counts hits for later, while the thing does not wait
-    /// for hits but comes back to it by itself, as it does while it plays the last hit that it took. The hit counted in
-    /// the partner's game, so it counts here too, once the thing waits for hits again: two hits that came a moment apart
-    /// there arrive together here after a lost packet, or the partner's hit comes right after one of this player's own,
-    /// and a vine took the first and turned the second away in one game only. It opened in one game and stood in the
-    /// other (USER 10-29, "两边没有同时破墙，我都进去了，她还在外面打门"). The same as <see cref="LetReplaysPastHitPause"/>
-    /// does for the game's own breakable things. A replay that comes while others for the same thing wait, waits behind
-    /// them, and so does one on a creature that plays a move through here (see <see cref="WaitsForAMove"/>).
-    /// </summary>
-    /// <returns>Whether the replay waits.</returns>
-    private bool HoldReplay(CoopHitUpdate update, GameObject target) {
-        if (!IsHeld(target) && !IsBetweenHits(target) && WaitsForAMove?.Invoke(target) != true) {
-            return false;
-        }
-
-        _heldReplays.Add((update, target, Time.unscaledTime));
-        return true;
-    }
-
-    /// <summary>
-    /// Whether a replay for an object waits (see <see cref="HoldReplay"/>).
-    /// </summary>
-    private bool IsHeld(GameObject target) {
-        foreach (var held in _heldReplays) {
-            if (held.Target == target) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Whether a state machine that counts the hits on an object, its own or one of another object (see
-    /// <see cref="NoteCounter"/>), does not wait for one right now, but comes back to waiting by itself, as it does
-    /// while it plays the last hit that it took.
-    /// </summary>
-    private static bool IsBetweenHits(GameObject target) {
-        foreach (var fsm in target.GetComponents<PlayMakerFSM>()) {
-            if (IsBetweenHits(fsm)) {
-                return true;
-            }
-        }
-
-        return CountersElsewhere.TryGetValue(target, out var counter) && IsBetweenHits(counter);
-    }
-
-    private static bool IsBetweenHits(PlayMakerFSM? fsm) {
-        return fsm != null && fsm.isActiveAndEnabled && fsm.Fsm is { Started: true, ActiveState: { } state } &&
-               !HitMachines.ListensForHits(state) && HitMachines.CountsHits(fsm) &&
-               HitMachines.FindOnWay(fsm, state, ListensForHitsTest) != null;
-    }
-
-    /// <summary>
-    /// Notes the state machine of another object that felt the hit just made on an object, so that the replays of hits
-    /// on the object wait for that one too (see <see cref="IsBetweenHits(GameObject)"/>). A lump of metal counts the
-    /// hits on a part of it, and the boss who sleeps in the snow on the peak those on her body, which lies loose in the
-    /// room: a hit of the partner right after one of this player's was lost here, and counted there. Not a creature's
-    /// own state machine, which answers a hit on a part of it with a move as it comes.
-    /// </summary>
-    private void NoteCounter(GameObject struck) {
-        foreach (var (fsm, from, _) in _lastMoves) {
-            if (from != null && fsm.GameObject != struck && HitMachines.ListensForHitsOn(from, struck) &&
-                !fsm.GameObject.TryGetComponent<HealthManager>(out _)) {
-                CountersElsewhere.Remove(struck);
-                CountersElsewhere.Add(struck, fsm.FsmComponent);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Makes the replays that waited, in the order that they came, each once its thing waits for hits again or once it
-    /// waited long enough (see <see cref="HoldReplay"/>). One whose object is gone is not made: its room went away
-    /// while it waited.
-    /// </summary>
-    private void ReleaseHeldReplays() {
-        if (_heldReplays.Count == 0) {
-            return;
-        }
-
-        _releasingReplays.AddRange(_heldReplays);
-        _heldReplays.Clear();
-        var now = Time.unscaledTime;
-        try {
-            foreach (var held in _releasingReplays) {
-                var update = held.Update;
-                var what = update.Kind switch {
-                    CoopHitKind.ObjectTouch => "touch",
-                    CoopHitKind.ObjectEvents => "events",
-                    CoopHitKind.ObjectHurtPlayer => "hurt",
-                    CoopHitKind.ThrownCatch => "catch",
-                    _ => "hit"
-                };
-                if (held.Target == null) {
-                    NoteTraffic(
-                        update.Scene, update.Path,
-                        $"got a {what} through {update.Responder}, not replayed: the object went away while it waited"
-                    );
-                    continue;
-                }
-
-                // Behind another for the same thing that still waits, or the thing is still between hits, which events,
-                // hurts and catches do not wait for, or its creature still plays a move through here, or it is still on
-                // its way to the state that theirs answered it from (see ComesToTake)
-                var waited = now - held.Since;
-                var waits = IsHeld(held.Target) || WaitsForAMove?.Invoke(held.Target) == true ||
-                            update.Kind is not (CoopHitKind.ObjectEvents or CoopHitKind.ObjectHurtPlayer or
-                                CoopHitKind.ThrownCatch) &&
-                            IsBetweenHits(held.Target) || StillComesToTake(update, held.Target);
-                if (waited < HeldReplayTime && waits) {
-                    _heldReplays.Add(held);
-                    continue;
-                }
-
-                if (update.Kind == CoopHitKind.ObjectTouch) {
-                    ReplayTouch(update, waited);
-                } else if (update.Kind == CoopHitKind.ObjectEvents) {
-                    ReplayObjectEvents(update, waited);
-                } else if (update.Kind == CoopHitKind.ObjectHurtPlayer) {
-                    ReplayPartHurt(update, waited);
-                } else if (update.Kind == CoopHitKind.ThrownCatch) {
-                    ShowThrownCatch(update, waited);
-                } else {
-                    ReplayHit(update, waited);
-                }
-            }
-        } finally {
-            _releasingReplays.Clear();
         }
     }
 
@@ -2978,23 +2742,23 @@ internal partial class CoopHits {
     /// for a creature that plays a move through here wait until it is through (see <see cref="WaitsForAMove"/>).
     /// </summary>
     /// <param name="update">The events.</param>
-    /// <param name="waited">For ones that waited, how long, in seconds; null for ones that have just come.</param>
-    private void ReplayObjectEvents(CoopHitUpdate update, float? waited = null) {
+    /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
+    private bool ReplayObjectEvents(CoopHitUpdate update) {
         var target = FindPlace(update);
         if (target == null) {
             NotReplayed(update, "events", "the object is not here");
-            return;
+            return true;
         }
 
         var told = MachineKeys.Find(target, update.Responder);
         if (told == null) {
             NotReplayed(update, "events", "the object has no such state machine here");
-            return;
+            return true;
         }
 
         if (!told.isActiveAndEnabled || !IsRoomObject(told)) {
             NotReplayed(update, "events", "the state machine is switched off or not a part of the room here");
-            return;
+            return true;
         }
 
         ToldEvents toldThere;
@@ -3002,18 +2766,16 @@ internal partial class CoopHits {
             toldThere = ReadEvents(update);
         } catch (IOException) {
             Logger.Warn($"Could not read the events the partner's game told {update.Path}");
-            return;
+            return true;
         }
 
         var (events, fromThere) = toldThere;
 
         // One on a state machine a moment behind on its way to the state that theirs took it in waits for it (see
-        // ComesToTake), and so does one that comes while another for the same thing waits, behind it (review of
-        // dd88369)
-        if (waited == null && (WaitsForAMove?.Invoke(target) == true || IsHeld(target) ||
-                               ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events)))) {
-            _heldReplays.Add((update, target, Time.unscaledTime));
-            return;
+        // ComesToTake)
+        if (MayWait(update) && (WaitsForAMove?.Invoke(target) == true ||
+                                ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events)))) {
+            return false;
         }
 
         TurnThrownToStriker(target, update);
@@ -3046,11 +2808,12 @@ internal partial class CoopHits {
             }
         });
         if (!played) {
-            return;
+            return true;
         }
 
         NoteReplayed(update, "events", answered, decided > 0 ? $"{decided} way(s) decided as there" : null);
         ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
+        return true;
     }
 
     /// <summary>
@@ -3383,9 +3146,8 @@ internal partial class CoopHits {
     /// the same component that told the object of it in their game.
     /// </summary>
     /// <param name="update">The touch.</param>
-    /// <param name="waited">For a replay that waited for its thing to wait for hits again, how long it waited, in
-    /// seconds; null for one that has just come (see <see cref="HoldReplay"/>).</param>
-    private void ReplayTouch(CoopHitUpdate update, float? waited = null) {
+    /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
+    private bool ReplayTouch(CoopHitUpdate update) {
         var typeName = update.Responder;
         string? callback = null;
         var proxyName = typeof(PlayMakerUnity2DProxy).FullName + ".";
@@ -3397,42 +3159,42 @@ internal partial class CoopHits {
         var type = Array.Find(TouchReceiverTypes, touchType => touchType.FullName == typeName);
         if (type == null) {
             NotReplayed(update, "touch", "that kind of receiver is unknown here");
-            return;
+            return true;
         }
 
         var target = FindPlace(update);
         if (target == null) {
             NotReplayed(update, "touch", "the object is not here");
-            return;
+            return true;
         }
 
         if (!target.activeInHierarchy) {
             NotReplayed(update, "touch", "the object is switched off here");
-            return;
+            return true;
         }
 
         var receivers = target.GetComponents(type);
         if (update.Index >= receivers.Length) {
             NotReplayed(update, "touch", $"the object has only {receivers.Length} receivers of that kind here");
-            return;
+            return true;
         }
 
         var receiver = receivers[update.Index];
         if (!IsRoomObject(receiver)) {
             NotReplayed(update, "touch", "the object is not a part of the room here");
-            return;
+            return true;
         }
 
         // An attack coming into the thing strikes it; one staying in it or going out of it does not
         var strikes = receiver is PlayMakerTriggerEnter2D ||
                       receiver is PlayMakerUnity2DProxy && callback != ProxyStay && callback != ProxyExit;
-        if (waited == null && strikes && HoldReplay(update, target)) {
-            return;
+        if (MayWait(update) && strikes && (IsBetweenHits(target) || WaitsForAMove?.Invoke(target) == true)) {
+            return false;
         }
 
         if (!TryReadTouch(update.Hit, out var touch)) {
             Logger.Warn($"Could not read a touch of the partner on {update.Path}");
-            return;
+            return true;
         }
 
         var attack = GetTouchSource(touch);
@@ -3445,11 +3207,12 @@ internal partial class CoopHits {
         if (!Replay(update, "touch", () => answered = AnswersAttack(
                 () => SharedDice.Throw(touch.Dice, () => TellOfTouch(receiver, attack, callback)), touch.HitName
             ) || flew && !FliesOn(receiver))) {
-            return;
+            return true;
         }
 
-        NoteReplayed(update, "touch", answered, DescribeMoves(receiver), waited);
+        NoteReplayed(update, "touch", answered, DescribeMoves(receiver));
         ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
+        return true;
     }
 
     /// <summary>
@@ -3462,28 +3225,14 @@ internal partial class CoopHits {
     /// <param name="what">What kind of thing it is, as a word.</param>
     /// <param name="answered">Whether the object answered it here.</param>
     /// <param name="moves">What it did to the state machines here (see <see cref="DescribeMoves"/>), or null.</param>
-    /// <param name="waited">For a replay that waited for its thing to wait for hits again, how long it waited, in
-    /// seconds (see <see cref="HoldReplay"/>), or null.</param>
-    private static void NoteReplayed(
-        CoopHitUpdate update,
-        string what,
-        bool answered,
-        string? moves = null,
-        float? waited = null
-    ) {
+    private static void NoteReplayed(CoopHitUpdate update, string what, bool answered, string? moves = null) {
         var did = string.IsNullOrEmpty(moves) ? "" : $" ({moves})";
         var uncounted = update.Uncounted ? ", which its breakable did not count there, nor here" : "";
-        var late = waited is { } time
-            ? $" after waiting {time.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} s for " +
-              "the object to take it"
-            : "";
         NoteTraffic(
             update.Scene,
             update.Path,
-            answered
-                ? $"got a {what} through {update.Responder}{uncounted}, replayed{late}{did}"
-                : $"got a {what} through {update.Responder}{uncounted}, replayed{late}, but the object did not " +
-                  $"answer it here{did}"
+            $"got a {what} through {update.Responder}{uncounted}, replayed{AfterWaiting(update)}" +
+            (answered ? did : $", but the object did not answer it here{did}")
         );
     }
 
@@ -3491,7 +3240,10 @@ internal partial class CoopHits {
     /// Notes a hit or touch of the partner that could not be replayed.
     /// </summary>
     private static void NotReplayed(CoopHitUpdate update, string what, string reason) {
-        NoteTraffic(update.Scene, update.Path, $"got a {what} through {update.Responder}, not replayed: {reason}");
+        NoteTraffic(
+            update.Scene, update.Path,
+            $"got a {what} through {update.Responder}, not replayed{AfterWaiting(update)}: {reason}"
+        );
     }
 
     /// <summary>

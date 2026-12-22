@@ -144,6 +144,11 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
     public uint Order { get; set; }
 
     /// <summary>
+    /// When this game got it, in seconds of real time (see CoopHits.WaitTime). It is not sent.
+    /// </summary>
+    public float CameAt { get; set; }
+
+    /// <summary>
     /// A copy of this update, for sending the same hit to one more player. The hit itself is shared: nothing changes it
     /// once it is queued.
     /// </summary>

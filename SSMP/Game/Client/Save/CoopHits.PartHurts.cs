@@ -112,18 +112,18 @@ internal partial class CoopHits {
     /// theirs hurt the player from waits for it (see <see cref="ComesToTake"/>).
     /// </summary>
     /// <param name="update">The hurt.</param>
-    /// <param name="waited">For one that waited, how long, in seconds; null for one that has just come.</param>
-    private void ReplayPartHurt(CoopHitUpdate update, float? waited = null) {
+    /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
+    private bool ReplayPartHurt(CoopHitUpdate update) {
         var target = FindPlace(update);
         if (target == null) {
             NotReplayed(update, "hurt", "the part is not here");
-            return;
+            return true;
         }
 
         var damagers = target.GetComponents<DamageHero>();
         if (update.Index >= damagers.Length) {
             NotReplayed(update, "hurt", $"the part has only {damagers.Length} parts that hurt here");
-            return;
+            return true;
         }
 
         var damager = damagers[update.Index];
@@ -131,7 +131,7 @@ internal partial class CoopHits {
         var eventName = damager.HeroDamagedFSMEvent;
         if (machine == null || string.IsNullOrEmpty(eventName) || !machine.isActiveAndEnabled) {
             NotReplayed(update, "hurt", "it tells no state machine that is on here of a hurt");
-            return;
+            return true;
         }
 
         string fromThere;
@@ -140,18 +140,14 @@ internal partial class CoopHits {
             fromThere = reader.ReadString();
         } catch (Exception e) when (e is IOException or FormatException) {
             Logger.Warn($"Could not read the hurt of the partner by {update.Path}: {e.Message}");
-            return;
+            return true;
         }
 
         // It answers the hurt from where it is, as the game has it answer there: a barb that still lies breaks small,
-        // one that blows its spikes out already breaks (see HurtWay). One a moment behind on its way there waits, and
-        // so does one that comes while another for the same thing waits, behind it (review of dd88369: a later one
-        // went in first, where the earlier one still waited)
+        // one that blows its spikes out already breaks (see HurtWay). One a moment behind on its way there waits
         var fsm = machine.Fsm;
-        if (waited == null &&
-            (IsHeld(target) || ComesToTake(machine, fromThere, state => HurtWay(fsm, state, eventName, fromThere)))) {
-            _heldReplays.Add((update, target, Time.unscaledTime));
-            return;
+        if (MayWait(update) && ComesToTake(machine, fromThere, state => HurtWay(fsm, state, eventName, fromThere))) {
+            return false;
         }
 
         var here = fsm.ActiveState;
@@ -160,20 +156,21 @@ internal partial class CoopHits {
             NotReplayed(
                 update, "hurt",
                 $"its '{machine.FsmName}' is in '{here?.Name}' here, which does not answer the hurt as from " +
-                $"'{fromThere}' there" + (waited is { } time ? $", after it waited {time:F2} s" : "")
+                $"'{fromThere}' there"
             );
-            return;
+            return true;
         }
 
         if (!Replay(update, "hurt", () => machine.SendEvent(eventName))) {
-            return;
+            return true;
         }
 
         NoteTraffic(
             update.Scene, update.Path,
-            "got a hurt of the partner, replayed" + (waited is { } after ? $" after it waited {after:F2} s" : "") +
-            $": its '{machine.FsmName}' went from '{here.Name}' to '{wayHere.ToState}', as from '{fromThere}' there"
+            $"got a hurt of the partner, replayed{AfterWaiting(update)}: its '{machine.FsmName}' went from " +
+            $"'{here.Name}' to '{wayHere.ToState}', as from '{fromThere}' there"
         );
+        return true;
     }
 
     /// <summary>
@@ -192,12 +189,11 @@ internal partial class CoopHits {
     /// <summary>
     /// Whether a state machine of the room that the hurt or the tink of another player tells, which theirs answered
     /// from a state there, does not answer it where it is here, but comes to that state by itself, as each state on the
-    /// way is done, and is not past it: it is a moment behind there, and the replay waits for it as one waits for a
-    /// thing that counts hits (see HoldReplay), a second at most. A barb that hurt Luminary as it landed in her game was
-    /// still flying in the user's, thrown a moment later, which no hurt takes on, and it never broke there: it came
-    /// back to its line seconds after hers, and from the next throw on the boss threw other barbs in the two games (both
-    /// logs of 12-05, 19:39:12.033); a tink of hers on a barb went the same way (the user's log of 12-01, 20:41:29.922;
-    /// USER 12-07 "改啊"). One that comes to that state only after it answered the same there, as the floor of a fight
+    /// way is done, and is not past it: it is a moment behind there, and the replay waits for it, a second at most (see
+    /// <see cref="WaitTime"/>). A barb that hurt Luminary as it landed in her game was still flying in the user's,
+    /// thrown a moment later, which no hurt takes on, and it never broke there: it came back to its line seconds after
+    /// hers, and from the next throw on the boss threw other barbs in the two games (both logs of 12-05, 19:39:12.033);
+    /// a tink of hers on a barb went the same way (the user's log of 12-01, 20:41:29.922; USER 12-07 "改啊"). One that comes to that state only after it answered the same there, as the floor of a fight
     /// that the local player's hurt took down here, which is on its way up, does not wait: it took it already. A catch
     /// of a thrown thing waits the same way (see CatchWaits).
     /// </summary>
@@ -213,42 +209,6 @@ internal partial class CoopHits {
 
         var after = answer.ToFsmState ?? fsm.GetState(answer.ToState);
         return after != here && (after == null || HitMachines.FindOnWay(machine, after, state => state == here) == null);
-    }
-
-    /// <summary>
-    /// Whether a replay that waits for the state machine that it tells to come to the state that theirs answered it
-    /// from (see <see cref="ComesToTake"/>) still waits: the hurt of a part of the room, the events of a tink, or the
-    /// catch of a thrown thing.
-    /// </summary>
-    private static bool StillComesToTake(CoopHitUpdate update, GameObject target) {
-        if (update.Kind == CoopHitKind.ObjectHurtPlayer) {
-            var damagers = target.GetComponents<DamageHero>();
-            if (update.Index >= damagers.Length || damagers[update.Index].HeroDamagedFSM is not { } machine) {
-                return false;
-            }
-
-            var eventName = damagers[update.Index].HeroDamagedFSMEvent;
-            using var reader = new BinaryReader(new MemoryStream(update.Hit));
-            var fromThere = reader.ReadString();
-            return ComesToTake(machine, fromThere, state => HurtWay(machine.Fsm, state, eventName, fromThere));
-        }
-
-        if (update.Kind == CoopHitKind.ObjectEvents) {
-            if (MachineKeys.Find(target, update.Responder) is not { } told) {
-                return false;
-            }
-
-            var (events, fromThere) = ReadEvents(update);
-            return ComesToTake(told, fromThere, state => EventsWay(told.Fsm, state, events));
-        }
-
-        if (update.Kind == CoopHitKind.ThrownCatch) {
-            var (_, catcherPath, fromThere) = ReadCatch(update);
-            return MachineKeys.FindOn(target, update.Responder) is { } machine &&
-                   CatchWaits(machine, update.Tag, catcherPath, fromThere);
-        }
-
-        return false;
     }
 
     /// <summary>

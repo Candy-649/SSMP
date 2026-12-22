@@ -128,11 +128,12 @@ internal partial class CoopHits {
     /// that came out a moment late there was in the state of hers, but its part did not touch yet (21:53:09.227; USER
     /// 12-07 "那还没开始和已经结束怎么分开（", "改吧").
     /// </summary>
-    private void ShowThrownCatch(CoopHitUpdate update, float? waited = null) {
+    /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
+    private bool ShowThrownCatch(CoopHitUpdate update) {
         if (FindPlace(update) is not { } part || !ThrownThings.TryGetMark(part, out var mark) ||
             MachineKeys.FindOn(part, update.Responder) is not { } machine) {
             NotReplayed(update, "catch", "the thing is not here");
-            return;
+            return true;
         }
 
         var fsm = machine.Fsm;
@@ -141,21 +142,20 @@ internal partial class CoopHits {
         if (HeroController.SilentInstance is { } hero && hero != null && CoopSave.CatcherOf(hero) is { } holder &&
             holder.transform.IsChildOf(mark.transform)) {
             Logger.Info($"{told}, and holds the local player here, who was caught by it first, which goes on");
-            return;
+            return true;
         }
 
         var (beside, catcherPath, fromThere) = ReadCatch(update);
         told += $" from '{fromThere}'";
-        if (waited == null && (IsHeld(part) || CatchWaits(machine, update.Tag, catcherPath, fromThere))) {
-            _heldReplays.Add((update, part, Time.unscaledTime));
-            return;
+        if (MayWait(update) && CatchWaits(machine, update.Tag, catcherPath, fromThere)) {
+            return false;
         }
 
-        var after = waited is { } time ? $", after it waited {time:F2} s" : "";
+        var after = AfterWaiting(update);
         var way = CatchWay(fsm, fsm.ActiveState, update.Tag);
         if (way == null || fsm.GetState(way.ToState) is not { } into || FigureOf(update.PlayerId) is not { } figure) {
             Logger.Info($"{told}, which takes '{fsm.Name}' nowhere from '{fsm.ActiveStateName}' here{after}");
-            return;
+            return true;
         }
 
         var states = FsmReader.MoveFrom(fsm, into);
@@ -163,15 +163,15 @@ internal partial class CoopHits {
             Logger.Info(
                 $"{told}, and plays that catch here already, in '{fsm.ActiveStateName}' of '{fsm.Name}'{after}"
             );
-            return;
+            return true;
         }
 
         if (fsm.ActiveStateName != fromThere && !CanCatch(catcherPath)) {
-            var where = waited != null && CatchWaits(machine, update.Tag, catcherPath, fromThere)
+            var where = CatchWaits(machine, update.Tag, catcherPath, fromThere)
                 ? "is still on its way there"
                 : "is through here already";
             Logger.Info($"{told}, and {where}, in '{fsm.ActiveStateName}' of '{fsm.Name}'{after}");
-            return;
+            return true;
         }
 
         ThrownThings.TurnTo(mark, figure);
@@ -199,6 +199,7 @@ internal partial class CoopHits {
         } finally {
             _showingThrownCatch = false;
         }
+        return true;
     }
 
     /// <summary>
@@ -235,8 +236,8 @@ internal partial class CoopHits {
     /// <see cref="ShowThrownCatch"/>): its part that caught them there catches no one here yet (see
     /// <see cref="CanCatch"/>), but the state machine comes to the state that theirs caught them from by itself and is
     /// not past it (see ComesToTake), as it is a moment behind there: a sickle still being summoned, a tornado whose
-    /// state machine has not started yet. It waits a second at most (see HoldReplay), and is played as soon as it is
-    /// in that state or its part catches a player here.
+    /// state machine has not started yet. It waits a second at most (see <see cref="WaitTime"/>), and is played as soon
+    /// as it is in that state or its part catches a player here.
     /// </summary>
     private static bool CatchWaits(PlayMakerFSM machine, string eventName, string catcherPath, string fromThere) {
         var fsm = machine.Fsm;

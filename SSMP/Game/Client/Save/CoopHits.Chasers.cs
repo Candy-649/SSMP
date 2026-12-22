@@ -57,20 +57,6 @@ internal partial class CoopHits {
     private const float ChaserNear = 3f;
 
     /// <summary>
-    /// How long a word of the scene host's about a thing that chases waits here at most for its thing to be here and
-    /// where the word can be taken, in seconds (see <see cref="_earlyChases"/>).
-    /// </summary>
-    private const float EarlyChaseTime = 1f;
-
-    /// <summary>
-    /// The scene host's words about things that chase that came before their thing was here, or before it had come out
-    /// far enough to take the step of the word, in the order they came, with when each came: a lantern here starts the
-    /// host's round as the word for the round comes, and its fireball comes out here about when the host's word that
-    /// it starts its chase does.
-    /// </summary>
-    private readonly List<(CoopHitUpdate Update, float Since)> _earlyChases = [];
-
-    /// <summary>
     /// The things that chase here that wait for a word of the scene host's to take a step (see
     /// <see cref="ThrownMark.HeldStep"/>), each with the name it had then: a thing that this game runs the room for
     /// takes the step by itself.
@@ -208,35 +194,34 @@ internal partial class CoopHits {
     /// Takes the scene host's word about a thing that chases: the twin here goes after whom the host's goes after, and
     /// takes the step the host's took if it is where that step is taken from, put where the host's was if it goes on
     /// after them and is far from there. A word that comes before its thing, or before its thing came out far enough
-    /// for the step, waits for it for a moment (see <see cref="_earlyChases"/>).
+    /// for the step, waits for it (see <see cref="WaitTime"/>): a lantern here starts the host's round as the word for
+    /// the round comes, and its fireball comes out here about when the host's word that it starts its chase does.
     /// </summary>
     /// <param name="update">The word.</param>
-    /// <param name="since">When the word came, for one that waited; null for one that has just come.</param>
-    private void ApplyThrownChase(CoopHitUpdate update, float? since = null) {
+    /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
+    private bool ApplyThrownChase(CoopHitUpdate update) {
         if (_entityManager.IsSceneHost) {
-            return;
+            return true;
         }
 
-        var came = since ?? Time.unscaledTime;
         if (FindPlace(update) is not { } part || !ThrownThings.TryGetMark(part, out var mark) ||
             !FindChaser(mark, out var kind, out var fsm)) {
-            WaitForChaser(update, came, "the thing was not here");
-            return;
+            NotReplayed(update, "chase", "the thing is not here");
+            return true;
         }
 
         var step = update.Responder;
         var at = fsm.ActiveStateName;
         if (step.Length > 0 && !kind.TakesFrom(step, at)) {
-            if (Array.IndexOf(kind.BeforeStateNames, at) >= 0) {
-                WaitForChaser(update, came, $"the thing was still in '{at}'");
-                return;
+            if (MayWait(update) && Array.IndexOf(kind.BeforeStateNames, at) >= 0) {
+                return false;
             }
 
             Logger.Info(
                 $"[Thrown] '{mark.Key}' stays in '{at}' rather than go into '{step}' as the scene host's did, as it " +
-                "does not go there from there"
+                $"does not go there from there{AfterWaiting(update)}"
             );
-            return;
+            return true;
         }
 
         using var reader = new BinaryReader(new MemoryStream(update.Hit));
@@ -250,7 +235,7 @@ internal partial class CoopHits {
         mark.ToldChase = true;
         if (step.Length == 0) {
             Logger.Info($"[Thrown] '{mark.Key}' goes after {DescribeChased(mark.Target)}, as the scene host's does");
-            return;
+            return true;
         }
 
         mark.HeldStep = null;
@@ -258,6 +243,7 @@ internal partial class CoopHits {
         Logger.Info(
             $"[Thrown] '{mark.Key}' goes into '{step}' after {DescribeChased(mark.Target)}, as the scene host's did"
         );
+        return true;
     }
 
     /// <summary>
@@ -284,34 +270,10 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Has a word of the scene host's about a thing that chases wait for the thing for a while longer, or gives it up
-    /// once it waited for <see cref="EarlyChaseTime"/>.
-    /// </summary>
-    /// <param name="update">The word.</param>
-    /// <param name="came">When it came.</param>
-    /// <param name="why">Why it is not taken now, for the log.</param>
-    private void WaitForChaser(CoopHitUpdate update, float came, string why) {
-        if (Time.unscaledTime - came < EarlyChaseTime) {
-            _earlyChases.Add((update, came));
-        } else {
-            NotReplayed(update, "chase", $"{why} for {EarlyChaseTime:0.#} s");
-        }
-    }
-
-    /// <summary>
-    /// Every frame: takes the words of the scene host's that waited for their thing (see
-    /// <see cref="ApplyThrownChase"/>), in the order they came, and, once this game runs the room, has each thing that
-    /// waited for a word take its step by itself, as nobody else will say it.
+    /// Every frame, once this game runs the room: has each thing that waited for a word of the scene host's take its
+    /// step by itself, as nobody else will say it.
     /// </summary>
     private void UpdateChasers() {
-        if (_earlyChases.Count > 0) {
-            var waiting = _earlyChases.ToArray();
-            _earlyChases.Clear();
-            foreach (var (update, since) in waiting) {
-                ApplyThrownChase(update, since);
-            }
-        }
-
         if (_heldChasers.Count == 0) {
             return;
         }
