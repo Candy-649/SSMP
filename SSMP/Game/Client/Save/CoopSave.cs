@@ -288,8 +288,6 @@ internal partial class CoopSave {
         RegisterSilkWhileLyingHooks();
         RegisterRoomMixHooks();
         RegisterLavaDeathHooks();
-        RegisterMaggotHooks();
-        RegisterDeliveryLookHooks();
         RegisterOwnCreatureHooks();
         RegisterQuestShopHooks();
         RegisterArrivalHooks();
@@ -1436,12 +1434,6 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.StartPick:
                 OnStartPick(player, update);
-                break;
-            case CoopSaveUpdateKind.Maggoted:
-                OnMaggoted(player, update);
-                break;
-            case CoopSaveUpdateKind.DeliveryLooks:
-                OnDeliveryLooks(player, update);
                 break;
             case CoopSaveUpdateKind.OwnCreature:
                 update.CameAt = Time.unscaledTime;

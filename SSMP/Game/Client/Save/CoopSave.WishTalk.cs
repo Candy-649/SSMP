@@ -2232,7 +2232,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Finds a saved item of the game by its type and name.
     /// </summary>
-    private static SavedItem? FindSavedItem(string typeName, string name) {
+    internal static SavedItem? FindSavedItem(string typeName, string name) {
         var key = typeName + "\n" + name;
         if (SavedItems.TryGetValue(key, out var item) && item != null) {
             return item;

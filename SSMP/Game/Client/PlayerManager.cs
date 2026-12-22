@@ -635,6 +635,8 @@ internal class PlayerManager : IPlayerManager {
             ImbuedNail.Instance.End(child.gameObject);
             WispLantern.Instance.End(child.gameObject);
             FleaBrew.Instance.End(child.gameObject);
+            Maggoted.Instance.End(child.gameObject);
+            DeliveryLooks.Instance.End(child.gameObject);
             ThrownTool.RemoveCopies(child.gameObject);
 
             foreach (Transform grandChild in child) {

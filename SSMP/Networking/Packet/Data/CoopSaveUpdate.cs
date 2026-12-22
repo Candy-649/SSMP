@@ -856,13 +856,6 @@ internal enum CoopSaveUpdateKind : byte {
     StartPick,
 
     /// <summary>
-    /// Whether the sender is maggoted in their game, which <see cref="CoopSaveUpdate.PartCount"/> says, 1 or 0: sent to the
-    /// members in their room as it changes, and to a member who comes into the room while they are (see
-    /// CoopSave.Maggots).
-    /// </summary>
-    Maggoted,
-
-    /// <summary>
     /// The seeds that the sender's game rolled for the clusters of a Rune Rage cast and for their blasts (see
     /// RuneRolls): <see cref="CoopSaveUpdate.Key"/> is the number of the cast and <see cref="CoopSaveUpdate.Bytes"/>
     /// holds the seeds by name. The other games play the sender's clusters from them.
@@ -877,13 +870,6 @@ internal enum CoopSaveUpdateKind : byte {
     /// hits it has left.
     /// </summary>
     BreakingCreature,
-
-    /// <summary>
-    /// The deliveries whose looks the hero of the sender shows - the gravy dripping off the meat of a courier's
-    /// delivery - by the names of the items in <see cref="CoopSaveUpdate.Names"/>, none if it shows none (see
-    /// CoopSave.DeliveryLooks). The character of the sender shows the same.
-    /// </summary>
-    DeliveryLooks,
 
     /// <summary>
     /// A creature that every game runs by itself as the room's own, as the scene host's game has it (see

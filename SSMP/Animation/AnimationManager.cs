@@ -842,6 +842,12 @@ internal class AnimationManager {
         // The brew that speeds the hero up
         { LookKind.Brew, FleaBrew.Instance },
 
+        // The maggots that drip off a maggoted hero
+        { LookKind.Maggots, Maggoted.Instance },
+
+        // What the hero carries for a delivery
+        { LookKind.Deliveries, DeliveryLooks.Instance },
+
         // The needle that the harpoon throws, where it is and how it shows
         { LookKind.Needle, HeroHarpoon.Instance },
 

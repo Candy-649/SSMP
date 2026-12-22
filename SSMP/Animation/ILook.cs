@@ -85,4 +85,14 @@ internal enum LookKind : byte {
     /// The brew that speeds the hero up, and whether it is poisoned (see Effects.Tools.FleaBrew).
     /// </summary>
     Brew,
+
+    /// <summary>
+    /// The maggots that drip off the hero while they are maggoted (see Effects.Maggoted).
+    /// </summary>
+    Maggots,
+
+    /// <summary>
+    /// What the hero carries for a delivery, like the gravy dripping off it (see Effects.DeliveryLooks).
+    /// </summary>
+    Deliveries,
 }

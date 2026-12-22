@@ -93,11 +93,6 @@ internal partial class CoopSave {
     /// <param name="member">The member.</param>
     /// <param name="cameIn">Whether they came into the room while this game was in it.</param>
     private void TellHowRoomStands(ClientPlayerData member, bool cameIn) {
-        // Their game made the character of the local player anew, without the maggots of the local hero (see
-        // CoopSave.Maggots) or the looks of the deliveries it carries (see CoopSave.DeliveryLooks)
-        SendMaggotsTo(member);
-        SendDeliveryLooksTo(member);
-
         // Their game has the creatures that every game runs by itself where the room starts them, and let out of
         // their groups as their game picked, before what the creatures here do comes (see CoopSave.RoomPicks)
         SendOwnRoomTo(member);
