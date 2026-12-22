@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using GlobalEnums;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using UnityEngine.Events;
@@ -88,11 +87,6 @@ internal partial class CoopSave {
     private static readonly FieldInfo? ReceptacleUnlockEvent = typeof(ItemReceptacle).GetField("onUnlock", InstanceFlags);
     private static readonly FieldInfo? ReceptacleUnlockField = typeof(ItemReceptacle).GetField("unlock", InstanceFlags);
     private static readonly FieldInfo? ReceptacleUnlockedField = typeof(ItemReceptacle).GetField("Unlocked", InstanceFlags);
-
-    /// <summary>
-    /// The hooks for mechanisms, which stay for as long as the game runs.
-    /// </summary>
-    private readonly List<Hook> _interactionHooks = [];
 
     /// <summary>
     /// Every FSM that changed state since the scene loaded, with its mechanism or null if it isn't one.
@@ -247,7 +241,7 @@ internal partial class CoopSave {
     /// Registers the hooks that find, send and replay uses of mechanisms.
     /// </summary>
     private void RegisterInteractionHooks() {
-        AddInteractionHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("SwitchState", InstanceFlags, null, [typeof(FsmState)], null),
             new Action<Action<Fsm, FsmState>, Fsm, FsmState>(OnInteractionSwitchState)
         );
@@ -255,7 +249,7 @@ internal partial class CoopSave {
         // The rings that a player hangs on to pull something down (see CoopSave.PullRings)
         RegisterRingHooks();
 
-        AddInteractionHook(
+        _hooks.Add(
             typeof(PlayerData).GetMethod("SetBool", InstanceFlags, null, [typeof(string), typeof(bool)], null),
             new Action<Action<PlayerData, string, bool>, PlayerData, string, bool>((orig, self, name, value) => {
                 orig(self, name, value);
@@ -264,7 +258,7 @@ internal partial class CoopSave {
         );
         foreach (var methodName in (string[]) ["SetInt", "IntAdd"]) {
             var changesCounter = methodName == "IntAdd";
-            AddInteractionHook(
+            _hooks.Add(
                 typeof(PlayerData).GetMethod(methodName, InstanceFlags, null, [typeof(string), typeof(int)], null),
                 new Action<Action<PlayerData, string, int>, PlayerData, string, int>((orig, self, name, value) => {
                     var write = BeginPlayerDataWrite(self, name, changesCounter);
@@ -280,7 +274,7 @@ internal partial class CoopSave {
         }
 
         foreach (var methodName in (string[]) ["IncrementInt", "DecrementInt"]) {
-            AddInteractionHook(
+            _hooks.Add(
                 typeof(PlayerData).GetMethod(methodName, InstanceFlags, null, [typeof(string)], null),
                 new Action<Action<PlayerData, string>, PlayerData, string>((orig, self, name) => {
                     var write = BeginPlayerDataWrite(self, name, true);
@@ -296,7 +290,7 @@ internal partial class CoopSave {
         }
 
         // Setting a variable of the player data from an FSM doesn't go through the setters above
-        AddInteractionHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.SetPlayerDataVariable).GetMethod(
                 "OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
@@ -317,34 +311,25 @@ internal partial class CoopSave {
         );
 
         // TakeCurrency is short enough to be inlined into its callers, so payments are found where the amount changes
-        AddInteractionHook(
+        _hooks.Add(
             typeof(CurrencyManager).GetMethod(
                 "ChangeCurrency", StaticFlags, null, [typeof(int), typeof(CurrencyType), typeof(bool)], null
             ),
             new Action<Action<int, CurrencyType, bool>, int, CurrencyType, bool>(OnInteractionChangeCurrency)
         );
-        AddInteractionHook(
+        _hooks.Add(
             typeof(CollectableItem).GetMethod("Take", InstanceFlags, null, [typeof(int), typeof(bool)], null),
             new Action<Action<CollectableItem, int, bool>, CollectableItem, int, bool>(OnInteractionTakeItem)
         );
 
-        AddInteractionHook(
+        _hooks.Add(
             typeof(ItemReceptacle).GetMethod("AcceptedPrompt", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ItemReceptacle>, ItemReceptacle>(OnReceptacleAccepted)
         );
-        AddInteractionHook(
+        _hooks.Add(
             typeof(ItemReceptacle).GetMethod("CanceledPrompt", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ItemReceptacle>, ItemReceptacle>(OnReceptacleCanceled)
         );
-    }
-
-    /// <summary>
-    /// Creates a hook for mechanisms, logging instead of throwing when the method is missing.
-    /// </summary>
-    private void AddInteractionHook(MethodInfo? method, Delegate detour) {
-        if (CreateHook(method, detour) is { } hook) {
-            _interactionHooks.Add(hook);
-        }
     }
 
     /// <summary>

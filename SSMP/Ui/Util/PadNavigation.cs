@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using InControl;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
 
 namespace SSMP.Ui.Util;
@@ -166,7 +165,12 @@ internal static class PadNavigation {
     /// <summary>
     /// The hook that keeps the keys of a keyboard from pressing the mod's controls, made once.
     /// </summary>
-    private static Hook? _keyPressHook;
+    private static readonly HookSet Hooks = new();
+
+    /// <summary>
+    /// Whether that hook is made.
+    /// </summary>
+    private static bool _keyPressHooked;
 
     /// <summary>
     /// Keeps the keys of a keyboard from pressing the mod's controls (USER 10-22 "我一打字就已停止等待，断开连接"). The
@@ -178,22 +182,17 @@ internal static class PadNavigation {
     /// are left as they are.
     /// </summary>
     public static void KeepKeysFromPressing() {
-        if (_keyPressHook != null) {
+        if (_keyPressHooked) {
             return;
         }
 
-        var method = typeof(HollowKnightInputModule).GetMethod(
-            "SendButtonEventToSelectedObject",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-        );
-        if (method == null) {
-            Logger.Warn("Could not find where the game's menus press what is selected, so keys may press the mod's");
-            return;
-        }
-
-        _keyPressHook = new Hook(
-            method,
-            (Action<Action<HollowKnightInputModule>, HollowKnightInputModule>) OnPressSelected
+        _keyPressHooked = Hooks.Add(
+            typeof(HollowKnightInputModule).GetMethod(
+                "SendButtonEventToSelectedObject",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+            ),
+            (Action<Action<HollowKnightInputModule>, HollowKnightInputModule>) OnPressSelected,
+            "keys may press the mod's controls"
         );
     }
 

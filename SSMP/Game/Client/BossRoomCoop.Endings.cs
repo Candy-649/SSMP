@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Skin;
 using SSMP.Util;
@@ -52,36 +51,18 @@ internal partial class BossRoomCoop {
     private Action? _hideOthers;
 
     /// <summary>
-    /// The hooks on taking control from the character, by both ways of taking it. Giving it back is noticed by the hook
-    /// of the rooms that wait (see OnRegainControl).
-    /// </summary>
-    private Hook? _relinquishControlHook;
-
-    private Hook? _relinquishControlNotVelocityHook;
-
-    /// <summary>
-    /// Registers the hooks that notice a creature's end taking the local player's character.
+    /// Registers the hooks that notice a creature's end taking the local player's character, by both ways of taking
+    /// it. Giving it back is noticed by the hook of the rooms that wait (see OnRegainControl).
     /// </summary>
     private void RegisterEndingHooks() {
-        _relinquishControlHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("RelinquishControl", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HeroController>, HeroController>(OnRelinquishControl)
         );
-        _relinquishControlNotVelocityHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("RelinquishControlNotVelocity", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HeroController>, HeroController>(OnRelinquishControl)
         );
-    }
-
-    /// <summary>
-    /// Disposes the hooks of <see cref="RegisterEndingHooks"/>.
-    /// </summary>
-    private void DeregisterEndingHooks() {
-        _relinquishControlHook?.Dispose();
-        _relinquishControlHook = null;
-
-        _relinquishControlNotVelocityHook?.Dispose();
-        _relinquishControlNotVelocityHook = null;
     }
 
     /// <summary>

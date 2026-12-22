@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
 using SSMP.Hooks;
@@ -184,35 +183,9 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<ushort, Vector2> _remotePositions = new();
 
     /// <summary>
-    /// Hook for holding back starts of rooms and keeping gates open for players outside their room.
+    /// The hooks for boss room co-op.
     /// </summary>
-    private Hook? _processEventHook;
-
-    /// <summary>
-    /// Hook for telling the scene host when a room started for the local player.
-    /// </summary>
-    private Hook? _switchStateHook;
-
-    /// <summary>
-    /// Hook for sharing records that are written as booleans of the player data.
-    /// </summary>
-    private Hook? _setBoolHook;
-
-    /// <summary>
-    /// Hook for sharing records that FSMs write as variables of the player data.
-    /// </summary>
-    private Hook? _setVariableHook;
-
-    /// <summary>
-    /// Hook that hears an FSM being made as its object wakes, or made afresh from its template (see
-    /// <see cref="OnFsmMade"/>).
-    /// </summary>
-    private Hook? _fsmInitHook;
-
-    /// <summary>
-    /// Hook that hears an FSM being made before its object wakes, which SSMP has the game do for creatures.
-    /// </summary>
-    private Hook? _fsmPreprocessHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The FSMs made since the scene was searched, which <see cref="ScanScene"/> looks at in the next update.
@@ -307,27 +280,27 @@ internal partial class BossRoomCoop {
     /// Registers the hooks for boss room co-op.
     /// </summary>
     public void RegisterHooks() {
-        _processEventHook = CreateHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("ProcessEvent", InstanceFlags, null, [typeof(FsmEvent), typeof(FsmEventData)], null),
             new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnProcessEvent)
         );
-        _switchStateHook = CreateHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("SwitchState", InstanceFlags, null, [typeof(FsmState)], null),
             new Action<Action<Fsm, FsmState>, Fsm, FsmState>(OnSwitchState)
         );
-        _setBoolHook = CreateHook(
+        _hooks.Add(
             typeof(PlayerData).GetMethod("SetBool", InstanceFlags, null, [typeof(string), typeof(bool)], null),
             new Action<Action<PlayerData, string, bool>, PlayerData, string, bool>(OnSetPlayerDataBool)
         );
-        _setVariableHook = CreateHook(
+        _hooks.Add(
             typeof(SetPlayerDataVariable).GetMethod("OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null),
             new Action<Action<SetPlayerDataVariable>, SetPlayerDataVariable>(OnSetPlayerDataVariableEnter)
         );
-        _fsmInitHook = CreateHook(
+        _hooks.Add(
             typeof(PlayMakerFSM).GetMethod("Init", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<PlayMakerFSM>, PlayMakerFSM>(OnFsmMade)
         );
-        _fsmPreprocessHook = CreateHook(
+        _hooks.Add(
             typeof(PlayMakerFSM).GetMethod(nameof(PlayMakerFSM.Preprocess), InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<PlayMakerFSM>, PlayMakerFSM>(OnFsmMade)
         );
@@ -345,50 +318,13 @@ internal partial class BossRoomCoop {
     /// Disposes the hooks for boss room co-op.
     /// </summary>
     public void DeregisterHooks() {
-        _processEventHook?.Dispose();
-        _processEventHook = null;
+        _hooks.TakeOff();
 
-        _switchStateHook?.Dispose();
-        _switchStateHook = null;
-
-        _setBoolHook?.Dispose();
-        _setBoolHook = null;
-
-        _setVariableHook?.Dispose();
-        _setVariableHook = null;
-
-        _fsmInitHook?.Dispose();
-        _fsmInitHook = null;
-
-        _fsmPreprocessHook?.Dispose();
-        _fsmPreprocessHook = null;
-
-        DeregisterDialogueHooks();
-        DeregisterEventHooks();
-        DeregisterWaitHooks();
-        DeregisterEndingHooks();
-        DeregisterDebugHooks();
+        ForgetDebugFight();
 
         EventHooks.HeroControllerUpdate -= OnHeroControllerUpdate;
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         ClearScene();
-    }
-
-    /// <summary>
-    /// Creates a hook, logging an error instead of throwing if the method does not exist or can't be hooked.
-    /// </summary>
-    private static Hook? CreateHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {detour.Method.Name}; hook was not registered");
-            return null;
-        }
-
-        try {
-            return new Hook(method, detour);
-        } catch (Exception e) {
-            Logger.Error($"Could not hook the method for {detour.Method.Name}:\n{e}");
-            return null;
-        }
     }
 
     /// <summary>

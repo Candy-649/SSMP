@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -139,25 +138,15 @@ internal partial class CoopSave {
     private static readonly List<PlayMakerFSM> PartMachines = [];
 
     /// <summary>
-    /// The hook on a state machine playing the particles of an object.
-    /// </summary>
-    private Hook? _particlePlayHook;
-
-    /// <summary>
-    /// The hook on a state machine sending an event to others.
-    /// </summary>
-    private Hook? _partEventHook;
-
-    /// <summary>
     /// Registers the hooks on a state machine playing particles and sending an event, which a controller whose parts
     /// the other game shows tells.
     /// </summary>
     private void RegisterShownPartHooks() {
-        _particlePlayHook = CreateHook(
+        _hooks.Add(
             typeof(PlayParticleEmitter).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<PlayParticleEmitter>, PlayParticleEmitter>(OnParticlePlay)
         );
-        _partEventHook = CreateHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("Event", InstanceFlags, null, [typeof(FsmEventTarget), typeof(FsmEvent)], null),
             new Action<Action<Fsm, FsmEventTarget?, FsmEvent?>, Fsm, FsmEventTarget?, FsmEvent?>(OnControllerEvent)
         );

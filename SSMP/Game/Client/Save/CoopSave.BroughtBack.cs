@@ -69,22 +69,22 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterBroughtBackHooks() {
         GamePatcher.TellsGoneOffScreen = TellGoneOffScreen;
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(RespawnEnemyInScene).GetMethod("Respawn", HealthFlags),
             new Action<Action<RespawnEnemyInScene>, RespawnEnemyInScene>(OnRespawnInScene)
-        ));
-        _ownCreatureHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(HazardRespawnRestore).GetMethod(nameof(HazardRespawnRestore.OnPrePosition)),
             new Action<Action<Vector2>, Vector2>(OnRestoreAfterFall)
-        ));
-        _ownCreatureHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(HazardRespawnRestore).GetMethod("CloneActive", HealthFlags),
             new Action<Action<HazardRespawnRestore>, HazardRespawnRestore>(OnMadeAnew)
-        ));
-        _ownCreatureHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(AirshipControl).GetMethod(nameof(AirshipControl.DoCrashOut)),
             new Action<Action<AirshipControl>, AirshipControl>(OnShipGoesDown)
-        ));
+        );
     }
 
     /// <summary>

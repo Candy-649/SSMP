@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -18,11 +17,6 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// Hook for a sliding platform coming to rest.
-    /// </summary>
-    private Hook? _slideEndHook;
-
-    /// <summary>
     /// Where the game that runs the room said a platform came to rest while this game's own was still on its way, by
     /// the platform, to be put there once it stops.
     /// </summary>
@@ -37,7 +31,7 @@ internal partial class CoopSave {
     /// Registers the hook on sliding platforms coming to rest.
     /// </summary>
     private void RegisterSlidePlatformHooks() {
-        _slideEndHook = CreateHook(
+        _hooks.Add(
             typeof(HitSlidePlatform).GetMethod(nameof(HitSlidePlatform.OnMoveEnd), InstanceFlags, null, [], null),
             new Action<Action<HitSlidePlatform>, HitSlidePlatform>(OnSlideEnd)
         );

@@ -1,7 +1,5 @@
 using System.Collections;
-using System.Reflection;
 using GlobalEnums;
-using MonoMod.RuntimeDetour;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
 using UnityEngine;
@@ -23,12 +21,6 @@ internal sealed class PauseManager {
     private const float MinPositiveTimeScale = 0.00999999977648258f;
 
     /// <summary>
-    /// Binding flags used to access vanilla instance members regardless of visibility.
-    /// </summary>
-    private const BindingFlags InstanceMemberFlags =
-        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-    /// <summary>
     /// Whether the vanilla pause menu is currently open while connected to a server.
     /// </summary>
     public static bool IsMultiplayerPauseMenuOpen { get; private set; }
@@ -39,35 +31,9 @@ internal sealed class PauseManager {
     private readonly NetClient _netClient;
 
     /// <summary>
-    /// Hook for <c>UIManager.TogglePauseGame</c>.
+    /// The pause-related hooks.
     /// </summary>
-    private Hook? _uiManagerTogglePauseGameHook;
-
-    /// <summary>
-    /// Hook for <c>HeroController.Pause</c>.
-    /// Used only to restore world time after vanilla pauses the local hero.
-    /// </summary>
-    private Hook? _heroControllerPauseHook;
-
-    /// <summary>
-    /// Hook for <c>TransitionPoint.OnTriggerEnter2D</c>.
-    /// </summary>
-    private Hook? _transitionPointOnTriggerEnter2DHook;
-
-    /// <summary>
-    /// Hook for <c>HeroController.DieFromHazard</c>.
-    /// </summary>
-    private Hook? _heroControllerDieFromHazardHook;
-
-    /// <summary>
-    /// Hook for <c>GameManager.SetPausedState</c>, which the opening backpack pauses the game with.
-    /// </summary>
-    private Hook? _gameManagerSetPausedStateHook;
-
-    /// <summary>
-    /// Hook for <c>GameManager.SetTimeScale(float)</c>, which stops world time for a pause.
-    /// </summary>
-    private Hook? _gameManagerSetTimeScaleHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Whether the pause that is being set leaves world time running (see <see cref="GameManagerOnSetPausedState"/>).
@@ -86,35 +52,12 @@ internal sealed class PauseManager {
     /// Registers pause-related hooks.
     /// </summary>
     public void RegisterHooks() {
-        _uiManagerTogglePauseGameHook = new Hook(
-            typeof(UIManager).GetMethod("TogglePauseGame", InstanceMemberFlags)!,
-            UIManagerOnTogglePauseGame
-        );
-
-        _heroControllerPauseHook = new Hook(
-            typeof(HeroController).GetMethod("Pause", InstanceMemberFlags)!,
-            HeroControllerOnPause
-        );
-
-        _transitionPointOnTriggerEnter2DHook = new Hook(
-            typeof(TransitionPoint).GetMethod("OnTriggerEnter2D", InstanceMemberFlags)!,
-            TransitionPointOnTriggerEnter2D
-        );
-
-        _heroControllerDieFromHazardHook = new Hook(
-            typeof(HeroController).GetMethod("DieFromHazard", InstanceMemberFlags)!,
-            HeroControllerOnDieFromHazard
-        );
-
-        _gameManagerSetPausedStateHook = new Hook(
-            typeof(global::GameManager).GetMethod("SetPausedState", InstanceMemberFlags)!,
-            GameManagerOnSetPausedState
-        );
-
-        _gameManagerSetTimeScaleHook = new Hook(
-            typeof(global::GameManager).GetMethod("SetTimeScale", InstanceMemberFlags, null, [typeof(float)], null)!,
-            GameManagerOnSetTimeScale
-        );
+        _hooks.Add(typeof(UIManager), "TogglePauseGame", UIManagerOnTogglePauseGame);
+        _hooks.Add(typeof(HeroController), "Pause", HeroControllerOnPause);
+        _hooks.Add(typeof(TransitionPoint), "OnTriggerEnter2D", TransitionPointOnTriggerEnter2D);
+        _hooks.Add(typeof(HeroController), "DieFromHazard", HeroControllerOnDieFromHazard);
+        _hooks.Add(typeof(global::GameManager), "SetPausedState", GameManagerOnSetPausedState);
+        _hooks.Add(typeof(global::GameManager), "SetTimeScale", GameManagerOnSetTimeScale, typeof(float));
 
         EventHooks.HeroControllerDie += HeroControllerDieHook;
     }
@@ -123,23 +66,7 @@ internal sealed class PauseManager {
     /// Deregisters pause-related hooks.
     /// </summary>
     public void DeregisterHooks() {
-        _uiManagerTogglePauseGameHook?.Dispose();
-        _uiManagerTogglePauseGameHook = null;
-
-        _heroControllerPauseHook?.Dispose();
-        _heroControllerPauseHook = null;
-
-        _transitionPointOnTriggerEnter2DHook?.Dispose();
-        _transitionPointOnTriggerEnter2DHook = null;
-
-        _heroControllerDieFromHazardHook?.Dispose();
-        _heroControllerDieFromHazardHook = null;
-
-        _gameManagerSetPausedStateHook?.Dispose();
-        _gameManagerSetPausedStateHook = null;
-
-        _gameManagerSetTimeScaleHook?.Dispose();
-        _gameManagerSetTimeScaleHook = null;
+        _hooks.TakeOff();
 
         EventHooks.HeroControllerDie -= HeroControllerDieHook;
 

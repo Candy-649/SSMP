@@ -219,13 +219,13 @@ internal partial class CoopSave {
     /// Registers the hooks of cage lifts.
     /// </summary>
     private void RegisterCageLiftHooks() {
-        AddLiftHook(
+        _hooks.Add(
             typeof(LiftControl).GetMethod("MoveToStop", InstanceFlags, null, [typeof(int), typeof(bool)], null),
             new Action<Action<LiftControl, int, bool>, LiftControl, int, bool>(OnLiftMoveToStop)
         );
 
         // A plate at a stop, or an item put in, unlocks the lift
-        AddLiftHook(
+        _hooks.Add(
             typeof(LiftControl).GetMethod("Unlock", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<LiftControl>, LiftControl>(
                 (orig, self) => UnlockLift(GetCageLift(self), () => orig(self))

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
@@ -37,7 +37,7 @@ internal static class HudWatch {
     /// <summary>
     /// The hook on the way every state machine takes an event.
     /// </summary>
-    private static Hook? _hook;
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether writing down failed once, after which it stops.
@@ -48,21 +48,17 @@ internal static class HudWatch {
     /// Hooks the way every state machine takes an event.
     /// </summary>
     public static void Initialize() {
-        try {
-            var method = typeof(Fsm).GetMethod(
+        Hooks.Add(
+            typeof(Fsm).GetMethod(
                 "ProcessEvent",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                 null,
                 [typeof(FsmEvent), typeof(FsmEventData)],
                 null
-            );
-            _hook = new Hook(
-                method,
-                new Action<Action<Fsm, FsmEvent?, FsmEventData?>, Fsm, FsmEvent?, FsmEventData?>(OnProcessEvent)
-            );
-        } catch (Exception e) {
-            Logger.Warn($"What slides the health display away and back can't be written down: {e}");
-        }
+            ),
+            new Action<Action<Fsm, FsmEvent?, FsmEventData?>, Fsm, FsmEvent?, FsmEventData?>(OnProcessEvent),
+            "what slides the health display away and back can't be written down"
+        );
     }
 
     private static void OnProcessEvent(

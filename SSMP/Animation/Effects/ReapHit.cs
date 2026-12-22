@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -26,7 +26,12 @@ internal class ReapHit : AnimationEffect {
     /// <summary>
     /// The hook that tells of each tear the local hero's blow makes.
     /// </summary>
-    private static ILHook? _hook;
+    private static readonly HookSet Hooks = new();
+
+    /// <summary>
+    /// Whether the hook is set.
+    /// </summary>
+    private static bool _hooked;
 
     /// <summary>
     /// What is told of each tear.
@@ -40,11 +45,11 @@ internal class ReapHit : AnimationEffect {
     /// </summary>
     public static void Hook(Action<byte[]> onTear) {
         _onTear = onTear;
-        if (_hook != null) {
+        if (_hooked) {
             return;
         }
 
-        _hook = new ILHook(
+        _hooked = Hooks.Change(
             typeof(HealthManager).GetMethod(
                 "TakeDamage",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
@@ -60,8 +65,8 @@ internal class ReapHit : AnimationEffect {
     /// Stops telling of the tears.
     /// </summary>
     public static void Unhook() {
-        _hook?.Dispose();
-        _hook = null;
+        Hooks.TakeOff();
+        _hooked = false;
         _onTear = null;
     }
 

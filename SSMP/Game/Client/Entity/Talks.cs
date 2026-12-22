@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Entity;
@@ -30,13 +30,18 @@ internal static class Talks {
     /// <summary>
     /// The hook on how a talking character tells its FSM about a talk.
     /// </summary>
-    private static Hook? _hook;
+    private static readonly HookSet Hooks = new();
+
+    /// <summary>
+    /// Whether the hook is set.
+    /// </summary>
+    private static bool _hooked;
 
     /// <summary>
     /// Puts the hook on how a talking character tells its FSM about a talk in place, once.
     /// </summary>
     public static void PutHookInPlace() {
-        if (_hook != null) {
+        if (_hooked) {
             return;
         }
 
@@ -52,7 +57,7 @@ internal static class Talks {
             return;
         }
 
-        _hook = new Hook(send, OnNpcSendEvent);
+        _hooked = Hooks.Add(send, OnNpcSendEvent);
     }
 
     /// <summary>

@@ -78,33 +78,33 @@ internal partial class CoopSave {
     /// Registers the hooks for wish boards.
     /// </summary>
     private void RegisterWishBoardHooks() {
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestBoardInteractable).GetMethod(
                 "OnStartDialogue", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
             new Action<Action<QuestBoardInteractable>, QuestBoardInteractable>(OnBoardStartDialogue)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestBoardInteractable).GetMethod(
                 "ProcessQueuedCompletions", InstanceFlags, null, Type.EmptyTypes, null
             ),
             new Action<Action<QuestBoardInteractable>, QuestBoardInteractable>(OnBoardProcessCompletions)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(FullQuestBase).GetMethod("GetIsReadyToTurnIn", InstanceFlags, null, [typeof(bool)], null),
             new Func<Func<FullQuestBase, bool, bool>, FullQuestBase, bool, bool>(OnGetIsReadyToTurnIn)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestItemBoard).GetMethod(
                 "SubmitQuestSelection", InstanceFlags, null, [typeof(BasicQuestBase)], null
             ),
             new Action<Action<QuestItemBoard, BasicQuestBase>, QuestItemBoard, BasicQuestBase>(OnBoardSubmitSelection)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestItemBoard).GetMethod("AcceptDonation", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<QuestItemBoard>, QuestItemBoard>(OnBoardAcceptDonation)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestItemBoard).GetMethod("DeclineDonation", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<QuestItemBoard>, QuestItemBoard>(OnBoardDeclineDonation)
         );

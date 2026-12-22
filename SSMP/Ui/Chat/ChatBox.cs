@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using GlobalEnums;
-using MonoMod.RuntimeDetour;
 using SSMP.Api.Client;
 using SSMP.Game.Settings;
+using SSMP.Hooks;
 using SSMP.Ui.Component;
 using SSMP.Util;
 using UnityEngine;
@@ -95,6 +95,10 @@ internal class ChatBox : IChatBox {
     /// The mod settings, which hold the keys of this mod so they can be switched off while someone is typing.
     /// </summary>
     private readonly ModSettings _modSettings;
+    /// <summary>
+    /// The hooks, which stay for as long as the game runs.
+    /// </summary>
+    private readonly HookSet _hooks = new();
     /// <inheritdoc />
     public bool IsOpen { get; private set; }
     /// <summary>
@@ -132,8 +136,8 @@ internal class ChatBox : IChatBox {
         // In play the game hides the mouse and pins it to the middle of the screen, every frame. The emoji panel
         // Windows opens with Win+. is a window of its own that is picked from with the mouse, so while the chat is
         // open the mouse is left free to reach it
-        new Hook(
-            typeof(InputHandler).GetMethod("SetCursorEnabled", BindingFlags.NonPublic | BindingFlags.Static)!,
+        _hooks.Add(
+            typeof(InputHandler).GetMethod("SetCursorEnabled", BindingFlags.NonPublic | BindingFlags.Static),
             (Action<Action<bool>, bool>) ((orig, isEnabled) => orig(isEnabled || IsOpen))
         );
 
@@ -155,20 +159,18 @@ internal class ChatBox : IChatBox {
     /// </summary>
     /// <param name="methodName">The name of the method of <see cref="InputHandler"/>.</param>
     private void HookCutsceneInput(string methodName) {
-        var method = typeof(InputHandler).GetMethod(
-            methodName,
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+        _hooks.Add(
+            typeof(InputHandler).GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+            ),
+            (Action<Action<InputHandler>, InputHandler>) ((orig, self) => {
+                if (!IsOpen && Time.frameCount != _closedOnFrame && !_modSettings.Keybinds.OpenChat.IsPressed) {
+                    orig(self);
+                }
+            }),
+            "the chat key may still skip a cutscene"
         );
-        if (method == null) {
-            Logger.Warn($"Could not find InputHandler.{methodName}, so the chat key may still skip a cutscene");
-            return;
-        }
-
-        new Hook(method, (Action<Action<InputHandler>, InputHandler>) ((orig, self) => {
-            if (!IsOpen && Time.frameCount != _closedOnFrame && !_modSettings.Keybinds.OpenChat.IsPressed) {
-                orig(self);
-            }
-        }));
     }
 
     /// <summary>

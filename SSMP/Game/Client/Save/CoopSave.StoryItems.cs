@@ -68,7 +68,7 @@ internal partial class CoopSave {
     /// character, which hands its items to the local player alone.
     /// </summary>
     private void RegisterStoryItemHooks() {
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(ShopItem).GetMethod("SetPurchased", InstanceFlags, null, [typeof(Action), typeof(int)], null),
             new Action<Action<ShopItem, Action, int>, ShopItem, Action, int>((orig, self, onComplete, subItem) => {
                 // What both saves share is bought for both (see CoopSave.SharedPurchases)
@@ -83,7 +83,7 @@ internal partial class CoopSave {
                 AfterSharedPurchase(shared);
             })
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(BasicNPC).GetMethod(
                 "OnEndDialogue", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),

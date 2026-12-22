@@ -146,7 +146,7 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterRingHooks() {
         foreach (var holding in (bool[]) [true, false]) {
-            AddInteractionHook(
+            _hooks.Add(
                 typeof(HarpoonRingSlideLock).GetMethod(
                     holding ? "HeroOnRing" : "HeroOffRing", InstanceFlags, null, Type.EmptyTypes, null
                 ),
@@ -162,7 +162,7 @@ internal partial class CoopSave {
         // local hero's own hold of the ring makes. A strike on the ring pushes it in each game already, as the strike
         // of another player is played on it there
         foreach (var (name, impulse) in RopeHoldPushes) {
-            AddInteractionHook(
+            _hooks.Add(
                 typeof(HarpoonRingChain).GetMethod(name, InstanceFlags, null, Type.EmptyTypes, null),
                 new Action<Action<HarpoonRingChain>, HarpoonRingChain>(
                     (orig, self) => OnRopePush(orig, self, impulse(self))

@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
+using SSMP.Hooks;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -38,7 +38,7 @@ internal static class ToldParts {
     /// <summary>
     /// The hooks on the actions that tell or broadcast.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether something went wrong here already and was said in the log, which is said once in each room.
@@ -85,28 +85,16 @@ internal static class ToldParts {
     /// </summary>
     public static void RegisterHooks() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        const string without = "what it picks is not shared";
+        var tell = new Action<Action<FsmStateAction>, FsmStateAction>(OnTell);
 
-        AddHook(typeof(SendEventByName).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null));
-        AddHook(typeof(SendEventByNameV2).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null));
-        AddHook(typeof(SendEventByNameOnExit).GetMethod("OnExit", flags, null, Type.EmptyTypes, null));
-        AddHook(typeof(SendEventToRegister).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null));
-        AddHook(typeof(SendEventToRegisterV2).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null));
-    }
-
-    /// <summary>
-    /// Hooks a method of an action that tells something.
-    /// </summary>
-    private static void AddHook(MethodInfo? method) {
-        if (method == null) {
-            Logger.Error("Could not find a method of an action that tells something; what it picks is not shared");
-            return;
-        }
-
-        try {
-            Hooks.Add(new Hook(method, new Action<Action<FsmStateAction>, FsmStateAction>(OnTell)));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {method.DeclaringType?.Name}.{method.Name}:\n{e}");
-        }
+        Hooks.Add(typeof(SendEventByName).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null), tell, without);
+        Hooks.Add(typeof(SendEventByNameV2).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null), tell, without);
+        Hooks.Add(typeof(SendEventByNameOnExit).GetMethod("OnExit", flags, null, Type.EmptyTypes, null), tell, without);
+        Hooks.Add(typeof(SendEventToRegister).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null), tell, without);
+        Hooks.Add(
+            typeof(SendEventToRegisterV2).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null), tell, without
+        );
     }
 
     /// <summary>

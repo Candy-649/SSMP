@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -27,31 +26,6 @@ namespace SSMP.Game.Client.Save;
 /// both find the box where it was left, and each can take the reward from it.
 /// </summary>
 internal partial class CoopSave {
-    /// <summary>
-    /// Hook for a bell telling that it was struck from above.
-    /// </summary>
-    private Hook? _podBounceHitHook;
-
-    /// <summary>
-    /// Hook for a bell telling that it was struck from the side, or rung here for a strike of the partner.
-    /// </summary>
-    private Hook? _podInertHitHook;
-
-    /// <summary>
-    /// Hook for a music box judging the strikes of a frame.
-    /// </summary>
-    private Hook? _podSequenceUpdateHook;
-
-    /// <summary>
-    /// Hook for a music box taking a strike on the right bell.
-    /// </summary>
-    private Hook? _podHitSuccessHook;
-
-    /// <summary>
-    /// Hook for a music box taking a strike on a wrong bell.
-    /// </summary>
-    private Hook? _podHitFailHook;
-
     /// <summary>
     /// Whether a bell is being rung here for a strike in another game, which is not told back.
     /// </summary>
@@ -92,29 +66,29 @@ internal partial class CoopSave {
     /// Registers the hooks on the bells and the music boxes.
     /// </summary>
     private void RegisterPodSequenceHooks() {
-        _podBounceHitHook = CreateHook(
+        _hooks.Add(
             typeof(BouncePod).GetMethod(nameof(BouncePod.SendBounceHit), InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<BouncePod>, BouncePod>(OnPodBounceHit)
         );
-        _podInertHitHook = CreateHook(
+        _hooks.Add(
             typeof(BouncePod).GetMethod(
                 nameof(BouncePod.SendInertHit), InstanceFlags, null, [typeof(float), typeof(AttackTypes)], null
             ),
             new Action<Action<BouncePod, float, AttackTypes>, BouncePod, float, AttackTypes>(OnPodInertHit)
         );
-        _podSequenceUpdateHook = CreateHook(
+        _hooks.Add(
             typeof(BouncePodSequence).GetMethod(
                 nameof(BouncePodSequence.Update), InstanceFlags, null, Type.EmptyTypes, null
             ),
             new Action<Action<BouncePodSequence>, BouncePodSequence>(OnPodSequenceUpdate)
         );
-        _podHitSuccessHook = CreateHook(
+        _hooks.Add(
             typeof(BouncePodSequence).GetMethod(
                 nameof(BouncePodSequence.PodHitSuccess), InstanceFlags, null, Type.EmptyTypes, null
             ),
             new Action<Action<BouncePodSequence>, BouncePodSequence>(OnPodHitSuccess)
         );
-        _podHitFailHook = CreateHook(
+        _hooks.Add(
             typeof(BouncePodSequence).GetMethod(
                 nameof(BouncePodSequence.PodHitFail), InstanceFlags, null, Type.EmptyTypes, null
             ),

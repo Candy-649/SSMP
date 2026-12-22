@@ -295,15 +295,15 @@ internal partial class CoopSave {
     /// a time.
     /// </summary>
     private void RegisterWishConfirmHook() {
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(YesNoBox).GetMethod("SelectYes", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null),
             new Action<Action<YesNoBox>, YesNoBox>(OnPromptSelectYes)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(YesNoBox).GetMethod("SelectNo", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null),
             new Action<Action<YesNoBox>, YesNoBox>(OnPromptSelectNo)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(YesNoAction).GetMethod(
                 "OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
@@ -312,7 +312,7 @@ internal partial class CoopSave {
                 orig(self);
             })
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(YesNoAction).GetMethod(
                 "OnExit", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),

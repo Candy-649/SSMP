@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -82,10 +81,10 @@ internal partial class CoopSave {
     private readonly Dictionary<(HealthManager Health, ushort Striker), uint> _othersBlowsTaken = [];
 
     /// <summary>
-    /// The hook on the look of a creature at its health.
+    /// Registers the hook on the look of a creature at its health.
     /// </summary>
-    private Hook? OwnHealthHook() {
-        return CreateHook(
+    private void RegisterOwnHealthHook() {
+        _hooks.Add(
             typeof(CompareHP).GetMethod(
                 "DoIntCompare", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
             ),

@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
@@ -106,47 +105,24 @@ internal partial class GamePatcher {
     private static readonly List<GameObject> OthersThere = [];
 
     /// <summary>
-    /// The hooks on the creatures that the game runs by plain code.
-    /// </summary>
-    private readonly List<IDisposable> _plainCreatureHooks = [];
-
-    /// <summary>
     /// Registers the hooks on the creatures that the game runs by plain code.
     /// </summary>
     private void RegisterPlainCreatureHooks() {
-        AddPlainCreatureHook(TryCreateHook(typeof(FlockFlyer), "Awake", OnFlyerAwake));
-        AddPlainCreatureHook(TryCreateHook(typeof(FlockFlyer), "OnEnable", OnFlyerEnable));
-        AddPlainCreatureHook(CreateRoutineHook(typeof(FlockFlyer), "FlyAway", ILFlyAway));
-        AddPlainCreatureHook(
-            TryCreateHook(
-                typeof(RangeAttacker), "OnInsideStateChanged", OnLarvaInside,
-                InstancePublicFlags | InstanceNonPublicFlags, typeof(bool)
-            )
-        );
-        AddPlainCreatureHook(
-            TryCreateHook(typeof(RangeAttacker), "OnHeroStartedPerforming", OnLarvaHearsSong)
-        );
+        _hooks.Add(typeof(FlockFlyer), "Awake", OnFlyerAwake);
+        _hooks.Add(typeof(FlockFlyer), "OnEnable", OnFlyerEnable);
+        ChangeRoutine(typeof(FlockFlyer), "FlyAway", ILFlyAway);
+        _hooks.Add(typeof(RangeAttacker), "OnInsideStateChanged", OnLarvaInside, typeof(bool));
+        _hooks.Add(typeof(RangeAttacker), "OnHeroStartedPerforming", OnLarvaHearsSong);
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnPlainCreaturesUpdate;
     }
 
     /// <summary>
-    /// Disposes the hooks on the creatures that the game runs by plain code.
+    /// Forgets the creatures that the game runs by plain code.
     /// </summary>
-    private void DisposePlainCreatureHooks() {
-        foreach (var hook in _plainCreatureHooks) {
-            hook.Dispose();
-        }
-
-        _plainCreatureHooks.Clear();
+    private void ForgetPlainCreatures() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnPlainCreaturesUpdate;
         Flyers.Clear();
         LarvaRanges.Clear();
-    }
-
-    private void AddPlainCreatureHook(IDisposable? hook) {
-        if (hook != null) {
-            _plainCreatureHooks.Add(hook);
-        }
     }
 
     /// <summary>

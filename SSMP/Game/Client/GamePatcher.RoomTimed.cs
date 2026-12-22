@@ -75,21 +75,19 @@ internal partial class GamePatcher {
     /// Registers the hooks on the machines that go by the time of the room.
     /// </summary>
     private void RegisterRoomTimedHooks() {
-        AddHook(typeof(AirshipControl), "MoveRoutine", OnShipMoves);
-        AddHook(typeof(TickedPendulum), "TickRoutine", OnPendulumTicks);
+        _hooks.Add(typeof(AirshipControl), "MoveRoutine", OnShipMoves);
+        _hooks.Add(typeof(TickedPendulum), "TickRoutine", OnPendulumTicks);
         foreach (var (type, method) in new[] {
                      (typeof(FloatingPlatform), "DoUpdate"),
                      (typeof(FloatingObject), "Update")
                  }) {
-            if (TryCreateILHook(type, method, il => ILSwayByRoomTime(il, type, method)) is { } hook) {
-                _swayHooks.Add(hook);
-            }
+            _hooks.Change(type, method, il => ILSwayByRoomTime(il, type, method));
         }
 
-        AddHook(typeof(TimedTicker), "UpdateTickTimed", OnTickerUpdate);
-        AddHook(typeof(BounceBubbleSpawner), "OnEnable", OnBubblePlantEnable);
-        AddHook(typeof(BounceBubbleSpawner), "Start", OnBubblePlantStart);
-        AddHook(typeof(BounceBubble), "MoveRoutine", OnBubbleMoves);
+        _hooks.Add(typeof(TimedTicker), "UpdateTickTimed", OnTickerUpdate);
+        _hooks.Add(typeof(BounceBubbleSpawner), "OnEnable", OnBubblePlantEnable);
+        _hooks.Add(typeof(BounceBubbleSpawner), "Start", OnBubblePlantStart);
+        _hooks.Add(typeof(BounceBubble), "MoveRoutine", OnBubbleMoves);
     }
 
     /// <summary>
@@ -233,22 +231,6 @@ internal partial class GamePatcher {
             along += step;
             rising += step;
         }
-    }
-
-    /// <summary>
-    /// The hooks on the things that float up and down.
-    /// </summary>
-    private readonly List<IDisposable> _swayHooks = [];
-
-    /// <summary>
-    /// Disposes the hooks on the things that float up and down.
-    /// </summary>
-    private void DisposeSwayHooks() {
-        foreach (var hook in _swayHooks) {
-            hook.Dispose();
-        }
-
-        _swayHooks.Clear();
     }
 
     /// <summary>

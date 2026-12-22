@@ -1,7 +1,7 @@
 using System;
 using System.Reflection;
 using GlobalEnums;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 
@@ -70,7 +70,7 @@ internal static class TravelBoat {
     /// <summary>
     /// Hook that hears the FSMs being made as a room loads.
     /// </summary>
-    private static Hook? _fsmInitHook;
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// The boat of the room as it is here, or null in a room without one.
@@ -81,8 +81,8 @@ internal static class TravelBoat {
     /// Registers the hook that finds the boat of each room.
     /// </summary>
     public static void RegisterHooks() {
-        _fsmInitHook = new Hook(
-            typeof(PlayMakerFSM).GetMethod("Init", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)!,
+        Hooks.Add(
+            typeof(PlayMakerFSM).GetMethod("Init", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null),
             new Action<Action<PlayMakerFSM>, PlayMakerFSM>(OnFsmMade)
         );
     }
@@ -91,8 +91,7 @@ internal static class TravelBoat {
     /// Disposes the hook.
     /// </summary>
     public static void DeregisterHooks() {
-        _fsmInitHook?.Dispose();
-        _fsmInitHook = null;
+        Hooks.TakeOff();
     }
 
     /// <summary>

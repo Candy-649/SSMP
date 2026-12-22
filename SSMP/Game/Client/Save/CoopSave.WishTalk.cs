@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using GlobalEnums;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -156,11 +155,6 @@ internal partial class CoopSave {
     /// The saved items of the game by their type and name, found when first needed.
     /// </summary>
     private static readonly Dictionary<string, SavedItem> SavedItems = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The hooks for dialogue about wishes, which stay for as long as the game runs.
-    /// </summary>
-    private readonly List<Hook> _wishTalkHooks = [];
 
     /// <summary>
     /// The dialogue with a character who deals in wishes that the local player is in, or null.
@@ -676,40 +670,40 @@ internal partial class CoopSave {
     /// Registers the hooks for dialogue about wishes.
     /// </summary>
     private void RegisterWishTalkHooks() {
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(NPCControlBase).GetMethod(
                 "Interact", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
             new Action<Action<NPCControlBase>, NPCControlBase>(OnNpcInteract)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(PlayMakerNPC).GetMethod(
                 "OnStartDialogue", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
             new Action<Action<PlayMakerNPC>, PlayMakerNPC>(OnNpcStartDialogue)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(FullQuestBase).GetProperty("Counters", InstanceFlags | BindingFlags.DeclaredOnly)?.GetGetMethod(true),
             new Func<Func<FullQuestBase, IEnumerable<int>>, FullQuestBase, IEnumerable<int>>(OnGetWishCounters)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(FullQuestBase).GetMethod("BeginQuest", InstanceFlags, null, [typeof(Action), typeof(bool)], null),
             new Action<Action<FullQuestBase, Action?, bool>, FullQuestBase, Action?, bool>(OnBeginWish)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(FullQuestBase).GetMethod(
                 "TryEndQuest", InstanceFlags, null, [typeof(Action), typeof(bool), typeof(bool), typeof(bool)], null
             ),
             new Func<Func<FullQuestBase, Action?, bool, bool, bool, bool>, FullQuestBase, Action?, bool, bool, bool,
                 bool>(OnTryEndWish)
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(FullQuestBase).GetMethod("ConsumeTarget", InstanceFlags, null, Type.EmptyTypes, null),
             new Func<Func<FullQuestBase, bool>, FullQuestBase, bool>(OnConsumeWishTarget)
         );
 
         // What a character gives in its dialogue. Money that it gives goes through the hook for changes of currency
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.SavedItemGet).GetMethod(
                 "OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
@@ -725,7 +719,7 @@ internal partial class CoopSave {
                 }
             )
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.SavedItemGetV2).GetMethod(
                 "OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
@@ -740,7 +734,7 @@ internal partial class CoopSave {
                 RunTalkGain(() => orig(self));
             })
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.SavedItemGetDelayed).GetMethod(
                 "DoGet", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
@@ -750,7 +744,7 @@ internal partial class CoopSave {
                 RunTalkGain(() => orig(self));
             })
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.CollectableItemCollect).GetMethod(
                 "DoAction", InstanceFlags | BindingFlags.DeclaredOnly, null, [typeof(CollectableItem)], null
             ),
@@ -767,7 +761,7 @@ internal partial class CoopSave {
 
         // The reward of a wish that dialogue of the partner turned in with the local player isn't given again by local
         // dialogue that takes in the same wish
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestPlaymakerActions.GetQuestReward).GetMethod(
                 "DoQuestAction", InstanceFlags | BindingFlags.DeclaredOnly, null, [typeof(FullQuestBase)], null
             ),
@@ -779,7 +773,7 @@ internal partial class CoopSave {
                 }
             })
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestPlaymakerActions.GetQuestRewardV2).GetMethod(
                 "DoQuestAction", InstanceFlags | BindingFlags.DeclaredOnly, null, [typeof(FullQuestBase)], null
             ),
@@ -801,7 +795,7 @@ internal partial class CoopSave {
         );
 
         // Tools that dialogue unlocks as a reward, or locks as a payment
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(ToolItem).GetMethod(
                 "Unlock",
                 InstanceFlags | BindingFlags.DeclaredOnly,
@@ -821,7 +815,7 @@ internal partial class CoopSave {
                 }
             )
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(ToolItem).GetMethod("Lock", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null),
             new Action<Action<ToolItem>, ToolItem>((orig, self) => {
                 var wasUnlocked = self.IsUnlocked;
@@ -845,15 +839,6 @@ internal partial class CoopSave {
             gain();
         } finally {
             _talkGainDepth--;
-        }
-    }
-
-    /// <summary>
-    /// Creates a hook for dialogue about wishes, logging instead of throwing when the method is missing.
-    /// </summary>
-    private void AddWishTalkHook(MethodInfo? method, Delegate detour) {
-        if (CreateHook(method, detour) is { } hook) {
-            _wishTalkHooks.Add(hook);
         }
     }
 

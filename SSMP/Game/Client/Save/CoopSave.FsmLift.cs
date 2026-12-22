@@ -290,7 +290,7 @@ internal partial class CoopSave {
     /// Registers the hooks of lifts that an FSM runs.
     /// </summary>
     private void RegisterFsmLiftHooks() {
-        AddLiftHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("ProcessEvent", InstanceFlags, null, [typeof(FsmEvent), typeof(FsmEventData)], null),
             new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnLiftProcessEvent)
         );

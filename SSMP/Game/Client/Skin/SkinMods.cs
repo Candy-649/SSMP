@@ -9,7 +9,7 @@ using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -530,7 +530,12 @@ internal static class PlayerColorMod {
     /// <summary>
     /// The hook that has a flash of a sprite leave white behind once it is at nothing, while it is in place.
     /// </summary>
-    private static Hook? _flashHook;
+    private static readonly HookSet FlashHooks = new();
+
+    /// <summary>
+    /// Whether that hook is in place.
+    /// </summary>
+    private static bool _flashHooked;
 
     /// <summary>
     /// Has every flash of a sprite leave white behind once it is at nothing, while Player Color is loaded. The game
@@ -541,40 +546,29 @@ internal static class PlayerColorMod {
     /// itself leaves once a flash is cancelled.
     /// </summary>
     public static void HookFlashes() {
-        if (_flashHook != null || Plugin == null) {
+        if (_flashHooked || Plugin == null) {
             return;
         }
 
-        var method = typeof(SpriteFlash).GetMethod(
-            "SetParams",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-            null,
-            [typeof(float), typeof(Color)],
-            null
+        _flashHooked = FlashHooks.Add(
+            typeof(SpriteFlash).GetMethod(
+                "SetParams",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null,
+                [typeof(float), typeof(Color)],
+                null
+            ),
+            (Action<Action<SpriteFlash, float, Color>, SpriteFlash, float, Color>) OnSetFlash,
+            "with Player Color a flash may leave its colour on the hero"
         );
-        if (method == null) {
-            Logger.Warn("Could not find how the game sets the flash of a sprite, so with Player Color a flash may leave " +
-                        "its colour on the hero");
-            return;
-        }
-
-        try {
-            _flashHook = new Hook(
-                method,
-                (Action<Action<SpriteFlash, float, Color>, SpriteFlash, float, Color>) OnSetFlash
-            );
-        } catch (Exception e) {
-            Logger.Warn($"Could not hook the flash of sprites, so with Player Color a flash may leave its colour on the " +
-                        $"hero: {e.Message}");
-        }
     }
 
     /// <summary>
     /// Takes away the hook of <see cref="HookFlashes"/>.
     /// </summary>
     public static void UnhookFlashes() {
-        _flashHook?.Dispose();
-        _flashHook = null;
+        FlashHooks.TakeOff();
+        _flashHooked = false;
     }
 
     /// <summary>
@@ -590,9 +584,10 @@ internal static class PlayerColorMod {
     }
 
     /// <summary>
-    /// The hook that keeps Player Color from colouring anything while Hornet wears a skin, once in place.
+    /// The hooks that keep Player Color from colouring anything while Hornet wears a skin, and from reading all of its
+    /// masks as the first room loads while it colours nothing then, once in place.
     /// </summary>
-    private static Hook? _keepOffHook;
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether the hook was put in place, or tried to be.
@@ -621,25 +616,19 @@ internal static class PlayerColorMod {
         OwnSkin.ReadWorn();
         ReadMasksOnlyToColour(plugin);
 
-        var method = plugin.GetType()
-            .GetNestedType("HeroSprite_Pather", BindingFlags.Public | BindingFlags.NonPublic)?
-            .GetMethod(
-                "ChangeMaterial",
-                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                [typeof(tk2dSprite)],
-                null
-            );
-        if (method == null) {
-            Logger.Warn("Could not find where Player Color colours a sprite, so it colours what a skin has no art for");
-            return;
-        }
-
-        try {
-            _keepOffHook = new Hook(method, (Action<Action<tk2dSprite>, tk2dSprite>) OnColouring);
-        } catch (Exception e) {
-            Logger.Warn($"Could not keep Player Color from colouring what a skin has no art for: {e.Message}");
-        }
+        Hooks.Add(
+            plugin.GetType()
+                .GetNestedType("HeroSprite_Pather", BindingFlags.Public | BindingFlags.NonPublic)?
+                .GetMethod(
+                    "ChangeMaterial",
+                    BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    [typeof(tk2dSprite)],
+                    null
+                ),
+            (Action<Action<tk2dSprite>, tk2dSprite>) OnColouring,
+            "Player Color colours what a skin has no art for"
+        );
     }
 
     /// <summary>
@@ -655,12 +644,6 @@ internal static class PlayerColorMod {
     }
 
     /// <summary>
-    /// The hook that keeps Player Color from reading all of its masks as the first room loads while it colours nothing
-    /// then, once in place.
-    /// </summary>
-    private static ILHook? _readMasksHook;
-
-    /// <summary>
     /// Whether the log said what Player Color does with its masks as the first room loads.
     /// </summary>
     private static bool _masksReadTold;
@@ -673,20 +656,14 @@ internal static class PlayerColorMod {
     /// games of both players of 12-05, in which Hornet wore a skin and it coloured nothing.
     /// </summary>
     private static void ReadMasksOnlyToColour(BaseUnityPlugin plugin) {
-        var method = plugin.GetType().GetMethod(
-            "InitMaskTexture",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+        Hooks.Change(
+            plugin.GetType().GetMethod(
+                "InitMaskTexture",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+            ),
+            ILReadMasksOnlyToColour,
+            "Player Color reads its masks as it is set to"
         );
-        if (method == null) {
-            Logger.Warn("Could not find where Player Color reads its masks, so it reads them as it is set to");
-            return;
-        }
-
-        try {
-            _readMasksHook = new ILHook(method, ILReadMasksOnlyToColour);
-        } catch (Exception e) {
-            Logger.Warn($"Could not keep Player Color from reading its masks while it colours nothing: {e.Message}");
-        }
     }
 
     /// <summary>

@@ -274,17 +274,17 @@ internal partial class CoopSave {
     /// Registers the hooks of carriages.
     /// </summary>
     private void RegisterCarriageHooks() {
-        AddLiftHook(
+        _hooks.Add(
             CarriageUpdateDirectionMethod,
             new Action<Action<ManualLift, bool>, ManualLift, bool>(OnCarriageUpdateDirection)
         );
-        AddLiftHook(
+        _hooks.Add(
             typeof(ManualLift).GetMethod("Update", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ManualLift>, ManualLift>(OnCarriageUpdate)
         );
 
         // The plate at the end that it is locked from unlocks it
-        AddLiftHook(
+        _hooks.Add(
             typeof(ManualLift).GetMethod("OnUnlockPlateActivated", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ManualLift>, ManualLift>((orig, self) => UnlockLift(GetCarriage(self), () => orig(self)))
         );

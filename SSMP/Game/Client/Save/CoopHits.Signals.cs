@@ -23,24 +23,24 @@ internal partial class CoopHits {
     /// Registers the hooks on what the local player's state machines tell the rest of the game.
     /// </summary>
     private void RegisterSignalHooks() {
-        AddHook(
+        _hooks.Add(
             typeof(SendEventByNameUpwards).GetMethod(
                 nameof(SendEventByNameUpwards.OnEnter), InstanceFlags, null, Type.EmptyTypes, null
             ),
             new Action<Action<SendEventByNameUpwards>, SendEventByNameUpwards>(OnSendEventByNameUpwards)
         );
-        AddHook(
+        _hooks.Add(
             typeof(SendEventToRegister).GetMethod(
                 nameof(SendEventToRegister.OnEnter), InstanceFlags, null, Type.EmptyTypes, null
             ),
             new Action<Action<SendEventToRegister>, SendEventToRegister>(OnSendEventToRegister)
         );
-        AddHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("ProcessEvent", InstanceFlags, null, [typeof(FsmEvent), typeof(FsmEventData)], null),
             new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnProcessEventInSignWalk)
         );
         foreach (var touch in new[] { "TriggerEnter2D", "TriggerStay2D" }) {
-            AddHook(
+            _hooks.Add(
                 typeof(Trigger2dEvent).GetMethod(touch, InstanceFlags, null, [typeof(Collider2D)], null),
                 new Action<Action<Trigger2dEvent, Collider2D>, Trigger2dEvent, Collider2D>(OnRoomPartTouched)
             );

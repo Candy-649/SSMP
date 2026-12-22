@@ -1,12 +1,7 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
-using MonoMod.Utils;
 using SSMP.Logging;
-using SSMP.Util;
 
 namespace SSMP.Hooks;
 
@@ -17,10 +12,10 @@ namespace SSMP.Hooks;
 /// </summary>
 public static class CustomHooks {
     /// <summary>
-    /// The binding flags for obtaining certain types for hooking.
+    /// The hooks, which stay for as long as the game runs.
     /// </summary>
-    private const BindingFlags BindingFlags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-    
+    private static readonly HookSet Hooks = new();
+
     /// <summary>
     /// The instruction match set for matching the instructions below. This is the call to
     /// HeroController.SendHeroInPosition.
@@ -62,34 +57,20 @@ public static class CustomHooks {
 
     /// <summary>
     /// Initialize the class by registering the IL/On hooks, each on its own, so that one that cannot be made, as for a
-    /// method that an update of the game changed, leaves the others made (see <see cref="PartSteps"/>).
+    /// method that an update of the game changed, leaves the others made (see <see cref="HookSet"/>).
     /// </summary>
-    [SuppressMessage("ReSharper", "ObjectCreationAsStatement")]
     public static void Initialize() {
-        PartSteps.Run("hook HeroController.EnterSceneDreamGate", () => new ILHook(
-            typeof(HeroController).GetMethod(nameof(HeroController.EnterSceneDreamGate), BindingFlags),
-            HeroControllerOnEnterSceneDreamGate
-        ));
-
-        PartSteps.Run("hook HeroController.EnterScene", () => new ILHook(
-            typeof(HeroController).GetMethod(nameof(HeroController.EnterScene)).GetStateMachineTarget(),
-            HeroControllerOnEnterScene
-        ));
-
-        PartSteps.Run("hook HeroController.EnterHeroSubHorizontal", () => new ILHook(
-            typeof(HeroController).GetMethod(nameof(HeroController.EnterHeroSubHorizontal), BindingFlags).GetStateMachineTarget(),
+        Hooks.Change(
+            typeof(HeroController), nameof(HeroController.EnterSceneDreamGate), HeroControllerOnEnterSceneDreamGate
+        );
+        Hooks.ChangeRoutine(typeof(HeroController), nameof(HeroController.EnterScene), HeroControllerOnEnterScene);
+        Hooks.ChangeRoutine(
+            typeof(HeroController),
+            nameof(HeroController.EnterHeroSubHorizontal),
             HeroControllerOnEnterHeroSubHorizontal
-        ));
-
-        PartSteps.Run("hook HeroController.Respawn", () => new ILHook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Respawn)).GetStateMachineTarget(),
-            HeroControllerOnRespawn
-        ));
-
-        PartSteps.Run("hook HeroController.Start", () => new Hook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Start), BindingFlags),
-            HeroControllerOnStart
-        ));
+        );
+        Hooks.ChangeRoutine(typeof(HeroController), nameof(HeroController.Respawn), HeroControllerOnRespawn);
+        Hooks.Add(typeof(HeroController), nameof(HeroController.Start), HeroControllerOnStart);
     }
 
     /// <summary>

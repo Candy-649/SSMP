@@ -96,7 +96,7 @@ internal partial class CoopHits {
         ThrownThings.Forgetting = LetThrownCatchesGoOf;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += ThrownThings.ForgetSwitchedOff;
 
-        AddHook(
+        _hooks.Add(
             typeof(ObjectPool).GetMethod(
                 "Spawn",
                 StaticFlags,
@@ -106,29 +106,29 @@ internal partial class CoopHits {
             ),
             new Func<PoolSpawn, GameObject, Transform, Vector3, Quaternion, bool, GameObject>(OnPoolSpawn)
         );
-        AddHook(
+        _hooks.Add(
             typeof(ObjectPool).GetMethod(
                 "ActivateSpawningObject", StaticFlags, null, [typeof(GameObject), typeof(bool)], null
             ),
             new Action<Action<GameObject, bool>, GameObject, bool>(OnActivateSpawningObject)
         );
-        AddHook(
+        _hooks.Add(
             typeof(ObjectBounce).GetMethod("OnCollisionEnter2D", InstanceFlags, null, [typeof(Collision2D)], null),
             new Action<Action<ObjectBounce, Collision2D>, ObjectBounce, Collision2D>(OnObjectBounce)
         );
-        AddHook(
+        _hooks.Add(
             typeof(DamageHero).GetMethod("SendHeroDamagedEvent", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<DamageHero>, DamageHero>(OnSendHeroDamagedEvent)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(EnemyBullet), "OnTriggerEnter2D"),
             new Action<Action<EnemyBullet, Collider2D>, EnemyBullet, Collider2D>(OnBulletTouch)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(FireballProjectile), "OnTriggerEnter2D"),
             new Action<Action<FireballProjectile, Collider2D>, FireballProjectile, Collider2D>(OnRockTouch)
         );
-        AddHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("DoTransition", InstanceFlags, null, [typeof(FsmTransition), typeof(bool)], null),
             new Func<Func<Fsm, FsmTransition, bool, bool>, Fsm, FsmTransition, bool, bool>(OnThrownTransition)
         );
@@ -137,7 +137,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Lets go of what <see cref="RegisterThrownHooks"/> set, apart from the hooks themselves.
     /// </summary>
-    private void DeregisterThrownHooks() {
+    private void ForgetThrownThings() {
         ThrownThings.CodeOf = null;
         ThrownThings.FigureOf = null;
         ThrownThings.Forgetting = null;

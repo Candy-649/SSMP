@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -136,26 +135,16 @@ internal partial class CoopSave {
     private Fsm? _arrivalReplay;
 
     /// <summary>
-    /// The hook on the part of the room below the landing that shows the way up which crashes in.
-    /// </summary>
-    private Hook? _crashWayHook;
-
-    /// <summary>
-    /// The hook on the part of the room below the landing that shows the plain door up through the broken floor.
-    /// </summary>
-    private Hook? _holeWayHook;
-
-    /// <summary>
     /// Registers the hooks that show the room below the landing as it is for a player who hasn't landed yet.
     /// </summary>
     private void RegisterArrivalHooks() {
-        _crashWayHook = CreateHook(
+        _hooks.Add(
             typeof(DeactivateIfPlayerdataTrue).GetMethod("ForceEvaluate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<DeactivateIfPlayerdataTrue>, DeactivateIfPlayerdataTrue>((orig, self) =>
                 DecideCrashWay(self.boolName, () => orig(self))
             )
         );
-        _holeWayHook = CreateHook(
+        _hooks.Add(
             typeof(DeactivateIfPlayerdataFalse).GetMethod("ForceEvaluate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<DeactivateIfPlayerdataFalse>, DeactivateIfPlayerdataFalse>((orig, self) =>
                 DecideCrashWay(self.boolName, () => orig(self))

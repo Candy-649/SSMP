@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
@@ -159,16 +158,6 @@ internal partial class BossRoomCoop {
     public const string DebugShardsCommand = "3";
 
     /// <summary>
-    /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in.
-    /// </summary>
-    private Hook? _debugLoaderHook;
-
-    /// <summary>
-    /// Hook for how a creature that the third act changes makes itself ready for that as it starts.
-    /// </summary>
-    private Hook? _debugThreadHook;
-
-    /// <summary>
     /// Whether the local player gave /0 the key in this run of the game.
     /// </summary>
     private bool _debugKeyGiven;
@@ -262,11 +251,11 @@ internal partial class BossRoomCoop {
     /// Registers the hooks of the debug commands.
     /// </summary>
     private void RegisterDebugHooks() {
-        _debugLoaderHook = CreateHook(
+        _hooks.Add(
             typeof(SceneAdditiveLoadConditional).GetMethod("TryTestLoad", InstanceFlags, null, Type.EmptyTypes, null),
             new Func<Func<SceneAdditiveLoadConditional, bool>, SceneAdditiveLoadConditional, bool>(OnTryTestLoad)
         );
-        _debugThreadHook = CreateHook(
+        _hooks.Add(
             typeof(BlackThreadState).GetMethod(
                 nameof(BlackThreadState.OnStart), InstanceFlags, null, Type.EmptyTypes, null
             ),
@@ -276,15 +265,9 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Disposes the hooks of the debug commands.
+    /// Forgets the fight that a debug command set up.
     /// </summary>
-    private void DeregisterDebugHooks() {
-        _debugLoaderHook?.Dispose();
-        _debugLoaderHook = null;
-
-        _debugThreadHook?.Dispose();
-        _debugThreadHook = null;
-
+    private void ForgetDebugFight() {
         SceneManager.sceneLoaded -= SetUpDebugFight;
         _debugFight = null;
         _debugTravelling = false;

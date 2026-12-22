@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Util;
 using UnityEngine;
 using Bounds = UnityEngine.Bounds;
@@ -85,11 +84,6 @@ internal partial class GamePatcher {
     private static GameObject? _boxSideStandIn;
 
     /// <summary>
-    /// Hook for an action looking at which side of its object a player stands on.
-    /// </summary>
-    private Hook? _checkTargetDirectionHook;
-
-    /// <summary>
     /// A passage of dropping boxes: a controller that goes by the two ranges at its ends, or by the side of it that the
     /// player stands on.
     /// </summary>
@@ -167,20 +161,17 @@ internal partial class GamePatcher {
     /// Registers what keeps the passages of dropping boxes to the side they are set for.
     /// </summary>
     private void RegisterBoxPassageHooks() {
-        _checkTargetDirectionHook = TryCreateHook(
+        _hooks.Add(
             typeof(CheckTargetDirection), "DoCheckDirection",
             new Action<Action<CheckTargetDirection>, CheckTargetDirection>(OnCheckTargetDirection)
         );
     }
 
     /// <summary>
-    /// Disposes what keeps the passages of dropping boxes to the side they are set for. A passage is taken up again,
-    /// afresh, the next time its controller asks (see <see cref="FindBoxPassage"/> and <see cref="FindBoxController"/>).
+    /// Forgets the passages of dropping boxes. A passage is taken up again, afresh, the next time its controller
+    /// asks (see <see cref="FindBoxPassage"/> and <see cref="FindBoxController"/>).
     /// </summary>
-    private void DisposeBoxPassageHooks() {
-        _checkTargetDirectionHook?.Dispose();
-        _checkTargetDirectionHook = null;
-
+    private void ForgetBoxPassages() {
         BoxPassages.Clear();
     }
 

@@ -7,7 +7,6 @@ using System.Reflection;
 using GlobalEnums;
 using HutongGames.PlayMaker;
 using InControl;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation.Effects.SilkSkills;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
@@ -123,19 +122,9 @@ internal partial class CoopSave {
     private CoopSaveMarkers? _markers;
 
     /// <summary>
-    /// Hook for keeping two-player saves closed in the save menu without their partner.
+    /// The hooks, which stay for as long as the game runs because the save menu is used before connecting.
     /// </summary>
-    private Hook? _slotSubmitHook;
-
-    /// <summary>
-    /// Hook for forgetting the marker of saves that are cleared.
-    /// </summary>
-    private Hook? _clearSaveHook;
-
-    /// <summary>
-    /// Hook for keeping a waiting player seated on their bench.
-    /// </summary>
-    private Hook? _processEventHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The field of a save slot button that says whether the slot has a save.
@@ -272,12 +261,12 @@ internal partial class CoopSave {
     public void Initialize() {
         var buttonType = typeof(UnityEngine.UI.SaveSlotButton);
         _saveFileStateField = buttonType.GetField("saveFileState", InstanceFlags);
-        _slotSubmitHook = CreateHook(
+        _hooks.Add(
             buttonType.GetMethod("OnSubmit", InstanceFlags, null, [typeof(BaseEventData)], null),
             new Action<Action<UnityEngine.UI.SaveSlotButton, BaseEventData>, UnityEngine.UI.SaveSlotButton,
                 BaseEventData>(OnSaveSlotSubmit)
         );
-        _clearSaveHook = CreateHook(
+        _hooks.Add(
             typeof(global::GameManager).GetMethod(
                 "ClearSaveFile", InstanceFlags, null, [typeof(int), typeof(Action<bool>)], null
             ),
@@ -285,7 +274,7 @@ internal partial class CoopSave {
                 OnClearSaveFile
             )
         );
-        _processEventHook = CreateHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("ProcessEvent", InstanceFlags, null, [typeof(FsmEvent), typeof(FsmEventData)], null),
             new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnProcessEvent)
         );
@@ -334,23 +323,6 @@ internal partial class CoopSave {
         _uiManager.HostBeforeSaveStoppedEvent += OnHostBeforeSaveStopped;
         _uiManager.HostSaveSelectionClosedEvent += OnHostSaveSelectionClosed;
         _uiManager.RejoinSaveMenuOpenedEvent += OnRejoinSaveMenuOpened;
-    }
-
-    /// <summary>
-    /// Creates a hook, logging instead of throwing when the method is missing.
-    /// </summary>
-    private static Hook? CreateHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {detour.Method.Name}; hook was not registered");
-            return null;
-        }
-
-        try {
-            return new Hook(method, detour);
-        } catch (Exception e) {
-            Logger.Error($"Could not hook the method for {detour.Method.Name}:\n{e}");
-            return null;
-        }
     }
 
     #region Session

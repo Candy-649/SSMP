@@ -4,8 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
+using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
@@ -238,7 +238,7 @@ internal partial class ArenaCoop {
     /// <summary>
     /// The hooks on arenas and waves.
     /// </summary>
-    private readonly List<Hook> _hooks = [];
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Where each enemy of a wave stood when its wave called it out, for putting back one that ended up somewhere it
@@ -321,36 +321,36 @@ internal partial class ArenaCoop {
             return;
         }
 
-        AddHook(typeof(BattleScene), "StartBattle", new Action<Action<BattleScene>, BattleScene>(OnStartBattle));
-        AddHook(
+        _hooks.Add(typeof(BattleScene), "StartBattle", new Action<Action<BattleScene>, BattleScene>(OnStartBattle));
+        _hooks.Add(
             typeof(BattleScene),
             "OnTriggerEnter2D",
             new Action<Action<BattleScene, Collider2D>, BattleScene, Collider2D>(OnTriggerEnter2D)
         );
-        AddHook(typeof(BattleScene), "LockInBattle", new Action<Action<BattleScene>, BattleScene>(OnLockInBattle));
-        AddHook(
+        _hooks.Add(typeof(BattleScene), "LockInBattle", new Action<Action<BattleScene>, BattleScene>(OnLockInBattle));
+        _hooks.Add(
             typeof(BattleScene),
             "DoStartBattle",
             new Func<Func<BattleScene, IEnumerator>, BattleScene, IEnumerator>(OnDoStartBattle)
         );
-        AddHook(typeof(Gate), "ForceClose", new Action<Action<Gate>, Gate>(OnGateForceClose));
-        AddHook(
+        _hooks.Add(typeof(Gate), "ForceClose", new Action<Action<Gate>, Gate>(OnGateForceClose));
+        _hooks.Add(
             typeof(BattleScene),
             "StartWave",
             new Func<Func<BattleScene, int, IEnumerator>, BattleScene, int, IEnumerator>(OnStartWave)
         );
-        AddHook(
+        _hooks.Add(
             typeof(BattleScene),
             "EndBattle",
             new Func<Func<BattleScene, bool, IEnumerator>, BattleScene, bool, IEnumerator>(OnEndBattle)
         );
         foreach (var methodName in ProgressMethodNames) {
-            AddHook(typeof(BattleScene), methodName, new Action<Action<BattleScene>, BattleScene>(OnProgress));
+            _hooks.Add(typeof(BattleScene), methodName, new Action<Action<BattleScene>, BattleScene>(OnProgress));
         }
 
-        AddHook(typeof(BattleScene), "WaveEnd", new Action<Action<BattleScene>, BattleScene>(OnWaveEnd));
-        AddHook(typeof(BattleScene), "Update", new Action<Action<BattleScene>, BattleScene>(OnUpdate));
-        AddHook(typeof(BattleWave), "WaveStarted", new WaveStartedHook(OnWaveStarted));
+        _hooks.Add(typeof(BattleScene), "WaveEnd", new Action<Action<BattleScene>, BattleScene>(OnWaveEnd));
+        _hooks.Add(typeof(BattleScene), "Update", new Action<Action<BattleScene>, BattleScene>(OnUpdate));
+        _hooks.Add(typeof(BattleWave), "WaveStarted", new WaveStartedHook(OnWaveStarted));
         RegisterBossArenaHooks();
         RegisterSharedWinHooks();
 
@@ -361,34 +361,13 @@ internal partial class ArenaCoop {
     /// Disposes the hooks for arena co-op.
     /// </summary>
     public void DeregisterHooks() {
-        foreach (var hook in _hooks) {
-            hook.Dispose();
-        }
-
-        _hooks.Clear();
-        DeregisterBossArenaHooks();
-        DeregisterSharedWinHooks();
+        _hooks.TakeOff();
+        LeaveBossArenas();
+        ForgetRescueThanks();
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _arenas.Clear();
         _remoteTarget = null;
-    }
-
-    /// <summary>
-    /// Creates a hook, logging an error instead of throwing if the method does not exist or can't be hooked.
-    /// </summary>
-    private void AddHook(Type type, string methodName, Delegate detour) {
-        var method = type.GetMethod(methodName, InstanceFlags);
-        if (method == null) {
-            Logger.Error($"Could not find {type.Name}.{methodName}; hook was not registered");
-            return;
-        }
-
-        try {
-            _hooks.Add(new Hook(method, detour));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {type.Name}.{methodName}:\n{e}");
-        }
     }
 
     /// <summary>

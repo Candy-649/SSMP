@@ -22,7 +22,7 @@ internal partial class GamePatcher {
     /// Registers the hook on what goes once it is far off screen.
     /// </summary>
     private void RegisterFarOffScreenHooks() {
-        AddHook(typeof(OffscreenCleanup), "BatchedUpdate", OnOffscreenCleanup);
+        _hooks.Add(typeof(OffscreenCleanup), "BatchedUpdate", OnOffscreenCleanup);
     }
 
     /// <summary>

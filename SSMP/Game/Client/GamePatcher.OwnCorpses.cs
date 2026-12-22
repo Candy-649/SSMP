@@ -1,6 +1,5 @@
 using System;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using OpCodes = Mono.Cecil.Cil.OpCodes;
@@ -24,25 +23,12 @@ namespace SSMP.Game.Client;
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
-    /// The hook on how the game lets go of a corpse.
-    /// </summary>
-    private ILHook? _emitCorpseHook;
-
-    /// <summary>
     /// Has the corpse of a creature that every game runs by itself, and its pieces, fly the same way in every game.
     /// </summary>
     private void RegisterOwnCorpseHooks() {
-        _emitCorpseHook = TryCreateILHook(typeof(EnemyDeathEffects), "EmitCorpse", ILEmitCorpse);
-        AddHook(typeof(EnemyDeathEffects), "InitInstantiatedCorpse", OnMakeCorpse);
-        AddHook(typeof(FlingChildrenOnStart), "DoFling", OnFlingPieces);
-    }
-
-    /// <summary>
-    /// Disposes the hook on how the game lets go of a corpse.
-    /// </summary>
-    private void DisposeOwnCorpseHook() {
-        _emitCorpseHook?.Dispose();
-        _emitCorpseHook = null;
+        _hooks.Change(typeof(EnemyDeathEffects), "EmitCorpse", ILEmitCorpse);
+        _hooks.Add(typeof(EnemyDeathEffects), "InitInstantiatedCorpse", OnMakeCorpse);
+        _hooks.Add(typeof(FlingChildrenOnStart), "DoFling", OnFlingPieces);
     }
 
     /// <summary>

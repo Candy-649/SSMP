@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -132,28 +132,25 @@ internal static class LoadWatch {
     /// <summary>
     /// The hooks, kept so that they stay in place.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Starts watching the changes of room.
     /// </summary>
     public static void Initialize() {
-        try {
-            global::GameManager.SceneTransitionBegan += OnTransitionBegan;
+        global::GameManager.SceneTransitionBegan += OnTransitionBegan;
 
-            var gameManager = typeof(global::GameManager);
-            Hooks.Add(new Hook(
-                gameManager.GetMethod(nameof(global::GameManager.FadeSceneIn), Type.EmptyTypes),
-                new Action<Action<global::GameManager>, global::GameManager>(OnFadeSceneIn)
-            ));
-            Hooks.Add(new Hook(
-                gameManager.GetMethod(nameof(global::GameManager.FinishedEnteringScene), Type.EmptyTypes),
-                new Action<Action<global::GameManager>, global::GameManager>(OnFinishedEnteringScene)
-            ));
-        } catch (Exception e) {
-            _failed = true;
-            Logger.Warn($"Changes of room can't be timed: {e}");
-        }
+        var gameManager = typeof(global::GameManager);
+        const string without = "changes of room can't be timed";
+        _failed = !Hooks.Add(
+            gameManager.GetMethod(nameof(global::GameManager.FadeSceneIn), Type.EmptyTypes),
+            new Action<Action<global::GameManager>, global::GameManager>(OnFadeSceneIn),
+            without
+        ) || !Hooks.Add(
+            gameManager.GetMethod(nameof(global::GameManager.FinishedEnteringScene), Type.EmptyTypes),
+            new Action<Action<global::GameManager>, global::GameManager>(OnFinishedEnteringScene),
+            without
+        );
     }
 
     /// <summary>

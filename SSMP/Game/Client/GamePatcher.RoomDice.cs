@@ -125,18 +125,18 @@ internal partial class GamePatcher {
     /// Registers the hooks on the parts of the room that roll their own dice.
     /// </summary>
     private void RegisterRoomDiceHooks() {
-        AddHook(typeof(ActivateObjectRandomDelay), "OnEnable", OnDelayedSwitchOn);
-        AddHook(typeof(RandomRotationRange), "RandomRotate", OnRandomTurn);
-        AddHook(typeof(Gate), "Open", OnGateOpen);
-        AddHook(typeof(FloatingPlatform), "Start", OnFloatingPlatformStart);
-        AddHook(typeof(MegaJellyZap), "OnEnable", OnMineComesUp);
+        _hooks.Add(typeof(ActivateObjectRandomDelay), "OnEnable", OnDelayedSwitchOn);
+        _hooks.Add(typeof(RandomRotationRange), "RandomRotate", OnRandomTurn);
+        _hooks.Add(typeof(Gate), "Open", OnGateOpen);
+        _hooks.Add(typeof(FloatingPlatform), "Start", OnFloatingPlatformStart);
+        _hooks.Add(typeof(MegaJellyZap), "OnEnable", OnMineComesUp);
         MonoBehaviourUtil.Instance.OnUpdateEvent += TellRoomRolls;
     }
 
     /// <summary>
     /// Forgets the rolls of the room.
     /// </summary>
-    private void DisposeRoomDiceHooks() {
+    private void ForgetRoomRolls() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= TellRoomRolls;
         RoomRolls.Clear();
         UntoldRoomRolls.Clear();

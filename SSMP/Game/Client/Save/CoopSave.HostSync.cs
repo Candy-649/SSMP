@@ -6,7 +6,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using GlobalEnums;
-using MonoMod.RuntimeDetour;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SSMP.Networking.Packet.Data;
@@ -84,16 +83,6 @@ internal partial class CoopSave {
     /// The rules of what a joining save takes from the host's, loaded when first needed.
     /// </summary>
     private CoopHostSyncData? _hostSyncData;
-
-    /// <summary>
-    /// Hook that puts the aligned save in place of the one the game loads.
-    /// </summary>
-    private Hook? _setLoadedGameDataHook;
-
-    /// <summary>
-    /// Hook that starts a new save, aligned with the host's, with the opening of a new game.
-    /// </summary>
-    private Hook? _readyForRespawnHook;
 
     /// <summary>
     /// The slot of a new save, aligned with the host's, that is loading and starts with the opening of a new game, or
@@ -246,7 +235,7 @@ internal partial class CoopSave {
     /// Registers the hook that loads aligned saves, and sends the host's save from every frame.
     /// </summary>
     private void RegisterHostSyncHooks() {
-        _setLoadedGameDataHook = CreateHook(
+        _hooks.Add(
             typeof(global::GameManager).GetMethod(
                 "SetLoadedGameData", InstanceFlags, null, [typeof(SaveGameData), typeof(int)], null
             ),
@@ -255,7 +244,7 @@ internal partial class CoopSave {
             )
         );
 
-        _readyForRespawnHook = CreateHook(
+        _hooks.Add(
             typeof(global::GameManager).GetMethod("ReadyForRespawn", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<global::GameManager, bool>, global::GameManager, bool>(OnReadyForRespawn)
         );

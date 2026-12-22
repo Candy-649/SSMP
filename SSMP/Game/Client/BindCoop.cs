@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -148,9 +148,9 @@ internal class BindCoop {
     private static bool _lettingRoarGoOn;
 
     /// <summary>
-    /// The hooks, which are disposed together.
+    /// The hooks for binds.
     /// </summary>
-    private readonly List<Hook> _hooks = [];
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Registers the hooks.
@@ -162,36 +162,36 @@ internal class BindCoop {
                      "RelinquishControl", "RelinquishControlNotVelocity", "StopAnimationControl", "StartAnimationControl",
                      "StartAnimationControlToIdle", "StartAnimationControlToIdleForcePlay"
                  ]) {
-            _hooks.Add(new Hook(
-                typeof(HeroController).GetMethod(name, InstanceFlags, null, Type.EmptyTypes, null)!,
+            _hooks.Add(
+                typeof(HeroController).GetMethod(name, InstanceFlags, null, Type.EmptyTypes, null),
                 new Action<Action<HeroController>, HeroController>(OnHeroCall)
-            ));
+            );
         }
 
         foreach (var name in (string[]) ["RegainControl", "AffectedByGravity"]) {
-            _hooks.Add(new Hook(
-                typeof(HeroController).GetMethod(name, InstanceFlags, null, [typeof(bool)], null)!,
+            _hooks.Add(
+                typeof(HeroController).GetMethod(name, InstanceFlags, null, [typeof(bool)], null),
                 new Action<Action<HeroController, bool>, HeroController, bool>(OnHeroCallWithFlag)
-            ));
+            );
         }
 
         // A pose, which would take the place of the heal's own clips: the heal is carried on by their frames
-        _hooks.Add(new Hook(
+        _hooks.Add(
             typeof(tk2dSpriteAnimator).GetMethod(
                 nameof(tk2dSpriteAnimator.Play),
                 InstanceFlags,
                 null,
                 [typeof(tk2dSpriteAnimationClip), typeof(float), typeof(float)],
                 null
-            )!,
+            ),
             new Action<Action<tk2dSpriteAnimator, tk2dSpriteAnimationClip, float, float>, tk2dSpriteAnimator,
                 tk2dSpriteAnimationClip, float, float>(OnPlay)
-        ));
+        );
 
-        _hooks.Add(new Hook(
-            typeof(Fsm).GetMethod("ProcessEvent", InstanceFlags, null, [typeof(FsmEvent), typeof(FsmEventData)], null)!,
+        _hooks.Add(
+            typeof(Fsm).GetMethod("ProcessEvent", InstanceFlags, null, [typeof(FsmEvent), typeof(FsmEventData)], null),
             new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnProcessEvent)
-        ));
+        );
 
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
     }
@@ -200,11 +200,7 @@ internal class BindCoop {
     /// Deregisters the hooks.
     /// </summary>
     public void DeregisterHooks() {
-        foreach (var hook in _hooks) {
-            hook.Dispose();
-        }
-
-        _hooks.Clear();
+        _hooks.TakeOff();
         _held.Clear();
         HeldRoarEvents.Clear();
         _heldRoarHero = null;

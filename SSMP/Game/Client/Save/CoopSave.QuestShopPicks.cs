@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using Logger = SSMP.Logging.Logger;
 
@@ -41,18 +40,6 @@ internal partial class CoopSave {
     private int _questShopDepth;
 
     /// <summary>
-    /// The hook that sees the shops of wishes make their lists.
-    /// </summary>
-    private Hook? _questShopHook;
-
-    /// <summary>
-    /// The hooks that see a delivery that is handed in, or anything else, use up the couriers' picks.
-    /// </summary>
-    private Hook? _deliveryConsumeHook;
-
-    private Hook? _clearCourierPicksHook;
-
-    /// <summary>
     /// Whether the couriers' picks were told used up while a delivery was handed in (see OnDeliveryConsume).
     /// </summary>
     private bool _courierPicksUseTold;
@@ -61,7 +48,7 @@ internal partial class CoopSave {
     /// Watches the shops of wishes make their lists, and the deliveries handed in use up the couriers' picks.
     /// </summary>
     private void RegisterQuestShopHooks() {
-        _questShopHook = CreateHook(
+        _hooks.Add(
             typeof(SimpleQuestsShopOwner).GetMethod("GetItems", InstanceFlags, null, Type.EmptyTypes, null),
             new Func<Func<SimpleQuestsShopOwner, List<ISimpleShopItem>>, SimpleQuestsShopOwner, List<ISimpleShopItem>>(
                 OnQuestShopItems
@@ -71,13 +58,13 @@ internal partial class CoopSave {
         // Consume as well as the ClearGenericQuests that it calls, which is short enough to be inlined into it. A
         // state machine calls ClearGenericQuests itself too, as the wish that readies the last fight's other end is
         // granted (song_enclave, 'Enclave Caretaker' 'Wish Granted')
-        _deliveryConsumeHook = CreateHook(
+        _hooks.Add(
             typeof(DeliveryQuestItem).GetMethod(
                 nameof(DeliveryQuestItem.Consume), InstanceFlags, null, [typeof(int), typeof(bool)], null
             ),
             new Action<Action<DeliveryQuestItem, int, bool>, DeliveryQuestItem, int, bool>(OnDeliveryConsume)
         );
-        _clearCourierPicksHook = CreateHook(
+        _hooks.Add(
             typeof(DeliveryQuestItem).GetMethod(
                 nameof(DeliveryQuestItem.ClearGenericQuests), StaticFlags, null, Type.EmptyTypes, null
             ),

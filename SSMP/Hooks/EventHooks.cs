@@ -6,12 +6,9 @@ using System.Linq;
 using System.Reflection;
 using GlobalEnums;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Util;
 using TeamCherry.Localization;
 using Logger = SSMP.Logging.Logger;
-
-// ReSharper disable NotAccessedField.Local
 
 namespace SSMP.Hooks;
 
@@ -28,108 +25,27 @@ public static class EventHooks {
                                               System.Reflection.BindingFlags.Instance;
 
     /// <summary>
-    /// Hook for UIManager.Awake.
+    /// The hooks, which stay for as long as the game runs.
     /// </summary>
-    private static Hook? _uiManagerAwakeHook;
-    /// <summary>
-    /// Hook for UIManager.SetState.
-    /// </summary>
-    private static Hook? _uiManagerSetStateHook;
-    /// <summary>
-    /// Hook for UIManager.UIGoToMainMenu.
-    /// </summary>
-    private static Hook? _uiManagerUIGoToMainMenuHook;
-    /// <summary>
-    /// Hook for UIManager.ReturnToMainMenu.
-    /// </summary>
-    private static Hook? _uiManagerReturnToMainMenuHook;
-
-    /// <summary>
-    /// Hook for Language.Has.
-    /// </summary>
-    private static Hook? _languageHasHook;
-    /// <summary>
-    /// Hook for Language.Get.
-    /// </summary>
-    private static Hook? _languageGetHook;
-
-    /// <summary>
-    /// Hook for GameManager.StartNewGame.
-    /// </summary>
-    private static Hook? _gameManagerStartNewGameHook;
-    /// <summary>
-    /// Hook for GameManager.ContinueGame.
-    /// </summary>
-    private static Hook? _gameManagerContinueGameHook;
-    /// <summary>
-    /// Hook for GameManager.QuitGame.
-    /// </summary>
-    private static Hook? _gameManagerQuitGameHook;
-
-    /// <summary>
-    /// Hook for tk2dSpriteAnimator.Play.
-    /// </summary>
-    private static Hook? _spriteAnimatorPlayHook;
-    /// <summary>
-    /// Hook for tk2dSpriteAnimator.WarpClipToLocalTime.
-    /// </summary>
-    private static Hook? _spriteAnimatorWarpClipToLocalTimeHook;
-    /// <summary>
-    /// Hook for tk2dSpriteAnimator.ProcessEvents.
-    /// </summary>
-    private static Hook? _spriteAnimatorProcessEventsHook;
-
-    /// <summary>
-    /// Hook for HeroController.Update.
-    /// </summary>
-    private static Hook? _heroControllerUpdateHook;
-
-    /// <summary>
-    /// Hook for HeroController.Die
-    /// </summary>
-    private static Hook? _heroControllerDieHook;
-
-    /// <summary>
-    /// Hook for HeroControllerUseLavaBell
-    /// </summary>
-    private static Hook? _heroControllerUseLavaBellHook;
-
-    /// <summary>
-    /// Hook for GameMap.PositionCompassAndCorpseNoUpdate, which the quick map and the inventory both show the map by.
-    /// </summary>
-    private static Hook? _gameMapPositionCompassAndCorpseHook;
-    /// <summary>
-    /// Hook for GameMap.CloseQuickMap.
-    /// </summary>
-    private static Hook? _gameMapCloseQuickMapHook;
-
-    /// <summary>
-    /// Hook for ToolItemManager.SetEquippedCrest.
-    /// </summary>
-    private static Hook? _toolItemManagerSetEquippedCrestHook;
-
-    /// <summary>
-    /// Hook for <see cref="CameraLockArea"/>.<see cref="CameraLockArea.Awake"/>.
-    /// </summary>
-    private static Hook? _cameraLockAreaAwakeHook;
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Hooks for InteractableBase.AddInside.
     /// </summary>
-    private static Dictionary<Action<ILContext>, ILHook> _interactableBaseAddInsideHooks = new();
+    private static Dictionary<Action<ILContext>, HookSet> _interactableBaseAddInsideHooks = new();
     /// <summary>
     /// Hooks for InteractableBase.LocalAddInside.
     /// </summary>
-    private static Dictionary<Action<ILContext>, ILHook> _interactableBaseLocalAddInsideHooks = new();
+    private static Dictionary<Action<ILContext>, HookSet> _interactableBaseLocalAddInsideHooks = new();
     
     /// <summary>
     /// Hooks for TransitionPoint.OnTriggerEnter2D.
     /// </summary>
-    private static Dictionary<Action<ILContext>, ILHook> _transitionPointOnTriggerEnter2DHooks = new();
+    private static Dictionary<Action<ILContext>, HookSet> _transitionPointOnTriggerEnter2DHooks = new();
     /// <summary>
     /// Hooks for TransitionPoint.OnTriggerStay2D.
     /// </summary>
-    private static Dictionary<Action<ILContext>, ILHook> _transitionPointOnTriggerStay2DHooks = new();
+    private static Dictionary<Action<ILContext>, HookSet> _transitionPointOnTriggerStay2DHooks = new();
 
     /// <summary>
     /// Event that is called after UIManager.SetState is called.
@@ -313,74 +229,33 @@ public static class EventHooks {
 
     /// <summary>
     /// Initializes all the hooks, each on its own, so that one that cannot be made, as for a method that an update of
-    /// the game changed, leaves the others made (see <see cref="PartSteps"/>).
+    /// the game changed, leaves the others made (see <see cref="HookSet"/>).
     /// </summary>
     internal static void Initialize() {
-        PartSteps.Run("hook UIManager.Awake", () => _uiManagerAwakeHook = new Hook(
-            typeof(UIManager).GetMethod(nameof(UIManager.Awake), BindingFlags),
-            OnUIManagerAwake
-        ));
+        Hooks.Add(typeof(UIManager), nameof(UIManager.Awake), OnUIManagerAwake);
 
-        PartSteps.Run("hook UIManager.SetState", () => _uiManagerSetStateHook = new Hook(
-            typeof(UIManager).GetMethod(nameof(UIManager.SetState)),
-            OnUIManagerSetState
-        ));
-        PartSteps.Run("hook UIManager.UIGoToMainMenu", () => _uiManagerUIGoToMainMenuHook = new Hook(
-            typeof(UIManager).GetMethod(nameof(UIManager.UIGoToMainMenu)),
-            OnUIManagerUIGoToMainMenu
-        ));
-        PartSteps.Run("hook UIManager.ReturnToMainMenu", () => _uiManagerReturnToMainMenuHook = new Hook(
-            typeof(UIManager).GetMethod(nameof(UIManager.ReturnToMainMenu)),
-            OnUIManagerReturnToMainMenu
-        ));
+        Hooks.Add(typeof(UIManager), nameof(UIManager.SetState), OnUIManagerSetState);
+        Hooks.Add(typeof(UIManager), nameof(UIManager.UIGoToMainMenu), OnUIManagerUIGoToMainMenu);
+        Hooks.Add(typeof(UIManager), nameof(UIManager.ReturnToMainMenu), OnUIManagerReturnToMainMenu);
 
-        PartSteps.Run("hook GameManager.StartNewGame", () => _gameManagerStartNewGameHook = new Hook(
-            typeof(GameManager).GetMethod(nameof(GameManager.StartNewGame)),
-            OnGameManagerStartNewGame
-        ));
-        PartSteps.Run("hook GameManager.ContinueGame", () => _gameManagerContinueGameHook = new Hook(
-            typeof(GameManager).GetMethod(nameof(GameManager.ContinueGame)),
-            OnGameManagerContinueGame
-        ));
-        PartSteps.Run("hook GameManager.QuitGame", () => _gameManagerQuitGameHook = new Hook(
-            typeof(GameManager).GetMethod(nameof(GameManager.QuitGame)),
-            OnGameManagerQuitGame
-        ));
+        Hooks.Add(typeof(GameManager), nameof(GameManager.StartNewGame), OnGameManagerStartNewGame);
+        Hooks.Add(typeof(GameManager), nameof(GameManager.ContinueGame), OnGameManagerContinueGame);
+        Hooks.Add(typeof(GameManager), nameof(GameManager.QuitGame), OnGameManagerQuitGame);
 
-        PartSteps.Run("hook tk2dSpriteAnimator.Play", () => _spriteAnimatorPlayHook = new Hook(
-            typeof(tk2dSpriteAnimator).GetMethod(
-                nameof(tk2dSpriteAnimator.Play),
-                [typeof(tk2dSpriteAnimationClip), typeof(float), typeof(float)]
-            ),
-            OnSpriteAnimatorPlay
-        ));
-        PartSteps.Run(
-            "hook tk2dSpriteAnimator.WarpClipToLocalTime",
-            () => _spriteAnimatorWarpClipToLocalTimeHook = new Hook(
-                typeof(tk2dSpriteAnimator).GetMethod(
-                    nameof(tk2dSpriteAnimator.WarpClipToLocalTime),
-                    BindingFlags
-                ),
-                OnSpriteAnimatorWarpClipToLocalTime
-            )
+        Hooks.Add(
+            typeof(tk2dSpriteAnimator), nameof(tk2dSpriteAnimator.Play), OnSpriteAnimatorPlay,
+            typeof(tk2dSpriteAnimationClip), typeof(float), typeof(float)
         );
-        PartSteps.Run("hook tk2dSpriteAnimator.ProcessEvents", () => _spriteAnimatorProcessEventsHook = new Hook(
-            typeof(tk2dSpriteAnimator).GetMethod(
-                nameof(tk2dSpriteAnimator.ProcessEvents),
-                BindingFlags
-            ),
-            OnSpriteAnimatorProcessEvents
-        ));
+        Hooks.Add(
+            typeof(tk2dSpriteAnimator),
+            nameof(tk2dSpriteAnimator.WarpClipToLocalTime),
+            OnSpriteAnimatorWarpClipToLocalTime
+        );
+        Hooks.Add(typeof(tk2dSpriteAnimator), nameof(tk2dSpriteAnimator.ProcessEvents), OnSpriteAnimatorProcessEvents);
 
-        PartSteps.Run("hook HeroController.Update", () => _heroControllerUpdateHook = new Hook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Update), BindingFlags),
-            OnHeroControllerUpdate
-        ));
+        Hooks.Add(typeof(HeroController), nameof(HeroController.Update), OnHeroControllerUpdate);
 
-        PartSteps.Run("hook HeroController.Die", () => _heroControllerDieHook = new Hook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Die), BindingFlags),
-            OnHeroControllerDie
-        ));
+        Hooks.Add(typeof(HeroController), nameof(HeroController.Die), OnHeroControllerDie);
 
         // The calls in which the character may be moved, for what moved it (see MoveWatch)
         PartSteps.Run("set up the watch of moves", Game.Client.MoveWatch.Initialize);
@@ -388,32 +263,14 @@ public static class EventHooks {
         // The states that the creatures go through, and where they go in them (see CreatureMoves)
         PartSteps.Run("set up the moves of the creatures", Game.Client.CreatureMoves.Initialize);
 
-        PartSteps.Run("hook HeroController.UseLavaBell", () => _heroControllerUseLavaBellHook = new Hook(
-            typeof(HeroController).GetMethod(nameof(HeroController.UseLavaBell), BindingFlags),
-            OnUseLavaBell
-        ));
+        Hooks.Add(typeof(HeroController), nameof(HeroController.UseLavaBell), OnUseLavaBell);
 
-        PartSteps.Run(
-            "hook GameMap.PositionCompassAndCorpseNoUpdate",
-            () => _gameMapPositionCompassAndCorpseHook = new Hook(
-                typeof(GameMap).GetMethod(nameof(GameMap.PositionCompassAndCorpseNoUpdate), BindingFlags),
-                OnGameMapPositionCompassAndCorpse
-            )
-        );
-        PartSteps.Run("hook GameMap.CloseQuickMap", () => _gameMapCloseQuickMapHook = new Hook(
-            typeof(GameMap).GetMethod(nameof(GameMap.CloseQuickMap)),
-            OnGameMapCloseQuickMap
-        ));
+        Hooks.Add(typeof(GameMap), nameof(GameMap.PositionCompassAndCorpseNoUpdate), OnGameMapPositionCompassAndCorpse);
+        Hooks.Add(typeof(GameMap), nameof(GameMap.CloseQuickMap), OnGameMapCloseQuickMap);
 
-        PartSteps.Run("hook ToolItemManager.SetEquippedCrest", () => _toolItemManagerSetEquippedCrestHook = new Hook(
-            typeof(ToolItemManager).GetMethod(nameof(ToolItemManager.SetEquippedCrest)),
-            OnToolItemManagerSetEquippedCrest
-        ));
+        Hooks.Add(typeof(ToolItemManager), nameof(ToolItemManager.SetEquippedCrest), OnToolItemManagerSetEquippedCrest);
 
-        PartSteps.Run("hook CameraLockArea.Awake", () => _cameraLockAreaAwakeHook = new Hook(
-            typeof(CameraLockArea).GetMethod(nameof(CameraLockArea.Awake), BindingFlags),
-            OnCameraLockAreaAwake
-        ));
+        Hooks.Add(typeof(CameraLockArea), nameof(CameraLockArea.Awake), OnCameraLockAreaAwake);
     }
 
     /// <summary>
@@ -426,20 +283,19 @@ public static class EventHooks {
     private static void AddIlHookEvent(
         Action<ILContext>? value, 
         MethodBase? methodBase, 
-        Dictionary<Action<ILContext>, ILHook> backingDict
+        Dictionary<Action<ILContext>, HookSet> backingDict
     ) {
         if (value == null || methodBase == null) {
             return;
         }
             
         if (backingDict.TryGetValue(value, out var hook)) {
-            hook.Dispose();
+            hook.TakeOff();
+        } else {
+            backingDict[value] = hook = new HookSet();
         }
 
-        backingDict[value] = new ILHook(
-            methodBase, 
-            value.Invoke
-        );
+        hook.Change(methodBase, value.Invoke);
     }
 
     /// <summary>
@@ -450,14 +306,14 @@ public static class EventHooks {
     /// <param name="backingDict">The dictionary containing subscriptions for this event.</param>
     private static void RemoveIlHookEvent(
         Action<ILContext>? value,
-        Dictionary<Action<ILContext>, ILHook> backingDict
+        Dictionary<Action<ILContext>, HookSet> backingDict
     ) {
         if (value == null) {
             return;
         }
 
         if (backingDict.TryGetValue(value, out var hook)) {
-            hook.Dispose();
+            hook.TakeOff();
             backingDict.Remove(value);
         }
     }
@@ -465,14 +321,15 @@ public static class EventHooks {
     private static void OnUIManagerAwake(Action<UIManager> orig, UIManager self) {
         orig(self);
 
-        PartSteps.Run("hook Language.Has", () => _languageHasHook = new Hook(
-            typeof(Language).GetMethod("Has", [typeof(string), typeof(string)]),
-            OnLanguageHas
-        ));
-        PartSteps.Run("hook Language.Get", () => _languageGetHook = new Hook(
-            typeof(Language).GetMethod("Get", [typeof(string), typeof(string)]),
-            OnLanguageGet
-        ));
+        HookLanguage();
+    }
+
+    /// <summary>
+    /// Sets the hooks on what the game reads its texts by, once its UI is there.
+    /// </summary>
+    private static void HookLanguage() {
+        Hooks.Add(typeof(Language), "Has", OnLanguageHas, typeof(string), typeof(string));
+        Hooks.Add(typeof(Language), "Get", OnLanguageGet, typeof(string), typeof(string));
     }
 
     private static void OnUIManagerSetState(Action<UIManager, UIState> orig, UIManager self, UIState state) {

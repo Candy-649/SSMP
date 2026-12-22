@@ -51,13 +51,8 @@ internal partial class GamePatcher {
             return;
         }
 
-        if (TryCreateILHook(WalkingV2, "MoveNext", ILOwnWalkV2) is { } walk) {
-            _ownWalkHooks.Add(walk);
-        }
-
-        if (TryCreateILHook(typeof(WalkerV2), "SetFacing", ILOwnWalkV2Facing) is { } facing) {
-            _ownWalkHooks.Add(facing);
-        }
+        _hooks.Change(WalkingV2, "MoveNext", ILOwnWalkV2);
+        _hooks.Change(typeof(WalkerV2), "SetFacing", ILOwnWalkV2Facing);
     }
 
     /// <summary>

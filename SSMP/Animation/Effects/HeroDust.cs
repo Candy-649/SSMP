@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using EnvironmentTypes = GlobalEnums.EnvironmentTypes;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -65,7 +65,7 @@ internal class HeroDust : AnimationEffect, ILook {
     /// <summary>
     /// The hooks that see the local hero raise dust, which stay for as long as the game runs.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether the hooks were made, or tried to be.
@@ -99,19 +99,23 @@ internal class HeroDust : AnimationEffect, ILook {
 
         _hooked = true;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        AddHook(
+        const string without = "that dust will not show to other players";
+        Hooks.Add(
             typeof(HeroController).GetMethod(nameof(HeroController.PlaySoftLandingEffect), flags, null, [], null),
-            new Action<Action<HeroController>, HeroController>(OnSoftLanding)
+            new Action<Action<HeroController>, HeroController>(OnSoftLanding),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(HeroController).GetMethod("SpawnSoftLandingPrefab", flags, null, [], null),
-            new Action<Action<HeroController>, HeroController>(OnSoftLanding)
+            new Action<Action<HeroController>, HeroController>(OnSoftLanding),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(HeroController).GetMethod(nameof(HeroController.DoHardLandingEffectNoHit), flags, null, [], null),
-            new Action<Action<HeroController>, HeroController>(OnHardLanding)
+            new Action<Action<HeroController>, HeroController>(OnHardLanding),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(JumpEffects).GetMethod(
                 nameof(JumpEffects.Play),
                 flags,
@@ -121,9 +125,10 @@ internal class HeroDust : AnimationEffect, ILook {
             ),
             new Action<Action<JumpEffects, GameObject, Vector2, Vector3>, JumpEffects, GameObject, Vector2, Vector3>(
                 OnJumpDust
-            )
+            ),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(RunEffects).GetMethod(
                 nameof(RunEffects.StartEffect),
                 flags,
@@ -131,40 +136,29 @@ internal class HeroDust : AnimationEffect, ILook {
                 [typeof(bool), typeof(bool)],
                 null
             ),
-            new Action<Action<RunEffects, bool, bool>, RunEffects, bool, bool>(OnRunDustStart)
+            new Action<Action<RunEffects, bool, bool>, RunEffects, bool, bool>(OnRunDustStart),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(RunEffects).GetMethod(nameof(RunEffects.Stop), flags, null, [], null),
-            new Action<Action<RunEffects>, RunEffects>(OnRunDustStop)
+            new Action<Action<RunEffects>, RunEffects>(OnRunDustStop),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(DashEffect).GetMethod(nameof(DashEffect.Play), flags, null, [typeof(GameObject)], null),
-            new Action<Action<DashEffect, GameObject>, DashEffect, GameObject>(OnBackDashDust)
+            new Action<Action<DashEffect, GameObject>, DashEffect, GameObject>(OnBackDashDust),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(PlayMakerFSM).GetMethod(nameof(PlayMakerFSM.SendEvent), flags, null, [typeof(string)], null),
-            new Action<Action<PlayMakerFSM, string>, PlayMakerFSM, string>(OnSendEvent)
+            new Action<Action<PlayMakerFSM, string>, PlayMakerFSM, string>(OnSendEvent),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(EnviroRegionListener).GetProperty(nameof(EnviroRegionListener.IsSprinting), flags)?.GetGetMethod(true),
-            new Func<Func<EnviroRegionListener, bool>, EnviroRegionListener, bool>(OnIsSprinting)
+            new Func<Func<EnviroRegionListener, bool>, EnviroRegionListener, bool>(OnIsSprinting),
+            without
         );
-    }
-
-    /// <summary>
-    /// Hooks a method of the game, logging a method that is not there.
-    /// </summary>
-    private static void AddHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {detour.Method.Name}; that dust will not show to other players");
-            return;
-        }
-
-        try {
-            Hooks.Add(new Hook(method, detour));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook the method for {detour.Method.Name}:\n{e}");
-        }
     }
 
     /// <summary>

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -44,7 +44,7 @@ internal static class SceneEventGuard {
     /// <summary>
     /// The hooks, kept so that they stay in place.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// How many times each handler threw, by its name.
@@ -88,22 +88,14 @@ internal static class SceneEventGuard {
     /// </summary>
     /// <returns>The field behind the event, or null if Unity calls its handlers itself.</returns>
     private static FieldInfo? HookSceneEvent(string fieldName, string methodName, Delegate hook) {
-        try {
-            var field = typeof(SceneManager).GetField(fieldName, UnityFlags);
-            var method = typeof(SceneManager).GetMethod(methodName, UnityFlags);
-            if (field != null && method != null && typeof(Delegate).IsAssignableFrom(field.FieldType)) {
-                Hooks.Add(new Hook(method, hook));
-                return field;
-            }
-
-            Logger.Warn($"Unity calls the handlers of its '{fieldName}' itself, and one that throws stops the rest");
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Unity calls the handlers of its '{fieldName}' itself, and one that throws stops the rest:\n{e}"
-            );
+        var without = $"Unity calls the handlers of its '{fieldName}' itself, and one that throws stops the rest";
+        var field = typeof(SceneManager).GetField(fieldName, UnityFlags);
+        if (field == null || !typeof(Delegate).IsAssignableFrom(field.FieldType)) {
+            Logger.Warn(without);
+            return null;
         }
 
-        return null;
+        return Hooks.Add(typeof(SceneManager).GetMethod(methodName, UnityFlags), hook, without) ? field : null;
     }
 
     /// <summary>

@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -28,16 +26,6 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// The IL hooks on what takes the silk of the player.
-    /// </summary>
-    private readonly List<ILHook> _silkWhileLyingILHooks = [];
-
-    /// <summary>
-    /// The hook on the water of acid and of the void burning the silk of the player in it.
-    /// </summary>
-    private Hook? _silkAcidHook;
-
-    /// <summary>
     /// How often the maggots on the local player were kept from eating their silk since they last went down, so that
     /// only the first time of each wait is written down; and the same for maggot water and for the water that burns
     /// silk.
@@ -48,9 +36,8 @@ internal partial class CoopSave {
     /// Keeps what takes the silk of the player off them while they lie down.
     /// </summary>
     private void RegisterSilkWhileLyingHooks() {
-        AddSilkWhileLyingILHook(
+        _hooks.Change(
             typeof(HeroController).GetMethod(nameof(HeroController.Update), InstanceFlags, null, Type.EmptyTypes, null),
-            "the maggots on the player eating their silk",
             il => {
                 // Where the frame hands the tick of the maggots whether they eat now
                 var c = new ILCursor(il);
@@ -62,39 +49,26 @@ internal partial class CoopSave {
                 c.MoveAfterLabels();
                 c.Emit(OpCodes.Ldarg_0);
                 c.EmitDelegate<Func<bool, HeroController, bool>>(MaggotsEatSilk);
-            }
+            },
+            "the maggots on the player eat their silk while they lie down"
         );
-        AddSilkWhileLyingILHook(
+        _hooks.Change(
             MaggotWaterRoutine("<TakeSilk>"),
-            "maggot water taking silk",
-            il => CallInstead<Action<HeroController, int>>(il, nameof(HeroController.TakeSilk), TakeMaggotWaterSilk)
+            il => CallInstead<Action<HeroController, int>>(il, nameof(HeroController.TakeSilk), TakeMaggotWaterSilk),
+            "maggot water takes silk of a player who lies down"
         );
-        AddSilkWhileLyingILHook(
+        _hooks.Change(
             MaggotWaterRoutine("<HeroInMaggotRegion>"),
-            "maggot water wearing down the charm against it",
             il => CallInstead<Action<HeroController, float>>(
                 il, nameof(HeroController.AddToMaggotCharmTimer), WearMaggotCharm
-            )
+            ),
+            "maggot water wears down the charm against it while the player lies down"
         );
-        _silkAcidHook = CreateHook(
+        _hooks.Add(
             typeof(HeroSilkAcid).GetMethod(nameof(HeroSilkAcid.TakeSilk), InstanceFlags),
             (Action<Action<HeroSilkAcid, HeroSilkAcid.SizzleTracker, HeroSilkAcid.SizzleConfig>, HeroSilkAcid,
                 HeroSilkAcid.SizzleTracker, HeroSilkAcid.SizzleConfig>) OnSilkAcidTakeSilk
         );
-    }
-
-    /// <summary>
-    /// Changes a method of the game that takes the silk of the player.
-    /// </summary>
-    /// <param name="method">The method, or null if it was not found.</param>
-    /// <param name="what">What the method does, for the log.</param>
-    /// <param name="manipulator">What changes it.</param>
-    private void AddSilkWhileLyingILHook(MethodBase? method, string what, ILContext.Manipulator manipulator) {
-        try {
-            _silkWhileLyingILHooks.Add(new ILHook(method, manipulator));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {what}:\n{e}");
-        }
     }
 
     /// <summary>

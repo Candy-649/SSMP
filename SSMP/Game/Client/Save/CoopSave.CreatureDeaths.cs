@@ -1,5 +1,4 @@
 using System;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using Logger = SSMP.Logging.Logger;
 
@@ -16,11 +15,6 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// Hook for the items of the world saving a yes or no, which is how the death of a creature goes into the save.
-    /// </summary>
-    private Hook? _boolItemSaveHook;
-
-    /// <summary>
     /// Whether telling the partner of a death threw, which is only logged once.
     /// </summary>
     private bool _creatureDeathFailed;
@@ -29,7 +23,7 @@ internal partial class CoopSave {
     /// Registers the hook on the items of the world saving a yes or no.
     /// </summary>
     private void RegisterCreatureDeathHooks() {
-        _boolItemSaveHook = CreateHook(
+        _hooks.Add(
             typeof(PersistentBoolItem).GetMethod(
                 "SaveValue", InstanceFlags, null, [typeof(PersistentItemData<bool>)], null
             ),

@@ -32,16 +32,16 @@ internal partial class GamePatcher {
     /// Registers the hooks with which a range with creatures under it counts every player.
     /// </summary>
     private void RegisterCreatureRangeHooks() {
-        AddHook(typeof(ActivationRange), "Start", OnActivationRangeStart);
-        AddHook(typeof(ActivationRange), "OnTriggerEnter2D", OnActivationRangeEnter);
-        AddHook(typeof(ActivationRange), "OnTriggerExit2D", OnActivationRangeExit);
+        _hooks.Add(typeof(ActivationRange), "Start", OnActivationRangeStart);
+        _hooks.Add(typeof(ActivationRange), "OnTriggerEnter2D", OnActivationRangeEnter);
+        _hooks.Add(typeof(ActivationRange), "OnTriggerExit2D", OnActivationRangeExit);
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnCreatureRangesUpdate;
     }
 
     /// <summary>
     /// Stops counting every player in the ranges with creatures under them.
     /// </summary>
-    private void DisposeCreatureRangeHooks() {
+    private void ForgetCreatureRanges() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnCreatureRangesUpdate;
         CreatureRanges.Clear();
     }

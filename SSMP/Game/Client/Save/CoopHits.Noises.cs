@@ -70,14 +70,16 @@ internal partial class CoopHits {
     /// </summary>
     private void RegisterNoiseHooks() {
         var noiseAction = new Action<Action<FsmStateAction>, FsmStateAction>(OnHeroNoiseAction);
-        AddHook(typeof(CreateNoise).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null), noiseAction);
-        AddHook(typeof(CreateNoiseV2).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null), noiseAction);
-        AddHook(typeof(CreateNoiseRect).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null), noiseAction);
-        AddHook(
+        _hooks.Add(typeof(CreateNoise).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null), noiseAction);
+        _hooks.Add(typeof(CreateNoiseV2).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null), noiseAction);
+        _hooks.Add(
+            typeof(CreateNoiseRect).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null), noiseAction
+        );
+        _hooks.Add(
             typeof(CreateNoiseContinuous).GetMethod("Noise", InstanceFlags, null, Type.EmptyTypes, null),
             noiseAction
         );
-        AddHook(
+        _hooks.Add(
             typeof(NoiseMaker).GetMethod(
                 nameof(NoiseMaker.CreateNoise), StaticFlags, null,
                 [typeof(Vector2), typeof(float), typeof(NoiseMaker.Intensities), typeof(bool)], null
@@ -85,7 +87,7 @@ internal partial class CoopHits {
             new Action<Action<Vector2, float, NoiseMaker.Intensities, bool>, Vector2, float, NoiseMaker.Intensities,
                 bool>(OnCreateNoise)
         );
-        AddHook(
+        _hooks.Add(
             typeof(NoiseMaker).GetMethod(
                 nameof(NoiseMaker.CreateNoise), StaticFlags, null,
                 [typeof(Vector2), typeof(Vector2), typeof(NoiseMaker.Intensities), typeof(bool)], null
@@ -93,13 +95,13 @@ internal partial class CoopHits {
             new Action<Action<Vector2, Vector2, NoiseMaker.Intensities, bool>, Vector2, Vector2,
                 NoiseMaker.Intensities, bool>(OnCreateRectNoise)
         );
-        AddHook(
+        _hooks.Add(
             typeof(NailSlashTerrainThunk).GetMethod(
                 "HandleCollision", InstanceFlags, null, [typeof(Collision2D)], null
             ),
             new Action<Action<NailSlashTerrainThunk, Collision2D>, NailSlashTerrainThunk, Collision2D>(OnStrikeWall)
         );
-        AddHook(
+        _hooks.Add(
             typeof(NailSlashTerrainThunk).GetMethod("HandleQueuedCollision", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<NailSlashTerrainThunk>, NailSlashTerrainThunk>(OnQueuedStrikeWall)
         );
@@ -109,7 +111,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Stops telling the others of the noises of the local player's moves.
     /// </summary>
-    private void DeregisterNoiseHooks() {
+    private void ForgetToldNoises() {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= SendToldNoises;
         _toldNoises.Clear();
         _heroNoiseFrom = null;

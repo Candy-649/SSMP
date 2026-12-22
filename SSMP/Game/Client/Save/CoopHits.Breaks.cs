@@ -44,7 +44,7 @@ internal partial class CoopHits {
     /// Registers the hook that tells the others of a break here.
     /// </summary>
     private void RegisterBreakHooks() {
-        AddHook(
+        _hooks.Add(
             BreakMethod,
             new Action<Action<Breakable, float, float, float>, Breakable, float, float, float>(OnBreak)
         );
@@ -54,7 +54,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Stops telling the others of the breaks here.
     /// </summary>
-    private void DeregisterBreakHooks() {
+    private void ForgetToldBreaks() {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= SendToldBreaks;
         _toldBreaks.Clear();
     }

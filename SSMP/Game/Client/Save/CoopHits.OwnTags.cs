@@ -56,13 +56,13 @@ internal partial class CoopHits {
     /// Registers the hooks on what puts tags on creatures and on their ticks.
     /// </summary>
     private void RegisterOwnTagHooks() {
-        AddHook(
+        _hooks.Add(
             typeof(TagDamager).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<TagDamager, Collider2D>, TagDamager, Collider2D>(
                 (orig, self, other) => PutTags(IsOwnTagDamager(self), () => orig(self, other))
             )
         );
-        AddHook(
+        _hooks.Add(
             typeof(DamageEnemies).GetMethod(
                 "DoEnemyDamageNailImbuement", InstanceFlags, null, [typeof(HealthManager), typeof(HitInstance)], null
             ),
@@ -72,13 +72,13 @@ internal partial class CoopHits {
                 )
             )
         );
-        AddHook(
+        _hooks.Add(
             typeof(TagDamageTaker).GetMethod(
                 nameof(TagDamageTaker.AddDamageTagToStack), InstanceFlags, null, [typeof(DamageTag), typeof(int)], null
             ),
             new Action<Action<TagDamageTaker, DamageTag, int>, TagDamageTaker, DamageTag, int>(OnTagPut)
         );
-        AddHook(
+        _hooks.Add(
             typeof(DamageTag).GetMethod(
                 nameof(DamageTag.OnHit), InstanceFlags, null, [typeof(ITagDamageTakerOwner)], null
             ),

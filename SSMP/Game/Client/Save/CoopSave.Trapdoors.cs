@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -72,11 +71,6 @@ internal partial class CoopSave {
         typeof(Trapdoor).GetField("resetCloseCounter", InstanceFlags);
 
     /// <summary>
-    /// The hook on a hatch starting to open, whatever opened it.
-    /// </summary>
-    private Hook? _trapdoorOpenHook;
-
-    /// <summary>
     /// The hatches that opened here and haven't been seen shut again.
     /// </summary>
     private readonly List<OpenTrapdoor> _openTrapdoors = [];
@@ -102,7 +96,7 @@ internal partial class CoopSave {
     /// Registers the hook on hatches opening.
     /// </summary>
     private void RegisterTrapdoorHooks() {
-        _trapdoorOpenHook = CreateHook(
+        _hooks.Add(
             typeof(Trapdoor).GetMethod("DoOpenDoor", InstanceFlags, null, [typeof(float), typeof(bool)], null),
             new Func<Func<Trapdoor, float, bool, IEnumerator>, Trapdoor, float, bool, IEnumerator>(OnTrapdoorOpen)
         );

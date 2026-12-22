@@ -69,7 +69,7 @@ internal partial class CoopSave {
     private void RegisterOwnLossHooks() {
         CoopHits.TellsLoss = TellOwnLoss;
         CoopHits.LeadsMove = fsm => LeadsMove(fsm) ? true : _ledMoves.ContainsKey(fsm) ? false : null;
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(SetHP).GetMethod(nameof(SetHP.OnEnter)),
             new Action<Action<SetHP>, SetHP>((orig, self) => {
                 orig(self);
@@ -77,13 +77,13 @@ internal partial class CoopSave {
                     GivenHealthAnew(health, self.Fsm);
                 }
             })
-        ));
+        );
         // The game heals a creature to its full health in one place, for a step that heals it so (AddHP) and for one
         // that sends it the message: a flyer that a boss summons died and was set back to wait in one frame, healed
         // by a message, which no game took as its health given anew, so the game of Luminary, which took the blow
         // after the step, held it at -2 for 41 s (both logs of 12-01, 21:19:27). It heals each creature so as it
         // wakes it up as well, which is no step
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod("OnAwake", HealthFlags),
             new Func<Func<HealthManager, bool>, HealthManager, bool>((orig, self) => {
                 _healsLeftAlone++;
@@ -93,8 +93,8 @@ internal partial class CoopSave {
                     _healsLeftAlone--;
                 }
             })
-        ));
-        _ownCreatureHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(HealthManager).GetMethod(nameof(HealthManager.HealToMax), HealthFlags),
             new Action<Action<HealthManager>, HealthManager>((orig, self) => {
                 orig(self);
@@ -102,22 +102,22 @@ internal partial class CoopSave {
                     GivenHealthAnew(self, FsmExecutionStack.ExecutingFsm, nameof(HealthManager.HealToMax));
                 }
             })
-        ));
-        _ownCreatureHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(HealthManager).GetMethod(nameof(HealthManager.RefillHP)),
             new Action<Action<HealthManager>, HealthManager>((orig, self) => {
                 orig(self);
                 GivenHealthAnew(self, FsmExecutionStack.ExecutingFsm, nameof(HealthManager.RefillHP));
             })
-        ));
-        _ownCreatureHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(LifebloodState).GetMethod(
                 "Update",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
                 System.Reflection.BindingFlags.NonPublic
             ),
             new Action<Action<LifebloodState>, LifebloodState>(OnLifebloodHeals)
-        ));
+        );
     }
 
     /// <summary>

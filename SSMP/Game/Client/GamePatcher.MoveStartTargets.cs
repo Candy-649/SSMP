@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Util;
 using UnityEngine;
@@ -189,11 +188,6 @@ internal partial class GamePatcher {
     private static readonly List<float> ReachableWeights = [];
 
     /// <summary>
-    /// Hook for a state being gone into, before its actions start.
-    /// </summary>
-    private Hook? _stateEnterHook;
-
-    /// <summary>
     /// What a state has to do with the start of a move.
     /// </summary>
     private sealed class MoveStartNote {
@@ -310,19 +304,14 @@ internal partial class GamePatcher {
     /// Registers the hook that has creatures turn as they start a move.
     /// </summary>
     private void RegisterMoveStartHook() {
-        _stateEnterHook = new Hook(
-            typeof(FsmState).GetMethod(nameof(FsmState.OnEnter), InstancePublicFlags)!,
-            new Action<Action<FsmState>, FsmState>(OnStateEnter)
-        );
+        _hooks.Add(typeof(FsmState), nameof(FsmState.OnEnter), new Action<Action<FsmState>, FsmState>(OnStateEnter));
         MonoBehaviourUtil.Instance.OnUpdateEvent += WatchIdleBosses;
     }
 
     /// <summary>
-    /// Disposes the hook that has creatures turn as they start a move.
+    /// Stops watching the bosses that are idle.
     /// </summary>
-    private void DisposeMoveStartHook() {
-        _stateEnterHook?.Dispose();
-        _stateEnterHook = null;
+    private void StopWatchingIdleBosses() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= WatchIdleBosses;
         IdleWatches.Clear();
     }

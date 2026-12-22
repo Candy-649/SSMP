@@ -9,9 +9,9 @@ using GlobalEnums;
 using HutongGames.PlayMaker;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation.Effects;
 using SSMP.Animation.Effects.Tools;
+using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -209,7 +209,7 @@ internal partial class CoopHits {
     /// <summary>
     /// The hooks that are registered while connected to a server.
     /// </summary>
-    private readonly List<IDisposable> _hooks = [];
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The object that replayed hits come from, which is moved to where the attack of the partner was.
@@ -649,17 +649,17 @@ internal partial class CoopHits {
     /// Registers the hooks that send, filter and replay hits.
     /// </summary>
     public void RegisterHooks() {
-        AddILHook(
+        _hooks.Change(
             typeof(DamageEnemies).GetMethod("ProcessDamageBuffer", InstanceFlags),
             DamageEnemiesOnProcessDamageBuffer
         );
-        AddHook(
+        _hooks.Add(
             typeof(HarpoonHook).GetMethod(nameof(HarpoonHook.HookEnd), InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HarpoonHook>, HarpoonHook>(OnHookEnd)
         );
 
         foreach (var type in RangeCheckedTypes) {
-            AddILHook(
+            _hooks.Change(
                 type.GetMethod(
                     nameof(IHitResponder.Hit), InstanceFlags | BindingFlags.DeclaredOnly, null, [typeof(HitInstance)], null
                 ),
@@ -668,7 +668,7 @@ internal partial class CoopHits {
         }
 
         foreach (var (type, field) in HitPauseFields) {
-            AddILHook(
+            _hooks.Change(
                 type.GetMethod(
                     nameof(IHitResponder.Hit), InstanceFlags | BindingFlags.DeclaredOnly, null, [typeof(HitInstance)], null
                 ),
@@ -676,7 +676,7 @@ internal partial class CoopHits {
             );
         }
 
-        AddHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod(
                 nameof(HeroController.AddSilk),
                 InstanceFlags,
@@ -687,7 +687,7 @@ internal partial class CoopHits {
             new Action<Action<HeroController, int, bool, SilkSpool.SilkAddSource, bool>, HeroController, int, bool,
                 SilkSpool.SilkAddSource, bool>(OnAddSilk)
         );
-        AddHook(
+        _hooks.Add(
             typeof(global::GameManager).GetMethod(
                 nameof(global::GameManager.FreezeMoment),
                 InstanceFlags,
@@ -698,7 +698,7 @@ internal partial class CoopHits {
             new Action<Action<global::GameManager, FreezeMomentTypes, Action?>, global::GameManager, FreezeMomentTypes,
                 Action?>(OnFreezeMoment)
         );
-        AddHook(
+        _hooks.Add(
             typeof(global::GameManager).GetMethod(
                 nameof(global::GameManager.FreezeMoment),
                 InstanceFlags,
@@ -709,73 +709,73 @@ internal partial class CoopHits {
             new Func<Func<global::GameManager, float, float, float, float, Action?, IEnumerator>, global::GameManager,
                 float, float, float, float, Action?, IEnumerator>(OnFreezeMomentTimes)
         );
-        AddILHook(
+        _hooks.Change(
             typeof(HeroController).GetNestedTypes(BindingFlags.NonPublic)
                 .FirstOrDefault(type => type.Name.StartsWith("<StartRecoil>", StringComparison.Ordinal))
                 ?.GetMethod("MoveNext", InstanceFlags),
             RecoilThroughHurtMoment
         );
-        AddHook(
+        _hooks.Add(
             typeof(DamageHero).GetMethod("TryClashTinkCollider", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<DamageHero, Collider2D>, DamageHero, Collider2D>(OnClashTink)
         );
-        AddHook(
+        _hooks.Add(
             typeof(RecoilEnemiesToRadius).GetMethod("FixedUpdate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<RecoilEnemiesToRadius>, RecoilEnemiesToRadius>(OnPullEnemies)
         );
-        AddHook(
+        _hooks.Add(
             typeof(TrackTriggerObjects).GetMethod("get_InsideCount", InstanceFlags),
             new Func<Func<TrackTriggerObjects, int>, TrackTriggerObjects, int>(OnInsideCount)
         );
-        AddHook(
+        _hooks.Add(
             typeof(ThreadSpinner).GetMethod("AddSilkDelayed", InstanceFlags),
             new Func<Func<ThreadSpinner, IEnumerator>, ThreadSpinner, IEnumerator>(OnThreadSpinnerAddSilkDelayed)
         );
-        AddHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("SwitchState", InstanceFlags, null, [typeof(FsmState)], null),
             new Action<Action<Fsm, FsmState>, Fsm, FsmState>(OnSwitchState)
         );
-        AddHook(
+        _hooks.Add(
             typeof(PlayMakerFSM).GetMethod(nameof(PlayMakerFSM.SendEvent), InstanceFlags, null, [typeof(string)], null),
             new Action<Action<PlayMakerFSM, string>, PlayMakerFSM, string>(OnFsmSendEvent)
         );
 
         // The dice that go with what the local player sets off and come with what the partner did
         foreach (var (method, detour) in SharedDice.GetHooks()) {
-            AddHook(method, detour);
+            _hooks.Add(method, detour);
         }
 
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(PlayMakerTriggerEnter2D), "OnTriggerEnter2D"),
             new Action<Action<PlayMakerTriggerEnter2D, Collider2D>, PlayMakerTriggerEnter2D, Collider2D>(OnTouchEnter)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(PlayMakerTriggerStay2D), "OnTriggerStay2D"),
             new Action<Action<PlayMakerTriggerStay2D, Collider2D>, PlayMakerTriggerStay2D, Collider2D>(OnTouchStay)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(PlayMakerTriggerExit2D), "OnTriggerExit2D"),
             new Action<Action<PlayMakerTriggerExit2D, Collider2D>, PlayMakerTriggerExit2D, Collider2D>(OnTouchExit)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(CustomPlayMakerTriggerStay2D), "OnTriggerStay2D"),
             new Action<Action<CustomPlayMakerTriggerStay2D, Collider2D>, CustomPlayMakerTriggerStay2D, Collider2D>(
                 OnCustomTouchStay
             )
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(PlayMakerUnity2DProxy), ProxyEnter),
             new Action<Action<PlayMakerUnity2DProxy, Collider2D>, PlayMakerUnity2DProxy, Collider2D>(OnProxyTouchEnter)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(PlayMakerUnity2DProxy), ProxyStay),
             new Action<Action<PlayMakerUnity2DProxy, Collider2D>, PlayMakerUnity2DProxy, Collider2D>(OnProxyTouchStay)
         );
-        AddHook(
+        _hooks.Add(
             GetTouchMethod(typeof(PlayMakerUnity2DProxy), ProxyExit),
             new Action<Action<PlayMakerUnity2DProxy, Collider2D>, PlayMakerUnity2DProxy, Collider2D>(OnProxyTouchExit)
         );
-        AddHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod(
                 nameof(HeroController.NailHitEnemy),
                 InstanceFlags,
@@ -787,7 +787,7 @@ internal partial class CoopHits {
                 OnNailHitEnemy
             )
         );
-        AddHook(
+        _hooks.Add(
             typeof(DamageEnemies).GetMethod(
                 "DoDamage", InstanceFlags, null, [typeof(GameObject), typeof(bool)], null
             ),
@@ -817,11 +817,7 @@ internal partial class CoopHits {
     public void DeregisterHooks() {
         GamePatcher.HitInDirectionDetour = null;
 
-        foreach (var hook in _hooks) {
-            hook.Dispose();
-        }
-
-        _hooks.Clear();
+        _hooks.TakeOff();
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= ReleaseHeldReplays;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateChasers;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= UpdateEarlyThingStrikes;
@@ -830,9 +826,9 @@ internal partial class CoopHits {
         _earlyThingStrikes.Clear();
         _heldChasers.Clear();
         _releasingReplays.Clear();
-        DeregisterThrownHooks();
-        DeregisterBreakHooks();
-        DeregisterNoiseHooks();
+        ForgetThrownThings();
+        ForgetToldBreaks();
+        ForgetToldNoises();
         EndReplay();
         _isMakingRemoteHit = false;
         ReplayedRanges.Clear();
@@ -1280,38 +1276,6 @@ internal partial class CoopHits {
             }
         } finally {
             _releasingReplays.Clear();
-        }
-    }
-
-    /// <summary>
-    /// Creates an IL hook, logging an error instead of throwing if the method does not exist or can't be hooked.
-    /// </summary>
-    private void AddILHook(MethodInfo? method, ILContext.Manipulator manipulator) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {manipulator.Method.Name}; hook was not registered");
-            return;
-        }
-
-        try {
-            _hooks.Add(new ILHook(method, manipulator));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {method.DeclaringType?.Name}#{method.Name}:\n{e}");
-        }
-    }
-
-    /// <summary>
-    /// Creates a hook, logging an error instead of throwing if the method does not exist or can't be hooked.
-    /// </summary>
-    private void AddHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {detour.Method.Name}; hook was not registered");
-            return;
-        }
-
-        try {
-            _hooks.Add(new Hook(method, detour));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {method.DeclaringType?.Name}#{method.Name}:\n{e}");
         }
     }
 

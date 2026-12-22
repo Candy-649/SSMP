@@ -8,7 +8,6 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.Cil;
 using Mono.Cecil.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity.Action;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -114,21 +113,6 @@ internal partial class GamePatcher {
             return null;
         }
     }
-
-    /// <summary>
-    /// Hook for replacing <see cref="Walker"/> walking updates with multiplayer-aware target handling.
-    /// </summary>
-    private ILHook? _walkerUpdateWalkingHook;
-
-    /// <summary>
-    /// Hook for replacing <see cref="Walker"/> activation-condition updates with multiplayer-aware target handling.
-    /// </summary>
-    private ILHook? _walkerUpdateWaitingForConditionsHook;
-
-    /// <summary>
-    /// Hooks registered on target-consuming FSM action <c>OnEnter</c> methods.
-    /// </summary>
-    private readonly List<Hook> _targetedFsmActionEnterHooks = [];
 
     /// <summary>
     /// Gets the currently approved multiplayer target for an enemy.
@@ -622,15 +606,8 @@ internal partial class GamePatcher {
     /// Registers aggression-specific hooks and periodic target refresh logic.
     /// </summary>
     private void RegisterAggressionHooks() {
-        _walkerUpdateWalkingHook = new ILHook(
-            typeof(Walker).GetMethod("UpdateWalking", InstanceNonPublicFlags)!,
-            ILWalkerUpdateWalking
-        );
-
-        _walkerUpdateWaitingForConditionsHook = new ILHook(
-            typeof(Walker).GetMethod("UpdateWaitingForConditions", InstanceNonPublicFlags)!,
-            ILWalkerUpdateWaitingForConditions
-        );
+        _hooks.Change(typeof(Walker), "UpdateWalking", ILWalkerUpdateWalking);
+        _hooks.Change(typeof(Walker), "UpdateWaitingForConditions", ILWalkerUpdateWaitingForConditions);
 
         RegisterTargetedFsmActionEnterHooks();
         RegisterMoveStartHook();
@@ -639,17 +616,10 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Disposes aggression-specific hooks and periodic target refresh logic.
+    /// Stops watching the idle bosses and forgets whom the creatures go after.
     /// </summary>
-    private void DisposeAggressionHooks() {
-        _walkerUpdateWalkingHook?.Dispose();
-        _walkerUpdateWalkingHook = null;
-
-        _walkerUpdateWaitingForConditionsHook?.Dispose();
-        _walkerUpdateWaitingForConditionsHook = null;
-
-        DisposeTargetedFsmActionEnterHooks();
-        DisposeMoveStartHook();
+    private void ForgetTargets() {
+        StopWatchingIdleBosses();
 
         UnityEngine.SceneManagement.SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         ClearTargetCaches();
@@ -768,8 +738,6 @@ internal partial class GamePatcher {
     /// Registers RuntimeDetour hooks for target-consuming FSM action OnEnter methods.
     /// </summary>
     private void RegisterTargetedFsmActionEnterHooks() {
-        DisposeTargetedFsmActionEnterHooks();
-
         foreach (var actionName in ActionRegistry.TargetedFsmActionTypes.Concat(
                      ActionRegistry.TargetedWherePlayerActionTypes
                  )) {
@@ -783,46 +751,15 @@ internal partial class GamePatcher {
                 continue;
             }
 
-            try {
-                _targetedFsmActionEnterHooks.Add(new Hook(onEnterMethod, OnTargetedFsmActionEnter));
-            } catch (Exception e) {
-                Logger.Debug(
-                    $"Could not hook {actionType.Name}.OnEnter for target retargeting: " +
-                    $"{e.GetType().Name}: {e.Message}"
-                );
-            }
+            _hooks.Add(onEnterMethod, OnTargetedFsmActionEnter);
         }
 
         foreach (var actionType in new[] { typeof(SendEventByName), typeof(SendEventByNameV2) }) {
-            var onEnterMethod = actionType.GetMethod("OnEnter", InstancePublicFlags | InstanceNonPublicFlags);
-            if (onEnterMethod == null) {
-                continue;
-            }
-
-            try {
-                _targetedFsmActionEnterHooks.Add(new Hook(onEnterMethod, OnEventSenderEnter));
-            } catch (Exception e) {
-                Logger.Debug(
-                    $"Could not hook {actionType.Name}.OnEnter for what enemies set off: " +
-                    $"{e.GetType().Name}: {e.Message}"
-                );
-            }
+            _hooks.Add(actionType, "OnEnter", OnEventSenderEnter);
         }
 
         foreach (var actionType in new[] { typeof(SetParent), typeof(SetTransformParent) }) {
-            var onEnterMethod = actionType.GetMethod("OnEnter", InstancePublicFlags | InstanceNonPublicFlags);
-            if (onEnterMethod == null) {
-                continue;
-            }
-
-            try {
-                _targetedFsmActionEnterHooks.Add(new Hook(onEnterMethod, OnParentSetterEnter));
-            } catch (Exception e) {
-                Logger.Debug(
-                    $"Could not hook {actionType.Name}.OnEnter for whose targeting what it moves keeps: " +
-                    $"{e.GetType().Name}: {e.Message}"
-                );
-            }
+            _hooks.Add(actionType, "OnEnter", OnParentSetterEnter);
         }
     }
 
@@ -961,17 +898,6 @@ internal partial class GamePatcher {
                 SetOffForPlayer.Remove(id);
             }
         }
-    }
-
-    /// <summary>
-    /// Disposes target-consuming FSM action <c>OnEnter</c> hooks.
-    /// </summary>
-    private void DisposeTargetedFsmActionEnterHooks() {
-        foreach (var hook in _targetedFsmActionEnterHooks) {
-            hook.Dispose();
-        }
-
-        _targetedFsmActionEnterHooks.Clear();
     }
 
     /// <summary>

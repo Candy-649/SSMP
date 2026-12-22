@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
@@ -66,11 +65,6 @@ internal partial class BossRoomCoop {
         "isDialogueRunning",
         InstanceFlags
     );
-
-    /// <summary>
-    /// Hooks for how dialogue starts.
-    /// </summary>
-    private readonly List<Hook> _startDialogueHooks = [];
 
     /// <summary>
     /// The words that the local player missed, which are shown to them in order.
@@ -161,26 +155,12 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        var hook = CreateHook(
+        _hooks.Add(
             method,
             new Action<Action<TAction, PlayMakerNPC>, TAction, PlayMakerNPC>(
                 (orig, self, npc) => OnStartDialogue(() => orig(self, npc), self)
             )
         );
-        if (hook != null) {
-            _startDialogueHooks.Add(hook);
-        }
-    }
-
-    /// <summary>
-    /// Disposes the hooks for dialogue in boss rooms.
-    /// </summary>
-    private void DeregisterDialogueHooks() {
-        foreach (var hook in _startDialogueHooks) {
-            hook.Dispose();
-        }
-
-        _startDialogueHooks.Clear();
     }
 
     /// <summary>

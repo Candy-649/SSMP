@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -114,45 +113,12 @@ internal partial class GamePatcher {
     private static bool _allowNeedolinListenerStop;
 
     /// <summary>
-    /// Hook for keeping a <see cref="NeedolinSyncedAudioPlayer"/> playing while a remote player still performs.
-    /// </summary>
-    private Hook? _syncedAudioStoppedHook;
-
-    /// <summary>
-    /// Hook for keeping a <see cref="SyncNeedolinLoop"/> playing while a remote player still performs.
-    /// </summary>
-    private Hook? _syncLoopStoppedHook;
-
-    /// <summary>
-    /// Hook for keeping a <see cref="RangeAttacker"/> singing while a remote performer stands in its sing area.
-    /// </summary>
-    private Hook? _rangeAttackerStoppedHook;
-
-    /// <summary>
     /// Registers the hooks for needolin listeners.
     /// </summary>
     private void RegisterNeedolinListenerHooks() {
-        _syncedAudioStoppedHook = TryCreateHook(
-            typeof(NeedolinSyncedAudioPlayer), "OnStoppedPerforming", OnSyncedAudioStoppedPerforming
-        );
-        _syncLoopStoppedHook = TryCreateHook(typeof(SyncNeedolinLoop), "OnNeedolinStopped", OnSyncLoopNeedolinStopped);
-        _rangeAttackerStoppedHook = TryCreateHook(
-            typeof(RangeAttacker), "OnHeroStoppedPerforming", OnRangeAttackerStoppedPerforming
-        );
-    }
-
-    /// <summary>
-    /// Disposes the hooks for needolin listeners.
-    /// </summary>
-    private void DisposeNeedolinListenerHooks() {
-        _syncedAudioStoppedHook?.Dispose();
-        _syncedAudioStoppedHook = null;
-
-        _syncLoopStoppedHook?.Dispose();
-        _syncLoopStoppedHook = null;
-
-        _rangeAttackerStoppedHook?.Dispose();
-        _rangeAttackerStoppedHook = null;
+        _hooks.Add(typeof(NeedolinSyncedAudioPlayer), "OnStoppedPerforming", OnSyncedAudioStoppedPerforming);
+        _hooks.Add(typeof(SyncNeedolinLoop), "OnNeedolinStopped", OnSyncLoopNeedolinStopped);
+        _hooks.Add(typeof(RangeAttacker), "OnHeroStoppedPerforming", OnRangeAttackerStoppedPerforming);
     }
 
     /// <summary>

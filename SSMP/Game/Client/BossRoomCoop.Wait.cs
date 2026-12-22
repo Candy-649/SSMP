@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using MonoMod.RuntimeDetour;
 using SSMP.Ui;
 using SSMP.Util;
 using UnityEngine;
@@ -58,47 +57,26 @@ internal partial class BossRoomCoop {
     private readonly List<UnclaimedGate> _unclaimedGates = [];
 
     /// <summary>
-    /// Hook for noticing when the game gives control back to the local player while a room waits or after a creature's
-    /// end took it (see BossRoomCoop.Endings), and for keeping it from a player lying down.
-    /// </summary>
-    private Hook? _regainControlHook;
-
-    /// <summary>
-    /// Hook for leaving the animation of a local player alone that a creature starts over for the player whom another
-    /// game's challenge took (see ChallengeSpots).
-    /// </summary>
-    private Hook? _startControlToIdleHook;
-
-    /// <summary>
     /// Registers the hooks for boss rooms that wait for every player.
     /// </summary>
     private void RegisterWaitHooks() {
         // Giving control back without arguments goes through the overload with one
         var regainControl = typeof(HeroController).GetMethods(InstanceFlags)
             .FirstOrDefault(method => method.Name == "RegainControl" && method.GetParameters().Length == 1);
-        _regainControlHook = regainControl?.GetParameters()[0].ParameterType == typeof(bool)
-            ? CreateHook(regainControl, new Action<Action<HeroController, bool>, HeroController, bool>(OnRegainControl))
-            : CreateHook(
+        if (regainControl?.GetParameters()[0].ParameterType == typeof(bool)) {
+            _hooks.Add(regainControl, new Action<Action<HeroController, bool>, HeroController, bool>(OnRegainControl));
+        } else {
+            _hooks.Add(
                 typeof(HeroController).GetMethod("RegainControl", InstanceFlags, null, Type.EmptyTypes, null),
                 new Action<Action<HeroController>, HeroController>(OnRegainControl)
             );
+        }
 
         // Starting it over without arguments goes through the overload with one
-        _startControlToIdleHook = CreateHook(
+        _hooks.Add(
             typeof(HeroAnimationController).GetMethod("StartControlToIdle", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroAnimationController, bool>, HeroAnimationController, bool>(OnStartControlToIdle)
         );
-    }
-
-    /// <summary>
-    /// Disposes the hooks for boss rooms that wait for every player.
-    /// </summary>
-    private void DeregisterWaitHooks() {
-        _regainControlHook?.Dispose();
-        _regainControlHook = null;
-
-        _startControlToIdleHook?.Dispose();
-        _startControlToIdleHook = null;
     }
 
     /// <summary>

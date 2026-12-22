@@ -63,17 +63,15 @@ internal partial class GamePatcher {
     /// Registers the hooks that finish switching off what the pool took back.
     /// </summary>
     private void RegisterPooledEffectHooks() {
-        if (TryCreateHook(
-                typeof(ObjectPool),
-                nameof(ObjectPool.Recycle),
-                new Action<Action<GameObject>, GameObject>(OnObjectPoolRecycle),
-                StaticNonPublicPublicFlags,
-                typeof(GameObject)
-            ) is { } recycleHook) {
-            _hooks.Add(recycleHook);
-        }
-
-        AddHook(typeof(ObjectPool), "LateUpdate", new Action<Action<ObjectPool>, ObjectPool>(OnObjectPoolLateUpdate));
+        _hooks.Add(
+            typeof(ObjectPool),
+            nameof(ObjectPool.Recycle),
+            new Action<Action<GameObject>, GameObject>(OnObjectPoolRecycle),
+            typeof(GameObject)
+        );
+        _hooks.Add(
+            typeof(ObjectPool), "LateUpdate", new Action<Action<ObjectPool>, ObjectPool>(OnObjectPoolLateUpdate)
+        );
     }
 
     /// <summary>

@@ -121,11 +121,6 @@ internal partial class GamePatcher {
     internal static Action<GameObject, List<int>>? TellsTimedPick { get; set; }
 
     /// <summary>
-    /// The hooks on the timers.
-    /// </summary>
-    private readonly List<IDisposable> _timedPickHooks = [];
-
-    /// <summary>
     /// Registers the hook on the coroutine of the timers.
     /// </summary>
     private void RegisterTimedPickHooks() {
@@ -134,22 +129,14 @@ internal partial class GamePatcher {
             return;
         }
 
-        if (CreateRoutineHook(typeof(ActivateRandomChildrenTimer), "Routine", ILTimedPick) is { } hook) {
-            _timedPickHooks.Add(hook);
-        }
-
+        ChangeRoutine(typeof(ActivateRandomChildrenTimer), "Routine", ILTimedPick);
         MonoBehaviourUtil.Instance.OnUpdateEvent += NoteSeenEveryFrame;
     }
 
     /// <summary>
-    /// Disposes the hook on the coroutine of the timers.
+    /// Forgets the picks of the timers.
     /// </summary>
-    private void DisposeTimedPickHooks() {
-        foreach (var hook in _timedPickHooks) {
-            hook.Dispose();
-        }
-
-        _timedPickHooks.Clear();
+    private void ForgetTimedPicks() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= NoteSeenEveryFrame;
         ClearTimedPicks();
     }

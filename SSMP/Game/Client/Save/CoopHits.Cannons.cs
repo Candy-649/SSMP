@@ -21,7 +21,7 @@ internal partial class CoopHits {
     /// Registers the hook on what a cannon switches on.
     /// </summary>
     private void RegisterCannonHooks() {
-        AddHook(
+        _hooks.Add(
             typeof(ActivateGameObject).GetMethod(nameof(ActivateGameObject.OnEnter), InstanceFlags),
             new Action<Action<ActivateGameObject>, ActivateGameObject>(OnCannonSwitches)
         );

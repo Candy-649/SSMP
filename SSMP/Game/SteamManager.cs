@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using Steamworks;
 using SSMP.Logging;
 using SSMP.Networking.Transport.SteamRelay;
@@ -194,7 +194,12 @@ public static class SteamManager {
     /// <summary>
     /// The hook on the game's taking of Steam's messages (see <see cref="TakeMessagesForGame"/>).
     /// </summary>
-    private static Hook? _gamePumpHook;
+    private static readonly HookSet Hooks = new();
+
+    /// <summary>
+    /// Whether that hook is set.
+    /// </summary>
+    private static bool _gamePumpHooked;
 
     /// <summary>
     /// Initializes the Steam API if available.
@@ -609,7 +614,7 @@ public static class SteamManager {
         );
 
         Logger.Info(
-            _gamePumpHook != null
+            _gamePumpHooked
                 ? $"Steam: the game takes Steam's messages, and the mod looks every {CallbackIntervalMs} ms to take " +
                   "them while the game takes none"
                 : $"Steam: the mod takes Steam's messages every {CallbackIntervalMs} ms, alongside the game"
@@ -621,20 +626,21 @@ public static class SteamManager {
     /// stand-in takes them at every look alongside the game, as it used to.
     /// </summary>
     private static void HookGamePump() {
-        if (_gamePumpHook != null) {
+        if (_gamePumpHooked) {
             return;
         }
 
-        var method = typeof(SteamOnlineSubsystem).GetMethod(
-            nameof(SteamOnlineSubsystem.Update), BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly
+        _gamePumpHooked = Hooks.Add(
+            typeof(SteamOnlineSubsystem).GetMethod(
+                nameof(SteamOnlineSubsystem.Update),
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly
+            ),
+            TakeMessagesForGame,
+            "the mod takes Steam's messages as well as the game"
         );
-        if (method == null) {
-            Logger.Error("Steam: could not find where the game takes Steam's messages, so the mod takes them as well");
-            return;
+        if (_gamePumpHooked) {
+            Interlocked.Exchange(ref _gamePumpedAt, Stopwatch.GetTimestamp());
         }
-
-        _gamePumpHook = new Hook(method, TakeMessagesForGame);
-        Interlocked.Exchange(ref _gamePumpedAt, Stopwatch.GetTimestamp());
     }
 
     /// <summary>

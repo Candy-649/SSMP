@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -250,26 +249,6 @@ internal partial class CoopSave {
     /// The members whose body was taken off the screen for lying down in the chase.
     /// </summary>
     private readonly HashSet<ushort> _chaseHiddenMembers = [];
-
-    /// <summary>
-    /// Detour hook for the burn of the local player.
-    /// </summary>
-    private Hook? _burnHook;
-
-    /// <summary>
-    /// Detour hook for rushing water taking hold of the local player, which puts them back as a burn does.
-    /// </summary>
-    private Hook? _rushingWaterHook;
-
-    /// <summary>
-    /// The hook on what rushing water does with a player after it hurt them.
-    /// </summary>
-    private ILHook? _rushingWaterEndHook;
-
-    /// <summary>
-    /// Detour hook for the game telling the room that the local player has been put back after a burn.
-    /// </summary>
-    private Hook? _respawnResetHook;
 
     /// <summary>
     /// Whether a failure of this has been logged already.
@@ -1294,29 +1273,16 @@ internal partial class CoopSave {
     /// <summary>
     /// Watches for the burns of the local player.
     /// </summary>
-    private Hook? WatchForBurns() {
-        try {
-            var method = typeof(HeroController).GetMethod(
+    private void WatchForBurns() {
+        _hooks.Add(
+            typeof(HeroController).GetMethod(
                 "DieFromHazard",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-            );
-
-            if (method == null) {
-                Logger.Warn("Could not find the burn of the player, so a burn in the chase puts them back alone");
-
-                return null;
-            }
-
-            return new Hook(
-                method,
-                (Func<Func<HeroController, GlobalEnums.HazardType, float, IEnumerator>, HeroController,
-                    GlobalEnums.HazardType, float, IEnumerator>) OnBurn
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not watch for the burns of the player:\n{e}");
-
-            return null;
-        }
+            ),
+            (Func<Func<HeroController, GlobalEnums.HazardType, float, IEnumerator>, HeroController,
+                GlobalEnums.HazardType, float, IEnumerator>) OnBurn,
+            "a burn in the chase puts the player back alone"
+        );
     }
 
     /// <summary>

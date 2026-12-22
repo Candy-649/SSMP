@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using InControl;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -83,7 +83,7 @@ internal static class ChatHeldKeys {
     /// <summary>
     /// The hooks on the bindings, kept so they stay.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether the hooks were made.
@@ -131,20 +131,11 @@ internal static class ChatHeldKeys {
         string methodName,
         Func<Func<TBinding, InputDevice, TResult>, TBinding, InputDevice, TResult> hook
     ) where TBinding : BindingSource {
-        try {
-            var method = typeof(TBinding).GetMethod(methodName, [typeof(InputDevice)]);
-            if (method == null) {
-                Logger.Warn($"Could not find {typeof(TBinding).Name}.{methodName} for the chat's held keys");
-                return;
-            }
-
-            Hooks.Add(new Hook(method, hook));
-        } catch (Exception e) {
-            Logger.Error(
-                $"Could not hook {typeof(TBinding).Name}.{methodName}, so its keys may not do what they should " +
-                $"while the chat is open:\n{e}"
-            );
-        }
+        Hooks.Add(
+            typeof(TBinding).GetMethod(methodName, [typeof(InputDevice)]),
+            hook,
+            "its keys may not do what they should while the chat is open"
+        );
     }
 
     /// <summary>

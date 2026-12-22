@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -51,7 +50,7 @@ internal class WitchHeal : Bind {
     /// <summary>
     /// The hooks that see the local hero's tendrils heal them, which stay for as long as the game runs.
     /// </summary>
-    private static readonly List<ILHook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether the hooks were made, or tried to be.
@@ -80,26 +79,11 @@ internal class WitchHeal : Bind {
         }
 
         _hooked = true;
-        AddHook(typeof(WitchBindEffects).GetMethod("OnDamagedEnemy", InstanceFlags), ILHeal);
-    }
-
-    /// <summary>
-    /// Hooks a method of the game, logging a method that is not there.
-    /// </summary>
-    private static void AddHook(MethodBase? method, ILContext.Manipulator manipulator) {
-        if (method == null) {
-            Logger.Error(
-                $"Could not find the method for {manipulator.Method.Name}; that part of the Witch crest's bind will " +
-                "not show to other players"
-            );
-            return;
-        }
-
-        try {
-            Hooks.Add(new ILHook(method, manipulator));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook the method for {manipulator.Method.Name}:\n{e}");
-        }
+        Hooks.Change(
+            typeof(WitchBindEffects).GetMethod("OnDamagedEnemy", InstanceFlags),
+            ILHeal,
+            "that part of the Witch crest's bind will not show to other players"
+        );
     }
 
     /// <summary>

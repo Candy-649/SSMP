@@ -52,15 +52,15 @@ internal partial class GamePatcher {
     /// Registers what has the zones of creatures count every player.
     /// </summary>
     private void RegisterCreatureZoneHooks() {
-        AddHook(typeof(Trigger2dEvent), "DoTriggerExit2D", OnZoneTriggerExit);
+        _hooks.Add(typeof(Trigger2dEvent), "DoTriggerExit2D", OnZoneTriggerExit);
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnCreatureZonesUpdate;
         SceneManager.activeSceneChanged += OnCreatureZonesSceneChanged;
     }
 
     /// <summary>
-    /// Takes back what has the zones of creatures count every player.
+    /// Stops counting every player in the zones of creatures.
     /// </summary>
-    private void DisposeCreatureZoneHooks() {
+    private void ForgetCreatureZones() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnCreatureZonesUpdate;
         SceneManager.activeSceneChanged -= OnCreatureZonesSceneChanged;
         CreatureZones.Clear();

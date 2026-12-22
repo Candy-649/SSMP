@@ -109,7 +109,7 @@ internal partial class CoopSave {
     /// a delivery wish, are looked at.
     /// </summary>
     private void RegisterWishReadHook() {
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(QuestPlaymakerActions.QuestFsmAction).GetMethod(
                 "OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),

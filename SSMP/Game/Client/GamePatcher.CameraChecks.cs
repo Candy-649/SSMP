@@ -1,7 +1,6 @@
 using System;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -42,48 +41,12 @@ internal partial class GamePatcher {
     private const float NoiseCheckMargin = 6f;
 
     /// <summary>
-    /// The hook on whether a creature hears a noise.
-    /// </summary>
-    private Hook? _noiseCreatedHook;
-
-    /// <summary>
-    /// The hook on the check of whether something is on screen.
-    /// </summary>
-    private Hook? _checkOutOfCameraHook;
-
-    /// <summary>
-    /// The hook on how far something is from something else.
-    /// </summary>
-    private Hook? _getDistanceHook;
-
-    /// <summary>
     /// Registers the hook on the check of whether something is on screen.
     /// </summary>
     private void RegisterCameraCheckHooks() {
-        _checkOutOfCameraHook = TryCreateHook(
-            typeof(CheckOutOfCamera), "DoCheck", OnCheckOutOfCameraDoCheck, InstanceNonPublicFlags | InstancePublicFlags
-        );
-        _getDistanceHook = TryCreateHook(
-            typeof(GetDistance), "DoGetDistance", OnGetDistance, InstanceNonPublicFlags | InstancePublicFlags
-        );
-        _noiseCreatedHook = TryCreateHook(
-            typeof(CheckHeroPerformanceRegionBase),
-            "OnNoiseCreated",
-            OnNoiseCreated,
-            InstanceNonPublicFlags | InstancePublicFlags
-        );
-    }
-
-    /// <summary>
-    /// Disposes the hook on the check of whether something is on screen.
-    /// </summary>
-    private void DisposeCameraCheckHooks() {
-        _checkOutOfCameraHook?.Dispose();
-        _checkOutOfCameraHook = null;
-        _getDistanceHook?.Dispose();
-        _getDistanceHook = null;
-        _noiseCreatedHook?.Dispose();
-        _noiseCreatedHook = null;
+        _hooks.Add(typeof(CheckOutOfCamera), "DoCheck", OnCheckOutOfCameraDoCheck);
+        _hooks.Add(typeof(GetDistance), "DoGetDistance", OnGetDistance);
+        _hooks.Add(typeof(CheckHeroPerformanceRegionBase), "OnNoiseCreated", OnNoiseCreated);
     }
 
     /// <summary>

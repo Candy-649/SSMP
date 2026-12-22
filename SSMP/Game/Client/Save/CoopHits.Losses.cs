@@ -140,37 +140,37 @@ internal partial class CoopHits {
     /// Registers the hooks on where the game takes health off a creature.
     /// </summary>
     private void RegisterLossHooks() {
-        AddILHook(
+        _hooks.Change(
             typeof(HealthManager).GetMethod("TakeDamage", InstanceFlags, null, [typeof(HitInstance)], null),
             TakeBlowsLoss
         );
-        AddILHook(
+        _hooks.Change(
             typeof(HealthManager).GetMethod(
                 nameof(HealthManager.ApplyExtraDamage), InstanceFlags, null, [typeof(HitInstance)], null
             ),
             TakeLossWithNoBlow
         );
-        AddILHook(
+        _hooks.Change(
             typeof(HealthManager).GetMethod(
                 nameof(HealthManager.ApplyExtraDamage), InstanceFlags, null, [typeof(int)], null
             ),
             TakeLossWithNoBlow
         );
-        AddHook(
+        _hooks.Add(
             typeof(KillOnContact).GetMethod("Kill", InstanceFlags, null, [typeof(GameObject)], null),
             new Action<Action<KillOnContact, GameObject>, KillOnContact, GameObject>(OnKillOnContact)
         );
-        AddHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod(
                 nameof(HealthManager.TakeDamage), InstanceFlags, null, [typeof(HitInstance)], null
             ),
             new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenHurt)
         );
-        AddHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod("Invincible", InstanceFlags, null, [typeof(HitInstance)], null),
             new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenHurt)
         );
-        AddHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod(
                 nameof(HealthManager.Hit), InstanceFlags, null, [typeof(HitInstance)], null
             ),

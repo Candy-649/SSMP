@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -15,11 +14,6 @@ namespace SSMP.Game.Client.Save;
 /// still talk to them. With three or four players, a person is busy while any of them talks to them.
 /// </summary>
 internal partial class CoopSave {
-    /// <summary>
-    /// The hooks of the talks with the people of the room.
-    /// </summary>
-    private readonly List<Hook> _npcTalkHooks = [];
-
     /// <summary>
     /// A talk of the local player with a character: the character, its object, and where that is as the talk starts,
     /// which the end is told by too, as a character made for the talk alone goes as it ends.
@@ -41,24 +35,19 @@ internal partial class CoopSave {
     /// Registers the hooks of the talks with the people of the room.
     /// </summary>
     private void RegisterNpcTalkHooks() {
-        if (CreateHook(
-                typeof(NPCControlBase).GetMethod("SendStartingDialogue", InstanceFlags, null, Type.EmptyTypes, null),
-                new Action<Action<NPCControlBase>, NPCControlBase>(OnNpcStartingDialogue)
-            ) is { } start) {
-            _npcTalkHooks.Add(start);
-        }
-
-        if (CreateHook(
-                typeof(NoiseResponder).GetMethod(
-                    "OnNoiseCreated", InstanceFlags, null,
-                    [typeof(Vector2), typeof(NoiseMaker.NoiseEventCheck), typeof(NoiseMaker.Intensities), typeof(bool)],
-                    null
-                ),
-                new Action<Action<NoiseResponder, Vector2, NoiseMaker.NoiseEventCheck, NoiseMaker.Intensities, bool>,
-                    NoiseResponder, Vector2, NoiseMaker.NoiseEventCheck, NoiseMaker.Intensities, bool>(OnNoiseHeard)
-            ) is { } noise) {
-            _npcTalkHooks.Add(noise);
-        }
+        _hooks.Add(
+            typeof(NPCControlBase).GetMethod("SendStartingDialogue", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<NPCControlBase>, NPCControlBase>(OnNpcStartingDialogue)
+        );
+        _hooks.Add(
+            typeof(NoiseResponder).GetMethod(
+                "OnNoiseCreated", InstanceFlags, null,
+                [typeof(Vector2), typeof(NoiseMaker.NoiseEventCheck), typeof(NoiseMaker.Intensities), typeof(bool)],
+                null
+            ),
+            new Action<Action<NoiseResponder, Vector2, NoiseMaker.NoiseEventCheck, NoiseMaker.Intensities, bool>,
+                NoiseResponder, Vector2, NoiseMaker.NoiseEventCheck, NoiseMaker.Intensities, bool>(OnNoiseHeard)
+        );
     }
 
     /// <summary>

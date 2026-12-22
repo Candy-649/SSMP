@@ -1,10 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -25,7 +24,7 @@ internal static class WishDrops {
     /// <summary>
     /// The hooks, kept so they stay alive.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// The items that bodies dropped here, each with what dropped it, until taken: one switched off untaken may be
@@ -43,35 +42,22 @@ internal static class WishDrops {
     /// </summary>
     public static void RegisterHooks() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        AddHook(
+        const string without = "what becomes of the items of wishes that bodies drop is not logged";
+        Hooks.Add(
             typeof(SpecialQuestItemVariant).GetMethod("Start", flags, null, Type.EmptyTypes, null),
-            new Action<Action<SpecialQuestItemVariant>, SpecialQuestItemVariant>(OnDropStart)
+            new Action<Action<SpecialQuestItemVariant>, SpecialQuestItemVariant>(OnDropStart),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(CollectableItemPickup).GetMethod("DoPickupAction", flags, null, [typeof(bool)], null),
-            new Func<Func<CollectableItemPickup, bool, bool>, CollectableItemPickup, bool, bool>(OnPickupAction)
+            new Func<Func<CollectableItemPickup, bool, bool>, CollectableItemPickup, bool, bool>(OnPickupAction),
+            without
         );
-        AddHook(
+        Hooks.Add(
             typeof(CollectableItemPickup).GetMethod("OnDisable", flags, null, Type.EmptyTypes, null),
-            new Action<Action<CollectableItemPickup>, CollectableItemPickup>(OnPickupDisable)
+            new Action<Action<CollectableItemPickup>, CollectableItemPickup>(OnPickupDisable),
+            without
         );
-    }
-
-    /// <summary>
-    /// Hooks a method, or says in the log that it can't.
-    /// </summary>
-    private static void AddHook(MethodInfo? method, Delegate hook) {
-        if (method == null) {
-            Logger.Warn("Could not find a method of the items of wishes that bodies drop; what becomes of them is " +
-                        "not logged");
-            return;
-        }
-
-        try {
-            Hooks.Add(new Hook(method, hook));
-        } catch (Exception e) {
-            Logger.Warn($"Could not hook {method.DeclaringType?.Name}.{method.Name}:\n{e}");
-        }
     }
 
     /// <summary>

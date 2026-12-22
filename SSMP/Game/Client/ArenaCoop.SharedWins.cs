@@ -111,15 +111,17 @@ internal partial class ArenaCoop {
     /// Registers the hooks for what a won arena leaves for the other player.
     /// </summary>
     private void RegisterSharedWinHooks() {
-        AddHook(typeof(BattleScene), "Start", new Action<Action<BattleScene>, BattleScene>(OnArenaStart));
-        AddHook(typeof(BattleScene), "BattleCompleted", new Action<Action<BattleScene>, BattleScene>(OnBattleCompleted));
+        _hooks.Add(typeof(BattleScene), "Start", new Action<Action<BattleScene>, BattleScene>(OnArenaStart));
+        _hooks.Add(
+            typeof(BattleScene), "BattleCompleted", new Action<Action<BattleScene>, BattleScene>(OnBattleCompleted)
+        );
         MonoBehaviourUtil.Instance.OnUpdateEvent += UpdateRescueThanks;
     }
 
     /// <summary>
-    /// Deregisters what <see cref="RegisterSharedWinHooks"/> registered besides the hooks.
+    /// Forgets the thanks for a rescue that are owed here.
     /// </summary>
-    private void DeregisterSharedWinHooks() {
+    private void ForgetRescueThanks() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= UpdateRescueThanks;
         _thanksOwedHere = false;
     }

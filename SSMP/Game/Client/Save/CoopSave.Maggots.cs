@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation.Effects;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -39,15 +38,10 @@ internal partial class CoopSave {
     private readonly Dictionary<int, SpriteFlash.FlashHandle> _maggotFlashes = new();
 
     /// <summary>
-    /// The hook that sees the local hero become maggoted and stop being so.
-    /// </summary>
-    private Hook? _maggotHook;
-
-    /// <summary>
     /// Watches for the local hero becoming maggoted and stopping being so.
     /// </summary>
     private void RegisterMaggotHooks() {
-        _maggotHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod(
                 nameof(HeroController.SetIsMaggoted),
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic

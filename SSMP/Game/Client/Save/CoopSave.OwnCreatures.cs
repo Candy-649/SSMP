@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -179,11 +178,6 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, List<OwnStep>> _ownSteps = new();
 
     /// <summary>
-    /// The hooks that see the creatures that every game runs by itself go from one state to another and die.
-    /// </summary>
-    private readonly List<Hook?> _ownCreatureHooks = [];
-
-    /// <summary>
     /// Whether a creature that every game runs by itself dies as another game told, which is not told back.
     /// </summary>
     private bool _dyingAsTold;
@@ -214,12 +208,6 @@ internal partial class CoopSave {
     /// tells it as the game marks the creature dead (see <see cref="TellDeathAsMarkedDead"/>).
     /// </summary>
     private readonly List<(HealthManager Health, Action Tell)> _deathsToTell = [];
-
-    /// <summary>
-    /// The hook on the moment in the death of a creature that the game marks it dead (see
-    /// <see cref="TellDeathAsMarked"/>).
-    /// </summary>
-    private ILHook? _markedDeadHook;
 
     /// <summary>
     /// The events by which the game hands a creature's death to its state machines (HealthManager.Die).
@@ -848,27 +836,27 @@ internal partial class CoopSave {
         ToldParts.ToldOwnPick = TellOwnPick;
         EntityManager.PicksOwnGroup = PickOwnGroup;
         RegisterBroughtBackHooks();
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("SwitchState", flags, null, [typeof(FsmState)], null),
             new Action<Action<Fsm, FsmState>, Fsm, FsmState>(OnOwnCreatureStep)
-        ));
+        );
 
         // Its picks of a child of an object of the room at random, which every game makes by the same dice (see
         // CoopSave.OwnPicks)
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.GetRandomChild).GetMethod(
                 "DoGetRandomChild", flags, null, Type.EmptyTypes, null
             ),
             new Action<Action<HutongGames.PlayMaker.Actions.GetRandomChild>,
                 HutongGames.PlayMaker.Actions.GetRandomChild>(OnChildPick)
-        ));
+        );
 
         // Its checks of what a player has on (see CoopSave.OwnToolChecks)
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.CheckIfToolEquipped).GetProperty("IsTrue", flags)?.GetGetMethod(true),
             new Func<Func<HutongGames.PlayMaker.Actions.CheckIfToolEquipped, bool>,
                 HutongGames.PlayMaker.Actions.CheckIfToolEquipped, bool>(OnToolCheck)
-        ));
+        );
 
         // The largest of the ways to die, which the others call, and the moment in it that the game marks the
         // creature dead (see DieHere)
@@ -880,23 +868,19 @@ internal partial class CoopSave {
             ],
             null
         );
-        _ownCreatureHooks.Add(CreateHook(
+        _hooks.Add(
             dieMethod,
             new Action<Action<HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool>,
                 HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool>(OnOwnCreatureDie)
-        ));
-        try {
-            _markedDeadHook = new ILHook(dieMethod, TellDeathAsMarked);
-        } catch (Exception e) {
-            Logger.Error($"Could not hook the moment that the game marks a creature dead:\n{e}");
-        }
+        );
+        _hooks.Change(dieMethod, TellDeathAsMarked);
 
         // What it switches on of the room for a catch of a player (see CoopSave.OwnCatchThings)
-        _ownCreatureHooks.Add(CatchThingHook());
+        RegisterCatchThingHook();
 
         // Its look at its health (see CoopSave.OwnHealth), and its health given anew and healed (see
         // CoopSave.OwnLosses)
-        _ownCreatureHooks.Add(OwnHealthHook());
+        RegisterOwnHealthHook();
         RegisterOwnLossHooks();
     }
 

@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Util;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -25,9 +25,9 @@ internal class EntityManager {
     private readonly NetClient _netClient;
 
     /// <summary>
-    /// Detour hook for a room picking which one of a group of its creatures comes out (<see cref="OnPickRandomChild"/>).
+    /// The hook on a room picking which one of a group of its creatures comes out (<see cref="OnPickRandomChild"/>).
     /// </summary>
-    private Hook? _pickRandomChildHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Has the pick of a group of the room that holds a creature that every game runs by itself made as the scene
@@ -78,13 +78,7 @@ internal class EntityManager {
         SceneManager.sceneLoaded += OnSceneLoaded;
         SceneManager.activeSceneChanged += OnSceneChanged;
 
-        _pickRandomChildHook = new Hook(
-            typeof(ActivateRandomChild).GetMethod(
-                "DoActivateRandomChildren",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
-            ),
-            OnPickRandomChild
-        );
+        _hooks.Add(typeof(ActivateRandomChild), "DoActivateRandomChildren", OnPickRandomChild);
 
         _roomCreatures.RegisterHooks();
     }
@@ -96,8 +90,7 @@ internal class EntityManager {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.activeSceneChanged -= OnSceneChanged;
 
-        _pickRandomChildHook?.Dispose();
-        _pickRandomChildHook = null;
+        _hooks.TakeOff();
 
         _roomCreatures.DeregisterHooks();
         _roomCreatures.Clear();

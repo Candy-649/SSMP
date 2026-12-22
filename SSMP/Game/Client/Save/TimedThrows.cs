@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -7,7 +6,7 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using Mono.Cecil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using Random = UnityEngine.Random;
@@ -39,7 +38,7 @@ internal static class TimedThrows {
     /// <summary>
     /// The hooks on the updates of those actions, kept for as long as the game runs.
     /// </summary>
-    private static readonly List<IDisposable> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// The runs of those actions that roll from a seed, by action.
@@ -66,11 +65,8 @@ internal static class TimedThrows {
                 continue;
             }
 
-            try {
-                Hooks.Add(new ILHook(update, ShareRolls));
-                Hooks.Add(new Hook(update, new Action<Action<FsmStateAction>, FsmStateAction>(OnUpdate)));
-            } catch (Exception e) {
-                Logger.Error($"Could not hook {kind.Name}#OnUpdate:\n{e}");
+            if (Hooks.Change(update, ShareRolls)) {
+                Hooks.Add(update, new Action<Action<FsmStateAction>, FsmStateAction>(OnUpdate));
             }
         }
     }

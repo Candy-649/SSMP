@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
-using MonoMod.RuntimeDetour;
 using SSMP.Api.Server;
 using SSMP.Game.Client.Save;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -84,30 +84,9 @@ internal class EnemyHealthCoop {
     private readonly Dictionary<int, float> _damageRemainders = new();
 
     /// <summary>
-    /// Hook for scaling the damage of hits, which all go through <c>HealthManager.ApplyDamageScaling</c>.
+    /// The hooks for enemy health co-op.
     /// </summary>
-    private Hook? _applyDamageScalingHook;
-
-    /// <summary>
-    /// Hook for scaling extra damage that is applied as a plain amount, such as damage over time.
-    /// </summary>
-    private Hook? _applyExtraDamageHook;
-
-    /// <summary>
-    /// Hook for writing down what a hit took from a creature (<see cref="WriteDamage"/>).
-    /// </summary>
-    private Hook? _takeDamageHook;
-
-    /// <summary>
-    /// Hook for writing down what extra damage that comes with a hit took from a creature.
-    /// </summary>
-    private Hook? _applyExtraHitDamageHook;
-
-    /// <summary>
-    /// Hook for scaling what a hit does to the stance of a creature, which all goes through
-    /// <c>HealthManager.ApplyStunDamage</c>.
-    /// </summary>
-    private Hook? _applyStunDamageHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// What the co-op scaling made of what the hit that a creature is taking now does to its stance, by the creature's
@@ -136,7 +115,7 @@ internal class EnemyHealthCoop {
     /// Registers the hooks for enemy health co-op.
     /// </summary>
     public void RegisterHooks() {
-        _applyDamageScalingHook = CreateHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod(
                 "ApplyDamageScaling", InstanceFlags, null, [typeof(HitInstance)], null
             ),
@@ -144,19 +123,19 @@ internal class EnemyHealthCoop {
                 OnApplyDamageScaling
             )
         );
-        _applyExtraDamageHook = CreateHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod("ApplyExtraDamage", InstanceFlags, null, [typeof(int)], null),
             new Action<Action<HealthManager, int>, HealthManager, int>(OnApplyExtraDamage)
         );
-        _takeDamageHook = CreateHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod("TakeDamage", InstanceFlags, null, [typeof(HitInstance)], null),
             new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnTakeDamage)
         );
-        _applyExtraHitDamageHook = CreateHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod("ApplyExtraDamage", InstanceFlags, null, [typeof(HitInstance)], null),
             new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnApplyExtraHitDamage)
         );
-        _applyStunDamageHook = CreateHook(
+        _hooks.Add(
             typeof(HealthManager).GetMethod("ApplyStunDamage", InstanceFlags, null, [typeof(float)], null),
             new Action<Action<HealthManager, float>, HealthManager, float>(OnApplyStunDamage)
         );
@@ -168,37 +147,13 @@ internal class EnemyHealthCoop {
     /// Disposes the hooks for enemy health co-op.
     /// </summary>
     public void DeregisterHooks() {
-        _applyDamageScalingHook?.Dispose();
-        _applyDamageScalingHook = null;
+        _hooks.TakeOff();
 
-        _applyExtraDamageHook?.Dispose();
-        _applyExtraDamageHook = null;
-
-        _takeDamageHook?.Dispose();
-        _takeDamageHook = null;
-
-        _applyExtraHitDamageHook?.Dispose();
-        _applyExtraHitDamageHook = null;
-
-        _applyStunDamageHook?.Dispose();
-        _applyStunDamageHook = null;
         _scaled.Clear();
         _stunScaled.Clear();
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _damageRemainders.Clear();
-    }
-
-    /// <summary>
-    /// Creates a hook, logging an error instead of throwing if the method does not exist.
-    /// </summary>
-    private static Hook? CreateHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {detour.Method.Name}; hook was not registered");
-            return null;
-        }
-
-        return new Hook(method, detour);
     }
 
     /// <summary>

@@ -282,7 +282,7 @@ internal partial class CoopSave {
     /// Registers the hooks for deliveries whose item breaks.
     /// </summary>
     private void RegisterDeliveryHooks() {
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(DeliveryQuestItem).GetMethod(
                 "TakeHitForItem",
                 StaticFlags,
@@ -294,7 +294,7 @@ internal partial class CoopSave {
                 OnDeliveryTakeHit
             )
         );
-        AddWishTalkHook(
+        _hooks.Add(
             typeof(DeliveryQuestItem).GetMethod("BreakAllInternal", StaticFlags, null, [typeof(bool), typeof(bool)], null),
             new Action<Action<bool, bool>, bool, bool>(OnDeliveryBreakAll)
         );

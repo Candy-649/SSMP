@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -96,7 +96,7 @@ internal static class MoveWatch {
     /// <summary>
     /// The hooks into the game's methods in which the local character may be moved, kept for the whole session.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// The local character, as of the last frame in which it was updated.
@@ -159,24 +159,18 @@ internal static class MoveWatch {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         foreach (var name in new[] { "OnEnter", "OnUpdate", "OnFixedUpdate", "OnLateUpdate" }) {
             Hooks.Add(
-                new Hook(
-                    typeof(FsmState).GetMethod(name, flags, null, Type.EmptyTypes, null),
-                    new Action<Action<FsmState>, FsmState>(OnState)
-                )
+                typeof(FsmState).GetMethod(name, flags, null, Type.EmptyTypes, null),
+                new Action<Action<FsmState>, FsmState>(OnState)
             );
         }
 
         Hooks.Add(
-            new Hook(
-                typeof(HeroController).GetMethod("FixedUpdate", flags, null, Type.EmptyTypes, null),
-                new Action<Action<HeroController>, HeroController>(OnHeroFixedUpdate)
-            )
+            typeof(HeroController).GetMethod("FixedUpdate", flags, null, Type.EmptyTypes, null),
+            new Action<Action<HeroController>, HeroController>(OnHeroFixedUpdate)
         );
         Hooks.Add(
-            new Hook(
-                typeof(HeroController).GetMethod("LateUpdate", flags, null, Type.EmptyTypes, null),
-                new Action<Action<HeroController>, HeroController>(OnHeroLateUpdate)
-            )
+            typeof(HeroController).GetMethod("LateUpdate", flags, null, Type.EmptyTypes, null),
+            new Action<Action<HeroController>, HeroController>(OnHeroLateUpdate)
         );
     }
 

@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 
 namespace SSMP.Game.Client;
@@ -49,27 +48,6 @@ internal partial class GamePatcher {
     /// </summary>
     private static readonly FieldInfo? LineOfSightDetectorCanSeeHeroField =
         typeof(LineOfSightDetector).GetField("canSeeHero", InstanceNonPublicFlags);
-
-    /// <summary>
-    /// Hook for overriding the PlayMaker GetHero action with the enemy-approved multiplayer target.
-    /// </summary>
-    private Hook? _getHeroOnEnterHook;
-
-    /// <summary>
-    /// Hook for replacing AlertRange hero checks with multiplayer-aware approved-target checks.
-    /// </summary>
-    private Hook? _alertRangeIsHeroInRangeHook;
-
-    /// <summary>
-    /// Hook for replacing LineOfSightDetector visibility updates with approved-target visibility checks.
-    /// </summary>
-    private Hook? _lineOfSightDetectorUpdateHook;
-
-    /// <summary>
-    /// Hook that notes which creature's state machine asks a range through CheckAlertRange (see
-    /// <see cref="_askingCreature"/>).
-    /// </summary>
-    private Hook? _checkAlertRangeApplyHook;
 
     /// <summary>
     /// The creature whose state machine asks a range through CheckAlertRange right now, or null. A range of the world
@@ -151,42 +129,10 @@ internal partial class GamePatcher {
     /// Registers detection-specific hooks.
     /// </summary>
     private void RegisterDetectionHooks() {
-        _getHeroOnEnterHook = new Hook(
-            typeof(GetHero).GetMethod("OnEnter", InstancePublicFlags),
-            OnGetHeroOnEnter
-        );
-
-        _alertRangeIsHeroInRangeHook = new Hook(
-            typeof(AlertRange).GetMethod("IsHeroInRange", InstancePublicFlags | InstanceNonPublicFlags)!,
-            OnAlertRangeIsHeroInRange
-        );
-
-        _lineOfSightDetectorUpdateHook = new Hook(
-            typeof(LineOfSightDetector).GetMethod("Update", InstancePublicFlags | InstanceNonPublicFlags)!,
-            OnLineOfSightDetectorUpdate
-        );
-
-        _checkAlertRangeApplyHook = new Hook(
-            typeof(CheckAlertRange).GetMethod("Apply", InstancePublicFlags | InstanceNonPublicFlags)!,
-            OnCheckAlertRangeApply
-        );
-    }
-
-    /// <summary>
-    /// Disposes detection-specific hooks.
-    /// </summary>
-    private void DisposeDetectionHooks() {
-        _getHeroOnEnterHook?.Dispose();
-        _getHeroOnEnterHook = null;
-
-        _alertRangeIsHeroInRangeHook?.Dispose();
-        _alertRangeIsHeroInRangeHook = null;
-
-        _lineOfSightDetectorUpdateHook?.Dispose();
-        _lineOfSightDetectorUpdateHook = null;
-
-        _checkAlertRangeApplyHook?.Dispose();
-        _checkAlertRangeApplyHook = null;
+        _hooks.Add(typeof(GetHero), "OnEnter", OnGetHeroOnEnter);
+        _hooks.Add(typeof(AlertRange), "IsHeroInRange", OnAlertRangeIsHeroInRange);
+        _hooks.Add(typeof(LineOfSightDetector), "Update", OnLineOfSightDetectorUpdate);
+        _hooks.Add(typeof(CheckAlertRange), "Apply", OnCheckAlertRangeApply);
     }
 
     /// <summary>

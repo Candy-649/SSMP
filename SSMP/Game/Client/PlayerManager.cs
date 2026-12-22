@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation.Effects;
 using SSMP.Animation.Effects.Tools;
 using SSMP.Api.Client;
@@ -232,18 +231,17 @@ internal class PlayerManager : IPlayerManager {
         CustomHooks.HeroControllerStartAction += HeroControllerOnStart;
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
 
-        var updateTint = typeof(CharacterTint).GetMethod(
-            "UpdateTint",
-            BindingFlags.Instance | BindingFlags.NonPublic,
-            null,
-            [typeof(bool)],
-            null
+        _hooks.Add(
+            typeof(CharacterTint).GetMethod(
+                "UpdateTint",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                null,
+                [typeof(bool)],
+                null
+            ),
+            (Action<UpdateTintMethod, CharacterTint, bool>) OnUpdateTint,
+            "other players keep their own colours"
         );
-        if (updateTint == null) {
-            Logger.Error("Could not find how the game tints characters, so other players keep their own colours");
-        } else {
-            _updateTintHook = new Hook(updateTint, (Action<UpdateTintMethod, CharacterTint, bool>) OnUpdateTint);
-        }
     }
 
     /// <summary>
@@ -256,14 +254,13 @@ internal class PlayerManager : IPlayerManager {
         CustomHooks.HeroControllerStartAction -= HeroControllerOnStart;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnUpdate;
 
-        _updateTintHook?.Dispose();
-        _updateTintHook = null;
+        _hooks.TakeOff();
     }
 
     /// <summary>
     /// The hook that notices the game changing the tint of the player's own character.
     /// </summary>
-    private Hook? _updateTintHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The method that the game changes the tint of a character with, at once or fading to it.

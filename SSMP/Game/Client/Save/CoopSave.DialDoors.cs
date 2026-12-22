@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -23,11 +22,6 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// Hook for a dial being set up, which has it say when it comes to rest.
-    /// </summary>
-    private Hook? _dialAwakeHook;
-
-    /// <summary>
     /// How the game that runs the room said a dial came to rest while this game's own was still turning, by the dial,
     /// to be put that way once it stops.
     /// </summary>
@@ -48,7 +42,7 @@ internal partial class CoopSave {
     /// Registers the hook on dials being set up.
     /// </summary>
     private void RegisterDialDoorHooks() {
-        _dialAwakeHook = CreateHook(
+        _hooks.Add(
             typeof(DialDoorBridge).GetMethod("Awake", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<DialDoorBridge>, DialDoorBridge>(OnDialAwake)
         );

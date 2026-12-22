@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using Mono.Cecil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using OpCodes = Mono.Cecil.Cil.OpCodes;
@@ -31,11 +30,6 @@ internal partial class GamePatcher {
     /// The methods of the Walker that roll how it walks.
     /// </summary>
     private static readonly string[] WalkRollers = ["StartMoving", "BeginStopped", "EndStopping", "BeginWalking"];
-
-    /// <summary>
-    /// The hooks on the methods of the Walker that roll and that look at the players.
-    /// </summary>
-    private readonly List<ILHook> _ownWalkHooks = [];
 
     /// <summary>
     /// The methods of the Walker that look at whether a player stands in its range as it walks.
@@ -70,29 +64,14 @@ internal partial class GamePatcher {
     /// </summary>
     private void RegisterOwnWalkHooks() {
         foreach (var method in WalkRollers) {
-            if (TryCreateILHook(typeof(Walker), method, il => ILOwnWalkDice(il, method)) is { } hook) {
-                _ownWalkHooks.Add(hook);
-            }
+            _hooks.Change(typeof(Walker), method, il => ILOwnWalkDice(il, method));
         }
 
         foreach (var method in WalkLooks) {
-            if (TryCreateILHook(typeof(Walker), method, il => ILOwnWalkLooks(il, method)) is { } hook) {
-                _ownWalkHooks.Add(hook);
-            }
+            _hooks.Change(typeof(Walker), method, il => ILOwnWalkLooks(il, method));
         }
 
         RegisterOwnWalkV2Hooks();
-    }
-
-    /// <summary>
-    /// Disposes the hooks on the methods of the Walker that roll and that look at the players.
-    /// </summary>
-    private void DisposeOwnWalkHooks() {
-        foreach (var hook in _ownWalkHooks) {
-            hook.Dispose();
-        }
-
-        _ownWalkHooks.Clear();
     }
 
     /// <summary>

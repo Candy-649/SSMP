@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -25,11 +24,6 @@ namespace SSMP.Game.Client.Save;
 /// 10-06, "两个人不管谁死都让两边都停"), it now stops in every game for as long as it holds a player in theirs.
 /// </summary>
 internal partial class CoopSave {
-    /// <summary>
-    /// The hook on something touching a cog.
-    /// </summary>
-    private Hook? _cogTouchHook;
-
     /// <summary>
     /// The cogs that caught the local player and haven't let go of them yet.
     /// </summary>
@@ -56,7 +50,7 @@ internal partial class CoopSave {
     /// Registers the hook on something touching a cog.
     /// </summary>
     private void RegisterSpikedCogHooks() {
-        _cogTouchHook = CreateHook(
+        _hooks.Add(
             typeof(CogMultiHitter).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<CogMultiHitter, Collider2D>, CogMultiHitter, Collider2D>(OnCogTouched)
         );

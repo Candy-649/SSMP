@@ -5,7 +5,6 @@ using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -127,48 +126,38 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, HashSet<string>> _layoutPickingStates = new();
 
     /// <summary>
-    /// The IL hooks of the layouts.
-    /// </summary>
-    private readonly List<ILHook> _layoutILHooks = [];
-
-    /// <summary>
     /// Registers the hooks that write down and lay out the rooms of the maze.
     /// </summary>
     private void RegisterRoomLayoutHooks() {
         // The flag that lets a load switch its room on is read by the routine of the load, which is changed rather than
         // the getter of the flag, since that is small enough to be inlined into it
-        var routine = typeof(SceneLoad).GetNestedTypes(BindingFlags.NonPublic)
-            .FirstOrDefault(type => type.Name.StartsWith("<BeginRoutine>", StringComparison.Ordinal))
-            ?.GetMethod("MoveNext", InstanceFlags);
-        if (routine == null) {
-            Logger.Error("Could not find the routine of a scene load, so the maze is laid out by each game");
-        } else {
-            try {
-                _layoutILHooks.Add(new ILHook(routine, HoldActivationForLayout));
-            } catch (Exception e) {
-                Logger.Error($"Could not hook the routine of a scene load:\n{e}");
-            }
-        }
+        _hooks.Change(
+            typeof(SceneLoad).GetNestedTypes(BindingFlags.NonPublic)
+                .FirstOrDefault(type => type.Name.StartsWith("<BeginRoutine>", StringComparison.Ordinal))
+                ?.GetMethod("MoveNext", InstanceFlags),
+            HoldActivationForLayout,
+            "the maze is laid out by each game"
+        );
 
-        AddInteractionHook(
+        _hooks.Add(
             typeof(SceneLoad).GetMethod("Begin", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<SceneLoad>, SceneLoad>(OnLayoutLoadBegin)
         );
-        AddInteractionHook(
+        _hooks.Add(
             typeof(ActivateRandomChildren).GetMethod("OnEnable", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ActivateRandomChildren>, ActivateRandomChildren>(OnLayoutSetEnable)
         );
-        AddInteractionHook(
+        _hooks.Add(
             typeof(GetRandomChildSceneSeed).GetMethod("DoGetRandomChild", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<GetRandomChildSceneSeed>, GetRandomChildSceneSeed>(OnLayoutPick)
         );
-        AddInteractionHook(
+        _hooks.Add(
             typeof(GetPlayerDataInt).GetMethod(
                 "OnEnter", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
             new Action<Action<GetPlayerDataInt>, GetPlayerDataInt>(OnLayoutPlayerDataInt)
         );
-        AddInteractionHook(
+        _hooks.Add(
             typeof(MazeController).GetMethod(
                 "LinkDoors", InstanceFlags, null, [typeof(IReadOnlyList<TransitionPoint>)], null
             ),
@@ -186,13 +175,7 @@ internal partial class CoopSave {
         if (doorEntered == null || doorField == null || controllerField == null) {
             Logger.Error("Could not find what a door of the maze does as a player goes through it");
         } else {
-            try {
-                _layoutILHooks.Add(
-                    new ILHook(doorEntered, il => FollowFirstThroughDoor(il, doorField, controllerField))
-                );
-            } catch (Exception e) {
-                Logger.Error($"Could not hook what a door of the maze does as a player goes through it:\n{e}");
-            }
+            _hooks.Change(doorEntered, il => FollowFirstThroughDoor(il, doorField, controllerField));
         }
     }
 

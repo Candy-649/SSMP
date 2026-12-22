@@ -4,7 +4,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation;
 using SSMP.Hooks;
 using SSMP.Networking.Packet.Data;
@@ -653,27 +652,27 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterRescueHooks() {
         EventHooks.HeroControllerDieWrapper = WrapDeath;
-        _hazardRespawnHook = WatchForTheRoomPuttingThePlayerBack();
-        _burnHook = WatchForBurns();
-        _rushingWaterHook = CreateHook(
+        WatchForTheRoomPuttingThePlayerBack();
+        WatchForBurns();
+        _hooks.Add(
             typeof(HeroController).GetMethod(nameof(HeroController.TakeRushingWaterDamage), InstanceFlags),
             new Action<Action<HeroController>, HeroController>(OnRushingWater)
         );
-        _rushingWaterEndHook = new ILHook(
+        _hooks.Change(
             typeof(HeroWaterController).GetNestedTypes(BindingFlags.NonPublic)
                 .First(type => type.Name.StartsWith("<SwimBegin>", StringComparison.Ordinal))
                 .GetMethod("MoveNext", InstanceFlags),
             EndRushingWaterForTheLying
         );
-        _respawnResetHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("HazardRespawnReset", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HeroController>, HeroController>(OnRespawnReset)
         );
-        _timePassesHook = CreateHook(
+        _hooks.Add(
             typeof(global::GameManager).GetMethod("TimePasses", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<global::GameManager>, global::GameManager>(OnTimePasses)
         );
-        _specialDamageHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod(
                 "DoSpecialDamage",
                 InstanceFlags,
@@ -687,15 +686,15 @@ internal partial class CoopSave {
             new Action<Action<HeroController, int, bool, string, bool, bool, bool, HeroController.DeathTypes>,
                 HeroController, int, bool, string, bool, bool, bool, HeroController.DeathTypes>(OnSpecialDamage)
         );
-        _willKillHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod(nameof(HeroController.WillDamageCauseDeath), InstanceFlags),
             new Func<Func<HeroController, int, bool>, HeroController, int, bool>(OnWillDamageCauseDeath)
         );
-        _deathSoundHook = CreateHook(
+        _hooks.Add(
             typeof(AudioPlayerOneShotSingle).GetMethod("OnEnter", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<AudioPlayerOneShotSingle>, AudioPlayerOneShotSingle>(OnDeathSound)
         );
-        _takeDamageHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod(
                 "TakeDamage",
                 InstanceFlags,
@@ -710,28 +709,23 @@ internal partial class CoopSave {
                 GlobalEnums.DamagePropertyFlags, bool>, HeroController, GameObject, GlobalEnums.CollisionSide, int,
                 GlobalEnums.HazardType, GlobalEnums.DamagePropertyFlags, bool>(OnTakeDamage)
         );
-        _hurtSourceHook = CreateHook(
+        _hooks.Add(
             typeof(DamageHero).GetMethod("SendHeroDamagedEvent", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<DamageHero>, DamageHero>(OnHurtSourceTold)
         );
-        _frostTickHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("TickFrostEffect", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroController, bool>, HeroController, bool>(OnTickFrost)
         );
-        _saltTickHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("TickSaltEffect", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroController, bool>, HeroController, bool>(OnTickSalt)
         );
-        _lyingBodyHook = CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("FixedUpdate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HeroController>, HeroController>(OnHeroFixedUpdate)
         );
     }
-
-    /// <summary>
-    /// The hook on the step of physics of the player.
-    /// </summary>
-    private Hook? _lyingBodyHook;
 
     /// <summary>
     /// Keeps the body of the local player still while they lie waiting to be pulled up, as the game keeps the body of a
@@ -794,11 +788,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The hook on the cold building up on the player, each frame.
-    /// </summary>
-    private Hook? _frostTickHook;
-
-    /// <summary>
     /// Keeps the cold from building up on a player in the short while after a rescue, the way the game itself holds it
     /// while a player binds or is put back at a safe place: where it is cold it neither builds nor bites then, and
     /// where it is warm it goes down as before. The two seconds that took no health let it fill up all the same, so a
@@ -812,11 +801,6 @@ internal partial class CoopSave {
     private static void OnTickFrost(Action<HeroController, bool> orig, HeroController self, bool canTick) {
         orig(self, canTick && !_rescueHoldsBuildup);
     }
-
-    /// <summary>
-    /// The hook on the salt of a water building up on the player, each frame.
-    /// </summary>
-    private Hook? _saltTickHook;
 
     /// <summary>
     /// Keeps the salt of a water from building up on a player in the short while after a rescue, as the cold
@@ -848,16 +832,6 @@ internal partial class CoopSave {
         hero.spriteFlash.CancelRepeatingFlash(hero.saltWaterFlash);
         hero.spriteFlash.CancelRepeatingFlash(hero.saltAnticFlash);
     }
-
-    /// <summary>
-    /// The hook on the player being hurt.
-    /// </summary>
-    private Hook? _takeDamageHook;
-
-    /// <summary>
-    /// The hook on a thing that hurt the player being told of it.
-    /// </summary>
-    private Hook? _hurtSourceHook;
 
     /// <summary>
     /// What hits the player in the hurt that the game deals with now, or null.
@@ -959,11 +933,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The hook on the sounds FSMs play, which a death is one of.
-    /// </summary>
-    private Hook? _deathSoundHook;
-
-    /// <summary>
     /// Keeps the sounds of the game's own death quiet when it plays behind a dark screen for a player who already
     /// heard them while lying down (<see cref="_deathHeardFrame"/>). Both players going down made the one who went
     /// down first hear their death twice.
@@ -979,11 +948,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The hook on the game asking whether a hurt is going to kill the player.
-    /// </summary>
-    private Hook? _willKillHook;
-
-    /// <summary>
     /// Has a boss that takes the player off the screen in its grip let go of one whom the grip kills as of one who
     /// lives through it, where a death is lying down to be pulled up. It asks first whether its hurt is going to kill,
     /// which nothing else in the game asks, and then kills the player far off the screen, by a death of its own, and
@@ -993,11 +957,6 @@ internal partial class CoopSave {
     private bool OnWillDamageCauseDeath(Func<HeroController, int, bool> orig, HeroController self, int damageAmount) {
         return orig(self, damageAmount) && GetCheckedMembers().Count == 0;
     }
-
-    /// <summary>
-    /// The hook on the damage that goes around the defences of the player.
-    /// </summary>
-    private Hook? _specialDamageHook;
 
     /// <summary>
     /// Keeps the damage that goes around the defences of the player - frost, and what the room marks them with - off
@@ -1074,16 +1033,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The hook on the other way a player can die.
-    /// </summary>
-    private Hook? _hazardRespawnHook;
-
-    /// <summary>
-    /// The hook on the game moving its world on after a death.
-    /// </summary>
-    private Hook? _timePassesHook;
-
-    /// <summary>
     /// Whether the death that is on its way to the bench is one another member lived through, so the world does not
     /// move on for it. Set when a player lying down is let go to the bench, and used up by the one call that moves the
     /// world on.
@@ -1099,28 +1048,15 @@ internal partial class CoopSave {
     /// player saying they kept dying and reviving could not be matched to a single line. It changes nothing - the
     /// game does this by itself and should - it only stops being invisible.
     /// </summary>
-    private Hook? WatchForTheRoomPuttingThePlayerBack() {
-        try {
-            var method = typeof(HeroController).GetMethod(
+    private void WatchForTheRoomPuttingThePlayerBack() {
+        _hooks.Add(
+            typeof(HeroController).GetMethod(
                 "HazardRespawn",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-            );
-
-            if (method == null) {
-                Logger.Warn("Could not find how the room puts a player back, so those deaths stay unsaid");
-
-                return null;
-            }
-
-            return new Hook(
-                method,
-                (Func<Func<HeroController, IEnumerator>, HeroController, IEnumerator>) OnRoomPutThePlayerBack
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not watch for the room putting a player back:\n{e}");
-
-            return null;
-        }
+            ),
+            (Func<Func<HeroController, IEnumerator>, HeroController, IEnumerator>) OnRoomPutThePlayerBack,
+            "the deaths after which the room puts a player back stay unsaid"
+        );
     }
 
     /// <summary>

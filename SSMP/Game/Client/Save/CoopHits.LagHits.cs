@@ -26,7 +26,7 @@ internal partial class CoopHits {
     /// Registers the hook on the routine of the hits that the game deals by itself after a blow.
     /// </summary>
     private void RegisterLagHitHooks() {
-        AddILHook(
+        _hooks.Change(
             typeof(HealthManager).GetNestedTypes(BindingFlags.NonPublic)
                 .FirstOrDefault(type => type.Name.StartsWith("<LagHits>", StringComparison.Ordinal))
                 ?.GetMethod("MoveNext", InstanceFlags),

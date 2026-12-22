@@ -1,5 +1,4 @@
 using System;
-using MonoMod.RuntimeDetour;
 using SSMP.Internals;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -80,21 +79,6 @@ internal partial class CoopSave {
     private static readonly object PrisonHold = new();
 
     /// <summary>
-    /// Hook on the call that takes away what the prison takes from a caught player.
-    /// </summary>
-    private Hook? _captureHook;
-
-    /// <summary>
-    /// Hook on the game keeping a mark of the player, which sees the mark of a player held in a cage.
-    /// </summary>
-    private Hook? _cageHook;
-
-    /// <summary>
-    /// Hook on the screen being faded, which sees a cage black the screen out.
-    /// </summary>
-    private Hook? _prisonFadeHook;
-
-    /// <summary>
     /// Whether the capture is being made here for the partner, in which case it is not sent back to them.
     /// </summary>
     private bool _capturingForPartner;
@@ -123,18 +107,18 @@ internal partial class CoopSave {
     /// Watches for the local player being caught.
     /// </summary>
     private void RegisterPrisonCaptureHooks() {
-        _captureHook = CreateHook(
+        _hooks.Add(
             typeof(HeroSlabCapture).GetMethod(nameof(HeroSlabCapture.ApplyCaptured), Type.EmptyTypes),
             new Action<Action>(OnApplyCaptured)
         );
-        _cageHook = CreateHook(
+        _hooks.Add(
             typeof(StaticVariableList).GetMethod(
                 nameof(StaticVariableList.SetValue), StaticFlags, null, [typeof(string), typeof(object), typeof(int)],
                 null
             ),
             new Action<Action<string, object, int>, string, object, int>(OnMarkSet)
         );
-        _prisonFadeHook = CreateHook(
+        _hooks.Add(
             typeof(ScreenFaderUtils).GetMethod(
                 nameof(ScreenFaderUtils.Fade), StaticFlags, null, [typeof(Color), typeof(Color), typeof(float)], null
             ),

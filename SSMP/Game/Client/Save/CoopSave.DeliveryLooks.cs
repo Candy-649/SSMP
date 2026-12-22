@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -38,31 +37,26 @@ internal partial class CoopSave {
     private readonly HashSet<string> _deliveryLooksTold = [];
 
     /// <summary>
-    /// The hooks that see the looks of the local hero's deliveries come and go.
-    /// </summary>
-    private readonly List<Hook?> _deliveryLookHooks = [];
-
-    /// <summary>
     /// Watches the looks of the local hero's deliveries come and go: they are made as an item is taken, and taken away
     /// as one is handed over, breaks or is no longer carried as the hero leaves a room.
     /// </summary>
     private void RegisterDeliveryLookHooks() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        _deliveryLookHooks.Add(CreateHook(
+        _hooks.Add(
             typeof(HeroController).GetMethod("SetupDeliveryItems", flags, null, Type.EmptyTypes, null),
             (Action<Action<HeroController>, HeroController>) ((orig, self) => {
                 orig(self);
                 TellDeliveryLooks(self);
             })
-        ));
-        _deliveryLookHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(HeroController).GetMethod("CleanSpawnedDeliveryEffects", flags, null, Type.EmptyTypes, null),
             (Action<Action<HeroController>, HeroController>) ((orig, self) => {
                 orig(self);
                 TellDeliveryLooks(self);
             })
-        ));
-        _deliveryLookHooks.Add(CreateHook(
+        );
+        _hooks.Add(
             typeof(HeroController).GetMethod(
                 "RemoveDeliveryItemEffect", flags, null, [typeof(DeliveryQuestItem)], null
             ),
@@ -72,7 +66,7 @@ internal partial class CoopSave {
                     TellDeliveryLooks(self);
                 }
             )
-        ));
+        );
     }
 
     /// <summary>

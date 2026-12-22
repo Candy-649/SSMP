@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using UnityEngine;
@@ -96,11 +95,6 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<Fsm, HeldEventStart> _heldEventStarts = new();
 
     /// <summary>
-    /// Hook for passing on events that start bosses.
-    /// </summary>
-    private Hook? _eventHook;
-
-    /// <summary>
     /// Where the player who passed on the event that is being sent is, while the scene host sends it.
     /// </summary>
     private Vector2? _forwardedAnchor;
@@ -121,18 +115,10 @@ internal partial class BossRoomCoop {
     /// Registers the hooks for boss rooms that start from events.
     /// </summary>
     private void RegisterEventHooks() {
-        _eventHook = CreateHook(
+        _hooks.Add(
             typeof(Fsm).GetMethod("Event", InstanceFlags, null, [typeof(FsmEventTarget), typeof(FsmEvent)], null),
             new Action<Action<Fsm, FsmEventTarget, FsmEvent>, Fsm, FsmEventTarget, FsmEvent>(OnFsmEvent)
         );
-    }
-
-    /// <summary>
-    /// Disposes the hooks for boss rooms that start from events.
-    /// </summary>
-    private void DeregisterEventHooks() {
-        _eventHook?.Dispose();
-        _eventHook = null;
     }
 
     /// <summary>

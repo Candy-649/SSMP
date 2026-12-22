@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -67,39 +66,17 @@ internal partial class GamePatcher {
     private static readonly Dictionary<string, bool> ReadValues = new();
 
     /// <summary>
-    /// The hooks on the reads of whether the player swims, as the state starts and every frame.
-    /// </summary>
-    private Hook? _getHeroCStateEnterHook, _getHeroCStateUpdateHook;
-
-    /// <summary>
-    /// The hook on the read of a field of the player's data.
-    /// </summary>
-    private Hook? _getPlayerDataVariableEnterHook;
-
-    /// <summary>
     /// Registers what reads of the player near a creature what the game reads of its own player.
     /// </summary>
     private void RegisterPlayerReadHooks() {
-        _getHeroCStateEnterHook = TryCreateHook(
-            typeof(GetHeroCState), "OnEnter", new Action<Action<GetHeroCState>, GetHeroCState>(OnGetHeroCState)
-        );
-        _getHeroCStateUpdateHook = TryCreateHook(
+        _hooks.Add(typeof(GetHeroCState), "OnEnter", new Action<Action<GetHeroCState>, GetHeroCState>(OnGetHeroCState));
+        _hooks.Add(
             typeof(GetHeroCState), "OnUpdate", new Action<Action<GetHeroCState>, GetHeroCState>(OnGetHeroCState)
         );
-        _getPlayerDataVariableEnterHook = TryCreateHook(
+        _hooks.Add(
             typeof(GetPlayerDataVariable), "OnEnter",
             new Action<Action<GetPlayerDataVariable>, GetPlayerDataVariable>(OnGetPlayerDataVariableEnter)
         );
-    }
-
-    /// <summary>
-    /// Disposes what reads of the player near a creature what the game reads of its own player.
-    /// </summary>
-    private void DisposePlayerReadHooks() {
-        _getHeroCStateEnterHook?.Dispose();
-        _getHeroCStateUpdateHook?.Dispose();
-        _getPlayerDataVariableEnterHook?.Dispose();
-        _getHeroCStateEnterHook = _getHeroCStateUpdateHook = _getPlayerDataVariableEnterHook = null;
     }
 
     /// <summary>

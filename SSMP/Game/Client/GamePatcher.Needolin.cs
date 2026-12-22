@@ -6,7 +6,6 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -163,143 +162,30 @@ internal partial class GamePatcher {
     private static readonly List<int> NeedolinIdsToRemove = new();
 
     /// <summary>
-    /// Hook for counting remote performers in <see cref="HeroPerformanceRegion.GetAffectedState"/>.
-    /// </summary>
-    private Hook? _getAffectedStateHook;
-
-    /// <summary>
-    /// Hook for counting remote performers in <see cref="HeroPerformanceRegion.GetAffectedStateWithRadius"/>.
-    /// </summary>
-    private Hook? _getAffectedStateWithRadiusHook;
-
-    /// <summary>
-    /// Hook for counting remote performers in <see cref="HeroPerformanceRegion.IsPlayingInRange"/>.
-    /// </summary>
-    private Hook? _isPlayingInRangeHook;
-
-    /// <summary>
-    /// Hook for knowing which needolin check asks how the songs being played affect its target.
-    /// </summary>
-    private Hook? _checkPerformanceRegionDoActionHook;
-
-    /// <summary>
-    /// IL hook for knowing which needolin check turns its look to the noise that it heard (see
-    /// <see cref="ILNoteHeardNoise"/>).
-    /// </summary>
-    private ILHook? _checkPerformanceRegionNoiseHook;
-
-    /// <summary>
-    /// Hook for remembering which performer set off a <see cref="CheckHeroPerformanceRegion"/> reaction.
-    /// </summary>
-    private Hook? _checkPerformanceRegionSendEventsHook;
-
-    /// <summary>
-    /// Hook for remembering which performer set off a <see cref="CheckHeroPerformanceRegionV2"/> reaction.
-    /// </summary>
-    private Hook? _checkPerformanceRegionV2SendEventsHook;
-
-    /// <summary>
-    /// Hook for locking a singing enemy onto its performer and setting the sing duration for that performer.
-    /// </summary>
-    private Hook? _enemySingControlEnterHook;
-
-    /// <summary>
-    /// Hook for releasing a singing enemy from its performer when the song ends.
-    /// </summary>
-    private Hook? _enemySingControlExitHook;
-
-    /// <summary>
-    /// Hook for having a creature that every game runs by itself wait as long as the dice of its song say, as what
-    /// a <see cref="CheckHeroPerformanceRegion"/> of its hears changes.
-    /// </summary>
-    private Hook? _checkPerformanceRegionDelayHook;
-
-    /// <summary>
-    /// The same for a <see cref="CheckHeroPerformanceRegionV2"/>.
-    /// </summary>
-    private Hook? _checkPerformanceRegionV2DelayHook;
-
-    /// <summary>
-    /// Hook for having a creature that every game runs by itself rest after a song as long as the dice of that song
-    /// say.
-    /// </summary>
-    private Hook? _singCooldownHook;
-
-    /// <summary>
-    /// Hook for showing needolin texts while only remote players perform.
-    /// </summary>
-    private Hook? _needolinTextOwnerUpdateHook;
-
-    /// <summary>
-    /// Hook for turning NPCs with a <see cref="HeroPerformanceSingReaction"/> towards a remote performer.
-    /// </summary>
-    private Hook? _singReactionUpdateHook;
-
-    /// <summary>
-    /// Hook for letting the clockwork hatchlings of the local player sing to the song of another player.
-    /// </summary>
-    private Hook? _clockworkHatchlingUpdateHook;
-
-    /// <summary>
-    /// Hook for letting NPCs pick the side of their sing animation from their performer when they start singing.
-    /// </summary>
-    private Hook? _checkPassedTargetEnterHook;
-
-    /// <summary>
-    /// Hook for letting NPCs pick the side of their sing animation from their performer while they sing.
-    /// </summary>
-    private Hook? _checkPassedTargetUpdateHook;
-
-    /// <summary>
     /// Registers the needolin co-op hooks.
     /// </summary>
     private void RegisterNeedolinHooks() {
-        _getAffectedStateHook = TryCreateHook(
-            typeof(HeroPerformanceRegion), "GetAffectedState", OnGetAffectedState, StaticNonPublicPublicFlags
-        );
-        _getAffectedStateWithRadiusHook = TryCreateHook(
-            typeof(HeroPerformanceRegion),
-            "GetAffectedStateWithRadius",
-            OnGetAffectedStateWithRadius,
-            StaticNonPublicPublicFlags
-        );
-        _isPlayingInRangeHook = TryCreateHook(
-            typeof(HeroPerformanceRegion), "IsPlayingInRange", OnIsPlayingInRange, StaticNonPublicPublicFlags
-        );
+        _hooks.Add(typeof(HeroPerformanceRegion), "GetAffectedState", OnGetAffectedState);
+        _hooks.Add(typeof(HeroPerformanceRegion), "GetAffectedStateWithRadius", OnGetAffectedStateWithRadius);
+        _hooks.Add(typeof(HeroPerformanceRegion), "IsPlayingInRange", OnIsPlayingInRange);
 
-        _checkPerformanceRegionDoActionHook = TryCreateHook(
-            typeof(CheckHeroPerformanceRegionBase), "DoAction", OnCheckHeroPerformanceRegionDoAction
-        );
-        _checkPerformanceRegionNoiseHook = TryCreateILHook(
-            typeof(CheckHeroPerformanceRegionBase), "DoAction", ILNoteHeardNoise
-        );
-        _checkPerformanceRegionSendEventsHook = TryCreateHook(
-            typeof(CheckHeroPerformanceRegion), "SendEvents", OnCheckHeroPerformanceRegionSendEvents
-        );
-        _checkPerformanceRegionV2SendEventsHook = TryCreateHook(
-            typeof(CheckHeroPerformanceRegionV2), "SendEvents", OnCheckHeroPerformanceRegionV2SendEvents
-        );
+        _hooks.Add(typeof(CheckHeroPerformanceRegionBase), "DoAction", OnCheckHeroPerformanceRegionDoAction);
+        _hooks.Change(typeof(CheckHeroPerformanceRegionBase), "DoAction", ILNoteHeardNoise);
+        _hooks.Add(typeof(CheckHeroPerformanceRegion), "SendEvents", OnCheckHeroPerformanceRegionSendEvents);
+        _hooks.Add(typeof(CheckHeroPerformanceRegionV2), "SendEvents", OnCheckHeroPerformanceRegionV2SendEvents);
 
-        _enemySingControlEnterHook = TryCreateHook(typeof(EnemySingControl), "OnEnter", OnEnemySingControlEnter);
-        _enemySingControlExitHook = TryCreateHook(typeof(EnemySingControl), "OnExit", OnEnemySingControlExit);
-        _checkPerformanceRegionDelayHook = TryCreateHook(
-            typeof(CheckHeroPerformanceRegion), "get_NewDelay", OnCheckHeroPerformanceRegionNewDelay
-        );
-        _checkPerformanceRegionV2DelayHook = TryCreateHook(
-            typeof(CheckHeroPerformanceRegionV2), "get_NewDelay", OnCheckHeroPerformanceRegionV2NewDelay
-        );
-        _singCooldownHook = TryCreateHook(typeof(EnemySingDuration), "StartSingCooldown", OnStartSingCooldown);
+        _hooks.Add(typeof(EnemySingControl), "OnEnter", OnEnemySingControlEnter);
+        _hooks.Add(typeof(EnemySingControl), "OnExit", OnEnemySingControlExit);
+        _hooks.Add(typeof(CheckHeroPerformanceRegion), "get_NewDelay", OnCheckHeroPerformanceRegionNewDelay);
+        _hooks.Add(typeof(CheckHeroPerformanceRegionV2), "get_NewDelay", OnCheckHeroPerformanceRegionV2NewDelay);
+        _hooks.Add(typeof(EnemySingDuration), "StartSingCooldown", OnStartSingCooldown);
 
-        _needolinTextOwnerUpdateHook = TryCreateHook(typeof(NeedolinTextOwner), "Update", OnNeedolinTextOwnerUpdate);
-        _clockworkHatchlingUpdateHook = TryCreateHook(
-            typeof(ClockworkHatchling), "Update", OnClockworkHatchlingUpdate
-        );
+        _hooks.Add(typeof(NeedolinTextOwner), "Update", OnNeedolinTextOwnerUpdate);
+        _hooks.Add(typeof(ClockworkHatchling), "Update", OnClockworkHatchlingUpdate);
 
-        _singReactionUpdateHook = TryCreateHook(
-            typeof(HeroPerformanceSingReaction), "OnUpdate", OnHeroPerformanceSingReactionUpdate
-        );
-        _checkPassedTargetEnterHook = TryCreateHook(typeof(CheckPassedTarget), "OnEnter", OnCheckPassedTargetEnter);
-        _checkPassedTargetUpdateHook = TryCreateHook(typeof(CheckPassedTarget), "OnUpdate", OnCheckPassedTargetUpdate);
+        _hooks.Add(typeof(HeroPerformanceSingReaction), "OnUpdate", OnHeroPerformanceSingReactionUpdate);
+        _hooks.Add(typeof(CheckPassedTarget), "OnEnter", OnCheckPassedTargetEnter);
+        _hooks.Add(typeof(CheckPassedTarget), "OnUpdate", OnCheckPassedTargetUpdate);
 
         RegisterNeedolinListenerHooks();
 
@@ -307,62 +193,9 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Disposes the needolin co-op hooks.
+    /// Forgets what the needolin of every player set off.
     /// </summary>
-    private void DisposeNeedolinHooks() {
-        _getAffectedStateHook?.Dispose();
-        _getAffectedStateHook = null;
-
-        _getAffectedStateWithRadiusHook?.Dispose();
-        _getAffectedStateWithRadiusHook = null;
-
-        _isPlayingInRangeHook?.Dispose();
-        _isPlayingInRangeHook = null;
-
-        _checkPerformanceRegionDoActionHook?.Dispose();
-        _checkPerformanceRegionDoActionHook = null;
-
-        _checkPerformanceRegionNoiseHook?.Dispose();
-        _checkPerformanceRegionNoiseHook = null;
-
-        _checkPerformanceRegionSendEventsHook?.Dispose();
-        _checkPerformanceRegionSendEventsHook = null;
-
-        _checkPerformanceRegionV2SendEventsHook?.Dispose();
-        _checkPerformanceRegionV2SendEventsHook = null;
-
-        _enemySingControlEnterHook?.Dispose();
-        _enemySingControlEnterHook = null;
-
-        _enemySingControlExitHook?.Dispose();
-        _enemySingControlExitHook = null;
-
-        _checkPerformanceRegionDelayHook?.Dispose();
-        _checkPerformanceRegionDelayHook = null;
-
-        _checkPerformanceRegionV2DelayHook?.Dispose();
-        _checkPerformanceRegionV2DelayHook = null;
-
-        _singCooldownHook?.Dispose();
-        _singCooldownHook = null;
-
-        _needolinTextOwnerUpdateHook?.Dispose();
-        _needolinTextOwnerUpdateHook = null;
-
-        _clockworkHatchlingUpdateHook?.Dispose();
-        _clockworkHatchlingUpdateHook = null;
-
-        _singReactionUpdateHook?.Dispose();
-        _singReactionUpdateHook = null;
-
-        _checkPassedTargetEnterHook?.Dispose();
-        _checkPassedTargetEnterHook = null;
-
-        _checkPassedTargetUpdateHook?.Dispose();
-        _checkPassedTargetUpdateHook = null;
-
-        DisposeNeedolinListenerHooks();
-
+    private void ForgetNeedolin() {
         if (MonoBehaviourUtil.Instance != null) {
             MonoBehaviourUtil.Instance.OnUpdateEvent -= OnNeedolinUpdate;
         }

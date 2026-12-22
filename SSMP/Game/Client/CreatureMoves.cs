@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -51,7 +51,7 @@ internal static class CreatureMoves {
     /// <summary>
     /// The hook on states being entered.
     /// </summary>
-    private static Hook? _enterHook;
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// Whether the frames are watched for where the creatures go (see <see cref="OnUpdate"/>).
@@ -78,7 +78,7 @@ internal static class CreatureMoves {
     /// </summary>
     internal static void Initialize() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        _enterHook = new Hook(
+        Hooks.Add(
             typeof(FsmState).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null),
             new Action<Action<FsmState>, FsmState>(OnEnter)
         );

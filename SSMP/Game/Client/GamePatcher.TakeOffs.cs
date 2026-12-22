@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 
 namespace SSMP.Game.Client;
@@ -25,35 +24,11 @@ internal partial class GamePatcher {
     private static readonly ConditionalWeakTable<NextFrameEvent, StrongBox<float>> TakeOffs = new();
 
     /// <summary>
-    /// The hook on a next frame being entered.
-    /// </summary>
-    private Hook? _nextFrameEnterHook;
-
-    /// <summary>
-    /// The hook on a next frame looking whether its frame has come.
-    /// </summary>
-    private Hook? _nextFrameUpdateHook;
-
-    /// <summary>
     /// Has a take-off whose landing a plain ray judges wait until the physics has moved the body.
     /// </summary>
     private void RegisterTakeOffHooks() {
-        _nextFrameEnterHook = TryCreateHook(
-            typeof(NextFrameEvent), nameof(NextFrameEvent.OnEnter), OnNextFrameEventEnter
-        );
-        _nextFrameUpdateHook = TryCreateHook(
-            typeof(NextFrameEvent), nameof(NextFrameEvent.OnUpdate), OnNextFrameEventUpdate
-        );
-    }
-
-    /// <summary>
-    /// Disposes the hooks on a next frame.
-    /// </summary>
-    private void DisposeTakeOffHooks() {
-        _nextFrameEnterHook?.Dispose();
-        _nextFrameEnterHook = null;
-        _nextFrameUpdateHook?.Dispose();
-        _nextFrameUpdateHook = null;
+        _hooks.Add(typeof(NextFrameEvent), nameof(NextFrameEvent.OnEnter), OnNextFrameEventEnter);
+        _hooks.Add(typeof(NextFrameEvent), nameof(NextFrameEvent.OnUpdate), OnNextFrameEventUpdate);
     }
 
     /// <summary>

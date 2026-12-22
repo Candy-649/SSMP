@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
 using SSMP.Util;
@@ -135,11 +134,6 @@ internal partial class ArenaCoop {
     private float _nextBossNoticeTime;
 
     /// <summary>
-    /// The hook on PlayMaker's event processing, which holds the events that start boss arenas.
-    /// </summary>
-    private Hook? _processEventHook;
-
-    /// <summary>
     /// Tells the other players, wherever they are, that the local player waits for them in a room.
     /// </summary>
     private readonly Action _tellTeammatesWaiting;
@@ -161,14 +155,11 @@ internal partial class ArenaCoop {
             return;
         }
 
-        try {
-            _processEventHook = new Hook(
-                method,
-                new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnProcessEvent)
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not hook Fsm.ProcessEvent; boss arenas don't wait for every player:\n{e}");
-        }
+        _hooks.Add(
+            method,
+            new Action<Action<Fsm, FsmEvent, FsmEventData>, Fsm, FsmEvent, FsmEventData>(OnProcessEvent),
+            "boss arenas don't wait for every player"
+        );
 
         SceneManager.sceneLoaded += OnBossArenaSceneLoaded;
         SceneManager.sceneUnloaded += OnBossArenaSceneUnloaded;
@@ -176,12 +167,10 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Disposes the hook that holds the events which start boss arenas, and lets the events that still wait go on, so
-    /// that a game that is no longer connected carries on like it does alone.
+    /// Lets the events that start boss arenas and still wait go on, so that a game that is no longer connected carries
+    /// on like it does alone.
     /// </summary>
-    private void DeregisterBossArenaHooks() {
-        _processEventHook?.Dispose();
-        _processEventHook = null;
+    private void LeaveBossArenas() {
         SceneManager.sceneLoaded -= OnBossArenaSceneLoaded;
         SceneManager.sceneUnloaded -= OnBossArenaSceneUnloaded;
 

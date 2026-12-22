@@ -23,72 +23,48 @@ namespace SSMP.Game.Client;
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
-    /// The hooks on the game's code of the third act's creatures.
-    /// </summary>
-    private readonly System.Collections.Generic.List<IDisposable> _blackThreadHooks = [];
-
-    /// <summary>
     /// Registers the hooks on the game's code of the third act's creatures.
     /// </summary>
     private void RegisterBlackThreadHooks() {
         var type = typeof(BlackThreadState);
-        AddBlackThreadHook(TryCreateHook(type, "SetupThreaded", OnBlackThreadSetupThreaded));
-        AddBlackThreadHook(TryCreateHook(type, "BecomeThreaded", OnBlackThreadBecomeThreaded));
-        AddBlackThreadHook(TryCreateHook(type, "BecomeThreadedNoSing", OnBlackThreadBecomeThreadedNoSing));
-        AddBlackThreadHook(TryCreateHook(type, "OnEnable", OnBlackThreadOnEnable));
-        AddBlackThreadHook(TryCreateHook(type, "get_IsInActiveRange", OnBlackThreadIsInActiveRange));
-        AddBlackThreadHook(TryCreateILHook(type, "DoAttack", ILBlackThreadDoAttack));
-        AddBlackThreadHook(TryCreateILHook(type, "OnReceivedHitEffect", ILBlackThreadHitTurns));
-        AddBlackThreadHook(CreateRoutineHook(type, "ThreadAttackTest", (il, routine) => {
+        _hooks.Add(type, "SetupThreaded", OnBlackThreadSetupThreaded);
+        _hooks.Add(type, "BecomeThreaded", OnBlackThreadBecomeThreaded);
+        _hooks.Add(type, "BecomeThreadedNoSing", OnBlackThreadBecomeThreadedNoSing);
+        _hooks.Add(type, "OnEnable", OnBlackThreadOnEnable);
+        _hooks.Add(type, "get_IsInActiveRange", OnBlackThreadIsInActiveRange);
+        _hooks.Change(type, "DoAttack", ILBlackThreadDoAttack);
+        _hooks.Change(type, "OnReceivedHitEffect", ILBlackThreadHitTurns);
+        ChangeRoutine(type, "ThreadAttackTest", (il, routine) => {
             ILBlackThreadRoutine(il, routine, nameof(BlackThreadTarget));
             ILBlackThreadDecides(il, routine);
-        }));
-        AddBlackThreadHook(CreateRoutineHook(type, "WaitForInRange", (il, routine) => {
+        });
+        ChangeRoutine(type, "WaitForInRange", (il, routine) => {
             ILBlackThreadRoutine(il, routine, nameof(BlackThreadNearest));
             ILBlackThreadNearness(il, routine);
-        }));
+        });
     }
 
     /// <summary>
-    /// Disposes the hooks on the game's code of the third act's creatures.
-    /// </summary>
-    private void DisposeBlackThreadHooks() {
-        foreach (var hook in _blackThreadHooks) {
-            hook.Dispose();
-        }
-
-        _blackThreadHooks.Clear();
-    }
-
-    private void AddBlackThreadHook(IDisposable? hook) {
-        if (hook != null) {
-            _blackThreadHooks.Add(hook);
-        }
-    }
-
-    /// <summary>
-    /// An IL hook on the MoveNext of the coroutine that a method of a type starts, found by the method's name, which the
+    /// Changes the MoveNext of the coroutine that a method of a type starts, found by the method's name, which the
     /// compiler puts in the name of the coroutine's class. The manipulator is given that class: the method it changes
     /// is a copy that belongs to a class of its own, which has none of the coroutine's fields.
     /// </summary>
-    private static ILHook? CreateRoutineHook(Type type, string methodName, Action<ILContext, Type> manipulator) {
+    private void ChangeRoutine(Type type, string methodName, Action<ILContext, Type> manipulator) {
         var routine = type.GetNestedTypes(BindingFlags.NonPublic)
             .FirstOrDefault(nested => nested.Name.StartsWith($"<{methodName}>", StringComparison.Ordinal));
         if (routine == null) {
             Logger.Error($"Could not find the coroutine of {type.FullName}#{methodName}; hook was not registered");
-            return null;
+            return;
         }
 
         if (routine.GetMethod("MoveNext", InstanceNonPublicFlags | InstancePublicFlags) is { } moveNext) {
             BackUpWithAnEnd(moveNext);
         }
 
-        return TryCreateILHook(
-            routine, "MoveNext", il => {
-                manipulator(il, routine);
-                EndAfterBlocks(il);
-            }, InstanceNonPublicFlags | InstancePublicFlags
-        );
+        _hooks.Change(routine, "MoveNext", il => {
+            manipulator(il, routine);
+            EndAfterBlocks(il);
+        });
     }
 
     /// <summary>

@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -63,20 +62,6 @@ internal partial class CoopSave {
         typeof(WorldRumbleManager).GetProperty("IsRumblesPrevented", InstanceFlags);
 
     /// <summary>
-    /// The hook of the start of a shaking of the world.
-    /// </summary>
-    private Hook? _rumbleStartHook;
-
-    /// <summary>
-    /// The hooks of the shakings that a moment of the story sets off: by the event that the waking at the start of the
-    /// last part sends, and by the action of a character or a cutscene.
-    /// </summary>
-    private Hook? _storyRumbleEventHook;
-
-    /// <inheritdoc cref="_storyRumbleEventHook"/>
-    private Hook? _storyRumbleActionHook;
-
-    /// <summary>
     /// How many shakings that a moment of the story set off are starting now.
     /// </summary>
     private int _storyRumbles;
@@ -90,15 +75,15 @@ internal partial class CoopSave {
     /// Registers the hooks that make the shaking of the world go by the scene host's game.
     /// </summary>
     private void RegisterWorldRumbleHooks() {
-        _rumbleStartHook = CreateHook(
+        _hooks.Add(
             RumbleStartMethod,
             new Func<Func<WorldRumbleManager, float>, WorldRumbleManager, float>(OnRumbleStart)
         );
-        _storyRumbleEventHook = CreateHook(
+        _hooks.Add(
             typeof(WorldRumbleManager).GetMethod("DoRumbleNow", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<WorldRumbleManager>, WorldRumbleManager>(OnStoryRumble)
         );
-        _storyRumbleActionHook = CreateHook(
+        _hooks.Add(
             typeof(WorldRumbleManager).GetMethod("ForceRumble", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<WorldRumbleManager>, WorldRumbleManager>(OnStoryRumble)
         );

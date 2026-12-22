@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -127,49 +127,9 @@ internal class BenchCoop {
     private readonly Dictionary<int, float> _wakeUpPositions = new();
 
     /// <summary>
-    /// Hook for sharing semi-persistent resets with other players.
+    /// The hooks for bench co-op.
     /// </summary>
-    private Hook? _resetSemiPersistentItemsHook;
-
-    /// <summary>
-    /// Hook for moving the seat that the hero tweens to towards their side of the bench.
-    /// </summary>
-    private Hook? _moveToEnterHook;
-
-    /// <summary>
-    /// Hook for moving the hero to their side of the bench when they wake up on it.
-    /// </summary>
-    private Hook? _restBenchHelperStateEnterHook;
-
-    /// <summary>
-    /// Hook for moving the hero to their side of the bench when they sit down without the tween.
-    /// </summary>
-    private Hook? _vector3AddEnterHook;
-
-    /// <summary>
-    /// Hook for keeping the hero on their side when the bench settles them onto the seat after the tween.
-    /// </summary>
-    private Hook? _setPositionEnterHook;
-
-    /// <summary>
-    /// Hook for carrying the place that the hero woke up at along with a move of the bench from where they are.
-    /// </summary>
-    private Hook? _translateEnterHook;
-
-    /// <summary>
-    /// Hook for easing the hero to their side of the seat of the bench on the boat (see <see cref="BoatSeatFsmName"/>).
-    /// </summary>
-    private Hook? _animateXEnterHook;
-
-    /// <summary>
-    /// Hook for leaving the hero on their side of that seat as the ease ends.
-    /// </summary>
-    private Hook? _animateXUpdateHook;
-
-    /// <summary>
-    /// Hook for holding the hero on their side of that seat while they arrive on it by the boat.
-    /// </summary>
-    private Hook? _holdOnSeatHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Gets the save key of the local player, which orders the places of more than two players on a bench.
@@ -192,46 +152,41 @@ internal class BenchCoop {
     /// Registers the hooks for bench co-op.
     /// </summary>
     public void RegisterHooks() {
-        var resetMethod = typeof(global::GameManager).GetMethod("ResetSemiPersistentItems", InstanceFlags);
-        if (resetMethod == null) {
-            Logger.Error("Could not find GameManager#ResetSemiPersistentItems; hook was not registered");
-        } else {
-            _resetSemiPersistentItemsHook = new Hook(
-                resetMethod,
-                new Action<Action<global::GameManager>, global::GameManager>(OnResetSemiPersistentItems)
-            );
-        }
+        _hooks.Add(
+            typeof(global::GameManager), "ResetSemiPersistentItems",
+            new Action<Action<global::GameManager>, global::GameManager>(OnResetSemiPersistentItems)
+        );
 
-        _moveToEnterHook = CreateOnEnterHook(
+        AddOnEnterHook(
             typeof(iTweenMoveTo),
             new Action<Action<iTweenMoveTo>, iTweenMoveTo>(OnMoveToEnter)
         );
-        _restBenchHelperStateEnterHook = CreateOnEnterHook(
+        AddOnEnterHook(
             typeof(RestBenchHelperState),
             new Action<Action<RestBenchHelperState>, RestBenchHelperState>(OnRestBenchHelperStateEnter)
         );
-        _vector3AddEnterHook = CreateOnEnterHook(
+        AddOnEnterHook(
             typeof(Vector3Add),
             new Action<Action<Vector3Add>, Vector3Add>(OnVector3AddEnter)
         );
-        _setPositionEnterHook = CreateOnEnterHook(
+        AddOnEnterHook(
             typeof(SetPosition),
             new Action<Action<SetPosition>, SetPosition>(OnSetPositionEnter)
         );
-        _translateEnterHook = CreateOnEnterHook(
+        AddOnEnterHook(
             typeof(Translate),
             new Action<Action<Translate>, Translate>(OnTranslateEnter)
         );
-        _animateXEnterHook = CreateOnEnterHook(
+        AddOnEnterHook(
             typeof(AnimateXPositionTo),
             new Action<Action<AnimateXPositionTo>, AnimateXPositionTo>(OnAnimateXPositionToEnter)
         );
-        _animateXUpdateHook = CreateActionHook(
+        AddActionHook(
             typeof(AnimateXPositionTo),
             "OnUpdate",
             new Action<Action<AnimateXPositionTo>, AnimateXPositionTo>(OnAnimateXPositionToUpdate)
         );
-        _holdOnSeatHook = CreateActionHook(
+        AddActionHook(
             typeof(SetPositionToObject2DV2),
             "DoSetPosition",
             new Action<Action<SetPositionToObject2DV2>, SetPositionToObject2DV2>(OnSetPositionToObject)
@@ -244,32 +199,7 @@ internal class BenchCoop {
     /// Disposes the hooks for bench co-op.
     /// </summary>
     public void DeregisterHooks() {
-        _resetSemiPersistentItemsHook?.Dispose();
-        _resetSemiPersistentItemsHook = null;
-
-        _moveToEnterHook?.Dispose();
-        _moveToEnterHook = null;
-
-        _restBenchHelperStateEnterHook?.Dispose();
-        _restBenchHelperStateEnterHook = null;
-
-        _vector3AddEnterHook?.Dispose();
-        _vector3AddEnterHook = null;
-
-        _setPositionEnterHook?.Dispose();
-        _setPositionEnterHook = null;
-
-        _translateEnterHook?.Dispose();
-        _translateEnterHook = null;
-
-        _animateXEnterHook?.Dispose();
-        _animateXEnterHook = null;
-
-        _animateXUpdateHook?.Dispose();
-        _animateXUpdateHook = null;
-
-        _holdOnSeatHook?.Dispose();
-        _holdOnSeatHook = null;
+        _hooks.TakeOff();
 
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         _wakeUpPositions.Clear();
@@ -296,24 +226,24 @@ internal class BenchCoop {
     }
 
     /// <summary>
-    /// Creates a hook on the OnEnter method of an FSM action type (see <see cref="CreateActionHook"/>).
+    /// Sets a hook on the OnEnter method of an FSM action type (see <see cref="AddActionHook"/>).
     /// </summary>
-    private static Hook? CreateOnEnterHook(Type actionType, Delegate detour) {
-        return CreateActionHook(actionType, "OnEnter", detour);
+    private void AddOnEnterHook(Type actionType, Delegate detour) {
+        AddActionHook(actionType, "OnEnter", detour);
     }
 
     /// <summary>
-    /// Creates a hook on a method of an FSM action type. The action type must declare the method itself, otherwise the
+    /// Sets a hook on a method of an FSM action type. The action type must declare the method itself, otherwise the
     /// hook would change the method of every action that inherits it.
     /// </summary>
-    private static Hook? CreateActionHook(Type actionType, string methodName, Delegate detour) {
+    private void AddActionHook(Type actionType, string methodName, Delegate detour) {
         var method = actionType.GetMethod(methodName, InstanceFlags);
         if (method == null || method.DeclaringType != actionType) {
             Logger.Error($"{actionType.Name} does not declare {methodName}; hook was not registered");
-            return null;
+            return;
         }
 
-        return new Hook(method, detour);
+        _hooks.Add(method, detour);
     }
 
     /// <summary>

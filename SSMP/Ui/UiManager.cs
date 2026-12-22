@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using GlobalEnums;
-using MonoMod.RuntimeDetour;
 using SSMP.Api.Client;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
@@ -278,15 +277,10 @@ internal class UiManager : IUiManager {
     private bool _saveMenuAwaitingChoice;
 
     /// <summary>
-    /// The hook on the one method every menu button of the game answers a cancel with.
+    /// The hooks on the one method every menu button of the game answers a cancel with, and on the game's way back to
+    /// the main menu, which lets one go at a time and leaves the game with the others as it starts.
     /// </summary>
-    private Hook? _menuCancelHook;
-
-    /// <summary>
-    /// The hook on the game's way back to the main menu, which lets one go at a time and leaves the game with the others
-    /// as it starts.
-    /// </summary>
-    private Hook? _menuReturnHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The game manager whose way back to the main menu is under way, if one is. The game manager goes with the game
@@ -422,8 +416,8 @@ internal class UiManager : IUiManager {
     /// </summary>
     private void RegisterMenuHooks() {
         EventHooks.UIManagerUIGoToMainMenu += TryAddMultiplayerScreen;
-        _menuCancelHook = HookMenuCancel();
-        _menuReturnHook = HookMenuReturn();
+        HookMenuCancel();
+        HookMenuReturn();
     }
 
     /// <summary>
@@ -433,26 +427,16 @@ internal class UiManager : IUiManager {
     /// knows gone with the first scene, and the one of the second is thrown away as a spare. The game's own step into
     /// the main menu threw on that title after it had taken the menu's input away, and nothing could be pressed.
     /// </summary>
-    private Hook? HookMenuReturn() {
-        try {
-            var method = typeof(GameManager).GetMethod(
+    private void HookMenuReturn() {
+        _hooks.Add(
+            typeof(GameManager).GetMethod(
                 nameof(GameManager.ReturnToMainMenu),
                 [typeof(bool), typeof(Action<bool>), typeof(bool), typeof(bool)]
-            );
-            if (method == null) {
-                Logger.Warn("Could not find how the game goes back to the main menu, so it may go there twice at once");
-                return null;
-            }
-
-            return new Hook(
-                method,
-                (Func<Func<GameManager, bool, Action<bool>, bool, bool, IEnumerator>, GameManager, bool, Action<bool>,
-                    bool, bool, IEnumerator>) OnMenuReturn
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not hook how the game goes back to the main menu:\n{e}");
-            return null;
-        }
+            ),
+            (Func<Func<GameManager, bool, Action<bool>, bool, bool, IEnumerator>, GameManager, bool, Action<bool>,
+                bool, bool, IEnumerator>) OnMenuReturn,
+            "the game may go back to the main menu twice at once"
+        );
     }
 
     /// <summary>
@@ -513,23 +497,12 @@ internal class UiManager : IUiManager {
     /// believing a save is still being chosen, so the next request to choose one was quietly ignored. It never came
     /// up only because every cancel on that screen used to be thrown away along with every confirm.
     /// </summary>
-    private Hook? HookMenuCancel() {
-        try {
-            var method = typeof(MenuSelectable).GetMethod(nameof(MenuSelectable.OnCancel), [typeof(BaseEventData)]);
-            if (method == null) {
-                Logger.Warn("Could not find how a menu button answers a cancel, so one leaves the save selection " +
-                            "for the main menu");
-                return null;
-            }
-
-            return new Hook(
-                method,
-                (Action<Action<MenuSelectable, BaseEventData>, MenuSelectable, BaseEventData>) OnMenuCancel
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not hook how a menu button answers a cancel:\n{e}");
-            return null;
-        }
+    private void HookMenuCancel() {
+        _hooks.Add(
+            typeof(MenuSelectable).GetMethod(nameof(MenuSelectable.OnCancel), [typeof(BaseEventData)]),
+            (Action<Action<MenuSelectable, BaseEventData>, MenuSelectable, BaseEventData>) OnMenuCancel,
+            "a cancel leaves the save selection for the main menu"
+        );
     }
 
     /// <summary>

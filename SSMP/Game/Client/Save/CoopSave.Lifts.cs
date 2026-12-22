@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -72,11 +70,6 @@ internal partial class CoopSave {
     /// How far a caller may be from a stop of a lift, sideways and up or down, and still wait there.
     /// </summary>
     private static readonly Vector2 LiftCallReach = new(8f, 4f);
-
-    /// <summary>
-    /// The hooks of lifts.
-    /// </summary>
-    private readonly List<Hook> _liftHooks = [];
 
     /// <summary>
     /// The lifts of the current room that the sync looked at, by the component or FSM that runs them.
@@ -463,7 +456,7 @@ internal partial class CoopSave {
         RegisterCageLiftHooks();
         RegisterFsmLiftHooks();
         RegisterCarriageHooks();
-        AddLiftHook(
+        _hooks.Add(
             typeof(TempPressurePlate).GetMethod("Activate", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<TempPressurePlate>, TempPressurePlate>(OnLiftPlateActivate)
         );
@@ -509,15 +502,6 @@ internal partial class CoopSave {
             FsmName = lift.FsmName
         });
         Logger.Info($"Sent unlocking the lift '{lift.Path}' to the members in the room");
-    }
-
-    /// <summary>
-    /// Creates a hook of lifts, logging instead of throwing when the method is missing.
-    /// </summary>
-    private void AddLiftHook(MethodInfo? method, Delegate detour) {
-        if (CreateHook(method, detour) is { } hook) {
-            _liftHooks.Add(hook);
-        }
     }
 
     /// <summary>

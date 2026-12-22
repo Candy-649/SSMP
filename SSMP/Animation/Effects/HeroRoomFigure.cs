@@ -4,7 +4,6 @@ using System.IO;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
@@ -96,16 +95,21 @@ internal class HeroRoomFigure : ILook {
     private static HeroRoomFigureWatcher? _watcher;
 
     /// <summary>
-    /// The hook of the action that switches a sprite on or off, by which the room hides the hero and shows its own
-    /// figure, which stays for as long as the game runs.
+    /// The hooks that see a room hide the hero and show a figure of its own, which stay for as long as the game runs.
     /// </summary>
-    private static Hook? _showHook;
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
-    /// The hook of the action that keeps a sprite switched on or off, every frame, by which a cannon hides the hero who
-    /// climbs into it, which stays for as long as the game runs.
+    /// Whether the hook of the action that switches a sprite on or off is set, by which the room hides the hero and
+    /// shows its own figure.
     /// </summary>
-    private static Hook? _keepHook;
+    private static bool _showHooked;
+
+    /// <summary>
+    /// Whether the hook of the action that keeps a sprite switched on or off, every frame, is set, by which a cannon
+    /// hides the hero who climbs into it.
+    /// </summary>
+    private static bool _keepHooked;
 
     /// <summary>
     /// The FSM of the room that last kept the hero hidden, which shows its figure of them in a later state.
@@ -113,27 +117,15 @@ internal class HeroRoomFigure : ILook {
     private static HutongGames.PlayMaker.Fsm? _keptHiddenBy;
 
     /// <summary>
-    /// The hook of the action that switches an object on or off, by which a room shows a figure of its own that it
-    /// switches on whole, which stays for as long as the game runs.
+    /// Whether the hook of the action that switches an object on or off is set, by which a room shows a figure of its
+    /// own that it switches on whole.
     /// </summary>
-    private static Hook? _activateHook;
+    private static bool _activateHooked;
 
     /// <summary>
     /// Whether <see cref="OnPlay"/> hears the clips that animators play.
     /// </summary>
     private static bool _hearsPlays;
-
-    /// <summary>
-    /// The hook of the routine that seats the hero at the desk that shows the collection, which hides the hero from code
-    /// rather than from an FSM and shows a figure of its own, and stays for as long as the game runs.
-    /// </summary>
-    private static Hook? _deskHook;
-
-    /// <summary>
-    /// The hook of the routine of the lift that carries the hero up or down its shaft, which hides the hero from code
-    /// on the way, and stays for as long as the game runs.
-    /// </summary>
-    private static Hook? _liftHook;
 
     /// <summary>
     /// Whether the routines that hide the hero from code were hooked, or tried to be: a routine that is not there is
@@ -162,63 +154,54 @@ internal class HeroRoomFigure : ILook {
 
         _watcher = watcher;
 
-        if (_showHook == null) {
-            var enter = typeof(SetMeshRenderer).GetMethod("OnEnter", BindingFlags.Instance | BindingFlags.Public);
-            if (enter == null) {
-                Logger.Error("Could not find SetMeshRenderer#OnEnter; figures of the hero in rooms will not show");
-            } else {
-                _showHook = new Hook(
-                    enter,
-                    new Action<Action<SetMeshRenderer>, SetMeshRenderer>(OnSetMeshRendererEnter)
-                );
-            }
-        }
-
-        if (_keepHook == null) {
-            var update = typeof(SetMeshRendererEveryFrame).GetMethod(
-                "OnUpdate", BindingFlags.Instance | BindingFlags.Public
+        if (!_showHooked) {
+            _showHooked = Hooks.Add(
+                typeof(SetMeshRenderer).GetMethod("OnEnter", BindingFlags.Instance | BindingFlags.Public),
+                new Action<Action<SetMeshRenderer>, SetMeshRenderer>(OnSetMeshRendererEnter),
+                "figures of the hero in rooms will not show"
             );
-            if (update == null) {
-                Logger.Error("Could not find SetMeshRendererEveryFrame#OnUpdate; a hero in a cannon will show");
-            } else {
-                _keepHook = new Hook(
-                    update,
-                    new Action<Action<SetMeshRendererEveryFrame>, SetMeshRendererEveryFrame>(OnSetMeshRendererUpdate)
-                );
-            }
         }
 
-        if (_activateHook == null) {
-            var enter = typeof(ActivateGameObject).GetMethod("OnEnter", BindingFlags.Instance | BindingFlags.Public);
-            if (enter == null) {
-                Logger.Error("Could not find ActivateGameObject#OnEnter; figures that rooms switch on will not show");
-            } else {
-                _activateHook = new Hook(
-                    enter,
-                    new Action<Action<ActivateGameObject>, ActivateGameObject>(OnActivateGameObjectEnter)
-                );
-            }
+        if (!_keepHooked) {
+            _keepHooked = Hooks.Add(
+                typeof(SetMeshRendererEveryFrame).GetMethod("OnUpdate", BindingFlags.Instance | BindingFlags.Public),
+                new Action<Action<SetMeshRendererEveryFrame>, SetMeshRendererEveryFrame>(OnSetMeshRendererUpdate),
+                "a hero in a cannon will show"
+            );
+        }
+
+        if (!_activateHooked) {
+            _activateHooked = Hooks.Add(
+                typeof(ActivateGameObject).GetMethod("OnEnter", BindingFlags.Instance | BindingFlags.Public),
+                new Action<Action<ActivateGameObject>, ActivateGameObject>(OnActivateGameObjectEnter),
+                "figures that rooms switch on will not show"
+            );
         }
 
         if (!_routinesHooked) {
             _routinesHooked = true;
-            _deskHook = HookRoutine(
-                typeof(CollectionViewerDesk),
-                "SitDownSequence",
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            const string without = "the hero hidden by it will show to other players";
+
+            // The desk that shows the collection seats the hero, and the lift carries them up or down its shaft: both
+            // hide the hero from code rather than from an FSM
+            Hooks.Add(
+                typeof(CollectionViewerDesk).GetMethod("SitDownSequence", flags),
                 new Func<Func<CollectionViewerDesk, int, IEnumerator>, CollectionViewerDesk, int, IEnumerator>(
                     OnDeskSitDown
-                )
+                ),
+                without
             );
-            _liftHook = HookRoutine(
-                typeof(WeaverLift),
-                "TeleportRoutine",
+            Hooks.Add(
+                typeof(WeaverLift).GetMethod("TeleportRoutine", flags),
                 new Func<
                     Func<WeaverLift, WeaverLift, NestedFadeGroupBase, IEnumerator>,
                     WeaverLift,
                     WeaverLift,
                     NestedFadeGroupBase,
                     IEnumerator
-                >(OnLiftTeleport)
+                >(OnLiftTeleport),
+                without
             );
         }
 
@@ -324,24 +307,6 @@ internal class HeroRoomFigure : ILook {
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Hooks a routine of the game that hides the hero from code.
-    /// </summary>
-    private static Hook? HookRoutine(Type type, string name, Delegate detour) {
-        var method = type.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        if (method == null) {
-            Logger.Error($"Could not find {type.Name}#{name}; the hero hidden by it will show to other players");
-            return null;
-        }
-
-        try {
-            return new Hook(method, detour);
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {type.Name}#{name}; the hero hidden by it will show to other players: {e}");
-            return null;
-        }
     }
 
     /// <summary>

@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -24,61 +23,25 @@ internal class RoomCreatures {
     private readonly HashSet<GameObject> _prefabs = [];
 
     /// <summary>
-    /// Detour hook for the FSM action that makes an object from a prefab.
+    /// The hooks on the FSM actions that make an object from a prefab, that take one out of a pool, and that let out
+    /// what an object made ahead of time.
     /// </summary>
-    private Hook? _createObjectHook;
-
-    /// <summary>
-    /// Detour hook for the FSM action that takes an object out of a pool.
-    /// </summary>
-    private Hook? _takeFromPoolHook;
-
-    /// <summary>
-    /// Detour hook for the FSM action that lets out what an object made ahead of time.
-    /// </summary>
-    private Hook? _letOutHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Register the hooks of the actions that make the creatures.
     /// </summary>
     public void RegisterHooks() {
-        _createObjectHook = new Hook(
-            typeof(CreateObject).GetMethod(
-                nameof(CreateObject.OnEnter),
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
-            ),
-            OnCreateObject
-        );
-
-        _takeFromPoolHook = new Hook(
-            typeof(SpawnObjectFromGlobalPool).GetMethod(
-                nameof(SpawnObjectFromGlobalPool.OnEnter),
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
-            ),
-            OnTakeFromPool
-        );
-
-        _letOutHook = new Hook(
-            typeof(GetPreInstantiatedGameObject).GetMethod(
-                nameof(GetPreInstantiatedGameObject.OnEnter),
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
-            ),
-            OnLetOut
-        );
+        _hooks.Add(typeof(CreateObject), nameof(CreateObject.OnEnter), OnCreateObject);
+        _hooks.Add(typeof(SpawnObjectFromGlobalPool), nameof(SpawnObjectFromGlobalPool.OnEnter), OnTakeFromPool);
+        _hooks.Add(typeof(GetPreInstantiatedGameObject), nameof(GetPreInstantiatedGameObject.OnEnter), OnLetOut);
     }
 
     /// <summary>
     /// Deregister the hooks of the actions that make the creatures.
     /// </summary>
     public void DeregisterHooks() {
-        _createObjectHook?.Dispose();
-        _createObjectHook = null;
-
-        _takeFromPoolHook?.Dispose();
-        _takeFromPoolHook = null;
-
-        _letOutHook?.Dispose();
-        _letOutHook = null;
+        _hooks.TakeOff();
     }
 
     /// <summary>

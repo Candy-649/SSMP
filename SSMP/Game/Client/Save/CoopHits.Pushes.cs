@@ -20,8 +20,8 @@ internal partial class CoopHits {
     /// Registers the hooks on where a player pushes a thing that floats: as they come into it, and while in it.
     /// </summary>
     private void RegisterPushHooks() {
-        AddILHook(typeof(SwimBumpResponse).GetMethod("OnTriggerEnter2D", InstanceFlags), PushThroughTold);
-        AddILHook(typeof(SwimBumpResponse).GetMethod("FixedUpdate", InstanceFlags), PushThroughTold);
+        _hooks.Change(typeof(SwimBumpResponse).GetMethod("OnTriggerEnter2D", InstanceFlags), PushThroughTold);
+        _hooks.Change(typeof(SwimBumpResponse).GetMethod("FixedUpdate", InstanceFlags), PushThroughTold);
     }
 
     /// <summary>

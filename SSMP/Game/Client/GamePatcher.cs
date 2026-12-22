@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using HutongGames.PlayMaker.Actions;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation.Effects;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
@@ -30,80 +28,11 @@ internal partial class GamePatcher {
     private const BindingFlags InstancePublicFlags = BindingFlags.Public | BindingFlags.Instance;
 
     /// <summary>
-    /// Binding flags used to access private, public, and static members through reflection.
-    /// </summary>
-    private const BindingFlags StaticNonPublicPublicFlags =
-        BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
-
-    /// <summary>
-    /// Hook for retargeting <see cref="ChaseObject"/> movement before the original buzz chase logic runs.
-    /// </summary>
-    private Hook? _chaseObjectDoBuzzHook;
-
-    /// <summary>
-    /// Hook for retargeting <see cref="ChaseObjectV2"/> movement before the original chase logic runs.
-    /// </summary>
-    private Hook? _chaseObjectV2DoChaseHook;
-
-    /// <summary>
-    /// IL hook for suppressing local-only tink feedback and correcting remote-hit tink effects.
-    /// </summary>
-    private ILHook? _tinkEffectOnTriggerEnter2DHook;
-
-    /// <summary>
-    /// Hook for a tink or hit response telling what listens in which direction it was struck, which hands it to
-    /// <see cref="HitInDirectionDetour"/>. Put in place before <see cref="_tinkEffectOnTriggerEnter2DHook"/>, whose
-    /// rewritten method calls it: the method is short enough to be copied into a method compiled while nothing hooks
-    /// it, and a hook put in place after that would never hear the calls from there.
-    /// </summary>
-    private Hook? _sendHitInDirectionHook;
-
-    /// <summary>
     /// What a tink or hit response telling what listens in which direction it was struck goes through, or null for
     /// nothing (CoopHits.OnSendHitInDirection).
     /// </summary>
     internal static Action<Action<HitResponseBase, GameObject, HitInstance.HitDirection>, HitResponseBase, GameObject,
         HitInstance.HitDirection>? HitInDirectionDetour { get; set; }
-
-    /// <summary>
-    /// IL hook for suppressing local-only invincibility feedback caused by remote player hits.
-    /// </summary>
-    private ILHook? _healthManagerInvincibleHook;
-
-    /// <summary>
-    /// IL hook for preventing remote player hits from granting local-only rewards or side effects.
-    /// </summary>
-    private ILHook? _healthManagerTakeDamageHook;
-
-    /// <summary>
-    /// Hook for filtering local-only PlayMaker method calls such as hero recoil and bounce feedback.
-    /// </summary>
-    private Hook? _callMethodProperDoMethodCallHook;
-
-    /// <summary>
-    /// Hook for allowing camera lock checks to remain valid while connected and paused.
-    /// </summary>
-    private Hook? _cameraLockAreaIsInApplicableGameStateHook;
-
-    /// <summary>
-    /// Hook for guarding <see cref="Crawler.StopCrawling"/> against destruction-time null reference errors.
-    /// </summary>
-    private Hook? _crawlerStopCrawlingHook;
-
-    /// <summary>
-    /// Hook that repairs SetParticleScale's cached parent state when a death effect is reparented or detached.
-    /// </summary>
-    private Hook? _setParticleScaleParentChangedHook;
-
-    /// <summary>
-    /// Hook for guarding <see cref="WalkerV2.StopWalking"/> against destruction-time null reference errors.
-    /// </summary>
-    private Hook? _walkerV2StopWalkingHook;
-
-    /// <summary>
-    /// Hook for guarding <see cref="Walker.Stop"/> against destruction-time null reference errors.
-    /// </summary>
-    private Hook? _walkerStopHook;
 
     /// <summary>
     /// The NetClient instance to check if we are connected to a server.
@@ -113,7 +42,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// The hooks that are registered while connected to a server.
     /// </summary>
-    private readonly List<Hook> _hooks = [];
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// Whether knockback of the local player is currently suppressed because a remote player's attack is being
@@ -129,41 +58,30 @@ internal partial class GamePatcher {
     /// Registers all gameplay hooks owned by this patcher.
     /// </summary>
     public void RegisterHooks() {
-        _sendHitInDirectionHook = TryCreateHook(
+        // Before the change of the tink, whose method calls this one: it is short enough to be copied into a method
+        // that is compiled while nothing hooks it, and a hook that is set after that would never hear the calls from
+        // there
+        _hooks.Add(
             typeof(HitResponseBase),
             "SendHitInDirection",
             new Action<Action<HitResponseBase, GameObject, HitInstance.HitDirection>, HitResponseBase, GameObject,
                 HitInstance.HitDirection>(OnSendHitInDirection),
-            parameterTypes: [typeof(GameObject), typeof(HitInstance.HitDirection)]
+            takes: [typeof(GameObject), typeof(HitInstance.HitDirection)]
         );
 
-        _tinkEffectOnTriggerEnter2DHook = TryCreateILHook(
+        _hooks.Change(
             typeof(TinkEffect),
             "TryDoTinkReactionNoDamager",
             TinkEffectOnTriggerEnter2D,
-            parameterTypes: [
+            takes: [
                 typeof(GameObject), typeof(bool), typeof(bool), typeof(bool), typeof(Vector2).MakeByRefType()
             ]
         );
 
-        _healthManagerInvincibleHook = TryCreateILHook(
-            typeof(HealthManager), "Invincible", HealthManagerOnInvincible
-        );
-
-        _healthManagerTakeDamageHook = TryCreateILHook(
-            typeof(HealthManager), "TakeDamage", HealthManagerOnTakeDamage
-        );
-
-        _callMethodProperDoMethodCallHook = TryCreateHook(
-            typeof(CallMethodProper), "DoMethodCall", CallMethodProperOnDoMethodCall
-        );
-
-        _cameraLockAreaIsInApplicableGameStateHook = TryCreateHook(
-            typeof(CameraLockArea),
-            "IsInApplicableGameState",
-            CameraLockAreaOnIsInApplicableGameState,
-            StaticNonPublicPublicFlags
-        );
+        _hooks.Change(typeof(HealthManager), "Invincible", HealthManagerOnInvincible);
+        _hooks.Change(typeof(HealthManager), "TakeDamage", HealthManagerOnTakeDamage);
+        _hooks.Add(typeof(CallMethodProper), "DoMethodCall", CallMethodProperOnDoMethodCall);
+        _hooks.Add(typeof(CameraLockArea), "IsInApplicableGameState", CameraLockAreaOnIsInApplicableGameState);
 
         EventHooks.InteractableBaseAddInsideIL += ILInteractableBaseAddInside;
         EventHooks.InteractableBaseLocalAddInsideIL += ILInteractableBaseAddInside;
@@ -173,13 +91,8 @@ internal partial class GamePatcher {
 
         EventHooks.CameraLockAreaAwake += OnCameraLockAreaAwake;
 
-        _chaseObjectDoBuzzHook = TryCreateHook(
-            typeof(ChaseObject), "DoBuzz", OnChaseObjectDoBuzz, InstanceNonPublicFlags
-        );
-
-        _chaseObjectV2DoChaseHook = TryCreateHook(
-            typeof(ChaseObjectV2), "DoChase", OnChaseObjectV2DoChase, InstanceNonPublicFlags
-        );
+        _hooks.Add(typeof(ChaseObject), "DoBuzz", OnChaseObjectDoBuzz);
+        _hooks.Add(typeof(ChaseObjectV2), "DoChase", OnChaseObjectV2DoChase);
 
         RegisterDetectionHooks();
         RegisterNeedolinHooks();
@@ -190,53 +103,39 @@ internal partial class GamePatcher {
         RegisterTakeOffHooks();
         FindFollowMovers();
 
-        _crawlerStopCrawlingHook = TryCreateHook(
-            typeof(Crawler),
-            "StopCrawling",
-            OnCrawlerStopCrawling
-        );
+        _hooks.Add(typeof(Crawler), "StopCrawling", OnCrawlerStopCrawling);
 
-        _setParticleScaleParentChangedHook = TryCreateHook(
+        _hooks.Add(
             typeof(EnemyDeathEffects).Assembly.GetType("SetParticleScale"),
             "OnTransformParentChanged",
             OnSetParticleScaleParentChanged
         );
 
-        _walkerV2StopWalkingHook = TryCreateHook(
-            typeof(WalkerV2),
-            "StopWalking",
-            OnWalkerV2StopWalking
-        );
-
-        _walkerStopHook = TryCreateHook(
-            typeof(Walker),
-            "Stop",
-            OnWalkerStop,
-            parameterTypes: typeof(Walker.StopReasons)
-        );
+        _hooks.Add(typeof(WalkerV2), "StopWalking", OnWalkerV2StopWalking);
+        _hooks.Add(typeof(Walker), "Stop", OnWalkerStop, takes: typeof(Walker.StopReasons));
 
         RegisterAggressionHooks();
 
         // Remote players' attacks must not knock back the local player
-        AddHook(typeof(DamageEnemies), nameof(DamageEnemies.LateFixedUpdate), DamageEnemiesOnLateFixedUpdate);
-        AddHook(typeof(HeroController), nameof(HeroController.CanRecoil), HeroControllerOnCanRecoil);
-        AddHook(typeof(HeroController), nameof(HeroController.RecoilDown), HeroControllerOnRecoilDown);
-        AddHook(typeof(BouncePod), nameof(BouncePod.Hit), IgnoreRemoteHit<BouncePod>);
-        AddHook(typeof(BounceBalloon), nameof(BounceBalloon.Hit), IgnoreRemoteHit<BounceBalloon>);
+        _hooks.Add(typeof(DamageEnemies), nameof(DamageEnemies.LateFixedUpdate), DamageEnemiesOnLateFixedUpdate);
+        _hooks.Add(typeof(HeroController), nameof(HeroController.CanRecoil), HeroControllerOnCanRecoil);
+        _hooks.Add(typeof(HeroController), nameof(HeroController.RecoilDown), HeroControllerOnRecoilDown);
+        _hooks.Add(typeof(BouncePod), nameof(BouncePod.Hit), IgnoreRemoteHit<BouncePod>);
+        _hooks.Add(typeof(BounceBalloon), nameof(BounceBalloon.Hit), IgnoreRemoteHit<BounceBalloon>);
         foreach (var bounce in new[] {
                      nameof(HeroBouncer.DoHitBounceLeft), nameof(HeroBouncer.DoHitBounceRight),
                      nameof(HeroBouncer.DoHitBounceDown), nameof(HeroBouncer.DoHitBounceFacing)
                  }) {
-            AddHook(typeof(HeroBouncer), bounce, HeroBouncerOnHitBounce);
+            _hooks.Add(typeof(HeroBouncer), bounce, HeroBouncerOnHitBounce);
         }
 
-        AddHook(
+        _hooks.Add(
             typeof(NailSlashTerrainThunk),
             nameof(NailSlashTerrainThunk.OnCollisionEnter2D),
             NailSlashTerrainThunkOnCollisionEnter2D
         );
 
-        AddHook(typeof(CollectableItem), nameof(CollectableItem.IsAtMax), CollectableItemOnIsAtMax);
+        _hooks.Add(typeof(CollectableItem), nameof(CollectableItem.IsAtMax), CollectableItemOnIsAtMax);
 
         RegisterPooledEffectHooks();
         RegisterNpcZoneHooks();
@@ -251,90 +150,6 @@ internal partial class GamePatcher {
         RegisterRoomDiceHooks();
         RegisterEscapeWallHooks();
         RegisterFarOffScreenHooks();
-    }
-
-    /// <summary>
-    /// Creates a runtime detour for an instance or static method when that method exists in the current game version.
-    /// </summary>
-    /// <param name="type">The type that declares the target method.</param>
-    /// <param name="methodName">The name of the target method.</param>
-    /// <param name="detour">The delegate that replaces the target method.</param>
-    /// <param name="flags">Binding flags used to resolve the target method.</param>
-    /// <param name="parameterTypes">The target method's parameter types when overload resolution is required.</param>
-    /// <returns>The registered hook, or <see langword="null"/> when registration fails.</returns>
-    private static Hook? TryCreateHook(
-        Type? type,
-        string methodName,
-        Delegate detour,
-        BindingFlags flags = InstancePublicFlags | InstanceNonPublicFlags,
-        params Type[] parameterTypes
-    ) {
-        if (type == null) {
-            Logger.Error($"Could not find type for #{methodName}; hook was not registered");
-            return null;
-        }
-
-        var method = parameterTypes.Length == 0
-            ? type.GetMethod(methodName, flags)
-            : type.GetMethod(methodName, flags, null, parameterTypes, null);
-
-        if (method == null) {
-            Logger.Error($"Could not find {type.FullName}#{methodName}; hook was not registered");
-            return null;
-        }
-
-        try {
-            return new Hook(method, detour);
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {type.FullName}#{methodName}:\n{e}");
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Creates a runtime IL detour for an instance or static method when that method exists in the current game version.
-    /// </summary>
-    /// <param name="type">The type that declares the target method.</param>
-    /// <param name="methodName">The name of the target method.</param>
-    /// <param name="manipulator">The IL manipulator that patches the target method body.</param>
-    /// <param name="flags">Binding flags used to resolve the target method.</param>
-    /// <param name="parameterTypes">The target method's parameter types when overload resolution is required.</param>
-    /// <returns>The registered IL hook, or <see langword="null"/> when registration fails.</returns>
-    private static ILHook? TryCreateILHook(
-        Type type,
-        string methodName,
-        ILContext.Manipulator manipulator,
-        BindingFlags flags = InstancePublicFlags | InstanceNonPublicFlags,
-        params Type[] parameterTypes
-    ) {
-        var method = parameterTypes.Length == 0
-            ? type.GetMethod(methodName, flags)
-            : type.GetMethod(methodName, flags, null, parameterTypes, null);
-
-        if (method == null) {
-            Logger.Error($"Could not find {type.FullName}#{methodName}; hook was not registered");
-            return null;
-        }
-
-        try {
-            return new ILHook(method, manipulator);
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {type.FullName}#{methodName}:\n{e}");
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Creates a hook for the method with the given name on the given type and stores it, so it is disposed when the
-    /// hooks are deregistered.
-    /// </summary>
-    /// <param name="type">The type that declares the method to hook.</param>
-    /// <param name="methodName">The name of the method to hook.</param>
-    /// <param name="detour">The delegate that replaces the method.</param>
-    private void AddHook(Type type, string methodName, Delegate detour) {
-        if (TryCreateHook(type, methodName, detour) is { } hook) {
-            _hooks.Add(hook);
-        }
     }
 
     /// <summary>
@@ -373,23 +188,7 @@ internal partial class GamePatcher {
     /// Deregisters and disposes all gameplay hooks owned by this patcher.
     /// </summary>
     public void DeregisterHooks() {
-        _tinkEffectOnTriggerEnter2DHook?.Dispose();
-        _tinkEffectOnTriggerEnter2DHook = null;
-
-        _sendHitInDirectionHook?.Dispose();
-        _sendHitInDirectionHook = null;
-
-        _healthManagerInvincibleHook?.Dispose();
-        _healthManagerInvincibleHook = null;
-
-        _healthManagerTakeDamageHook?.Dispose();
-        _healthManagerTakeDamageHook = null;
-
-        _callMethodProperDoMethodCallHook?.Dispose();
-        _callMethodProperDoMethodCallHook = null;
-
-        _cameraLockAreaIsInApplicableGameStateHook?.Dispose();
-        _cameraLockAreaIsInApplicableGameStateHook = null;
+        _hooks.TakeOff();
 
         EventHooks.InteractableBaseAddInsideIL -= ILInteractableBaseAddInside;
         EventHooks.InteractableBaseLocalAddInsideIL -= ILInteractableBaseAddInside;
@@ -399,49 +198,17 @@ internal partial class GamePatcher {
 
         EventHooks.CameraLockAreaAwake -= OnCameraLockAreaAwake;
 
-        _chaseObjectDoBuzzHook?.Dispose();
-        _chaseObjectDoBuzzHook = null;
+        ForgetNeedolin();
+        ForgetTargets();
+        ForgetNpcZones();
+        ForgetCreatureZones();
+        ForgetCreatureRanges();
+        ForgetPlainCreatures();
+        ForgetBoxPassages();
+        ForgetTimedPicks();
+        ForgetRoomRolls();
+        ForgetEscapeWalls();
 
-        _chaseObjectV2DoChaseHook?.Dispose();
-        _chaseObjectV2DoChaseHook = null;
-
-        DisposeDetectionHooks();
-        DisposeNeedolinHooks();
-        DisposeCameraCheckHooks();
-        DisposeBlackThreadHooks();
-        DisposeOwnWalkHooks();
-        DisposeOwnCorpseHook();
-        DisposeTakeOffHooks();
-        DisposeAggressionHooks();
-        DisposeNpcZoneHooks();
-        DisposeCreatureZoneHooks();
-        DisposeCreatureRangeHooks();
-        DisposePlainCreatureHooks();
-        DisposeBoxPassageHooks();
-        DisposeFigureReadHooks();
-        DisposePlayerReadHooks();
-        DisposeTimedPickHooks();
-        DisposeRoomDiceHooks();
-        DisposeSwayHooks();
-        DisposeEscapeWallHooks();
-
-        _crawlerStopCrawlingHook?.Dispose();
-        _crawlerStopCrawlingHook = null;
-
-        _setParticleScaleParentChangedHook?.Dispose();
-        _setParticleScaleParentChangedHook = null;
-
-        _walkerV2StopWalkingHook?.Dispose();
-        _walkerV2StopWalkingHook = null;
-
-        _walkerStopHook?.Dispose();
-        _walkerStopHook = null;
-
-        foreach (var hook in _hooks) {
-            hook.Dispose();
-        }
-
-        _hooks.Clear();
         _suppressHeroKnockback = false;
         StuckEffects.Clear();
     }

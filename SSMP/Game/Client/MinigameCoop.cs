@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Animation;
 using SSMP.Animation.Effects;
 using SSMP.Hooks;
@@ -130,19 +129,9 @@ internal partial class MinigameCoop {
     private readonly MinigameMirror _mirror = new();
 
     /// <summary>
-    /// Hook that adds the members' rows when a score board appears.
+    /// The hooks of the games.
     /// </summary>
-    private Hook? _scoreBoardOnEnableHook;
-
-    /// <summary>
-    /// Hook that keeps a character of the festival from taking both players on until both have won every game.
-    /// </summary>
-    private Hook? _outroReadyHook;
-
-    /// <summary>
-    /// Hook that notices what the place of the local player's round throws out from the pools of the game.
-    /// </summary>
-    private Hook? _spawnHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The games in the loaded rooms. They are looked up again after a room has loaded rather than whenever they are
@@ -278,28 +267,21 @@ internal partial class MinigameCoop {
     /// Registers the hooks of the games.
     /// </summary>
     public void RegisterHooks() {
-        var boardMethod = typeof(ScoreBoardUI).GetMethod("OnEnable", InstanceFlags);
-        if (boardMethod == null) {
-            Logger.Error("ScoreBoardUI does not declare OnEnable; the partner's row was not added");
-        } else {
-            _scoreBoardOnEnableHook = new Hook(boardMethod, OnScoreBoardEnable);
-        }
-
-        var outroMethod = typeof(PlayerData).GetMethod("get_FleaGamesOutroReady", InstanceFlags);
-        if (outroMethod == null) {
-            Logger.Error("PlayerData does not declare FleaGamesOutroReady; the festival will end for one player");
-        } else {
-            _outroReadyHook = new Hook(outroMethod, OnFleaGamesOutroReady);
-        }
-
-        var spawnMethod = typeof(SpawnObjectFromGlobalPool).GetMethod(
-            nameof(SpawnObjectFromGlobalPool.OnEnter), InstanceFlags
+        _hooks.Add(
+            typeof(ScoreBoardUI).GetMethod("OnEnable", InstanceFlags),
+            OnScoreBoardEnable,
+            "the partner's row was not added"
         );
-        if (spawnMethod == null) {
-            Logger.Error("SpawnObjectFromGlobalPool does not declare OnEnter; what a round throws out is not watched");
-        } else {
-            _spawnHook = new Hook(spawnMethod, OnSpawnEnter);
-        }
+        _hooks.Add(
+            typeof(PlayerData).GetMethod("get_FleaGamesOutroReady", InstanceFlags),
+            OnFleaGamesOutroReady,
+            "the festival will end for one player"
+        );
+        _hooks.Add(
+            typeof(SpawnObjectFromGlobalPool).GetMethod(nameof(SpawnObjectFromGlobalPool.OnEnter), InstanceFlags),
+            OnSpawnEnter,
+            "what a round throws out is not watched"
+        );
 
         MinigameView.Received = OnViewPiece;
         EventHooks.HeroControllerUpdate += OnHeroControllerUpdate;
@@ -321,14 +303,7 @@ internal partial class MinigameCoop {
         _watchers.Clear();
         ShowEverything();
 
-        _scoreBoardOnEnableHook?.Dispose();
-        _scoreBoardOnEnableHook = null;
-
-        _outroReadyHook?.Dispose();
-        _outroReadyHook = null;
-
-        _spawnHook?.Dispose();
-        _spawnHook = null;
+        _hooks.TakeOff();
 
         MinigameView.Received = null;
         EventHooks.HeroControllerUpdate -= OnHeroControllerUpdate;

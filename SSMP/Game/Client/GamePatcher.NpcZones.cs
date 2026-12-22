@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Util;
 using UnityEngine;
@@ -109,62 +108,22 @@ internal partial class GamePatcher {
     private static readonly List<GameObject> NpcZonePlayersGone = [];
 
     /// <summary>
-    /// Hook for <see cref="TriggerEnterEventSubscribe"/>.OnEnter, which starts listening to a zone.
-    /// </summary>
-    private Hook? _triggerEnterSubscribeEnterHook;
-
-    /// <summary>
-    /// Hook for <see cref="TriggerEnterEventSubscribe"/>.OnExit, which stops listening to it.
-    /// </summary>
-    private Hook? _triggerEnterSubscribeExitHook;
-
-    /// <summary>
-    /// Hook for <see cref="TriggerEnterEventSubscribe"/>.SendExitedEvent, by which the local player leaves a zone.
-    /// </summary>
-    private Hook? _triggerEnterSubscribeExitedHook;
-
-    /// <summary>
-    /// Hook for <see cref="CheckTrackTriggerCount"/>.CheckCount, which counts the players in a zone.
-    /// </summary>
-    private Hook? _checkTrackTriggerCountHook;
-
-    /// <summary>
     /// Registers the hooks with which the zones of NPCs count every player.
     /// </summary>
     private void RegisterNpcZoneHooks() {
-        _triggerEnterSubscribeEnterHook = TryCreateHook(
-            typeof(TriggerEnterEventSubscribe), "OnEnter", OnTriggerEnterSubscribeEnter
-        );
-        _triggerEnterSubscribeExitHook = TryCreateHook(
-            typeof(TriggerEnterEventSubscribe), "OnExit", OnTriggerEnterSubscribeExit
-        );
-        _triggerEnterSubscribeExitedHook = TryCreateHook(
-            typeof(TriggerEnterEventSubscribe), "SendExitedEvent", OnTriggerEnterSubscribeExited
-        );
-        _checkTrackTriggerCountHook = TryCreateHook(
-            typeof(CheckTrackTriggerCount), "CheckCount", OnCheckTrackTriggerCount
-        );
+        _hooks.Add(typeof(TriggerEnterEventSubscribe), "OnEnter", OnTriggerEnterSubscribeEnter);
+        _hooks.Add(typeof(TriggerEnterEventSubscribe), "OnExit", OnTriggerEnterSubscribeExit);
+        _hooks.Add(typeof(TriggerEnterEventSubscribe), "SendExitedEvent", OnTriggerEnterSubscribeExited);
+        _hooks.Add(typeof(CheckTrackTriggerCount), "CheckCount", OnCheckTrackTriggerCount);
 
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnNpcZonesUpdate;
         SceneManager.activeSceneChanged += OnNpcZonesSceneChanged;
     }
 
     /// <summary>
-    /// Disposes the hooks with which the zones of NPCs count every player.
+    /// Stops counting every player in the zones of NPCs.
     /// </summary>
-    private void DisposeNpcZoneHooks() {
-        _triggerEnterSubscribeEnterHook?.Dispose();
-        _triggerEnterSubscribeEnterHook = null;
-
-        _triggerEnterSubscribeExitHook?.Dispose();
-        _triggerEnterSubscribeExitHook = null;
-
-        _triggerEnterSubscribeExitedHook?.Dispose();
-        _triggerEnterSubscribeExitedHook = null;
-
-        _checkTrackTriggerCountHook?.Dispose();
-        _checkTrackTriggerCountHook = null;
-
+    private void ForgetNpcZones() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnNpcZonesUpdate;
         SceneManager.activeSceneChanged -= OnNpcZonesSceneChanged;
 

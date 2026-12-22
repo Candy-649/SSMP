@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
@@ -21,21 +20,6 @@ namespace SSMP.Game.Client.Save;
 /// quietly, without the game's word of a new entry.
 /// </summary>
 internal partial class CoopSave {
-    /// <summary>
-    /// The hook that sees the game record a kill in the journal.
-    /// </summary>
-    private Hook? _journalKillHook;
-
-    /// <summary>
-    /// The hooks that see the game give an entry of the journal whole at once: by the death of a creature that gives
-    /// its whole entry, and by the state machines that complete an entry.
-    /// </summary>
-    private Hook? _deathJournalHook;
-
-    private Hook? _completeJournalHook;
-
-    private Hook? _completeJournalV2Hook;
-
     /// <summary>
     /// Whether the game gives an entry of the journal whole at once now, which is told once, as it is given (see
     /// <see cref="GiveWholeEntry"/>), rather than kill by kill.
@@ -69,7 +53,7 @@ internal partial class CoopSave {
     /// Watches the game record kills in the journal and give entries whole.
     /// </summary>
     private void RegisterJournalKillHooks() {
-        _journalKillHook = CreateHook(
+        _hooks.Add(
             typeof(EnemyJournalManager).GetMethod(
                 nameof(EnemyJournalManager.RecordKill),
                 BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
@@ -79,15 +63,15 @@ internal partial class CoopSave {
             ),
             new Action<Action<EnemyJournalRecord, bool, bool>, EnemyJournalRecord, bool, bool>(OnJournalKill)
         );
-        _deathJournalHook = CreateHook(
+        _hooks.Add(
             typeof(EnemyDeathEffects).GetMethod("RecordKillForJournal", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<EnemyDeathEffects>, EnemyDeathEffects>(OnDeathJournalKill)
         );
-        _completeJournalHook = CreateHook(
+        _hooks.Add(
             typeof(CompleteJournalRecord).GetMethod(nameof(CompleteJournalRecord.OnEnter)),
             new Action<Action<CompleteJournalRecord>, CompleteJournalRecord>(OnCompleteJournalRecord)
         );
-        _completeJournalV2Hook = CreateHook(
+        _hooks.Add(
             typeof(CompleteJournalRecordV2).GetMethod(nameof(CompleteJournalRecordV2.OnEnter)),
             new Action<Action<CompleteJournalRecordV2>, CompleteJournalRecordV2>(OnCompleteJournalRecordV2)
         );

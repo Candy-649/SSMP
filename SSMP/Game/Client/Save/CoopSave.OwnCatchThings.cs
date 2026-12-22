@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Entity.Action;
 using UnityEngine;
@@ -27,10 +26,10 @@ internal partial class CoopSave {
     private readonly Dictionary<GameObject, List<FsmStateAction>> _keptOffForTheCaught = new();
 
     /// <summary>
-    /// The hook on an action switching an object on or off.
+    /// Registers the hook on an action switching an object on or off.
     /// </summary>
-    private Hook? CatchThingHook() {
-        return CreateHook(
+    private void RegisterCatchThingHook() {
+        _hooks.Add(
             typeof(ActivateGameObject).GetMethod(nameof(ActivateGameObject.OnEnter), InstanceFlags),
             new Action<Action<ActivateGameObject>, ActivateGameObject>(OnActivateGameObject)
         );

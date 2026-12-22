@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 using UnityEngine.Audio;
 using Logger = SSMP.Logging.Logger;
@@ -23,21 +22,6 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// The hook on a mixer being set to one setting.
-    /// </summary>
-    private Hook? _snapshotHook;
-
-    /// <summary>
-    /// The hook on a mixer being set to a blend of settings.
-    /// </summary>
-    private Hook? _snapshotBlendHook;
-
-    /// <summary>
-    /// The hook on music being asked for.
-    /// </summary>
-    private Hook? _musicCueHook;
-
-    /// <summary>
     /// The last setting asked of each mixer other than by a death of the local player: the settings and how much of
     /// each.
     /// </summary>
@@ -56,7 +40,7 @@ internal partial class CoopSave {
         // the code that calls it, and the room's own code that was compiled before this hook was made - the settings
         // a room gives itself as it loads, the FSM actions that set them - would never reach the hook. All it does is
         // call this one, which is too long to be copied anywhere
-        _snapshotHook = CreateHook(
+        _hooks.Add(
             typeof(AudioMixer).GetMethod(
                 "TransitionToSnapshot",
                 InstanceFlags,
@@ -68,7 +52,7 @@ internal partial class CoopSave {
                 OnSnapshotTransition
             )
         );
-        _snapshotBlendHook = CreateHook(
+        _hooks.Add(
             typeof(AudioMixer).GetMethod(
                 "TransitionToSnapshots",
                 InstanceFlags,
@@ -79,7 +63,7 @@ internal partial class CoopSave {
             new Action<Action<AudioMixer, AudioMixerSnapshot[], float[], float>, AudioMixer, AudioMixerSnapshot[],
                 float[], float>(OnSnapshotBlend)
         );
-        _musicCueHook = CreateHook(
+        _hooks.Add(
             typeof(AudioManager).GetMethod(
                 "ApplyMusicCue",
                 InstanceFlags,

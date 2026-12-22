@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -27,11 +26,6 @@ internal partial class CoopSave {
     private const string LavaDeathEndEvent = "LAVA DEATH END";
 
     /// <summary>
-    /// The hook that notices the local player coming back out of the lava.
-    /// </summary>
-    private Hook? _lavaDeathEndHook;
-
-    /// <summary>
     /// Whether the end of the partner's lava death is being passed on to the local room, which is not told back.
     /// </summary>
     private bool _passingOnPartnersLavaDeathEnd;
@@ -40,27 +34,17 @@ internal partial class CoopSave {
     /// Watches for the local player coming back out of the lava.
     /// </summary>
     private void RegisterLavaDeathHooks() {
-        try {
-            var method = typeof(EventRegister).GetMethod(
+        _hooks.Add(
+            typeof(EventRegister).GetMethod(
                 nameof(EventRegister.SendEvent),
                 BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
                 null,
                 [typeof(string), typeof(GameObject)],
                 null
-            );
-
-            if (method == null) {
-                Logger.Error("Could not find how the room is told of a lava death, so its floors stay apart");
-                return;
-            }
-
-            _lavaDeathEndHook = new Hook(
-                method,
-                (Action<Action<string, GameObject>, string, GameObject>) OnRoomToldOfLavaDeathEnd
-            );
-        } catch (Exception e) {
-            Logger.Error($"Could not watch for the end of lava deaths:\n{e}");
-        }
+            ),
+            (Action<Action<string, GameObject>, string, GameObject>) OnRoomToldOfLavaDeathEnd,
+            "the floors of a room stay apart after a lava death"
+        );
     }
 
     /// <summary>

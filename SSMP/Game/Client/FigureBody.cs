@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using MonoMod.RuntimeDetour;
 using SSMP.Fsm;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -77,7 +77,7 @@ internal class FigureBody : MonoBehaviour {
     /// <summary>
     /// The hooks of the bodies.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// The name of the local player, which the local hero's touches roll under as the bodies of the local player in
@@ -158,21 +158,21 @@ internal class FigureBody : MonoBehaviour {
         SceneManager.sceneLoaded += OnSceneLoaded;
         SceneManager.sceneUnloaded += OnSceneUnloaded;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        AddHook(
+        Hooks.Add(
             typeof(GameObject).GetMethod(nameof(GameObject.FindGameObjectWithTag), [typeof(string)]),
             new Func<Func<string, GameObject?>, string, GameObject?>(OnFindGameObjectWithTag)
         );
-        AddHook(
+        Hooks.Add(
             typeof(GameObject).GetMethod(nameof(GameObject.FindGameObjectsWithTag), [typeof(string)]),
             new Func<Func<string, GameObject[]>, string, GameObject[]>(OnFindGameObjectsWithTag)
         );
-        AddHook(
+        Hooks.Add(
             typeof(GameObject).GetMethod(
                 nameof(GameObject.FindGameObjectsWithTag), [typeof(string), typeof(List<GameObject>)]
             ),
             new Action<Action<string, List<GameObject>>, string, List<GameObject>>(OnFindGameObjectsWithTagInto)
         );
-        AddHook(
+        Hooks.Add(
             typeof(HazardRespawnTrigger).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
             new Action<Action<HazardRespawnTrigger, Collider2D>, HazardRespawnTrigger, Collider2D>(
                 (orig, self, other) => {
@@ -182,17 +182,17 @@ internal class FigureBody : MonoBehaviour {
                 }
             )
         );
-        AddHook(
+        Hooks.Add(
             typeof(global::GameManager).GetMethod("SimulateSceneStartPhysics", flags, null, Type.EmptyTypes, null),
             new Action<Action<global::GameManager>, global::GameManager>(OnSimulateSceneStartPhysics)
         );
-        AddHook(
+        Hooks.Add(
             typeof(TrackTriggerObjects).GetMethod("IsIgnored", flags, null, [typeof(GameObject)], null),
             new Func<Func<TrackTriggerObjects, GameObject, bool>, TrackTriggerObjects, GameObject, bool>(
                 OnTrackerIsIgnored
             )
         );
-        AddHook(
+        Hooks.Add(
             typeof(ActionHelpers).GetMethod(
                 nameof(ActionHelpers.LayerArrayToLayerMask), BindingFlags.Static | BindingFlags.Public, null,
                 [typeof(FsmInt[]), typeof(bool)], null
@@ -200,7 +200,7 @@ internal class FigureBody : MonoBehaviour {
             new Func<Func<FsmInt[], bool, int>, FsmInt[], bool, int>(OnLayerArrayToLayerMask)
         );
         foreach (var (method, detour) in FigureBodyParts.GetHooks()) {
-            AddHook(method, detour);
+            Hooks.Add(method, detour);
         }
     }
 
@@ -210,27 +210,10 @@ internal class FigureBody : MonoBehaviour {
     internal static void DeregisterHooks() {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
-        foreach (var hook in Hooks) {
-            hook.Dispose();
-        }
-
-        Hooks.Clear();
+        Hooks.TakeOff();
         FigureBodyGate.Forget();
         FigureBodyRules.Forget();
         FigureBodyParts.Forget();
-    }
-
-    private static void AddHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method of the game for {detour.Method.Name}");
-            return;
-        }
-
-        try {
-            Hooks.Add(new Hook(method, detour));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook {method.DeclaringType?.Name}.{method.Name} for the bodies:\n{e}");
-        }
     }
 
     /// <summary>

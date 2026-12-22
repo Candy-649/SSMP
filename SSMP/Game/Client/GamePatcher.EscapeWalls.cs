@@ -54,15 +54,15 @@ internal partial class GamePatcher {
     /// Registers what has the walls of an escape wait for every player.
     /// </summary>
     private void RegisterEscapeWallHooks() {
-        AddHook(typeof(Trigger2dEvent), "TriggerEnter2D", OnEscapeWallTrigger);
+        _hooks.Add(typeof(Trigger2dEvent), "TriggerEnter2D", OnEscapeWallTrigger);
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnEscapeWallsUpdate;
         SceneManager.activeSceneChanged += OnEscapeWallsSceneChanged;
     }
 
     /// <summary>
-    /// Takes back what has the walls of an escape wait for every player.
+    /// Stops having the walls of an escape wait for every player.
     /// </summary>
-    private void DisposeEscapeWallHooks() {
+    private void ForgetEscapeWalls() {
         MonoBehaviourUtil.Instance.OnUpdateEvent -= OnEscapeWallsUpdate;
         SceneManager.activeSceneChanged -= OnEscapeWallsSceneChanged;
         EscapeWalls.Clear();

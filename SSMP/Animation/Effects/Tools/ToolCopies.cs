@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using GlobalSettings;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -212,7 +212,7 @@ internal static class ToolCopies {
     /// <summary>
     /// The hooks, which stay for as long as the game runs.
     /// </summary>
-    private static readonly List<Hook> Hooks = [];
+    private static readonly HookSet Hooks = new();
 
     /// <summary>
     /// The prefabs of the copied things, by their name, or null until they are needed.
@@ -301,11 +301,11 @@ internal static class ToolCopies {
 
         _installed = true;
 
-        AddHook(
+        Hooks.Add(
             typeof(HeroController).GetMethod("ThrowTool", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroController, bool>, HeroController, bool>(OnThrowTool)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ObjectPool).GetMethod(
                 "Spawn",
                 StaticFlags,
@@ -315,140 +315,140 @@ internal static class ToolCopies {
             ),
             new Func<SpawnMethod, GameObject, Transform, Vector3, Quaternion, bool, GameObject>(OnSpawn)
         );
-        AddHook(
+        Hooks.Add(
             typeof(Fsm).GetMethod("DoTransition", InstanceFlags, null, [typeof(FsmTransition), typeof(bool)], null),
             new Func<Func<Fsm, FsmTransition, bool, bool>, Fsm, FsmTransition, bool, bool>(OnDoTransition)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolBoomerang).GetMethod("Hit", InstanceFlags, null, [typeof(HitInstance)], null),
             new Func<Func<ToolBoomerang, HitInstance, IHitResponder.HitResponse>, ToolBoomerang, HitInstance,
                 IHitResponder.HitResponse>(OnClawsHit)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolBoomerang).GetMethod("Tinked", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolBoomerang>, ToolBoomerang>(OnClawsTinked)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolBoomerang).GetMethod("Break", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolBoomerang>, ToolBoomerang>(OnClawsBreak)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolRing).GetMethod("OnCollisionEnter2D", InstanceFlags, null, [typeof(Collision2D)], null),
             new Action<Action<ToolRing, Collision2D>, ToolRing, Collision2D>(OnRingCollision)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolRing).GetMethod("OnDamagedEnemy", InstanceFlags, null, [typeof(GameObject)], null),
             new Action<Action<ToolRing, GameObject>, ToolRing, GameObject>(OnRingDamagedEnemy)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolRing).GetMethod("TinkBounce", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolRing>, ToolRing>(OnRingTinkBounce)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolRing).GetMethod("Break", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolRing>, ToolRing>(OnRingBreak)
         );
-        AddHook(
+        Hooks.Add(
             typeof(SimpleProjectile).GetMethod("DidHit", InstanceFlags, null, [typeof(Collision2D)], null),
             new Action<Action<SimpleProjectile, Collision2D>, SimpleProjectile, Collision2D>(OnPelletHit)
         );
-        AddHook(
+        Hooks.Add(
             typeof(SilkSnare).GetMethod("Blast", InstanceFlags, null, Type.EmptyTypes, null),
             new Func<Func<SilkSnare, IEnumerator>, SilkSnare, IEnumerator>(OnSnareBurst)
         );
-        AddHook(
+        Hooks.Add(
             typeof(SilkSnare).GetMethod("End", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<SilkSnare>, SilkSnare>(OnSnareFade)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolItem).GetMethod("get_IsEquipped", InstanceFlags, null, Type.EmptyTypes, null),
             new Func<Func<ToolItem, bool>, ToolItem, bool>(OnIsEquipped)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("ReportEnded", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinEnded)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("CheckPoison", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinCheckPoison)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("Tinked", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinTinked)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("TornadoEffect", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinBlownAway)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("Deflect", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinDeflected)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("Rebound", InstanceFlags, null, [typeof(GameObject)], null),
             new Func<Func<ToolPin, GameObject, IEnumerator>, ToolPin, GameObject, IEnumerator>(OnPinStruckBack)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<ToolPin, Collider2D>, ToolPin, Collider2D>(OnPinTrigger)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("Thunk", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinStuck)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("HitEnemy", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinStrikes)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolPin).GetMethod("Break", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolPin>, ToolPin>(OnPinBreak)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolBoomerang).GetMethod("CheckPoison", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolBoomerang>, ToolBoomerang>(OnClawsCheckPoison)
         );
-        AddHook(
+        Hooks.Add(
             typeof(ToolRing).GetMethod("CheckPoison", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<ToolRing>, ToolRing>(OnRingCheckPoison)
         );
-        AddHook(
+        Hooks.Add(
             typeof(FlintUseEffects).GetMethod("SetPt2", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<FlintUseEffects>, FlintUseEffects>(OnFlintFlareUp)
         );
-        AddHook(
+        Hooks.Add(
             typeof(FlintUseEffects).GetMethod("SetEnd", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<FlintUseEffects>, FlintUseEffects>(OnFlintDieDown)
         );
-        AddHook(
+        Hooks.Add(
             typeof(HeroNailImbuement).GetMethod(
                 "SetElement", InstanceFlags, null, [typeof(NailElements), typeof(bool)], null
             ),
             new Action<Action<HeroNailImbuement, NailElements, bool>, HeroNailImbuement, NailElements, bool>(OnImbue)
         );
-        AddHook(
+        Hooks.Add(
             typeof(HeroNailImbuementEffect).GetMethod("OnEnable", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HeroNailImbuementEffect>, HeroNailImbuementEffect>(ImbuedNail.OnEffectEnable)
         );
-        AddHook(
+        Hooks.Add(
             typeof(HeroExtraNailSlash).GetMethod("OnEnable", InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HeroExtraNailSlash>, HeroExtraNailSlash>(ImbuedNail.OnExtraSlashEnable)
         );
-        AddHook(
+        Hooks.Add(
             typeof(Fsm).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<Fsm, Collider2D>, Fsm, Collider2D>(OnFsmTrigger)
         );
-        AddHook(
+        Hooks.Add(
             typeof(Fsm).GetMethod("OnTriggerStay2D", InstanceFlags, null, [typeof(Collider2D)], null),
             new Action<Action<Fsm, Collider2D>, Fsm, Collider2D>(OnFsmTrigger)
         );
-        AddHook(
+        Hooks.Add(
             typeof(PlayMakerProxyBase).GetMethod(
                 "DoTrigger2DEventCallback", InstanceFlags, null, [typeof(Collider2D)], null
             ),
             new Action<Action<PlayMakerProxyBase, Collider2D>, PlayMakerProxyBase, Collider2D>(OnProxyTrigger)
         );
-        AddHook(
+        Hooks.Add(
             typeof(CustomPlayMakerTriggerStay2D).GetMethod(
                 "OnTriggerStay2D", InstanceFlags, null, [typeof(Collider2D)], null
             ),
@@ -456,7 +456,7 @@ internal static class ToolCopies {
                 OnCustomStayTrigger
             )
         );
-        AddHook(
+        Hooks.Add(
             typeof(HeroWispLantern).GetMethod("ToggleLanternEffects", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroWispLantern, bool>, HeroWispLantern, bool>(OnLanternEffects)
         );
@@ -472,22 +472,6 @@ internal static class ToolCopies {
         Quaternion rotation,
         bool stealActiveSpawned
     );
-
-    /// <summary>
-    /// Creates a hook, logging instead of throwing when the method is missing.
-    /// </summary>
-    private static void AddHook(MethodInfo? method, Delegate detour) {
-        if (method == null) {
-            Logger.Error($"Could not find the method for {detour.Method.Name}; the tool hook was not registered");
-            return;
-        }
-
-        try {
-            Hooks.Add(new Hook(method, detour));
-        } catch (Exception e) {
-            Logger.Error($"Could not hook the method for {detour.Method.Name}:\n{e}");
-        }
-    }
 
     #region The local player's tools
 

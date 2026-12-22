@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using GlobalEnums;
-using MonoMod.RuntimeDetour;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Game.Settings;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -237,15 +237,11 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     private readonly HashSet<HealthManager> _killRecorded = [];
 
     /// <summary>
-    /// The hooks of the two actions with which an FSM records the kill of its creature.
+    /// The hooks of the two actions with which an FSM records the kill of its creature, and those with which the name
+    /// of a boss is shown: the title action, and the event of a title of the room's own making (see
+    /// <see cref="TitleUpEvent"/>).
     /// </summary>
-    private Hook? _recordKillHook, _recordKillV2Hook;
-
-    /// <summary>
-    /// The hooks with which the name of a boss is shown: the title action, and the event of a title of the room's own
-    /// making (see <see cref="TitleUpEvent"/>).
-    /// </summary>
-    private Hook? _bossTitleHook, _titleUpHook;
+    private readonly HookSet _hooks = new();
 
     /// <summary>
     /// The bars of the bosses whose FSMs keep their health instead of a HealthManager, by what reads it (see
@@ -278,14 +274,14 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
 
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public;
-        _recordKillHook = new Hook(
+        _hooks.Add(
             typeof(RecordJournalKill).GetMethod(nameof(RecordJournalKill.OnEnter), flags),
             new Action<Action<RecordJournalKill>, RecordJournalKill>((orig, self) => {
                 orig(self);
                 NoteKillRecorded(self.Fsm);
             })
         );
-        _recordKillV2Hook = new Hook(
+        _hooks.Add(
             typeof(RecordJournalKillV2).GetMethod(nameof(RecordJournalKillV2.OnEnter), flags),
             new Action<Action<RecordJournalKillV2>, RecordJournalKillV2>((orig, self) => {
                 orig(self);
@@ -294,7 +290,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         );
 
         // The name of a boss shown by an FSM of the boss, which the copy of it plays too, or of its room
-        _bossTitleHook = new Hook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Actions.DisplayBossTitle).GetMethod(
                 nameof(HutongGames.PlayMaker.Actions.DisplayBossTitle.OnEnter), flags
             ),
@@ -304,11 +300,11 @@ internal class EnemyHealthBars(ModSettings modSettings) {
                 NoteFightStarted($"'{self.Fsm.Name}' of '{self.Fsm.GameObjectName}' shows the name of a boss");
             })
         );
-        _titleUpHook = new Hook(
+        _hooks.Add(
             typeof(HutongGames.PlayMaker.Fsm).GetMethod(
                 "ProcessEvent", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
                 [typeof(HutongGames.PlayMaker.FsmEvent), typeof(HutongGames.PlayMaker.FsmEventData)], null
-            )!,
+            ),
             new Action<Action<HutongGames.PlayMaker.Fsm, HutongGames.PlayMaker.FsmEvent?,
                     HutongGames.PlayMaker.FsmEventData?>, HutongGames.PlayMaker.Fsm, HutongGames.PlayMaker.FsmEvent?,
                 HutongGames.PlayMaker.FsmEventData?>((orig, self, fsmEvent, data) => {

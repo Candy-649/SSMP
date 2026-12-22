@@ -2,7 +2,6 @@ using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker.Actions;
-using MonoMod.RuntimeDetour;
 using UnityEngine;
 
 namespace SSMP.Game.Client;
@@ -30,26 +29,13 @@ internal partial class GamePatcher {
     private static readonly ConditionalWeakTable<GameObject, TouchGroundResult> FigureGround = new();
 
     /// <summary>
-    /// The hook on the clamber check of the charger of the docks.
-    /// </summary>
-    private Hook? _dockClamberCheckUpdateHook;
-
-    /// <summary>
     /// Registers what reads a figure of a player of another game as the game reads its own player.
     /// </summary>
     private void RegisterFigureReadHooks() {
-        _dockClamberCheckUpdateHook = TryCreateHook(
+        _hooks.Add(
             typeof(DockClamberCheck), "OnUpdate",
             new Action<Action<DockClamberCheck>, DockClamberCheck>(OnDockClamberCheckUpdate)
         );
-    }
-
-    /// <summary>
-    /// Disposes what reads a figure of a player of another game as the game reads its own player.
-    /// </summary>
-    private void DisposeFigureReadHooks() {
-        _dockClamberCheckUpdateHook?.Dispose();
-        _dockClamberCheckUpdateHook = null;
     }
 
     /// <summary>
