@@ -65,14 +65,8 @@ internal static class SawtoothCirclet {
     /// <param name="circlet">The circlet, if found.</param>
     /// <returns>True if the circlet was found, otherwise false.</returns>
     private static bool TryGetCirclet(GameObject playerObject, [MaybeNullWhen(false)] out GameObject circlet) {
-        // Find or create effects
-        var effects = playerObject.FindGameObjectInChildren("Effects");
-        if (effects == null) {
-            effects = new GameObject("Effects");
-            effects.transform.SetParentReset(playerObject.transform);
-        }
-
         // Find existing circlet
+        var effects = playerObject.transform.Find("Effects").gameObject;
         circlet = effects.FindGameObjectInChildren(SpikedCircletName);
         if (circlet != null) {
             return true;

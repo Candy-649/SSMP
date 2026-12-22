@@ -53,9 +53,7 @@ internal class BindSilkTurn : Bind {
     /// goes out before the way of that round.
     /// </remarks>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (!CreateObjects(playerObject, out var bindEffects)) {
-            return;
-        }
+        var bindEffects = BindEffectsOf(playerObject);
 
         for (var i = 0; i < Silks.Length; i++) {
             var silk = bindEffects.FindGameObjectInChildren(Silks[i]);

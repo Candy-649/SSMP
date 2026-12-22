@@ -119,7 +119,9 @@ internal class HeroChildParticles : ILook {
     /// </summary>
     private static void Switch(GameObject playerObject, int index, bool emitting) {
         var path = Paths[index];
-        var copy = HeroChildEffects.GetCopy(playerObject, path, emitting);
+        var copy = emitting
+            ? HeroCopies.PartOn(playerObject, path, out _)
+            : playerObject.transform.Find(path)?.gameObject;
         if (copy == null || !copy.TryGetComponent<ParticleSystem>(out var particles)) {
             return;
         }
@@ -158,7 +160,7 @@ internal class HeroChildParticles : ILook {
     /// <param name="playerObject">The character of the other player.</param>
     public static void ResetCopies(GameObject playerObject) {
         foreach (var path in Paths) {
-            var copy = HeroChildEffects.GetCopy(playerObject, path, false);
+            var copy = playerObject.transform.Find(path);
             if (copy != null && copy.TryGetComponent<ParticleSystem>(out var particles)) {
                 particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 if (ByEmission.Contains(path)) {

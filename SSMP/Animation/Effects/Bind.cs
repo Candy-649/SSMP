@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Internals;
@@ -19,7 +18,7 @@ internal class Bind : DamageAnimationEffect {
     protected const string BindSilkObjectName = "Bind Silk";
     protected const string ShamanFallAnticObjectName = "Shaman_Bind_antic_silk";
     private const string BeastCrestAnticObjectName = "Warrior_Bind_antic_silk";
-    private const string CursedBindFailObjectName = "Cursed Bind Hornet";
+    private const string CursedBindFailPath = "Effects/Cursed Bind Hornet";
 
     // The clips of the curse, played one after the other
     private const string CursedStartClip = "Bind Cursed Start";
@@ -44,11 +43,6 @@ internal class Bind : DamageAnimationEffect {
     /// </summary>
     private static PlayMakerFSM? _bindFsm;
 
-    /// <summary>
-    /// Cached effects object for Hornet's bind ability.
-    /// </summary>
-    private static GameObject? _localBindEffects;
-
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
         var flags = new Flags(effectInfo);
@@ -67,8 +61,8 @@ internal class Bind : DamageAnimationEffect {
         // "那个我朋友在畸芽状态下尝试敷丝的时候会有一个特效，那个特效也没同步", "只要敷丝的时候得到畸芽状态就可以了"), and the
         // second bind of the multibinder in the air begins with it (see PlayAirBindAgain)
         if (BindState == State.Air) {
-            if (crestType == CrestType.Cursed && CreateObjects(playerObject, out var cursedEffects)) {
-                PlayCursedFail(playerObject, cursedEffects);
+            if (crestType == CrestType.Cursed) {
+                PlayCursedFail(playerObject);
             } else if (crestType is not (CrestType.Beast or CrestType.Witch or CrestType.Shaman)) {
                 PlayAirBindAgain(playerObject, flags);
             }
@@ -90,9 +84,7 @@ internal class Bind : DamageAnimationEffect {
         }
 
 
-        if (!CreateObjects(playerObject, out var bindEffects)) {
-            return;
-        }
+        var bindEffects = BindEffectsOf(playerObject);
 
         switch (crestType) {
             case CrestType.Beast:
@@ -162,7 +154,7 @@ internal class Bind : DamageAnimationEffect {
     /// </summary>
     private void PlayNormalStart(GameObject bindEffects, Flags flags) {
         Logger.Debug("Playing normal bind start animation");
-        var bindSilkObj = CreateEffectIfNotExists(bindEffects, BindSilkObjectName);
+        var bindSilkObj = BindPart(bindEffects, BindSilkObjectName, out _);
         if (bindSilkObj == null) {
             return;
         }
@@ -192,9 +184,7 @@ internal class Bind : DamageAnimationEffect {
     /// 特效").
     /// </summary>
     private void PlayAirBindAgain(GameObject playerObject, Flags flags) {
-        if (!CreateObjects(playerObject, out var bindEffects)) {
-            return;
-        }
+        var bindEffects = BindEffectsOf(playerObject);
 
         var silk = bindEffects.FindGameObjectInChildren(BindSilkObjectName);
         if (silk != null && silk.activeSelf && silk.GetComponent<MeshRenderer>() is { enabled: true }) {
@@ -213,9 +203,7 @@ internal class Bind : DamageAnimationEffect {
     /// its first frame.
     /// </summary>
     private void PlayLaterRound(GameObject playerObject, CrestType crestType, Flags flags) {
-        if (!CreateObjects(playerObject, out var bindEffects)) {
-            return;
-        }
+        var bindEffects = BindEffectsOf(playerObject);
 
         var sound = GetOrFindBindFsm().GetFirstAction<AudioPlayerOneShotSingle>("Check Grounded");
         AudioUtil.PlayAudio(sound, playerObject);
@@ -231,7 +219,7 @@ internal class Bind : DamageAnimationEffect {
     /// Plays the silk of a bind of the Seafarer crest, which shows in place of the plain silk, anew with each round.
     /// </summary>
     private void PlaySeafarerSilk(GameObject bindEffects) {
-        var silk = CreateEffectIfNotExists(bindEffects, SeafarerSilkObjectName);
+        var silk = BindPart(bindEffects, SeafarerSilkObjectName, out _);
         if (silk == null) {
             return;
         }
@@ -245,7 +233,7 @@ internal class Bind : DamageAnimationEffect {
     /// </summary>
     private void PlayBeastBindStart(GameObject bindEffects) {
         Logger.Debug("Playing Beast Crest start antic");
-        var beastAntic = CreateEffectIfNotExists(bindEffects, BeastCrestAnticObjectName);
+        var beastAntic = BindPart(bindEffects, BeastCrestAnticObjectName, out _);
         if (beastAntic == null) {
             return;
         }
@@ -258,32 +246,17 @@ internal class Bind : DamageAnimationEffect {
     /// Starts the Cursed Crest bind animation, which shows in place of the body of the character until it ends (see
     /// <see cref="ShowsCurse"/>).
     /// </summary>
-    private static void PlayCursedFail(GameObject playerObject, GameObject bindEffects) {
+    private static void PlayCursedFail(GameObject playerObject) {
         Logger.Info("Playing the curse of a bind of another player");
-        var failAntic = bindEffects.FindGameObjectInChildren(CursedBindFailObjectName);
-
-        tk2dSpriteAnimator animator;
+        var failAntic = HeroCopies.PartOn(playerObject, CursedBindFailPath, out var made);
         if (failAntic == null) {
-            var effects = HeroController.instance.gameObject.FindGameObjectInChildren("Effects");
-            if (effects == null) {
-                Logger.Warn("Unable to find local effects object");
-                return;
-            }
+            return;
+        }
 
-            var localFailAntic = effects.FindGameObjectInChildren(CursedBindFailObjectName);
-            if (localFailAntic == null) {
-                Logger.Warn("Unable to find local cursed bind object");
-                return;
-            }
-
-            failAntic = HeroCopies.Make(localFailAntic, bindEffects.transform);
-            failAntic.name = CursedBindFailObjectName;
+        var animator = failAntic.GetComponent<tk2dSpriteAnimator>();
+        if (made) {
             failAntic.transform.SetLocalPositionZ(failAntic.transform.localPosition.z - 0.25f);
-
-            animator = failAntic.GetComponent<tk2dSpriteAnimator>();
             animator.AnimationCompletedEvent += (completed, clip) => PlayNextCursedPart(playerObject, completed, clip);
-        } else {
-            animator = failAntic.GetComponent<tk2dSpriteAnimator>();
         }
 
         failAntic.SetActive(false);
@@ -316,9 +289,8 @@ internal class Bind : DamageAnimationEffect {
     /// Bind Start pt2" to "Cursed Bind End pt2").
     /// </summary>
     internal static bool ShowsCurse(GameObject playerObject) {
-        var bindEffects = playerObject.FindGameObjectInChildren("Bind Effects");
-        var curse = bindEffects == null ? null : bindEffects.FindGameObjectInChildren(CursedBindFailObjectName);
-        return curse != null && curse.activeInHierarchy &&
+        var curse = playerObject.transform.Find(CursedBindFailPath);
+        return curse != null && curse.gameObject.activeInHierarchy &&
                curse.TryGetComponent<tk2dSpriteAnimator>(out var animator) &&
                (animator.IsPlaying(CursedStartClip) || animator.IsPlaying(CursedMidClip));
     }
@@ -330,7 +302,7 @@ internal class Bind : DamageAnimationEffect {
     /// </summary>
     private void PlayWitchAnimationAntic(GameObject bindEffects, Flags flags) {
         Logger.Debug("Playing Witch Crest bind antic");
-        var silkAntic = CreateEffectIfNotExists(bindEffects, WitchBindObjectName);
+        var silkAntic = BindPart(bindEffects, WitchBindObjectName, out _);
         if (silkAntic == null) {
             return;
         }
@@ -366,7 +338,7 @@ internal class Bind : DamageAnimationEffect {
     /// </summary>
     private void PlayShamanFall(GameObject bindEffects) {
         Logger.Debug("Playing Shaman Crest bind fall animation");
-        var shamanAntic = CreateEffectIfNotExists(bindEffects, ShamanFallAnticObjectName);
+        var shamanAntic = BindPart(bindEffects, ShamanFallAnticObjectName, out _);
         if (shamanAntic == null) {
             return;
         }
@@ -477,66 +449,22 @@ internal class Bind : DamageAnimationEffect {
     }
 
     /// <summary>
-    /// Attempts to locate and bind the 'Bind Effects' GameObject to the specified player object.
+    /// The 'Bind Effects' of a player object, which every one is made with (see
+    /// <see cref="Game.Client.PlayerManager"/>).
     /// </summary>
     /// <param name="playerObject">The player's object.</param>
-    /// <param name="bindEffects">The player's 'Bind Effects' object, or null if not found.</param>
-    /// <returns>true if the 'Bind Effects' GameObject is successfully found and bound; otherwise, false.</returns>
-    protected bool CreateObjects(GameObject playerObject, [MaybeNullWhen(false)] out GameObject bindEffects) {
-        // The hero of an earlier load is destroyed, which ??= takes for one that is still there, as it only checks
-        // for no object at all
-        if (_localBindEffects == null && HeroController.UnsafeInstance is var hero && hero != null) {
-            _localBindEffects = hero.gameObject.FindGameObjectInChildren("Bind Effects");
-        }
-
-        if (_localBindEffects == null) {
-            Logger.Warn("Could not find local Bind Effects object in hero object");
-            bindEffects = null;
-            return false;
-        }
-
-        bindEffects = playerObject.FindGameObjectInChildren("Bind Effects");
-        if (bindEffects == null) {
-            Logger.Warn("Player object does not have Bind Effects child, cannot play bind");
-            return false;
-        }
-
-        return true;
+    protected static GameObject BindEffectsOf(GameObject playerObject) {
+        return playerObject.transform.Find("Bind Effects").gameObject;
     }
 
     /// <summary>
-    /// Finds and returns a bind effect with the specified name, creating it if it doesn't already exist.
+    /// The copy of a part of the hero's bind on a character (see <see cref="HeroCopies.PartOn"/>).
     /// </summary>
     /// <param name="bindEffects">The player's Bind Effects object.</param>
-    /// <param name="objectName">The name of the effect to find or create.</param>
-    /// <param name="effect">The effect that was found or created</param>
-    /// <returns>Returns true if the effect was created, false if it was found.</returns>
-    protected bool CreateEffectIfNotExists(GameObject bindEffects, string objectName, out GameObject? effect) {
-        effect = bindEffects.FindGameObjectInChildren(objectName);
-        if (effect != null) {
-            return false;
-        }
-
-        var localObj = _localBindEffects!.FindGameObjectInChildren(objectName);
-        if (localObj == null) {
-            Logger.Warn($"Could not find local {objectName} object, cannot play bind effect");
-            return false;
-        }
-
-        effect = HeroCopies.Make(localObj, bindEffects.transform);
-        effect.name = objectName;
-        return true;
-    }
-
-    /// <summary>
-    /// Finds and returns a bind effect with the specified name, creating it if it doesn't already exist.
-    /// </summary>
-    /// <param name="bindEffects">The player's Bind Effects object.</param>
-    /// <param name="objectName">The name of the effect to find or create.</param>
-    /// <returns>The effect that was found or created</returns>
-    protected GameObject? CreateEffectIfNotExists(GameObject bindEffects, string objectName) {
-        CreateEffectIfNotExists(bindEffects, objectName, out var effect);
-        return effect;
+    /// <param name="name">The name of the part under it.</param>
+    /// <param name="made">Whether the copy was made now, switched off.</param>
+    protected static GameObject? BindPart(GameObject bindEffects, string name, out bool made) {
+        return HeroCopies.PartOn(bindEffects.transform.parent.gameObject, $"Bind Effects/{name}", out made);
     }
 
     /// <summary>
@@ -555,9 +483,9 @@ internal class Bind : DamageAnimationEffect {
             silkAntic.SetActive(false);
         }
 
-        var cursedFailAntic = bindEffects.FindGameObjectInChildren(CursedBindFailObjectName);
+        var cursedFailAntic = bindEffects.transform.parent.Find(CursedBindFailPath);
         if (cursedFailAntic != null) {
-            cursedFailAntic.SetActive(false);
+            cursedFailAntic.gameObject.SetActive(false);
         }
 
         var beastAntic = bindEffects.FindGameObjectInChildren(BeastCrestAnticObjectName);

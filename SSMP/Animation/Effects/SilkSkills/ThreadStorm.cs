@@ -260,7 +260,7 @@ internal class ThreadStorm : BaseSilkSkill {
         [MaybeNullWhen(false)] out GameObject threadStorm
     ) {
         // Find or create effect
-        var created = FindOrCreateSkill(playerObject, "Sphere Ball", out threadStorm);
+        threadStorm = SkillPart(playerObject, "Sphere Ball", out var created);
         if (!threadStorm) {
             return false;
         }

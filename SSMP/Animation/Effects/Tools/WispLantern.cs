@@ -78,7 +78,9 @@ internal static class WispLantern {
             return;
         }
 
-        var hazeCopy = HeroChildEffects.GetCopy(playerObject, parts.Haze, on);
+        var hazeCopy = on
+            ? HeroCopies.PartOn(playerObject, parts.Haze, out _)
+            : playerObject.transform.Find(parts.Haze)?.gameObject;
         if (hazeCopy != null) {
             if (on) {
                 TeammateEffects.FaintEachTime(hazeCopy);
@@ -88,7 +90,9 @@ internal static class WispLantern {
         }
 
         // A copy is made switched off, and is on as the local hero's is
-        var driftCopy = HeroChildEffects.GetCopy(playerObject, parts.Drift, on);
+        var driftCopy = on
+            ? HeroCopies.PartOn(playerObject, parts.Drift, out _)
+            : playerObject.transform.Find(parts.Drift)?.gameObject;
         if (driftCopy != null && driftCopy.TryGetComponent<ParticleSystem>(out var particles)) {
             if (on) {
                 TeammateEffects.FaintEachTime(driftCopy);

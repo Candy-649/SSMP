@@ -24,13 +24,13 @@ internal class DriftersCloak : DamageAnimationEffect {
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
         // Get or create effect
-        var created = TryGetEffect(playerObject, "umbrella_inflate_effect", out var effect);
-        if (!effect) {
+        var effect = HeroCopies.PartOn(playerObject, "Effects/umbrella_inflate_effect", out var made);
+        if (effect == null) {
             return;
         }
 
-        // Set up effect if created
-        if (!created) {
+        // Set up a new one
+        if (made) {
             effect.transform.localPosition = new Vector3(0, -0.24f, 0);
             effect.transform.localScale = Vector3.one;
 

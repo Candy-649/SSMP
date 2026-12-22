@@ -183,7 +183,7 @@ internal class CrossStitch : BaseSilkSkill {
     ) {
         // Find existing object
         var name = isVolt ? "Parry Thread Zap" : "Parry Thread";
-        var created = FindOrCreateSkill(playerObject, name, out var threadObj);
+        var threadObj = SkillPart(playerObject, name, out var created);
         if (threadObj == null) {
             thread = null;
             return false;
@@ -211,7 +211,7 @@ internal class CrossStitch : BaseSilkSkill {
     /// <returns>True if the effect was found, otherwise false.</returns>
     private static bool TryGetStanceFlash(GameObject playerObject, [MaybeNullWhen(false)] out GameObject flash) {
         // Find or create
-        var created = FindOrCreateSkill(playerObject, "Parry Stance Flash", out var flashObj);
+        var flashObj = SkillPart(playerObject, "Parry Stance Flash", out var created);
         if (flashObj == null) {
             flash = null;
             return false;
@@ -235,7 +235,7 @@ internal class CrossStitch : BaseSilkSkill {
     /// <returns>True if the effect was found, otherwise false.</returns>
     private static bool TryGetClashEffect(GameObject playerObject, [MaybeNullWhen(false)] out GameObject clash) {
         // Find or create
-        var created = FindOrCreateSkill(playerObject, "Parry Clash Effect", out var clashObj);
+        var clashObj = SkillPart(playerObject, "Parry Clash Effect", out var created);
         if (clashObj == null) {
             clash = null;
             return false;

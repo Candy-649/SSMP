@@ -91,7 +91,7 @@ internal static class BeamShot {
         var length = reader.ReadSingle();
         var poisoned = reader.ReadBoolean();
 
-        var impact = HeroChildEffects.GetCopy(playerObject, ImpactPath, true);
+        var impact = HeroCopies.PartOn(playerObject, ImpactPath, out _);
         if (impact != null) {
             ThrownTool.MarkRemote(impact);
 
@@ -113,7 +113,7 @@ internal static class BeamShot {
             }
         }
 
-        var strands = HeroChildEffects.GetCopy(playerObject, StrandsPath, true);
+        var strands = HeroCopies.PartOn(playerObject, StrandsPath, out _);
         if (strands == null) {
             return;
         }

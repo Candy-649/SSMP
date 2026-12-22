@@ -175,7 +175,7 @@ internal class HeroPartClips : AnimationEffect {
             return;
         }
 
-        var part = HeroChildEffects.GetCopy(playerObject, Paths[index], true);
+        var part = HeroChildEffects.CopyOf(playerObject, Paths[index]);
         if (part == null || !part.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
             return;
         }

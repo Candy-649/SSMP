@@ -13,9 +13,9 @@ namespace SSMP.Animation.Effects.SilkSkills;
 /// </summary>
 internal class SilkSpear : BaseSilkSkill {
     /// <summary>
-    /// The object name of the silk spear.
+    /// The path of the silk spear under the hero.
     /// </summary>
-    private const string SpearObjectName = "Needle Throw";
+    private const string SpearPath = "Special Attacks/Needle Throw";
     
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
@@ -139,24 +139,11 @@ internal class SilkSpear : BaseSilkSkill {
     /// <param name="playerObject">The player object using the spear.</param>
     /// <returns>The spear, if found.</returns>
     private static GameObject? GetSilkSpear(GameObject playerObject) {
-        // Find existing silk spear
-        var silkAttacks = GetPlayerSilkSkills(playerObject);
-        var spear = silkAttacks.FindGameObjectInChildren(SpearObjectName);
-        if (spear) return spear;
-
-        // Find on own silk attacks
-        if (!TryGetLocalSilkSkills(out var localSilkAttacks)) {
-            return null;
+        var spear = HeroCopies.PartOn(playerObject, SpearPath, out var made);
+        if (spear == null || !made) {
+            return spear;
         }
 
-        var localSpear = localSilkAttacks.FindGameObjectInChildren(SpearObjectName);
-        if (localSpear == null) {
-            return null;
-        }
-
-        // Create new spear
-        spear = HeroCopies.Make(localSpear, silkAttacks.transform);
-        spear.name = SpearObjectName;
         TeammateEffects.FaintEachTime(spear, "needle");
 
         // Remove components

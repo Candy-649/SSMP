@@ -446,7 +446,7 @@ internal static class PartsByClips {
             TauntVoice.PlaySoundsOf(playerObject, id, rule.SoundsOf);
         }
 
-        var part = HeroChildEffects.GetCopy(playerObject, rule.Path, true);
+        var part = HeroCopies.PartOn(playerObject, rule.Path, out _);
         if (part == null) {
             return;
         }

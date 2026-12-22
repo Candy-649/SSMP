@@ -48,7 +48,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     private const string NeedlePath = "Effects/Harpoon Needle";
 
     /// <summary>
-    /// The name of the needle, which its copy has too.
+    /// The name of the needle.
     /// </summary>
     private const string NeedleName = "Harpoon Needle";
 
@@ -442,7 +442,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// <inheritdoc/>
     public void End(GameObject playerObject) {
         Heard(playerObject).Heard = true;
-        var copy = NeedleCopy(playerObject, false);
+        var copy = NeedleThere(playerObject);
         if (copy != null) {
             copy.Hide();
         }
@@ -478,7 +478,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
         var changed = heard.Heard;
         heard.Heard = true;
 
-        var copy = NeedleCopy(playerObject, true);
+        var copy = NeedleCopy(playerObject);
         if (copy == null) {
             return;
         }
@@ -528,70 +528,56 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// The copy of the needle on the character of another player, made from the local hero's needle when there is none
-    /// yet. It goes with the copies of the hero's parts, which go when the character is used for someone else.
+    /// The copy of the needle on the character of another player, made the first time (see
+    /// <see cref="HeroCopies.PartOn"/>). It goes with the copies of the hero's parts, which go when the character is
+    /// used for someone else.
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
-    /// <param name="make">Whether to make it when there is none.</param>
-    private static HeroHarpoonNeedleCopy? NeedleCopy(GameObject playerObject, bool make) {
-        var effects = playerObject.transform.Find("Effects");
-        var holder = effects != null ? effects : playerObject.transform;
-        var existing = holder.Find(NeedleName);
-        if (existing != null) {
-            return existing.GetComponent<HeroHarpoonNeedleCopy>();
+    private static HeroHarpoonNeedleCopy? NeedleCopy(GameObject playerObject) {
+        var copyObject = HeroCopies.PartOn(playerObject, NeedlePath, out var made);
+        if (copyObject == null || !made) {
+            return NeedleThere(playerObject);
         }
 
-        if (!make || _needle == null) {
-            return null;
+        // What could strike anything in the room goes: the needle's striker, which the game switches on as the needle
+        // strikes what sends it back
+        foreach (var damager in copyObject.GetComponentsInChildren<DamageEnemies>(true)) {
+            if (damager.gameObject == copyObject) {
+                damager.enabled = false;
+                continue;
+            }
+
+            damager.gameObject.SetActive(false);
+            Object.Destroy(damager.gameObject);
         }
 
-        // Made inside a holder that is switched off, so that nothing on it starts before it is ready
-        var copyHolder = new GameObject("Harpoon Needle Holder");
-        copyHolder.SetActive(false);
-        try {
-            var copyObject = Object.Instantiate(
-                HeroCopies.CleanOriginal(_needle.gameObject), copyHolder.transform, false
-            );
-            copyObject.name = NeedleName;
-            copyObject.SetActive(false);
-
-            // In what the other player wears, rather than in what the local player wears (see HeroCopies)
-            HeroCopies.DressCopy(playerObject, copyObject);
-
-            // What could strike anything in the room goes: the needle's striker, which the game switches on as the
-            // needle strikes what sends it back
-            foreach (var damager in copyObject.GetComponentsInChildren<DamageEnemies>(true)) {
-                if (damager.gameObject == copyObject) {
-                    damager.enabled = false;
-                    continue;
-                }
-
-                damager.gameObject.SetActive(false);
-                Object.Destroy(damager.gameObject);
-            }
-
-            foreach (var collider in copyObject.GetComponentsInChildren<Collider2D>(true)) {
-                collider.enabled = false;
-            }
-
-            // The clips come from the other player; the default clip at its first start would play over the first
-            if (copyObject.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
-                animator.playAutomatically = false;
-            }
-
-            var copy = copyObject.AddComponent<HeroHarpoonNeedleCopy>();
-            copy.Character = playerObject.transform;
-            var thread = copyObject.transform.Find(ThreadName);
-            if (thread != null) {
-                thread.gameObject.SetActive(false);
-                copy.Thread = thread.gameObject;
-            }
-
-            copyObject.transform.SetParent(holder, false);
-            return copy;
-        } finally {
-            Object.Destroy(copyHolder);
+        foreach (var collider in copyObject.GetComponentsInChildren<Collider2D>(true)) {
+            collider.enabled = false;
         }
+
+        // The clips come from the other player; the default clip at its first start would play over the first
+        if (copyObject.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
+            animator.playAutomatically = false;
+        }
+
+        var copy = copyObject.AddComponent<HeroHarpoonNeedleCopy>();
+        copy.Character = playerObject.transform;
+        var thread = copyObject.transform.Find(ThreadName);
+        if (thread != null) {
+            thread.gameObject.SetActive(false);
+            copy.Thread = thread.gameObject;
+        }
+
+        return copy;
+    }
+
+    /// <summary>
+    /// The copy of the needle that is on the character of another player already, or null.
+    /// </summary>
+    /// <param name="playerObject">The character of the other player.</param>
+    private static HeroHarpoonNeedleCopy? NeedleThere(GameObject playerObject) {
+        var there = playerObject.transform.Find(NeedlePath);
+        return there != null ? there.GetComponent<HeroHarpoonNeedleCopy>() : null;
     }
 
     /// <summary>
@@ -660,7 +646,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     public static void Reset(GameObject playerObject) {
-        var copy = NeedleCopy(playerObject, false);
+        var copy = NeedleThere(playerObject);
         if (copy != null) {
             copy.Hide();
             copy.PlayId = -1;

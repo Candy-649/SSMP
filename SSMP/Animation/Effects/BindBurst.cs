@@ -38,9 +38,7 @@ internal class BindBurst : Bind {
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
         var flags = new Flags(effectInfo);
-        if (!CreateObjects(playerObject, out var bindEffects)) {
-            return;
-        }
+        var bindEffects = BindEffectsOf(playerObject);
 
         // Play flag-specific effects
         if (flags.BaseMirror || flags.UpgradedMirror) PlayMirror(playerObject, crestType, flags.UpgradedMirror);
@@ -169,7 +167,7 @@ internal class BindBurst : Bind {
     /// </summary>
     private void PlayBeastRage(GameObject bindEffects) {
         // Create and reactivate the rage effect
-        var beastRage = CreateEffectIfNotExists(bindEffects, BeastCrestRageObjectName);
+        var beastRage = BindPart(bindEffects, BeastCrestRageObjectName, out _);
 
         if (beastRage != null) {
             beastRage.SetActive(false);
@@ -182,7 +180,7 @@ internal class BindBurst : Bind {
     /// </summary>
     private void PlayWitchMaggoted(GameObject bindEffects) {
         // Spawn in the special tentacles
-        var maggotCleanse = CreateEffectIfNotExists(bindEffects, WitchBindCleanseObjectName);
+        var maggotCleanse = BindPart(bindEffects, WitchBindCleanseObjectName, out _);
 
         if (maggotCleanse != null) {
             maggotCleanse.SetActive(false);
@@ -197,7 +195,7 @@ internal class BindBurst : Bind {
     /// </summary>
     private void PlayWitchEnd(GameObject bindEffects, Flags flags) {
         // Get bind effect
-        var effectWasCreated = CreateEffectIfNotExists(bindEffects, WitchBindObjectName, out var witchBind);
+        var witchBind = BindPart(bindEffects, WitchBindObjectName, out var effectWasCreated);
         if (witchBind == null) {
             return;
         }
@@ -271,20 +269,22 @@ internal class BindBurst : Bind {
         playerObject.GetComponent<SpriteFlash>().flashFocusHeal();
 
         // Play particle effect
-        CreateEffectIfNotExists(
+        var healParticle = BindPart(
             bindEffects,
             crestType.IsSeafarer() ? SmallHealParticleObjectName : HealParticleObjectName,
-            out var healParticle
+            out _
         );
         if (healParticle != null) {
+            healParticle.SetActive(true);
             healParticle.GetComponent<ParticleSystem>().Play();
         }
 
         if (!flags.Maggoted) {
             // Play silk animation
-            var healAnim = CreateEffectIfNotExists(
+            var healAnim = BindPart(
                 bindEffects,
-                crestType.IsSeafarer() ? SmallHealAnimObjectName : HealAnimObjectName
+                crestType.IsSeafarer() ? SmallHealAnimObjectName : HealAnimObjectName,
+                out _
             );
             if (healAnim != null) {
                 healAnim.SetActive(true);

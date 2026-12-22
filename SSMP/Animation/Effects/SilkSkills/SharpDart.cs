@@ -12,9 +12,9 @@ namespace SSMP.Animation.Effects.SilkSkills;
 /// </summary>
 internal class SharpDart : BaseSilkSkill {
     /// <summary>
-    /// The name of the volt particles object.
+    /// The path of the volt particles under the hero.
     /// </summary>
-    private const string VoltParticlesName = "Silk Charge Particles Zap";
+    private const string VoltParticlesPath = "Effects/Silk Charge Particles Zap";
 
     /// <summary>
     /// If this instance of sharp dart is for the volt filament variant.
@@ -84,7 +84,7 @@ internal class SharpDart : BaseSilkSkill {
     /// <param name="dashBurst">The effect, if found.</param>
     /// <returns>True if the effect was found, otherwise false.</returns>
     private static bool TryGetDashBurst(GameObject playerObject, [MaybeNullWhen(false)] out GameObject dashBurst) {
-        FindOrCreateSkill(playerObject, "Silk Charge DashBurst", out dashBurst);
+        dashBurst = SkillPart(playerObject, "Silk Charge DashBurst", out _);
         
         if (dashBurst) {
             dashBurst.transform.localScale = new Vector3(0.75f, 0.75f, 0.75f);
@@ -102,7 +102,7 @@ internal class SharpDart : BaseSilkSkill {
     /// <returns>True if the damager was found, otherwise false.</returns>
     private static bool TryGetDamager(GameObject playerObject, [MaybeNullWhen(false)] out GameObject damager) {
         // Find or create effect
-        var created = FindOrCreateSkill(playerObject, "Silk Charge Damager", out damager);
+        damager = SkillPart(playerObject, "Silk Charge Damager", out var created);
         if (!damager) {
             return false;
         }
@@ -132,31 +132,15 @@ internal class SharpDart : BaseSilkSkill {
     /// <param name="particles">The particles, if found.</param>
     /// <returns>True if the particles were found, otherwise false.</returns>
     private static bool TryGetParticles(GameObject playerObject, [MaybeNullWhen(false)] out GameObject particles) {
-        // Find effects
-        var effects = playerObject.FindGameObjectInChildren("Effects");
-        if (!effects) {
-            effects = new GameObject("Effects");
-            effects.transform.SetParentReset(playerObject.transform);
-        }
-
-        // Find existing effect
-        particles = effects.FindGameObjectInChildren(VoltParticlesName);
-
-        if (particles) {
-            return true;
-        }
-
-        // Create new effect
-        var localParticles = HeroController.instance.gameObject
-            .FindGameObjectInChildren("Effects")?
-            .FindGameObjectInChildren(VoltParticlesName);
-
-        if (!localParticles) {
+        particles = HeroCopies.PartOn(playerObject, VoltParticlesPath, out var made);
+        if (particles == null) {
             return false;
         }
 
-        particles = HeroCopies.Make(localParticles, effects.transform);
-        particles.name = VoltParticlesName;
+        if (!made) {
+            return true;
+        }
+
         TeammateEffects.FaintEachTime(particles);
 
         // Set up components

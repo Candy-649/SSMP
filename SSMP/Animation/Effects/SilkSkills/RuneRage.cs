@@ -205,7 +205,7 @@ internal class RuneRage : BaseSilkSkill {
     /// <returns>True if the effect was found, otherwise false.</returns>
     private static bool TryGetAntic(GameObject playerObject, [MaybeNullWhen(false)] out GameObject antic) {
         // Find or create the antic object
-        var created = FindOrCreateSkill(playerObject, AnticName, out var anticObj);
+        var anticObj = SkillPart(playerObject, AnticName, out var created);
         if (anticObj == null) {
             antic = null;
             return false;

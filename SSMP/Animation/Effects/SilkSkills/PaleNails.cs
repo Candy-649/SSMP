@@ -22,7 +22,7 @@ internal class PaleNails : BaseSilkSkill {
     /// <summary>
     /// The name of the blade summoning effect object.
     /// </summary>
-    private const string AnticName = "Hornet_finger_blade_cast_silk";
+    private const string AnticPath = "Effects/Hornet_finger_blade_cast_silk";
 
     /// <summary>
     /// The number of nails to summon.
@@ -463,33 +463,15 @@ internal class PaleNails : BaseSilkSkill {
     /// <param name="antic">The antic, if found.</param>
     /// <returns>True if the antic was found, otherwise false.</returns>
     private static bool TryGetAntic(GameObject playerObject, [MaybeNullWhen(false)] out GameObject antic) {
-        // Find existing first
-        var effects = playerObject.FindGameObjectInChildren("Effects");
-        if (effects == null) {
-            antic = null;
+        antic = HeroCopies.PartOn(playerObject, AnticPath, out var made);
+        if (antic == null) {
             return false;
         }
 
-        antic = effects.FindGameObjectInChildren(AnticName);
-        if (antic != null) {
-            return true;
+        if (made) {
+            TeammateEffects.FaintEachTime(antic);
+            antic.DestroyComponent<ToolEquipChecker>();
         }
-
-        // Create from local effects
-        var localAntic = HeroController.instance.gameObject
-            .FindGameObjectInChildren("Effects")?
-            .FindGameObjectInChildren(AnticName);
-
-        if (localAntic == null) {
-            return false;
-        }
-
-        // Set name and remove components
-        antic = HeroCopies.Make(localAntic, effects.transform);
-        antic.name = AnticName;
-        TeammateEffects.FaintEachTime(antic);
-
-        antic.DestroyComponent<ToolEquipChecker>();
 
         return true;
     }

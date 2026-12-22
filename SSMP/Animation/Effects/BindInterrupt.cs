@@ -20,9 +20,7 @@ internal class BindInterrupt : Bind {
         var flags = new Flags(effectInfo);
 
         // Create bind effects object
-        if (!CreateObjects(playerObject, out var bindEffects)) {
-            return;
-        }
+        var bindEffects = BindEffectsOf(playerObject);
 
         // Stop any effects currently playing, this effect "interrupts" everything else
         ForceStopAllEffects(bindEffects);

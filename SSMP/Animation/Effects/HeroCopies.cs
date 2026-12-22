@@ -145,6 +145,135 @@ internal static class HeroCopies {
     }
 
     /// <summary>
+    /// The paths of the parts that the hero was found not to have, each said once in the log.
+    /// </summary>
+    private static readonly HashSet<string> Missing = [];
+
+    /// <summary>
+    /// The copy of a part of the hero on the character of another player, at the same place under it as the part is
+    /// under the hero, made the first time from the part as the game made it (see <see cref="_cleanParts"/>), dressed
+    /// as the character and switched off. The objects on the way to it are not copied, only their places are, so that
+    /// nothing comes along with a part that is not of it. Whoever asks does with a new copy what it needs to show as
+    /// theirs does, before switching it on.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <param name="path">The path of the part under the hero, by which the copy is found again.</param>
+    /// <param name="made">Whether the copy was made now.</param>
+    /// <returns>The copy, or null when the hero has no such part.</returns>
+    public static GameObject? PartOn(GameObject character, string path, out bool made) {
+        made = false;
+        var there = character.transform.Find(path);
+        if (there != null) {
+            return there.gameObject;
+        }
+
+        var original = PartOfTheHero(path);
+        if (original == null) {
+            if (Missing.Add(path)) {
+                Logger.Warn($"[Copies] The hero has no part '{path}' to show on the character of another player");
+            }
+
+            return null;
+        }
+
+        var copy = Object.Instantiate(original.gameObject, Holder(), false);
+        copy.name = original.name;
+        copy.SetActive(false);
+        DressCopy(character, copy);
+
+        // Switched off rather than removed: switched off they do nothing, and the animation events that call some of
+        // them still find them
+        foreach (var shaker in copy.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
+            shaker.enabled = false;
+        }
+
+        foreach (var vibration in copy.GetComponentsInChildren<VibrationPlayer>(true)) {
+            vibration.enabled = false;
+        }
+
+        foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
+            shaker.enabled = false;
+        }
+
+        // The dark around the edge of the view that some parts draw over it, which is the local player's own
+        foreach (var vignette in copy.GetComponentsInChildren<Transform>(true)) {
+            if (vignette != null && vignette.name == VignetteName) {
+                Object.DestroyImmediate(vignette.gameObject);
+            }
+        }
+
+        // Some parts go by the way the hero faces, and name the local hero for it, which the copy would go by too
+        foreach (var flip in copy.GetComponentsInChildren<DeactivateOnParentScaleFlip>(true)) {
+            if (flip.parent != null && !flip.parent.IsChildOf(copy.transform)) {
+                flip.parent = character.transform;
+            }
+        }
+
+        foreach (var match in copy.GetComponentsInChildren<MatchXScaleSignOnEnable>(true)) {
+            if (match.matchObject != null && !match.matchObject.IsChildOf(copy.transform)) {
+                match.matchObject = character.transform;
+            }
+        }
+
+        copy.transform.SetParent(PlaceOf(character.transform, original, path), false);
+        made = true;
+        return copy;
+    }
+
+    /// <summary>
+    /// The name of the dark around the edge of the view that some parts draw for the local player.
+    /// </summary>
+    private const string VignetteName = "Vignette Cutout";
+
+    /// <summary>
+    /// A part of the local hero by its path, as the game made it, or as it is now for one that the hero did not have as
+    /// it started (see <see cref="CleanOriginal"/>). A part that the game has taken off the hero for now, as the needle
+    /// of a harpoon while it flies, is still found.
+    /// </summary>
+    private static Transform? PartOfTheHero(string path) {
+        var hero = HeroController.SilentInstance;
+        if (hero == null) {
+            return null;
+        }
+
+        var clean = _cleanParts != null && _cleanPartsOf == hero ? _cleanParts.transform.Find(path) : null;
+        if (clean != null) {
+            return clean;
+        }
+
+        var part = hero.transform.Find(path);
+        return part != null ? CleanOriginal(part.gameObject).transform : null;
+    }
+
+    /// <summary>
+    /// What a copied part goes under on a character: the object at the place of the one that the part is under on the
+    /// hero, made empty the first time.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <param name="original">The part of the hero.</param>
+    /// <param name="path">The path of the part under the hero.</param>
+    private static Transform PlaceOf(Transform character, Transform original, string path) {
+        var end = path.LastIndexOf('/');
+        if (end < 0) {
+            return character;
+        }
+
+        var above = path.Substring(0, end);
+        var there = character.Find(above);
+        if (there != null) {
+            return there;
+        }
+
+        var from = original.parent;
+        var place = new GameObject(from.name).transform;
+        place.SetParent(PlaceOf(character, from, above), false);
+        place.localPosition = from.localPosition;
+        place.localRotation = from.localRotation;
+        place.localScale = from.localScale;
+        return place;
+    }
+
+    /// <summary>
     /// Makes a copy of an object under a part of the world, dressed as the given character of another player, or else
     /// as the one that the part belongs to, and placed under it as <see cref="Object.Instantiate(Object, Transform)"/>
     /// places a copy. For no character, it is a plain copy. A part of the local hero is copied as the game made it (see

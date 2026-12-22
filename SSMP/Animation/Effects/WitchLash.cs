@@ -95,25 +95,16 @@ internal class WitchLash : AnimationEffect {
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo is not { Length: 9 } || HeroController.SilentInstance is not { } hero) {
+        if (effectInfo is not { Length: 9 }) {
             return;
         }
 
-        var attacks = playerObject.FindGameObjectInChildren("Attacks");
-        if (attacks == null) {
-            return;
-        }
-
-        var whip = attacks.FindGameObjectInChildren(WhipName);
+        var whip = HeroCopies.PartOn(playerObject, WhipPath, out var made);
         if (whip == null) {
-            var original = hero.transform.Find(WhipPath);
-            if (original == null) {
-                Logger.Warn("Could not find the whip of the Witch crest's lash on the local hero");
-                return;
-            }
+            return;
+        }
 
-            whip = HeroCopies.Make(original.gameObject, attacks.transform);
-            whip.name = WhipName;
+        if (made) {
             whip.AddComponent<WitchLashWhip>().Character = playerObject;
         }
 
@@ -154,9 +145,8 @@ internal class WitchLash : AnimationEffect {
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     internal static bool Shows(GameObject playerObject) {
-        var attacks = playerObject.FindGameObjectInChildren("Attacks");
-        var whip = attacks == null ? null : attacks.FindGameObjectInChildren(WhipName);
-        return whip != null && whip.activeSelf;
+        var whip = playerObject.transform.Find(WhipPath);
+        return whip != null && whip.gameObject.activeSelf;
     }
 }
 

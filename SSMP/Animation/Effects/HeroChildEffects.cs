@@ -180,11 +180,6 @@ internal class HeroChildEffects : AnimationEffect {
     private const string AmplifyCopyPath = "Tool Effects/Amplify_Effect(Clone)";
 
     /// <summary>
-    /// The name of the dark around the edge of the view that some parts draw for the local player.
-    /// </summary>
-    private const string VignetteName = "Vignette Cutout";
-
-    /// <summary>
     /// The value of the second byte of a change for a part that is switched off: it is switched off.
     /// </summary>
     private const byte SwitchedOff = 0;
@@ -442,18 +437,16 @@ internal class HeroChildEffects : AnimationEffect {
         var on = effectInfo[1] == SwitchedOn;
         if (effectInfo[1] == FadesOut) {
             // Stays on until the change of it being switched off, as the part there does
-            var fading = GetCopy(playerObject, Paths[changed], false);
-            if (fading != null && fading.activeInHierarchy && fading.TryGetComponent<Animator>(out var animator)) {
+            var fading = playerObject.transform.Find(Paths[changed]);
+            if (fading != null && fading.gameObject.activeInHierarchy &&
+                fading.TryGetComponent<Animator>(out var animator)) {
                 animator.Play(DisappearState);
             }
         } else {
-            var part = GetCopy(playerObject, Paths[changed], on);
-            if (part != null) {
-                if (on) {
-                    Restart(part);
-                } else {
-                    part.SetActive(false);
-                }
+            if (!on) {
+                SwitchOff(playerObject, Paths[changed]);
+            } else if (CopyOf(playerObject, Paths[changed]) is { } part) {
+                Restart(part);
             }
         }
 
@@ -471,11 +464,7 @@ internal class HeroChildEffects : AnimationEffect {
             }
 
             if ((effectInfo[2 + i / 8] & (1 << (i % 8))) == 0) {
-                var copy = GetCopy(playerObject, Paths[i], false);
-                if (copy != null && copy.activeSelf) {
-                    copy.SetActive(false);
-                }
-
+                SwitchOff(playerObject, Paths[i]);
                 continue;
             }
 
@@ -484,7 +473,7 @@ internal class HeroChildEffects : AnimationEffect {
                 continue;
             }
 
-            var other = GetCopy(playerObject, Paths[i], true);
+            var other = CopyOf(playerObject, Paths[i]);
             if (other != null && !other.activeSelf) {
                 Restart(other);
             }
@@ -501,13 +490,20 @@ internal class HeroChildEffects : AnimationEffect {
     /// <param name="playerObject">The character of the other player.</param>
     public static void ResetCopies(GameObject playerObject) {
         foreach (var path in Paths) {
-            var copy = GetCopy(playerObject, path, false);
-            if (copy != null && copy.activeSelf) {
-                copy.SetActive(false);
-            }
+            SwitchOff(playerObject, path);
         }
 
         ShowBodyUnlessHidden(playerObject);
+    }
+
+    /// <summary>
+    /// Switches the copy of a part on the character of another player off, if there is one.
+    /// </summary>
+    private static void SwitchOff(GameObject playerObject, string path) {
+        var copy = playerObject.transform.Find(path);
+        if (copy != null && copy.gameObject.activeSelf) {
+            copy.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>
@@ -523,8 +519,8 @@ internal class HeroChildEffects : AnimationEffect {
             return;
         }
 
-        var standIn = GetCopy(playerObject, StandInPath, false);
-        body.enabled = (standIn == null || !standIn.activeSelf) && !HeroHidden.IsHidden(playerObject) &&
+        var standIn = playerObject.transform.Find(StandInPath);
+        body.enabled = (standIn == null || !standIn.gameObject.activeSelf) && !HeroHidden.IsHidden(playerObject) &&
                        !HeroRoomFigure.IsShown(playerObject) && !Bind.ShowsCurse(playerObject) &&
                        !WitchLash.Shows(playerObject);
     }
@@ -555,40 +551,6 @@ internal class HeroChildEffects : AnimationEffect {
     }
 
     /// <summary>
-    /// The copy of a part of the hero on the character of another player, at the same place under it as the part is
-    /// under the local hero, made from the local hero's own part when it is not there yet.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    /// <param name="path">The path of the part under the hero.</param>
-    /// <param name="create">Whether to make the copy when there is none yet.</param>
-    /// <returns>The copy, or null when there is none and none could or should be made.</returns>
-    public static GameObject? GetCopy(GameObject playerObject, string path, bool create) {
-        var names = path.Split('/');
-        var hero = HeroController.instance;
-        var original = hero != null ? hero.transform : null;
-        var current = playerObject.transform;
-
-        for (var i = 0; i < names.Length; i++) {
-            original = original != null ? original.Find(names[i]) : null;
-
-            var next = current.Find(names[i]);
-            if (next == null) {
-                if (!create || original == null) {
-                    return null;
-                }
-
-                next = i < names.Length - 1
-                    ? CreateStep(current, original)
-                    : CreateCopy(current, original, playerObject.transform);
-            }
-
-            current = next;
-        }
-
-        return current.gameObject;
-    }
-
-    /// <summary>
     /// The copy of a part of the hero on the character of another player, for a creature that looks for it there, like
     /// the place under the hero that one is drawn to as it is extracted from (see CoopSave.OwnExtracts), made from the
     /// local hero's part when there is none yet, or null when the local hero has no such part.
@@ -599,14 +561,9 @@ internal class HeroChildEffects : AnimationEffect {
     /// <param name="playerObject">The character of the other player.</param>
     /// <param name="path">The path of the part under the hero.</param>
     public static GameObject? GetFigurePart(GameObject playerObject, string path) {
-        var part = GetCopy(playerObject, path, false);
-        if (part != null) {
+        var part = HeroCopies.PartOn(playerObject, path, out var made);
+        if (part == null || !made) {
             return part;
-        }
-
-        part = GetCopy(playerObject, path, true);
-        if (part == null) {
-            return null;
         }
 
         foreach (var damager in part.GetComponentsInChildren<DamageEnemies>(true)) {
@@ -622,60 +579,19 @@ internal class HeroChildEffects : AnimationEffect {
     }
 
     /// <summary>
-    /// Makes an empty object on the way to a copied part, placed like the object on the way to the local part, so that
-    /// only the part itself is copied and never the objects around it.
+    /// The copy of a watched part on the character of another player (see <see cref="HeroCopies.PartOn"/>). A new one
+    /// loses what of the part is for the hero's own player alone, and a line of the linecaster is aimed.
     /// </summary>
-    private static Transform CreateStep(Transform parent, Transform original) {
-        var step = new GameObject(original.name).transform;
-        step.SetParent(parent, false);
-        step.localPosition = original.localPosition;
-        step.localRotation = original.localRotation;
-        step.localScale = original.localScale;
-        return step;
-    }
-
-    /// <summary>
-    /// Copies a part of the local hero, switched off, without whatever on it would shake the camera or the controller
-    /// of the local player, and turned towards the character it is on rather than towards the local hero.
-    /// </summary>
-    /// <param name="parent">Where the copy goes.</param>
-    /// <param name="original">The part of the local hero.</param>
-    /// <param name="character">The character of the other player, which the copy is on.</param>
-    private static Transform CreateCopy(Transform parent, Transform original, Transform character) {
-        // Made inside a holder that is switched off, so that nothing on the copy starts before it is switched on the
-        // way the other player's part was, even when the local part is showing right now
-        var holder = new GameObject("Hero Child Effect Holder");
-        holder.SetActive(false);
-
-        var copy = Object.Instantiate(HeroCopies.CleanOriginal(original.gameObject), holder.transform, false);
-        copy.name = original.name;
-        copy.SetActive(false);
-
-        // In what the other player wears, rather than in what the local player wears (see HeroCopies)
-        HeroCopies.DressCopy(character.gameObject, copy);
-
-        // Switched off rather than removed: switched off they do nothing, and the animation events that call some of
-        // them still find them
-        foreach (var shaker in copy.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
-            shaker.enabled = false;
+    /// <param name="playerObject">The character of the other player.</param>
+    /// <param name="path">The path of the part under the hero.</param>
+    /// <returns>The copy, or null when the hero has no such part.</returns>
+    internal static GameObject? CopyOf(GameObject playerObject, string path) {
+        var copy = HeroCopies.PartOn(playerObject, path, out var made);
+        if (copy == null || !made) {
+            return copy;
         }
 
-        foreach (var vibration in copy.GetComponentsInChildren<VibrationPlayer>(true)) {
-            vibration.enabled = false;
-        }
-
-        foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
-            shaker.enabled = false;
-        }
-
-        // The dark around the edge of the view that some parts draw over it, which is the local player's own
-        foreach (var vignette in copy.GetComponentsInChildren<Transform>(true)) {
-            if (vignette != null && vignette.name == VignetteName) {
-                Object.DestroyImmediate(vignette.gameObject);
-            }
-        }
-
-        if (LeftOutOfCopies.TryGetValue(original.name, out var leftOut)) {
+        if (LeftOutOfCopies.TryGetValue(path, out var leftOut)) {
             foreach (var name in leftOut) {
                 var part = copy.transform.Find(name);
                 if (part != null) {
@@ -684,32 +600,17 @@ internal class HeroChildEffects : AnimationEffect {
             }
         }
 
-        if (Array.IndexOf(Quiet, original.name) >= 0) {
+        if (Array.IndexOf(Quiet, path) >= 0) {
             foreach (var sound in copy.GetComponentsInChildren<AudioSource>(true)) {
                 sound.mute = true;
             }
         }
 
-        if (original.name is LinecasterLine.LooseName or LinecasterLine.TautName) {
-            copy.AddComponent<LinecasterLine>().Character = character.gameObject;
+        if (path is LinecasterLine.LoosePath or LinecasterLine.TautPath) {
+            copy.AddComponent<LinecasterLine>().Character = playerObject;
         }
 
-        // Some parts go by the way the hero faces, and name the local hero for it, which the copy would go by too
-        foreach (var flip in copy.GetComponentsInChildren<DeactivateOnParentScaleFlip>(true)) {
-            if (flip.parent != null && !flip.parent.IsChildOf(copy.transform)) {
-                flip.parent = character;
-            }
-        }
-
-        foreach (var match in copy.GetComponentsInChildren<MatchXScaleSignOnEnable>(true)) {
-            if (match.matchObject != null && !match.matchObject.IsChildOf(copy.transform)) {
-                match.matchObject = character;
-            }
-        }
-
-        copy.transform.SetParent(parent, false);
-        Object.Destroy(holder);
-        return copy.transform;
+        return copy;
     }
 
     /// <summary>

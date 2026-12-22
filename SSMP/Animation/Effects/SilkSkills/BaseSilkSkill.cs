@@ -1,8 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Util;
 using UnityEngine;
-using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
 
 namespace SSMP.Animation.Effects.SilkSkills;
@@ -15,11 +13,6 @@ internal abstract class BaseSilkSkill : DamageAnimationEffect {
     /// The name of the silk skills parent.
     /// </summary>
     private const string SilkSkillsObjectName = "Special Attacks";
-
-    /// <summary>
-    /// Cached object with silk skills.
-    /// </summary>
-    private static GameObject? _localSilkSkills;
 
     /// <summary>
     /// See <see cref="GetEffectInfo"/>. Determines if the player is using the Volt Filament.
@@ -64,39 +57,13 @@ internal abstract class BaseSilkSkill : DamageAnimationEffect {
     }
 
     /// <summary>
-    /// Attempts to find the local silk skills object.
-    /// </summary>
-    /// <param name="localSilkSkills">The silk skills object, if found.</param>
-    /// <returns>True if the object was found, otherwise false.</returns>
-    protected static bool TryGetLocalSilkSkills([MaybeNullWhen(false)] out GameObject localSilkSkills) {
-        // Find local silk skills
-        if (_localSilkSkills == null) {
-            _localSilkSkills = HeroController.instance.gameObject.FindGameObjectInChildren(SilkSkillsObjectName);
-            if (_localSilkSkills == null) {
-                Logger.Warn("Unable to find local Silk Silks object");
-                localSilkSkills = null;
-                return false;
-            }
-        }
-
-        // Find existing attacks
-        localSilkSkills = _localSilkSkills;
-        return true;
-    }
-
-    /// <summary>
-    /// Gets the silk skills object on a player.
+    /// Gets the silk skills object on a player, which every one is made with (see
+    /// <see cref="Game.Client.PlayerManager"/>).
     /// </summary>
     /// <param name="playerObject">The player to find silk skills on.</param>
     /// <returns>The found silk skills object.</returns>
     protected static GameObject GetPlayerSilkSkills(GameObject playerObject) {
-        var silkAttacks = playerObject.FindGameObjectInChildren(SilkSkillsObjectName);
-        if (silkAttacks == null) {
-            silkAttacks = new GameObject(SilkSkillsObjectName);
-            silkAttacks.transform.SetParentReset(playerObject.transform);
-        }
-
-        return silkAttacks;
+        return playerObject.transform.Find(SilkSkillsObjectName).gameObject;
     }
 
     /// <summary>
@@ -112,34 +79,20 @@ internal abstract class BaseSilkSkill : DamageAnimationEffect {
     }
 
     /// <summary>
-    /// Attempts to find or create a silk skill object.
+    /// The copy of a part of the hero's silk skills on a character, drawn as faint as the player chose each time it
+    /// comes out (see <see cref="HeroCopies.PartOn"/>).
     /// </summary>
     /// <param name="playerObject">The player using the skill.</param>
-    /// <param name="name">The name of the skill object.</param>
-    /// <param name="skill">The found or created skill object.</param>
-    /// <returns>True if the skill was created, false if it already existed or wasn't found.</returns>
-    protected static bool FindOrCreateSkill(GameObject playerObject, string name, out GameObject? skill) {
-        // Find existing object
-        var skills = GetPlayerSilkSkills(playerObject);
-        skill = skills.FindGameObjectInChildren(name);
-        if (skill) {
-            return false;
+    /// <param name="name">The name of the part.</param>
+    /// <param name="made">Whether the copy was made now, switched off.</param>
+    /// <returns>The copy, or null when the hero has no such part.</returns>
+    protected static GameObject? SkillPart(GameObject playerObject, string name, out bool made) {
+        var part = HeroCopies.PartOn(playerObject, $"{SilkSkillsObjectName}/{name}", out made);
+        if (part != null && made) {
+            TeammateEffects.FaintEachTime(part);
         }
 
-        // Copy from local attacks
-        if (!TryGetLocalSilkSkills(out var localSilkAttacks)) {
-            return false;
-        }
-
-        var localSkill = localSilkAttacks.FindGameObjectInChildren(name);
-        if (!localSkill) {
-            return false;
-        }
-
-        skill = HeroCopies.Make(localSkill, skills.transform);
-        skill.name = name;
-        TeammateEffects.FaintEachTime(skill);
-        return true;
+        return part;
     }
 
     /// <summary>

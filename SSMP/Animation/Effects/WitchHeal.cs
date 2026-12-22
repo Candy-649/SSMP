@@ -105,8 +105,7 @@ internal class WitchHeal : Bind {
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo is not [(byte) Kind.Heal] || HeroController.SilentInstance is not { } hero ||
-            !CreateObjects(playerObject, out var bindEffects)) {
+        if (effectInfo is not [(byte) Kind.Heal] || HeroController.SilentInstance is not { } hero) {
             return;
         }
 
@@ -115,8 +114,9 @@ internal class WitchHeal : Bind {
         var at = playerObject.transform.position;
         playerObject.GetComponent<SpriteFlash>().flashFocusHeal();
         var heal = (WitchBindEffects.HealEffects) HealEffectsField!.GetValue(tendrils);
-        var sparks = CreateEffectIfNotExists(bindEffects, HealSparksName);
+        var sparks = BindPart(BindEffectsOf(playerObject), HealSparksName, out _);
         if (sparks != null) {
+            sparks.SetActive(true);
             sparks.GetComponent<ParticleSystem>().Emit(heal.Emit.GetRandomValue(true));
         }
 
