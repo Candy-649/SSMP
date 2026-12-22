@@ -86,8 +86,8 @@ internal static class GameObjectUtil {
     }
 
     /// <summary>
-    /// Attempts to remove all components of a given type from a GameObject and all of its children with
-    /// <see cref="Object.DestroyImmediate(Object)"/>.
+    /// Attempts to remove all components of a given type from a GameObject and all of its children, those that are
+    /// switched off too, with <see cref="Object.DestroyImmediate(Object)"/>.
     /// </summary>
     /// <typeparam name="T">The type of component to remove.</typeparam>
     /// <param name="gameObject">The parent object.</param>
@@ -97,7 +97,7 @@ internal static class GameObjectUtil {
             return false;
         }
 
-        var components = gameObject.GetComponentsInChildren<T>();
+        var components = gameObject.GetComponentsInChildren<T>(true);
         foreach (var component in components) {
             Object.DestroyImmediate(component);
         }

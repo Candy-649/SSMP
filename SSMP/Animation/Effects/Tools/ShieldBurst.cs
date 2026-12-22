@@ -39,6 +39,7 @@ internal abstract class ShieldBurst : AnimationEffect {
             }
 
             burst = HeroCopies.Make(local, effects.transform);
+            HeroCopies.PutOutLight(burst);
             burst.name = CopyName;
             burst.transform.localPosition = new Vector3(0, 0, -0.02f);
             burst.transform.localScale = new Vector3(0.5f, 0.5f, 1);

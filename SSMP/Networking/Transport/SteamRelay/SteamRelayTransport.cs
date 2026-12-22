@@ -156,7 +156,10 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
             }
         }
 
-        _poller.Start();
+        // Nor would anything stop this thread again
+        if (_isConnected) {
+            _poller.Start();
+        }
     }
 
     /// <inheritdoc />

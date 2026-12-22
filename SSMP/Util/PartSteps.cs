@@ -13,7 +13,8 @@ namespace SSMP.Util;
 /// </summary>
 internal static class PartSteps {
     /// <summary>
-    /// How often each error came of what runs over and over, by what threw and where in it (see <see cref="Tell"/>).
+    /// How often each error came of what runs over and over, by its type and where it was thrown (see
+    /// <see cref="Tell"/>), whichever of many things was at hand then.
     /// </summary>
     private static readonly ConcurrentDictionary<string, int> Times = new();
 
@@ -52,7 +53,7 @@ internal static class PartSteps {
     /// <param name="what">What could not be done, as in "sync a lift".</param>
     /// <param name="error">The error.</param>
     public static void Tell(string what, Exception error) {
-        var times = Times.AddOrUpdate($"{what}|{error.GetType()}|{error.StackTrace}", 1, (_, before) => before + 1);
+        var times = Times.AddOrUpdate($"{error.GetType()}|{error.StackTrace}", 1, (_, before) => before + 1);
         if (times == 1) {
             Logger.Error($"Could not {what}, and the rest goes on without it:\n{error}");
         } else if (times is 10 or 100 or 1000 or 10000 or 100000 or 1000000) {

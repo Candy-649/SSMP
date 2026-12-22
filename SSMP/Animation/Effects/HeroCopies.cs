@@ -176,6 +176,7 @@ internal static class HeroCopies {
         copy.name = original.name;
         copy.SetActive(false);
         Quiet(copy);
+        PutOutLight(copy);
         DressCopy(character, copy);
 
         // Some parts go by the way the hero faces, and name the local hero for it, which the copy would go by too
@@ -197,16 +198,30 @@ internal static class HeroCopies {
     }
 
     /// <summary>
-    /// The name of the dark around the edge of the view that some parts draw for the local player.
+    /// The name of the light that some parts of the hero and some of what is thrown give in a dark room: the hole that
+    /// they make in the dark that the game draws over the view.
     /// </summary>
-    private const string VignetteName = "Vignette Cutout";
+    private const string LightName = "Vignette Cutout";
+
+    /// <summary>
+    /// Takes the light from a copy that goes on the character of another player, around whom the user wanted none in the
+    /// dark (09-22). What another player throws keeps its own: it lights the place in the room where it lies.
+    /// </summary>
+    /// <param name="copy">The copy, before anything on it wakes.</param>
+    public static void PutOutLight(GameObject copy) {
+        foreach (var part in copy.GetComponentsInChildren<Transform>(true)) {
+            if (part != null && part.name == LightName) {
+                Object.DestroyImmediate(part.gameObject);
+            }
+        }
+    }
 
     /// <summary>
     /// Keeps a copy that shows what another player does from shaking the local player's screen, rumbling their
-    /// controller, standing their game still for a moment and darkening the edge of their view, which are for the
-    /// player whose it is. The streak of a hit that took two masks stood the whole game still about 0.08 s, as the hurt
-    /// player's own streak does in their game, at each such hit of another player: 21 of 21 in the logs of 12-12, where
-    /// a hit of one mask stood nothing still (USER 12-15 "改掉吧").
+    /// controller and standing their game still for a moment, which are for the player whose it is. The streak of a hit
+    /// that took two masks stood the whole game still about 0.08 s, as the hurt player's own streak does in their game,
+    /// at each such hit of another player: 21 of 21 in the logs of 12-12, where a hit of one mask stood nothing still
+    /// (USER 12-15 "改掉吧").
     ///
     /// The copy is one that was made and not taken from the game's pool, so nothing goes missing from what the local
     /// player's own game shows next: put back into the pool as it ends, it is destroyed, as the pool does not know it.
@@ -231,12 +246,6 @@ internal static class HeroCopies {
 
         foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
             shaker.enabled = false;
-        }
-
-        foreach (var part in copy.GetComponentsInChildren<Transform>(true)) {
-            if (part != null && part.name == VignetteName) {
-                Object.DestroyImmediate(part.gameObject);
-            }
         }
     }
 
