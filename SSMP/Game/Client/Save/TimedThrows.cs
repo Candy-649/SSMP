@@ -231,20 +231,9 @@ internal static class TimedThrows {
         /// <summary>
         /// The dice of the run, as they are after its rolls so far.
         /// </summary>
-        public Random.State Dice = DiceOf(seed);
+        public Random.State Dice = SharedDice.DiceOf(seed);
 
         public readonly ThrownThings.Series? Names = names;
         public readonly float Visit = visit;
-
-        /// <summary>
-        /// The dice that a seed gives, without touching the game's own.
-        /// </summary>
-        private static Random.State DiceOf(int seed) {
-            var own = Random.state;
-            Random.InitState(seed);
-            var dice = Random.state;
-            Random.state = own;
-            return dice;
-        }
     }
 }

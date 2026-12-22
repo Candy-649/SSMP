@@ -1040,8 +1040,7 @@ internal enum CoopSaveUpdateKind : byte {
     /// <summary>
     /// The rounds that parts of the room that roll their own dice roll next in the scene host's game (see
     /// GamePatcher.RoomDice): <see cref="CoopSaveUpdate.Scene"/> names the scene, <see cref="CoopSaveUpdate.Names"/>
-    /// the paths of the parts, and <see cref="CoopSaveUpdate.Amounts"/> holds two numbers for each, what it rolls and
-    /// the round. With <see cref="CoopSaveUpdate.Key"/> 0 they rolled just now; with 1, it is what they rolled before
+    /// the paths of the parts with what each rolls, and <see cref="CoopSaveUpdate.Amounts"/> holds the round of each. With <see cref="CoopSaveUpdate.Key"/> 0 they rolled just now; with 1, it is what they rolled before
     /// the player it is for came into the room.
     /// </summary>
     RoomRolls,

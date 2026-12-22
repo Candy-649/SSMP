@@ -224,13 +224,8 @@ internal partial class CoopSave {
             Send(update);
         }
 
-        foreach (var (scene, parts) in GamePatcher.RoomRollsToTell) {
-            var update = RoomRolls(
-                scene,
-                parts.Select(roll => roll.Path).ToList(),
-                parts.SelectMany(roll => new[] { roll.Kind, roll.Next }).ToList(),
-                true
-            );
+        foreach (var (scene, parts, next) in GamePatcher.RoomRollsToTell) {
+            var update = RoomRolls(scene, parts, next, true);
             update.TargetId = player.Id;
             Send(update);
         }
@@ -238,16 +233,16 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The word of the rounds that parts of a scene of the room that roll their own dice roll next in this game, the
-    /// scene host's (see GamePatcher.RoomDice): the scene, the paths of the parts, by the part that they share first
-    /// (see GamePatcher.SharedPathParts), and for each what it rolls and the round; and whether it is what they rolled
+    /// scene host's (see GamePatcher.RoomDice): the scene, the paths of the parts with what each rolls, by the part that
+    /// they share first (see GamePatcher.SharedPathParts), and the round of each; and whether it is what they rolled
     /// before the player it is for came in, or what they rolled just now.
     /// </summary>
-    private static CoopSaveUpdate RoomRolls(string scene, List<string> paths, List<int> rounds, bool cameIn) {
+    private static CoopSaveUpdate RoomRolls(string scene, List<string> parts, List<int> rounds, bool cameIn) {
         return new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomRolls,
             Key = cameIn ? 1UL : 0UL,
             Scene = scene,
-            Names = GamePatcher.SharedPathParts(paths),
+            Names = GamePatcher.SharedPathParts(parts),
             Amounts = rounds
         };
     }
@@ -259,19 +254,17 @@ internal partial class CoopSave {
     /// </summary>
     private static void OnRoomRolls(ClientPlayerData player, CoopSaveUpdate update) {
         var cameIn = update.Key == 1;
-        var paths = GamePatcher.PathsFromShared(update.Names);
+        var parts = GamePatcher.PathsFromShared(update.Names);
         if (cameIn) {
             Logger.Info(
-                $"[Room dice] {paths.Count} part(s) of '{update.Scene}' rolled more than once in " +
+                $"[Room dice] {parts.Count} part(s) of '{update.Scene}' rolled more than once in " +
                 $"{player.Username}'s game before this game came in"
             );
             GamePatcher.TakeRoomRollsCameIn(update.Scene);
         }
 
-        for (var i = 0; i < paths.Count && 2 * i + 1 < update.Amounts.Count; i++) {
-            if (ScenePath.Find(paths[i], update.Scene) is { } thing) {
-                GamePatcher.TakeRoomRoll(thing, update.Amounts[2 * i], update.Amounts[2 * i + 1], cameIn);
-            }
+        for (var i = 0; i < parts.Count; i++) {
+            GamePatcher.TakeRoomRoll(update.Scene, parts[i], update.Amounts[i], cameIn);
         }
     }
 

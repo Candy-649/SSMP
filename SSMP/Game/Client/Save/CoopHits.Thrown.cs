@@ -259,7 +259,7 @@ internal partial class CoopHits {
         Collision2D collision
     ) {
         if (ThrownThings.Count > 0 && ThrownThings.TryGetMark(self.gameObject, out var mark)) {
-            ThrownThings.Rolling(mark.NextBounce(), () => orig(self, collision));
+            SharedDice.Rolling(mark.NextBounce(), () => orig(self, collision));
             return;
         }
 

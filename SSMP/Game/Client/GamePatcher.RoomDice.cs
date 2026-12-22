@@ -5,7 +5,6 @@ using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client;
 
@@ -24,6 +23,8 @@ namespace SSMP.Game.Client;
 ///   well (see GamePatcher.RoomTimed).
 /// - Where around its place a mine of a boss's room comes up, each time it does (MegaJellyZap.OnEnable,
 ///   up to half a unit each way): the same mine was up to a unit off in another game (USER 12-17 "那就同步骰子").
+/// - Whether an egg bursts at a player's touch, and where rubble rolls at one (see FigureBodyParts.RollTouch), the
+///   touches of each player counted for themselves.
 ///
 /// How many times a part rolled is counted by each game, and told by the scene host's game with each roll, as the
 /// larvae's rounds are (see GamePatcher.PlainCreatures; USER 11-30 "如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"):
@@ -34,57 +35,50 @@ namespace SSMP.Game.Client;
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
-    /// What the parts of the room roll, by their number in the words of the rounds: what each rolls, and the part.
-    /// </summary>
-    private static readonly (string What, Type Part)[] RoomRollKinds = [
-        ("delay", typeof(ActivateObjectRandomDelay)),
-        ("turn", typeof(RandomRotationRange)),
-        ("open", typeof(Gate)),
-        ("sway", typeof(FloatingPlatform)),
-        ("place", typeof(MegaJellyZap))
-    ];
-
-    /// <summary>
     /// The rolls of each thing of each part of the room in this visit of the room.
     /// </summary>
-    private static readonly Dictionary<(Component Part, string What), RoomRoll> RoomRolls = new();
+    private static readonly Dictionary<(GameObject Part, string What), RoomRoll> RoomRolls = new();
 
     /// <summary>
     /// The rolls of this frame in this game, the scene host's, which it tells the members in the room as the next frame
     /// starts, all in one word: the part, what it rolls, and the round that it rolls next.
     /// </summary>
-    private static readonly List<(Component Part, int Kind, int Next)> UntoldRoomRolls = [];
+    private static readonly List<(GameObject Part, string What, int Next)> UntoldRoomRolls = [];
+
+    /// <summary>
+    /// What stands between the path of a part and what it rolls in the words of the rounds: no name has it.
+    /// </summary>
+    private const char BeforeWhat = '\n';
 
     /// <summary>
     /// Tells the members in the room the rounds that parts of a scene of it roll next in this game, the scene host's:
-    /// the scene, the paths of the parts, and for each the number of what it rolls and the round.
+    /// the scene, the path of each part with what it rolls (see <see cref="BeforeWhat"/>), and the round of each.
     /// </summary>
     internal static Action<string, List<string>, List<int>>? TellsRoomRolls { get; set; }
 
     /// <summary>
     /// What the parts of the room rolled in this visit in this game, by scene, for a player who comes in: the parts that
-    /// rolled more than once, with the number of what they roll and the round that they roll next. One that rolled
+    /// rolled more than once, with what they roll and the round that they roll next. One that rolled
     /// once rolled as the room loaded, as it does in their game too, or its next roll is put right by the word that goes
     /// with it. Every scene of the room where a part rolled is told, with no parts if none rolled more than once, as the
     /// word also tells their game that what it rolled so far gets no word of its own (see
     /// <see cref="TakeRoomRollsCameIn"/>).
     /// </summary>
-    internal static IEnumerable<(string Scene, List<(string Path, int Kind, int Next)> Parts)> RoomRollsToTell =>
+    internal static IEnumerable<(string Scene, List<string> Parts, List<int> Next)> RoomRollsToTell =>
         RoomRolls.Where(roll => roll.Key.Part != null)
-            .GroupBy(roll => roll.Key.Part.gameObject.scene.name)
-            .Select(scene => (
-                scene.Key,
-                scene.Where(roll => roll.Value.Next > 1)
-                    .Select(roll => (ScenePath.Get(roll.Key.Part.transform), KindOf(roll.Key.What), roll.Value.Next))
-                    .ToList()
-            ));
+            .GroupBy(roll => roll.Key.Part.scene.name)
+            .Select(scene => {
+                var again = scene.Where(roll => roll.Value.Next > 1).ToList();
+                return (
+                    scene.Key, again.Select(roll => WordOf(roll.Key.Part, roll.Key.What)).ToList(),
+                    again.Select(roll => roll.Value.Next).ToList()
+                );
+            });
 
     /// <summary>
-    /// The number of what a part of the room rolls, in the words of the rounds (see <see cref="RoomRollKinds"/>).
+    /// A part of the room and what it rolls, as the words of the rounds name them.
     /// </summary>
-    private static int KindOf(string what) {
-        return Array.FindIndex(RoomRollKinds, kind => kind.What == what);
-    }
+    private static string WordOf(GameObject part, string what) => ScenePath.Get(part.transform) + BeforeWhat + what;
 
     /// <summary>
     /// The paths of parts of the room for a word, the part that they share first, then what each has after it, which
@@ -154,14 +148,14 @@ internal partial class GamePatcher {
     /// Hook for a part that switches something on a moment after it is switched on, which waits by the dice of the room.
     /// </summary>
     private static void OnDelayedSwitchOn(Action<ActivateObjectRandomDelay> orig, ActivateObjectRandomDelay self) {
-        RollAsRoom(self, "delay", () => orig(self));
+        RollAsRoom(self.gameObject, "delay", () => orig(self));
     }
 
     /// <summary>
     /// Hook for a part that turns itself as it starts, which turns by the dice of the room.
     /// </summary>
     private static void OnRandomTurn(Action<RandomRotationRange> orig, RandomRotationRange self) {
-        RollAsRoom(self, "turn", () => orig(self));
+        RollAsRoom(self.gameObject, "turn", () => orig(self));
     }
 
     /// <summary>
@@ -169,7 +163,7 @@ internal partial class GamePatcher {
     /// </summary>
     private static void OnGateOpen(Action<Gate> orig, Gate self) {
         var wasOpening = self.activated;
-        var round = RollAsRoom(self, "open", () => orig(self));
+        var round = RollAsRoom(self.gameObject, "open", () => orig(self));
         if (wasOpening || !self.activated) {
             return;
         }
@@ -184,14 +178,14 @@ internal partial class GamePatcher {
     /// Hook for a mine that comes up, which comes up around its place by the dice of the room.
     /// </summary>
     private static void OnMineComesUp(Action<MegaJellyZap> orig, MegaJellyZap self) {
-        RollAsRoom(self, "place", () => orig(self));
+        RollAsRoom(self.gameObject, "place", () => orig(self));
     }
 
     /// <summary>
     /// Hook for the start of a floating platform, which starts along its sway by the dice of the room.
     /// </summary>
     private static void OnFloatingPlatformStart(Action<FloatingPlatform> orig, FloatingPlatform self) {
-        RollAsRoom(self, "sway", () => orig(self));
+        RollAsRoom(self.gameObject, "sway", () => orig(self));
         Logger.Info(
             $"[Room dice] Floating platform '{ScenePath.Get(self.transform)}' sways from {self.overallSinOffset:0.###} " +
             "by the dice of the room"
@@ -206,8 +200,8 @@ internal partial class GamePatcher {
     /// it. A part that is not one of the room, such as one taken from the pool, rolls as the game does. Which round
     /// of the visit it was.
     /// </summary>
-    private static int RollAsRoom(Component part, string what, Action roll) {
-        if (!IsOfTheRoom(part)) {
+    internal static int RollAsRoom(GameObject part, string what, Action roll) {
+        if (!IsOfTheRoom(part.transform)) {
             roll();
             return 0;
         }
@@ -241,16 +235,9 @@ internal partial class GamePatcher {
             }
         }
 
-        var own = Random.state;
-        Random.InitState(SeedOf($"{OwnCreatures.RoomRollName(part.gameObject)} {what} {round}"));
-        try {
-            roll();
-        } finally {
-            Random.state = own;
-        }
-
+        Save.SharedDice.Rolling($"{OwnCreatures.RoomRollName(part)} {what} {round}", roll);
         if (role == true) {
-            UntoldRoomRolls.Add((part, KindOf(what), round + 1));
+            UntoldRoomRolls.Add((part, what, round + 1));
         }
 
         return round;
@@ -266,16 +253,11 @@ internal partial class GamePatcher {
         }
 
         foreach (var scene in UntoldRoomRolls.Where(roll => roll.Part != null)
-                     .GroupBy(roll => roll.Part.gameObject.scene.name)) {
-            var paths = new List<string>();
-            var amounts = new List<int>();
-            foreach (var (part, kind, next) in scene) {
-                paths.Add(ScenePath.Get(part.transform));
-                amounts.Add(kind);
-                amounts.Add(next);
-            }
-
-            TellsRoomRolls?.Invoke(scene.Key, paths, amounts);
+                     .GroupBy(roll => roll.Part.scene.name)) {
+            TellsRoomRolls?.Invoke(
+                scene.Key, scene.Select(roll => WordOf(roll.Part, roll.What)).ToList(),
+                scene.Select(roll => roll.Next).ToList()
+            );
         }
 
         UntoldRoomRolls.Clear();
@@ -287,20 +269,20 @@ internal partial class GamePatcher {
     /// part rolled before the player of this game came in. Otherwise the scene host's game rolled one that this game has
     /// not yet, which this game then rolls for the round told.
     /// </summary>
-    /// <param name="thing">The object of the part.</param>
-    /// <param name="kind">The number of what it rolls (see <see cref="RoomRollKinds"/>).</param>
+    /// <param name="scene">The scene of the part.</param>
+    /// <param name="word">The part and what it rolls, as the word names them (see <see cref="WordOf"/>).</param>
     /// <param name="next">The round that it rolls next there.</param>
     /// <param name="cameIn">Whether the word is of what it rolled before the player of this game came in.</param>
-    internal static void TakeRoomRoll(GameObject thing, int kind, int next, bool cameIn) {
+    internal static void TakeRoomRoll(string scene, string word, int next, bool cameIn) {
         // The game of the scene host goes by its own rounds: a word of the one before it, still on its way as this game
         // became it, is not taken
-        if (OwnCreatures.SceneRole?.Invoke() == true || kind < 0 || kind >= RoomRollKinds.Length ||
-            thing.GetComponent(RoomRollKinds[kind].Part) is not { } part) {
+        var ends = word.IndexOf(BeforeWhat);
+        if (OwnCreatures.SceneRole?.Invoke() == true || ScenePath.Find(word[..ends], scene) is not { } thing) {
             return;
         }
 
-        var what = RoomRollKinds[kind].What;
-        var key = (part, what);
+        var what = word[(ends + 1)..];
+        var key = (thing, what);
         if (!RoomRolls.TryGetValue(key, out var rolls)) {
             RoomRolls[key] = rolls = new RoomRoll();
         }
@@ -336,7 +318,7 @@ internal partial class GamePatcher {
         }
 
         foreach (var (key, rolls) in RoomRolls) {
-            if (key.Part != null && key.Part.gameObject.scene.name == scene) {
+            if (key.Part != null && key.Part.scene.name == scene) {
                 rolls.RolledUntold = false;
             }
         }

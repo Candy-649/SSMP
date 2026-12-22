@@ -543,7 +543,7 @@ internal partial class GamePatcher {
         try {
             for (var window = (long) System.Math.Floor(now / length);; window++) {
                 var start = window * length;
-                Random.InitState(SeedOf($"{place} gaps {window.ToString(CultureInfo.InvariantCulture)}"));
+                Random.InitState(Save.SharedDice.SeedOf($"{place} gaps {window.ToString(CultureInfo.InvariantCulture)}"));
                 var at = start;
                 for (var number = 0;; number++) {
                     at += timer.delayBetween.GetRandomValue();
@@ -567,11 +567,6 @@ internal partial class GamePatcher {
     private static string PlaceOf(ActivateRandomChildrenTimer timer) {
         return $"{timer.gameObject.scene.name}/{ScenePath.Get(timer.transform)}";
     }
-
-    /// <summary>
-    /// The seed of dice under a name, the same in every game.
-    /// </summary>
-    private static int SeedOf(string name) => unchecked((int) StableHash.Of(name));
 
     /// <summary>
     /// Whether a part is one of the room itself, which every game has in the same place: in a scene rather than kept
@@ -615,7 +610,7 @@ internal partial class GamePatcher {
         if (TicksWaited.Remove(timer, out var tick)) {
             _ownDice = Random.state;
             _dicedTimer = timer;
-            Random.InitState(SeedOf(
+            Random.InitState(Save.SharedDice.SeedOf(
                 $"{PlaceOf(timer)} pick {tick.Window.ToString(CultureInfo.InvariantCulture)} " +
                 tick.Number.ToString(CultureInfo.InvariantCulture)
             ));

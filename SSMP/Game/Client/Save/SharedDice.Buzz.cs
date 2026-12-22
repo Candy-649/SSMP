@@ -74,10 +74,7 @@ internal static partial class SharedDice {
                 return;
             }
 
-            var game = Random.state;
-            Random.InitState(seed);
-            dice = (visit, Random.state);
-            Random.state = game;
+            dice = (visit, DiceOf(seed));
         }
 
         var own = Random.state;

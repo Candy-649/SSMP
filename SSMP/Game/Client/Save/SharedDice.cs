@@ -62,6 +62,42 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
+    /// Does something that rolls with dice that every game makes alike from the same seed, and hands the game back its
+    /// own.
+    /// </summary>
+    internal static void Rolling(int seed, Action roll) {
+        var own = Random.state;
+        Random.InitState(seed);
+        try {
+            roll();
+        } finally {
+            Random.state = own;
+        }
+    }
+
+    /// <summary>
+    /// Does something that rolls with the dice of a name, which every game makes alike from the same name, and hands the
+    /// game back its own.
+    /// </summary>
+    internal static void Rolling(string name, Action roll) => Rolling(SeedOf(name), roll);
+
+    /// <summary>
+    /// The seed of the dice of a name, the same in every game.
+    /// </summary>
+    internal static int SeedOf(string name) => unchecked((int) StableHash.Of(name));
+
+    /// <summary>
+    /// The dice that a seed gives, without touching the game's own.
+    /// </summary>
+    internal static Random.State DiceOf(int seed) {
+        var own = Random.state;
+        Random.InitState(seed);
+        var dice = Random.state;
+        Random.state = own;
+        return dice;
+    }
+
+    /// <summary>
     /// How many numbers the state of <see cref="Random"/> is.
     /// </summary>
     private const int StateSize = 4;
@@ -833,7 +869,7 @@ internal static partial class SharedDice {
 
         named.SongGoesOn = number != SongDice.Rest;
         var part = number == SongDice.Wait ? named.SongWaits++ : 0;
-        ThrownThings.Rolling(
+        Rolling(
             ThrownThings.Seed(named.Name, Identify("", "", "song " + number, part), named.Song), roll
         );
     }
@@ -872,7 +908,7 @@ internal static partial class SharedDice {
         NameOwn(creature);
         var named = NamedRollers[creature];
         var result = default(T)!;
-        ThrownThings.Rolling(
+        Rolling(
             ThrownThings.Seed(named.Name, Identify("", nameof(Walker), "", 0), named.Walks++), () => result = roll()
         );
         return result;
@@ -913,7 +949,7 @@ internal static partial class SharedDice {
     public static void RollForBounce(GameObject thing, Action bounce) {
         NameOwn(thing);
         var named = NamedRollers[thing];
-        ThrownThings.Rolling(
+        Rolling(
             ThrownThings.Seed(named.Name, Identify("", nameof(ObjectBounce), "", 0), named.Bounces++), bounce
         );
     }
@@ -945,7 +981,7 @@ internal static partial class SharedDice {
     public static void RollForCorpse(GameObject thing, Action roll) {
         NameOwn(thing);
         var named = NamedRollers[thing];
-        ThrownThings.Rolling(
+        Rolling(
             ThrownThings.Seed(named.Name, Identify("", nameof(EnemyDeathEffects), "", 0), named.Corpses++), roll
         );
     }
@@ -1142,7 +1178,7 @@ internal static partial class SharedDice {
         // A thing that a creature threw rolls by its name, the same in every game (ThrownThings), whatever set it off
         if (ThrownThings.Count > 0 && self.Fsm?.FsmComponent is { } thrownFsm &&
             ThrownThings.TryGetMark(thrownFsm.gameObject, out var mark)) {
-            ThrownThings.Rolling(mark.NextRoll(IdentifyThrown(self, thrownFsm, mark)), EnterCall(orig, self));
+            Rolling(mark.NextRoll(IdentifyThrown(self, thrownFsm, mark)), EnterCall(orig, self));
             return;
         }
 
@@ -1165,7 +1201,7 @@ internal static partial class SharedDice {
             var roller = Identify(self, namedFsm);
             named.Times.TryGetValue(roller, out var times);
             named.Times[roller] = times + 1;
-            ThrownThings.Rolling(
+            Rolling(
                 SeedFor(named.Name, named.Table, roller, times, namedFsm.gameObject), EnterCall(orig, self)
             );
             return;
@@ -1494,7 +1530,7 @@ internal static partial class SharedDice {
         var seed = WaitingTables.TryGetValue(name, out var table) && table.TryGet(action, 0, out var rolled)
             ? rolled
             : ThrownThings.Seed(name, action, 0);
-        ThrownThings.Rolling(seed, () => result = roll());
+        Rolling(seed, () => result = roll());
         return result;
     }
 

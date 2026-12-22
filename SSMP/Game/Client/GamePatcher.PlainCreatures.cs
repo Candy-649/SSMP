@@ -9,7 +9,6 @@ using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using OpCodes = Mono.Cecil.Cil.OpCodes;
-using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client;
 
@@ -371,15 +370,10 @@ internal partial class GamePatcher {
     /// its kind in the room has.
     /// </summary>
     private static void RollAlike(GameObject thing, string what, Action roll, int round = 0) {
-        var own = Random.state;
         var visit = OwnCreatures.VisitOf?.Invoke(thing).ToString(CultureInfo.InvariantCulture);
-        var name = $"{thing.scene.name}/{thing.name} {what} {visit} {round.ToString(CultureInfo.InvariantCulture)}";
-        Random.InitState(unchecked((int) StableHash.Of(name)));
-        try {
-            roll();
-        } finally {
-            Random.state = own;
-        }
+        Save.SharedDice.Rolling(
+            $"{thing.scene.name}/{thing.name} {what} {visit} {round.ToString(CultureInfo.InvariantCulture)}", roll
+        );
     }
 
     /// <summary>

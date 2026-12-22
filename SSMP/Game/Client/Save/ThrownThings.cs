@@ -429,21 +429,6 @@ internal static class ThrownThings {
     }
 
     /// <summary>
-    /// Does something with the dice of a named thing, and hands the game back its own.
-    /// </summary>
-    /// <param name="seed">The dice of the thing for this roll.</param>
-    /// <param name="action">What rolls.</param>
-    public static void Rolling(int seed, Action action) {
-        var own = Random.state;
-        Random.InitState(seed);
-        try {
-            action();
-        } finally {
-            Random.state = own;
-        }
-    }
-
-    /// <summary>
     /// The dice for a roll of a thrown thing: from its key, what rolls and how many times it rolled before (32-bit
     /// FNV-1a, which is the same in every game).
     /// </summary>

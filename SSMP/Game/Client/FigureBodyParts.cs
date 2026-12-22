@@ -2,11 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client;
 
@@ -28,7 +26,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///   does it to them, nor for a plate that went down for a member who was here first (see <see cref="PressAlone"/>).
 /// - Eggs that burst at a touch, three times in ten, and rubble that rolls away at a touch by the dice, each game
 ///   rolled by itself for the same touch. A touch of a player now rolls from the room, what was touched, who touched
-///   it and how many times they did, the same in every game, with nothing sent (USER 12-20 "就一定要发随机数才可以？").
+///   it and how many times they did, the same in every game (USER 12-20 "就一定要发随机数才可以？"), as one of the things
+///   that roll by the dice of the room (see GamePatcher.RollAsRoom), whose rounds the scene host's game tells. Each
+///   game counted the touches by itself at first: one whose player came in after the partner had run through a heap of
+///   rubble began at the first of them, and threw the pieces another way for as long as both stayed.
 /// </summary>
 internal static class FigureBodyParts {
     /// <summary>
@@ -56,11 +57,6 @@ internal static class FigureBodyParts {
     /// before it opens or calls what it is wired to, and before it comes up again.
     /// </summary>
     private static readonly Dictionary<PressurePlateBase, GameObject> Holders = new();
-
-    /// <summary>
-    /// How many times each player touched each thing that rolls at a touch, in the rooms there are.
-    /// </summary>
-    private static readonly Dictionary<(Component Part, string Player), int> Touches = new();
 
     /// <summary>
     /// Whether a plate is being pressed for a member who was here first, which nothing stands on.
@@ -133,19 +129,19 @@ internal static class FigureBodyParts {
         yield return (
             typeof(TouchBreak).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
             new Action<Action<TouchBreak, Collider2D>, TouchBreak, Collider2D>(
-                (orig, self, other) => RollAlike(self, other, () => orig(self, other))
+                (orig, self, other) => RollTouch(self, other, () => orig(self, other))
             )
         );
         yield return (
             typeof(PushableRubble).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
             new Action<Action<PushableRubble, Collider2D>, PushableRubble, Collider2D>(
-                (orig, self, other) => RollAlike(self, other, () => orig(self, other))
+                (orig, self, other) => RollTouch(self, other, () => orig(self, other))
             )
         );
     }
 
     /// <summary>
-    /// Forgets what stood on the parts of a room that went, and what touched them.
+    /// Forgets what stood on the parts of a room that went.
     /// </summary>
     internal static void ForgetGone() {
         foreach (var part in StoodOn.Keys.Where(part => part == null).ToList()) {
@@ -164,15 +160,11 @@ internal static class FigureBodyParts {
             Holders.Remove(plate);
         }
 
-        foreach (var key in Touches.Keys.Where(key => key.Part == null).ToList()) {
-            Touches.Remove(key);
-        }
-
         Mechanisms.Clear();
     }
 
     /// <summary>
-    /// Forgets all that stood on parts and touched them, as the bodies go.
+    /// Forgets all that stood on parts, as the bodies go.
     /// </summary>
     internal static void Forget() {
         StoodOn.Clear();
@@ -180,7 +172,6 @@ internal static class FigureBodyParts {
         MachineInside.Clear();
         Mechanisms.Clear();
         Holders.Clear();
-        Touches.Clear();
     }
 
     /// <summary>
@@ -491,28 +482,14 @@ internal static class FigureBodyParts {
     }
 
     /// <summary>
-    /// Lets a player's touch of a thing that rolls at a touch roll from what is the same in every game: the room and
-    /// its visit, where the thing is, who touched it and how many times they did. A touch of anything else rolls with
-    /// the game's own dice, which go on afterwards as they were.
+    /// Lets a player's touch of a thing that rolls at a touch roll by the dice of the room, the rounds of each player's
+    /// touches for themselves. A touch of anything else rolls with the game's own dice.
     /// </summary>
-    private static void RollAlike(Component part, Collider2D other, Action touch) {
-        if (FigureBody.PlayerOf(other) is not { } player) {
+    private static void RollTouch(Component part, Collider2D other, Action touch) {
+        if (FigureBody.PlayerOf(other) is { } player) {
+            GamePatcher.RollAsRoom(part.gameObject, "touch by " + player, touch);
+        } else {
             touch();
-            return;
-        }
-
-        var key = (part, player);
-        var times = Touches.TryGetValue(key, out var before) ? before + 1 : 1;
-        Touches[key] = times;
-
-        var dice = Random.state;
-        Random.InitState(unchecked((int) StableHash.Of(
-            $"{OwnCreatures.RoomRollName(part.gameObject)} touched by {player} {times}"
-        )));
-        try {
-            touch();
-        } finally {
-            Random.state = dice;
         }
     }
 }
