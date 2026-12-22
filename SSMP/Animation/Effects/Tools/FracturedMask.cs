@@ -34,7 +34,6 @@ internal class FracturedMask : AnimationEffect {
 
         if (mask == null) return;
 
-        mask.DestroyComponent<CameraControlAnimationEvents>();
         TeammateEffects.Faint(mask, false);
     }
 }

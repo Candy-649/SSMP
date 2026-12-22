@@ -105,8 +105,7 @@ internal class BindBurst : Bind {
             return null;
         }
 
-        // Remove camera and haze components
-        mirror.DestroyComponentsInChildren<CameraControlAnimationEvents>();
+        // Remove haze
         mirror.DestroyGameObjectInChildren("haze2");
 
         return mirror;
@@ -200,11 +199,10 @@ internal class BindBurst : Bind {
             return;
         }
 
-        // Remove camera controls if object was created, and what the tendrils do to the hero (WitchBindEffects): on the
-        // copy it healed this game's player for each creature it touched, flashed them, and stopped and shook this
-        // game, while it is the binding player's, whose own game does it
+        // Remove from a new copy what the tendrils do to the hero (WitchBindEffects): on the copy it healed this game's
+        // player for each creature it touched, flashed them, and stopped and shook this game, while it is the binding
+        // player's, whose own game does it
         if (effectWasCreated) {
-            witchBind.DestroyComponent<CameraControlAnimationEvents>();
             witchBind.DestroyComponent<WitchBindEffects>();
         }
 

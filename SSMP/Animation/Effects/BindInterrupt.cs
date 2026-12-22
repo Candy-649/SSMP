@@ -52,9 +52,8 @@ internal class BindInterrupt : Bind {
         var audio = GetOrFindBindFsm().GetFirstAction<PlayAudioEvent>(stateName);
         AudioUtil.PlayAudio(audio, bindEffects.transform.parent.gameObject);
 
-        // Remove haze and camera controls
+        // Remove haze
         burst.DestroyGameObjectInChildren("haze2");
-        burst.DestroyComponentsInChildren<CameraControlAnimationEvents>();
     }
 
     /// <summary>
@@ -87,8 +86,7 @@ internal class BindInterrupt : Bind {
         AudioUtil.PlayAudio(audio, bindBell);
 
 
-        // Remove camera control and haze
-        bindBell.DestroyComponentsInChildren<CameraControlAnimationEvents>();
+        // Remove haze
         bindBell.DestroyGameObjectInChildren("haze2 (1)");
 
         // Add hitbox if appropriate

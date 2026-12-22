@@ -25,11 +25,9 @@ internal static class EffectUtils {
     }
 
     /// <summary>
-    /// Makes a copy of a thing from the pool for the character of another player, at a place and dressed as them, quiet
-    /// before anything on it starts: without what shakes the camera or the local player's controller - which a
-    /// component switched off still does when a state machine calls it, so it is taken out - without what turns it the
-    /// way the local hero faces, and without the parts named, such as what a thing draws over the whole screen of the
-    /// player whose it is. It goes after a while.
+    /// Makes a copy of a thing from the pool for the character of another player, at a place and dressed as them,
+    /// without what turns it the way the local hero faces and without the parts named, such as what a thing draws over
+    /// the whole screen of the player whose it is, before anything on it starts. It goes after a while.
     /// </summary>
     /// <param name="prefab">The thing from the pool.</param>
     /// <param name="position">Where it goes.</param>
@@ -48,20 +46,8 @@ internal static class EffectUtils {
         holder.SetActive(false);
         var copy = HeroCopies.Make(prefab, holder.transform, character);
 
-        foreach (var vibration in copy.GetComponentsInChildren<VibrationPlayer>(true)) {
-            Object.DestroyImmediate(vibration);
-        }
-
         foreach (var facing in copy.GetComponentsInChildren<MatchHeroFacing>(true)) {
             Object.DestroyImmediate(facing);
-        }
-
-        foreach (var shaker in copy.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
-            shaker.enabled = false;
-        }
-
-        foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
-            shaker.enabled = false;
         }
 
         foreach (var part in copy.GetComponentsInChildren<Transform>(true)) {

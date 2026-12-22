@@ -95,13 +95,11 @@ internal class Death : AnimationEffect {
 
         // Transition from growing the crystals to exploding them
         var localDestroyEffects = prefab.FindGameObjectInChildren("Destroy Effects");
-        var destroyEffects = EffectUtils.SpawnGlobalPoolObject(
+        EffectUtils.SpawnGlobalPoolObject(
             localDestroyEffects, 
             playerObject.transform, 
             5
         );
-
-        destroyEffects?.DestroyComponent<CameraShakeOnEnable>();
 
         // Hide the player. They're shown as a separate frosted object in the next step
         HidePlayer(playerObject);

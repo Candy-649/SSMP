@@ -43,17 +43,6 @@ internal abstract class ShieldBurst : AnimationEffect {
             burst.transform.localPosition = new Vector3(0, 0, -0.02f);
             burst.transform.localScale = new Vector3(0.5f, 0.5f, 1);
 
-            burst.DestroyComponent<CameraControlAnimationEvents>();
-            foreach (var shaker in burst.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
-                shaker.enabled = false;
-            }
-
-            foreach (var vignette in burst.GetComponentsInChildren<Transform>(true)) {
-                if (vignette != null && vignette.name == "Vignette Cutout") {
-                    UnityEngine.Object.DestroyImmediate(vignette.gameObject);
-                }
-            }
-
             TeammateEffects.FaintEachTime(burst);
         }
 

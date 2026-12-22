@@ -154,7 +154,6 @@ internal class SilkSpear : BaseSilkSkill {
         // Remove specific children and their components
         var child = spear.FindGameObjectInChildren("needle_throw_simple");
         if (child) {
-            child.DestroyComponent<CameraControlAnimationEvents>();
             child.DestroyComponent<CaptureAnimationEvent>();
 
             var bloom1 = child

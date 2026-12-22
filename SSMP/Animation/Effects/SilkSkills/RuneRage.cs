@@ -152,10 +152,9 @@ internal class RuneRage : BaseSilkSkill {
             localSonar = sonarPicker.FalseGameObject.Value;
         }
 
-        // Spawn and remove components
+        // Spawn sonar
         var sonarParent = EffectUtils.SpawnGlobalPoolObject(localSonar, playerObject.transform, 2f);
         if (sonarParent != null) {
-            sonarParent.DestroyComponentsInChildren<CameraControlAnimationEvents>();
             TeammateEffects.Faint(sonarParent, false);
         }
 
@@ -169,7 +168,6 @@ internal class RuneRage : BaseSilkSkill {
         if (shaman == null) return;
 
         shaman.DestroyComponent<HeroShamanRuneEffect>();
-        shaman.DestroyComponent<CameraControlAnimationEvents>();
         TeammateEffects.Faint(shaman, false);
     }
 
@@ -385,9 +383,6 @@ internal class RuneRage : BaseSilkSkill {
             }
 
         }
-
-        // Remove camera controller
-        blast.DestroyComponentsInChildren<CameraControlAnimationEvents>();
 
         // Cull while offscreen (fixes bug)
         var animator = blast.GetComponentInChildren<Animator>();

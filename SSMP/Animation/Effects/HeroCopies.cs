@@ -179,28 +179,8 @@ internal static class HeroCopies {
         var copy = Object.Instantiate(original.gameObject, Holder(), false);
         copy.name = original.name;
         copy.SetActive(false);
+        Quiet(copy);
         DressCopy(character, copy);
-
-        // Switched off rather than removed: switched off they do nothing, and the animation events that call some of
-        // them still find them
-        foreach (var shaker in copy.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
-            shaker.enabled = false;
-        }
-
-        foreach (var vibration in copy.GetComponentsInChildren<VibrationPlayer>(true)) {
-            vibration.enabled = false;
-        }
-
-        foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
-            shaker.enabled = false;
-        }
-
-        // The dark around the edge of the view that some parts draw over it, which is the local player's own
-        foreach (var vignette in copy.GetComponentsInChildren<Transform>(true)) {
-            if (vignette != null && vignette.name == VignetteName) {
-                Object.DestroyImmediate(vignette.gameObject);
-            }
-        }
 
         // Some parts go by the way the hero faces, and name the local hero for it, which the copy would go by too
         foreach (var flip in copy.GetComponentsInChildren<DeactivateOnParentScaleFlip>(true)) {
@@ -224,6 +204,45 @@ internal static class HeroCopies {
     /// The name of the dark around the edge of the view that some parts draw for the local player.
     /// </summary>
     private const string VignetteName = "Vignette Cutout";
+
+    /// <summary>
+    /// Keeps a copy that shows what another player does from shaking the local player's screen, rumbling their
+    /// controller, standing their game still for a moment and darkening the edge of their view, which are for the
+    /// player whose it is. The streak of a hit that took two masks stood the whole game still about 0.08 s, as the hurt
+    /// player's own streak does in their game, at each such hit of another player: 21 of 21 in the logs of 12-12, where
+    /// a hit of one mask stood nothing still (USER 12-15 "改掉吧").
+    ///
+    /// The copy is one that was made and not taken from the game's pool, so nothing goes missing from what the local
+    /// player's own game shows next: put back into the pool as it ends, it is destroyed, as the pool does not know it.
+    /// Its sounds stay, for whoever makes the copy to choose which are heard.
+    /// </summary>
+    /// <param name="copy">The copy, before anything on it wakes.</param>
+    public static void Quiet(GameObject copy) {
+        foreach (var freezer in copy.GetComponentsInChildren<FreezeMomentOnEnable>(true)) {
+            Object.DestroyImmediate(freezer);
+        }
+
+        // Taken out, as one that is switched off still rumbles when a state machine calls it, which looks for it first
+        foreach (var vibration in copy.GetComponentsInChildren<VibrationPlayer>(true)) {
+            Object.DestroyImmediate(vibration);
+        }
+
+        // Switched off rather than taken out: switched off they do nothing, and the animation events that call them
+        // still find them
+        foreach (var shaker in copy.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
+            shaker.enabled = false;
+        }
+
+        foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
+            shaker.enabled = false;
+        }
+
+        foreach (var part in copy.GetComponentsInChildren<Transform>(true)) {
+            if (part != null && part.name == VignetteName) {
+                Object.DestroyImmediate(part.gameObject);
+            }
+        }
+    }
 
     /// <summary>
     /// A part of the local hero by its path, as the game made it, or as it is now for one that the hero did not have as
@@ -276,8 +295,8 @@ internal static class HeroCopies {
     /// <summary>
     /// Makes a copy of an object under a part of the world, dressed as the given character of another player, or else
     /// as the one that the part belongs to, and placed under it as <see cref="Object.Instantiate(Object, Transform)"/>
-    /// places a copy. For no character, it is a plain copy. A part of the local hero is copied as the game made it (see
-    /// <see cref="CleanOriginal"/>).
+    /// places a copy. A part of the local hero is copied as the game made it (see <see cref="CleanOriginal"/>), and
+    /// the copy is quiet (see <see cref="Quiet"/>).
     /// </summary>
     /// <param name="original">The object of the local hero, or the game's own, to copy.</param>
     /// <param name="parent">Where the copy goes.</param>
@@ -285,6 +304,7 @@ internal static class HeroCopies {
     /// <returns>The copy.</returns>
     public static GameObject Make(GameObject original, Transform parent, GameObject? character = null) {
         var copy = Object.Instantiate(CleanOriginal(original), Holder(), false);
+        Quiet(copy);
         var dressedAs = character != null ? character : CharacterOf?.Invoke(parent);
         if (dressedAs != null) {
             DressCopy(dressedAs, copy);
@@ -296,7 +316,9 @@ internal static class HeroCopies {
 
     /// <summary>
     /// Makes a copy of an object for the character of another player that goes into the room by itself, at a place,
-    /// dressed as that character, as <see cref="Object.Instantiate(Object, Vector3, Quaternion)"/> places a copy.
+    /// dressed as that character, as <see cref="Object.Instantiate(Object, Vector3, Quaternion)"/> places a copy. It
+    /// is as its original is: what comes this way is quiet already (see <see cref="Tools.ToolCopies"/>), has nothing to
+    /// quiet, or is this game's own of what every game has as its own and is kept whole.
     /// </summary>
     /// <param name="original">The object of the local hero, or the game's own, to copy.</param>
     /// <param name="character">The character of the player whose it is.</param>

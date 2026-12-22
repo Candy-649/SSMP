@@ -50,7 +50,6 @@ internal class MagmaBell : AnimationEffect {
             magmaStart.transform.localPosition = Vector3.zero;
             magmaStart.transform.localScale = new Vector3(0.5f, 0.5f, 1);
             magmaStart.name = MagmaBellStartName;
-            magmaStart.DestroyComponent<CameraControlAnimationEvents>();
             TeammateEffects.FaintEachTime(magmaStart);
         }
 
@@ -77,7 +76,6 @@ internal class MagmaBell : AnimationEffect {
 
             magmaRecharge.transform.localPosition = Vector3.zero;
             magmaRecharge.name = MagmaBellRechargeName;
-            magmaRecharge.DestroyComponent<CameraControlAnimationEvents>();
             TeammateEffects.FaintEachTime(magmaRecharge);
         }
 

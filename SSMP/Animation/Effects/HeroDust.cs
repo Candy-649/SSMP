@@ -602,13 +602,12 @@ internal class HeroDust : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Makes dust from the game's own, switched off, at a place, without what on it makes sound, shakes the camera or
-    /// the controller, or stands the game still for a moment. The noise that creatures hear it makes, as the other
-    /// player's own dust makes it in their game (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). It
-    /// is made rather than taken from the game's pool, so that nothing goes missing from the local hero's own dust; its
-    /// end, which would put it back in the pool, destroys it. The spark of another player's harpoon striking a wall
-    /// (see <see cref="HeroHarpoon"/>) and the streak of a hit on another player (see <see cref="HeroHit"/>) are made
-    /// this way too.
+    /// Makes dust from the game's own, switched off, at a place, quiet (see <see cref="HeroCopies.Quiet"/>) and without
+    /// what on it makes sound. The noise that creatures hear it makes, as the other player's own dust makes it in their
+    /// game (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). It is made rather than taken from the
+    /// game's pool, so that nothing goes missing from the local hero's own dust; its end, which would put it back in
+    /// the pool, destroys it. The spark of another player's harpoon striking a wall (see <see cref="HeroHarpoon"/>) and
+    /// the streak of a hit on another player (see <see cref="HeroHit"/>) are made this way too.
     /// </summary>
     /// <returns>The dust, or null if there is no such dust.</returns>
     internal static GameObject? MakeDust(GameObject? prefab, Vector3 position) {
@@ -621,6 +620,7 @@ internal class HeroDust : AnimationEffect, ILook {
         holder.SetActive(false);
         var dust = Object.Instantiate(prefab, holder.transform, false);
         dust.SetActive(false);
+        HeroCopies.Quiet(dust);
         dust.transform.SetParent(null, false);
         Object.Destroy(holder);
 
@@ -630,28 +630,8 @@ internal class HeroDust : AnimationEffect, ILook {
             audio.mute = true;
         }
 
-        // Switched off rather than removed, like on the copies of the hero's parts: switched off, they do nothing
         foreach (var sound in dust.GetComponentsInChildren<PlayRandomAudioEvent>(true)) {
             sound.enabled = false;
-        }
-
-        foreach (var vibration in dust.GetComponentsInChildren<VibrationPlayer>(true)) {
-            vibration.enabled = false;
-        }
-
-        foreach (var shaker in dust.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
-            shaker.enabled = false;
-        }
-
-        foreach (var shaker in dust.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
-            shaker.enabled = false;
-        }
-
-        // The streak of a hit that took two masks stood the whole game still about 0.08 s, as the hurt player's own
-        // streak does in their game, at each such hit of another player: 21 of 21 in the logs of 12-12, where a hit of
-        // one mask stood nothing still (USER 12-15 "改掉吧")
-        foreach (var freezer in dust.GetComponentsInChildren<FreezeMomentOnEnable>(true)) {
-            freezer.enabled = false;
         }
 
         return dust;

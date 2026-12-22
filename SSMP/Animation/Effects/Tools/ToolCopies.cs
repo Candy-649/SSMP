@@ -1622,9 +1622,8 @@ internal static class ToolCopies {
     /// gives them (ThrownTool.PvpDamageOf), and what is as the game has it (ToolCopyRules.AsInTheGame). Taken out of it
     /// is what would reach into this game: what breaks it by this player's view, spends this player's tools, deals its
     /// damage by any other way than a hit, ends the local player's own dust clouds, lets this player's attacks knock it
-    /// about, or lets this player pick it up. Switched off rather than taken out is what shakes the screen, since the
-    /// animation events that call it still find it. What every game has as its own is kept whole, as this game's own
-    /// (see ToolCopyRules.GetEveryGamesOwn).
+    /// about, or lets this player pick it up; and it is quiet (see <see cref="HeroCopies.Quiet"/>). What every game has
+    /// as its own is kept whole, as this game's own (see ToolCopyRules.GetEveryGamesOwn).
     /// </summary>
     private static GameObject MakeCopyPrefab(GameObject prefab) {
         if (_holder == null) {
@@ -1653,25 +1652,13 @@ internal static class ToolCopies {
 
         // Only the player whose it is picks it up: a copy of their rosaries or shards never goes into this player's
         RemoveAll<CurrencyObjectBase>(copyPrefab);
-        RemoveAll<FreezeMomentOnEnable>(copyPrefab);
         RemoveAll<ToolBreakRangeHandler>(copyPrefab);
         RemoveAll<ToolUsageCounter>(copyPrefab);
         RemoveAll<TagDamager>(copyPrefab);
         RemoveAll<DustpiloExplosion>(copyPrefab);
         RemoveAll<TinkEffect>(copyPrefab);
 
-        foreach (var shaker in copyPrefab.GetComponentsInChildren<CameraControlAnimationEvents>(true)) {
-            shaker.enabled = false;
-        }
-
-        foreach (var shaker in copyPrefab.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
-            shaker.enabled = false;
-        }
-
-        foreach (var vibration in copyPrefab.GetComponentsInChildren<VibrationPlayer>(true)) {
-            vibration.enabled = false;
-        }
-
+        HeroCopies.Quiet(copyPrefab);
         return copyPrefab;
     }
 

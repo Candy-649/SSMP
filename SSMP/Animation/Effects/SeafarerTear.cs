@@ -25,10 +25,10 @@ internal class SeafarerTear : SlashBase {
     private const float HeavyStaysFor = 5f;
 
     /// <summary>
-    /// What the great tear has for the player whose it is: the stop of their game, the blow at the creature, and the
-    /// two glows that are many times larger than the view.
+    /// What the great tear has for the player whose it is: the blow at the creature, and the two glows that are many
+    /// times larger than the view.
     /// </summary>
-    private static readonly string[] OwnParts = ["freezer", "enemy damager", "haze1 (1)", "haze1 (2)"];
+    private static readonly string[] OwnParts = ["enemy damager", "haze1 (1)", "haze1 (2)"];
 
     /// <summary>
     /// Which tear it is when it is not a great one.
@@ -89,7 +89,6 @@ internal class SeafarerTear : SlashBase {
         var copy = HeroCopies.Make(heavy.gameObject, attacks.transform);
         copy.name = "Slash Tear Heavy (copy)";
         copy.transform.localPosition = new Vector3(x, y, copy.transform.localPosition.z);
-        copy.GetComponent<CameraControlAnimationEvents>().IsActive = false;
         foreach (var part in OwnParts) {
             Object.DestroyImmediate(copy.transform.Find(part).gameObject);
         }

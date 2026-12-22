@@ -362,9 +362,6 @@ internal class NeedleStrike : DamageAnimationEffect {
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Seafarer)";
 
-            // The shake of the screen that its animation makes is for the player whose slash it is
-            strikeObj.GetComponent<CameraControlAnimationEvents>().IsActive = false;
-
             ModifyDamagingSlashObject(strikeObj.FindGameObjectInChildren("slash 01"), damage);
 
             // The game switches it on as the clip that brings it starts
