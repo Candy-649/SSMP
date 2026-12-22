@@ -5,6 +5,7 @@ using System.Reflection;
 using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
+using Logger = SSMP.Logging.Logger;
 using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client;
@@ -18,7 +19,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// - Plates, platforms that tilt or sink under a player and the state machines of the mechanisms that hear solid
 ///   touches - cages that sway, the pans of the scales, floors that dip - keep only the last thing that stood on them,
 ///   or let go as anything leaves: with the local player on one and a partner's body stepping on and off it again, it
-///   came up under the local player. Each now keeps all that stand on it and lets go once the last of them left.
+///   came up under the local player. Each now keeps all that stand on it and lets go once the last of them left. So
+///   does a range that has a group of creatures out while its player is in it, and the zones by which a room has its
+///   creatures out (USER 12-03 "做这个", to "任何一个玩家走进范围，两边都放出来；所有人都离开了才收回去"): Luminary killed a
+///   group in the coral tower that never came out in the user's game (the logs of 12-01, 22:04:08 to 22:04:30).
 /// - A plate that comes up again throws the local hero off it in a short bounce, whatever of the player's tag it comes
 ///   up under, and shakes the pad as it goes down and comes up: neither for the body of another player, whose own game
 ///   does it to them, nor for a plate that went down for a member who was here first (see <see cref="PressAlone"/>).
@@ -117,6 +121,14 @@ internal static class FigureBodyParts {
         yield return (
             typeof(Fsm).GetMethod("OnTriggerExit2D", flags, null, [typeof(Collider2D)], null),
             new Action<Action<Fsm, Collider2D>, Fsm, Collider2D>(OnMachineTriggerExit)
+        );
+        yield return (
+            typeof(ActivationRange).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
+            new Action<Action<ActivationRange, Collider2D>, ActivationRange, Collider2D>(OnRangeEnter)
+        );
+        yield return (
+            typeof(ActivationRange).GetMethod("OnTriggerExit2D", flags, null, [typeof(Collider2D)], null),
+            new Action<Action<ActivationRange, Collider2D>, ActivationRange, Collider2D>(OnRangeExit)
         );
         yield return (
             typeof(TouchBreak).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
@@ -370,6 +382,42 @@ internal static class FigureBodyParts {
         }
 
         orig(self, other);
+    }
+
+    /// <summary>
+    /// A player comes into a range that has what is under it out while its player is in it: the first of them has it
+    /// out, and it is not switched on anew for the next.
+    /// </summary>
+    private static void OnRangeEnter(Action<ActivationRange, Collider2D> orig, ActivationRange self, Collider2D other) {
+        if (!IsPlayer(other)) {
+            orig(self, other);
+            return;
+        }
+
+        var inIt = StandOn(StoodOn, self, other.gameObject).Count;
+        Logger.Info($"[Ranges] {FigureBody.PlayerOf(other)} came into '{ScenePath.Get(self.transform)}', {inIt} in it");
+        if (inIt == 1) {
+            orig(self, other);
+        }
+    }
+
+    /// <summary>
+    /// A player leaves such a range: what is under it is taken in only as the last of them does.
+    /// </summary>
+    private static void OnRangeExit(Action<ActivationRange, Collider2D> orig, ActivationRange self, Collider2D other) {
+        if (!IsPlayer(other)) {
+            orig(self, other);
+            return;
+        }
+
+        var still = GetOff(StoodOn, self, other.gameObject) != null;
+        Logger.Info(
+            $"[Ranges] {FigureBody.PlayerOf(other)} left '{ScenePath.Get(self.transform)}', " +
+            (still ? "with another player still in it" : "and nobody is in it")
+        );
+        if (!still) {
+            orig(self, other);
+        }
     }
 
     /// <summary>

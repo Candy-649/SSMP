@@ -139,8 +139,6 @@ internal partial class GamePatcher {
 
         RegisterPooledEffectHooks();
         RegisterNpcZoneHooks();
-        RegisterCreatureZoneHooks();
-        RegisterCreatureRangeHooks();
         RegisterPlainCreatureHooks();
         RegisterBoxPassageHooks();
         RegisterFigureReadHooks();
@@ -201,8 +199,6 @@ internal partial class GamePatcher {
         ForgetNeedolin();
         ForgetTargets();
         ForgetNpcZones();
-        ForgetCreatureZones();
-        ForgetCreatureRanges();
         ForgetPlainCreatures();
         ForgetBoxPassages();
         ForgetTimedPicks();

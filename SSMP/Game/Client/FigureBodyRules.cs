@@ -87,9 +87,8 @@ internal static class FigureBodyRules {
         // the falling cogs, the heat lamps, races and catching games, the bubbles to bounce off, the kelp's pushes, the
         // lava, the trip wires, the breaks that another player's game tells of, what kills creatures at once, the blows
         // of what hurts creatures
-        "ActivateChildrenOnContact", "ActivationRange", "AlertRange", "BatchKillEvent", "BattleScene",
-        "BossDoorCage", "BossDoorCompletionStates", "BossDoorTargetLock", "BossSequenceBindingsDoor",
-        "BossSequenceDoor", "BossStatue", "BossStatueDreamToggle", "BossStatueExtraFlashEffect",
+        "ActivateChildrenOnContact", "AlertRange", "BatchKillEvent", "BattleScene", "BossDoorCage",
+        "BossDoorCompletionStates", "BossDoorTargetLock", "BossSequenceBindingsDoor", "BossSequenceDoor", "BossStatue", "BossStatueDreamToggle", "BossStatueExtraFlashEffect",
         "BossStatueFlashEffect", "BossStatueLever", "BounceBubble", "BreakableBreaker", "BreakableInfectedVine",
         "BreakableObject", "BreakablePoleTopLand", "BreakableTriggerBreak", "BridgeLever", "CatchingGameCatcher",
         "CorpseHatcher", "CorpseZomHive", "DamageEnemies", "EnemyWakeRegion", "GrimmEnemyRange", "GrimmballControl",
@@ -188,7 +187,17 @@ internal static class FigureBodyRules {
         // and a sign that lights up as a player passes it
         new("Control", ["Memory Weaver Scuttle", "Memory Weaver Hang", "Memory Spider Scuttle", "Memory Spider Hang"]),
         new("Control", ["Ankle Drip Region"]),
-        new("Control", ["Weaver Sign"])
+        new("Control", ["Weaver Sign"]),
+
+        // The zones by which a room goes by where its player is with its creatures: the groups of them that a wide room
+        // has out from when its player comes to their part of it, a swarm that wakes as its player walks under it, a
+        // creature that is only out while its player is near, and a mark that tells the creatures of a fort whether its
+        // player is above them. Each game had those creatures out by where its own player was, so one who went ahead
+        // met creatures that stood still, as the same ones in the scene host's game were not out yet
+        new("enemy_activator", ["Enemy Activator"]),
+        new("Control", ["Gull Swarm"]),
+        new("Control", ["Activation Region"], parent: "Masked Squid Control"),
+        new("Control", ["Detector"], parent: "Message Controller")
     ];
 
     /// <summary>
@@ -656,8 +665,8 @@ internal static class FigureBodyRules {
         hears = !LocalPlayerObjectWords.Any(objectName.Contains) && !IsCreaturePart(thing) &&
                 BossRoomCoop.FindBossRoot(thing.transform) == null &&
                 thing.GetComponentInParent<BattleScene>(true) == null && !GamePatcher.IsNpc(thing) &&
-                !PersonalPlaces.Contains(thing) && !GamePatcher.IsCreatureZone(fsm) &&
-                !Save.CoopSave.IsWorldTrigger(machine) && !ActsOnLocalPlayer(machine, true);
+                !PersonalPlaces.Contains(thing) && !Save.CoopSave.IsWorldTrigger(machine) &&
+                !ActsOnLocalPlayer(machine, true);
         HeardBy[machine] = hears;
         return hears;
     }
@@ -1011,6 +1020,13 @@ internal static class FigureBodyRules {
                 return counts ? Verdict.Allowed : Verdict.Denied;
             case PlayParticleEffects effects:
                 return effects.useCollider ? Verdict.Denied : Verdict.Inert;
+            case ActivationRange range:
+                // Of the 13 of the game only the three of the coral tower have creatures under them, which are out in
+                // every game while any player is in it (D121, see FigureBodyParts); the others hold sounds, the mark of
+                // the music and the triggers that tell the creatures that walk through them where to go
+                return !range.reverseActivation && range.GetComponentInChildren<HealthManager>(true) != null
+                    ? Verdict.Allowed
+                    : Verdict.Denied;
             case CollisionDepress depress:
                 // A platform that dips: a lift's takes the local player along on its ride, and a speed panel's
                 // measures how fast the local player goes
