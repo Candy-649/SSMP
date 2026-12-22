@@ -34,17 +34,12 @@ internal partial class CoopSave {
     private const ushort OwnMadePart = 18;
 
     /// <summary>
-    /// The words of the scene host's game of the summons that are not made here yet, or have not started, by their
-    /// places, as they came (see <see cref="KeepsSummonWord"/>).
-    /// </summary>
-    private readonly Dictionary<string, List<(ClientPlayerData Player, CoopSaveUpdate Word)>> _summonWords = new();
-
-    /// <summary>
-    /// Keeps a word of the scene host's game of a summon, or of a part of one, that is not made here yet, as its maker
-    /// here is a moment behind, or whose state machine has not started yet, which would start over what the word set
-    /// it to, or that comes after others that wait, until it is made and started here (see
-    /// <see cref="UpdateSummonWords"/>). The word of what made one, for the local player who came in after it was
-    /// made, is taken at once (see <see cref="TakeOwnMade"/>). Whether it takes the word.
+    /// Keeps a word of another game of a summon, or of a part of one, that is not made here yet, as its maker here is a
+    /// moment behind, or whose state machines have not started yet, which would start over what the word set them to,
+    /// or that comes after others that wait, with those of the creatures that are not out here yet (see
+    /// <see cref="UpdateComingOut"/>): any word, as there is nothing here to take off the health of, or to have die,
+    /// before it is made. The word of what made one, for the local player who came in after it was made, is taken at
+    /// once (see <see cref="TakeOwnMade"/>). Whether it takes the word.
     /// </summary>
     private bool KeepsSummonWord(ClientPlayerData player, CoopSaveUpdate update) {
         if (update.PartCount == OwnMadePart) {
@@ -52,60 +47,20 @@ internal partial class CoopSave {
             return true;
         }
 
-        var place = update.ObjectPath;
-        if (!_summonWords.ContainsKey(place) && OwnCreatures.Find(update.Scene, place) is { } found &&
-            HasStarted(found, update)) {
-            return false;
-        }
+        var summon = (update.Scene, Place: OwnCreatures.SummonOf(update.ObjectPath));
+        if (!_wordsAsItComesOut.ContainsKey(summon)) {
+            if (OwnCreatures.Find(summon.Scene, summon.Place) is { } made && !IsNotOutYet(made)) {
+                return false;
+            }
 
-        if (!_summonWords.TryGetValue(place, out var words)) {
-            words = [];
-            _summonWords[place] = words;
             Logger.Info(
-                $"[Own creatures] {player.Username}'s game told of '{place}', a summon that is not made or not " +
+                $"[Own creatures] {player.Username}'s game told of '{summon.Place}', a summon that is not made or not " +
                 "started here yet, and the word waits for it"
             );
         }
 
-        words.Add((player, update));
+        KeepUntilOut(summon, player, update);
         return true;
-    }
-
-    /// <summary>
-    /// Whether the state machine of a summon, or of a part of one, that a word is of has started, or the first of the
-    /// object, for a word of no state machine.
-    /// </summary>
-    private static bool HasStarted(GameObject thing, CoopSaveUpdate update) {
-        var machine = update.FsmName.Length > 0
-            ? MachineKeys.FindOn(thing, update.FsmName)
-            : thing.GetComponent<PlayMakerFSM>();
-        return machine == null || machine.Fsm.ActiveState != null;
-    }
-
-    /// <summary>
-    /// Takes the words of the scene host's game that waited for summons, as they came, of each that is made and has
-    /// started here (see <see cref="KeepsSummonWord"/>).
-    /// </summary>
-    private void UpdateSummonWords() {
-        if (_summonWords.Count == 0) {
-            return;
-        }
-
-        foreach (var place in _summonWords.Keys.ToList()) {
-            var words = _summonWords[place];
-            var first = words[0].Word;
-            if (OwnCreatures.Find(first.Scene, place) is not { } found || !HasStarted(found, first)) {
-                continue;
-            }
-
-            _summonWords.Remove(place);
-            Logger.Info(
-                $"[Own creatures] '{place}' is made and started here, and takes {words.Count} word(s) that waited"
-            );
-            foreach (var (player, word) in words) {
-                OnOwnCreature(player, word);
-            }
-        }
     }
 
     /// <summary>

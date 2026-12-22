@@ -104,12 +104,13 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The words of other games for each creature that came out here at one of them, or that its wave or the room has
-    /// let out there and not here yet (see <see cref="ComesOutAsThere"/>), and for its parts, in the order they came,
-    /// taken once it is out and its state machines run.
+    /// The words of other games for each creature that is not out here yet, by its name, and for its parts, in the order
+    /// they came, taken once it is out and its state machines run (see <see cref="UpdateComingOut"/>): one that came out
+    /// here at one of them, one that its wave or the room has let out there and not here yet (see
+    /// <see cref="ComesOutAsThere"/>), or a summon that is not made here yet (see <see cref="KeepsSummonWord"/>).
     /// </summary>
-    private readonly Dictionary<GameObject, List<(ClientPlayerData Player, CoopSaveUpdate Word)>> _wordsAsItComesOut =
-        new();
+    private readonly Dictionary<(string Scene, string Place), List<(ClientPlayerData Player, CoopSaveUpdate Word)>>
+        _wordsAsItComesOut = new();
 
     /// <summary>
     /// The creatures that came out here at a word of another game (see <see cref="ComesOutAsThere"/>), each once in a
@@ -187,46 +188,31 @@ internal partial class CoopSave {
         // which ?? takes as it is, threw here (the user's log of 12-01, 20:36:06)
         var owner = OwnCreatures.Owning(creature);
         var whole = owner != null ? owner : creature;
-        if (_wordsAsItComesOut.TryGetValue(whole, out var words)) {
-            words.RemoveAll(
-                kept => kept.Word.FsmName == update.FsmName && kept.Word.ObjectPath == update.ObjectPath &&
-                        (update.FsmName.Length > 0 || kept.Word.PartCount == update.PartCount) &&
-                        Time.unscaledTime - kept.Word.CameAt > WordsKeptForComingOut
-            );
-            words.Add((player, update));
+        var name = whole == creature ? (update.Scene, update.ObjectPath) : OwnCreatures.NameOf(whole);
+        if (_wordsAsItComesOut.ContainsKey(name)) {
+            KeepUntilOut(name, player, update);
             return true;
         }
 
-        if (WaitsForOwnSummoner(creature, whole, update) && !_deathsOwed.ContainsKey(whole)) {
-            Logger.Info(
-                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
-                "where its summoner sent it out, and goes on as there once the summoner here does"
-            );
-            _wordsAsItComesOut[whole] = [(player, update)];
-            return true;
-        }
+        if (!_deathsOwed.ContainsKey(whole)) {
+            var until = WaitsForOwnSummoner(creature, whole, update) ? "the summoner here sends it out"
+                : IsHeldByItsArena(whole) ? "its arena lets it out here"
+                : IsStarting(whole) || IsStarting(creature) ? ""
+                : HasNotRun(whole) && !OwnCreatures.ComesOutAsThere(whole) ? "it comes out here"
+                : null;
+            if (until != null) {
+                KeepUntilOut(name, player, update);
 
-        if (IsHeldByItsArena(whole) && !_deathsOwed.ContainsKey(whole)) {
-            Logger.Info(
-                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
-                "where it is out, and goes on as there once its arena lets it out here"
-            );
-            _wordsAsItComesOut[whole] = [(player, update)];
-            return true;
-        }
+                // One that starts in the next frame is as good as out
+                if (until.Length > 0) {
+                    Logger.Info(
+                        $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s " +
+                        $"game, where it is out, and goes on as there once {until}"
+                    );
+                }
 
-        if (IsStarting(whole) && !_deathsOwed.ContainsKey(whole)) {
-            _wordsAsItComesOut[whole] = [(player, update)];
-            return true;
-        }
-
-        if (HasNotRun(whole) && !OwnCreatures.ComesOutAsThere(whole) && !_deathsOwed.ContainsKey(whole)) {
-            Logger.Info(
-                $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' in {player.Username}'s game, " +
-                "where it is out, and goes on as there once it comes out here"
-            );
-            _wordsAsItComesOut[whole] = [(player, update)];
-            return true;
+                return true;
+            }
         }
 
         // With the part of the room that it stands in, which a mark of this player's save alone keeps off here, like
@@ -257,8 +243,27 @@ internal partial class CoopSave {
         }
 
         creature.SetActive(true);
-        _wordsAsItComesOut[creature] = [(player, update)];
+        KeepUntilOut(name, player, update);
         return true;
+    }
+
+    /// <summary>
+    /// Keeps a word of another game for a creature that is not out here yet, behind those that wait for it. An old one
+    /// of the same state machine goes (see <see cref="WordsKeptForComingOut"/>), but not one of what its health lost or
+    /// got there, each of which counts.
+    /// </summary>
+    private void KeepUntilOut((string Scene, string Place) creature, ClientPlayerData player, CoopSaveUpdate update) {
+        if (!_wordsAsItComesOut.TryGetValue(creature, out var words)) {
+            _wordsAsItComesOut[creature] = words = [];
+        }
+
+        words.RemoveAll(
+            kept => kept.Word.FsmName == update.FsmName && kept.Word.ObjectPath == update.ObjectPath &&
+                    (update.FsmName.Length > 0 || kept.Word.PartCount == update.PartCount) &&
+                    kept.Word.PartCount is not (OwnLossPart or OwnSetPart or OwnHealPart) &&
+                    Time.unscaledTime - kept.Word.CameAt > WordsKeptForComingOut
+        );
+        words.Add((player, update));
     }
 
     /// <summary>
@@ -313,6 +318,23 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Lets go of the words that wait for a creature to come out here, as they are of a life of it that ended, or as this
+    /// game runs it now; none for a part of one, whose creature goes on.
+    /// </summary>
+    private void ForgetWordsForComingOut(GameObject creature) {
+        if (OwnCreatures.Has(creature)) {
+            _wordsAsItComesOut.Remove(OwnCreatures.NameOf(creature));
+        }
+    }
+
+    /// <summary>
+    /// Whether a creature is not out here yet, with its state machines running, for whatever keeps it.
+    /// </summary>
+    private static bool IsNotOutYet(GameObject creature) {
+        return HasNotRun(creature) || IsStarting(creature) || IsHeldByItsArena(creature);
+    }
+
+    /// <summary>
     /// Lets go of the words for the creatures that are not out here yet, as this game runs the room now, in which they
     /// come out by themselves: the last words of a game that had left long before were played over them (review of
     /// 3ca6e9e).
@@ -322,30 +344,36 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Takes the words that came for a creature that came out here at them, or that its wave, the room or its summoner
-    /// had not let out here yet (see <see cref="ComesOutAsThere"/>), once it is out and its state machines run, or lets
-    /// go of them if the room switched it off again.
+    /// Takes the words that came for a creature that was not out here yet (see <see cref="_wordsAsItComesOut"/>), once
+    /// it is out and its state machines run, and those of the parts that they are of, or lets go of them if the room
+    /// switched it off again.
     /// </summary>
     private void UpdateComingOut() {
         if (_wordsAsItComesOut.Count == 0) {
             return;
         }
 
-        foreach (var pair in _wordsAsItComesOut.ToList()) {
-            var creature = pair.Key;
-            if (creature != null &&
-                (HasNotRun(creature) || IsStarting(creature) || IsHeldByItsArena(creature) ||
-                 WaitsUnderOwnSummoner(creature) && Time.unscaledTime - pair.Value[0].Word.CameAt < SummonWait)) {
+        foreach (var (name, words) in _wordsAsItComesOut.ToList()) {
+            var creature = OwnCreatures.Find(name.Scene, name.Place);
+            if (creature == null
+                    ? OwnCreatures.IsSummonPlace(name.Place)
+                    : IsNotOutYet(creature) || words.Exists(
+                          kept => OwnCreatures.Find(name.Scene, kept.Word.ObjectPath) is { } part && IsStarting(part)
+                      ) || WaitsUnderOwnSummoner(creature) &&
+                      Time.unscaledTime - words[0].Word.CameAt < SummonWait) {
                 continue;
             }
 
-            _wordsAsItComesOut.Remove(creature!);
+            _wordsAsItComesOut.Remove(name);
             if (creature == null || !creature.activeInHierarchy) {
-                Logger.Info("[Own creatures] A creature that came out here at another game's word is gone again");
+                Logger.Info(
+                    $"[Own creatures] '{name.Place}' is gone again, and {words.Count} word(s) that waited for it go"
+                );
                 continue;
             }
 
-            foreach (var (player, word) in pair.Value) {
+            Logger.Info($"[Own creatures] '{name.Place}' runs here now, and takes {words.Count} word(s) that waited");
+            foreach (var (player, word) in words) {
                 OnOwnCreature(player, word);
             }
         }

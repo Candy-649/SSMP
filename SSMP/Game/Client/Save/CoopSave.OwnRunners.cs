@@ -499,7 +499,7 @@ internal partial class CoopSave {
         ForgetOf(creature, _awaitsStart);
         _ownFollows.Remove(creature);
         EndFollowingHost(creature);
-        _wordsAsItComesOut.Remove(creature);
+        ForgetWordsForComingOut(creature);
         _stepsInLine.Remove(creature);
         GamePatcher.RetellOwnWalksOf(creature);
         ForgetOf(creature, _ownLeaps);

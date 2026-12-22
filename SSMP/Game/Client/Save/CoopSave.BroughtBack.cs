@@ -126,7 +126,7 @@ internal partial class CoopSave {
         _broughtBack[back] = times;
         _gone.Remove(creature);
         _deathsOwed.Remove(creature);
-        _wordsAsItComesOut.Remove(creature);
+        ForgetWordsForComingOut(creature);
         ForgetAwaitedBlows(creature);
         OwnCreatures.MarkAlive(creature);
 

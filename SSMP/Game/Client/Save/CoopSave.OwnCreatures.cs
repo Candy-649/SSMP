@@ -3051,7 +3051,7 @@ internal partial class CoopSave {
         // save, as the partner killed it in their game, where it had caught nobody (review of 59f478f)
         if (update.PartCount is 1 or 2 && hasHealth && !health.isDead && DeathWaits(creature)) {
             if (_deathsOwed.TryAdd(creature, (player, update))) {
-                _wordsAsItComesOut.Remove(creature);
+                ForgetWordsForComingOut(creature);
                 var told = update.PartCount == 1 ? "is dead" : "died";
                 Logger.Info(
                     $"[Own creatures] '{place}' {told} in {player.Username}'s game, and " +
@@ -3104,7 +3104,7 @@ internal partial class CoopSave {
             // The words kept for it until it comes out here are of the life that ended there: taken as the wait for the
             // summoner here ran out, they sent a creature of the summoner out of it alive, which had come back under
             // it dead (review of 78abd6ef)
-            _wordsAsItComesOut.Remove(creature);
+            ForgetWordsForComingOut(creature);
 
             // It goes into the journal of the local player, as into that of the player who killed it there (see
             // OwnCreatures.AwardJournalKill), also where it dies of its own steps here (review of 986fb1d2: of the

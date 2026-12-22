@@ -1334,6 +1334,14 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// The place of the summon that a place is of (see <see cref="SummonPartStart"/>).
+    /// </summary>
+    public static string SummonOf(string place) {
+        var part = place.IndexOf(SummonPartStart);
+        return part < 0 ? place : place.Substring(0, part);
+    }
+
+    /// <summary>
     /// Whether an object is a summon or of one (see <see cref="TakeSummon"/>), which every game names alike.
     /// </summary>
     public static bool IsOfSummon(GameObject thing) {
@@ -1635,6 +1643,12 @@ internal static class OwnCreatures {
 
         return null;
     }
+
+    /// <summary>
+    /// The scene and the place by which <see cref="Find"/> finds a creature that every game runs by itself, also once
+    /// it is gone.
+    /// </summary>
+    public static (string Scene, string Place) NameOf(GameObject creature) => Creatures[creature];
 
     /// <summary>
     /// Whether an object has a place that names it in every game (see <see cref="PlaceOf"/>): a creature that every
