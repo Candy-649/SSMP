@@ -228,18 +228,7 @@ internal partial class CoopHits {
     private Collider2D? _touchSource;
 
     /// <summary>
-    /// Whether a hit or touch of the partner is being replayed.
-    /// </summary>
-    private static bool _isReplaying;
-
-    /// <summary>
-    /// Whether the hit of another player that is being replayed was a critical hit in their game.
-    /// </summary>
-    private static bool _replayingCriticalHit;
-
-    /// <summary>
-    /// What a blow is dealt to here now: one of this game's player through an attack (see <see cref="OnDamagerHit"/>),
-    /// or one of another player replayed (see <see cref="ReplayHit"/>). Null between blows (see OnCreatureHit).
+    /// What an attack strikes here now (see <see cref="OnDamagerHit"/>), or null (see OnCreatureHit).
     /// </summary>
     private static GameObject? _struck;
 
@@ -254,35 +243,6 @@ internal partial class CoopHits {
     /// <see cref="OnFreezeMoment"/>).
     /// </summary>
     private static bool _halfMoment;
-
-    /// <summary>
-    /// Whether a hit or touch of another member's player is being played here as it came, or a blow by no player that
-    /// the scene host's game took (see <see cref="IsReplayingBlowByNoPlayer"/>, CoopSave.OnOwnCreatureStep).
-    /// </summary>
-    public static bool IsReplayingPartnersStrike => _isReplaying;
-
-    /// <summary>
-    /// Whether the hit being played here as it came is a blow by no player that the scene host's game took, for every
-    /// game (see <see cref="TakeByNoPlayer"/>): no player struck, and its number is of that game's blows.
-    /// </summary>
-    public static bool IsReplayingBlowByNoPlayer => _isReplaying && _replayByNoPlayer;
-
-    /// <summary>
-    /// Whether the hit being replayed is a blow by no player (see <see cref="IsReplayingBlowByNoPlayer"/>).
-    /// </summary>
-    private static bool _replayByNoPlayer;
-
-    /// <summary>
-    /// The ID of the player whose hit or touch is being played here as it came, while
-    /// <see cref="IsReplayingPartnersStrike"/>.
-    /// </summary>
-    public static ushort ReplayedStriker { get; private set; }
-
-    /// <summary>
-    /// The number of the strike in the game of the player who struck whose hit or touch is being played here as it
-    /// came, while <see cref="IsReplayingPartnersStrike"/> (see <see cref="CoopHitUpdate.Strike"/>).
-    /// </summary>
-    public static uint ReplayedStrikeNumber { get; private set; }
 
     /// <summary>
     /// Whether this game takes, at the word of another game, a step of a creature that a blow of another player set off
@@ -329,12 +289,6 @@ internal partial class CoopHits {
     public static Func<HealthManager, ushort, uint, bool>? DiedOfBlow { get; set; }
 
     /// <summary>
-    /// Whether the hit being replayed did not count on the thing that breaks in the partner's game, so it doesn't count
-    /// here either (see <see cref="CoopHitUpdate.Uncounted"/>).
-    /// </summary>
-    private bool _replayUncounted;
-
-    /// <summary>
     /// How long a replay of the partner's hit or touch waits at most for a thing that counts hits to wait for hits again,
     /// in seconds (see <see cref="HoldReplay"/>). The walls and the vines are back within a few tenths of a second after
     /// a hit; one that is not by then won't be, and the replay is made all the same.
@@ -363,100 +317,6 @@ internal partial class CoopHits {
     /// The test for a state that waits for hits, kept so that it is not made anew each time it is handed on.
     /// </summary>
     private static readonly Func<FsmState, bool> ListensForHitsTest = HitMachines.ListensForHits;
-
-    /// <summary>
-    /// How deep the hits and touches of the local player's attacks on objects of the room that are being made go (see
-    /// <see cref="IsMakingLocalStrike"/>).
-    /// </summary>
-    private static int _localStrikeDepth;
-
-    /// <summary>
-    /// Whether a hit or touch of the local player's attack on an object of the room is being made, or what goes to the
-    /// partner with it is being written. A piece of the world that asks then whether a player is near asks about the
-    /// player who struck, as in a game with one player (see GamePatcher.OnAlertRangeIsHeroInRange), and the partner's
-    /// replay goes by what it said there.
-    /// </summary>
-    public static bool IsMakingLocalStrike => _localStrikeDepth > 0;
-
-    /// <summary>
-    /// How deep the blows by no player that the scene host's game takes for every game go (see
-    /// <see cref="IsMakingBlowByNoPlayer"/>).
-    /// </summary>
-    private static int _blowByNoPlayerDepth;
-
-    /// <summary>
-    /// Whether a blow by no player on a creature that every game runs by itself is being made here, in the scene host's
-    /// game, which alone takes such blows, for every game (see <see cref="TakeByNoPlayer"/>). It has a number as a
-    /// strike of the local player has, which goes with it and with the steps that it sets off to the others, but
-    /// nothing in it goes by the player who struck, as there is none.
-    /// </summary>
-    public static bool IsMakingBlowByNoPlayer => _blowByNoPlayerDepth > 0;
-
-    /// <summary>
-    /// The number of the strike of the local player that is being made, while <see cref="IsMakingLocalStrike"/>, or of
-    /// the blow by no player, while <see cref="IsMakingBlowByNoPlayer"/>: each has its own, which goes with what it
-    /// sends the others (see <see cref="CoopHitUpdate.Strike"/>). One made within another has its own too, and the
-    /// other's is the number again once it is through.
-    /// </summary>
-    public static uint LocalStrikeNumber { get; private set; }
-
-    /// <summary>
-    /// The number of the last strike of the local player that was made (see <see cref="LocalStrikeNumber"/>).
-    /// </summary>
-    private static uint _lastLocalStrike;
-
-    /// <summary>
-    /// Marks a hit or touch of the local player's attack as being made while it lasts (see
-    /// <see cref="IsMakingLocalStrike"/>), or a blow by no player that the scene host's game takes for every game (see
-    /// <see cref="IsMakingBlowByNoPlayer"/>), under a number of its own (see <see cref="LocalStrikeNumber"/>).
-    /// </summary>
-    private readonly struct LocalStrike : IDisposable {
-        /// <summary>
-        /// Whether this one marks anything: only a strike of the local player, or a blow by no player, does.
-        /// </summary>
-        private readonly bool _marks;
-
-        /// <summary>
-        /// Whether this one is of a blow by no player.
-        /// </summary>
-        private readonly bool _byNoPlayer;
-
-        /// <summary>
-        /// The number of the strike that this one is made within, or 0 for none.
-        /// </summary>
-        private readonly uint _within;
-
-        public LocalStrike(bool marks, bool byNoPlayer = false) {
-            _marks = marks;
-            _byNoPlayer = byNoPlayer;
-            _within = LocalStrikeNumber;
-            if (!marks) {
-                return;
-            }
-
-            if (byNoPlayer) {
-                _blowByNoPlayerDepth++;
-            } else {
-                _localStrikeDepth++;
-            }
-
-            LocalStrikeNumber = ++_lastLocalStrike;
-        }
-
-        public void Dispose() {
-            if (!_marks) {
-                return;
-            }
-
-            if (_byNoPlayer) {
-                _blowByNoPlayerDepth--;
-            } else {
-                _localStrikeDepth--;
-            }
-
-            LocalStrikeNumber = _within;
-        }
-    }
 
     /// <summary>
     /// Whether a copy of an attack of another player is hitting something here, which pays this game's player nothing.
@@ -526,11 +386,6 @@ internal partial class CoopHits {
     /// who strikes it, such as a tink (see <see cref="HitAsLocal"/>).
     /// </summary>
     private bool _localPersonalHit;
-
-    /// <summary>
-    /// Whether a hit of the partner in a direction is being played here (see <see cref="ReplayHitInDirection"/>).
-    /// </summary>
-    private bool _replayingDirection;
 
     /// <summary>
     /// The stand-in for what the partner struck a tink with, and the object it sits under (see
@@ -830,9 +685,7 @@ internal partial class CoopHits {
         ForgetThrownThings();
         ForgetToldBreaks();
         ForgetToldNoises();
-        EndReplay();
         _isMakingRemoteHit = false;
-        ReplayedRanges.Clear();
 
         if (_hitSource != null) {
             Object.Destroy(_hitSource);
@@ -942,6 +795,30 @@ internal partial class CoopHits {
         }
 
         ReplayHit(update);
+    }
+
+    /// <summary>
+    /// Plays here what another game told, marked as such while it lasts (see <see cref="Blow"/>): it neither pays this
+    /// game's player nor throws them back, and what it strikes goes by the ranges set for it (see
+    /// <see cref="SetReplayedRanges"/>).
+    /// </summary>
+    /// <param name="update">The word of it.</param>
+    /// <param name="what">What kind of thing it is, as a word.</param>
+    /// <param name="play">Plays it.</param>
+    /// <returns>Whether it played through.</returns>
+    private bool Replay(CoopHitUpdate update, string what, Action play) {
+        using var blow = Blow.Replay(update);
+        try {
+            _gamePatcher.RunAsRemoteHit(play);
+            return true;
+        } catch (Exception e) {
+            Logger.Warn($"Could not replay the {what} of the partner on {update.Path}:\n{e}");
+            NoteTraffic(update.Scene, update.Path, $"got a {what} through {update.Responder}, whose replay failed");
+            return false;
+        } finally {
+            ReplayedRanges.Clear();
+            StruckStates.Clear();
+        }
     }
 
     /// <summary>
@@ -1063,57 +940,44 @@ internal partial class CoopHits {
             OwnCreatures.AwardJournalKill(ownHealth);
         }
 
-        var response = default(IHitResponder.HitResponse);
-        bool answered;
-        _isReplaying = true;
-        _replayingCriticalHit = hit.CriticalHit;
-        _struck = component.gameObject;
-        ReplayedStriker = update.PlayerId;
-        ReplayedStrikeNumber = update.Strike;
-        _replayUncounted = update.Uncounted;
-        _replayByNoPlayer = update.ByNoPlayer;
-        try {
-            // An object that takes a hit only while the player is near goes by where the partner stood in their game.
-            // A blow by no player goes by no player at all
-            GameObject? striker = null;
-            if (!update.ByNoPlayer) {
-                SetReplayedRanges(target, source.Ranges);
-                striker = _playerData.TryGetValue(update.PlayerId, out var partner) ? partner.PlayerObject : null;
-            }
+        // An object that takes a hit only while the player is near goes by where the partner stood in their game. A blow
+        // by no player goes by no player at all
+        GameObject? striker = null;
+        if (!update.ByNoPlayer) {
+            SetReplayedRanges(target, source.Ranges);
+            striker = _playerData.TryGetValue(update.PlayerId, out var partner) ? partner.PlayerObject : null;
+        }
 
+        Func<IHitResponder.HitResponse> strike = component is not HealthManager creature
+            ? () => responder.Hit(hit)
+            : update.Blocked
+                ? () => TakeAsBlock(creature, hit)
+                : update.ExtraDamage
+                    ? () => TakeAsExtraDamage(creature, hit, update.Tag)
+                    : update.Immune
+                        ? () => TakeAsImmune(creature)
+                        : !update.ByNoPlayer && HitCounters.Extracts(creature, hit) &&
+                          OwnCreatures.Has(creature.gameObject)
+                            ? () => TakeAsExtract(creature, striker, update.PlayerId, update.Strike)
+                            : () => TakeAsWound(creature, hit);
+        var response = default(IHitResponder.HitResponse);
+        var answered = false;
+        var played = Replay(update, "hit", () => {
+            Blow.Now!.Critical = hit.CriticalHit;
             using var loss = new Loss(component as HealthManager, update);
-            Func<IHitResponder.HitResponse> strike = component is not HealthManager creature
-                ? () => responder.Hit(hit)
-                : update.Blocked
-                    ? () => TakeAsBlock(creature, hit)
-                    : update.ExtraDamage
-                        ? () => TakeAsExtraDamage(creature, hit, update.Tag)
-                        : update.Immune
-                            ? () => TakeAsImmune(creature)
-                            : !update.ByNoPlayer && HitCounters.Extracts(creature, hit) &&
-                              OwnCreatures.Has(creature.gameObject)
-                                ? () => TakeAsExtract(creature, striker, update.PlayerId, update.Strike)
-                                : () => TakeAsWound(creature, hit);
-            answered = AnswersAttack(() => _gamePatcher.RunAsRemoteHit(
+            answered = AnswersAttack(
                 () => SharedDice.Throw(
                     source.Dice, () => response = HitRoomObject(strike, component, striker, source.Beside)
-                )
-            ), source.HitName);
-        } catch (Exception e) {
-            Logger.Warn($"Could not replay a hit of the partner on {update.Path}:\n{e}");
-            NoteTraffic(update.Scene, update.Path, $"got a hit on {update.Responder}, whose replay failed");
-            return true;
-        } finally {
-            EndReplay();
-            _replayingCriticalHit = false;
-            _struck = null;
-            _replayUncounted = false;
-            _replayByNoPlayer = false;
-            ReplayedRanges.Clear();
+                ),
+                source.HitName
+            );
+        });
+        if (_movingHitSource != null) {
+            _movingHitSource.linearVelocity = Vector2.zero;
+        }
 
-            if (_movingHitSource != null) {
-                _movingHitSource.linearVelocity = Vector2.zero;
-            }
+        if (!played) {
+            return true;
         }
 
         NoteCounter(component.gameObject);
@@ -1315,7 +1179,7 @@ internal partial class CoopHits {
                        i => i.MatchCallvirt(typeof(TrackTriggerObjects), "get_IsInside")
                    )) {
                 c.Remove();
-                c.EmitDelegate<Func<TrackTriggerObjects, bool>>(trigger => _isReplaying || trigger.IsInside);
+                c.EmitDelegate<Func<TrackTriggerObjects, bool>>(trigger => Blow.IsReplayed || trigger.IsInside);
                 found = true;
             }
 
@@ -1346,10 +1210,10 @@ internal partial class CoopHits {
             // When the last hit came, or when the moment after it ends, as long ago as can be for a replayed hit. A
             // thing that breaks and didn't count the hit in the partner's game is still in that moment for it here
             if (type == typeof(Breakable)) {
-                c.EmitDelegate<Func<double, double>>(time => !_isReplaying ? time
-                    : _replayUncounted ? double.PositiveInfinity : double.NegativeInfinity);
+                c.EmitDelegate<Func<double, double>>(time => Blow.Now?.Told is not { } told ? time
+                    : told.Uncounted ? double.PositiveInfinity : double.NegativeInfinity);
             } else {
-                c.EmitDelegate<Func<double, double>>(time => _isReplaying ? double.NegativeInfinity : time);
+                c.EmitDelegate<Func<double, double>>(time => Blow.IsReplayed ? double.NegativeInfinity : time);
             }
         } catch (Exception e) {
             Logger.Error($"Could not change the moment after a hit in {type.Name}#{il.Method.Name}:\n{e}");
@@ -1374,7 +1238,7 @@ internal partial class CoopHits {
         // silk is handed out by the barrier itself, a piece at a time as it is cut, so one player cutting paid both
         // of them - and it cannot be taken out of the barrier, since the barrier here is the same one the player
         // whose swing it really is will cut through themselves.
-        if (_isReplaying || _isMakingRemoteHit) {
+        if (Blow.IsReplayed || _isMakingRemoteHit) {
             return;
         }
 
@@ -1387,7 +1251,7 @@ internal partial class CoopHits {
     /// only while the player is near counts the player of its own game, and here that is the player who did not strike.
     /// </summary>
     private int OnInsideCount(Func<TrackTriggerObjects, int> orig, TrackTriggerObjects self) {
-        return _isReplaying && ReplayedRanges.TryGetValue(self, out var range) ? range.Inside : orig(self);
+        return Blow.IsReplayed && ReplayedRanges.TryGetValue(self, out var range) ? range.Inside : orig(self);
     }
 
     /// <summary>
@@ -1410,7 +1274,7 @@ internal partial class CoopHits {
     /// no longer tell whose hit it was, so it is not started for one at all.
     /// </summary>
     private IEnumerator OnThreadSpinnerAddSilkDelayed(Func<ThreadSpinner, IEnumerator> orig, ThreadSpinner self) {
-        return _isReplaying || _isMakingRemoteHit ? Array.Empty<object>().GetEnumerator() : orig(self);
+        return Blow.IsReplayed || _isMakingRemoteHit ? Array.Empty<object>().GetEnumerator() : orig(self);
     }
 
     /// <summary>
@@ -1433,7 +1297,7 @@ internal partial class CoopHits {
         HealthManager target,
         HitInstance hit
     ) {
-        if (_isReplaying || _isMakingRemoteHit) {
+        if (Blow.IsReplayed || _isMakingRemoteHit) {
             return;
         }
 
@@ -1534,7 +1398,7 @@ internal partial class CoopHits {
 
         if (_clashing || IsLocalParry() || IsLocalBindBlow(type)) {
             TellFreeze(type);
-        } else if ((_isReplaying || TakesAnothersBlow) && !IsEveryonesMoment(type)) {
+        } else if ((Blow.IsReplayed || TakesAnothersBlow) && !IsEveryonesMoment(type)) {
             onFinish?.Invoke();
             return;
         }
@@ -1552,7 +1416,7 @@ internal partial class CoopHits {
     /// other game plays by itself, as the bind is this game's player's own.
     /// </summary>
     private bool IsLocalBindBlow(FreezeMomentTypes type) {
-        return type == FreezeMomentTypes.WitchBindHit && !_isReplaying && !TakesAnothersBlow;
+        return type == FreezeMomentTypes.WitchBindHit && !Blow.IsReplayed && !TakesAnothersBlow;
     }
 
     /// <summary>
@@ -1617,9 +1481,9 @@ internal partial class CoopHits {
             return true;
         }
 
-        if (_isReplaying && _replayingCriticalHit && type == FreezeMomentTypes.HeroDamageShort) {
+        if (type == FreezeMomentTypes.HeroDamageShort && Blow.Now is { Critical: true } blow) {
             Logger.Info(
-                $"[Strikes] The critical hit of player {ReplayedStriker}'s blow stands this game still too ({type})"
+                $"[Strikes] The critical hit of player {blow.Player}'s blow stands this game still too ({type})"
             );
             return true;
         }
@@ -1924,8 +1788,8 @@ internal partial class CoopHits {
             // The update is made before the hit, since a hit can break the object and move its parts. An object that
             // lets the attack go on through it says it was not hit, and it still answered when one of its state
             // machines moved on to another state. A thing that a creature threw goes after the player who struck it.
-            // While both are made, a piece of the world asks about this player alone (see IsMakingLocalStrike).
-            using var strike = new LocalStrike(own);
+            // While both are made, a piece of the world asks about this player alone (see Blow.IsLocalPlayers).
+            using var blow = own ? Blow.Make() : null;
             using var loss = new Loss(own ? responder as HealthManager : null);
             var update = own ? CreateUpdate(component, hit) : null;
             GameObject? before = null;
@@ -1963,7 +1827,7 @@ internal partial class CoopHits {
                 update.Immune = !update.Blocked && nailGuarded;
                 loss.WriteTo(update);
                 update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
-                update.Strike = LocalStrikeNumber;
+                update.Strike = blow!.Number;
                 SendBlow(update, component);
                 NoteTraffic(
                     update.Scene, update.Path,
@@ -2290,7 +2154,7 @@ internal partial class CoopHits {
         // first, also those that a game without a partner stops at, and whether the object is one of the room last
         if (ThrownThings.Count > 0 && IsBodyTouchOnThrown(self, other, out var thrown)) {
             OnLocalTouchOfThrown(thrown, self, other, TouchCall(orig, self, other), callback);
-        } else if (other.gameObject.layer != (int) PhysLayers.HERO_ATTACK || _isReplaying || !HasMembers ||
+        } else if (other.gameObject.layer != (int) PhysLayers.HERO_ATTACK || Blow.IsReplayed || !HasMembers ||
                    !ThrownThings.TryGetMark(self.gameObject, out _) && !ListensForAttack(self, other, callback) ||
                    !IsPlayerAttackOnRoomObject(self, other, out var isLocal)) {
             orig(self, other);
@@ -2403,7 +2267,7 @@ internal partial class CoopHits {
     /// <param name="isLocal">Whether it is an attack of the local player rather than a copy of the partner's.</param>
     private bool IsPlayerAttackOnRoomObject(Component receiver, Collider2D other, out bool isLocal) {
         isLocal = false;
-        if (_isReplaying || other.gameObject.layer != (int) PhysLayers.HERO_ATTACK || !HasMembers) {
+        if (Blow.IsReplayed || other.gameObject.layer != (int) PhysLayers.HERO_ATTACK || !HasMembers) {
             return false;
         }
 
@@ -2424,8 +2288,8 @@ internal partial class CoopHits {
     private void OnLocalAttackTouch(Component receiver, Collider2D attack, Action touch, string? callback = null) {
         // The update is made before the touch, since a touch can break the object and move its parts. A thing that a
         // creature threw goes after the player who touched it. While both are made, a piece of the world asks about
-        // this player alone (see IsMakingLocalStrike).
-        using var strike = new LocalStrike(true);
+        // this player alone (see Blow.IsLocalPlayers).
+        using var blow = Blow.Make();
         var update = HasMembers ? CreateTouchUpdate(receiver, attack, callback: callback) : null;
         GameObject? before = null;
         var turned = update != null ? TurnThrownToLocalPlayer(receiver.gameObject, out before) : null;
@@ -2436,7 +2300,7 @@ internal partial class CoopHits {
             TurnThrownBack(turned, before);
         } else if (update != null && _netClient.IsConnected) {
             update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
-            update.Strike = LocalStrikeNumber;
+            update.Strike = blow.Number;
             SendToRoomMembers(update);
             NoteTraffic(
                 update.Scene, update.Path,
@@ -2836,8 +2700,8 @@ internal partial class CoopHits {
     ) {
         // A thing that a creature threw goes after the player who struck it, and goes by its name as they struck: what
         // the tink tells it can put it back into the pool, which takes its name off it. The tink is a strike of this
-        // game's player, to what it tells too (see IsMakingLocalStrike)
-        using var strike = new LocalStrike(true);
+        // game's player, to what it tells too (see Blow.IsLocalPlayers)
+        using var blow = Blow.Make();
         var turned = TurnThrownToLocalPlayer(tink.gameObject, out var before);
         var thrownPath = turned != null ? ThrownThings.PathOf(told.gameObject) : null;
 
@@ -2863,7 +2727,7 @@ internal partial class CoopHits {
                 TurnThrownBack(turned, before);
             } else if (CreateEventsUpdate(told, _toldRoom, from, thrownPath, place) is { } update &&
                        _netClient.IsConnected) {
-                update.Strike = LocalStrikeNumber;
+                update.Strike = blow.Number;
                 SendToRoomMembers(update);
                 NoteTraffic(
                     update.Scene, update.Path, $"sent {_toldRoom.Count} event(s) of a tink to {update.Responder}"
@@ -2911,7 +2775,7 @@ internal partial class CoopHits {
     ) {
         CoopHitUpdate? update = null;
         try {
-            if (!_replayingDirection && HitInDirectionField?.GetValue(self) != null &&
+            if (!Blow.IsReplayed && HitInDirectionField?.GetValue(self) != null &&
                 (_localPersonalHit || IsLocalHeroPart(source)) && HasMembers) {
                 update = CreateDirectionUpdate(self, source, direction);
             }
@@ -3066,20 +2930,12 @@ internal partial class CoopHits {
         _directionSource.transform.position = sourcePosition;
         TurnThrownToStriker(target, update);
 
-        _replayingDirection = true;
-        try {
-            var source = _directionSource;
-            SharedDice.Throw(dice, () => tink.SendHitInDirection(source, direction));
-        } catch (Exception e) {
-            Logger.Warn($"Could not replay a hit of the partner in a direction on {update.Path}:\n{e}");
-            NoteTraffic(update.Scene, update.Path, $"got a hit {direction} on {update.Responder}, whose replay failed");
-            return;
-        } finally {
-            _replayingDirection = false;
-            StruckStates.Clear();
+        var source = _directionSource;
+        if (Replay(
+                update, "direction", () => SharedDice.Throw(dice, () => tink.SendHitInDirection(source, direction))
+            )) {
+            NoteReplayed(update, "direction", true);
         }
-
-        NoteReplayed(update, "direction", true);
     }
 
     /// <summary>
@@ -3206,34 +3062,27 @@ internal partial class CoopHits {
         // judges a player (see OnFsmSendEvent and WalkSignHere)
         var answered = false;
         var decided = 0;
-        _isReplaying = true;
-        ReplayedStriker = update.PlayerId;
-        ReplayedStrikeNumber = update.Strike;
-        try {
-            _gamePatcher.RunAsRemoteHit(() => {
-                for (var i = 0; i < events.Count; i++) {
-                    var (eventName, dice) = events[i];
-                    answered |= Answers(told, eventName);
-                    var walk = i < toldThere.Ways.Count ? EventWalk(told.Fsm, eventName, toldThere.Ways[i]) : null;
-                    if (walk != null) {
-                        _signWalks[told.Fsm] = walk;
-                    }
+        var played = Replay(update, "events", () => {
+            for (var i = 0; i < events.Count; i++) {
+                var (eventName, dice) = events[i];
+                answered |= Answers(told, eventName);
+                var walk = i < toldThere.Ways.Count ? EventWalk(told.Fsm, eventName, toldThere.Ways[i]) : null;
+                if (walk != null) {
+                    _signWalks[told.Fsm] = walk;
+                }
 
-                    try {
-                        SharedDice.Throw(dice, () => TellAndWalk(told, eventName, walk));
-                    } finally {
-                        if (walk != null) {
-                            _signWalks.Remove(told.Fsm);
-                            decided += walk.Redirected;
-                        }
+                try {
+                    SharedDice.Throw(dice, () => TellAndWalk(told, eventName, walk));
+                } finally {
+                    if (walk != null) {
+                        _signWalks.Remove(told.Fsm);
+                        decided += walk.Redirected;
                     }
                 }
-            });
-        } catch (Exception e) {
-            Logger.Warn($"Could not replay the events the partner's game told {update.Path}:\n{e}");
+            }
+        });
+        if (!played) {
             return;
-        } finally {
-            EndReplay();
         }
 
         NoteReplayed(update, "events", answered, decided > 0 ? $"{decided} way(s) decided as there" : null);
@@ -3625,23 +3474,14 @@ internal partial class CoopHits {
         var attack = GetTouchSource(touch);
         TurnThrownToStriker(target, update);
 
+        SetReplayedRanges(target, touch.Ranges);
+
         var flew = FliesOn(receiver);
-        bool answered;
-        _isReplaying = true;
-        ReplayedStriker = update.PlayerId;
-        ReplayedStrikeNumber = update.Strike;
-        try {
-            SetReplayedRanges(target, touch.Ranges);
-            answered = AnswersAttack(() => _gamePatcher.RunAsRemoteHit(
-                () => SharedDice.Throw(touch.Dice, () => TellOfTouch(receiver, attack, callback))
-            ), touch.HitName) || flew && !FliesOn(receiver);
-        } catch (Exception e) {
-            Logger.Warn($"Could not replay a touch of the partner on {update.Path}:\n{e}");
-            NoteTraffic(update.Scene, update.Path, $"got a touch through {update.Responder}, whose replay failed");
+        var answered = false;
+        if (!Replay(update, "touch", () => answered = AnswersAttack(
+                () => SharedDice.Throw(touch.Dice, () => TellOfTouch(receiver, attack, callback)), touch.HitName
+            ) || flew && !FliesOn(receiver))) {
             return;
-        } finally {
-            EndReplay();
-            ReplayedRanges.Clear();
         }
 
         NoteReplayed(update, "touch", answered, DescribeMoves(receiver), waited);

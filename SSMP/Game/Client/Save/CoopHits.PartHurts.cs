@@ -165,15 +165,8 @@ internal partial class CoopHits {
             return;
         }
 
-        _isReplaying = true;
-        try {
-            _gamePatcher.RunAsRemoteHit(() => machine.SendEvent(eventName));
-        } catch (Exception e) {
-            Logger.Warn($"Could not replay a hurt of the partner by {update.Path}:\n{e}");
-            NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, whose replay failed");
+        if (!Replay(update, "hurt", () => machine.SendEvent(eventName))) {
             return;
-        } finally {
-            EndReplay();
         }
 
         NoteTraffic(

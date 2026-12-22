@@ -67,7 +67,7 @@ internal partial class CoopSave {
     /// it came to no state that goes by players).
     /// </summary>
     private static bool StrikesBackAtLocalBlow(Fsm fsm, FsmState toState) {
-        return CoopHits.IsMakingLocalStrike && fsm.LastTransition is { } way && way.ToState == toState.Name &&
+        return Blow.IsLocalPlayers && fsm.LastTransition is { } way && way.ToState == toState.Name &&
                BlockEvents.Contains(way.EventName) && (IsLeapState(toState) || GoesOnInto(toState, IsLeapState));
     }
 

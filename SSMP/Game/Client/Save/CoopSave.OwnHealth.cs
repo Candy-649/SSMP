@@ -106,13 +106,9 @@ internal partial class CoopSave {
 
         var creature = health.gameObject;
         var place = OwnCreatures.PlaceOf(creature);
-        var (striker, strike) = CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer
-            ? (ThrownThings.ThrowersPlayer, CoopHits.LocalStrikeNumber)
-            : CoopHits.IsReplayingPartnersStrike
-                ? (CoopHits.ReplayedStriker, CoopHits.ReplayedStrikeNumber)
-                : (ThrownThings.NoPlayer, 0u);
+        var (striker, strike) = Blow.Now is { } now ? (now.Player, now.Number) : (ThrownThings.NoPlayer, 0u);
         var blow = strike == 0 ? "" :
-            CoopHits.IsMakingBlowByNoPlayer ? $" at blow {strike}, by no player, of this game," :
+            Blow.Now is { Told: null, ByNoPlayer: true } ? $" at blow {strike}, by no player, of this game," :
             striker == ThrownThings.ThrowersPlayer ? $" at blow {strike} of this game's player," :
             $" at blow {strike} of the player {striker},";
         Logger.Info(

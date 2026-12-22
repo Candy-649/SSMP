@@ -145,8 +145,7 @@ internal partial class CoopHits {
     /// takes such hurts, for every game: a blow of a thing of the room, a hazard or another creature (see
     /// MakeDamagerHit), a hit that the game deals by itself after one (see OnLagHit), or a tick of what the room left
     /// on it (see OnTagTick). It goes to the members in the room as a blow by no player under a number of its own (see
-    /// <see cref="IsMakingBlowByNoPlayer"/>), as do the steps that it sets off here, and their games deal it as it was
-    /// dealt here, with what it took off (see ReplayHit), unless it did nothing here. A game that follows deals none of
+    /// <see cref="Blow"/>), as do the steps that it sets off here, and their games deal it as it was dealt here, with what it took off (see ReplayHit), unless it did nothing here. A game that follows deals none of
     /// its own (see <see cref="TakesByNoPlayer"/>).
     /// </summary>
     /// <param name="health">The health of the creature.</param>
@@ -183,8 +182,8 @@ internal partial class CoopHits {
         string tag,
         bool byNoPlayer
     ) {
-        using var strike = new LocalStrike(true, byNoPlayer);
-        using var loss = new Loss(health, byNoPlayer: byNoPlayer);
+        using var blow = Blow.Make(byNoPlayer);
+        using var loss = new Loss(health);
         var update = CreateUpdate(health, hit);
         var response = default(IHitResponder.HitResponse);
         int[] dice = [];
@@ -208,7 +207,7 @@ internal partial class CoopHits {
         update.AwardsJournal = byNoPlayer && health.WillAwardJournalKill;
         loss.WriteTo(update);
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
-        update.Strike = LocalStrikeNumber;
+        update.Strike = blow.Number;
         SendBlow(update, health);
         var by = hit.Source != null ? $" by '{hit.Source.name}'" : "";
         var what = tag.Length > 0 ? $"a tick of '{tag}'" : extra ? $"damage without a hit{by}" : $"a hit{by}";

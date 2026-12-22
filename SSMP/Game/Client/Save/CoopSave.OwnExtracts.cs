@@ -284,7 +284,7 @@ internal partial class CoopSave {
     /// </summary>
     private bool StartsOwnExtract(PlayMakerFSM machine, FsmState toState) {
         var fsm = machine.Fsm;
-        if (!CoopHits.IsMakingLocalStrike || fsm.LastTransition?.EventName != ExtractEvent ||
+        if (!Blow.IsLocalPlayers || fsm.LastTransition?.EventName != ExtractEvent ||
             ExtractStates(fsm) is not { } states || !states.Contains(toState)) {
             return false;
         }
@@ -292,7 +292,7 @@ internal partial class CoopSave {
         var leap = new OwnLeap(OwnCreatures.PlaceOf(machine.gameObject), false, "extraction by the local player") {
             Catch = states,
             Led = true,
-            Move = CoopHits.LocalStrikeNumber
+            Move = Blow.Now!.Number
         };
         _ownLeaps[fsm] = leap;
         Logger.Info(

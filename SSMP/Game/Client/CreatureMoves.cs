@@ -249,11 +249,14 @@ internal static class CreatureMoves {
         var told = teller != null && teller != fsm
             ? $" from '{teller.Name}' of '{(teller.GameObject != null ? teller.GameObject.name : "?")}'"
             : "";
-        var blow = CoopHits.IsMakingLocalStrike ? ", at a blow of the local player"
-            : CoopHits.IsMakingBlowByNoPlayer ? ", at a blow by no player"
-            : CoopHits.IsReplayingBlowByNoPlayer ? ", at a blow by no player in another game"
-            : CoopHits.IsReplayingPartnersStrike ? ", at a blow of another player"
-            : "";
+        var blow = Blow.Now switch {
+            null => "",
+            { Told: null, ByNoPlayer: false } => ", at a blow of the local player",
+            { Told: null } => ", at a blow by no player",
+            { ByNoPlayer: true } => ", at a blow by no player in another game",
+            { Number: 0 } => ", at the word of another game",
+            _ => ", at a blow of another player"
+        };
         return way + told + blow;
     }
 

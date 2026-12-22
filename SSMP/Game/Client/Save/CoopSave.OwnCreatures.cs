@@ -699,7 +699,7 @@ internal partial class CoopSave {
     /// The state machines of creatures that every game runs by itself that a blow of this game's player set off on a
     /// way of their own here, in a game that follows the scene host's, with until when, in unscaled time, the steps of
     /// the scene host's of them are from before the blow there (see <see cref="AwaitsLocalBlow"/>), the number of the
-    /// blow (CoopHits.LocalStrikeNumber), which the answer of that game names: an answer to an earlier blow is from
+    /// blow (see Blow.Number), which the answer of that game names: an answer to an earlier blow is from
     /// before this one there, and the state that the blow set it off into here, the first of its way, into which a
     /// blow there turns it only from some states (see <see cref="CanTurnInto"/>).
     /// </summary>
@@ -1315,7 +1315,7 @@ internal partial class CoopSave {
         // goes to the others as the touch that it was, which they replay, and nothing more (review of fab59c0). So does
         // a blow of theirs that a state machine of their own makes, like their harpoon, in a step of which it lands
         var felt = FeltByLocalPlayer(self, toState, creature);
-        var setOffByStrike = CoopHits.IsMakingLocalStrike && (teller != self || felt);
+        var setOffByStrike = Blow.IsLocalPlayers && (teller != self || felt);
 
         // Whose touch took it into the state, if one did, which the scene host's game tells with the step, as the
         // touch is still the latest that the state machine felt (see TouchKeyOf)
@@ -1331,8 +1331,8 @@ internal partial class CoopSave {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' dies in '{self.ActiveStateName}' of " +
-                $"'{self.Name}' here already, and blow {CoopHits.ReplayedStrikeNumber} of the player " +
-                $"{CoopHits.ReplayedStriker} does not take it to '{toState.Name}' again"
+                $"'{self.Name}' here already, and blow {Blow.Now!.Number} of the player " +
+                $"{Blow.Now.Player} does not take it to '{toState.Name}' again"
             );
             return;
         }
@@ -1340,8 +1340,8 @@ internal partial class CoopSave {
         var setOffHere = !dies && !dances && !byBeat && !LeadsMove(self) &&
                          !CatchesLocalPlayer(self, toState, creature) &&
                          (ToldFromOutside(self, toState, creature) &&
-                          !(CoopHits.IsMakingLocalStrike && CoopHits.IsLocalPlayers(teller)) ||
-                          felt && !CoopHits.IsMakingLocalStrike);
+                          !(Blow.IsLocalPlayers && CoopHits.IsLocalPlayers(teller)) ||
+                          felt && !Blow.IsLocalPlayers);
         var follows = OwnCreatures.FollowsSceneHost(creature);
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
@@ -1352,8 +1352,8 @@ internal partial class CoopSave {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' is not set off from '{self.ActiveStateName}' to " +
-                $"'{toState.Name}' of '{self.Name}' by blow {CoopHits.ReplayedStrikeNumber} of the player " +
-                $"{CoopHits.ReplayedStriker}, whose steps in the scene host's game it took already"
+                $"'{toState.Name}' of '{self.Name}' by blow {Blow.Now!.Number} of the player " +
+                $"{Blow.Now.Player}, whose steps in the scene host's game it took already"
             );
             return;
         }
@@ -1572,8 +1572,8 @@ internal partial class CoopSave {
         // moment of its way than in the scene host's game, after other rolls: the scene host's are found among them by
         // their states (see TakeOwnStep)
         _heldOwnSteps.Remove(self);
-        var struck = CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer ||
-                     CoopHits.IsReplayingPartnersStrike;
+        var blow = Blow.Now is { Number: > 0 } now ? now : null;
+        var struck = blow != null;
         if (struck || setOffHere) {
             _ownWays.Add(self);
         }
@@ -1588,9 +1588,9 @@ internal partial class CoopSave {
         // which a part tells only of the steps that the others wait for, that pick or that put something where the
         // player is, or that what tells it in every game told it (see below): one that a part takes by itself, like a
         // tink, waits for no answer (review of 45dad32)
-        if (CoopHits.IsMakingLocalStrike && OwnCreatures.FollowsSceneHost(creature) &&
+        if (Blow.IsLocalPlayers && OwnCreatures.FollowsSceneHost(creature) &&
             (!OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame)) {
-            var strike = CoopHits.LocalStrikeNumber;
+            var strike = blow!.Number;
             var into = _awaitedBlows.TryGetValue(self, out var armed) && armed.Strike == strike
                 ? armed.Into
                 : toState.Name;
@@ -1717,9 +1717,7 @@ internal partial class CoopSave {
             var update = OwnCreatureUpdate(machine, step, setOnIt, waitedFor);
 
             // A step of a death that another game told is the answer to the blow that it died of there
-            var othersBlow = CoopHits.IsReplayingPartnersStrike
-                ? (CoopHits.ReplayedStriker, CoopHits.ReplayedStrikeNumber)
-                : _dyingOfBlow;
+            var othersBlow = blow is { Told: not null } ? (blow.Player, blow.Number) : _dyingOfBlow;
             if (othersBlow is var (striker, strike)) {
                 update.PartCount = OwnStruckPart;
                 update.Key = striker;
@@ -1730,8 +1728,8 @@ internal partial class CoopSave {
 
                     // The number of the blow of this game's player, or of one by no player, by which every game knows
                     // the steps at one blow (see CoopSave.OwnBlowSteps)
-                    if (CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer) {
-                        update.Key = CoopHits.LocalStrikeNumber;
+                    if (blow != null) {
+                        update.Key = blow.Number;
                     }
                 }
 
@@ -1925,8 +1923,7 @@ internal partial class CoopSave {
         return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter &&
                fsm.ActiveState is { } at && Searches(at) && Searches(toState) && !WaitsAFrame(toState) &&
                fsm.LastTransition is { } way && way.ToState == toState.Name && Array.IndexOf(at.Transitions, way) >= 0 &&
-               (teller == null || teller == fsm) && !CoopHits.IsMakingLocalStrike &&
-               !CoopHits.IsMakingBlowByNoPlayer && !CoopHits.IsReplayingPartnersStrike;
+               (teller == null || teller == fsm) && Blow.Now == null;
     }
 
     /// <summary>
@@ -2069,7 +2066,7 @@ internal partial class CoopSave {
         // blow, which that game may hold for this game's word: the controller of the fight with the two drillers of the
         // coral, which follows the scene host's (see CoopSave.DirectedFights), kills the last of them as it is struck
         // with no health left
-        var othersToTell = (CoopHits.IsReplayingPartnersStrike || _takingToldLoss) &&
+        var othersToTell = (Blow.IsReplayed || _takingToldLoss) &&
                            !OwnCreatures.RunsHere(self.gameObject) && !DealtFromOutside(self);
         if (tells && othersToTell && self.hasSpecialDeath && !overrideSpecialDeath &&
             OwnCreatures.FollowsSceneHost(self.gameObject) && !OwnCreatures.IsMarkedDead(self.gameObject) &&
@@ -2184,7 +2181,7 @@ internal partial class CoopSave {
         var speed = body != null ? body.linearVelocity : Vector2.zero;
         var fall = body != null ? body.gravityScale : 0f;
         List<int> counts = [
-            (int) (CoopHits.IsMakingLocalStrike || CoopHits.IsMakingBlowByNoPlayer ? CoopHits.LocalStrikeNumber : 0)
+            (int) (Blow.Now is { Told: null } made ? made.Number : 0)
         ];
         if (tells && OwnCreatures.RunsHere(self.gameObject)) {
             SharedDice.NameOwn(self.gameObject);
@@ -2377,13 +2374,13 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="creature">The creature, or a part of one with health of its own.</param>
     private static (ushort Player, Vector3 Place) DeathLookHere(GameObject creature) {
-        if (CoopHits.IsMakingLocalStrike && HeroController.SilentInstance is { } hero) {
+        if (Blow.IsLocalPlayers && HeroController.SilentInstance is { } hero) {
             return (ThrownThings.ThrowersPlayer, hero.transform.position);
         }
 
-        if (CoopHits.IsReplayingPartnersStrike && OwnCreatures.TargetSeen is { } seen &&
+        if (Blow.Now is { Told: not null } replayed && OwnCreatures.TargetSeen is { } seen &&
             seen.Creature == OwnCreatures.Owning(creature)) {
-            return (CoopHits.ReplayedStriker, seen.Place);
+            return (replayed.Player, seen.Place);
         }
 
         var target = AimedAtHere(creature);

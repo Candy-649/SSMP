@@ -212,7 +212,7 @@ internal partial class GamePatcher {
         // it, who could cut it only once the partner came up to it (USER 10-30, "我不在门附近我朋友的攻击就没有用"). What
         // the range says here goes to the partner with the strike, and their replay goes by it. The end of a passage of
         // dropping boxes keeps to the way that it is set for (see TryAnswerBoxPassageEnd), whoever asks.
-        if (Save.CoopHits.IsMakingLocalStrike && !BelongsToAnEnemy(self) && !IsBoxPassageEnd(self)) {
+        if (Save.Blow.IsLocalPlayers && !BelongsToAnEnemy(self) && !IsBoxPassageEnd(self)) {
             return orig(self);
         }
 
@@ -373,8 +373,8 @@ internal partial class GamePatcher {
             return null;
         }
 
-        return Save.CoopHits.IsReplayingPartnersStrike
-            ? Save.ThrownThings.FigureOf?.Invoke(Save.ThrownThings.ThrowersPlayer, Save.CoopHits.ReplayedStriker)
+        return Save.Blow.Now is { Told: not null } replayed
+            ? Save.ThrownThings.FigureOf?.Invoke(Save.ThrownThings.ThrowersPlayer, replayed.Player)
             : LocalPlayerObject();
     }
 

@@ -63,7 +63,7 @@ internal partial class CoopHits {
             LetThrownCatchGo(fsm, catches ? "catches the local player" : $"goes to '{transition.ToState}'");
         }
 
-        if (catches && !_isReplaying && !_replayingDirection && fsm.FsmComponent is { } machine && machine != null &&
+        if (catches && !Blow.IsReplayed && fsm.FsmComponent is { } machine && machine != null &&
             ThrownThings.TryGetMark(machine.gameObject, out var mark) && HeroController.SilentInstance is { } hero &&
             hero != null && CoopSave.WounderOf(hero) is { } wounder && wounder.transform.IsChildOf(mark.transform)) {
             TellThrownCatch(fsm, mark, transition, hero, wounder);

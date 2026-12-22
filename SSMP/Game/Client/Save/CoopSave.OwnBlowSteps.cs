@@ -52,8 +52,8 @@ internal partial class CoopSave {
     /// same, 21:12:01.621).
     /// </summary>
     private bool TookBlowAsThere(Fsm fsm) {
-        return CoopHits.IsReplayingPartnersStrike && _blowsAsThere.TryGetValue(fsm, out var blow) &&
-               blow.Striker == CoopHits.ReplayedStriker && CoopHits.ReplayedStrikeNumber <= blow.Strike;
+        return Blow.Now is { Told: not null, Number: > 0 } blow && _blowsAsThere.TryGetValue(fsm, out var taken) &&
+               taken.Striker == blow.Player && blow.Number <= taken.Strike;
     }
 
     /// <summary>
@@ -93,10 +93,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a step of the scene host's is at a blow of another player than this game's: of the scene host's player,
-    /// or of a third one, whose blow comes here too.
+    /// or of a third one, whose blow comes here too. Not one that the scene host's game took at the word of another
+    /// game, which has no number (see CoopHits.TakesAnothersBlow): no replay of a blow comes for that.
     /// </summary>
     private static bool IsAtOthersBlow(ClientPlayerData sceneHost, CoopSaveUpdate update) {
-        return update.PartCount == OwnHostStruckPart ||
+        return update.PartCount == OwnHostStruckPart && update.Key > 0 ||
                update.PartCount == OwnStruckPart && !IsLocalPlayersBlow(sceneHost, update);
     }
 

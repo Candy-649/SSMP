@@ -278,7 +278,7 @@ internal partial class CoopHits {
     /// in every game in a way of its own (see <see cref="TellPartHurt"/>).
     /// </summary>
     private void OnSendHeroDamagedEvent(Action<DamageHero> orig, DamageHero self) {
-        if (_isReplaying || !HasMembers) {
+        if (Blow.IsReplayed || !HasMembers) {
             orig(self);
             return;
         }
@@ -353,22 +353,9 @@ internal partial class CoopHits {
 
         TurnThrownToStriker(target, update);
 
-        _isReplaying = true;
-        try {
-            if (fliesOn) {
-                rock!.Break();
-            } else {
-                _gamePatcher.RunAsRemoteHit(damager.SendHeroDamagedEvent);
-            }
-        } catch (Exception e) {
-            Logger.Warn($"Could not replay a hurt of the partner by {update.Path}:\n{e}");
-            NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, whose replay failed");
-            return;
-        } finally {
-            EndReplay();
+        if (Replay(update, "hurt", fliesOn ? rock!.Break : damager.SendHeroDamagedEvent)) {
+            NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, replayed");
         }
-
-        NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, replayed");
     }
 
     /// <summary>
@@ -418,7 +405,7 @@ internal partial class CoopHits {
     /// <param name="mark">The mark of the thrown thing.</param>
     private bool IsBodyTouchOnThrown(Component receiver, Collider2D other, out ThrownMark mark) {
         mark = null!;
-        return !_isReplaying && other.gameObject.layer != (int) PhysLayers.HERO_ATTACK &&
+        return !Blow.IsReplayed && other.gameObject.layer != (int) PhysLayers.HERO_ATTACK &&
                IsLocalHeroPart(other.gameObject) && HasMembers &&
                ThrownThings.TryGetMark(receiver.gameObject, out mark);
     }
@@ -482,7 +469,7 @@ internal partial class CoopHits {
         ThrownMark? chaser = null;
         ChaserKind? chaserKind = null;
         try {
-            if ((_isReplaying || _replayingDirection) && ThrownThings.Count > 0 && transition?.ToFsmState is { } to &&
+            if (Blow.IsReplayed && ThrownThings.Count > 0 && transition?.ToFsmState is { } to &&
                 self.FsmComponent is { } fsm && fsm != null && ThrownThings.TryGetMark(fsm.gameObject, out var hit) &&
                 hit != _carriedBy?.Thing && WorksOnThePlayerFrom(to, StruckIn(self)) is { } acting) {
                 SayKeptOutOfState(fsm, to, acting);
@@ -512,7 +499,7 @@ internal partial class CoopHits {
 
     /// <summary>
     /// The state in which what is replayed now found a state machine of a thrown thing, noted as it is first about to go
-    /// on from there, until the replay ends (see <see cref="EndReplay"/>). A gull's spit that a weak blow of the partner's
+    /// on from there, until the replay ends (see <see cref="Replay"/>). A gull's spit that a weak blow of the partner's
     /// wobbled was kept from coming back out of the wobble into its flight, two states on, and hung in it for good: it
     /// touched nothing and nobody any more, and did not burst, as it did in their game (both of the two in both logs of
     /// 12-21, 20:36:01.857, 20:49:43.495).
@@ -523,14 +510,6 @@ internal partial class CoopHits {
         }
 
         return state;
-    }
-
-    /// <summary>
-    /// Ends the replay of what another player did, and with it what <see cref="StruckIn"/> noted for it.
-    /// </summary>
-    private static void EndReplay() {
-        _isReplaying = false;
-        StruckStates.Clear();
     }
 
     /// <summary>

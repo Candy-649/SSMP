@@ -80,8 +80,8 @@ internal partial class CoopHits {
             return;
         }
 
-        var by = IsMakingLocalStrike ? "a hit of this player's"
-            : _isReplaying ? "the replay of a hit of another player's"
+        var by = Blow.IsLocalPlayers ? "a hit of this player's"
+            : Blow.IsReplayed ? "the replay of a hit of another player's"
             : "something of this game, not a hit: a breaker like the harpoon dash, a touch, a creature or a trap";
         _toldBreaks.Add((new CoopHitUpdate {
             Kind = CoopHitKind.ObjectBreak,

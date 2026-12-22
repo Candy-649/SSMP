@@ -59,11 +59,6 @@ internal partial class CoopHits {
         public readonly CoopHitUpdate? Told;
 
         /// <summary>
-        /// Whether it is a blow by no player (see TakeByNoPlayer), which is no hit of a player on the creature.
-        /// </summary>
-        public readonly bool ByNoPlayer;
-
-        /// <summary>
         /// Whether the creature lost something by it here yet.
         /// </summary>
         public bool Taken;
@@ -77,11 +72,10 @@ internal partial class CoopHits {
         /// <inheritdoc cref="Took" />
         public ushort Sets;
 
-        public Loss(HealthManager? struck, CoopHitUpdate? told = null, bool byNoPlayer = false) {
+        public Loss(HealthManager? struck, CoopHitUpdate? told = null) {
             _within = _loss;
             Struck = struck;
             Told = told;
-            ByNoPlayer = byNoPlayer || told is { ByNoPlayer: true };
             if (struck != null) {
                 _loss = this;
             }
@@ -193,8 +187,7 @@ internal partial class CoopHits {
         HealthManager self,
         HitInstance hit
     ) {
-        if (_struck != null || _untaken == self || _isReplaying || IsMakingLocalStrike || IsMakingBlowByNoPlayer ||
-            IsLocalPlayersHit(hit)) {
+        if (_struck != null || _untaken == self || Blow.Now != null || IsLocalPlayersHit(hit)) {
             return orig(self, hit);
         }
 
@@ -329,7 +322,8 @@ internal partial class CoopHits {
         }
 
         if (_loss is { } loss && loss.Struck == struck) {
-            if (!loss.ByNoPlayer) {
+            // One by no player is no hit of a player on the creature
+            if (Blow.Now is not { ByNoPlayer: true }) {
                 CreatureHitEvent?.Invoke(struck, null);
             }
 

@@ -257,7 +257,7 @@ internal class EnemyHealthCoop {
         if (source != null) {
             line.Append(" by ");
             line.Append(
-                CoopHits.IsReplayingBlowByNoPlayer ? "no player, as another game took it, at"
+                Blow.Now is { Told: not null, ByNoPlayer: true } ? "no player, as another game took it, at"
                 : RemoteAttackComponent.IsRemoteAttack(source) ? "a copy of another player's"
                 : isHeroDamage || LocalToolComponent.IsLocalTool(source) ? "this player's"
                 : "something else:"
