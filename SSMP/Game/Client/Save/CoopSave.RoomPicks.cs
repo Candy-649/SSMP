@@ -16,15 +16,16 @@ namespace SSMP.Game.Client.Save;
 /// two patterns as the room loads. Each game picked by itself, and ran the creatures that it had let out: the worm
 /// that came out at the scene host's player was not out in another game, where the scene host's steps of it went
 /// nowhere, and the worm that game had let out waited underground there for steps of the scene host's that never came
-/// (d355194 ran the worms in every game; see EntityManager.OnPickRandomChild).
+/// (d355194 ran the worms in every game).
 ///
-/// So the scene host's game picks, as the game does, and tells the members in the room which of the group are out after
-/// each pick of it, and a member who comes in which are out of every group, before what the creatures here do (see
-/// <see cref="SendRoomPicksTo"/>). A game that follows the scene host's picks nothing once it knows that it does, and
-/// has the group out as the scene host's game told, as the word comes and as the group picks again here. A game that
-/// does not know yet whether it runs the room, as it loads the room, picks as the game does, and is told as its player
-/// comes in (USER 11-26 "做吧", on the scene host's pick told rather than dice shared: the pick is made as each game
-/// loads the room, before any word of the scene host's comes). With three or four players, each member is told so.
+/// So every game picks at once, by the dice of the room, as every other part of the room that rolls does (see
+/// GamePatcher.RoomDice), and the scene host's game tells the members in the room which of the group are out after each
+/// pick of one that holds such a creature, and a member who comes in which are out of every such group, before what the
+/// creatures here do (see <see cref="SendRoomPicksTo"/>): a game a moment behind, whose worm is still digging away, has
+/// the next one out then, before the steps of it. Until 12-22 the scene host's game alone picked and the others waited
+/// for the word (USER 11-26 "做吧", as the pick is made as each game loads the room, before any word of the scene host's
+/// comes; the number of the visit, which every game knows by then, came four days later; USER 12-22 "可以", to each game
+/// picking by the same dice with nothing to wait for). With three or four players, each member is told so.
 ///
 /// A member who comes in is told so too of the part of the room that an ally stands in and the one that is there
 /// without it, of which a test of each player's own save switches one on as the room loads (TestGameObjectActivator):
@@ -43,53 +44,27 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
-    /// Which of the children of each group of the room that holds creatures that every game runs by itself are out in
-    /// the scene host's game, as it told this one last, by the scene and the place of the group: the name of each
-    /// child, and whether it is out.
+    /// A group of the room let one of its children out by the dice of the room (see GamePatcher.LetChildOut): of one that
+    /// holds a creature that every game runs by itself, the scene host's game tells the members in the room which are
+    /// out.
     /// </summary>
-    private readonly Dictionary<(string Scene, string Place), List<(string Name, bool On)>> _roomPicksTold = new();
-
-    /// <summary>
-    /// Takes the pick of a group of the room that lets some of its children out at random, if it holds a creature that
-    /// every game runs by itself (see EntityManager.PicksOwnGroup): the scene host's game picks as the game does and
-    /// tells the members in the room which are out, a game that follows it picks nothing and has out what the scene
-    /// host's game told it last, and a game that does not know yet which it is picks as the game does. Whether it took
-    /// the pick.
-    /// </summary>
-    private bool PickOwnGroup(Action<ActivateRandomChild> orig, ActivateRandomChild group) {
+    /// <param name="group">The group.</param>
+    /// <param name="round">The round of its dice.</param>
+    private void OnChildLetOut(ActivateRandomChild group, int round) {
         if (!HoldsOwnCreature(group.transform)) {
-            return false;
+            return;
         }
 
         var place = ScenePath.Get(group.transform);
-        switch (OwnCreatures.SceneRole?.Invoke()) {
-            case true:
-                orig(group);
-                TellRoomPick(group.transform, place, null);
-                break;
-            case false when _roomPicksTold.TryGetValue((group.gameObject.scene.name, place), out var told):
-                Logger.Info(
-                    $"[Room picks] '{place}' would pick here, and has out what the scene host's game picked last: " +
-                    DescribeOut(told)
-                );
-                SetOut(group.transform, told);
-                break;
-            case false:
-                Logger.Info(
-                    $"[Room picks] '{place}' would pick here, and picks nothing: the scene host's game picks and " +
-                    "tells this one"
-                );
-                break;
-            default:
-                orig(group);
-                Logger.Info(
-                    $"[Room picks] '{place}' picked here before it is known who runs the room, and has out " +
-                    DescribeOut(OutOf(group.transform))
-                );
-                break;
+        if (OwnCreatures.SceneRole?.Invoke() == true) {
+            TellRoomPick(group.transform, place, null);
+            return;
         }
 
-        return true;
+        Logger.Info(
+            $"[Room picks] '{place}' has out here {DescribeOut(OutOf(group.transform))}, by the dice of the room, " +
+            $"round {round}"
+        );
     }
 
     /// <summary>
@@ -312,7 +287,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes the word of the scene host's game of which of the children of a group of the room are out there (see
-    /// <see cref="TellRoomPick"/>): this game has them out so too, and keeps it for the picks of the group here.
+    /// <see cref="TellRoomPick"/>): this game has them out so too.
     /// </summary>
     private void OnRoomPick(ClientPlayerData player, CoopSaveUpdate update) {
         var place = update.ObjectPath;
@@ -325,7 +300,6 @@ internal partial class CoopSave {
             return;
         }
 
-        _roomPicksTold[(update.Scene, place)] = told;
         if (ScenePath.Find(place, update.Scene) is not { } group) {
             Logger.Info(
                 $"[Room picks] '{place}' has out in {player.Username}'s game {DescribeOut(told)}, and is not here"

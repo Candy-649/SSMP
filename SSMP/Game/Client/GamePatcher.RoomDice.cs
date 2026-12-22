@@ -23,6 +23,8 @@ namespace SSMP.Game.Client;
 ///   well (see GamePatcher.RoomTimed).
 /// - Where around its place a mine of a boss's room comes up, each time it does (MegaJellyZap.OnEnable,
 ///   up to half a unit each way): the same mine was up to a unit off in another game (USER 12-17 "那就同步骰子").
+/// - Which of its children a group lets out (ActivateRandomChild.DoActivateRandomChildren): the next worm of a group
+///   that burrows, how the drillers of a room are laid out, what a barrel looks like (see CoopSave.RoomPicks).
 /// - Whether an egg bursts at a player's touch, and where rubble rolls at one (see FigureBodyParts.RollTouch), the
 ///   touches of each player counted for themselves.
 ///
@@ -58,6 +60,12 @@ internal partial class GamePatcher {
     /// the scene, the path of each part with what it rolls (see <see cref="BeforeWhat"/>), and the round of each.
     /// </summary>
     internal static Action<string, List<string>, List<int>>? TellsRoomRolls { get; set; }
+
+    /// <summary>
+    /// Takes a group of the room that has just let one of its children out by the dice of the room, with the round that
+    /// it rolled (see CoopSave.RoomPicks).
+    /// </summary>
+    internal static Action<ActivateRandomChild, int>? LetChildOut { get; set; }
 
     /// <summary>
     /// What the parts of the room rolled in this visit in this game, by scene, for a player who comes in: the parts that
@@ -126,6 +134,7 @@ internal partial class GamePatcher {
         _hooks.Add(typeof(Gate), "Open", OnGateOpen);
         _hooks.Add(typeof(FloatingPlatform), "Start", OnFloatingPlatformStart);
         _hooks.Add(typeof(MegaJellyZap), "OnEnable", OnMineComesUp);
+        _hooks.Add(typeof(ActivateRandomChild), "DoActivateRandomChildren", OnRandomChild);
         MonoBehaviourUtil.Instance.OnUpdateEvent += TellRoomRolls;
     }
 
@@ -181,6 +190,14 @@ internal partial class GamePatcher {
     /// </summary>
     private static void OnMineComesUp(Action<MegaJellyZap> orig, MegaJellyZap self) {
         RollAsRoom(self.gameObject, "place", () => orig(self));
+    }
+
+    /// <summary>
+    /// Hook for a group that lets one of its children out, which picks it by the dice of the room.
+    /// </summary>
+    private static void OnRandomChild(Action<ActivateRandomChild> orig, ActivateRandomChild self) {
+        var round = RollAsRoom(self.gameObject, "child", () => orig(self));
+        LetChildOut?.Invoke(self, round);
     }
 
     /// <summary>

@@ -840,7 +840,7 @@ internal partial class CoopSave {
         RegisterRunnerHooks();
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
-        EntityManager.PicksOwnGroup = PickOwnGroup;
+        GamePatcher.LetChildOut = OnChildLetOut;
         RegisterBroughtBackHooks();
         _hooks.Add(
             typeof(Fsm).GetMethod("SwitchState", flags, null, [typeof(FsmState)], null),

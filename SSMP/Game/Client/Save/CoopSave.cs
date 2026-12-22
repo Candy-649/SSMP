@@ -832,7 +832,6 @@ internal partial class CoopSave {
         _letOut.Clear();
         _letOutToMeet.Clear();
         _freesOwed.Clear();
-        _roomPicksTold.Clear();
         _ownTries.Clear();
         _broughtBack.Clear();
         _shipsDown.Clear();

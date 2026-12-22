@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Util;
 using UnityEngine;
@@ -23,18 +22,6 @@ internal class EntityManager {
     /// The net client, to know whether this game is connected.
     /// </summary>
     private readonly NetClient _netClient;
-
-    /// <summary>
-    /// The hook on a room picking which one of a group of its creatures comes out (<see cref="OnPickRandomChild"/>).
-    /// </summary>
-    private readonly HookSet _hooks = new();
-
-    /// <summary>
-    /// Has the pick of a group of the room that holds a creature that every game runs by itself made as the scene
-    /// host's game makes it, which tells the others which of the group are out (see CoopSave.RoomPicks): whether it
-    /// took the pick, made here or not. Given by the code of the two-player save.
-    /// </summary>
-    public static Func<Action<ActivateRandomChild>, ActivateRandomChild, bool>? PicksOwnGroup { get; set; }
 
     /// <summary>
     /// The creatures that the creatures of the room and the room itself make.
@@ -78,8 +65,6 @@ internal class EntityManager {
         SceneManager.sceneLoaded += OnSceneLoaded;
         SceneManager.activeSceneChanged += OnSceneChanged;
 
-        _hooks.Add(typeof(ActivateRandomChild), "DoActivateRandomChildren", OnPickRandomChild);
-
         _roomCreatures.RegisterHooks();
     }
 
@@ -89,8 +74,6 @@ internal class EntityManager {
     public void DeregisterHooks() {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.activeSceneChanged -= OnSceneChanged;
-
-        _hooks.TakeOff();
 
         _roomCreatures.DeregisterHooks();
         _roomCreatures.Clear();
@@ -358,19 +341,5 @@ internal class EntityManager {
         }
 
         return deathEffects.gameObject;
-    }
-
-    /// <summary>
-    /// Has the pick of which one of a group of creatures of the room comes out made as the scene host's game tells, for
-    /// a group that holds a creature that every game runs by itself (see <see cref="PicksOwnGroup"/>).
-    ///
-    /// Some rooms keep a few of the same creature under one object that lets one of them out at random, and has one
-    /// picked again each time a creature has dug back into the ground. The creature asks for that itself, in every
-    /// game, and each game rolled for itself.
-    /// </summary>
-    private static void OnPickRandomChild(Action<ActivateRandomChild> orig, ActivateRandomChild self) {
-        if (PicksOwnGroup?.Invoke(orig, self) != true) {
-            orig(self);
-        }
     }
 }
