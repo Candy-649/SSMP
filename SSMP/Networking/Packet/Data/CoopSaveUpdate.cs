@@ -106,8 +106,7 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
     public List<int> WishValues { get; set; } = [];
 
     /// <summary>
-    /// For world progress, the play time of the save of the sender in seconds. For the state of a lift, how long the
-    /// sender has been in its room.
+    /// For world progress, the play time of the save of the sender in seconds.
     /// </summary>
     public float PlayTime { get; set; }
 
@@ -456,25 +455,27 @@ internal enum CoopSaveUpdateKind : byte {
     WishProgress,
 
     /// <summary>
-    /// A lift started a ride in the game that decides about the lift, so the game of the other player starts the same
-    /// ride. <see cref="CoopSaveUpdate.Values"/> holds the height the ride started from and the time of the sender's
-    /// game to the server and back in milliseconds, for how long the word took (D49).
+    /// A lift started a ride in the game that decides about the lift, the scene host's, or by itself in another, so the
+    /// games of the other players start the same ride. <see cref="CoopSaveUpdate.Values"/> holds the height the ride
+    /// started from and the time of the sender's game to the server and back in milliseconds, for how long the word
+    /// took (D49).
     /// </summary>
     LiftMove,
 
     /// <summary>
-    /// The local player called a lift or started a ride from inside it in a game that doesn't decide about the lift, so
-    /// the game that decides serves the call.
+    /// The sender called a lift or started a ride from inside it in a game that doesn't decide about the lift, so the
+    /// game that decides, the scene host's, serves the call.
     /// </summary>
     LiftCall,
 
     /// <summary>
-    /// The sender entered a room and asks for the state of its lifts, which the game of a player in that room sends.
+    /// The sender entered a room and asks for the state of its lifts, which the scene host's game sends.
     /// </summary>
     LiftStateRequest,
 
     /// <summary>
-    /// Where a lift in the room of the sender is and whether it moves, for a player who entered that room.
+    /// Where a lift in the room of the sender, the scene host, is and whether it moves, for a player who entered that
+    /// room or called the lift to where it stands.
     /// </summary>
     LiftState,
 

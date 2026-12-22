@@ -370,11 +370,6 @@ internal partial class CoopSave {
         public float SampleTime { get; set; } = float.NegativeInfinity;
 
         /// <summary>
-        /// When the lava of the game that runs the room last arrived, in seconds of game time.
-        /// </summary>
-        public float HostSampleTime { get; set; } = float.NegativeInfinity;
-
-        /// <summary>
         /// What is known of each other member, by member.
         /// </summary>
         public Dictionary<ushort, ChaseMember> Members { get; } = new();
@@ -1199,16 +1194,8 @@ internal partial class CoopSave {
 
         // The lava as the game that runs the room has it, which is what a game that doesn't run it follows, and only
         // that one: following a game that follows it as well only follows it later, and two such games would follow
-        // each other. A member who is the only other one in the room runs it whenever this game doesn't. With no game
-        // of a member running the room, as while its scene host is a player outside the save, the member in the room
-        // with the largest key leads instead, the way lifts are decided.
+        // each other.
         if (update.Part == LavaFromSceneHost) {
-            chase.HostSampleTime = Time.time;
-        }
-
-        var roomMembers = GetCheckedMembers().FindAll(other => other.IsInLocalScene);
-        if (update.Part == LavaFromSceneHost || roomMembers.Count <= 1 ||
-            Time.time - chase.HostSampleTime > LavaSampleLifetime && GetLiftDecider(roomMembers) == player) {
             chase.SampleY = update.Values[0];
             chase.SampleVelocity = update.Values[1];
             chase.SampleChasing = update.Values[2] > 0f;

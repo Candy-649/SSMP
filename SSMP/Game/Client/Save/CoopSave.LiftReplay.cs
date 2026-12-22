@@ -114,9 +114,9 @@ internal partial class CoopSave {
             var members = GetLiftMembers();
             var inside = update.PartCount == 1;
             if (!DecidesLifts(members)) {
-                // Only the game that decides serves calls and corrects the other games. While the games wait for the
-                // state of the room, the call waits for whichever of them decides
-                if (IsWaitingForLiftState()) {
+                // Only the game that decides serves calls and corrects the other games. The server sent it to this one
+                // as the scene host's, which this game may not have been told yet: then it waits until it is
+                if (IsLiftDeciderUnsettled) {
                     QueueLiftCall(lift, stop, player.Id, inside);
                 }
 
@@ -126,7 +126,7 @@ internal partial class CoopSave {
             if (lift.Stop == stop) {
                 // The lift goes to that stop or stands there already, which the game of the member may not show
                 if (!lift.IsMoving) {
-                    SendLiftState(lift, player.Id, true);
+                    SendLiftState(lift, player.Id);
                 }
 
                 return;
@@ -217,7 +217,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends the state of the lifts of the current room to a member who entered it.
+    /// Sends the state of the lifts of the current room to a member who entered it, if the local game decides about
+    /// them.
     /// </summary>
     private void OnLiftStateRequest(ClientPlayerData player, CoopSaveUpdate update) {
         if (!_checkedMembers.Contains(player.Id) || update.Scene != SceneManager.GetActiveScene().name) {
@@ -233,8 +234,11 @@ internal partial class CoopSave {
                 }
             }
 
+            var decides = IsSceneHost?.Invoke() == true;
             foreach (var lift in FindRoomLifts()) {
-                SendLiftState(lift, player.Id, false);
+                if (decides) {
+                    SendLiftState(lift, player.Id);
+                }
 
                 // A drive of the local player that goes on, which they hear the next change of otherwise (D49)
                 if (lift is Carriage carriage && (carriage.LocalDriving || !carriage.SentStopped)) {
@@ -251,9 +255,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="lift">The lift.</param>
     /// <param name="targetId">The ID of the member.</param>
-    /// <param name="correction">Whether the state corrects the lift of the member, which they take even when they have
-    /// been in the room longer.</param>
-    private void SendLiftState(SyncedLift lift, ushort targetId, bool correction) {
+    private void SendLiftState(SyncedLift lift, ushort targetId) {
         Send(new CoopSaveUpdate {
             TargetId = targetId,
             Kind = CoopSaveUpdateKind.LiftState,
@@ -263,14 +265,13 @@ internal partial class CoopSave {
             Part = (ushort) Mathf.Max(0, lift.Stop),
             PartCount = (ushort) (lift.IsMoving ? 1 : 0),
             Key = _liftRideCount,
-            PlayTime = correction ? float.MaxValue : Time.unscaledTime - _liftRoomStart,
             Values = [lift.StateValue]
         });
     }
 
     /// <summary>
-    /// Takes the state of a lift from a member who has been in the room longer, unless the local hero is on the lift,
-    /// in which case the lift of the member comes to the hero instead.
+    /// Takes the state of a lift from the scene host's game, unless the local hero is on the lift, in which case the
+    /// lift there comes to the hero instead.
     /// </summary>
     private void OnLiftState(ClientPlayerData player, CoopSaveUpdate update) {
         if (!_checkedMembers.Contains(player.Id) || !IsLiftRoom(update.Scene)) {
@@ -278,13 +279,6 @@ internal partial class CoopSave {
         }
 
         try {
-            _liftStateReceived = true;
-            var localTime = Time.unscaledTime - _liftRoomStart;
-            if (update.PlayTime < localTime - LiftRoomTimeTie ||
-                (update.PlayTime <= localTime + LiftRoomTimeTie && !MemberKeyWins(player))) {
-                return;
-            }
-
             int stop = update.Part;
             if (FindLift(update) is not { } lift || !lift.HasStop(stop)) {
                 return;
@@ -298,15 +292,7 @@ internal partial class CoopSave {
             var hero = HeroController.instance;
             if (hero != null && lift.ContainsHero(hero)) {
                 if (lift.CanCall && (moving || stop != lift.Stop) && !lift.IsMoving) {
-                    Send(new CoopSaveUpdate {
-                        TargetId = player.Id,
-                        Kind = CoopSaveUpdateKind.LiftCall,
-                        Scene = update.Scene,
-                        ObjectPath = lift.Path,
-                        FsmName = lift.FsmName,
-                        Part = (ushort) lift.Stop,
-                        PartCount = 1
-                    });
+                    SendLiftCall(lift, lift.Stop, true);
                 }
 
                 return;

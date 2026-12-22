@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SSMP.Fsm;
+using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -12,14 +13,13 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// Lifts in a checked two-player save, which are in the same place in every game. While members are in a room together,
-/// the game of the one of them with the largest save key decides about its lifts: it plays the rides that its player
-/// starts and serves the calls that the other games send instead of starting a ride themselves, and the other games play
-/// the same rides. A started ride goes at once, and a call from the other stop waits until the lift arrived. A lift waits
-/// at a stop for a short time while another player is on it or at that stop, then serves a call if the caller still
-/// waits. A player who enters a room takes the lifts from the game of a member who has been in it longer. Nobody is
-/// moved: a member who rides a lift is told by where they are on it, and their character shown there on the lift here
-/// (see <see cref="FindLiftUnder"/>). The kinds of lifts are in CoopSave.CageLift, CoopSave.FsmLift and
-/// CoopSave.Carriage.
+/// the scene host's game decides about its lifts, as about everything else of the room: it plays the rides that its
+/// player starts and serves the calls that the other games send instead of starting a ride themselves, and the other
+/// games play the same rides. A started ride goes at once, and a call from the other stop waits until the lift arrived.
+/// A lift waits at a stop for a short time while another player is on it or at that stop, then serves a call if the
+/// caller still waits. A player who enters a room takes the lifts from the scene host's game. Nobody is moved: a member
+/// who rides a lift is told by where they are on it, and their character shown there on the lift here (see
+/// <see cref="FindLiftUnder"/>). The kinds of lifts are in CoopSave.CageLift, CoopSave.FsmLift and CoopSave.Carriage.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -53,21 +53,9 @@ internal partial class CoopSave {
     private const float LiftMoveRetryTime = 2f;
 
     /// <summary>
-    /// How long a game that asked for the state of the lifts of its room doesn't decide about them, in seconds, unless
-    /// the state arrives first.
-    /// </summary>
-    private const float LiftStateWaitTime = 2f;
-
-    /// <summary>
     /// The height difference below which a lift counts as in the same place in both games.
     /// </summary>
     private const float LiftSameHeight = 0.5f;
-
-    /// <summary>
-    /// The difference in the time that two players have been in a room, in seconds, below which the save key decides
-    /// whose lifts both games take.
-    /// </summary>
-    private const float LiftRoomTimeTie = 0.25f;
 
     /// <summary>
     /// How far a caller may be from a stop of a lift, sideways and up or down, and still wait there.
@@ -104,11 +92,6 @@ internal partial class CoopSave {
     /// Whether the state of the lifts of the current room was asked for.
     /// </summary>
     private bool _liftStateRequested;
-
-    /// <summary>
-    /// Whether a member sent the state of the lifts of the current room.
-    /// </summary>
-    private bool _liftStateReceived;
 
     /// <summary>
     /// Whether an error of lifts was logged, so that it isn't logged every frame.
@@ -424,38 +407,19 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The member whose game decides about the lifts of the current room, the one of the members in it with the largest
-    /// save key, or null when that is the local game.
-    /// </summary>
-    private ClientPlayerData? GetLiftDecider(List<ClientPlayerData> members) {
-        ClientPlayerData? decider = null;
-        foreach (var member in members) {
-            if (decider == null ? MemberKeyWins(member) : MemberKeyWins(member, decider)) {
-                decider = member;
-            }
-        }
-
-        return decider;
-    }
-
-    /// <summary>
-    /// Whether the local game decides about the lifts of the current room.
+    /// Whether the local game decides about the lifts of the current room: with no member in it, or as the scene
+    /// host's. It went by the largest save key, which the player who walks in may have: the lifts of the one who was
+    /// there stood still until the state of the room had come to the other, and each of their rides started a trip
+    /// there and back later from then on, in a room that their own game runs.
     /// </summary>
     private bool DecidesLifts(List<ClientPlayerData> members) {
-        if (members.Count == 0) {
-            return true;
-        }
-
-        return !IsWaitingForLiftState() && GetLiftDecider(members) == null;
+        return members.Count == 0 || IsSceneHost?.Invoke() == true;
     }
 
     /// <summary>
-    /// Whether the local player entered the current room a moment ago and the game still waits for the state of its lifts
-    /// from a partner in it, during which neither game may decide about them yet.
+    /// Whether it is not settled yet whether the local game is the scene host's of the current room.
     /// </summary>
-    private bool IsWaitingForLiftState() {
-        return !_liftStateReceived && Time.unscaledTime - _liftRoomStart < LiftStateRequestDelay + LiftStateWaitTime;
-    }
+    private static bool IsLiftDeciderUnsettled => OwnCreatures.SceneRole?.Invoke() == null;
 
     /// <summary>
     /// Whether a room of an update is loaded in the local game.
@@ -514,7 +478,6 @@ internal partial class CoopSave {
         _riddenLift = null;
         ResetFsmLifts();
         _liftStateRequested = false;
-        _liftStateReceived = false;
     }
 
     /// <summary>
@@ -526,13 +489,12 @@ internal partial class CoopSave {
             if (!_liftStateRequested && Time.unscaledTime - _liftRoomStart >= LiftStateRequestDelay) {
                 _liftStateRequested = true;
                 if (FindRoomLifts().Count > 0) {
-                    // To every member, of whom those in the room answer
+                    // To every member, of whom the scene host answers and everyone in the room starts to count the
+                    // rides and drives of this player over
                     SendToMembers(new CoopSaveUpdate {
                         Kind = CoopSaveUpdateKind.LiftStateRequest,
                         Scene = SceneManager.GetActiveScene().name
                     });
-                } else {
-                    _liftStateReceived = true;
                 }
             }
 
@@ -580,9 +542,11 @@ internal partial class CoopSave {
 
         lift.WasMoving = moving;
         if (!decides) {
-            // Calls that came while the games waited for the state of the room wait for the game that decides
-            if (!IsWaitingForLiftState()) {
-                lift.Calls.Clear();
+            // Those of others wait where they were sent. The local player's own stay, for when the scene host leaves
+            // the room before their game served them: then this game does, or the one that decides now is told of them
+            // (SendWaitingLiftCalls)
+            if (!IsLiftDeciderUnsettled) {
+                lift.Calls.RemoveAll(call => call.By != null);
             }
 
             return;
@@ -618,27 +582,13 @@ internal partial class CoopSave {
         if (!DecidesLifts(members)) {
             lift.OnCallHeld();
 
-            // To the game that decides, which is the one with the largest save key in the room. While the games wait
-            // for the state of the room, that is the one that decides once it has arrived, and with only one other
-            // member in the room the call goes to them either way.
-            if ((GetLiftDecider(members) ?? (members.Count == 1 ? members[0] : null)) is { } decider &&
-                (lift.SentCallStop != stop || Time.unscaledTime - lift.SentCallTime >= LiftCallResendTime)) {
+            // A step onto a platform lift is one event, sent once, so the call waits here as well: sent while the scene
+            // host was on their way out of the room, or before it was settled that this game is theirs, it went nowhere
+            QueueLiftCall(lift, stop, null, inside);
+            if (lift.SentCallStop != stop || Time.unscaledTime - lift.SentCallTime >= LiftCallResendTime) {
                 lift.SentCallStop = stop;
                 lift.SentCallTime = Time.unscaledTime;
-                Send(new CoopSaveUpdate {
-                    TargetId = decider.Id,
-                    Kind = CoopSaveUpdateKind.LiftCall,
-                    Scene = lift.Owner.gameObject.scene.name,
-                    ObjectPath = lift.Path,
-                    FsmName = lift.FsmName,
-                    Part = (ushort) stop,
-                    PartCount = (ushort) (inside ? 1 : 0)
-                });
-            }
-
-            // If this game turns out to decide once the state of the room arrived, it serves the call itself
-            if (IsWaitingForLiftState()) {
-                QueueLiftCall(lift, stop, null, inside);
+                SendLiftCall(lift, stop, inside);
             }
 
             return;
@@ -653,6 +603,54 @@ internal partial class CoopSave {
         lift.BeforeLocalRide(members.Exists(member => IsAvatarOn(lift, member)));
         if (!StartLiftRide(lift, stop, camera)) {
             QueueLiftCall(lift, stop, null, inside);
+        }
+    }
+
+    /// <summary>
+    /// Sends a call of the local player to the game that decides about the lifts.
+    /// </summary>
+    /// <param name="lift">The lift.</param>
+    /// <param name="stop">The stop that the player wants the lift to go to.</param>
+    /// <param name="inside">Whether the local hero is in or on the lift.</param>
+    private void SendLiftCall(SyncedLift lift, int stop, bool inside) {
+        SendToSceneHost(new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.LiftCall,
+            Scene = lift.Owner.gameObject.scene.name,
+            ObjectPath = lift.Path,
+            FsmName = lift.FsmName,
+            Part = (ushort) stop,
+            PartCount = (ushort) (inside ? 1 : 0)
+        });
+        Logger.Info(
+            $"Asked the game that runs the room for the lift '{lift.Path}' to go to stop {stop}, " +
+            (inside ? "from inside it" : "from that stop")
+        );
+    }
+
+    /// <summary>
+    /// Sends the calls of the local player that still wait to the game that decides now, as another player runs the
+    /// room from now on: what the one before did not serve is with nobody else.
+    /// </summary>
+    public void SendWaitingLiftCalls() {
+        try {
+            var members = GetLiftMembers();
+            foreach (var lift in _lifts.Values) {
+                if (lift.Owner == null) {
+                    continue;
+                }
+
+                foreach (var call in lift.Calls) {
+                    if (call.By != null || Time.unscaledTime - call.Time > LiftCallLifetime ||
+                        !IsCallerWaiting(lift, call, members)) {
+                        continue;
+                    }
+
+                    Logger.Info($"Another player runs the room now, and a call of the lift '{lift.Path}' still waits");
+                    SendLiftCall(lift, call.Stop, call.Inside);
+                }
+            }
+        } catch (Exception e) {
+            LogLiftError(e);
         }
     }
 
@@ -731,6 +729,10 @@ internal partial class CoopSave {
             Key = ++_liftRideCount,
             Values = [fromY, _netClient.UpdateManager.AverageRtt]
         }, members);
+        Logger.Info(
+            $"The lift '{lift.Path}' goes to stop {stop} from {fromY:0.00} here, which the members in the room are " +
+            "told" + (caller != null ? $"; {caller.Username} asked for it" : "")
+        );
     }
 
     /// <summary>
