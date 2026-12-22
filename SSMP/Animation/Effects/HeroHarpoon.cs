@@ -660,18 +660,11 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Hides the needle on the character of another player, for a character that leaves the room, and forgets what was
-    /// heard of it: it may come back, or be used for another player.
+    /// Forgets that the needle of another player was heard of, for a character that is put away: the first word of the
+    /// player it stands for next brings no spark and no start of a thread (see <see cref="ShowNeedle"/>).
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
-    public static void Reset(GameObject playerObject) {
-        var copy = NeedleThere(playerObject);
-        if (copy != null) {
-            copy.Hide();
-            copy.PlayId = -1;
-            copy.ThreadId = -1;
-        }
-
+    public static void Forget(GameObject playerObject) {
         if (playerObject.TryGetComponent<HeroHarpoonHeard>(out var heard)) {
             heard.Heard = false;
         }

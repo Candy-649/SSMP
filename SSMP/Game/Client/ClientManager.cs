@@ -31,7 +31,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
 using Math_Vector2 = SSMP.Math.Vector2;
-using Object = UnityEngine.Object;
 using Vector2 = SSMP.Math.Vector2;
 
 namespace SSMP.Game.Client;
@@ -1572,13 +1571,6 @@ internal class ClientManager : IClientManager {
         _playerManager.RecyclePlayer(id);
 
         playerData.IsInLocalScene = false;
-        if (playerData.PlayerObject) {
-            foreach (Transform child in playerData.PlayerObject.transform) {
-                foreach (Transform grandChild in child) {
-                    Object.Destroy(grandChild.gameObject);
-                }
-            }
-        }
 
         try {
             PlayerLeaveSceneEvent?.Invoke(playerData);

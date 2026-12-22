@@ -1594,6 +1594,16 @@ internal class AnimationManager {
     }
 
     /// <summary>
+    /// Ends every look on the character of another player, which is put away.
+    /// </summary>
+    /// <param name="playerObject">The character.</param>
+    public static void EndLooks(GameObject playerObject) {
+        foreach (var look in LookEffects.Values) {
+            look.End(playerObject);
+        }
+    }
+
+    /// <summary>
     /// Forgets the looks heard of other players, or of one of them: their figure takes its looks from the next word of
     /// them, not from a word heard before it was there.
     /// </summary>

@@ -155,27 +155,6 @@ internal class HeroChildParticles : ILook {
     }
 
     /// <summary>
-    /// Stops every copied particle on the character of another player, for a character that leaves the room.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    public static void ResetCopies(GameObject playerObject) {
-        foreach (var path in Paths) {
-            var copy = playerObject.transform.Find(path);
-            if (copy != null && copy.TryGetComponent<ParticleSystem>(out var particles)) {
-                particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                if (ByEmission.Contains(path)) {
-                    var emission = particles.emission;
-                    emission.enabled = false;
-                }
-            }
-        }
-
-        if (playerObject.TryGetComponent<HeroParticlesShown>(out var shown)) {
-            Array.Clear(shown.Emitting, 0, shown.Emitting.Length);
-        }
-    }
-
-    /// <summary>
     /// How many particles are watched, for <see cref="HeroParticlesShown"/>.
     /// </summary>
     internal static int Count => Paths.Length;

@@ -396,7 +396,13 @@ internal class HeroDust : AnimationEffect, ILook {
 
     /// <inheritdoc/>
     public void End(GameObject playerObject) {
-        Reset(playerObject);
+        if (!playerObject.TryGetComponent<RunDustCopy>(out var copy)) {
+            return;
+        }
+
+        foreach (var id in new List<ushort>(copy.Runs.Keys)) {
+            EndRun(copy, id);
+        }
     }
 
     /// <summary>
@@ -417,21 +423,6 @@ internal class HeroDust : AnimationEffect, ILook {
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Stops the dust of running of another player, for a character that leaves the room or whose player no longer
-    /// says that it runs.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    public static void Reset(GameObject playerObject) {
-        if (!playerObject.TryGetComponent<RunDustCopy>(out var copy)) {
-            return;
-        }
-
-        foreach (var id in new List<ushort>(copy.Runs.Keys)) {
-            EndRun(copy, id);
-        }
     }
 
     /// <summary>

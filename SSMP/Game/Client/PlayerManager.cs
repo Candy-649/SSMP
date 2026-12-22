@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using SSMP.Animation;
 using SSMP.Animation.Effects;
 using SSMP.Animation.Effects.Tools;
 using SSMP.Api.Client;
@@ -63,6 +64,14 @@ internal class PlayerManager : IPlayerManager {
     /// The name of the game object for the username of players.
     /// </summary>
     private const string UsernameObjectName = "Username";
+
+    /// <summary>
+    /// The parts that every character is made with for the effects of its player's moves and tools to go under, named
+    /// as those of the hero.
+    /// </summary>
+    private static readonly string[] EffectHolders = [
+        "Attacks", "Bind Effects", "Effects", "Charm Effects", "Special Attacks", "Tool Effects"
+    ];
 
     /// <summary>
     /// The initial size of the pool of player container objects to be pre-instantiated.
@@ -387,12 +396,9 @@ internal class PlayerManager : IPlayerManager {
         flash.children = [];
 
         // Add some extra gameObjects related to animation effects
-        new GameObject("Attacks").transform.SetParent(playerPrefab.transform);
-        new GameObject("Bind Effects").transform.SetParent(playerPrefab.transform);
-        new GameObject("Effects").transform.SetParent(playerPrefab.transform);
-        new GameObject("Charm Effects").transform.SetParent(playerPrefab.transform);
-        new GameObject("Special Attacks").transform.SetParent(playerPrefab.transform);
-        new GameObject("Tool Effects").transform.SetParent(playerPrefab.transform);
+        foreach (var holder in EffectHolders) {
+            new GameObject(holder).transform.SetParent(playerPrefab.transform);
+        }
 
         // The name goes at the depth of the character it hangs over, for the same reason: the name over the player's
         // own head is held at the depth of the hero, and the name of another player at 0 was drawn over it
@@ -608,49 +614,41 @@ internal class PlayerManager : IPlayerManager {
     }
 
     /// <summary>
-    /// Reset the given player container by removing all game objects not inherent to it.
+    /// Takes off a character everything that its player's moves and tools put there, as its player leaves the room or
+    /// the local player does: the looks end, what the player's tools left in the room goes with it, and everything
+    /// under the parts of the character that effects go under is destroyed (see <see cref="EffectHolders"/>), to be
+    /// made again when next needed. A character put away goes behind all others that wait, so it stands for a player
+    /// again only after every one of them did (see <see cref="SpawnPlayer"/>); what was left on it then showed on that
+    /// player.
     /// </summary>
     /// <param name="playerContainer">The game object representing the player container.</param>
     private void ResetPlayerContainer(GameObject playerContainer) {
-        // Destroy all descendants and components that weren't originally on the container object
-        foreach (Transform child in playerContainer.transform) {
-            if (child.name != PlayerObjectPrefabName) {
-                continue;
-            }
+        var character = playerContainer.transform.Find(PlayerObjectPrefabName).gameObject;
+        AnimationManager.EndLooks(character);
+        HeroHarpoon.Forget(character);
+        _skinManager.Undress(character);
+        if (_figureCopies.TryGetValue(character, out var copies)) {
+            LetGoOfGoneRoomCopies(character, copies);
+        }
 
-            // The copied parts of the hero and the look of the player's needle stay, and must not show on whoever
-            // the character is used for next, and the things that the player's tools left in the room are gone with
-            // the room
-            HeroHidden.Reset(child.gameObject);
-            HeroRoomFigure.Reset(child.gameObject);
-            _skinManager.Undress(child.gameObject);
-            if (_figureCopies.TryGetValue(child.gameObject, out var copies)) {
-                LetGoOfGoneRoomCopies(child.gameObject, copies);
-            }
-            HeroChildEffects.ResetCopies(child.gameObject);
-            PartsByClips.Reset(child.gameObject);
-            HeroChildParticles.ResetCopies(child.gameObject);
-            HeroDust.Reset(child.gameObject);
-            HeroHarpoon.Reset(child.gameObject);
-            ImbuedNail.Instance.End(child.gameObject);
-            WispLantern.Instance.End(child.gameObject);
-            FleaBrew.Instance.End(child.gameObject);
-            Maggoted.Instance.End(child.gameObject);
-            DeliveryLooks.Instance.End(child.gameObject);
-            ThrownTool.RemoveCopies(child.gameObject);
+        PartsByClips.Reset(character);
+        ThrownTool.RemoveCopies(character);
 
-            foreach (Transform grandChild in child) {
-                if (grandChild.name is "Attacks" or "Effects" or "Spells") {
-                    // Remove all grandchildren from the player prefab's children; there should be none
-                    foreach (Transform greatGrandChild in grandChild) {
-                        Logger.Debug(
-                            $"Destroying child of {grandChild.name}: {greatGrandChild.name}, type: {greatGrandChild.GetType()}"
-                        );
-                        Object.Destroy(greatGrandChild.gameObject);
-                    }
-                }
+        foreach (var name in EffectHolders) {
+            var holder = character.transform.Find(name);
+            for (var i = holder.childCount - 1; i >= 0; i--) {
+                var effect = holder.GetChild(i);
+                Logger.Debug($"Destroying child of {name}: {effect.name}, type: {effect.GetType()}");
+
+                // Off the character at once, as it is destroyed only at the end of the frame: what hides the body
+                // looks for it there
+                effect.gameObject.SetActive(false);
+                effect.SetParent(null);
+                Object.Destroy(effect.gameObject);
             }
         }
+
+        HeroChildEffects.ShowBodyUnlessHidden(character);
     }
 
     /// <summary>

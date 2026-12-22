@@ -99,8 +99,8 @@ internal class SilkSpear : BaseSilkSkill {
 
         yield return null;
 
-        // Try to thunk as long as the spear is doing damage
-        while (collider.isActiveAndEnabled) {
+        // Try to thunk as long as the spear is doing damage, which goes with the character as it is put away
+        while (collider != null && collider.isActiveAndEnabled) {
             // Find a terrain collider within the bounds of the spear
             var y = spear.transform.position.y;
             // ReSharper disable once Unity.PreferNonAllocApi

@@ -189,13 +189,6 @@ internal static class PartsByClips {
     ];
 
     /// <summary>
-    /// The parts that go by the clips of the character, by their path under the hero. <see cref="HeroChildEffects"/>
-    /// keeps their places in its list, so that their copies go when a character leaves the room, but neither watches
-    /// nor sends them.
-    /// </summary>
-    public static readonly string[] Paths = Rules.Select(rule => rule.Path).Distinct().ToArray();
-
-    /// <summary>
     /// The rules by the clips of the character that bring their parts out.
     /// </summary>
     private static readonly Dictionary<string, Rule[]> RulesByClip = Rules
@@ -316,8 +309,8 @@ internal static class PartsByClips {
     }
 
     /// <summary>
-    /// Forgets what is out and what is to come out on a character that leaves the room, whose copies are switched off
-    /// with the other copied parts of the hero (see <see cref="HeroChildEffects.ResetCopies"/>).
+    /// Forgets what is out and what is to come out on a character that is put away, whose copies go with all other
+    /// effects on it.
     /// </summary>
     /// <param name="playerObject">The character.</param>
     public static void Reset(GameObject playerObject) {

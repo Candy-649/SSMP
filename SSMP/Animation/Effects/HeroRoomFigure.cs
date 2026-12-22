@@ -596,17 +596,6 @@ internal class HeroRoomFigure : ILook {
     }
 
     /// <summary>
-    /// Forgets the figure of another player, for a character that leaves the room: it may come back, or be used for
-    /// another player.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    public static void Reset(GameObject playerObject) {
-        if (playerObject.TryGetComponent<RoomFigureCopy>(out var copy)) {
-            copy.Hide();
-        }
-    }
-
-    /// <summary>
     /// Copies the room's own figure of the hero at a path for another player, in the same place in the room and drawn
     /// just behind it, without what plays the figure for the local player: its FSM, and what tells it about the local
     /// hero.

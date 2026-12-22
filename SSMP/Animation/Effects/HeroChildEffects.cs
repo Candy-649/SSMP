@@ -19,8 +19,7 @@ namespace SSMP.Animation.Effects;
 /// animation. Only that animation reached the other players, so they saw the hero taunt without its thread, dash
 /// without its burst and so on. Each of these parts is watched on the local hero, and a copy of it on the character of
 /// the player it belongs to is switched on and off with it. The parts whose clip tells when they show go by the clips
-/// of the character instead (<see cref="PartsByClips"/>), and are listed here only so that their copies are switched
-/// off with the rest as a character leaves the room.
+/// of the character instead (<see cref="PartsByClips"/>).
 ///
 /// The parts that stay on until the game switches them off - the stand-in that a tool poses with, the glow of a song or
 /// of a charge, the rage and the halo of a crest - are a look of the player, said with every update of theirs while any
@@ -36,67 +35,41 @@ internal class HeroChildEffects : AnimationEffect, ILook {
     public static readonly HeroChildEffects Instance = new();
 
     /// <summary>
-    /// The watched parts, by their path under the hero, and the parts that go by the clips of the character (see
-    /// <see cref="ByCharacterClips"/>). The place of a watched part in this list is what it is known by over the
-    /// network. Left out are the parts that another effect already plays, the parts that
-    /// could hurt, touch or be noticed by anything in the room (damagers, colliders, state machines),
-    /// the parts that show or hide by what the local player has equipped, the parts of the local player's own view
-    /// (the light around the hero and the dark of a room), and what the game shows when the hero is hit, which is for
-    /// the player who was hit alone: the dark burst of a hit at low health, half a screen wide and drawn over
-    /// everything, flashed on the other player's screen as if it were theirs.
+    /// The watched parts, by their path under the hero. The place of a part in this list is what it is known by over
+    /// the network. Left out are the parts that another effect already plays, those that go by the clips of the
+    /// character included (see <see cref="PartsByClips"/>), the parts that could hurt, touch or be noticed by anything
+    /// in the room (damagers, colliders, state machines), the parts that show or hide by what the local player has
+    /// equipped, the parts of the local player's own view (the light around the hero and the dark of a room), and what
+    /// the game shows when the hero is hit, which is for the player who was hit alone: the dark burst of a hit at low
+    /// health, half a screen wide and drawn over everything, flashed on the other player's screen as if it were theirs.
     /// </summary>
     private static readonly string[] Paths = [
         "Effects/Taunt Thread",
-        "Effects/Taunt Rings Flash",
         "Effects/Dash Burst",
-        "Effects/Water Dash Burst",
         "Effects/air_sprint_effect",
         "Effects/Walldash Kickoff",
-        "Effects/Wall Puff",
         "Effects/Backflip Puff",
-        "Effects/Downspike Burst",
         "Effects/Can Bind Effect",
         "Effects/NA Charge",
         "Effects/NA Charged",
-        "Effects/Super Jump Antic Effect L",
-        "Effects/Super Jump Antic Effect R",
-        "Effects/Super Jump Thread Loop",
-        "Effects/Super Jump Thread",
-        "Effects/Super Jump Charged",
-        "Effects/Super Jump Extra Throw Effect",
-        "Effects/Super Jump Extra Ground Effect",
-        "Effects/Super Jump Catch Effect",
-        "Effects/Hornet_harpoon_grab_effect",
-        "Effects/Hornet_harpoon_throw_effect",
-        "Effects/Hornet_harpoon_dash",
         "Effects/Harpoon Thread Ring/Thread",
         "Effects/Hunter SprintAttackBurst",
         "Effects/Wanderer DashCombo Burst",
         "Effects/Seafarer Kickoff Effect",
         "Effects/needle_art_charged_salt",
-        "Effects/wall_launch_puff",
-        "Effects/clamber_impact_effects",
-        "Effects/Hornet_Wall_Scramble_Burst_Effect",
         "Effects/umbrella_updraftJump_fx",
         "Effects/Tool_wall_cling_effect",
         "Effects/Needolin Snap Effect",
         "Effects/Needolin Thread",
-        "Effects/Swimp Bonk Effect",
         "Effects/Wall Bump/NeedleThrow Effect",
         "Effects/Wall Bump/Particle System",
-        "Special Attacks/Sphere Flash",
         "Special Attacks/Silk Charge WallBonk/Slam Effect",
-        "Special Attacks/Super Jump Needle Stick",
         "Special Attacks/Parry DashBurst",
-        "Attacks/Shaman/Shaman_blade_cast_effect DashSlash",
         "Bind Effects/shaman_focus_halo",
         "Bind Effects/hornet_quick_bind_effect",
         "Tool Effects/Screw Activation Flash",
         "Tool Effects/Syringe Flash poison",
         "Tool Effects/Syringe Flash",
-        "Tool Effects/Craft Flash",
-        "Tool Effects/Craft Silk",
-        "Tool Effects/QuickCraft Silk",
         "Tool Effects/Pt QuickCraft",
         "Tool Effects/Screw Attack Burst",
         "Tool Effects/Screw Burst",
@@ -104,7 +77,6 @@ internal class HeroChildEffects : AnimationEffect, ILook {
         "Tool Effects/Linecaster Silk",
         "Tool Effects/Linecaster Nibble Effect",
         "Tool Effects/Linecaster Hook Effect",
-        "Tool Effects/Scuttle Burst",
         "Tool Effects/Syringe Glow",
         "Tool Effects/Syringe Glow poison",
         "Tool Effects/Screw Attack Impact",
@@ -125,8 +97,8 @@ internal class HeroChildEffects : AnimationEffect, ILook {
         "Tool Effects/WebShot_antic_effect",
 
         // What the crests of the beast and of the reaper show around the hero for a while after a bind, which the hero
-        // makes as it wakes (see LatePaths), and the flash of the pearl that blocks a blow as it is ready again (USER
-        // 12-17 "都加")
+        // makes as it wakes (see MadeAsItWakes), and the flash of the pearl that blocks a blow as it is ready again
+        // (USER 12-17 "都加")
         WarriorRagePath,
         ReaperModePath,
         "Charm Effects/bubble_shield_refresh",
@@ -134,12 +106,7 @@ internal class HeroChildEffects : AnimationEffect, ILook {
         // The line of the linecaster, slack as the lure flies and taut while it is in the water, from the hand to the
         // copy of the lure (see LinecasterLine)
         LinecasterLine.LoosePath,
-        LinecasterLine.TautPath,
-
-        // What the taunt with the rings shows with the pollip pouch worn (see PartsByClips)
-        "Effects/Taunt Rings Flash Poison",
-        "Effects/Pt Poison Ring Spurt",
-        "Tool Effects/Ring Taunt Venom"
+        LinecasterLine.TautPath
     ];
 
     /// <summary>
@@ -273,25 +240,6 @@ internal class HeroChildEffects : AnimationEffect, ILook {
     private static readonly LocalPart[] Local = Array.ConvertAll(Paths, _ => new LocalPart());
 
     /// <summary>
-    /// Which places in <see cref="Paths"/> hold parts that go by the clips of the character instead, like the needles
-    /// and threads of a super jump (see <see cref="PartsByClips"/>): they are neither watched nor sent. Their places
-    /// stay, so that their copies go with the rest as a character leaves the room.
-    /// </summary>
-    private static readonly bool[] ByCharacterClips = MarkByCharacterClips();
-
-    /// <summary>
-    /// Marks the places of the parts that go by the clips of the character (see <see cref="ByCharacterClips"/>).
-    /// </summary>
-    private static bool[] MarkByCharacterClips() {
-        var marks = new bool[Paths.Length];
-        for (var i = 0; i < Paths.Length; i++) {
-            marks[i] = Array.IndexOf(PartsByClips.Paths, Paths[i]) >= 0;
-        }
-
-        return marks;
-    }
-
-    /// <summary>
     /// Starts watching the parts of the local hero, which may be a new hero or the same one again.
     ///
     /// This runs when the game first asks for the hero, which can be while the hero is still being made: one of its
@@ -315,7 +263,7 @@ internal class HeroChildEffects : AnimationEffect, ILook {
         _send = send;
         List<int>? late = null;
         for (var i = 0; i < Paths.Length; i++) {
-            if (ByCharacterClips[i] || WatchPart(heroTransform, i, send) || Paths[i] == AmplifyCopyPath) {
+            if (WatchPart(heroTransform, i, send) || Paths[i] == AmplifyCopyPath) {
                 continue;
             }
 
@@ -637,21 +585,6 @@ internal class HeroChildEffects : AnimationEffect, ILook {
         if (changed) {
             ShowBodyUnlessHidden(playerObject);
         }
-    }
-
-    /// <summary>
-    /// Switches off every copied part on the character of another player and shows its own sprite, for a character
-    /// that leaves the room: it may come back, or be used for another player, long after the change that would have
-    /// switched its parts off.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    public static void ResetCopies(GameObject playerObject) {
-        Instance.End(playerObject);
-        foreach (var path in Paths) {
-            SwitchOff(playerObject, path);
-        }
-
-        ShowBodyUnlessHidden(playerObject);
     }
 
     /// <summary>

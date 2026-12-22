@@ -220,19 +220,6 @@ internal class HeroHidden : ILook {
     public static bool IsHidden(GameObject playerObject) {
         return playerObject.TryGetComponent<HiddenFigure>(out var figure) && figure.IsHidden;
     }
-
-    /// <summary>
-    /// Forgets that the character of another player is hidden, for a character that leaves the room: it may come back,
-    /// or be used for another player.
-    /// </summary>
-    /// <param name="playerObject">The character of the other player.</param>
-    public static void Reset(GameObject playerObject) {
-        if (playerObject.TryGetComponent<HiddenFigure>(out var figure)) {
-            figure.Hidden = false;
-            figure.NewcomerUntil = 0f;
-            figure.StopLooking();
-        }
-    }
 }
 
 /// <summary>
