@@ -53,8 +53,8 @@ internal static class OwnLosses {
         public int? Full;
 
         /// <summary>
-        /// The health that it was full at in the game that told of its health as the local player came into the room, or
-        /// null (see <see cref="FullAsToldTo"/>).
+        /// The health that it was full at in the game that told of its health as the local player came into the room, for
+        /// one that had lost some there, until it is given its health anew, or null (see <see cref="FullAsToldTo"/>).
         /// </summary>
         public int? FullAsTold;
 
@@ -200,6 +200,7 @@ internal static class OwnLosses {
     public static int? SetAnew(HealthManager health, string step, bool leads) {
         var kept = KeptOf(health);
         kept.Full = null;
+        kept.FullAsTold = null;
         if (leads) {
             var given = health.hp;
             kept.Sets++;
@@ -275,7 +276,7 @@ internal static class OwnLosses {
         kept.Sets = sets;
         kept.Told = to;
         kept.Full = full ?? to;
-        kept.FullAsTold = full;
+        kept.FullAsTold = full > to ? full : null;
         kept.Lost = 0;
         TakeOwed(health, kept);
         OwnThreads.TookHealth(health.gameObject);

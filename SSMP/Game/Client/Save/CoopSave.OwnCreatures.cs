@@ -3460,8 +3460,8 @@ internal partial class CoopSave {
         // Luminary's blow, lay in it here until 27.846, as her waking came at 27.038 and her next move after it, which
         // struck Luminary there at 27.268 (the user's log and Luminary's of 11-22)
         if (update.PartCount != OwnToldPart && AwaitsLocalBlow(fsm) && !HasOwnStep(fsm, update)) {
-            var into = _awaitedBlows[fsm].Into;
-            if (CanTurnInto(fsm, update.StateName, into)) {
+            var (_, strike, into) = _awaitedBlows[fsm];
+            if (CanTurnInto(fsm, update.StateName, into) || WasTurnedFromAnywhere(fsm, strike)) {
                 _stepsBeforeBlow[fsm] = (player, update);
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
@@ -3473,6 +3473,7 @@ internal partial class CoopSave {
 
             _awaitedBlows.Remove(fsm);
             _stepsBeforeBlow.Remove(fsm);
+            ForgetOwnWay(fsm, strike);
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
                 $"game before that game had the blow of this game's player that set it off into '{into}' here, " +
@@ -3553,8 +3554,9 @@ internal partial class CoopSave {
         }
 
         if (found != null && !_takingKeptSteps) {
-            // Past those before it that still wait in line as well
+            // Past those before it that still wait in line as well, and what was let go of before it
             _keptOwnSteps.Remove(fsm);
+            _stepsBeforeBlow.Remove(fsm);
             if (LineOf(creature) is { } itsLine) {
                 LetGoOfInLine(OwnCreatures.Owning(creature)!, itsLine, LinedUpBefore(itsLine, player, update));
             }
@@ -6594,6 +6596,28 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a blow of this game's player set a state machine off here into a state that it can be turned into from
+    /// any, further on its way than the first: the gull that flinched at the blow that stunned it, which a step of its
+    /// attack from before the blow there would have taken out of the stun (review of a68515d3).
+    /// </summary>
+    private bool WasTurnedFromAnywhere(Fsm fsm, uint strike) {
+        return KeptOwnSteps(fsm) is { } steps && steps.Exists(
+            step => step.Strike == strike && fsm.GlobalTransitions.Any(way => way.ToState == step.State)
+        );
+    }
+
+    /// <summary>
+    /// Lets go of the steps that a state machine here took from a blow of this game's player on, as the game that runs
+    /// its creature went another way at it: found among them, a later step of that game's would count as played here.
+    /// </summary>
+    private void ForgetOwnWay(Fsm fsm, uint strike) {
+        if (_ownSteps.TryGetValue(fsm, out var own) &&
+            own.FindIndex(step => step.Strike == strike) is >= 0 and var from) {
+            own.RemoveRange(from, own.Count - from);
+        }
+    }
+
+    /// <summary>
     /// Lets the state machines of a creature that died in another game wait no longer for the answer of the scene
     /// host's game to a blow of this game's player (see <see cref="_awaitedBlows"/>), nor keep what that game did
     /// before it had the blow, which is from before the death. Where each of two players killed it in their own game,
@@ -6642,19 +6666,19 @@ internal partial class CoopSave {
                 $"blow of this game's player in {LocalBlowAnswerWait:F0}s, and takes the newest step of " +
                 $"'{pair.Key.Name}' that it let go of meanwhile, '{newest.Step.StateName}'"
             );
-            TakeStepLetGo(pair.Key, newest.Player, newest.Step);
+            TakeStepLetGo(pair.Key, pair.Value.Strike, newest.Player, newest.Step);
         }
     }
 
     /// <summary>
     /// Has a state machine take the newest step of the scene host's that it let go of as it waited for the answer to a
-    /// blow of this game's player (see <see cref="_stepsBeforeBlow"/>). One of the answer itself, which came to an end
-    /// before it came to what the blow set off here, takes the creature out of that: it is no step of that game's.
+    /// blow of this game's player (see <see cref="_stepsBeforeBlow"/>), which takes the creature out of what the blow set
+    /// off here: that game went another way at it.
     /// </summary>
-    private void TakeStepLetGo(Fsm fsm, ClientPlayerData player, CoopSaveUpdate step) {
-        if (step.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, step) &&
-            _ownSteps.TryGetValue(fsm, out var own)) {
-            own.RemoveAll(each => each.Strike == step.Sequence);
+    private void TakeStepLetGo(Fsm fsm, uint strike, ClientPlayerData player, CoopSaveUpdate step) {
+        ForgetOwnWay(fsm, strike);
+        if (step.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, step)) {
+            ForgetOwnWay(fsm, (uint) step.Sequence);
         }
 
         OnOwnCreature(player, step);
@@ -6713,7 +6737,7 @@ internal partial class CoopSave {
                 $"{update.Sequence} of this game's player, and takes the newest step of '{fsm.Name}' that it let go " +
                 $"of meanwhile, '{newest.Step.StateName}'"
             );
-            TakeStepLetGo(fsm, newest.Player, newest.Step);
+            TakeStepLetGo(fsm, pair.Value.Strike, newest.Player, newest.Step);
         }
     }
 

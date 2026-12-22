@@ -57,6 +57,11 @@ internal partial class CoopSave {
     private const string SubmarineLeavesState = "Fade Start";
 
     /// <summary>
+    /// The state of the wheel that tells its player that the submarine goes nowhere from where they came aboard.
+    /// </summary>
+    private const string SubmarineStaysState = "Can't Travel Dlg";
+
+    /// <summary>
     /// The variables of the wheel that hold the place that it goes to and the name of the scene of that place.
     /// </summary>
     private const string SubmarinePlaceVariable = "Target Location";
@@ -85,11 +90,6 @@ internal partial class CoopSave {
         /// Where another player's pick takes the submarine, until the wheel here has that.
         /// </summary>
         public SubmarineTrip? Told;
-
-        /// <summary>
-        /// Whether the local player was put at the wheel for a pick of another player's.
-        /// </summary>
-        public bool Called;
 
         /// <summary>
         /// Whether the place that the wheel has here is another player's pick.
@@ -137,8 +137,13 @@ internal partial class CoopSave {
     /// pick of one of them.
     /// </summary>
     private void NoteSubmarineLeaves(Fsm fsm, FsmState toState) {
-        if (toState.Name != SubmarineLeavesState || fsm.Name != SubmarineWheelFsmName ||
+        if (toState.Name is not (SubmarineLeavesState or SubmarineStaysState) || fsm.Name != SubmarineWheelFsmName ||
             FindSubmarineWheel() is not { } wheel || wheel.Machine.Fsm != fsm) {
+            return;
+        }
+
+        if (toState.Name == SubmarineStaysState) {
+            wheel.Told = null;
             return;
         }
 
@@ -185,7 +190,7 @@ internal partial class CoopSave {
         }
 
         var trip = new SubmarineTrip((BaySubTravelLocations) update.Amounts[0], update.Values[0]);
-        if ((wheel.Leaving ?? wheel.Told) is { } other && other.Place <= trip.Place) {
+        if ((wheel.Leaving ?? wheel.Told) is { } other && OrderOf(other) <= OrderOf(trip)) {
             Logger.Info(
                 $"[Submarine] {player.Username} picked '{trip.Place}' at the same moment, and the submarine goes to " +
                 $"'{other.Place}'"
@@ -215,6 +220,14 @@ internal partial class CoopSave {
             $"{player.Username} picked where to go, and the submarine takes you along.",
             $"{player.Username} 选好了目的地，潜艇带你一起过去。"
         ));
+    }
+
+    /// <summary>
+    /// The order in which places come before others for players who pick at the same moment: as the game lists them, but
+    /// the one that it asks about before it goes there last, so that nobody is taken there who was not asked.
+    /// </summary>
+    private static int OrderOf(SubmarineTrip trip) {
+        return trip.Place == BaySubTravelLocations.Armada ? int.MaxValue : (int) trip.Place;
     }
 
     /// <summary>
@@ -280,7 +293,7 @@ internal partial class CoopSave {
             return;
         }
 
-        if (wheel.Called || HeroController.instance is not { } hero ||
+        if (HeroController.instance is not { } hero ||
             global::GameManager.instance is not { } gameManager || PlayerData.instance is not { } playerData) {
             return;
         }
@@ -307,7 +320,6 @@ internal partial class CoopSave {
             return;
         }
 
-        wheel.Called = true;
         machine.GetComponent<PlayMakerNPC>().StartDialogueImmediately();
     }
 }
