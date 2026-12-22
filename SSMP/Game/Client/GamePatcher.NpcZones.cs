@@ -91,8 +91,8 @@ internal partial class GamePatcher {
     private static readonly List<GameObject> NpcZoneLeavers = [];
 
     /// <summary>
-    /// The players in the room as an update of the zones began. Kept apart from the list that
-    /// <see cref="PlayerTargetRegistry.GetTrackedPlayers"/> fills anew at every call, which an event sent to a state
+    /// The other players in the room as an update of the zones began. Kept apart from the list that
+    /// <see cref="PlayerTargetRegistry.GetOtherPlayers"/> fills anew at every call, which an event sent to a state
     /// machine can lead to.
     /// </summary>
     private static readonly List<GameObject> NpcZonePlayers = [];
@@ -177,8 +177,8 @@ internal partial class GamePatcher {
         // and most likely woke the NPC in their own game: as the zone is listened to for the first time in the room,
         // they are coming in.
         var firstListen = NpcZonesHeard.Add(trigger);
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player == null || IsLocalHero(player) || !IsPlayerInside(trigger, player)) {
+        foreach (var player in PlayerTargetRegistry.GetOtherPlayers()) {
+            if (!IsPlayerInside(trigger, player)) {
                 continue;
             }
 
@@ -232,7 +232,7 @@ internal partial class GamePatcher {
         }
 
         NpcZonePlayers.Clear();
-        NpcZonePlayers.AddRange(PlayerTargetRegistry.GetTrackedPlayers());
+        NpcZonePlayers.AddRange(PlayerTargetRegistry.GetOtherPlayers());
         var players = NpcZonePlayers;
         NoteNpcZoneArrivals(players);
 
@@ -263,8 +263,7 @@ internal partial class GamePatcher {
             }
 
             foreach (var player in players) {
-                if (player == null || IsLocalHero(player) || zone.PartnersInside.Contains(player) ||
-                    !IsPlayerInside(zone.Trigger, player)) {
+                if (zone.PartnersInside.Contains(player) || !IsPlayerInside(zone.Trigger, player)) {
                     continue;
                 }
 
@@ -323,8 +322,7 @@ internal partial class GamePatcher {
         }
 
         foreach (var player in players) {
-            if (player != null && !IsLocalHero(player) && !NpcZoneArrivals.ContainsKey(player) &&
-                GetBody(player) is { } body) {
+            if (!NpcZoneArrivals.ContainsKey(player) && GetBody(player) is { } body) {
                 NpcZoneArrivals[player] = body.bounds;
             }
         }
@@ -350,8 +348,8 @@ internal partial class GamePatcher {
         if (counted.Frame != frame) {
             counted.Frame = frame;
             counted.Count = 0;
-            foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-                if (player != null && !IsLocalHero(player) && IsPlayerInside(track, player)) {
+            foreach (var player in PlayerTargetRegistry.GetOtherPlayers()) {
+                if (IsPlayerInside(track, player)) {
                     counted.Count++;
                 }
             }
@@ -538,12 +536,6 @@ internal partial class GamePatcher {
 
         return fields;
     }
-
-    /// <summary>
-    /// Whether an object is the player of this game.
-    /// </summary>
-    private static bool IsLocalHero(GameObject player) =>
-        HeroController.SilentInstance is { } hero && hero.gameObject == player;
 
     /// <summary>
     /// The collider of a player's body, if they are in the room with it on.

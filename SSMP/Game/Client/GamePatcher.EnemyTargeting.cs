@@ -1260,22 +1260,7 @@ internal partial class GamePatcher {
             return GetApprovedEnemyTargetTransform(self);
         }
 
-        var waitX = GetWalkerWaitHeroX(self);
-        Transform? nearest = null;
-        var nearestDistance = float.PositiveInfinity;
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player == null) {
-                continue;
-            }
-
-            var distance = Mathf.Abs(player.transform.position.x - waitX);
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                nearest = player.transform;
-            }
-        }
-
-        return nearest;
+        return NearestPlayerSideways(GetWalkerWaitHeroX(self)) is { } nearest ? nearest.transform : null;
     }
 
     /// <summary>

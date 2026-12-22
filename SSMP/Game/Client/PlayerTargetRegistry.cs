@@ -17,7 +17,16 @@ internal static class PlayerTargetRegistry {
     /// enemies in the room went on attacking the spot where they fell.
     /// </summary>
     private static readonly HashSet<GameObject> DownedPlayers = [];
+
+    /// <summary>
+    /// What <see cref="GetTrackedPlayers"/> gives, filled anew by each call.
+    /// </summary>
     private static readonly List<GameObject> TrackedPlayersCache = [];
+
+    /// <summary>
+    /// What <see cref="GetOtherPlayers"/> gives, filled anew by each call.
+    /// </summary>
+    private static readonly List<GameObject> OtherPlayersCache = [];
 
     /// <summary>
     /// The colliders of each player's body, kept per player object to avoid dynamic allocations (see
@@ -122,25 +131,16 @@ internal static class PlayerTargetRegistry {
             ? Vector3.zero
             : requester.transform.position;
 
-        return GetNearestPlayer(requesterPosition);
-    }
-
-    /// <summary>
-    /// Gets the nearest tracked player to the given world position.
-    /// </summary>
-    /// <param name="requesterPosition">The position to measure from.</param>
-    /// <returns>The nearest tracked player if one exists; otherwise null.</returns>
-    private static GameObject? GetNearestPlayer(Vector3 requesterPosition) {
         return GetNearestPlayer(requesterPosition, GetTrackedPlayers());
     }
 
     /// <summary>
-    /// Gets the nearest tracked player from a set of candidate objects.
+    /// Gets the nearest player of a set of candidate objects, by how far they are across and up.
     /// </summary>
     /// <param name="requesterPosition">The position to measure from.</param>
     /// <param name="candidates">The candidate objects to evaluate.</param>
     /// <returns>The nearest tracked player if one exists; otherwise null.</returns>
-    private static GameObject? GetNearestPlayer(Vector3 requesterPosition, List<GameObject> candidates) {
+    public static GameObject? GetNearestPlayer(Vector2 requesterPosition, List<GameObject> candidates) {
         GameObject? nearestPlayer = null;
         var nearestDistanceSqr = float.MaxValue;
 
@@ -149,7 +149,7 @@ internal static class PlayerTargetRegistry {
                 continue;
             }
 
-            var distanceSqr = (playerObject.transform.position - requesterPosition).sqrMagnitude;
+            var distanceSqr = ((Vector2) playerObject.transform.position - requesterPosition).sqrMagnitude;
             if (distanceSqr < nearestDistanceSqr) {
                 nearestPlayer = playerObject;
                 nearestDistanceSqr = distanceSqr;
@@ -200,13 +200,27 @@ internal static class PlayerTargetRegistry {
             TrackedPlayersCache.Add(HeroController.instance.gameObject);
         }
 
+        TrackedPlayersCache.AddRange(GetOtherPlayers());
+        return TrackedPlayersCache;
+    }
+
+    /// <summary>
+    /// The players of <see cref="GetTrackedPlayers"/> but this game's.
+    /// </summary>
+    /// <returns>The players, in a list that is filled again next time.</returns>
+    public static List<GameObject> GetOtherPlayers() {
+        OtherPlayersCache.Clear();
+        if (IsLocalPlayerBetweenRooms()) {
+            return OtherPlayersCache;
+        }
+
         foreach (var playerObject in RemotePlayerObjects) {
             if (playerObject != null && playerObject.activeInHierarchy && !IsPlayerDown(playerObject)) {
-                TrackedPlayersCache.Add(playerObject);
+                OtherPlayersCache.Add(playerObject);
             }
         }
 
-        return TrackedPlayersCache;
+        return OtherPlayersCache;
     }
 
     /// <summary>

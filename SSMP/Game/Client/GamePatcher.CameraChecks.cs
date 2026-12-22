@@ -86,14 +86,9 @@ internal partial class GamePatcher {
             return;
         }
 
-        var hero = HeroController.instance;
         var position = measured.transform.position;
         var nearest = self.storeResult.Value;
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player == null || hero != null && player == hero.gameObject) {
-                continue;
-            }
-
+        foreach (var player in PlayerTargetRegistry.GetOtherPlayers()) {
             var screen = EstimateCameraPosition(player.transform.position, camera.transform.position.z);
             nearest = Mathf.Min(nearest, Vector3.Distance(position, screen));
         }
@@ -182,12 +177,7 @@ internal partial class GamePatcher {
     /// distances across and up.
     /// </summary>
     private static bool IsOnAPartnersScreen(Vector2 position, float halfWidth, float halfHeight) {
-        var hero = HeroController.instance;
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player == null || hero != null && player == hero.gameObject) {
-                continue;
-            }
-
+        foreach (var player in PlayerTargetRegistry.GetOtherPlayers()) {
             var screen = EstimateCameraPosition(player.transform.position, 0f);
             if (Mathf.Abs(position.x - screen.x) <= halfWidth && Mathf.Abs(position.y - screen.y) <= halfHeight) {
                 return true;

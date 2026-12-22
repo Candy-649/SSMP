@@ -99,11 +99,6 @@ internal partial class GamePatcher {
             .Select(range => (range.Trigger.gameObject, range.Round, range.Holds));
 
     /// <summary>
-    /// The other players in the room (see <see cref="OnPlainCreaturesUpdate"/>).
-    /// </summary>
-    private static readonly List<GameObject> OthersThere = [];
-
-    /// <summary>
     /// Registers the hooks on the creatures that the game runs by plain code.
     /// </summary>
     private void RegisterPlainCreatureHooks() {
@@ -316,13 +311,6 @@ internal partial class GamePatcher {
             return;
         }
 
-        OthersThere.Clear();
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (!IsLocalHero(player)) {
-                OthersThere.Add(player);
-            }
-        }
-
         FlyersGone.Clear();
         foreach (var (flyer, range) in Flyers) {
             if (flyer == null || !flyer.isActiveAndEnabled) {
@@ -362,7 +350,9 @@ internal partial class GamePatcher {
     /// <summary>
     /// Whether another player in the room is in a range.
     /// </summary>
-    private static bool HoldsOther(Component range) => OthersThere.Any(other => IsPlayerInside(range, other));
+    private static bool HoldsOther(Component range) {
+        return PlayerTargetRegistry.GetOtherPlayers().Exists(other => IsPlayerInside(range, other));
+    }
 
     /// <summary>
     /// Does what rolls by dice that every game has alike, those of what rolls, what it rolls, the visit of its room

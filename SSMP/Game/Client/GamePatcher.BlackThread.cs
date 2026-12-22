@@ -170,22 +170,10 @@ internal partial class GamePatcher {
             return false;
         }
 
-        var hero = HeroController.instance;
-        var position = (Vector2) self.transform.position;
         var buffer = self.activityRangeBuffer;
-        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
-            if (player == null || hero != null && player == hero.gameObject) {
-                continue;
-            }
-
-            var screen = EstimateCameraPosition(player.transform.position, 0f);
-            if (Mathf.Abs(position.x - screen.x) <= CameraInfoCache.HalfWidth + buffer.x &&
-                Mathf.Abs(position.y - screen.y) <= CameraInfoCache.HalfHeight + buffer.y) {
-                return true;
-            }
-        }
-
-        return false;
+        return IsOnAPartnersScreen(
+            self.transform.position, CameraInfoCache.HalfWidth + buffer.x, CameraInfoCache.HalfHeight + buffer.y
+        );
     }
 
     /// <summary>

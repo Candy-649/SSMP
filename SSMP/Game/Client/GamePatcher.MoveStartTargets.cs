@@ -865,34 +865,10 @@ internal partial class GamePatcher {
             return null;
         }
 
-        var nearest = NearestOf(owner, FindReachablePlayers(owner));
+        var nearest = PlayerTargetRegistry.GetNearestPlayer(owner.transform.position, FindReachablePlayers(owner));
         if (nearest != null && nearest != GetApprovedEnemyTarget(owner)) {
             Logger.Info($"{owner.name} goes after {DescribePlayer(nearest)}, the nearest player it notices, {why}");
             ApproveEnemyTarget(owner, nearest);
-        }
-
-        return nearest;
-    }
-
-    /// <summary>
-    /// The player nearest to a creature among some, or null for none.
-    /// </summary>
-    /// <param name="owner">The creature.</param>
-    /// <param name="players">The players.</param>
-    private static GameObject? NearestOf(GameObject owner, List<GameObject> players) {
-        var origin = (Vector2) owner.transform.position;
-        GameObject? nearest = null;
-        var nearestDistance = float.PositiveInfinity;
-        foreach (var player in players) {
-            if (player == null || !player.activeInHierarchy) {
-                continue;
-            }
-
-            var distance = ((Vector2) player.transform.position - origin).sqrMagnitude;
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                nearest = player;
-            }
         }
 
         return nearest;
@@ -928,8 +904,8 @@ internal partial class GamePatcher {
             return GetApprovedEnemyTarget(owner) ?? held;
         }
 
-        var nearest = NearestOf(owner, FindReachablePlayers(owner)) ??
-                      (starts ? NearestOf(owner, PlayerTargetRegistry.GetTrackedPlayers()) : null);
+        var nearest = PlayerTargetRegistry.GetNearestPlayer(owner.transform.position, FindReachablePlayers(owner)) ??
+                      (starts ? PlayerTargetRegistry.GetNearestPlayer(owner) : null);
         if (nearest == null) {
             return held;
         }
