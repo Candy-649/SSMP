@@ -228,11 +228,6 @@ internal partial class CoopHits {
     private Collider2D? _touchSource;
 
     /// <summary>
-    /// What an attack strikes here now (see <see cref="OnDamagerHit"/>), or null (see OnCreatureHit).
-    /// </summary>
-    private static GameObject? _struck;
-
-    /// <summary>
     /// Whether the game is working out a clash of the needle of this game's player with an attack of a creature
     /// (DamageHero.TryClashTinkCollider).
     /// </summary>
@@ -1641,13 +1636,7 @@ internal partial class CoopHits {
             ? health
             : null;
 
-        IHitResponder.HitResponse response;
-        _struck = (responder as Component)?.gameObject;
-        try {
-            response = MakeDamagerHit(responder, hit, damager);
-        } finally {
-            _struck = null;
-        }
+        var response = MakeDamagerHit(responder, hit, damager);
 
         // Whatever took the hit, a block too. A copy of another player's attack counts as it reaches the creature,
         // although the creature takes their hit as a replay of it rather than from the copy (see MakeDamagerHit)
@@ -1747,31 +1736,12 @@ internal partial class CoopHits {
                           : OwnCreatures.Has(component.gameObject)) &&
                       LocalToolComponent.IsLocalTool(hit.Source);
 
-            // A blow by no player on a creature that every game runs by itself, of a thing of the room, a hazard or
-            // another creature: the scene host's game alone takes it, for every game, whose creatures take it as it
-            // went there (see TakeByNoPlayer), and a game that follows takes none of its own, neither the hurt nor what
-            // the creature does at it, while what struck it goes on as the game has it (see AnswerUntaken; USER 12-16
-            // "要么就都以房主那边为准，房主那边被场景物体打到了才算打到了"). Before,
-            // the scene host's game told the others what it took off, and every game played its own hurt and what its
-            // creature did at it, so that where one game's creature was struck alone, they showed in that game alone:
-            // the shell of a dead bomber burst on the cannon pirate in her game, and not in the user's, the scene
-            // host's (both logs of 12-12, 20:41:51.179 in hers)
-            if (!own && responder is HealthManager health) {
-                switch (TakesByNoPlayer(health)) {
-                    case true:
-                        var taken = TakeByNoPlayer(health, hit, false, () => responder.Hit(hit));
-                        NoteCounter(component.gameObject);
-                        return taken;
-                    case false:
-                        if (TryGetPlace(component.gameObject, out var struckScene, out var struckPath)) {
-                            NoteTraffic(
-                                struckScene, struckPath,
-                                $"struck here by '{damager.name}', no player's, which the scene host's game alone takes"
-                            );
-                        }
-
-                        return AnswerUntaken(health, hit);
-                }
+            // A blow on the health of a creature: the local player's goes to the others with what it took off, and one
+            // by no player is taken by one game for every game (see OnCreatureHit)
+            if (responder is HealthManager health) {
+                return own
+                    ? StrikeCreature(health, hit, "a hit", () => health.Hit(hit), by: $" {DescribeStriker(damager)}")
+                    : health.Hit(hit);
             }
 
             // A tink that tells a state machine of the room of being struck is no longer the hitter's alone: the bell
@@ -1790,7 +1760,6 @@ internal partial class CoopHits {
             // machines moved on to another state. A thing that a creature threw goes after the player who struck it.
             // While both are made, a piece of the world asks about this player alone (see Blow.IsLocalPlayers).
             using var blow = own ? Blow.Make() : null;
-            using var loss = new Loss(own ? responder as HealthManager : null);
             var update = own ? CreateUpdate(component, hit) : null;
             GameObject? before = null;
             var turned = update != null ? TurnThrownToLocalPlayer(component.gameObject, out before) : null;
@@ -1810,7 +1779,6 @@ internal partial class CoopHits {
             var hitsLeft = breakable != null ? breakable.hitsLeft : 0;
             var hero = own ? HeroController.SilentInstance : null;
             var striker = hero != null ? hero.gameObject : null;
-            var nailGuarded = responder is HealthManager guarded && NailGuarded(guarded, hit);
             var answered = AnswersAttack(
                 () => dice = SharedDice.Record(
                     () => response = HitRoomObject(() => responder.Hit(hit), component, striker)
@@ -1822,10 +1790,6 @@ internal partial class CoopHits {
             if (update != null && answered && _netClient.IsConnected) {
                 update.Uncounted = breakable != null && breakable.isBroken == wasBroken &&
                     breakable.hitsLeft == hitsLeft;
-                update.Blocked = responder is HealthManager &&
-                                 response.response == IHitResponder.Response.Invincible;
-                update.Immune = !update.Blocked && nailGuarded;
-                loss.WriteTo(update);
                 update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
                 update.Strike = blow!.Number;
                 SendBlow(update, component);

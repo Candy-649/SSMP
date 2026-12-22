@@ -174,25 +174,31 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Hook for a hit on a creature that comes by no attack, through a state machine's action (TakeDamage, through
-    /// HitTaker) or by itself, like the moss flies that strike themselves dead for 9999 as their room tells them
-    /// (EnemyKillEventListener): one by no player on a creature that every game runs by itself is the scene host's
-    /// alone, as every hurt by no player is (see <see cref="TakesByNoPlayer"/>). A game that follows played its hurt
-    /// with nothing taken off and waited for the word of the scene host's (review of 14da193c). The hits of an attack,
-    /// which come here through <see cref="OnDamagerHit"/>, the replays, the hits that the game deals after a blow and
-    /// those of the local player go as they are taken there.
+    /// Hook for a hit on the health of a creature, through which every hit comes: of an attack (see
+    /// <see cref="OnDamagerHit"/>), of a state machine's action (TakeDamage, through HitTaker), one that the game deals
+    /// by itself after a blow (see <see cref="OnLagHit"/>), or one of its own, like that of the moss flies that strike
+    /// themselves dead for 9999 as their room tells them (EnemyKillEventListener). One by no player, of a thing of the
+    /// room, a hazard or another creature, on a creature that every game runs by itself is the scene host's alone: that
+    /// game takes it for every game, whose creatures take it as it went there (see <see cref="TakeByNoPlayer"/>), and a
+    /// game that follows takes none of its own, neither the hurt nor what the creature does at it, while what struck it
+    /// goes on as the game has it (see <see cref="AnswerUntaken"/>; USER 12-16 "要么就都以房主那边为准，房主那边被场景物体打到了
+    /// 才算打到了"). Before, the scene host's game told the others what it took off, and every game played its own hurt
+    /// and what its creature did at it, so that where one game's creature was struck alone, they showed in that game
+    /// alone: the shell of a dead bomber burst on the cannon pirate in her game, and not in the user's, the scene host's
+    /// (both logs of 12-12, 20:41:51.179 in hers). What is dealt as a blow here already and the hits of the local player
+    /// go as the game has them.
     /// </summary>
     private IHitResponder.HitResponse OnCreatureHit(
         Func<HealthManager, HitInstance, IHitResponder.HitResponse> orig,
         HealthManager self,
         HitInstance hit
     ) {
-        if (_struck != null || _untaken == self || Blow.Now != null || IsLocalPlayersHit(hit)) {
+        if (_untaken == self || Blow.Now != null || IsLocalPlayersHit(hit)) {
             return orig(self, hit);
         }
 
         return TakesByNoPlayer(self) switch {
-            true => TakeByNoPlayer(self, hit, false, () => orig(self, hit)),
+            true => TakeByNoPlayer(self, hit, "a hit", () => orig(self, hit)),
             false => AnswerUntaken(self, hit),
             _ => orig(self, hit)
         };
@@ -220,6 +226,14 @@ internal partial class CoopHits {
     /// on it as they do in the scene host's game, not passing on through it.
     /// </summary>
     private static IHitResponder.HitResponse AnswerUntaken(HealthManager health, HitInstance hit) {
+        if (TryGetPlace(health.gameObject, out var scene, out var path)) {
+            NoteTraffic(
+                scene, path,
+                $"struck here{(hit.Source != null ? $" by '{hit.Source.name}'" : "")}, no player's, which the scene " +
+                "host's game alone takes"
+            );
+        }
+
         var outer = _untaken;
         _untaken = health;
         try {

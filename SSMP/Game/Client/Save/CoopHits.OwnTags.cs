@@ -271,7 +271,7 @@ internal partial class CoopHits {
         if (!OwnTags.TryGetValue(taker, out var tags) || !tags.TryGetValue(self, out var isOwn)) {
             switch (TakesByNoPlayer(creature)) {
                 case true:
-                    TakeByNoPlayer(creature, hit, true, tick, self.name);
+                    TakeByNoPlayer(creature, hit, $"a tick of '{self.name}'", tick, extra: true, tag: self.name);
                     break;
                 case false:
                     break;
@@ -292,7 +292,7 @@ internal partial class CoopHits {
             return;
         }
 
-        StrikeAgain(creature, hit, true, tick, self.name);
+        StrikeCreature(creature, hit, $"a tick of '{self.name}'", tick, extra: true, tag: self.name);
     }
 
     /// <summary>

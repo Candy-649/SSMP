@@ -5,6 +5,7 @@ using MonoMod.Cil;
 using SSMP.Animation.Effects;
 using SSMP.Game.Client.Entity;
 using SSMP.Util;
+using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -57,25 +58,19 @@ internal partial class CoopHits {
 
     /// <summary>
     /// A hit that the game deals by itself after a blow: one of the local player's on a creature that every game runs
-    /// by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeAgain"/>), and one after a
-    /// blow by no player as a blow by no player, in the scene host's game alone (see <see cref="TakeByNoPlayer"/>).
+    /// by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeCreature"/>), and one after
+    /// a blow by no player as any hit by no player (see <see cref="OnCreatureHit"/>).
     /// </summary>
     private IHitResponder.HitResponse OnLagHit(HealthManager health, HitInstance hit) {
-        if (SendsLagHit(health, hit)) {
-            return StrikeAgain(health, hit, false, () => health.Hit(hit));
-        }
-
-        return TakesByNoPlayer(health) switch {
-            true => TakeByNoPlayer(health, hit, false, () => health.Hit(hit)),
-            false => IHitResponder.Response.None,
-            _ => health.Hit(hit)
-        };
+        return SendsLagHit(health, hit)
+            ? StrikeCreature(health, hit, "a hit that the game dealt by itself after a blow", () => health.Hit(hit))
+            : health.Hit(hit);
     }
 
     /// <summary>
     /// Damage without a hit that the game deals by itself after a blow: the local player's on a creature that every
-    /// game runs by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeAgain"/>), and one
-    /// after a blow by no player as a blow by no player, in the scene host's game alone (see
+    /// game runs by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeCreature"/>), and
+    /// one after a blow by no player as a blow by no player, in the scene host's game alone (see
     /// <see cref="TakeByNoPlayer"/>).
     /// </summary>
     private void OnLagExtraDamage(HealthManager health, HitInstance hit) {
@@ -84,13 +79,15 @@ internal partial class CoopHits {
             return IHitResponder.Response.DamageEnemy;
         };
         if (SendsLagHit(health, hit)) {
-            StrikeAgain(health, hit, true, deal);
+            StrikeCreature(
+                health, hit, "damage without a hit that the game dealt by itself after a blow", deal, extra: true
+            );
             return;
         }
 
         switch (TakesByNoPlayer(health)) {
             case true:
-                TakeByNoPlayer(health, hit, true, deal);
+                TakeByNoPlayer(health, hit, "damage without a hit", deal, extra: true);
                 break;
             case false:
                 break;
@@ -119,72 +116,78 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Deals a hit that the game deals by itself after a blow of the local player as a blow of theirs on an object of
-    /// the room (see MakeDamagerHit), and sends it to the members in the room unless it did nothing there, whose games
+    /// Deals a blow of the local player on a creature that every game runs by itself, of their attack (see
+    /// MakeDamagerHit), a hit that the game deals by itself after one (see <see cref="OnLagHit"/>) or a tick of what
+    /// they left on it (see OnTagTick), and sends it to the members in the room unless it did nothing here, whose games
     /// deal it as it was dealt here (see ReplayHit). The scene host's word that the health of the creature came to none
     /// names it when it was the one that emptied it (see CoopSave.TellOwnEmptied).
     /// </summary>
-    /// <param name="health">The health of the creature.</param>
-    /// <param name="hit">The hit.</param>
-    /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
-    /// <param name="deal">Deals it as the game does.</param>
-    /// <param name="tag">For a tick of what the local player left on the creature, its name (see CoopHits.OwnTags).
-    /// </param>
-    private IHitResponder.HitResponse StrikeAgain(
+    /// <inheritdoc cref="DealAsBlow"/>
+    private IHitResponder.HitResponse StrikeCreature(
         HealthManager health,
         HitInstance hit,
-        bool extra,
+        string what,
         Func<IHitResponder.HitResponse> deal,
-        string tag = ""
+        bool extra = false,
+        string tag = "",
+        string by = ""
     ) {
-        return DealAsBlow(health, hit, extra, deal, tag, false);
+        return DealAsBlow(health, hit, what, deal, extra, tag, by, false);
     }
 
     /// <summary>
     /// Deals a hurt by no player on a creature that every game runs by itself in the scene host's game, which alone
     /// takes such hurts, for every game: a blow of a thing of the room, a hazard or another creature (see
-    /// MakeDamagerHit), a hit that the game deals by itself after one (see OnLagHit), or a tick of what the room left
-    /// on it (see OnTagTick). It goes to the members in the room as a blow by no player under a number of its own (see
-    /// <see cref="Blow"/>), as do the steps that it sets off here, and their games deal it as it was dealt here, with what it took off (see ReplayHit), unless it did nothing here. A game that follows deals none of
-    /// its own (see <see cref="TakesByNoPlayer"/>).
+    /// <see cref="OnCreatureHit"/>), damage that the game deals by itself after one (see
+    /// <see cref="OnLagExtraDamage"/>), or a tick of what the room left on it (see OnTagTick). It goes to the members in
+    /// the room as a blow by no player under a number of its own (see <see cref="Blow"/>), as do the steps that it sets
+    /// off here, and their games deal it as it was dealt here, with what it took off (see ReplayHit), unless it did
+    /// nothing here. A game that follows deals none of its own (see <see cref="TakesByNoPlayer"/>).
     /// </summary>
-    /// <param name="health">The health of the creature.</param>
-    /// <param name="hit">The hit.</param>
-    /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
-    /// <param name="deal">Deals it as the game does.</param>
-    /// <param name="tag">For a tick of what the room left on the creature, its name.</param>
+    /// <inheritdoc cref="DealAsBlow"/>
     private IHitResponder.HitResponse TakeByNoPlayer(
         HealthManager health,
         HitInstance hit,
-        bool extra,
+        string what,
         Func<IHitResponder.HitResponse> deal,
+        bool extra = false,
         string tag = ""
     ) {
-        return DealAsBlow(health, hit, extra, deal, tag, true);
+        var by = hit.Source != null ? $" by '{hit.Source.name}'" : "";
+        return DealAsBlow(health, hit, what, deal, extra, tag, by, true);
     }
 
     /// <summary>
-    /// Deals a hurt on a creature that every game runs by itself as a blow made here, a blow of the local player or one
-    /// by no player, and sends it to the members in the room unless it did nothing here (see
-    /// <see cref="StrikeAgain"/>, <see cref="TakeByNoPlayer"/>).
+    /// Deals a hurt on a creature that every game runs by itself as a blow made here, one of the local player or one by
+    /// no player, and sends it to the members in the room unless it did nothing here (see
+    /// <see cref="StrikeCreature"/>, <see cref="TakeByNoPlayer"/>). A thing that a creature threw goes after the player
+    /// who struck it, as it does in the others' games (see <see cref="TurnThrownToStriker"/>).
     /// </summary>
     /// <param name="health">The health of the creature.</param>
     /// <param name="hit">The hit.</param>
-    /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
+    /// <param name="what">What it is, for the log.</param>
     /// <param name="deal">Deals it as the game does.</param>
-    /// <param name="tag">For a tick of a tag, its name.</param>
+    /// <param name="extra">Whether it is damage without a hit (see CoopHitUpdate.ExtraDamage).</param>
+    /// <param name="tag">For a tick of a tag, its name (see CoopHits.OwnTags).</param>
+    /// <param name="by">What struck, for the log.</param>
     /// <param name="byNoPlayer">Whether it is a blow by no player rather than one of the local player.</param>
     private IHitResponder.HitResponse DealAsBlow(
         HealthManager health,
         HitInstance hit,
-        bool extra,
+        string what,
         Func<IHitResponder.HitResponse> deal,
+        bool extra,
         string tag,
+        string by,
         bool byNoPlayer
     ) {
         using var blow = Blow.Make(byNoPlayer);
         using var loss = new Loss(health);
         var update = CreateUpdate(health, hit);
+        GameObject? before = null;
+        var turned = update != null && !byNoPlayer
+            ? TurnThrownToLocalPlayer(health.gameObject, out before)
+            : null;
         var response = default(IHitResponder.HitResponse);
         int[] dice = [];
         var hitName = update != null ? NextHitName() : null;
@@ -195,7 +198,20 @@ internal partial class CoopHits {
         var answered = AnswersAttack(
             () => dice = SharedDice.Record(() => response = HitRoomObject(deal, health, striker)), hitName, seeds
         ) || response.response != IHitResponder.Response.None;
-        if (update == null || !answered || !_netClient.IsConnected) {
+        NoteCounter(health.gameObject);
+        if (update == null || !_netClient.IsConnected) {
+            return response;
+        }
+
+        if (!answered) {
+            if (!byNoPlayer) {
+                NoteTraffic(
+                    update.Scene, update.Path,
+                    $"dealt {what} on {update.Responder}{by}, which did not answer: not sent ({DescribeMoves(health)})"
+                );
+                TurnThrownBack(turned, before);
+            }
+
             return response;
         }
 
@@ -209,17 +225,11 @@ internal partial class CoopHits {
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
         update.Strike = blow.Number;
         SendBlow(update, health);
-        var by = hit.Source != null ? $" by '{hit.Source.name}'" : "";
-        var what = tag.Length > 0 ? $"a tick of '{tag}'" : extra ? $"damage without a hit{by}" : $"a hit{by}";
         NoteTraffic(
             update.Scene, update.Path,
-            byNoPlayer
-                ? $"sent {what}, no player's, blow {update.Strike} here, on {update.Responder}, which took " +
-                  $"{update.Took} ({DescribeMoves(health)})"
-                : tag.Length > 0
-                    ? $"sent a tick of '{tag}' on {update.Responder} ({DescribeMoves(health)})"
-                    : $"sent {(extra ? "damage without a hit" : "a hit")} that the game dealt by itself after a " +
-                      $"blow on {update.Responder} ({DescribeMoves(health)})"
+            $"sent {what} on {update.Responder}{by}" +
+            (byNoPlayer ? $", no player's, blow {update.Strike} here, which took {update.Took}" : "") +
+            $" ({DescribeMoves(health)})"
         );
         return response;
     }
