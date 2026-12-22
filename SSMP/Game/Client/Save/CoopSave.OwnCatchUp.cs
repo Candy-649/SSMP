@@ -613,22 +613,8 @@ internal partial class CoopSave {
     /// state next goes on. Whether the action is a timer.
     /// </summary>
     private static bool EndWait(FsmStateAction action) {
-        switch (action) {
-            case Wait wait:
-                wait.timer = wait.time.Value;
-                wait.startTime = FsmTime.RealtimeSinceStartup - wait.time.Value;
-                return true;
-            case WaitRandom wait:
-                wait.timer = wait.time;
-                wait.startTime = FsmTime.RealtimeSinceStartup - wait.time;
-                return true;
-            case RandomWait wait:
-                wait.timer = wait.time;
-                wait.startTime = FsmTime.RealtimeSinceStartup - wait.time;
-                return true;
-            default:
-                return false;
-        }
+        return action is Wait or WaitRandom or RandomWait && Progress(action) is var (timer, time) &&
+               RunOnBy(action, time - timer);
     }
 
     /// <summary>

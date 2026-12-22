@@ -32,8 +32,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// same in every game, and so does what the parts it tells roll (USER 10-13). A game counts the rounds with nobody else
 /// in the room too, and goes on from there as someone comes in (USER 12-10 "要数的吧"). The scene host's game tells each
 /// round it starts, with its number, and a game that follows numbers its own rounds after the nearest of the scene
-/// host's and puts its clock right between two rounds where the same round started more than a tenth of a second apart
-/// here: a round that started later than the scene host's has the timers that it waits on until its next round end
+/// host's and puts its clock right between two rounds where the same round started apart here (see
+/// <see cref="TimeApart"/>): a round that started later than the scene host's has the timers that it waits on until its next round end
 /// sooner, by a quarter of each at most, and one that started sooner has its next round wait that much before it starts
 /// (see <see cref="MachineClock"/>). A round that something else in the room told the machine into is the teller's to
 /// put right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a box that its controller drops, a
@@ -752,7 +752,7 @@ internal partial class CoopSave {
         clock.WaitBefore = 0f;
         clock.Hurried.Clear();
         if (hosts != null) {
-            NoteRoundApart(fsm, clock, now - hosts.CameAt);
+            NoteRoundApart(fsm, clock, hosts);
         }
 
         try {
@@ -844,17 +844,22 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Notes how much later the latest round of a machine that every game runs by itself started here than the same
-    /// round of the scene host's, by when its word came, or how much sooner, less than none: by more than a tenth of a
-    /// second, and less than half of a round, it is made up for before the next round (see <see cref="MachineClock"/>).
-    /// Farther apart, the next round is numbered after the other round of the scene host's that it is nearer to (see
+    /// round of the scene host's, by when its word came, or how much sooner (see <see cref="TimeApart"/>): by less than
+    /// half of a round, it is made up for before the next round (see <see cref="MachineClock"/>). Farther apart, the next round is numbered after the other round of the scene host's that it is nearer to (see
     /// <see cref="NextRoundNumber"/>). A round that something that keeps in step itself told the machine into is the
     /// teller's to put right (see <see cref="KeepsInStep"/>).
     /// </summary>
-    private static void NoteRoundApart(Fsm fsm, MachineClock clock, float behind) {
+    private void NoteRoundApart(Fsm fsm, MachineClock clock, CoopSaveUpdate hosts) {
         clock.Behind = 0f;
         clock.WaitBefore = 0f;
+        var late = clock.StartedAt - hosts.CameAt;
         var length = clock.Length > 0f ? clock.Length : clock.HostLength;
-        if (clock.Told || Mathf.Abs(behind) <= BeatApart || Mathf.Abs(behind) >= length / 2f) {
+        if (clock.Told || Mathf.Abs(late) >= length / 2f) {
+            return;
+        }
+
+        var behind = TimeApart(hosts.PlayerId, fsm, late);
+        if (behind == 0f) {
             return;
         }
 
@@ -895,7 +900,7 @@ internal partial class CoopSave {
         }
 
         if (number == clock.Number && clock.StartedAt >= 0f) {
-            NoteRoundApart(fsm, clock, clock.StartedAt - update.CameAt);
+            NoteRoundApart(fsm, clock, update);
         }
     }
 
@@ -956,33 +961,12 @@ internal partial class CoopSave {
     /// its end, as though that much more time had gone by. How far it ran on, none for an action that is no timer.
     /// </summary>
     private static float RunTimerOn(FsmStateAction action, float most) {
-        var (timer, time) = action switch {
-            Wait wait => (wait.timer, wait.time.Value),
-            WaitRandom wait => (wait.timer, wait.time),
-            RandomWait wait => (wait.timer, wait.time),
-            _ => (0f, 0f)
-        };
-        var by = Mathf.Min(most, time / 4f, time - timer);
-        if (by <= 0f) {
+        if (action is not (Wait or WaitRandom or RandomWait) || Progress(action) is not var (timer, time)) {
             return 0f;
         }
 
-        switch (action) {
-            case Wait wait:
-                wait.timer += by;
-                wait.startTime -= by;
-                break;
-            case WaitRandom wait:
-                wait.timer += by;
-                wait.startTime -= by;
-                break;
-            case RandomWait wait:
-                wait.timer += by;
-                wait.startTime -= by;
-                break;
-        }
-
-        return by;
+        var by = Mathf.Min(most, time / 4f, time - timer);
+        return by > 0f && RunOnBy(action, by) ? by : 0f;
     }
 
     /// <summary>
@@ -1781,8 +1765,8 @@ internal partial class CoopSave {
     /// The clock of a machine that every game runs by itself (see <see cref="MachineKind.RunsOwnClock"/>): its rounds
     /// here, numbered as the scene host's game numbers its own, and, in a game that follows the scene host's, the
     /// scene host's latest rounds as their words came, which its own are put right to. The same round started a while
-    /// later here than the scene host's word of it came, or sooner, by more than a tenth of a second and less than half
-    /// a round, the machine makes up for it before its next round (USER 12-10 "两边游戏自己跑着，然后让房主同步过来拍子用于
+    /// later here than the scene host's word of it came, or sooner (see <see cref="TimeApart"/>), by less than half a
+    /// round, the machine makes up for it before its next round (USER 12-10 "两边游戏自己跑着，然后让房主同步过来拍子用于
     /// 校准", as the beat of the dancers is put right, D116): a round that started later has the timers that the machine
     /// waits on until its next end sooner, by a quarter of each at most, and one that started sooner has the next wait
     /// that much in the state that leads into it, as the timer that ended there or the check of the room that sends it

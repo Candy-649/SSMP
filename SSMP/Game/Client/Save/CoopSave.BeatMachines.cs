@@ -184,18 +184,6 @@ internal partial class CoopSave {
     private const int BeatStepsAhead = 8;
 
     /// <summary>
-    /// How far apart, in seconds, the same step of this game and of the scene host's are to come for the beat here to
-    /// be put right (see <see cref="PutBeatRight"/>).
-    /// </summary>
-    private const float BeatApart = 0.1f;
-
-    /// <summary>
-    /// Reflected field of how long a wait has lasted.
-    /// </summary>
-    private static readonly FieldInfo WaitTimerField =
-        typeof(Wait).GetField("timer", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-    /// <summary>
     /// The machines here that every game runs to a beat of its own, and where each is (see <see cref="BeatTrack"/>).
     /// </summary>
     private readonly Dictionary<PlayMakerFSM, BeatTrack> _beatTracks = new();
@@ -317,7 +305,7 @@ internal partial class CoopSave {
         }
 
         if (!byBeat || HostsBeatStepFor(track, step) is not { } instead) {
-            AddOwnBeatStep(track, step);
+            AddOwnBeatStep(machine, track, step);
             Logger.Info(
                 $"[Beat] '{machine.gameObject.name}' goes from '{from?.Name}' to '{toState.Name}' of '{fsm.Name}' " +
                 $"{(byBeat ? "by its beat" : "to a song")} here{(starts ? ", starting a dance" : "")}, after " +
@@ -332,7 +320,7 @@ internal partial class CoopSave {
         );
         track.Dance = track.HostDance;
         PutBeatStep(machine, beat, instead);
-        AddOwnBeatStep(track, instead);
+        AddOwnBeatStep(machine, track, instead);
         return fsm.GetState(instead.State);
     }
 
@@ -388,7 +376,7 @@ internal partial class CoopSave {
     /// the scene host's did being noted as it is about to, and as it does, and how far it is from the same step of the
     /// scene host's, where that came already.
     /// </summary>
-    private static void AddOwnBeatStep(BeatTrack track, BeatStep step) {
+    private void AddOwnBeatStep(PlayMakerFSM machine, BeatTrack track, BeatStep step) {
         track.Step = step.Key;
         if (track.Own.Count > 0 && track.Own[^1].Is(step)) {
             return;
@@ -400,16 +388,16 @@ internal partial class CoopSave {
         }
 
         if (track.HostDance == track.Dance && track.Hosts.FindLast(each => each.Is(step)) is { } hosts) {
-            NoteBeatApart(track, track.Own[^1], hosts);
+            NoteBeatApart(machine, track, track.Own[^1], hosts);
         }
     }
 
     /// <summary>
-    /// Notes how far apart a step here and the same step of the scene host's are (see <see cref="BeatTrack.Behind"/>).
+    /// Notes how far apart a step here and the same step of the scene host's are (see <see cref="BeatTrack.Behind"/>,
+    /// <see cref="TimeApart"/>).
     /// </summary>
-    private static void NoteBeatApart(BeatTrack track, BeatStep own, BeatStep hosts) {
-        var behind = own.At - hosts.At;
-        track.Behind = Mathf.Abs(behind) > BeatApart ? behind : 0f;
+    private void NoteBeatApart(PlayMakerFSM machine, BeatTrack track, BeatStep own, BeatStep hosts) {
+        track.Behind = TimeApart(track.Latest.From, machine.Fsm, own.At - hosts.At);
     }
 
     /// <summary>
@@ -436,7 +424,7 @@ internal partial class CoopSave {
                 $"{(track.Behind > 0f ? "behind" : "ahead of")} the scene host's at '{machine.ActiveStateName}', and " +
                 $"its next beat comes {Mathf.Abs(by):F2} s {(by > 0f ? "sooner" : "later")}"
             );
-            WaitTimerField.SetValue(wait, (float) WaitTimerField.GetValue(wait) + by);
+            RunOnBy(wait, by);
             track.Behind = 0f;
         }
     }
@@ -460,7 +448,7 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeHostsBeatStep(PlayMakerFSM machine, BeatMachine beat, BeatTrack track, BeatStep step) {
         PutBeatStep(machine, beat, step);
-        AddOwnBeatStep(track, step);
+        AddOwnBeatStep(machine, track, step);
         track.BeatFrame = Time.frameCount;
         machine.Fsm.SetStateAsItRuns(step.State);
     }
@@ -587,7 +575,7 @@ internal partial class CoopSave {
         }
 
         if (dance == track.Dance && track.Own.FindLast(own => own.Is(step)) is { } taken) {
-            NoteBeatApart(track, taken, step);
+            NoteBeatApart(machine, track, taken, step);
         }
 
         // After a step of the same dance that both games took, the scene host's sang to a song and this one chose

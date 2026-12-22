@@ -97,9 +97,8 @@ internal partial class CoopSave {
     private readonly List<Fsm> _roundsLookedAt = [];
 
     /// <summary>
-    /// How early each state machine that goes round by itself was at the last step of the scene host's, in seconds, if it
-    /// was: less than <see cref="EarlyForSure"/> is made up only as it is so at two steps in a row, as one that was held up
-    /// on the way alone, sent once more as it was lost, says the same of a creature that is level.
+    /// How early each state machine that goes round by itself, of a creature or of the room, was at the last step of the
+    /// scene host's, in seconds, if it was (see <see cref="TimeApart"/>).
     /// </summary>
     private readonly Dictionary<Fsm, float> _earlyBefore = new();
 
@@ -305,20 +304,28 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Notes what a state machine of a creature that goes round by itself has to make up from now on, in the place of what
-    /// it had left. How early it is counts only where nothing held the word up on the way, by the least of it at two steps
-    /// in a row (see <see cref="_earlyBefore"/>).
+    /// How long a state machine that runs by itself is behind the scene host's at a step that both took, in seconds, or
+    /// ahead of it, below 0, by when it took the step here against when the word of it came; 0 for one that is level. The
+    /// one judge of it for every such machine: a creature that goes round (see <see cref="CompareRound"/>), a machine of
+    /// the room (see <see cref="NoteRoundApart"/>) and one that runs to a beat (see <see cref="NoteBeatApart"/>).
+    ///
+    /// Behind tells at once. Ahead does only past the time that a word is on the way, where nothing held the word up, and,
+    /// by less than <see cref="EarlyForSure"/>, by the least of it at two steps in a row: a word that was lost and sent
+    /// once more says of a machine that is level that it is ahead. The machines of the room and the dancers took any
+    /// tenth of a second either way at once, so a vent stood still before its next round for a word that was lost, and
+    /// was behind by as much then (12-22; the same mended for the creatures in 6dc49851 and 2712c650).
     /// </summary>
-    /// <param name="player">The player whose game runs it.</param>
+    /// <param name="player">The player whose game told the step, by their ID.</param>
     /// <param name="fsm">The state machine.</param>
-    /// <param name="late">How long after the word of the step it gets to it, in seconds, or before it, below 0.</param>
-    /// <param name="way">How far it is from there to where the scene host's was at the step.</param>
-    private void NoteRound(ClientPlayerData player, Fsm fsm, float late, Vector2 way) {
-        var early = late <= -WordOnTheWay - LeastEarly && !player.IsBackWithin(WordOnTheWay)
-            ? Mathf.Max(late + WordOnTheWay, -MoveThroughWait)
+    /// <param name="late">How long after the word of the step came it took the step here, in seconds, or before it, below
+    /// 0.</param>
+    private float TimeApart(ushort player, Fsm fsm, float late) {
+        var early = late <= -WordOnTheWay - LeastEarly &&
+                    !(_playerData.TryGetValue(player, out var teller) && teller.IsBackWithin(WordOnTheWay))
+            ? late + WordOnTheWay
             : 0f;
-        var time = late >= LeastLate
-            ? Mathf.Min(late, MoveThroughWait)
+        var apart = late >= LeastLate
+            ? late
             : early <= -EarlyForSure
                 ? early
                 : _earlyBefore.TryGetValue(fsm, out var before) ? Mathf.Max(early, before) : 0f;
@@ -327,6 +334,20 @@ internal partial class CoopSave {
         } else {
             _earlyBefore.Remove(fsm);
         }
+
+        return apart;
+    }
+
+    /// <summary>
+    /// Notes what a state machine of a creature that goes round by itself has to make up from now on, in the place of what
+    /// it had left.
+    /// </summary>
+    /// <param name="player">The player whose game runs it.</param>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="late">How long after the word of the step it gets to it, in seconds, or before it, below 0.</param>
+    /// <param name="way">How far it is from there to where the scene host's was at the step.</param>
+    private void NoteRound(ClientPlayerData player, Fsm fsm, float late, Vector2 way) {
+        var time = Mathf.Clamp(TimeApart(player.Id, fsm, late), -MoveThroughWait, MoveThroughWait);
 
         // Of one that is moved one way alone by it, the way that it does not move it is another's business
         if (fsm.ActiveState is { } state && WayOf(fsm, state) is { } along) {
