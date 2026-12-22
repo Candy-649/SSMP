@@ -1,6 +1,4 @@
 using System;
-using System.Diagnostics;
-using System.Threading;
 using SSMP.Game;
 using SSMP.Logging;
 using SSMP.Networking.Transport.Common;
@@ -16,16 +14,6 @@ namespace SSMP.Networking.Transport.SteamRelay;
 /// their log said nothing either - which is what made a failed game impossible to tell apart from a quiet one.
 /// </summary>
 internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTransport {
-    /// <summary>
-    /// Polling interval in milliseconds, matching the old transport's ~58Hz.
-    /// </summary>
-    private const double PollIntervalMS = 17.2;
-
-    /// <summary>
-    /// How far behind the poll schedule may fall before it is simply reset.
-    /// </summary>
-    private const long MaxLagMS = 500;
-
     /// <inheritdoc />
     public event Action<byte[], int>? DataReceivedEvent;
 
@@ -107,9 +95,16 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
 
     private Callback<SteamNetworkingMessagesSessionFailed_t>? _sessionFailedCallback;
 
-    private CancellationTokenSource? _receiveTokenSource;
-    private Thread? _receiveThread;
+    /// <summary>
+    /// What looks for the messages of the host.
+    /// </summary>
+    private readonly SteamRelayPoller _poller;
+
     private SteamRelayLoopbackChannel? _loopbackChannel;
+
+    public SteamRelayTransport() {
+        _poller = new SteamRelayPoller("receive loop", ReceivePackets);
+    }
 
     /// <inheritdoc />
     public void Connect(string address, int port) {
@@ -161,13 +156,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
             }
         }
 
-        _receiveTokenSource = new CancellationTokenSource();
-        _receiveThread = new Thread(ReceiveLoop) {
-            IsBackground = true,
-            Priority = ThreadPriority.AboveNormal,
-            Name = "Steam Relay Receive"
-        };
-        _receiveThread.Start();
+        _poller.Start();
     }
 
     /// <inheritdoc />
@@ -248,60 +237,6 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     }
 
     /// <summary>
-    /// Polls for incoming messages on a steady schedule, the same way the older transport does.
-    /// </summary>
-    private void ReceiveLoop() {
-        var tokenSource = _receiveTokenSource;
-        if (tokenSource == null) return;
-
-        var cancellationToken = tokenSource.Token;
-        var stopwatch = Stopwatch.StartNew();
-        var nextPollTime = stopwatch.ElapsedMilliseconds;
-        const long pollInterval = (long)PollIntervalMS;
-
-        using var waitHandle = new ManualResetEventSlim(false);
-
-        while (_isConnected) {
-            try {
-                if (cancellationToken.IsCancellationRequested) break;
-
-                if (!SteamManager.IsInitialized) {
-                    Logger.Info("Steam relay: Steam shut down, leaving the receive loop");
-                    break;
-                }
-
-                var currentTime = stopwatch.ElapsedMilliseconds;
-                if (currentTime > nextPollTime + MaxLagMS) {
-                    nextPollTime = currentTime;
-                }
-
-                var waitTime = nextPollTime - currentTime;
-                if (waitTime > 0) {
-                    try {
-                        waitHandle.Wait((int)waitTime, cancellationToken);
-                    } catch (OperationCanceledException) {
-                        break;
-                    }
-                }
-
-                ReceivePackets();
-                nextPollTime += pollInterval;
-            } catch (InvalidOperationException e) when (e.Message.Contains("Steamworks is not initialized")) {
-                Logger.Info("Steam relay: Steamworks shut down while receiving, leaving the loop");
-                break;
-            } catch (ThreadAbortException) {
-                Logger.Info("Steam relay: receive thread aborted, leaving the loop");
-                break;
-            } catch (Exception e) {
-                Logger.Error($"Steam relay: error in the receive loop: {e}");
-                nextPollTime = stopwatch.ElapsedMilliseconds + pollInterval;
-            }
-        }
-
-        Logger.Info("Steam relay: receive loop exited cleanly");
-    }
-
-    /// <summary>
     /// Stops keeping a record of the link to the host, if one is kept.
     /// </summary>
     private void StopRecording() {
@@ -335,8 +270,6 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
 
         if (!wasConnected) return;
 
-        _receiveTokenSource?.Cancel();
-
         if (_loopbackChannel != null) {
             _loopbackChannel.UnregisterClient();
             SteamRelayLoopbackChannel.ReleaseIfEmpty();
@@ -355,17 +288,7 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
         _sessionFailedCallback?.Dispose();
         _sessionFailedCallback = null;
 
-        if (_receiveThread != null) {
-            if (!_receiveThread.Join(5000)) {
-                Logger.Warn("Steam relay: receive thread did not finish within five seconds");
-            }
-
-            _receiveThread = null;
-        }
-
+        _poller.Stop();
         _remoteSteamId = 0;
-
-        _receiveTokenSource?.Dispose();
-        _receiveTokenSource = null;
     }
 }

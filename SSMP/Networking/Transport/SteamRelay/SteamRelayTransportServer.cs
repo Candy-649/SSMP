@@ -15,16 +15,6 @@ namespace SSMP.Networking.Transport.SteamRelay;
 /// </summary>
 internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
     /// <summary>
-    /// Polling interval in milliseconds, matching the old transport's ~58Hz.
-    /// </summary>
-    private const double PollIntervalMS = 17.2;
-
-    /// <summary>
-    /// How far behind the poll schedule may fall before it is simply reset.
-    /// </summary>
-    private const long MaxLagMS = 500;
-
-    /// <summary>
     /// How often, in milliseconds, a player whose session was accepted and from whom nothing has arrived is written
     /// down, and how many times: a joining player gives up after 30 seconds.
     /// </summary>
@@ -53,24 +43,21 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
 
     private Callback<SteamNetworkingMessagesSessionFailed_t>? _sessionFailedCallback;
 
-    private CancellationTokenSource? _receiveTokenSource;
-    private Thread? _receiveThread;
+    /// <summary>
+    /// What looks for the messages of the players.
+    /// </summary>
+    private readonly SteamRelayPoller _poller;
+
     private SteamRelayLoopbackChannel? _loopbackChannel;
-
-    /// <summary>
-    /// The time this server has run for, which the receive loop marks each time it looks for messages.
-    /// </summary>
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
-
-    /// <summary>
-    /// When the receive loop last looked for messages, on <see cref="_clock"/>.
-    /// </summary>
-    private long _lastLookedMs;
 
     /// <summary>
     /// What writes down, by Steam ID, a player whose session was accepted and from whom nothing has arrived yet.
     /// </summary>
     private readonly ConcurrentDictionary<ulong, Timer> _silenceWatches = new();
+
+    public SteamRelayTransportServer() {
+        _poller = new SteamRelayPoller("server receive loop", ProcessIncomingPackets);
+    }
 
     /// <inheritdoc />
     public void Start(int port) {
@@ -106,13 +93,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
 
         Logger.Info($"Steam relay: server started, waiting for players; {SteamRelayMessaging.DescribeRelayNetwork()}");
 
-        _receiveTokenSource = new CancellationTokenSource();
-        _receiveThread = new Thread(ReceiveLoop) {
-            IsBackground = true,
-            Priority = ThreadPriority.AboveNormal,
-            Name = "Steam Relay Server Receive"
-        };
-        _receiveThread.Start();
+        _poller.Start();
     }
 
     /// <inheritdoc />
@@ -122,18 +103,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         Logger.Info("Steam relay: stopping server");
 
         _isRunning = false;
-        _receiveTokenSource?.Cancel();
-
-        if (_receiveThread != null) {
-            if (!_receiveThread.Join(5000)) {
-                Logger.Warn("Steam relay: server receive thread did not finish within five seconds");
-            }
-
-            _receiveThread = null;
-        }
-
-        _receiveTokenSource?.Dispose();
-        _receiveTokenSource = null;
+        _poller.Stop();
 
         foreach (var watch in _silenceWatches.Values) {
             watch.Dispose();
@@ -229,7 +199,7 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
     /// the player could not reach this machine, or this machine stopped looking, could not be told apart before.
     /// </summary>
     private void WatchForSilence(ulong steamId) {
-        var acceptedAt = _clock.ElapsedMilliseconds;
+        var sinceAccepted = Stopwatch.StartNew();
         var told = 0;
         Timer? watch = null;
         watch = new Timer(_ => {
@@ -242,11 +212,10 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
                 return;
             }
 
-            var now = _clock.ElapsedMilliseconds;
             Logger.Info(
-                $"Steam relay: nothing from {steamId} has arrived in the {(now - acceptedAt) / 1000.0:F0}s since " +
-                $"their session was accepted; {SteamRelayMessaging.DescribeSession(steamId)}; this server last " +
-                $"looked for messages {now - Interlocked.Read(ref _lastLookedMs)} ms ago"
+                $"Steam relay: nothing from {steamId} has arrived in the {sinceAccepted.Elapsed.TotalSeconds:F0}s " +
+                $"since their session was accepted; {SteamRelayMessaging.DescribeSession(steamId)}; this server last " +
+                $"looked for messages {_poller.SinceLastLook} ms ago"
             );
         }, null, SilenceToldEvery, SilenceToldEvery);
 
@@ -344,61 +313,5 @@ internal sealed class SteamRelayTransportServer : IEncryptedTransportServer {
         } catch (Exception e) {
             Logger.Error($"Steam relay: error handling a loopback packet: {e}");
         }
-    }
-
-    /// <summary>
-    /// Polls for incoming messages on a steady schedule, the same way the older transport does.
-    /// </summary>
-    private void ReceiveLoop() {
-        var tokenSource = _receiveTokenSource;
-        if (tokenSource == null) return;
-
-        var cancellationToken = tokenSource.Token;
-        var stopwatch = Stopwatch.StartNew();
-        var nextPollTime = stopwatch.ElapsedMilliseconds;
-        const long pollInterval = (long)PollIntervalMS;
-
-        using var waitHandle = new ManualResetEventSlim(false);
-
-        while (_isRunning) {
-            try {
-                if (cancellationToken.IsCancellationRequested) break;
-
-                if (!SteamManager.IsInitialized) {
-                    Logger.Info("Steam relay: Steam shut down, leaving the server receive loop");
-                    break;
-                }
-
-                Interlocked.Exchange(ref _lastLookedMs, _clock.ElapsedMilliseconds);
-
-                var currentTime = stopwatch.ElapsedMilliseconds;
-                if (currentTime > nextPollTime + MaxLagMS) {
-                    nextPollTime = currentTime;
-                }
-
-                var waitTime = nextPollTime - currentTime;
-                if (waitTime > 0) {
-                    try {
-                        waitHandle.Wait((int)waitTime, cancellationToken);
-                    } catch (OperationCanceledException) {
-                        break;
-                    }
-                }
-
-                ProcessIncomingPackets();
-                nextPollTime += pollInterval;
-            } catch (InvalidOperationException e) when (e.Message.Contains("Steamworks is not initialized")) {
-                Logger.Info("Steam relay: Steamworks shut down while receiving, leaving the server loop");
-                break;
-            } catch (ThreadAbortException) {
-                Logger.Info("Steam relay: server receive thread aborted, leaving the loop");
-                break;
-            } catch (Exception e) {
-                Logger.Error($"Steam relay: error in the server receive loop: {e}");
-                nextPollTime = stopwatch.ElapsedMilliseconds + pollInterval;
-            }
-        }
-
-        Logger.Info("Steam relay: server receive loop exited cleanly");
     }
 }
