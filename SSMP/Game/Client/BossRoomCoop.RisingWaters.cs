@@ -1,8 +1,5 @@
 using HutongGames.PlayMaker;
-using SSMP.Networking.Packet.Data;
-using SSMP.Ui;
 using UnityEngine;
-using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
 
@@ -17,63 +14,21 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
-    /// The state machine whose start of the water waits for the other players, or null.
-    /// </summary>
-    private Fsm? _heldWater;
-
-    /// <summary>
-    /// When the players next hear that the water waits.
-    /// </summary>
-    private float _nextWaterNoticeTime;
-
-    /// <summary>
     /// Holds back the start of the water until every player is in the room.
     /// </summary>
     /// <returns>Whether the event is held back.</returns>
-    private bool TryHoldWater(Fsm fsm, string eventName) {
-        if (eventName != RisingWater.StartEventName || !RisingWater.WaitsToStart(fsm) || IsEveryoneIn()) {
+    private bool TryHoldWater(Fsm fsm, FsmState state, string eventName) {
+        if (eventName != RisingWater.StartEventName || !RisingWater.WaitsToStart(fsm) ||
+            HaveOthersArrived(_ => true)) {
             return false;
         }
 
-        if (_heldWater != fsm) {
-            _heldWater = fsm;
-            _nextWaterNoticeTime = Time.unscaledTime + StoryNoticeDelay;
-            Logger.Info($"Holding back the water '{GetPath(fsm)}' until every player is in the room");
+        // Said once a player who comes in with the local player would be in the room for this game (see
+        // StoryNoticeDelay)
+        if (Hold(fsm, state, eventName, "every player is in the room", true) is { } held) {
+            held.NextNoticeTime = Time.unscaledTime + StoryNoticeDelay;
         }
 
         return true;
     }
-
-    /// <summary>
-    /// Starts the water that waited once every player is in the room, and tells the players while it waits.
-    /// </summary>
-    private void ReleaseHeldWater() {
-        if (_heldWater is not { } fsm) {
-            return;
-        }
-
-        if (fsm.GameObject == null || !RisingWater.WaitsToStart(fsm)) {
-            _heldWater = null;
-            return;
-        }
-
-        if (!IsEveryoneIn()) {
-            if (Time.unscaledTime >= _nextWaterNoticeTime) {
-                _nextWaterNoticeTime = Time.unscaledTime + NoticeInterval;
-                UiManager.InternalChatBox.AddMessage(WaitingMessage);
-                Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
-            }
-
-            return;
-        }
-
-        _heldWater = null;
-        Logger.Info($"Every player is in the room, so the water '{GetPath(fsm)}' starts");
-        fsm.Event(RisingWater.StartEventName);
-    }
-
-    /// <summary>
-    /// Whether every player is in the room of the local player, wherever they are in it.
-    /// </summary>
-    private bool IsEveryoneIn() => HaveOthersArrived(_ => true);
 }

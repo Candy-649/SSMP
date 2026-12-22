@@ -90,11 +90,6 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<Fsm, FightGraph> _fightGraphs = new();
 
     /// <summary>
-    /// Events that start fights, held back until every player is in the room, by the FSM that waits for them.
-    /// </summary>
-    private readonly Dictionary<Fsm, HeldEventStart> _heldEventStarts = new();
-
-    /// <summary>
     /// Where the player who passed on the event that is being sent is, while the scene host sends it.
     /// </summary>
     private Vector2? _forwardedAnchor;
@@ -178,7 +173,7 @@ internal partial class BossRoomCoop {
 
         // The local player wouldn't know why nothing happens, unless an object of the room already waits here
         if (Time.unscaledTime >= _nextForwardNoticeTime &&
-            !_heldEventStarts.Keys.Any(fsm => GetBossRoom(fsm) == room)) {
+            !_heldEvents.Keys.Any(fsm => GetBossRoom(fsm) == room)) {
             _nextForwardNoticeTime = Time.unscaledTime + NoticeInterval;
             UiManager.InternalChatBox.AddMessage(WaitingMessage);
         }
@@ -267,36 +262,19 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        _heldEventStarts.TryGetValue(fsm, out var held);
-        if (held != null && (held.StateName != state.Name || held.EventName != eventName)) {
-            // A creature that waits on in the same state goes on as it was going, to be kept still again as it was
-            _heldEventStarts.Remove(fsm);
-            held.LetGo(held.StateName == state.Name);
-            held = null;
-        }
-
-        var shape = held?.Shape ?? GetRoomShape(room, _forwardedAnchor ?? GetLocalAnchor(room, fsm));
+        var shape = FindHeld(fsm, state, eventName)?.Shape ??
+                    GetRoomShape(room, _forwardedAnchor ?? GetLocalAnchor(room, fsm));
         if (AreAllInRoom(shape)) {
-            if (held != null) {
-                _heldEventStarts.Remove(fsm);
-                RestoreHero(held);
-                held.LetGo(true);
-                EndRoomWaitFor(fsm);
-            }
-
             room.Started = true;
             OnBossFightStarting(room);
             return false;
         }
 
-        if (held == null) {
-            held = new HeldEventStart(state.Name, eventName, shape);
-            _heldEventStarts[fsm] = held;
-            if (fsm.GameObject != null) {
-                held.HoldStill(fsm.GameObject);
-            }
-
-            Logger.Info($"Holding back '{eventName}' of '{GetPath(fsm)}' until all players are in the room");
+        var heroController = HeroController.instance;
+        var isLocalThere = heroController != null && shape.Contains(heroController.transform.position);
+        if (Hold(fsm, state, eventName, "every player is in the room", isLocalThere) is { } held) {
+            held.Shape = shape;
+            held.HoldStill(fsm.GameObject);
 
             // An interaction that took control from the local player, like talking, gives it back right away, while an
             // intro that sent the event plays on for a while first. An event that another player passed on didn't take
@@ -305,7 +283,6 @@ internal partial class BossRoomCoop {
             BeginRoomWait(room, shape, fsm, _forwardedAnchor == null && (sender == null || sender == fsm));
         }
 
-        NotifyWaitingInRoom(held);
         return true;
     }
 
@@ -339,39 +316,6 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Continues the events that start fights once every player is in the room.
-    /// </summary>
-    private void UpdateEventStarts() {
-        if (_heldEventStarts.Count == 0) {
-            return;
-        }
-
-        foreach (var pair in _heldEventStarts.ToList()) {
-            var fsm = pair.Key;
-            var held = pair.Value;
-            if (fsm.GameObject == null || fsm.ActiveState?.Name != held.StateName) {
-                _heldEventStarts.Remove(fsm);
-                held.LetGo(false);
-                continue;
-            }
-
-            if (!AreAllInRoom(held.Shape)) {
-                NotifyWaitingInRoom(held);
-                continue;
-            }
-
-            _heldEventStarts.Remove(fsm);
-            MarkRoomStarted(fsm);
-            OnBossFightStarting(fsm);
-            RestoreHero(held);
-            held.LetGo(true);
-            EndRoomWaitFor(fsm);
-            Logger.Info($"All players are in the room of '{GetPath(fsm)}', continuing with '{held.EventName}'");
-            fsm.Event(held.EventName);
-        }
-    }
-
-    /// <summary>
     /// Remembers that the fight of the boss room of an FSM began, if the FSM went into a state that closes gates or
     /// shows the title of a boss. Events don't wait for players anymore after that, and aren't passed on either.
     /// </summary>
@@ -389,34 +333,6 @@ internal partial class BossRoomCoop {
         room.FightBegan = true;
         room.Started = true;
         OnBossFightStarting(room);
-    }
-
-    /// <summary>
-    /// Remembers that the boss room of an FSM started, like when its gates close, after which events don't wait for
-    /// players anymore.
-    /// </summary>
-    private void MarkRoomStarted(Fsm fsm) {
-        if (GetBossRoom(fsm) is { } room) {
-            room.Started = true;
-        }
-    }
-
-    /// <summary>
-    /// Tells the local player that they or their teammate wait in a room, if they weren't told recently.
-    /// </summary>
-    private void NotifyWaitingInRoom(HeldEventStart held) {
-        if (Time.unscaledTime < held.NextNoticeTime) {
-            return;
-        }
-
-        held.NextNoticeTime = Time.unscaledTime + NoticeInterval;
-        var heroController = HeroController.instance;
-        if (heroController != null && held.Shape.Contains(heroController.transform.position)) {
-            UiManager.InternalChatBox.AddMessage(WaitingMessage);
-            Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
-        } else {
-            UiManager.InternalChatBox.AddMessage(TeammateWaitingMessage);
-        }
     }
 
     /// <summary>
@@ -796,34 +712,13 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Releases the events that wait for other players, if their objects are still there, like after disconnecting,
-    /// and forgets the boss rooms of the current scene.
+    /// Forgets the boss rooms of the current scene.
     /// </summary>
-    private void ClearEventStarts() {
-        var heldEventStarts = _heldEventStarts.ToList();
-        _heldEventStarts.Clear();
+    private void ClearBossRooms() {
         _bossRooms.Clear();
         _fsmBossRooms.Clear();
         _fightGraphs.Clear();
         _nextForwardTimes.Clear();
-        if (heldEventStarts.Count == 0) {
-            return;
-        }
-
-        _bypassGates = true;
-        try {
-            foreach (var pair in heldEventStarts) {
-                if (pair.Key.GameObject != null && pair.Key.ActiveState?.Name == pair.Value.StateName) {
-                    RestoreHero(pair.Value);
-                    pair.Value.LetGo(true);
-                    pair.Key.Event(pair.Value.EventName);
-                } else {
-                    pair.Value.LetGo(false);
-                }
-            }
-        } finally {
-            _bypassGates = false;
-        }
     }
 
     /// <summary>
@@ -974,25 +869,6 @@ internal partial class BossRoomCoop {
             IsVertical = isVertical;
             Value = value;
             IsBelow = isBelow;
-        }
-    }
-
-    /// <summary>
-    /// An event that starts the fight of a room, held back until every player is in the room.
-    /// </summary>
-    private sealed class HeldEventStart : HeldFight {
-        /// <summary>
-        /// The part of the room that players must be in.
-        /// </summary>
-        public readonly RoomShape Shape;
-
-        /// <summary>
-        /// When the players may be told about the wait again, in unscaled seconds.
-        /// </summary>
-        public float NextNoticeTime;
-
-        public HeldEventStart(string stateName, string eventName, RoomShape shape) : base(stateName, eventName) {
-            Shape = shape;
         }
     }
 

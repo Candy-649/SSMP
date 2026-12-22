@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SSMP.Ui;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -165,7 +164,7 @@ internal partial class BossRoomCoop {
     /// other players.
     /// </summary>
     private IEnumerable<FreedHero> FreedHeroes() {
-        return _bossRooms.Values.Select(room => room.Wait).OfType<FreedHero>().Concat(_heldFights.Values);
+        return _bossRooms.Values.Select(room => room.Wait).OfType<FreedHero>().Concat(_heldEvents.Values);
     }
 
     /// <summary>
@@ -256,10 +255,7 @@ internal partial class BossRoomCoop {
     /// fight after its dialogue, or an event that the local player passed on to the scene host.
     /// </summary>
     private bool IsRoomHeld(BossRoom room) {
-        return room.ForwardPending ||
-               _heldEventStarts.Keys.Any(fsm => GetBossRoom(fsm) == room) ||
-               _heldStarts.Keys.Any(fsm => GetBossRoom(fsm) == room) ||
-               _heldFights.Keys.Any(fsm => GetBossRoom(fsm) == room);
+        return room.ForwardPending || _heldEvents.Keys.Any(fsm => GetBossRoom(fsm) == room);
     }
 
     /// <summary>

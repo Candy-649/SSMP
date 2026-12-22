@@ -159,11 +159,6 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<Fsm, RoomArrivals> _arrivals = new();
 
     /// <summary>
-    /// The starts of rooms that are held back until all players reached them, by the FSM that starts the room.
-    /// </summary>
-    private readonly Dictionary<Fsm, HeldStart> _heldStarts = new();
-
-    /// <summary>
     /// The gates that are closed for the local player, with the FSM that closed each of them if it is known.
     /// </summary>
     private readonly Dictionary<Fsm, Fsm?> _closedGates = new();
@@ -326,6 +321,9 @@ internal partial class BossRoomCoop {
         EventHooks.HeroControllerUpdate -= OnHeroControllerUpdate;
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         ClearScene();
+
+        // Last, once the hooks are off and no room waits any more
+        SendHeldEventsAlone();
     }
 
     /// <summary>
@@ -493,14 +491,18 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        // Where rooms wait for other players: the story scene, the fight gate, the start of a room, its event and
-        // its challenge wait for every player to get there
-        if (self.ActiveState is { } activeState && IsHoldActive() &&
-            (TryHoldStoryStart(self, activeState, eventName) || TryHoldFightGate(self, activeState, eventName) ||
-             TryHoldStart(self, activeState, eventName) || TryHoldEventStart(self, activeState, eventName) ||
-             TryHoldChallenge(self, activeState, eventName) || TryHoldFightCall(self, activeState, eventName) ||
-             TryHoldWater(self, eventName))) {
-            return;
+        // Where rooms wait for other players: the story scene, the fight after a talk, the start of a room, its event,
+        // its water and its challenge wait for every player to get there
+        if (self.ActiveState is { } activeState) {
+            if (IsHoldActive() &&
+                (TryHoldStoryStart(self, activeState, eventName) || IsHeldBack(self, activeState, eventName) ||
+                 TryHoldChallenge(self, activeState, eventName) || TryHoldFightCall(self, activeState, eventName))) {
+                return;
+            }
+
+            if (_heldEvents.Count > 0 && FindHeld(self, activeState, eventName) is { } held) {
+                EndHold(self, held);
+            }
         }
 
         var isClose = CloseEventNames.Contains(eventName);
@@ -560,19 +562,13 @@ internal partial class BossRoomCoop {
         }
 
         if (HaveAllArrived(fsm, arrivals)) {
-            _heldStarts.Remove(fsm);
             OnBossFightStarting(fsm);
             return false;
         }
 
-        if (!_heldStarts.TryGetValue(fsm, out var held) || held.StateName != state.Name || held.EventName != eventName) {
-            _heldStarts[fsm] = new HeldStart(state.Name, eventName);
-            Logger.Info($"Holding back the start of '{GetPath(fsm)}' until all players reached it");
-            NotifyWaiting(fsm);
-
-            if (GetBossRoom(fsm) is { } bossRoom) {
-                BeginRoomWait(bossRoom, null, fsm, true);
-            }
+        if (Hold(fsm, state, eventName, "every player reached it", arrivals.Local) != null &&
+            GetBossRoom(fsm) is { } bossRoom) {
+            BeginRoomWait(bossRoom, null, fsm, true);
         }
 
         return true;
@@ -588,30 +584,6 @@ internal partial class BossRoomCoop {
 
         arrivals.Local = true;
         Send(BossRoomUpdateKind.Arrived, fsm, "", "", "");
-        NotifyWaiting(fsm);
-    }
-
-    /// <summary>
-    /// Tells the local player and the other players that the local player waits in a room, if they do.
-    /// </summary>
-    private void NotifyWaiting(Fsm fsm) {
-        if (_heldStarts.ContainsKey(fsm)) {
-            NotifyWaiting(GetArrivals(fsm));
-        }
-    }
-
-    /// <summary>
-    /// Tells the local player and the other players that the local player waits somewhere, if the local player got
-    /// there and they weren't told recently.
-    /// </summary>
-    private void NotifyWaiting(RoomArrivals progress) {
-        if (!progress.Local || Time.unscaledTime < progress.NextNoticeTime) {
-            return;
-        }
-
-        progress.NextNoticeTime = Time.unscaledTime + NoticeInterval;
-        UiManager.InternalChatBox.AddMessage(WaitingMessage);
-        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
     }
 
     /// <summary>
@@ -953,12 +925,10 @@ internal partial class BossRoomCoop {
             (() => UpdateArrivals(_stepFrom, _stepTo), nameof(UpdateArrivals))
         ];
         _frameSteps ??= [
-            (ReleaseHeldStarts, nameof(ReleaseHeldStarts)),
             (ReleaseHeldStories, nameof(ReleaseHeldStories)),
-            (ReleaseHeldWater, nameof(ReleaseHeldWater)),
             (UpdateTalkStories, nameof(UpdateTalkStories)),
             (UpdateDialogues, nameof(UpdateDialogues)),
-            (UpdateEventStarts, nameof(UpdateEventStarts)),
+            (ReleaseHeldEvents, nameof(ReleaseHeldEvents)),
             (UpdateCatchUps, nameof(UpdateCatchUps)),
             (UpdateRoomWaits, nameof(UpdateRoomWaits)),
             (CheckStartedRooms, nameof(CheckStartedRooms)),
@@ -1188,34 +1158,6 @@ internal partial class BossRoomCoop {
             } else {
                 _remotePositions.Remove(playerData.Id);
             }
-        }
-    }
-
-    /// <summary>
-    /// Starts the rooms that were held back once all players reached them.
-    /// </summary>
-    private void ReleaseHeldStarts() {
-        if (_heldStarts.Count == 0) {
-            return;
-        }
-
-        foreach (var pair in _heldStarts.ToList()) {
-            var fsm = pair.Key;
-            var held = pair.Value;
-            if (fsm.GameObject == null || fsm.ActiveState?.Name != held.StateName) {
-                _heldStarts.Remove(fsm);
-                continue;
-            }
-
-            if (!HaveAllArrived(fsm, GetArrivals(fsm))) {
-                continue;
-            }
-
-            _heldStarts.Remove(fsm);
-            OnBossFightStarting(fsm);
-            Logger.Info($"All players reached '{GetPath(fsm)}', starting it");
-            EndRoomWaitFor(fsm);
-            fsm.Event(held.EventName);
         }
     }
 
@@ -1961,10 +1903,11 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
         ClearScene();
+        ForgetHeldEvents();
     }
 
     /// <summary>
-    /// Forgets everything about the rooms of the current scene.
+    /// Forgets everything about the rooms of the current scene but the events that are kept for the other players.
     /// </summary>
     private void ClearScene() {
         ClearRoomWaits();
@@ -1972,15 +1915,13 @@ internal partial class BossRoomCoop {
         _scannedFsms.Clear();
         _startFsms.Clear();
         _arrivals.Clear();
-        _heldStarts.Clear();
-        _heldWater = null;
         ClearStories();
         _closedGates.Clear();
         _pendingCloses.Clear();
         _startChecks.Clear();
         _remotePositions.Clear();
         ClearDialogues();
-        ClearEventStarts();
+        ClearBossRooms();
         ClearCatchUps();
         ClearChallengeSpots();
         ClearHeartRecords();
@@ -2097,31 +2038,6 @@ internal partial class BossRoomCoop {
         /// The IDs of the other players who reached the room.
         /// </summary>
         public readonly HashSet<ushort> Remote = [];
-
-        /// <summary>
-        /// When the players can hear again that the local player waits in the room, in unscaled seconds.
-        /// </summary>
-        public float NextNoticeTime;
-    }
-
-    /// <summary>
-    /// The start of a room that is held back until all players reached it.
-    /// </summary>
-    private class HeldStart {
-        /// <summary>
-        /// The state of the FSM that waits for the event.
-        /// </summary>
-        public readonly string StateName;
-
-        /// <summary>
-        /// The event that starts the room.
-        /// </summary>
-        public readonly string EventName;
-
-        public HeldStart(string stateName, string eventName) {
-            StateName = stateName;
-            EventName = eventName;
-        }
     }
 
     /// <summary>

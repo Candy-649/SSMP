@@ -6,7 +6,6 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
-using SSMP.Ui;
 using SSMP.Util;
 using TeamCherry.Localization;
 using UnityEngine;
@@ -75,19 +74,6 @@ internal partial class BossRoomCoop {
     /// The players who got to the fight of each room with dialogue, by the FSM of the room.
     /// </summary>
     private readonly Dictionary<Fsm, RoomArrivals> _fightReadiness = new();
-
-    /// <summary>
-    /// Fights of rooms with dialogue that are held back until every player got to them, by the FSM of the room.
-    /// </summary>
-    private readonly Dictionary<Fsm, HeldFight> _heldFights = new();
-
-    /// <summary>
-    /// The bodies of creatures that fight starts which wait keep still (see HeldFight.HoldStill): how each was going
-    /// as it was stopped, and how many waits keep it. One whose start both the dialogue of its room and everyone being
-    /// in the room hold back, which the scene host's game does to an event of the room that another player passes on,
-    /// went on down out of the world as the first of them let it go (review of 766bb64).
-    /// </summary>
-    private static readonly Dictionary<Rigidbody2D, (Vector2 Velocity, int Holds)> StillBodies = new();
 
     /// <summary>
     /// The FSMs of rooms with dialogue whose fight started, which aren't held back again.
@@ -459,12 +445,15 @@ internal partial class BossRoomCoop {
             return false;
         }
 
+        // An event that is kept since the talk that it came of goes on waiting for the talk, whoever sends it again.
         // The end of dialogue and the steps of the room itself happen for one player at a time, while events from
         // elsewhere, like a lever, start the fight for every player at once. Events from the dialogue of another object
         // of the boss room, like a character to talk to, happen for one player at a time too
         var sender = FsmExecutionStack.ExecutingFsm;
         bool isAfterDialogue;
-        if (eventName == ConversationEndEventName || sender == fsm) {
+        if (FindHeld(fsm, state, eventName) is { IsAfterDialogue: true }) {
+            isAfterDialogue = true;
+        } else if (eventName == ConversationEndEventName || sender == fsm) {
             if (!IsFightTransition(GetFightTransitions(fsm), state.Name, eventName)) {
                 return false;
             }
@@ -489,6 +478,8 @@ internal partial class BossRoomCoop {
             return false;
         }
 
+        // Asked again while the event is kept: a fight that the room got to while missed words were still being read is
+        // got to once they are read
         var readiness = GetFightReadiness(fsm);
         if (!readiness.Local && !StillReadingWhatTheFightWaitsFor()) {
             readiness.Local = true;
@@ -497,43 +488,24 @@ internal partial class BossRoomCoop {
 
         // Only a room whose dialogue the local player went through waits. Without dialogue, like in a room that was won
         // before, the room goes on like it does alone, and only tells the other players that it got there
-        _heldFights.TryGetValue(fsm, out var held);
         if (!isAfterDialogue || HaveAllReached(readiness)) {
-            if (held != null) {
-                _heldFights.Remove(fsm);
-                RestoreHero(held);
-                held.LetGo(true);
-                EndRoomWaitFor(fsm);
-            }
-
             _startedFights.Add(fsm);
             OnBossFightStarting(fsm);
             return false;
         }
 
-        if (held == null || held.StateName != state.Name || held.EventName != eventName) {
-            // A creature that waits on in the same state goes on as it was going, to be kept still again as it was
-            held?.LetGo(held.StateName == state.Name);
-            held = new HeldFight(state.Name, eventName);
-            _heldFights[fsm] = held;
+        var why = SharedStepOf(fsm) is { } step
+            ? $"every player got to the step into '{step.StateName}'"
+            : "every player finished its dialogue";
+        if (Hold(fsm, state, eventName, why, readiness.Local) is { } held) {
+            held.IsAfterDialogue = true;
             FreeHero(held);
-            if (fsm.GameObject != null) {
-                held.HoldStill(fsm.GameObject);
-            }
-
-            Logger.Info(
-                SharedStepOf(fsm) is { } step
-                    ? $"Holding back the step of '{GetPath(fsm)}' from '{state.Name}' by '{eventName}' into " +
-                      $"'{step.StateName}' until every player got there"
-                    : $"Holding back the fight of '{GetPath(fsm)}' until every player finished its dialogue"
-            );
-
+            held.HoldStill(fsm.GameObject);
             if (GetBossRoom(fsm) is { } bossRoom) {
                 BeginRoomWait(bossRoom, null, fsm, false);
             }
         }
 
-        NotifyWaiting(readiness);
         return true;
     }
 
@@ -908,8 +880,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Shows the words that the local player missed, and starts fights of rooms with dialogue once every player got to
-    /// them.
+    /// Shows the words that the local player missed, and tells the others of the fights of rooms with dialogue that the
+    /// local player can't get to any more.
     /// </summary>
     private void UpdateDialogues() {
         // Words that couldn't open, or that closed without calling back, don't hold the local player.
@@ -941,43 +913,6 @@ internal partial class BossRoomCoop {
             readiness.Remote.RemoveWhere(_isNotInLocalScene ??= IsNotInLocalScene);
         }
 
-        foreach (var pair in _heldFights.ToList()) {
-            var fsm = pair.Key;
-            var held = pair.Value;
-            if (fsm.GameObject == null || fsm.ActiveState?.Name != held.StateName) {
-                _heldFights.Remove(fsm);
-                held.LetGo(false);
-                continue;
-            }
-
-            // A fight that the room got to while missed words were still being read is got to once they are read. The
-            // room does not ask a second time, so this is the only place left to say so, and without it both players
-            // waited for the rest of their stay: this one for the other's word, the other for this one's
-            var readiness = GetFightReadiness(fsm);
-            if (!readiness.Local && !StillReadingWhatTheFightWaitsFor()) {
-                readiness.Local = true;
-                Send(BossRoomUpdateKind.Ready, fsm, "", "", "");
-            }
-
-            if (!HaveAllReached(readiness)) {
-                NotifyWaiting(readiness);
-                continue;
-            }
-
-            _heldFights.Remove(fsm);
-            _startedFights.Add(fsm);
-            OnBossFightStarting(fsm);
-            RestoreHero(held);
-            held.LetGo(true);
-            EndRoomWaitFor(fsm);
-            Logger.Info(
-                SharedStepOf(fsm) is { } step
-                    ? $"Every player got to the step of '{GetPath(fsm)}' into '{step.StateName}', which goes on"
-                    : $"Every player finished the dialogue of '{GetPath(fsm)}', starting its fight"
-            );
-            fsm.Event(held.EventName);
-        }
-
         if (Time.unscaledTime < _nextFightReachCheckTime) {
             return;
         }
@@ -991,8 +926,7 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Forgets the dialogue and fights of the rooms of the current scene. Rooms that still wait for other players
-    /// continue without them if they are still there, like after disconnecting. Shown dialogue ends by itself.
+    /// Forgets the dialogue and fights of the rooms of the current scene. Shown dialogue ends by itself.
     /// </summary>
     private void ClearDialogues() {
         // What the local player was reading goes with the rest of it. Nothing else ever let go of this: a player who
@@ -1005,33 +939,11 @@ internal partial class BossRoomCoop {
             GiveHeroControlBack();
         }
 
-        var heldFights = _heldFights.ToList();
-
         _dialogueQueue.Clear();
         _fightReadiness.Clear();
-        _heldFights.Clear();
         _startedFights.Clear();
         _fightTransitions.Clear();
         _dialogueFsms.Clear();
-
-        if (heldFights.Count == 0) {
-            return;
-        }
-
-        _bypassGates = true;
-        try {
-            foreach (var pair in heldFights) {
-                if (pair.Key.GameObject != null && pair.Key.ActiveState?.Name == pair.Value.StateName) {
-                    RestoreHero(pair.Value);
-                    pair.Value.LetGo(true);
-                    pair.Key.Event(pair.Value.EventName);
-                } else {
-                    pair.Value.LetGo(false);
-                }
-            }
-        } finally {
-            _bypassGates = false;
-        }
     }
 
     /// <summary>
@@ -1058,82 +970,5 @@ internal partial class BossRoomCoop {
         /// The interaction that held the local player when control was given back, which that ended.
         /// </summary>
         public InteractableBase? Interaction;
-    }
-
-    /// <summary>
-    /// The fight of a room with dialogue that is held back until every player got to it.
-    /// </summary>
-    private class HeldFight : FreedHero {
-        /// <summary>
-        /// The state of the room that waits for the other players.
-        /// </summary>
-        public readonly string StateName;
-
-        /// <summary>
-        /// The event that continues the room to its fight.
-        /// </summary>
-        public readonly string EventName;
-
-        /// <summary>
-        /// The body of the creature that waits, kept still while it waits (see <see cref="HoldStill"/>), or null.
-        /// </summary>
-        private Rigidbody2D? _body;
-
-        public HeldFight(string stateName, string eventName) {
-            StateName = stateName;
-            EventName = eventName;
-        }
-
-        /// <summary>
-        /// Keeps the creature whose FSM waits where it is while it waits, if its room set it going: the room that
-        /// shoots its boss up out of the ground and down into the arena tells it of its fight as it lands, and only the
-        /// start of the fight stops it, so held there it went on down out of the world, where the game took it for dead
-        /// and the fight for won before anybody fought it (USER 11-07 "我朋友直接跳击败了…但是我们还没打"). Only a body
-        /// that nothing but its scripts moves is stopped, by its speed alone: one that falls lands by itself, and
-        /// everything of it is still there to hit and be hit while it waits. A creature that another wait already
-        /// keeps still stays so until both let it go (see <see cref="StillBodies"/>).
-        /// </summary>
-        /// <param name="gameObject">The object of the FSM that waits.</param>
-        public void HoldStill(GameObject gameObject) {
-            if (!gameObject.TryGetComponent<Rigidbody2D>(out var body)) {
-                return;
-            }
-
-            if (StillBodies.TryGetValue(body, out var still)) {
-                StillBodies[body] = (still.Velocity, still.Holds + 1);
-            } else if (body.bodyType == RigidbodyType2D.Kinematic && body.linearVelocity != Vector2.zero) {
-                StillBodies[body] = (body.linearVelocity, 1);
-                body.linearVelocity = Vector2.zero;
-            } else {
-                return;
-            }
-
-            _body = body;
-        }
-
-        /// <summary>
-        /// Lets the creature that waited move again once no other wait keeps it still (see <see cref="HoldStill"/>):
-        /// going on as it was going when it goes on with what it waited for, or left as it is when its FSM went on
-        /// without it, whose new state says how it goes.
-        /// </summary>
-        /// <param name="asItWasGoing">Whether it goes on as it was going.</param>
-        public void LetGo(bool asItWasGoing) {
-            // Not Unity's ==: a body gone with its room is still counted off
-            if (_body is not { } body) {
-                return;
-            }
-
-            _body = null;
-            var still = StillBodies[body];
-            if (still.Holds > 1) {
-                StillBodies[body] = (still.Velocity, still.Holds - 1);
-                return;
-            }
-
-            StillBodies.Remove(body);
-            if (asItWasGoing) {
-                body.linearVelocity = still.Velocity;
-            }
-        }
     }
 }
