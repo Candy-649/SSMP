@@ -570,7 +570,6 @@ internal enum AnimationClip {
     TurnToFG,
     TurnToIdle,
 
-
     Walk,
     WalkQ,
     LookUpHalf,
@@ -763,23 +762,7 @@ internal enum AnimationClip {
     HazardDeath,
 
     // Tool clip names
-    /// <summary>
-    /// Unused: the straight pin is followed by ToolCopies; it keeps the numbers of the clips after it.
-    /// </summary>
-    ToolStraightPin,
-    /// <summary>
-    /// Unused: the three pins are followed by ToolCopies; it keeps the numbers of the clips after it.
-    /// </summary>
-    ToolThreefoldPin,
     ToolStingShard,
-    /// <summary>
-    /// Unused: the tacks are followed by ToolCopies; it keeps the numbers of the clips after it.
-    /// </summary>
-    ToolTacks,
-    /// <summary>
-    /// Unused: the long pin is followed by ToolCopies; it keeps the numbers of the clips after it.
-    /// </summary>
-    ToolLongpin,
     ToolCurveclaw,
     ToolCurvesickle,
     ToolThrowingRing,
@@ -811,30 +794,8 @@ internal enum AnimationClip {
     Bench,
     HeroChildEffect,
 
-    // The voice of a taunt, which goes by the clips of the taunt now (see TauntVoice) and is no longer sent; kept, so
-    // that the IDs after it stay the same
-    TauntVoice,
-
     // A message about a thing that a tool threw or spawned, with what happened to it in the effect info
     ToolThrown,
-
-    /// <summary>
-    /// Unused: which particles on the hero give off is a look of the player, said with every update (see
-    /// Effects.HeroChildParticles); it keeps the numbers of the clips after it.
-    /// </summary>
-    HeroChildParticle,
-
-    /// <summary>
-    /// Unused: whether the game hides the hero is a look of the player, said with every update (see Effects.HeroHidden);
-    /// it keeps the numbers of the clips after it.
-    /// </summary>
-    HeroHidden,
-
-    /// <summary>
-    /// Unused: what a figure of the hero that the room shows in its place plays is a look of the player, said with every
-    /// update (see Effects.HeroRoomFigure); it keeps the numbers of the clips after it.
-    /// </summary>
-    HeroRoomFigure,
 
     // The dust that the game raises anew under the hero as they land, jump or dash back (the dust of running is a look
     // of the player, said with every update)

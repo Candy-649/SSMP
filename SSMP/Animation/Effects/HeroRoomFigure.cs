@@ -8,7 +8,6 @@ using SSMP.Game.Client;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
 using SSMP.Hooks;
-using SSMP.Internals;
 using TeamCherry.NestedFadeGroup;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;

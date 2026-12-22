@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Entity.Action;

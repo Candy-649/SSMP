@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
-using SSMP.Animation;
 using SSMP.Animation.Effects;
 using SSMP.Hooks;
 using SSMP.Networking.Client;

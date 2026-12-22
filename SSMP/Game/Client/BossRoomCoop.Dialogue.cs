@@ -6,7 +6,6 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
-using SSMP.Util;
 using TeamCherry.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;

@@ -1,7 +1,6 @@
 using System;
 using SSMP.Game.Client;
 using SSMP.Game.Client.Skin;
-using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;

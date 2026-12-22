@@ -14,7 +14,6 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 // SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
-using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// The parts of the room that a creature that every game runs by itself picks by where a player is and tells, like the

@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;

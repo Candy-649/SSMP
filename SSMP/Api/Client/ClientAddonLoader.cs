@@ -1,9 +1,5 @@
 using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
-using BepInEx.Logging;
 using SSMP.Api.Addon;
-using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Api.Client;
 

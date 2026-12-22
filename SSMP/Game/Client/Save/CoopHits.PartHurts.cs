@@ -4,7 +4,6 @@ using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
-using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;

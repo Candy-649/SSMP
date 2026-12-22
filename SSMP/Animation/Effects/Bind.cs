@@ -5,7 +5,6 @@ using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Animation.Effects;
 

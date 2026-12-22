@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using SSMP.Animation;
 using SSMP.Game;
 using SSMP.Internals;

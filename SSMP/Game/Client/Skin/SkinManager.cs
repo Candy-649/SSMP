@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using SSMP.Animation.Effects.Tools;
 using SSMP.Util;
 using UnityEngine;
-using UnityEngine.Networking;
 using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
 

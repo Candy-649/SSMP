@@ -5,7 +5,6 @@ using SSMP.Game.Client.Entity;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client.Save;
 

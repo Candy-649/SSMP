@@ -2,6 +2,10 @@ namespace SSMP.Networking.Packet.Update;
 
 /// <summary>
 /// Enumeration of packet IDs for the update packet for server to client communication.
+///
+/// The head of a packet has a bit for each of them, in this order, and is as long as there are many of them (see
+/// BasePacket). Two games of different versions have to read each other's packets for as long as it takes to tell the
+/// player so (see ModVersion), so an ID that nothing sends any more stays, and a new one goes to the end.
 /// </summary>
 internal enum ClientUpdatePacketId {
     /// <summary>
@@ -61,7 +65,7 @@ internal enum ClientUpdatePacketId {
 
     /// <summary>
     /// Notify that a player has died.
-    /// Unused: nothing sends it; it keeps the numbers of the IDs after it.
+    /// Unused: nothing sends it; it keeps the head of a packet as it is.
     /// </summary>
     PlayerDeath = 14,
 
@@ -82,7 +86,7 @@ internal enum ClientUpdatePacketId {
     
     /// <summary>
     /// Value in the save file has updated.
-    /// Unused: nothing sends it; it keeps the numbers of the IDs after it.
+    /// Unused: nothing sends it; it keeps the head of a packet as it is.
     /// </summary>
     SaveUpdate = 18,
 

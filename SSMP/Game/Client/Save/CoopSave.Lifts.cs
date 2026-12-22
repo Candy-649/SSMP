@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using SSMP.Fsm;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;

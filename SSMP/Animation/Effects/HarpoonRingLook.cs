@@ -3,7 +3,6 @@ using System.IO;
 using SSMP.Game.Client;
 using SSMP.Util;
 using UnityEngine;
-using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Animation.Effects;
 

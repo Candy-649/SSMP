@@ -1,7 +1,6 @@
 using HutongGames.PlayMaker.Actions;
 using SSMP.Util;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Animation.Effects.SilkSkills;
 

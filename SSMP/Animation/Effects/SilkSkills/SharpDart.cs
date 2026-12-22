@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Animation.Effects.SilkSkills;
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 

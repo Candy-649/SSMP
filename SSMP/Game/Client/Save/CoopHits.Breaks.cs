@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
-using UnityEngine;
 
 namespace SSMP.Game.Client.Save;
 
