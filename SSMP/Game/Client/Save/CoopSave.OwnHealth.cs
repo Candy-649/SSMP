@@ -21,12 +21,11 @@ namespace SSMP.Game.Client.Save;
 /// "房主传过来同理"): the scene host's game turns it at the blow as it comes, or has turned it already, and the others
 /// find the turn among the steps they took (see CoopSave.TakeOwnStep), and what comes after it, the same in every
 /// game, until the next move that goes by the players, which is the scene host's again ("然后后面得泥石流，战吼，都是统一
-/// 的，到下一招分叉路再听房主的"). The word names the blow that emptied it there, which mostly comes to the others after the
-/// word, and counts in their game as it plays that blow too (see CoopSave.TakeOwnEmptied): the word of the
-/// user's blow that emptied the boss came to Luminary's game before the blow, which then played there as the next blow
-/// after it, and the boss fell there 1.6 s before the user's next blow felled it in the user's game, its blades held in
-/// the air all the while and put 30 units away as the scene host's step came (Luminary's log of 11-22, 20:50:12.180 to
-/// 13.780; USER "为啥会差很多", "但是不应该差很多").
+/// 的，到下一招分叉路再听房主的"). The word comes behind the blow that emptied it there, which plays here as there, as one
+/// before its health came to none (see CoopSave.TakeOwnEmptied): the word of the user's blow that emptied the boss came
+/// to Luminary's game before the blow, which then played there as the next blow after it, and the boss fell there 1.6 s
+/// before the user's next blow felled it in the user's game, its blades held in the air all the while and put 30 units
+/// away as the scene host's step came (Luminary's log of 11-22, 20:50:12.180 to 13.780; USER "为啥会差很多", "但是不应该差很多").
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -57,9 +56,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The creatures whose health came to none in the scene host's game, as it told this game, which follows it, with
-    /// the health that each had here as the word came, or less as it counted, until a look of theirs at their health
-    /// here finds none, and goes on as the game has it, or until they were given more health here than that, for the
-    /// next part of their fight (see <see cref="OnOwnHealthCompare"/>).
+    /// the health that each had here as the word came, until a look of theirs at their health here finds none, and goes
+    /// on as the game has it, or until they were given more health here than that, for the next part of their fight
+    /// (see <see cref="OnOwnHealthCompare"/>).
     /// </summary>
     private readonly Dictionary<HealthManager, int> _emptiedWords = new();
 

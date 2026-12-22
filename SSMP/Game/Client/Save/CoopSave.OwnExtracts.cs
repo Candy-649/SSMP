@@ -196,12 +196,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a creature that every game runs by itself, in the scene host's game, give way to a blow of another player
     /// that extracts from it (see CoopHits.TakeAsExtract), drawn to their character here, as the game does but for
-    /// this game's hero, which extracts nothing: their game leads the extraction, whose steps the creature here takes,
-    /// those that came before the blow as well (see CoopSave.OwnLedMoves). One in an extraction already, of this game's
-    /// player or of another, goes on with that, and the blow goes nowhere. Every other game takes the extraction from
-    /// the step that the blow sets off here (see <see cref="FollowExtractAsTold"/>): the blow there, which comes there
-    /// at another moment, may come after it, or never, for a blow of this game's player (review of 92d7aab: their
-    /// creature, drawn to their own player there, stayed there).
+    /// this game's hero, which extracts nothing: their game leads the extraction, whose steps the creature here takes
+    /// (see CoopSave.OwnLedMoves). One in an extraction already, of this game's player or of another, goes on with
+    /// that, and the blow goes nowhere. Every other game takes the extraction from the step that the blow sets off here
+    /// (see <see cref="FollowExtractAsTold"/>): the blow there, which comes there at another moment, may come after it,
+    /// or never, for a blow of this game's player (review of 92d7aab: their creature, drawn to their own player there,
+    /// stayed there).
     /// </summary>
     private void TakeOthersExtract(HealthManager health, GameObject figure, ushort striker, uint strike) {
         var place = OwnCreatures.PlaceOf(health.gameObject);

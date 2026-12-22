@@ -54,9 +54,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether the blow of another player that plays here now finds a state machine behind the game that tells it: on
-    /// its way to a step of that game's from before the blow, which it gets to by itself (see <see
-    /// cref="KeepOwnStep"/>) or which waits in the line of its creature. Set off from where it is, the state machine
-    /// would leave those out.
+    /// its way to a step of that game's from before the blow, which it gets to by itself (see
+    /// <see cref="KeepOwnStep"/>) or which waits in the line of its creature. Set off from where it is, the state
+    /// machine would leave those out.
     /// </summary>
     private bool IsBehindBlow(Fsm fsm) {
         return Blow.Now is { Told: { } told, Number: > 0 } && (_keptOwnSteps.ContainsKey(fsm) ||

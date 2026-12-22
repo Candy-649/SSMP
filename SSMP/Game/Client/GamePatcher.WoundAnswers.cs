@@ -7,10 +7,10 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// Has a creature that this game runs answer a wound at the player who dealt it, whichever player it goes after (USER
-/// 10-22: "问题是主机那边也应该朝打它的那个人那里飞啊，凭啥改客机的反应啊"). What a wound takes a creature to - a turn to the
-/// one who struck it, a flight off to a distance from them, a dodge away - aims at the player it goes after, and one
-/// that went after one player answered the other one's blows at the first.
+/// Has a creature answer a wound at the player who dealt it, whichever player it goes after, in every game, as each
+/// plays what a blow sets off (see CoopSave.OwnBlows; USER 10-22: "问题是主机那边也应该朝打它的那个人那里飞啊，凭啥改客机的反应啊"). What a wound
+/// takes a creature to - a turn to the one who struck it, a flight off to a distance from them, a dodge away - aims
+/// at the player it goes after, and one that went after one player answered the other one's blows at the first.
 ///
 /// Now the creature goes after the player who dealt a wound from the moment the wound plays. One that the wound took
 /// nowhere goes back to whom it went after at once. One that fought no player yet goes on after them, as one does in a
@@ -79,8 +79,8 @@ internal partial class GamePatcher {
     private static bool _woundStartedAMove;
 
     /// <summary>
-    /// Plays a wound of a player on a creature that this game runs, which the creature answers at that player (see
-    /// above). Nothing changes for one that goes after them already.
+    /// Plays a wound of a player on a creature, which the creature answers at that player (see above). Nothing changes
+    /// for one that goes after them already.
     /// </summary>
     /// <param name="creature">The creature, or one of its parts.</param>
     /// <param name="striker">The player who dealt the wound: this game's player, or the figure of another one.</param>

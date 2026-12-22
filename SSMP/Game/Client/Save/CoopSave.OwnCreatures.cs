@@ -7549,9 +7549,10 @@ internal partial class CoopSave {
     /// another player at the head of the line is taken as soon as its thing can take it (see
     /// <see cref="TakeStrikesAtHead"/>). One that went on a way of its own from a blow or a hurt here meanwhile, or
     /// that does not get to the first of those by itself any more, takes them now as well, after those, as before (see
-    /// <see cref="TakeKeptSteps"/>), and one that does not get to those in time is set onto them and these (see <see
-    /// cref="UpdateKeptSteps"/>). Where one of them is a step that a state machine of the creature gets to by itself
-    /// again, or one that waits behind a step held here again, the rest wait once more (see <see cref="TakeLine"/>).
+    /// <see cref="TakeKeptSteps"/>), and one that does not get to those in time is set onto them and these (see
+    /// <see cref="UpdateKeptSteps"/>). Where one of them is a step that a state machine of the creature gets to by
+    /// itself again, or one that waits behind a step held here again, the rest wait once more (see
+    /// <see cref="TakeLine"/>).
     /// </summary>
     private void UpdateStepsInLine() {
         if (_stepsInLine.Count == 0) {
