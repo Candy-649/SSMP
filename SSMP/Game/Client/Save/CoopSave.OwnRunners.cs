@@ -507,6 +507,7 @@ internal partial class CoopSave {
         ForgetOf(creature, _stepsBeforeBlow);
         ForgetOf(creature, _keptOwnSteps);
         ForgetOf(creature, _stepsHeldInMove);
+        ForgetOf(creature, _earlyWords);
     }
 
     /// <summary>
@@ -549,6 +550,7 @@ internal partial class CoopSave {
         EndFollowingHost(creature);
         ForgetOf(creature, _ownSteps);
         ForgetOf(creature, _ownWays);
+        ForgetOf(creature, _earlyWords);
     }
 
     /// <summary>

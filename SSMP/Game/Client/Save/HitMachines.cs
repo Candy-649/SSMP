@@ -19,11 +19,6 @@ internal static class HitMachines {
     public const string NailAttackTag = "Nail Attack";
 
     /// <summary>
-    /// The event by which a state machine goes on by itself once a state is done.
-    /// </summary>
-    public const string FinishedEventName = "FINISHED";
-
-    /// <summary>
     /// Whether a state waits for the player's hits: by the damage that they deal, or by their touch.
     /// </summary>
     public static bool ListensForHits(FsmState state) {
@@ -86,23 +81,5 @@ internal static class HitMachines {
     public static FsmState? FindTarget(PlayMakerFSM fsm, FsmState state, string eventName) {
         var transition = Array.Find(state.Transitions, t => t.EventName == eventName);
         return transition == null ? null : transition.ToFsmState ?? fsm.Fsm.GetState(transition.ToState);
-    }
-
-    /// <summary>
-    /// The first state that a state machine in a state comes to by itself, once each state on the way is done, of those
-    /// for which a test holds. Null if it comes to none: it stops on the way, or goes round.
-    /// </summary>
-    public static FsmState? FindOnWay(PlayMakerFSM fsm, FsmState from, Func<FsmState, bool> stopsAt) {
-        var seen = new HashSet<FsmState> { from };
-        var state = from;
-        while (FindTarget(fsm, state, FinishedEventName) is { } next && seen.Add(next)) {
-            if (stopsAt(next)) {
-                return next;
-            }
-
-            state = next;
-        }
-
-        return null;
     }
 }

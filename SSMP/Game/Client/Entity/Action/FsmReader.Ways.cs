@@ -8,6 +8,29 @@ namespace SSMP.Game.Client.Entity.Action;
 // Where a state machine goes from its states, and which of its states make up a move
 internal static partial class FsmReader {
     /// <summary>
+    /// The states that a state machine goes into from a state by itself, one after another as each is done, up to one
+    /// that waits for something else. Where it goes round, the last is the first one that it comes to again, which the
+    /// given one may be.
+    /// </summary>
+    /// <param name="from">The state, which is not one of them otherwise.</param>
+    internal static IEnumerable<FsmState> StatesAfter(FsmState from) {
+        var seen = new HashSet<FsmState> { from };
+        for (var at = from;;) {
+            if (Array.Find(at.Transitions, way => way.EventName == FsmEvent.Finished.Name) is not { } finished ||
+                (finished.ToFsmState ?? at.Fsm.GetState(finished.ToState)) is not { } next) {
+                yield break;
+            }
+
+            yield return next;
+            if (!seen.Add(next)) {
+                yield break;
+            }
+
+            at = next;
+        }
+    }
+
+    /// <summary>
     /// Adds to some states of an FSM the states entered from those states alone, until there are no more: the slashes
     /// after a catch, the pull after a stab. A state that a global transition leads to can be entered from any state.
     /// </summary>

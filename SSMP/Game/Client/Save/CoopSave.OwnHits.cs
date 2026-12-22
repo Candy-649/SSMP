@@ -27,7 +27,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// A creature that is still in the state that the hurt took theirs from, at the same rolls, takes the same way where it
 /// is, and one still on its way there, a moment behind, as it gets there (see <see cref="TakeOwnHit"/>,
-/// <see cref="TakeEarlyHit"/>). One that went on from there otherwise, as the word came a moment late, is given
+/// <see cref="TakeEarlyWord"/>). One that went on from there otherwise, as the word came a moment late, is given
 /// the marks that the way sets for later, by which the map seller leaves without her ring, while it has yet to look at
 /// them; one past that plays what it plays (USER 11-22 "仍然可能客机说撞到了，结果主机已经扔环了（，让主机扔吧"). In a game
 /// that follows the scene host's, the rest of the move is that game's own, to its end, as a leap at its player is (see
@@ -62,13 +62,6 @@ internal partial class CoopSave {
     /// <see cref="TakeOwnHit"/>), or null.
     /// </summary>
     private Fsm? _takingHit;
-
-    /// <summary>
-    /// The words of hurts of players of other games that came to a game that follows the scene host's before its state
-    /// machine got to the state that the hurt came from there, each to be played as it gets there (see
-    /// <see cref="TakeEarlyHit"/>).
-    /// </summary>
-    private readonly Dictionary<Fsm, (ClientPlayerData Player, CoopSaveUpdate Word)> _earlyHits = new();
 
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself goes to a state on a way that a hurt of a
@@ -205,7 +198,7 @@ internal partial class CoopSave {
             }
 
             // The move is this game's own before the way is taken: where the word is played as the state machine gets
-            // to the state, it takes the way only after this, as a step of its own (see TakeEarlyHit)
+            // to the state, it takes the way only after this, as a step of its own (see TakeEarlyWord)
             if (!sceneHost) {
                 StartOwnHit(fsm, from);
             }
@@ -220,9 +213,9 @@ internal partial class CoopSave {
             return;
         }
 
-        // One still on its way into that state, a moment behind, plays it as it gets there (see TakeEarlyHit)
-        if (!sceneHost && fsm.ActiveState != from && GoesOnInto(fsm.ActiveState, state => state == from)) {
-            _earlyHits[fsm] = (player, update);
+        // One still on its way into that state, a moment behind, plays it as it gets there (see TakeEarlyWord)
+        if (!sceneHost && fsm.ActiveState != from && IsOnItsWayTo(fsm.ActiveState, update.StateName)) {
+            _earlyWords[fsm] = (player, update);
             Logger.Info(
                 $"[Own creatures] {told}, and is in '{fsm.ActiveStateName}' of '{fsm.Name}' here on its way there, " +
                 "where it plays the hurt"
@@ -273,29 +266,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Plays in a game that follows the scene host's the hurt of a player of another game whose word came before its
-    /// state machine got to the state that the hurt came from there, as it gets there, and as the word finds it where
-    /// it gets first otherwise (see <see cref="TakeOwnHit"/>). Before, one still in the wind-up of the map seller's
-    /// charge as the word came that the scene host's player was hurt by it charged all the way by itself, and was then
-    /// put back where the scene host's punched (review; a game is as far behind after a stall of the network: the
-    /// scene host's steps up to her turn to throw her ring back came to the user's game within 10 ms while its creature
-    /// was still in the teleport before the wind-up, at 21:41:31.090 of 11-21).
-    /// </summary>
-    private void TakeEarlyHit(Fsm fsm, FsmState toState) {
-        if (_earlyHits.Count == 0 || !_earlyHits.TryGetValue(fsm, out var early) || fsm.ActiveState != toState) {
-            return;
-        }
-
-        var from = early.Word.StateName;
-        if (toState.Name != from && GoesOnInto(toState, state => state.Name == from)) {
-            return;
-        }
-
-        _earlyHits.Remove(fsm);
-        TakeOwnHit(early.Player, fsm.GameObject, early.Word);
-    }
-
-    /// <summary>
     /// What the way of a hurt of a player marks a state machine with for later, which one that went on otherwise from
     /// the state of the hurt is given (see <see cref="TakeOwnHit"/>): the switches that the states that only the way
     /// leads into set, like the map seller's mark that she hit someone, by which she leaves without the ring that she
@@ -317,8 +287,7 @@ internal partial class CoopSave {
     /// </summary>
     private static bool MarksReadLater(FsmState at, HashSet<FsmState> move, List<SetBoolValue> marks) {
         var names = marks.Select(mark => mark.boolVariable.Name).ToHashSet();
-        return GoesOnInto(
-            at,
+        return Entity.Action.FsmReader.StatesAfter(at).Any(
             state => move.Contains(state) && state.Actions.Any(
                 action => action.Enabled && action is not SetBoolValue &&
                           Entity.Action.FsmReader.ValueVariablesOf(action).Any(names.Contains)

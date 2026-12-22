@@ -190,8 +190,10 @@ internal partial class CoopSave {
     /// Whether a state machine in a state is still on its way to the state where it looks at its saved flag, as its room
     /// loaded: whether it gets there by itself, once each state on the way is done, without first waiting for a hit.
     /// </summary>
-    private static bool IsOnWayTo(PlayMakerFSM fsm, FsmState from, FsmState look) {
-        return HitMachines.FindOnWay(fsm, from, state => state == look || HitMachines.ListensForHits(state)) == look;
+    private static bool IsOnWayTo(FsmState from, FsmState look) {
+        return Entity.Action.FsmReader.StatesAfter(from).FirstOrDefault(
+            state => state == look || HitMachines.ListensForHits(state)
+        ) == look;
     }
 
     /// <summary>
@@ -214,7 +216,7 @@ internal partial class CoopSave {
             // On its way to its look at the flag, as it is while it starts, or stopped: set, the look takes it to
             // being broken, as in a room that loads it so
             var state = fsm.Fsm.ActiveState;
-            if (state == null || state != look && IsOnWayTo(fsm, state, look)) {
+            if (state == null || state != look && IsOnWayTo(state, look)) {
                 flag.Value = true;
                 _endedBreakWaits.Add(fsm);
                 Logger.Info(

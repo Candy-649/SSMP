@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
@@ -96,7 +97,7 @@ internal static class Talks {
         // A talk with a pause in it goes on: a creature ends its call, wakes, bows and then speaks again, and all of it
         // is the talk of the player who started it. Cut at the pause, the rest was played in the scene host's game, to
         // its player, who had not talked at all, and the player who had never heard it.
-        return ended && !MoreFollows(fsm, toState);
+        return ended && !MoreFollows(toState);
     }
 
     /// <summary>
@@ -116,8 +117,8 @@ internal static class Talks {
     /// Whether a talk goes on from a state by itself: a line or a prompt comes within a few states that each go on to
     /// the next once they are done (see <see cref="LookAhead"/>).
     /// </summary>
-    public static bool MoreFollows(HutongGames.PlayMaker.Fsm fsm, FsmState from) {
-        return GoesOnInto(fsm, from, Runs);
+    public static bool MoreFollows(FsmState from) {
+        return GoesOnInto(from, Runs);
     }
 
     /// <summary>
@@ -125,8 +126,8 @@ internal static class Talks {
     /// it (see <see cref="WaitsForOne"/>), within a few states that each go on to the next once they are done (see
     /// <see cref="LookAhead"/>), like the map seller after a no to her spar, who stands up and waits again.
     /// </summary>
-    public static bool ComesBack(HutongGames.PlayMaker.Fsm fsm, FsmState from) {
-        return GoesOnInto(fsm, from, WaitsForOne);
+    public static bool ComesBack(FsmState from) {
+        return GoesOnInto(from, WaitsForOne);
     }
 
     /// <summary>
@@ -141,19 +142,8 @@ internal static class Talks {
     /// Whether a state, or one of the few after it that each go on to the next once they are done (see
     /// <see cref="LookAhead"/>), is one that a test holds for.
     /// </summary>
-    private static bool GoesOnInto(HutongGames.PlayMaker.Fsm fsm, FsmState from, Predicate<FsmState> test) {
-        var state = from;
-        for (var i = 0; i < LookAhead && state != null; i++) {
-            if (test(state)) {
-                return true;
-            }
-
-            state = Array.Find(state.Transitions, transition => transition.EventName == "FINISHED") is { } finished
-                ? finished.ToFsmState ?? fsm.GetState(finished.ToState)
-                : null;
-        }
-
-        return false;
+    private static bool GoesOnInto(FsmState from, Func<FsmState, bool> test) {
+        return Action.FsmReader.StatesAfter(from).Prepend(from).Take(LookAhead).Any(test);
     }
 
     /// <summary>

@@ -68,7 +68,7 @@ internal partial class CoopSave {
     /// </summary>
     private static bool StrikesBackAtLocalBlow(Fsm fsm, FsmState toState) {
         return Blow.IsLocalPlayers && fsm.LastTransition is { } way && way.ToState == toState.Name &&
-               BlockEvents.Contains(way.EventName) && (IsLeapState(toState) || GoesOnInto(toState, IsLeapState));
+               BlockEvents.Contains(way.EventName) && (IsLeapState(toState) || Entity.Action.FsmReader.StatesAfter(toState).Any(IsLeapState));
     }
 
     /// <summary>

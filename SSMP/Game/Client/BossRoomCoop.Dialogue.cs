@@ -714,7 +714,7 @@ internal partial class BossRoomCoop {
 
                 foreach (var transition in state.Transitions) {
                     if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is { } to &&
-                        !Entity.Talks.MoreFollows(fsm, to) && !Entity.Talks.ComesBack(fsm, to)) {
+                        !Entity.Talks.MoreFollows(to) && !Entity.Talks.ComesBack(to)) {
                         transitions.Add(GetTransitionKey(state.Name, transition.EventName));
                     }
                 }

@@ -139,11 +139,12 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, (ClientPlayerData Host, CoopSaveUpdate Step)> _stepsHeldInMove = new();
 
     /// <summary>
-    /// The catches of other players that came to the scene host's game before its creature got to the state that the
-    /// catch came from there, each to be played as the creature gets there (see <see cref="TakeOwnCatch"/>,
-    /// <see cref="TakeEarlyCatch"/>).
+    /// The words of what a creature did to a player in another game, from a state there that its state machine here has
+    /// yet to get to, each to be played as it gets there (see <see cref="TakeEarlyWord"/>): a catch, in the game that
+    /// runs the creature (see <see cref="TakeOwnCatch"/>), or a hurt, in a game that follows it (see
+    /// <see cref="TakeOwnHit"/>). Of no use to a game that comes to run the creature, or no longer does.
     /// </summary>
-    private readonly Dictionary<Fsm, (ClientPlayerData Player, CoopSaveUpdate Word)> _earlyCatches = new();
+    private readonly Dictionary<Fsm, (ClientPlayerData Player, CoopSaveUpdate Word)> _earlyWords = new();
 
     /// <summary>
     /// The state machine and the way of a catch of another player's that the scene host's game plays, while it takes
@@ -1404,7 +1405,7 @@ internal partial class CoopSave {
     /// of their player that it blocked, which this game hears of a moment later: the catch at the start of its flurry
     /// came while the creature here was still in the dash before it. One that is still on its way into the state that
     /// the catch came from, and was not in it at those rolls yet, plays the catch as it gets there, so that the blows
-    /// that only a catch leads to show here too (see <see cref="TakeEarlyCatch"/>; USER 11-17 "只要在不一样之前房主收到
+    /// that only a catch leads to show here too (see <see cref="TakeEarlyWord"/>; USER 11-17 "只要在不一样之前房主收到
     /// 消息客机抓到人了就可以演最后的横扫"). The rolls are the ones of the state that the catch came from, which the states
     /// on the way there roll on to (review: a word held for the same rolls as the step before the catch was never held,
     /// as the strike back rolls its sounds on the way).
@@ -1414,9 +1415,8 @@ internal partial class CoopSave {
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
         var into = CatchInto(update);
         var way = CatchWay(fsm.ActiveState, into);
-        if (way == null && !WasAt(fsm, update) &&
-            GoesOnInto(fsm.ActiveState, state => state.Name == update.StateName)) {
-            _earlyCatches[fsm] = (player, update);
+        if (way == null && !WasAt(fsm, update) && IsOnItsWayTo(fsm.ActiveState, update.StateName)) {
+            _earlyWords[fsm] = (player, update);
             Logger.Info(
                 $"[Own creatures] '{place}' caught {player.Username} from '{update.StateName}' in their game, and is " +
                 $"in '{fsm.ActiveStateName}' of '{fsm.Name}' here on its way there, where it plays the catch"
@@ -1474,32 +1474,38 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Plays in the scene host's game a catch of another player's that came before its creature got to the state that
-    /// the catch came from there, as the creature gets there (see <see cref="TakeOwnCatch"/>). One whose creature went
-    /// another way, or rolled on its way there, plays none of it.
+    /// Plays what a creature did to a player in another game from a state there, where the word of it came before its
+    /// state machine here got there (see <see cref="_earlyWords"/>), as it gets there, or as the word finds it where it
+    /// gets first otherwise. Before, one still in the wind-up of the map seller's charge as the word came that the scene
+    /// host's player was hurt by it charged all the way by itself, and was then put back where the scene host's punched
+    /// (review; a game is as far behind after a stall of the network: the scene host's steps up to her turn to throw her
+    /// ring back came to the user's game within 10 ms while its creature was still in the teleport before the wind-up,
+    /// at 21:41:31.090 of 11-21).
     /// </summary>
-    private void TakeEarlyCatch(Fsm fsm, FsmState toState) {
-        if (!_earlyCatches.TryGetValue(fsm, out var early) || fsm.ActiveState != toState) {
+    private void TakeEarlyWord(Fsm fsm, FsmState toState) {
+        if (_earlyWords.Count == 0 || !_earlyWords.TryGetValue(fsm, out var early) || fsm.ActiveState != toState) {
             return;
         }
 
-        var word = early.Word;
-        if (toState.Name != word.StateName && GoesOnInto(toState, state => state.Name == word.StateName)) {
+        var from = early.Word.StateName;
+        if (toState.Name != from && IsOnItsWayTo(toState, from)) {
             return;
         }
 
-        _earlyCatches.Remove(fsm);
-        var into = CatchInto(word);
-        if (toState.Name != word.StateName || !AtRollsOf(fsm, word) || CatchWay(toState, into) is not { } way) {
-            Logger.Info(
-                $"[Own creatures] '{word.ObjectPath}' went to '{toState.Name}' of '{fsm.Name}' here on its way to " +
-                $"'{word.StateName}', where it caught {early.Player.Username} in their game, and plays no catch here"
-            );
-            MeetOthersGrab(early.Player, fsm, word);
-            return;
+        _earlyWords.Remove(fsm);
+        if (early.Word.PartCount == OwnCatchPart) {
+            TakeOwnCatch(early.Player, fsm.GameObject, early.Word);
+        } else {
+            TakeOwnHit(early.Player, fsm.GameObject, early.Word);
         }
+    }
 
-        PlayOthersCatch(early.Player, fsm, word, into, way);
+    /// <summary>
+    /// Whether a state machine in a state goes on by itself into another one, like the knight from its strike back at a
+    /// blocked blow through its dash into its flurry (see FsmReader.StatesAfter).
+    /// </summary>
+    private static bool IsOnItsWayTo(FsmState at, string state) {
+        return Entity.Action.FsmReader.StatesAfter(at).Any(next => next.Name == state);
     }
 
     /// <summary>
@@ -1566,7 +1572,7 @@ internal partial class CoopSave {
         SeeTargetAsTold(fsm, update);
 
         // Taken at once, as the state machine runs: played as the creature gets to the state that the catch came from
-        // there (see TakeEarlyCatch), the way waited for the step in which it was taken to end, and the led steps of a
+        // there (see TakeEarlyWord), the way waited for the step in which it was taken to end, and the led steps of a
         // grab that came before it were taken first, which let go of the way: the catch never played here, nor in the
         // games that follow this one (review of 635f0d8). A switch that the state set off as it ended at once, as the
         // creature got there, is let go of: their game took the catch from that state, and the game takes no event
@@ -1635,29 +1641,6 @@ internal partial class CoopSave {
                     : AtRollsOf(fsm, catchWord))) {
                 return true;
             }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Whether a state machine in a state goes on by itself into a state that is one of those looked for, from state to
-    /// state as each one finishes, like the knight from its strike back at a blocked blow through its dash into its
-    /// flurry.
-    /// </summary>
-    private static bool GoesOnInto(FsmState state, Func<FsmState, bool> isTarget) {
-        var seen = new HashSet<string>();
-        for (var at = state; seen.Add(at.Name);) {
-            if (at.Transitions.FirstOrDefault(transition => transition.EventName == "FINISHED") is not { } finished ||
-                at.Fsm.GetState(finished.ToState) is not { } next) {
-                return false;
-            }
-
-            if (isTarget(next)) {
-                return true;
-            }
-
-            at = next;
         }
 
         return false;

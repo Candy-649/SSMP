@@ -1794,8 +1794,7 @@ internal partial class CoopSave {
             }
         }
 
-        TakeEarlyCatch(self, toState);
-        TakeEarlyHit(self, toState);
+        TakeEarlyWord(self, toState);
     }
 
     /// <summary>
@@ -4221,16 +4220,13 @@ internal partial class CoopSave {
     /// put into its cross over, the one way out of the pick that it does not pick.
     /// </summary>
     private static WayUpFrom? WayUp(Fsm fsm, string step) {
-        var start = new HashSet<string>();
-        var rest = fsm.GetState(fsm.StartState);
-        while (rest != null && start.Add(rest.Name) &&
-               Array.Find(rest.Transitions, way => way.EventName == FsmEvent.Finished.Name) is { } finished) {
-            rest = fsm.GetState(finished.ToState);
-        }
+        var first = fsm.GetState(fsm.StartState);
+        var start = Entity.Action.FsmReader.StatesAfter(first).Prepend(first).ToList();
+        var rest = start[^1];
 
         // Its start goes round or leads nowhere, it is up, the step is on its way to the rest, or the rest is a pick
-        if (rest == null || Array.Exists(rest.Transitions, way => way.EventName == FsmEvent.Finished.Name) ||
-            !start.Contains(fsm.ActiveStateName) || start.Contains(step) || Array.Exists(
+        if (Array.Exists(rest.Transitions, way => way.EventName == FsmEvent.Finished.Name) ||
+            !start.Contains(fsm.ActiveState) || start.Exists(state => state.Name == step) || Array.Exists(
                 rest.Actions, action => action.GetType().Name.StartsWith("SendRandomEvent", StringComparison.Ordinal)
             )) {
             return null;
@@ -4416,7 +4412,7 @@ internal partial class CoopSave {
     /// Whether a creature lies away in a state until it is told on (see <see cref="LiesUntilTold"/>), or goes on to lie
     /// so by itself, as it finishes.
     /// </summary>
-    private static bool LiesSoon(FsmState state) => LiesUntilTold(state) || GoesOnInto(state, LiesUntilTold);
+    private static bool LiesSoon(FsmState state) => LiesUntilTold(state) || Entity.Action.FsmReader.StatesAfter(state).Any(LiesUntilTold);
 
     /// <summary>
     /// Whether an action puts the creature whose state machine runs it out of sight, its renderer off, out of touch, a

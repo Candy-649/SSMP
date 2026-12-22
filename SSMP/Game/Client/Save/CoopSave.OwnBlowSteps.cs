@@ -119,7 +119,7 @@ internal partial class CoopSave {
         return fsm is { Started: true, ActiveState: { } at, FsmComponent: { } machine } &&
                !machine.TryGetComponent<HealthManager>(out _) && HitMachines.CountsHits(machine) &&
                (HitMachines.ListensForHits(at) ||
-                HitMachines.FindOnWay(machine, at, HitMachines.ListensForHits) != null);
+                Entity.Action.FsmReader.StatesAfter(at).Any(HitMachines.ListensForHits));
     }
 
     /// <summary>

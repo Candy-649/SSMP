@@ -285,13 +285,9 @@ internal partial class GamePatcher {
     /// </summary>
     /// <param name="fsm">The FSM.</param>
     private static (FsmState[] Takes, float Time) RoundOf(PlayMakerFSM fsm) {
-        var round = new List<FsmState>();
-        var state = Array.Find(fsm.FsmStates, Takes);
-        while (state != null && !round.Contains(state)) {
-            round.Add(state);
-            state = fsm.Fsm.GetState(Array.Find(state.Transitions, way => way.EventName == "FINISHED")?.ToState);
-        }
-
+        var round = Array.Find(fsm.FsmStates, Takes) is { } first
+            ? Entity.Action.FsmReader.StatesAfter(first).Prepend(first).Distinct().ToList()
+            : [];
         return (
             round.Where(Takes).ToArray(),
             round.SelectMany(each => each.Actions).OfType<Wait>().Sum(wait => wait.time.Value) + SenderRoundSlack

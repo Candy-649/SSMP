@@ -223,7 +223,7 @@ internal partial class CoopSave {
                     continue;
                 }
 
-                if (endsDialogue && !Entity.Talks.MoreFollows(fsm, to)) {
+                if (endsDialogue && !Entity.Talks.MoreFollows(to)) {
                     before.Add(state.Name);
                 }
 

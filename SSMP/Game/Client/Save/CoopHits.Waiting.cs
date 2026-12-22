@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -46,11 +47,6 @@ internal partial class CoopHits {
     /// <see cref="NoteCounter"/>).
     /// </summary>
     private static readonly ConditionalWeakTable<GameObject, PlayMakerFSM> CountersElsewhere = new();
-
-    /// <summary>
-    /// The test for a state that waits for hits, kept so that it is not made anew each time it is handed on.
-    /// </summary>
-    private static readonly Func<FsmState, bool> ListensForHitsTest = HitMachines.ListensForHits;
 
     /// <summary>
     /// Every frame: takes what waited, in the order it came, each as soon as its thing can take it.
@@ -182,7 +178,7 @@ internal partial class CoopHits {
     private static bool IsBetweenHits(PlayMakerFSM? fsm) {
         return fsm != null && fsm.isActiveAndEnabled && fsm.Fsm is { Started: true, ActiveState: { } state } &&
                !HitMachines.ListensForHits(state) && HitMachines.CountsHits(fsm) &&
-               HitMachines.FindOnWay(fsm, state, ListensForHitsTest) != null;
+               Entity.Action.FsmReader.StatesAfter(state).Any(HitMachines.ListensForHits);
     }
 
     /// <summary>

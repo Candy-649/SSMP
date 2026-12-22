@@ -960,12 +960,11 @@ internal partial class CoopSave {
         _lookStates.Clear();
         _ownLeaps.Clear();
         _stepsHeldInMove.Clear();
-        _earlyCatches.Clear();
+        _earlyWords.Clear();
         _othersCatchWay = null;
         Lines.Clear();
         LineMembers.Clear();
         LeftLines.Clear();
-        _earlyHits.Clear();
         _tellsTaken.Clear();
         _toolChecks.Clear();
         _extractStates.Clear();

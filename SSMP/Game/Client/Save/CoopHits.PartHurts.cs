@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -203,12 +204,12 @@ internal partial class CoopHits {
     private static bool ComesToTake(PlayMakerFSM machine, string fromThere, Func<FsmState, FsmTransition?> wayFrom) {
         var fsm = machine.Fsm;
         if (fsm.ActiveState is not { } here || wayFrom(here) != null || fsm.GetState(fromThere) is not { } there ||
-            wayFrom(there) is not { } answer || HitMachines.FindOnWay(machine, here, state => state == there) == null) {
+            wayFrom(there) is not { } answer || !Entity.Action.FsmReader.StatesAfter(here).Contains(there)) {
             return false;
         }
 
         var after = answer.ToFsmState ?? fsm.GetState(answer.ToState);
-        return after != here && (after == null || HitMachines.FindOnWay(machine, after, state => state == here) == null);
+        return after != here && (after == null || !Entity.Action.FsmReader.StatesAfter(after).Contains(here));
     }
 
     /// <summary>
