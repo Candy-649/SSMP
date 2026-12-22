@@ -253,8 +253,8 @@ internal partial class BossRoomCoop {
         }
 
         foreach (var gate in wait.LockedGates) {
-            if (gate.GameObject != null && !_closedGates.ContainsKey(gate)) {
-                _unclaimedGates.Add(new UnclaimedGate(gate, Time.unscaledTime + UnclaimedGateTime));
+            if (gate.GameObject != null) {
+                _unclaimedGates.Add(new UnclaimedGate(gate, room.Arena, Time.unscaledTime + UnclaimedGateTime));
             }
         }
 
@@ -385,7 +385,8 @@ internal partial class BossRoomCoop {
     private void OpenUnclaimedGates() {
         for (var i = _unclaimedGates.Count - 1; i >= 0; i--) {
             var unclaimed = _unclaimedGates[i];
-            if (unclaimed.Gate.GameObject == null || _closedGates.ContainsKey(unclaimed.Gate)) {
+            if (unclaimed.Gate.GameObject == null || _closedGates.ContainsKey(unclaimed.Gate) ||
+                unclaimed.Arena != null && _arenaCoop.HasLockedIn(unclaimed.Arena)) {
                 _unclaimedGates.RemoveAt(i);
                 continue;
             }
@@ -538,12 +539,18 @@ internal partial class BossRoomCoop {
         public readonly Fsm Gate;
 
         /// <summary>
+        /// The arena of the gate, whose battle shuts its gates all at once, or null for a gate of a boss room.
+        /// </summary>
+        public readonly BattleScene? Arena;
+
+        /// <summary>
         /// When the gate opens again, in unscaled seconds.
         /// </summary>
         public readonly float OpenTime;
 
-        public UnclaimedGate(Fsm gate, float openTime) {
+        public UnclaimedGate(Fsm gate, BattleScene? arena, float openTime) {
             Gate = gate;
+            Arena = arena;
             OpenTime = openTime;
         }
     }

@@ -440,7 +440,7 @@ internal class ClientManager : IClientManager {
             // Made here and called later, by which time the two-player save below exists. It cannot be made first,
             // because it asks this one for the room a player waits in.
             () => _coopSave!.IsPartnerMissing(),
-            _arenaCoop.HasStarted
+            _arenaCoop
         ) {
             IsTalkStoryPaidInSave = story => _coopSave!.IsTalkStoryPaid(story),
             MarkTalkStoryPaidInSave = story => _coopSave!.MarkTalkStoryPaid(story)

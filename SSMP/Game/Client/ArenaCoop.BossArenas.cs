@@ -29,6 +29,13 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
+    /// Whether the battle of an arena shut its gates on the local player.
+    /// </summary>
+    public bool HasLockedIn(BattleScene battleScene) {
+        return GetState(battleScene).LockedIn;
+    }
+
+    /// <summary>
     /// Whether an arena counts as a boss.
     /// </summary>
     private static bool IsBossArena(BattleScene battleScene) {

@@ -256,13 +256,13 @@ internal partial class BossRoomCoop {
         Dictionary<ushort, ClientPlayerData> playerData,
         EntityManager entityManager,
         Func<bool> isPartnerMissing,
-        Func<BattleScene, bool> hasBattleStarted
+        ArenaCoop arenaCoop
     ) {
         _netClient = netClient;
         _playerData = playerData;
         _entityManager = entityManager;
         _isPartnerMissing = isPartnerMissing;
-        _hasBattleStarted = hasBattleStarted;
+        _arenaCoop = arenaCoop;
 
         // For as long as the game runs, since what other players said holds across connections
         SceneManager.activeSceneChanged += ClearStoryReportsOnMenu;

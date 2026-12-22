@@ -60,9 +60,9 @@ internal partial class BossRoomCoop {
     private readonly Dictionary<BattleScene, BossRoom> _arenaRooms = new();
 
     /// <summary>
-    /// Whether the battle of an arena started in this game, for the local player or for another player (see ArenaCoop).
+    /// The arenas, which know how far each battle is in this game.
     /// </summary>
-    private readonly Func<BattleScene, bool> _hasBattleStarted;
+    private readonly ArenaCoop _arenaCoop;
 
     /// <summary>
     /// The boss arena, as a room, whose fight an event in a state of an FSM starts, or null if it starts none, or one
@@ -74,7 +74,7 @@ internal partial class BossRoomCoop {
             // as they cost nothing, while those of the object and its scene are a new string each time
             if (!start.MayBe(fsm.Name, stateName, eventName) || fsm.GameObject is not { } owner ||
                 !start.Is(owner.scene.name, owner.name) || FindBossArena(owner) is not { } arena ||
-                _hasBattleStarted(arena) || ArenaCoop.IsCompleted(arena)) {
+                _arenaCoop.HasStarted(arena) || ArenaCoop.IsCompleted(arena)) {
                 continue;
             }
 
@@ -116,7 +116,7 @@ internal partial class BossRoomCoop {
         }
 
         var arena = room.Arena!;
-        var isOver = _hasBattleStarted(arena) || ArenaCoop.IsCompleted(arena);
+        var isOver = _arenaCoop.HasStarted(arena) || ArenaCoop.IsCompleted(arena);
         if (!isOver && !AreAllInRoom(room.ArenaShape!)) {
             return;
         }
