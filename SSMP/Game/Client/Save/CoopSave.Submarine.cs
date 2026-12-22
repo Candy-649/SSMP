@@ -24,8 +24,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// whether its player can go there, and nobody answers for them.
 ///
 /// One who sits on a bench there is stood up first, by the bench, one who lies waiting to be pulled up gets up, and one
-/// who has the map open has the place picked on it. One with a menu open or in a talk goes as soon as that is over. Of
-/// two who pick at the same moment, every game takes the place that comes first in the game's list of them.
+/// who has the map open has the place picked on it. One with a menu open or in a talk goes as soon as that is over, and
+/// one who came aboard at the very place picked stays: its hatch leads there for them. Of two who pick at the same
+/// moment, every game takes the place that comes first in the game's list of them.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -189,6 +190,16 @@ internal partial class CoopSave {
                 $"[Submarine] {player.Username} picked '{trip.Place}' at the same moment, and the submarine goes to " +
                 $"'{other.Place}'"
             );
+            return;
+        }
+
+        // Each player's submarine is at the island where they came aboard
+        if (wheel.Leaving == null && PlayerData.instance.BaySubmersibleLocation == trip.Place) {
+            Logger.Info(
+                $"[Submarine] {player.Username} takes the submarine to '{trip.Place}', where the local player came " +
+                "aboard, so they stay"
+            );
+            wheel.Told = null;
             return;
         }
 
