@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -11,12 +10,19 @@ namespace SSMP.Animation.Effects.Tools;
 /// <summary>
 /// The look of a needle that has taken on an element from a tool: for as long as it lasts the hero flashes in the
 /// colour of the element with embers or bubbles around them, and each slash takes the tint of the element with a burst
-/// of it on the slash. The thrower's game sends when the element comes and goes; the slashes carry it themselves. Only
-/// the look goes: the loop of sound around the hero is left out, and the partner's slashes do no more to the enemies
-/// here than they did before. A charged slash goes by the element of the needle of the player whose it is, as it shows
-/// here (<see cref="OnEffectEnable"/>, <see cref="OnExtraSlashEnable"/>).
+/// of it on the slash. The element is a look of the player, said with every update of theirs while the needle has one
+/// (see <see cref="ILook"/>); the slashes carry it themselves. Only the look goes: the loop of sound around the hero is
+/// left out, and the partner's slashes do no more to the enemies here than they did before. A charged slash goes by the
+/// element of the needle of the player whose it is, as it shows here (<see cref="OnEffectEnable"/>,
+/// <see cref="OnExtraSlashEnable"/>): the looks of an update are taken before what it plays, so that the element is
+/// known by then.
 /// </summary>
-internal static class ImbuedNail {
+internal class ImbuedNail : ILook {
+    /// <summary>
+    /// The single instance, which <see cref="AnimationManager"/> shows for every player.
+    /// </summary>
+    public static readonly ImbuedNail Instance = new();
+
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     /// <summary>
@@ -58,47 +64,63 @@ internal static class ImbuedNail {
     private static readonly FieldInfo? UseHeroField = typeof(FollowTransform).GetField("useHero", Flags);
 
     /// <summary>
-    /// The element, the flash and the embers or bubbles of the players whose needle has an element, by their character.
+    /// The element, the dip that gave it, the flash and the embers or bubbles of the players whose needle has an
+    /// element, by their character.
     /// </summary>
-    private static readonly
-        Dictionary<int, (NailElements Element, SpriteFlash.FlashHandle Flash, GameObject? Particles)> Imbued = new();
+    private static readonly Dictionary<
+        int, (NailElements Element, byte Dip, SpriteFlash.FlashHandle Flash, GameObject? Particles)
+    > Imbued = new();
 
     /// <summary>
-    /// Writes the message that the local hero's needle took on an element, or lost it.
+    /// How many times the local hero's needle was given an element or lost it, counted round: one dipped again into the
+    /// element that it has flashes anew.
     /// </summary>
-    public static byte[] Write(NailElements element) {
-        return [(byte) ToolMessageKind.Imbue, 0, (byte) element];
-    }
+    private static byte _dips;
 
     /// <summary>
-    /// Shows on the character of another player that their needle took on an element, or lost it.
+    /// Counts that the local hero's needle was given an element or lost it. The game calls this from within once more
+    /// for the look of a tool worn that gives one for good, with the element of the other left as it is, which is part
+    /// of the same change.
     /// </summary>
-    /// <param name="playerObject">The character of the player.</param>
-    /// <param name="reader">The message, from after its kind and number.</param>
-    public static void Play(GameObject playerObject, BinaryReader reader) {
-        Show(playerObject, (NailElements) reader.ReadByte());
-    }
-
-    /// <summary>
-    /// Shows the element that the needle of another player has, if it is not what shows already: for a message about
-    /// it that got lost, or a character that came into the room later.
-    /// </summary>
-    /// <param name="playerObject">The character of the player.</param>
-    /// <param name="element">The element of the needle, or none.</param>
-    public static void Keep(GameObject playerObject, NailElements element) {
-        var shown = Imbued.TryGetValue(playerObject.GetInstanceID(), out var imbued)
-            ? imbued.Element
-            : NailElements.None;
-        if (shown != element) {
-            Show(playerObject, element);
+    public static void OnImbue(
+        Action<HeroNailImbuement, NailElements, bool> orig,
+        HeroNailImbuement self,
+        NailElements element,
+        bool setPrimary
+    ) {
+        orig(self, element, setPrimary);
+        if (setPrimary) {
+            _dips++;
         }
     }
 
     /// <summary>
-    /// Shows on the character of another player the element that their needle has, from its start, or none.
+    /// The element that the local hero's needle shows, which a tool worn can give it for good, by itself and with the
+    /// element of another, and the dip that gave it.
     /// </summary>
-    private static void Show(GameObject playerObject, NailElements element) {
-        Stop(playerObject);
+    public byte[]? LocalLook() {
+        var hero = HeroController.SilentInstance;
+        var element = hero != null ? hero.NailImbuement.GetCurrentElement(true) : NailElements.None;
+        return element != NailElements.None ? [(byte) element, _dips] : null;
+    }
+
+    /// <inheritdoc/>
+    public void Show(GameObject playerObject, byte[] info) {
+        if (info is not [var element, var dip]) {
+            return;
+        }
+
+        if (!Imbued.TryGetValue(playerObject.GetInstanceID(), out var imbued) ||
+            imbued.Element != (NailElements) element || imbued.Dip != dip) {
+            Imbue(playerObject, (NailElements) element, dip);
+        }
+    }
+
+    /// <summary>
+    /// Shows on the character of another player the element that their needle took on, from its start.
+    /// </summary>
+    private void Imbue(GameObject playerObject, NailElements element, byte dip) {
+        End(playerObject);
 
         var config = GetConfig(element);
         if (config == null) {
@@ -149,15 +171,11 @@ internal static class ImbuedNail {
             }
         }
 
-        Imbued[playerObject.GetInstanceID()] = (element, handle, particles);
+        Imbued[playerObject.GetInstanceID()] = (element, dip, handle, particles);
     }
 
-    /// <summary>
-    /// Stops the look of an element on the character of another player: for a needle that lost it, or a character
-    /// that leaves the room.
-    /// </summary>
-    /// <param name="playerObject">The character of the player.</param>
-    public static void Stop(GameObject playerObject) {
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
         if (!Imbued.Remove(playerObject.GetInstanceID(), out var imbued)) {
             return;
         }

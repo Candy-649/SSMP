@@ -632,8 +632,9 @@ internal class PlayerManager : IPlayerManager {
             HeroChildParticles.ResetCopies(child.gameObject);
             HeroDust.Reset(child.gameObject);
             HeroHarpoon.Reset(child.gameObject);
-            ImbuedNail.Stop(child.gameObject);
-            WispLantern.Stop(child.gameObject);
+            ImbuedNail.Instance.End(child.gameObject);
+            WispLantern.Instance.End(child.gameObject);
+            FleaBrew.Instance.End(child.gameObject);
             ThrownTool.RemoveCopies(child.gameObject);
 
             foreach (Transform grandChild in child) {

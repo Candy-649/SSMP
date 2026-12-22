@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using GlobalSettings;
 using SSMP.Internals;
@@ -8,11 +7,13 @@ using UnityEngine;
 namespace SSMP.Animation.Effects.Tools;
 
 /// <summary>
-/// Class for the tool effect of Flea Brew (attack buff).
+/// The brew that speeds the hero up for a while. The burst of drinking it is a moment, which only sounds; that it is on
+/// is a look of the player, said with every update of theirs while it is, with whether it is poisoned (see
+/// <see cref="ILook"/>): the particles around them, the trail of a poisoned one and the flashing. Said once as it was
+/// drunk, it went on on their character for as long as a brew lasts, also when the game took it off them before that,
+/// as when they died, and a player who came into the room saw none of it.
 /// </summary>
-internal class FleaBrew : BaseAttackTool {
-    private const string ParticlesName = "Flea Brew Particles";
-
+internal class FleaBrew : BaseAttackTool, ILook {
     /// <summary>
     /// Cached modified versions of the poisoned flea brew trail that hurt the local player, one for each character of
     /// another player, which wears what that player wears (see HeroCopies).
@@ -28,9 +29,18 @@ internal class FleaBrew : BaseAttackTool {
     private static readonly Dictionary<GameObject, GameObject> HarmlessPoisonTrails = new();
 
     /// <summary>
-    /// Cached values of sprite flashes for Flea Brews.
+    /// The particles and the flash of the brews that are on, by the character of the player.
     /// </summary>
-    private static readonly Dictionary<int, SpriteFlash.FlashHandle> BrewFlashes = [];
+    private static readonly Dictionary<int, (GameObject? Particles, SpriteFlash.FlashHandle Flash)> Brews = [];
+
+    /// <summary>
+    /// Whether the local hero's brew was on when it was last asked for, and whether it is poisoned, as the pouch had it
+    /// when it was drunk: the pouch comes on or off at a bench, or with all tools, and both end the brew.
+    /// </summary>
+    private static bool _on;
+
+    /// <inheritdoc cref="_on"/>
+    private static bool _poisoned;
 
     /// <summary>
     /// Instance of the effect class.
@@ -38,119 +48,88 @@ internal class FleaBrew : BaseAttackTool {
     public static readonly FleaBrew Instance = new();
 
     /// <inheritdoc/>
-    public override byte[] GetEffectInfo() {
-        return [
-            (byte) (HasPoison() ? 1 : 0)
-        ];
+    public override byte[]? GetEffectInfo() {
+        return null;
     }
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        var hc = HeroController.instance;
-        var isPoison = EffectIsPoisoned(effectInfo);
-
-        // Play audio
-        var fsm = hc.toolsFSM;
+        var fsm = HeroController.instance.toolsFSM;
         if (fsm != null) {
             var audio = fsm.GetFirstAction<PlayAudioEvent>("Flea Brew Burst");
             AudioUtil.PlayAudio(audio, playerObject);
         }
+    }
 
-        // Start particles
-        var duration = hc.QUICKENING_DURATION;
-        var localPrefab = isPoison ? hc.quickeningPoisonEffectPrefab : hc.quickeningEffectPrefab;
-
-        var particles = EffectUtils.SpawnGlobalPoolObject(
-            localPrefab.gameObject, 
-            playerObject.transform, 
-            duration,
-            true
-        );
-        if (particles == null) return;
-
-        particles.name = ParticlesName;
-        TeammateEffects.Faint(particles, false);
-
-        // Set up poison clouds
-        if (isPoison) {
-            SetPoisonTrail(playerObject, particles, ShouldDoDamage && ServerSettings.IsPvpEnabled);
+    /// <summary>
+    /// Whether the local hero's brew is poisoned, while it is on.
+    /// </summary>
+    public byte[]? LocalLook() {
+        var hero = HeroController.SilentInstance;
+        var on = hero != null && hero.IsUsingQuickening;
+        if (on && !_on) {
+            _poisoned = HasPoison();
         }
 
-        // Play sprite flash
-        if (!playerObject.TryGetComponent<SpriteFlash>(out var flash)) {
+        _on = on;
+        return on ? [(byte) (_poisoned ? 1 : 0)] : null;
+    }
+
+    /// <inheritdoc/>
+    public void Show(GameObject playerObject, byte[] info) {
+        var id = playerObject.GetInstanceID();
+        if (Brews.ContainsKey(id)) {
             return;
         }
 
-        // See if previous effect is playing
-        var id = playerObject.GetInstanceID();
-        if (BrewFlashes.TryGetValue(id, out var prevHandle)) {
-            if (flash.IsFlashing(true, prevHandle)) {
-                flash.CancelRepeatingFlash(prevHandle);
+        var hc = HeroController.instance;
+        var isPoison = EffectIsPoisoned(info);
+
+        // Stays until the player's brew ends
+        var localPrefab = isPoison ? hc.quickeningPoisonEffectPrefab : hc.quickeningEffectPrefab;
+        var particles = EffectUtils.SpawnGlobalPoolObject(localPrefab.gameObject, playerObject.transform, 0f, true);
+        if (particles != null) {
+            TeammateEffects.Faint(particles, false);
+
+            // Set up poison clouds
+            if (isPoison) {
+                SetPoisonTrail(playerObject, particles, ShouldDoDamage && ServerSettings.IsPvpEnabled);
             }
         }
 
-        // Start new flash
-        var color = isPoison ? Gameplay.PoisonPouchHeroTintColour : new Color(1f, 0.85f, 0.47f, 1f);
-        var flashHandle = flash.Flash(
-            color, 
-            0.7f, 
-            0.2f,
-            0.01f,
-            0.22f,
-            0f,
-            repeating: true,
-            0,
-            1,
-            requireExplicitCancel: true
-        );
-        BrewFlashes[id] = flashHandle;
+        var handle = default(SpriteFlash.FlashHandle);
+        if (playerObject.TryGetComponent<SpriteFlash>(out var flash)) {
+            var color = isPoison ? Gameplay.PoisonPouchHeroTintColour : new Color(1f, 0.85f, 0.47f, 1f);
+            handle = flash.Flash(
+                color,
+                0.7f,
+                0.2f,
+                0.01f,
+                0.22f,
+                0f,
+                repeating: true,
+                0,
+                1,
+                requireExplicitCancel: true
+            );
+        }
 
-        MonoBehaviourUtil.Instance.StartCoroutine(StopBrewFlashAfterDelay(playerObject, flashHandle));
-
+        Brews[id] = (particles, handle);
     }
 
-    /// <summary>
-    /// Stops the Flea Brew flashing and particles.
-    /// </summary>
-    /// <param name="playerObject">The player object with the Flea Brew animation.</param>
-    public static void StopBrew(GameObject playerObject) {
-        var id = playerObject.GetInstanceID();
-        if (!BrewFlashes.TryGetValue(id, out var handle)) {
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        if (!Brews.Remove(playerObject.GetInstanceID(), out var brew)) {
             return;
         }
 
-        StopBrew(playerObject, handle);
-    }
-
-    /// <summary>
-    /// Stops the Flea Brew flashing and particles.
-    /// </summary>
-    /// <param name="playerObject">The player object with the Flea Brew animation.</param>
-    /// <param name="handle">The current sprite flash handle.</param>
-    private static void StopBrew(GameObject playerObject, SpriteFlash.FlashHandle handle) {
-        // Stop sprite flash
         if (playerObject.TryGetComponent<SpriteFlash>(out var flash)) {
-            flash.CancelRepeatingFlash(handle);
+            flash.CancelRepeatingFlash(brew.Flash);
         }
 
-        // Stop particles
-        var particles = playerObject.FindGameObjectInChildren(ParticlesName);
-        if (particles) {
-            Object.Destroy(particles);
+        if (brew.Particles != null) {
+            Object.Destroy(brew.Particles);
         }
-    }
-
-    /// <summary>
-    /// Stops the Flea Brew sprite flash after a delay.
-    /// </summary>
-    /// <param name="playerObject">The player that used the tool.</param>
-    /// <param name="handle">The flash's handle.</param>
-    private static IEnumerator StopBrewFlashAfterDelay(GameObject playerObject, SpriteFlash.FlashHandle handle) {
-        // Wait for effect to end
-        yield return new WaitForSeconds(HeroController.instance.QUICKENING_DURATION);
-
-        // Cancel flash
-        StopBrew(playerObject, handle);
     }
 
     /// <summary>

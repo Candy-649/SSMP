@@ -45,20 +45,9 @@ internal enum ToolMessageKind : byte {
     Beam,
 
     /// <summary>
-    /// The hero's needle took on an element or lost it: see <see cref="ImbuedNail"/>.
-    /// </summary>
-    Imbue,
-
-    /// <summary>
-    /// Which things of the thrower's tools are out, which element their needle has and whether their lantern glows,
-    /// every so often, which puts right what a lost message left behind.
+    /// Which things of the thrower's tools are out, every so often, which puts right what a lost message left behind.
     /// </summary>
     LiveList,
-
-    /// <summary>
-    /// The glow of the hero's lantern went on or off: see <see cref="WispLantern"/>.
-    /// </summary>
-    Lantern,
 
     /// <summary>
     /// A thing of another player hurt the player who sends this, in their game, which breaks it there: the number the
@@ -312,32 +301,24 @@ internal static class ToolMessages {
     }
 
     /// <summary>
-    /// Writes the list of which things of the thrower's tools are out, by their number, which element the needle has
-    /// and whether the lantern glows, and, after the list, whether the thrower carries the white flower, which a
-    /// creature near them reads (see Game.Client.PlayerFacts).
+    /// Writes the list of which things of the thrower's tools are out, by their number, and, after the list, whether
+    /// the thrower carries the white flower, which a creature near them reads (see Game.Client.PlayerFacts).
     /// </summary>
-    public static byte[] WriteLiveList(
-        NailElements element,
-        bool lanternShown,
-        ICollection<byte> ids,
-        bool carriesWhiteFlower
-    ) {
+    public static byte[] WriteLiveList(ICollection<byte> ids, bool carriesWhiteFlower) {
         var count = ids.Count < byte.MaxValue ? ids.Count : byte.MaxValue;
-        var message = new byte[6 + count];
+        var message = new byte[4 + count];
         message[0] = (byte) ToolMessageKind.LiveList;
-        message[2] = (byte) element;
-        message[3] = (byte) (lanternShown ? 1 : 0);
-        message[4] = (byte) count;
-        var i = 5;
+        message[2] = (byte) count;
+        var i = 3;
         foreach (var id in ids) {
-            if (i == 5 + count) {
+            if (i == 3 + count) {
                 break;
             }
 
             message[i++] = id;
         }
 
-        message[5 + count] = (byte) (carriesWhiteFlower ? 1 : 0);
+        message[3 + count] = (byte) (carriesWhiteFlower ? 1 : 0);
         return message;
     }
 

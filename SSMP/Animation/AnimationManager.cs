@@ -833,6 +833,15 @@ internal class AnimationManager {
         // The dust of running that runs under the hero
         { LookKind.RunDust, HeroDust.Instance },
 
+        // The element that the needle took on from a tool
+        { LookKind.NeedleElement, ImbuedNail.Instance },
+
+        // The glow of the lantern that the hero wears
+        { LookKind.Lantern, WispLantern.Instance },
+
+        // The brew that speeds the hero up
+        { LookKind.Brew, FleaBrew.Instance },
+
         // The needle that the harpoon throws, where it is and how it shows
         { LookKind.Needle, HeroHarpoon.Instance },
 
@@ -1150,17 +1159,26 @@ internal class AnimationManager {
         byte[]? effectInfo
     ) {
         if (effect is DamageAnimationEffect damageAnimationEffect) {
-            var localPlayerTeam = _playerManager.LocalPlayerTeam;
-            var otherPlayerTeam = _playerManager.GetPlayerTeam(id);
-
-            damageAnimationEffect.SetShouldDoDamage(
-                otherPlayerTeam != localPlayerTeam
-                || otherPlayerTeam.Equals(Team.None)
-                || localPlayerTeam.Equals(Team.None)
-            );
+            SetShouldDoDamage(id, damageAnimationEffect);
         }
 
         effect.Play(playerObject, crestType, effectInfo);
+    }
+
+    /// <summary>
+    /// Tells an effect that can hurt whether what it shows next of another player may hurt the local player, by the
+    /// teams.
+    /// </summary>
+    /// <param name="id">The ID of the other player.</param>
+    /// <param name="effect">The effect.</param>
+    private void SetShouldDoDamage(ushort id, DamageAnimationEffect effect) {
+        var localPlayerTeam = _playerManager.LocalPlayerTeam;
+        var otherPlayerTeam = _playerManager.GetPlayerTeam(id);
+        effect.SetShouldDoDamage(
+            otherPlayerTeam != localPlayerTeam
+            || otherPlayerTeam.Equals(Team.None)
+            || localPlayerTeam.Equals(Team.None)
+        );
     }
 
     /// <summary>
@@ -1542,6 +1560,11 @@ internal class AnimationManager {
             var bit = 1u << look.Kind;
             if ((wasShown & bit) == 0) {
                 Logger.Info($"[Looks] Player {id} shows '{kind}' on their character");
+            }
+
+            // The trail of a poisoned brew can hurt
+            if (effect is DamageAnimationEffect damageAnimationEffect) {
+                SetShouldDoDamage(id, damageAnimationEffect);
             }
 
             shown |= bit;
@@ -2231,8 +2254,7 @@ internal class AnimationManager {
             return;
         }
 
-        var effectInfo = FleaBrew.Instance.GetEffectInfo();
-        _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.ToolFleaBrew, 0, effectInfo);
+        _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.ToolFleaBrew);
     }
 
     /// <summary>

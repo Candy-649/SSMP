@@ -114,14 +114,8 @@ internal class ThrownTool : BaseAttackTool {
                 case ToolMessageKind.Beam:
                     BeamShot.Play(playerObject, reader);
                     break;
-                case ToolMessageKind.Imbue:
-                    ImbuedNail.Play(playerObject, reader);
-                    break;
                 case ToolMessageKind.LiveList:
                     KeepLive(playerObject, reader);
-                    break;
-                case ToolMessageKind.Lantern:
-                    WispLantern.Keep(playerObject, reader.ReadByte() == 1);
                     break;
                 case ToolMessageKind.HurtBy:
                     // Every game hears it; only the thrower's breaks the thing
@@ -641,14 +635,10 @@ internal class ThrownTool : BaseAttackTool {
 
     /// <summary>
     /// Takes away the copies of a player's things that are gone in their game but whose end got lost on the way, and
-    /// puts the look of their needle's element and the glow of their lantern right, and notes whether they carry the
-    /// white flower (see Game.Client.PlayerFacts). A copy only just made is left alone, as the list may have been
-    /// written before its thing came out.
+    /// notes whether they carry the white flower (see Game.Client.PlayerFacts). A copy only just made is left alone, as
+    /// the list may have been written before its thing came out.
     /// </summary>
     private static void KeepLive(GameObject playerObject, BinaryReader reader) {
-        ImbuedNail.Keep(playerObject, (NailElements) reader.ReadByte());
-        WispLantern.Keep(playerObject, reader.ReadByte() == 1);
-
         var live = new HashSet<byte>();
         for (var count = reader.ReadByte(); count > 0; count--) {
             live.Add(reader.ReadByte());

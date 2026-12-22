@@ -1647,6 +1647,11 @@ internal class ClientManager : IClientManager {
             _mapManager.UpdatePlayerIcon(playerUpdate.Id, playerUpdate.MapPosition);
         }
 
+        // Before what the update plays, as a charged slash in it goes by the element of the needle, which is a look
+        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Looks)) {
+            _animationManager.OnPlayerLooks(playerUpdate.Id, playerUpdate.LooksStamp, playerUpdate.Looks);
+        }
+
         // The clip changes of an update that came after a newer one of the same player are left out, and only their
         // effects are shown: the clip that they started is over in the player's game (see AnimationManager)
         var clipState = playerUpdate.UpdateTypes.Contains(PlayerUpdateType.ClipState);
@@ -1672,10 +1677,6 @@ internal class ClientManager : IClientManager {
                 playerUpdate.StateClipTime,
                 playerUpdate.StateEffectInfo
             );
-        }
-
-        if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Looks)) {
-            _animationManager.OnPlayerLooks(playerUpdate.Id, playerUpdate.LooksStamp, playerUpdate.Looks);
         }
     }
 

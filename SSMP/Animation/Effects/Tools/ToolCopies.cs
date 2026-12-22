@@ -274,11 +274,6 @@ internal static class ToolCopies {
     private static float _liveListTimer;
 
     /// <summary>
-    /// Whether the glow of the local hero's lantern shows, as the lantern last switched it.
-    /// </summary>
-    private static bool _lanternShown;
-
-    /// <summary>
     /// Whether the poison pouch counts as equipped while a copy of the partner's thing checks for it, which is the
     /// thrower's pouch rather than the local player's; null outside such a check.
     /// </summary>
@@ -424,7 +419,9 @@ internal static class ToolCopies {
             typeof(HeroNailImbuement).GetMethod(
                 "SetElement", InstanceFlags, null, [typeof(NailElements), typeof(bool)], null
             ),
-            new Action<Action<HeroNailImbuement, NailElements, bool>, HeroNailImbuement, NailElements, bool>(OnImbue)
+            new Action<Action<HeroNailImbuement, NailElements, bool>, HeroNailImbuement, NailElements, bool>(
+                ImbuedNail.OnImbue
+            )
         );
         Hooks.Add(
             typeof(HeroNailImbuementEffect).GetMethod("OnEnable", InstanceFlags, null, Type.EmptyTypes, null),
@@ -455,10 +452,6 @@ internal static class ToolCopies {
             new Action<Action<CustomPlayMakerTriggerStay2D, Collider2D>, CustomPlayMakerTriggerStay2D, Collider2D>(
                 OnCustomStayTrigger
             )
-        );
-        Hooks.Add(
-            typeof(HeroWispLantern).GetMethod("ToggleLanternEffects", InstanceFlags, null, [typeof(bool)], null),
-            new Action<Action<HeroWispLantern, bool>, HeroWispLantern, bool>(OnLanternEffects)
         );
     }
 
@@ -678,8 +671,8 @@ internal static class ToolCopies {
     }
 
     /// <summary>
-    /// Sends the list of what of the local player's tools is out, the element of the needle, whether the lantern glows
-    /// and whether they carry the white flower, every so often.
+    /// Sends the list of what of the local player's tools is out, and whether they carry the white flower, every so
+    /// often.
     /// </summary>
     public static void Tick() {
         _liveListTimer -= Time.unscaledDeltaTime;
@@ -688,11 +681,7 @@ internal static class ToolCopies {
         }
 
         _liveListTimer = LiveListInterval;
-        var hero = HeroController.SilentInstance;
-        var element = hero != null ? hero.NailImbuement.GetCurrentElement(true) : NailElements.None;
-        MessageReady?.Invoke(
-            ToolMessages.WriteLiveList(element, _lanternShown, LiveIds, PlayerData.instance.HasWhiteFlower)
-        );
+        MessageReady?.Invoke(ToolMessages.WriteLiveList(LiveIds, PlayerData.instance.HasWhiteFlower));
     }
 
     /// <summary>
@@ -1239,36 +1228,6 @@ internal static class ToolCopies {
         if (self.TryGetComponent<TrackedTool>(out var tracked)) {
             tracked.Post(ToolMessages.WriteSimple(ToolMessageKind.Break, tracked.Id, FlintState.DieDown));
         }
-    }
-
-    /// <summary>
-    /// Sends that the local hero's needle took on an element or lost it, which only the local hero has: the element
-    /// that the needle shows then, which a tool worn can give it for good, by itself and with the element of another.
-    /// The game calls this from within once more for the look of such a tool, with the element of the other left as it
-    /// is, which is part of the same change.
-    /// </summary>
-    private static void OnImbue(
-        Action<HeroNailImbuement, NailElements, bool> orig,
-        HeroNailImbuement self,
-        NailElements element,
-        bool setPrimary
-    ) {
-        orig(self, element, setPrimary);
-        if (setPrimary) {
-            MessageReady?.Invoke(ImbuedNail.Write(self.GetCurrentElement(true)));
-        }
-    }
-
-    /// <summary>
-    /// Sends that the glow of the local hero's lantern goes on or off, which only the local hero has: as the lantern is
-    /// worn or taken off, as the hero comes into a room, and as the game clears the effects around the hero away and
-    /// brings them back.
-    /// </summary>
-    private static void OnLanternEffects(Action<HeroWispLantern, bool> orig, HeroWispLantern self, bool on) {
-        orig(self, on);
-        _lanternShown = on;
-        MessageReady?.Invoke(WispLantern.Write(on));
-        Logger.Info($"[Tools] This player's wisp lantern glow goes {(on ? "on" : "off")}");
     }
 
     /// <summary>

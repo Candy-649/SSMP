@@ -70,4 +70,19 @@ internal enum LookKind : byte {
     /// and what they play (see Effects.HeroChildEffects).
     /// </summary>
     Parts,
+
+    /// <summary>
+    /// The element that the needle took on from a tool (see Effects.Tools.ImbuedNail).
+    /// </summary>
+    NeedleElement,
+
+    /// <summary>
+    /// The glow of the lantern that the hero wears (see Effects.Tools.WispLantern).
+    /// </summary>
+    Lantern,
+
+    /// <summary>
+    /// The brew that speeds the hero up, and whether it is poisoned (see Effects.Tools.FleaBrew).
+    /// </summary>
+    Brew,
 }
