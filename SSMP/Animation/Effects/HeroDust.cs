@@ -604,6 +604,7 @@ internal class HeroDust : AnimationEffect, ILook {
         var dust = Object.Instantiate(prefab, holder.transform, false);
         dust.SetActive(false);
         HeroCopies.Quiet(dust);
+        HeroCopies.PlayUnseen(dust);
         dust.transform.SetParent(null, false);
         Object.Destroy(holder);
 

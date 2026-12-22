@@ -384,12 +384,6 @@ internal class RuneRage : BaseSilkSkill {
 
         }
 
-        // Cull while offscreen (fixes bug)
-        var animator = blast.GetComponentInChildren<Animator>();
-        if (animator) {
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-        }
-
         // Remove recycle action
         var fsm = blast.LocateMyFSM("Control");
         var end = fsm.GetState("End");

@@ -170,11 +170,6 @@ internal class HeroHit : AnimationEffect {
         streak.transform.SetParent(holder.transform, false);
         streak.transform.localPosition = Vector3.zero;
 
-        // It plays at once even off the screen, rather than when it comes into sight
-        foreach (var animator in streak.GetComponentsInChildren<Animator>(true)) {
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-        }
-
         streak.SetActive(true);
         EffectUtils.SafelyRemoveAutoRecycle(streak);
         Object.Destroy(holder, Lasts);

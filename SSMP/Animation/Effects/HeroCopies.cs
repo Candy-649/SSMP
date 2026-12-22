@@ -176,6 +176,7 @@ internal static class HeroCopies {
         copy.name = original.name;
         copy.SetActive(false);
         Quiet(copy);
+        PlayUnseen(copy);
         PutOutLight(copy);
         DressCopy(character, copy);
 
@@ -250,6 +251,20 @@ internal static class HeroCopies {
     }
 
     /// <summary>
+    /// Has the animations of a copy go on while nobody sees it. Many of the game's effects stand still off the screen,
+    /// where the hero whose they are never is, but another player's character often is: the copy of one that they set
+    /// off there stood still at its start until they came into sight, and played then. Their sawtooth circlet spun as
+    /// they came in without having used it there; their charged slashes stand still the same way (USER 12-22 "我朋友的锯齿环有些时候还是会在进我画面的
+    /// 时候播放呢，哪怕进我画面的时候没用环").
+    /// </summary>
+    /// <param name="copy">The copy, before anything on it wakes.</param>
+    public static void PlayUnseen(GameObject copy) {
+        foreach (var animator in copy.GetComponentsInChildren<Animator>(true)) {
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        }
+    }
+
+    /// <summary>
     /// A part of the local hero by its path, as the game made it, or as it is now for one that the hero did not have as
     /// it started (see <see cref="CleanOriginal"/>). A part that the game has taken off the hero for now, as the needle
     /// of a harpoon while it flies, is still found.
@@ -310,6 +325,7 @@ internal static class HeroCopies {
     public static GameObject Make(GameObject original, Transform parent, GameObject? character = null) {
         var copy = Object.Instantiate(CleanOriginal(original), Holder(), false);
         Quiet(copy);
+        PlayUnseen(copy);
         var dressedAs = character != null ? character : CharacterOf?.Invoke(parent);
         if (dressedAs != null) {
             DressCopy(dressedAs, copy);
@@ -332,6 +348,7 @@ internal static class HeroCopies {
     /// <returns>The copy.</returns>
     public static GameObject Make(GameObject original, GameObject character, Vector3 position, Quaternion rotation) {
         var copy = Object.Instantiate(CleanOriginal(original), position, rotation, Holder());
+        PlayUnseen(copy);
         DressCopy(character, copy);
 
         // Into the room that is loaded, where a copy made without a parent goes, before anything on it wakes
