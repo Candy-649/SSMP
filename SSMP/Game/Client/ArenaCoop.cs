@@ -532,8 +532,7 @@ internal partial class ArenaCoop {
         // Nor is one that the scene host's game won already or has no battle in, which a player who follows the scene
         // host walks into, whether their game follows the scene host's battle there or runs its own (see IsOwnArena):
         // the end of a memory's arena that the scene host won is played as they walk in
-        if (!isRemote && IsFollower() &&
-            state.HostUpdate is { Status: BattleSceneStatus.AlreadyWon or BattleSceneStatus.Unavailable }) {
+        if (!isRemote && IsOverForSceneHost(self)) {
             TryPlayMemoryEnd(self, state, false);
             return;
         }

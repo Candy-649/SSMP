@@ -222,7 +222,7 @@ internal partial class BossRoomCoop {
         }
 
         return AreOthers(
-            player => player.IsInLocalScene && IsFigureInStoryTriggers(visit.Where.Triggers, player)
+            player => player.IsInLocalScene && IsInStoryTriggers(visit.Where.Triggers, player)
         );
     }
 

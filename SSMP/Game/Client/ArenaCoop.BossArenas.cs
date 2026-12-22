@@ -1,4 +1,5 @@
 using System;
+using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -29,10 +30,13 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Whether the battle of an arena shut its gates on the local player.
+    /// Whether an arena is not fought in this game, which follows the scene host's, as that one won it already or has no
+    /// battle in it (see <see cref="OnStartBattle"/>).
     /// </summary>
-    public bool HasLockedIn(BattleScene battleScene) {
-        return GetState(battleScene).LockedIn;
+    public bool IsOverForSceneHost(BattleScene battleScene) {
+        return IsFollower() && GetState(battleScene).HostUpdate is {
+            Status: BattleSceneStatus.AlreadyWon or BattleSceneStatus.Unavailable
+        };
     }
 
     /// <summary>

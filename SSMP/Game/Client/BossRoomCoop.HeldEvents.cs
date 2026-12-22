@@ -95,7 +95,8 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Sends the events that were kept once every player is there for them, tells the players about those that still
-    /// wait, and forgets those whose state machine went on without them.
+    /// wait, and forgets those whose state machine went on without them, or whose fight turns out to be over (see
+    /// <see cref="IsOverForSceneHost"/>).
     /// </summary>
     private void ReleaseHeldEvents() {
         if (_heldEvents.Count == 0) {
@@ -105,7 +106,8 @@ internal partial class BossRoomCoop {
         foreach (var pair in _heldEvents.ToList()) {
             var fsm = pair.Key;
             var held = pair.Value;
-            if (fsm.GameObject == null || fsm.ActiveState is not { } state || state.Name != held.StateName) {
+            if (fsm.GameObject == null || fsm.ActiveState is not { } state || state.Name != held.StateName ||
+                IsOverForSceneHost(held.Room)) {
                 _heldEvents.Remove(fsm);
                 held.LetGo(false);
                 continue;

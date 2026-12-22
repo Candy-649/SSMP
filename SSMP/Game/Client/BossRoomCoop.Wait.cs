@@ -254,7 +254,7 @@ internal partial class BossRoomCoop {
 
         foreach (var gate in wait.LockedGates) {
             if (gate.GameObject != null) {
-                _unclaimedGates.Add(new UnclaimedGate(gate, room.Arena, Time.unscaledTime + UnclaimedGateTime));
+                _unclaimedGates.Add(new UnclaimedGate(gate, Time.unscaledTime + UnclaimedGateTime));
             }
         }
 
@@ -323,9 +323,14 @@ internal partial class BossRoomCoop {
             }
 
             LockGates(room, wait);
-            KeepHeroFree(heroController, wait);
             if (room.BattleHeld) {
                 NotifyLocalWaits(ref wait.NextNoticeTime);
+            }
+
+            // An arena that waits at its own trigger took nothing from the player, who may be swimming in it, which has
+            // their control too (review of dcaf9297)
+            if (room.ForwardPending || HoldsEventOf(room)) {
+                KeepHeroFree(heroController, wait);
             }
         }
     }
@@ -379,14 +384,25 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
+    /// Leaves a gate that is told to close to the fight that tells it, also where it kept the local player in a waiting
+    /// room and is closed already: the fight opens it again.
+    /// </summary>
+    private void LeaveGateToFight(Fsm gate) {
+        foreach (var room in _waitingRooms) {
+            room.Wait!.LockedGates.Remove(gate);
+        }
+
+        _unclaimedGates.RemoveAll(unclaimed => unclaimed.Gate == gate);
+    }
+
+    /// <summary>
     /// Opens the gates that kept the local player in a room that started, once the fight had time to close them itself
-    /// and didn't.
+    /// and didn't (see <see cref="LeaveGateToFight"/>).
     /// </summary>
     private void OpenUnclaimedGates() {
         for (var i = _unclaimedGates.Count - 1; i >= 0; i--) {
             var unclaimed = _unclaimedGates[i];
-            if (unclaimed.Gate.GameObject == null || _closedGates.ContainsKey(unclaimed.Gate) ||
-                unclaimed.Arena != null && _arenaCoop.HasLockedIn(unclaimed.Arena)) {
+            if (unclaimed.Gate.GameObject == null) {
                 _unclaimedGates.RemoveAt(i);
                 continue;
             }
@@ -539,18 +555,12 @@ internal partial class BossRoomCoop {
         public readonly Fsm Gate;
 
         /// <summary>
-        /// The arena of the gate, whose battle shuts its gates all at once, or null for a gate of a boss room.
-        /// </summary>
-        public readonly BattleScene? Arena;
-
-        /// <summary>
         /// When the gate opens again, in unscaled seconds.
         /// </summary>
         public readonly float OpenTime;
 
-        public UnclaimedGate(Fsm gate, BattleScene? arena, float openTime) {
+        public UnclaimedGate(Fsm gate, float openTime) {
             Gate = gate;
-            Arena = arena;
             OpenTime = openTime;
         }
     }

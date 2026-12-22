@@ -140,9 +140,15 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells a member who came into the room how many times each action of the things of the room that roll under their
     /// place in it rolled here since it had loaded (see SharedDice.RollsSinceLoaded), one word for each scene of the
-    /// room: what rolls here for the fifth time next does so there too, rather than for the first.
+    /// room: what rolls here for the fifth time next does so there too, rather than for the first. Only the scene host's
+    /// game tells it: what rolled in the game of one who has just come in would be taken by a member who follows the
+    /// scene host too, and was here first (review of 84fc8f8b).
     /// </summary>
     private void SendRoomCountsTo(ClientPlayerData player) {
+        if (OwnCreatures.SceneRole?.Invoke() != true) {
+            return;
+        }
+
         foreach (var scene in SharedDice.RollsSinceLoaded().GroupBy(rolls => rolls.Thing.scene.name)) {
             var rolls = scene.ToList();
             Logger.Info(
@@ -164,10 +170,6 @@ internal partial class CoopSave {
     /// player of this game came in (see <see cref="SendRoomCountsTo"/>): those here roll on from there.
     /// </summary>
     private static void OnRoomCounts(ClientPlayerData player, CoopSaveUpdate update) {
-        if (OwnCreatures.SceneRole?.Invoke() == true) {
-            return;
-        }
-
         var paths = GamePatcher.PathsFromShared(update.Names);
         var taken = 0;
         var at = 0;

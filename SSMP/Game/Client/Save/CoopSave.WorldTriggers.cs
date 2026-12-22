@@ -84,9 +84,9 @@ internal partial class CoopSave {
     private static readonly WorldTriggerKind[] WorldTriggerKinds = [
         // Boulders hanging over a path. Two of the waiting states are the same boulder being shaken loose and one
         // that was switched off, both of which can still come down. One that fell into water, into lava or out of
-        // reach switches itself off
+        // reach switches itself off, and so is any that fell for one who comes in later, whom it could land on
         new(["Bone_Boulder"], "Control", "DROP", "Drop Antic", ["Idle", "Shake", "Drop Skip"],
-            ["Idle", "Shake", "Idle Inert"], endsSwitchedOff: true),
+            ["Idle", "Shake", "Idle Inert"], after: "Deactivate", endsSwitchedOff: true),
 
         // Floors that crumble under a player and come back a moment later are not here: each player has their own (see
         // PersonalPlaces). Breaking them together left the other player waiting for the floor, or falling into lava.
@@ -94,14 +94,18 @@ internal partial class CoopSave {
         // Spikes that come down from above as a player comes beneath them
         new(["Dust Trap Spike Dropper"], "Control", "FALL", "Fall Antic", ["Idle"], ["Idle"]),
 
-        // Wires across a path, which tell their own spikes and stones to come down once they are walked through.
-        // The pilgrim one looks at the camera first, so replaying it for a partner who is off screen quietly does
-        // nothing - which is the right answer anyway.
+        // Wires across a path, which tell their own spikes and stones to come down once they are walked through. The
+        // pilgrim one looks first whether it is on the screen, so it is told once it was, as it is touched and as it is
+        // cut, and breaks in every other game wherever its player is. Told of the touch, it asked the screen of the
+        // player there: it stayed whole for one who was further off in the room, or came in away from it, and brought
+        // its spikes down on them alone as they walked through it later (review of 84fc8f8b)
         new(["Swamp Trap Wire"], "Control", "TOUCH", "Touch", ["Idle"], ["Idle"], after: "Activated"),
-        new(["Pilgrim Trap Wire"], "Control", "TOUCH", "Cam Check", ["Idle"], ["Idle"]),
+        new(["Pilgrim Trap Wire"], "Control", "", "Touch", ["Cam Check"], ["Idle"]),
+        new(["Pilgrim Trap Wire"], "Control", "", "Snap", ["Cam Check 2"], ["Idle"]),
 
-        // A mine that throws itself at a player who comes within its sight
-        new(["Trapper Barb Trap Landmine"], "Control", "ATTACK", "Throw Out", ["Dormant"], ["Dormant"]),
+        // A mine that throws itself at a player who comes within its sight, and is gone once it burst
+        new(["Trapper Barb Trap Landmine"], "Control", "ATTACK", "Throw Out", ["Dormant"], ["Dormant"],
+            after: "Break End"),
 
         // Jaws on the ground that snap shut at a player who walks into them, or at a strike, and hold that player until
         // they let go, once. Each game has its own, which catches its own player in it, as a game of one does; set off

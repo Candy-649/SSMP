@@ -702,7 +702,7 @@ internal partial class CoopSave {
 
         return members.Exists(member =>
             member.Id != by && member.PlayerContainer is { } container &&
-            (IsAvatarOn(lift, member) || lift.IsAtStop(lift.Stop, container.transform.position))
+            (IsAvatarOn(lift, member) || lift.IsAtStop(lift.Stop, PlayerTargetRegistry.GetPlayerPlace(container)))
         );
     }
 
@@ -719,7 +719,7 @@ internal partial class CoopSave {
                 return false;
             }
 
-            position = container.transform.position;
+            position = PlayerTargetRegistry.GetPlayerPlace(container);
             inside = IsAvatarOn(lift, caller);
         } else {
             if (HeroController.instance is not { } hero) {

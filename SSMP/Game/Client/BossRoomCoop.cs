@@ -512,6 +512,10 @@ internal partial class BossRoomCoop {
         }
 
         var isClose = CloseEventNames.Contains(eventName);
+        if (isClose) {
+            LeaveGateToFight(self);
+        }
+
         if ((!isClose && !OpenEventNames.Contains(eventName)) || !GetInfo(self).IsGate) {
             orig(self, fsmEvent, eventData);
             return;
@@ -604,7 +608,7 @@ internal partial class BossRoomCoop {
             }
 
             var container = player.PlayerContainer;
-            return container != null && IsInRegions(GetRegions(fsm), container.transform.position) &&
+            return container != null && IsInRegions(GetRegions(fsm), PlayerTargetRegistry.GetPlayerPlace(container)) &&
                    arrivals.Remote.Add(player.Id);
         });
     }
@@ -1123,7 +1127,9 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Remembers which players went through the triggers of rooms since the previous frame.
+    /// Remembers which players went through the triggers of rooms since the previous frame, the others by where they were
+    /// last heard to be (see PlayerTargetRegistry.GetPlayerPlace): guessed to have run on into one that they had stopped
+    /// before, they counted as there for as long as they stayed in the scene (review of 75558b72).
     /// </summary>
     private void UpdateArrivals(Vector2 previousPosition, Vector2 position) {
         foreach (var fsm in _startFsms) {
@@ -1152,7 +1158,7 @@ internal partial class BossRoomCoop {
                     continue;
                 }
 
-                var current = (Vector2) container.transform.position;
+                var current = PlayerTargetRegistry.GetPlayerPlace(container);
                 var previous = _remotePositions.TryGetValue(playerData.Id, out var last) ? last : current;
                 if (IsSegmentInRegions(regions, previous, current)) {
                     arrivals.Remote.Add(playerData.Id);
@@ -1163,7 +1169,7 @@ internal partial class BossRoomCoop {
         foreach (var playerData in _playerData.Values) {
             var container = playerData.PlayerContainer;
             if (playerData.IsInLocalScene && container != null) {
-                _remotePositions[playerData.Id] = container.transform.position;
+                _remotePositions[playerData.Id] = PlayerTargetRegistry.GetPlayerPlace(container);
             } else {
                 _remotePositions.Remove(playerData.Id);
             }
@@ -1487,6 +1493,17 @@ internal partial class BossRoomCoop {
     private static bool IsReadable(Fsm fsm) => fsm.States is not { Length: > 0 } states || states[0].IsInitialized;
 
     /// <summary>
+    /// Whether an FSM is that of a gate, which events close and open.
+    /// </summary>
+    private static bool ShutsAndOpens(Fsm fsm) {
+        var hears = (fsm.GlobalTransitions ?? [])
+            .Concat((fsm.States ?? []).SelectMany(state => state.Transitions ?? []))
+            .Select(transition => transition.EventName ?? "")
+            .ToList();
+        return hears.Exists(CloseEventNames.Contains) && hears.Exists(OpenEventNames.Contains);
+    }
+
+    /// <summary>
     /// Finds out whether an FSM is a gate or controls a room, and which of its triggers start the room: of an FSM whose
     /// actions can't be read yet (see <see cref="IsReadable"/>), only what its steps say.
     /// </summary>
@@ -1499,13 +1516,6 @@ internal partial class BossRoomCoop {
 
         var states = fsm.States ?? [];
         var globalTransitions = fsm.GlobalTransitions ?? [];
-
-        var hasCloseTransition = false;
-        var hasOpenTransition = false;
-        foreach (var transition in globalTransitions.Concat(states.SelectMany(state => state.Transitions ?? []))) {
-            hasCloseTransition |= CloseEventNames.Contains(transition.EventName ?? "");
-            hasOpenTransition |= OpenEventNames.Contains(transition.EventName ?? "");
-        }
 
         var statesByName = new Dictionary<string, FsmState>();
         var closingStates = new HashSet<string>();
@@ -1528,7 +1538,7 @@ internal partial class BossRoomCoop {
         info.IsCreature = EntityRegistry.TryGetEntry(gameObject, out var entry) && !entry.EachGameAlone;
         info.IsInBossScene = IsInBossScene(gameObject.transform);
         info.ClosesGates = closingStates.Count > 0;
-        info.IsGate = !isInArena && hasCloseTransition && hasOpenTransition;
+        info.IsGate = !isInArena && ShutsAndOpens(fsm);
         info.IsController = !isInArena && !info.IsCreature && (info.ClosesGates || isBossScene);
         if (isInArena || !readActions) {
             return info;

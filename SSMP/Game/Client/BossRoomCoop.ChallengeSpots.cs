@@ -318,8 +318,9 @@ internal partial class BossRoomCoop {
         }
 
         foreach (var playerData in _playerData.Values) {
-            if (playerData.PlayerContainer is { } container && container &&
-                IsOutsideGates(GetBody(hero, container.transform.position), gates, inside, ChallengeGateMargin)) {
+            if (playerData.PlayerContainer is { } container && container && IsOutsideGates(
+                    GetBody(hero, PlayerTargetRegistry.GetPlayerPlace(container)), gates, inside, ChallengeGateMargin
+                )) {
                 return $"player {playerData.Id} is in, behind or right by a gate that the challenge shuts";
             }
         }

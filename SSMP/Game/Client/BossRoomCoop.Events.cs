@@ -199,7 +199,7 @@ internal partial class BossRoomCoop {
 
         Vector2? anchor = _playerData.TryGetValue(update.PlayerId, out var playerData) &&
                           playerData.PlayerContainer != null
-            ? playerData.PlayerContainer.transform.position
+            ? PlayerTargetRegistry.GetPlayerPlace(playerData.PlayerContainer)
             : null;
         foreach (var playMakerFsm in rootObject.GetComponentsInChildren<PlayMakerFSM>()) {
             var fsm = playMakerFsm.Fsm;
@@ -257,6 +257,18 @@ internal partial class BossRoomCoop {
         var room = FindRoomStartedBy(fsm, state, eventName) ?? FindArenaStartedBy(fsm, state.Name, eventName);
         if (room == null) {
             return false;
+        }
+
+        if (IsOverForSceneHost(room)) {
+            if (!room.SaidOver) {
+                room.SaidOver = true;
+                Logger.Info(
+                    $"'{GetPath(fsm)}' does not hear '{eventName}': the scene host's game has no fight in boss arena " +
+                    $"'{GetRoomPath(room)}' any more"
+                );
+            }
+
+            return true;
         }
 
         // A sign of a player, or what one sets off, is never held for later, and leaves what waits as it is: one that
@@ -806,6 +818,11 @@ internal partial class BossRoomCoop {
         /// Whether the local player walked into the trigger of such an arena, whose battle waits for the other players.
         /// </summary>
         public bool BattleHeld;
+
+        /// <summary>
+        /// Whether the log says already that such an arena is not fought here (see IsOverForSceneHost).
+        /// </summary>
+        public bool SaidOver;
 
         /// <summary>
         /// The wait of the room for the other players, or null while it doesn't wait.

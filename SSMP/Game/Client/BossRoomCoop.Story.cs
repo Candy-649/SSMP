@@ -236,8 +236,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether every other player has reached a story scene: is in the local scene and their figure has been in one of
-    /// the scene's triggers since it was held, or is now. Without triggers to look at, being in the scene is enough.
+    /// Whether every other player has reached a story scene: is in the local scene and has been in one of the scene's
+    /// triggers since it was held, or is now. Without triggers to look at, being in the scene is enough.
     /// For a scene that the game sets in several rooms, a player who waits at it in any of them, or for whom it
     /// started, has reached it too. Players still walked in count, as the way in goes through some of the triggers.
     /// </summary>
@@ -252,7 +252,7 @@ internal partial class BossRoomCoop {
             }
 
             return held.Triggers.Count == 0 || held.Arrived.Contains(player.Id) ||
-                   IsFigureInStoryTriggers(held.Triggers, player) && held.Arrived.Add(player.Id);
+                   IsInStoryTriggers(held.Triggers, player) && held.Arrived.Add(player.Id);
         });
     }
 
@@ -364,29 +364,29 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether the figure of another player is in one of the triggers of a story scene: whether its body touches one,
-    /// as the game asks of the local player's (see <see cref="IsLocalHeroInStoryTrigger"/>), or, for a trigger that is
-    /// off, whether the point the figure stands at is in its shape. A trigger low on the ground, like the one in which
-    /// a character is talked to, holds the feet of a figure that stands in it and not that point, which is higher up.
+    /// Whether another player is in one of the triggers of a story scene, where they were last heard to be: whether their
+    /// body touches one (see <see cref="FigureBody"/>), as the game asks of the local player's (see
+    /// <see cref="IsLocalHeroInStoryTrigger"/>), or, for a trigger that is off, whether their place is in its shape. A
+    /// trigger low on the ground, like the one in which a character is talked to, holds the feet of a player who stands
+    /// in it and not that place, which is higher up.
     /// </summary>
-    private static bool IsFigureInStoryTriggers(List<Collider2D> triggers, ClientPlayerData playerData) {
+    private static bool IsInStoryTriggers(List<Collider2D> triggers, ClientPlayerData playerData) {
         var container = playerData.PlayerContainer;
         if (container == null) {
             return false;
         }
 
-        var body = playerData.PlayerObject != null ? playerData.PlayerObject.GetComponent<Collider2D>() : null;
-        var hasBody = body != null && body.enabled && body.gameObject.activeInHierarchy;
+        var body = playerData.PlayerObject != null ? GamePatcher.GetBody(playerData.PlayerObject) : null;
         foreach (var trigger in triggers) {
             if (trigger == null) {
                 continue;
             }
 
-            if (hasBody && trigger.enabled && trigger.gameObject.activeInHierarchy) {
-                if (trigger.Distance(body!).isOverlapped) {
+            if (body != null && trigger.enabled && trigger.gameObject.activeInHierarchy) {
+                if (trigger.Distance(body).isOverlapped) {
                     return true;
                 }
-            } else if (ContainsPoint(trigger, container.transform.position)) {
+            } else if (ContainsPoint(trigger, PlayerTargetRegistry.GetPlayerPlace(container))) {
                 return true;
             }
         }

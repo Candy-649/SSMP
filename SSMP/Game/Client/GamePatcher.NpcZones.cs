@@ -540,7 +540,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// The collider of a player's body (see PlayerTargetRegistry.GetPlayerColliders), if they are in the room with it on.
     /// </summary>
-    private static Collider2D? GetBody(GameObject player) =>
+    internal static Collider2D? GetBody(GameObject player) =>
         player.activeInHierarchy && PlayerTargetRegistry.GetPlayerColliders(player) is [
             { isActiveAndEnabled: true } body, ..
         ]

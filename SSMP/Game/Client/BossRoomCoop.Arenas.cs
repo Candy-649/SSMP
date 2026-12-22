@@ -12,8 +12,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// Arenas that count as bosses (<see cref="ArenaCoop.BossArenaScenes"/>). Such an arena is a boss room in how it waits:
-/// its fight only starts once every player stands in it, and until then it keeps a player who is in it, whose gates
-/// shut behind them, and nothing of it can be hurt (USER 10-02 "按首领算", 12-22 "改吧", to its waiting like a boss room; it
+/// its fight only starts once every player stands in it, and until then it keeps a player who is in it, behind its
+/// gates if it has any, and nothing of it can be hurt (USER 10-02 "按首领算", 12-22 "改吧", to its waiting like a boss room; it
 /// had a wait of its own until then, which the player in it could walk out of). What starts the fight differs from
 /// arena to arena: a boss that wakes when a player comes near or hits it, a trigger of the room, or something the player
 /// strikes, which are events (see <see cref="ArenaStarts"/>) and are kept like those of a boss room
@@ -116,7 +116,7 @@ internal partial class BossRoomCoop {
         }
 
         var arena = room.Arena!;
-        var isOver = _arenaCoop.HasStarted(arena) || ArenaCoop.IsCompleted(arena);
+        var isOver = _arenaCoop.HasStarted(arena) || ArenaCoop.IsCompleted(arena) || IsOverForSceneHost(room);
         if (!isOver && !AreAllInRoom(room.ArenaShape!)) {
             return;
         }
@@ -128,6 +128,17 @@ internal partial class BossRoomCoop {
             Logger.Info($"Every player is in boss arena '{GetRoomPath(room)}', starting it");
             arena.StartBattle();
         }
+    }
+
+    /// <summary>
+    /// Whether a room is a boss arena that is not fought here, as the scene host's game, which this one follows, won it
+    /// already or has no battle in it: what would start it goes unheard, as its own trigger does (see
+    /// ArenaCoop.OnStartBattle). Kept until every player is there, it shut the one who had not won it in to wait for a
+    /// fight that never came, and heard then, the way into one of them shut its gates, which only the end of the fight
+    /// opens (review of dcaf9297).
+    /// </summary>
+    private bool IsOverForSceneHost(BossRoom? room) {
+        return room?.Arena is { } arena && _arenaCoop.IsOverForSceneHost(arena);
     }
 
     /// <summary>
@@ -171,6 +182,12 @@ internal partial class BossRoomCoop {
                 }
             }
         }
+
+        // One of them has gates that its battle does not know of, which only the show before the fight shuts
+        room.Gates.AddRange(
+            arena.GetComponentsInChildren<PlayMakerFSM>(true).Select(machine => machine.Fsm)
+                .Where(fsm => ShutsAndOpens(fsm) && !room.Gates.Contains(fsm))
+        );
 
         _arenaRooms[arena] = room;
         var shape = room.ArenaShape;
