@@ -567,8 +567,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// Starts the reckoning of how far the object goes on afresh, from a position that was just taken.
     /// </summary>
     private void TookPosition() {
-        _standsOnMovingFloor = _carrier == null && FloorUnder(_lastServerPosition) is { } floor &&
-                               Mathf.Abs(_lastServerPosition.y - floor - StandingHeight) < StandingSlack;
+        var place = LastHeard;
+        _standsOnMovingFloor = FloorUnder(place) is { } floor &&
+                               Mathf.Abs(place.y - floor - StandingHeight) < StandingSlack;
         _heardAtPosition = LinkWatch.Heard;
         _reckoned = 0f;
         _reckonedDistance = 0f;
@@ -591,7 +592,11 @@ internal class PredictiveInterpolation : MonoBehaviour {
         EnsureTransformCached();
 
         _hasNewServerData = true;
-        if (!ReferenceEquals(carrier, _carrier)) {
+
+        // As it steps onto the boat or off it, how far this position is from the last tells how far apart the boats of
+        // the two games are, not how fast it goes (review of 6ba0a15e)
+        var fromElsewhere = !ReferenceEquals(carrier, _carrier);
+        if (fromElsewhere) {
             MeasureFrom(carrier);
         }
 
@@ -679,7 +684,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         if (playerStopped) {
             // Player has stopped - zero velocity immediately to prevent gliding
             _velocity = Vector3.zero;
-        } else if (!isPacketBunched) {
+        } else if (!isPacketBunched && !fromElsewhere) {
             // Only update velocity from non-bunched packets (to avoid noise)
             var instantVel = (newPos - _lastServerPosition) / actualDeltaTime;
 
@@ -888,7 +893,7 @@ internal class PredictiveInterpolation : MonoBehaviour {
         }
 
         _coasted = false;
-        _quietLargestCorrection = Mathf.Max(_quietLargestCorrection, (_cachedTransform.position - newPos).magnitude);
+        _quietLargestCorrection = Mathf.Max(_quietLargestCorrection, (_cachedTransform.position - _putFrom - newPos).magnitude);
         if (snapped) {
             _quietSnaps++;
         }

@@ -180,40 +180,15 @@ internal partial class CoopSave {
                 continue;
             }
 
+            if (RunOnBy(action, since)) {
+                ran.Add(NoteOf(action));
+                eased |= action is AnimatePositionTo or AnimatePositionToV2 or AnimateRigidBody2DPositionTo or
+                    AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or AnimateXPositionTo or
+                    AnimateYPositionTo or EasePosX;
+                continue;
+            }
+
             switch (action) {
-                case Wait wait:
-                    wait.timer += since;
-                    wait.startTime -= since;
-                    ran.Add($"its wait of {wait.time.Value:F2}s");
-                    break;
-                case WaitRandom wait:
-                    wait.timer += since;
-                    wait.startTime -= since;
-                    ran.Add($"its wait of {wait.time:F2}s");
-                    break;
-                case RandomWait wait:
-                    wait.timer += since;
-                    wait.startTime -= since;
-                    ran.Add($"its wait of {wait.time:F2}s");
-                    break;
-                case FloatAdd { everyFrame: true, perSecond: true } count:
-                    count.floatVariable.Value += count.add.Value * since;
-                    ran.Add($"'{count.floatVariable.Name}' to {count.floatVariable.Value:F2}");
-                    break;
-                // One of its place across or up takes that along with it, in the place of its speed
-                case EaseFsmAction ease when EaseTime != null && EaseDelay != null:
-                    var delay = (float) EaseDelay.GetValue(ease);
-                    var easesOn = Mathf.Max(0f, since - Mathf.Max(0f, delay));
-                    EaseDelay.SetValue(ease, delay - since);
-                    EaseTime.SetValue(
-                        ease,
-                        (float) EaseTime.GetValue(ease) + (ease.speed.IsNone ? easesOn : easesOn * ease.speed.Value)
-                    );
-                    eased |= ease is AnimatePositionTo or AnimatePositionToV2 or AnimateRigidBody2DPositionTo or
-                        AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or AnimateXPositionTo or
-                        AnimateYPositionTo or EasePosX;
-                    ran.Add($"its ease of {ease.time.Value:F2}s");
-                    break;
                 // The tween that it set off on what it moves, which has not started yet: not one of another state
                 // machine there, which would end before its time (review of 188c2fb: the tweens of the creature were
                 // run on, which the action may not move)
@@ -271,6 +246,55 @@ internal partial class CoopSave {
                 $"have in the {since:F2}s since the step came here: {string.Join(", ", ran)}"
             );
         }
+    }
+
+    /// <summary>
+    /// Has what an action counts by its own clock run on by a while, or back: a timer, a countdown that it keeps by the
+    /// second, or an ease, after its delay. One that eases its creature's place across or up takes that along with it, in
+    /// the place of its speed. Whether the action is one of those.
+    /// </summary>
+    private static bool RunOnBy(FsmStateAction action, float by) {
+        switch (action) {
+            case Wait wait:
+                wait.timer += by;
+                wait.startTime -= by;
+                return true;
+            case WaitRandom wait:
+                wait.timer += by;
+                wait.startTime -= by;
+                return true;
+            case RandomWait wait:
+                wait.timer += by;
+                wait.startTime -= by;
+                return true;
+            case FloatAdd { everyFrame: true, perSecond: true } count:
+                count.floatVariable.Value += count.add.Value * by;
+                return true;
+            case EaseFsmAction ease when EaseTime != null && EaseDelay != null:
+                var delay = (float) EaseDelay.GetValue(ease);
+                var easesOn = by >= 0f ? Mathf.Max(0f, by - Mathf.Max(0f, delay)) : delay > 0f ? 0f : by;
+                EaseDelay.SetValue(ease, delay - by);
+                EaseTime.SetValue(
+                    ease, (float) EaseTime.GetValue(ease) + (ease.speed.IsNone ? easesOn : easesOn * ease.speed.Value)
+                );
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// What an action of <see cref="RunOnBy"/> counts, for the log.
+    /// </summary>
+    private static string NoteOf(FsmStateAction action) {
+        return action switch {
+            Wait wait => $"its wait of {wait.time.Value:F2}s",
+            WaitRandom wait => $"its wait of {wait.time:F2}s",
+            RandomWait wait => $"its wait of {wait.time:F2}s",
+            FloatAdd count => $"'{count.floatVariable.Name}' to {count.floatVariable.Value:F2}",
+            EaseFsmAction ease => $"its ease of {ease.time.Value:F2}s",
+            _ => action.GetType().Name
+        };
     }
 
     /// <summary>
@@ -332,11 +356,7 @@ internal partial class CoopSave {
         bool up
     ) {
         var fall = body.bodyType == RigidbodyType2D.Dynamic ? Physics2D.gravity * body.gravityScale : Vector2.zero;
-        var solid = Physics2D.GetLayerCollisionMask(body.gameObject.layer);
-        var filter = new ContactFilter2D { useTriggers = false };
-        filter.SetLayerMask(solid);
-        var hits = new RaycastHit2D[1];
-        var grounded = fall != Vector2.zero && body.Cast(Vector2.down, filter, hits, GroundGap) > 0;
+        var grounded = StandsOnGround(body);
         var speed = body.linearVelocity;
         var way = Vector2.zero;
         for (var left = since; left >= 0.5f * Time.fixedDeltaTime; left -= Time.fixedDeltaTime) {
@@ -355,18 +375,54 @@ internal partial class CoopSave {
         body.linearVelocity = new Vector2(
             across ? body.linearVelocity.x : speed.x, up ? body.linearVelocity.y : speed.y
         );
-        if (way.magnitude < LeastMoveOn) {
-            return null;
+        return way.magnitude >= LeastMoveOn && Shift(creature, body, way) is { } shift
+            ? $"on by {shift.x:F2}, {shift.y:F2} at its speed"
+            : null;
+    }
+
+    /// <summary>
+    /// What a creature's body runs into, without the triggers.
+    /// </summary>
+    private static ContactFilter2D SolidFor(Rigidbody2D body) {
+        var filter = new ContactFilter2D { useTriggers = false };
+        filter.SetLayerMask(Physics2D.GetLayerCollisionMask(body.gameObject.layer));
+        return filter;
+    }
+
+    /// <summary>
+    /// The first thing that a creature's body runs into (see <see cref="Rigidbody2D.Cast"/>), kept to make no garbage.
+    /// </summary>
+    private static readonly RaycastHit2D[] FirstHit = new RaycastHit2D[1];
+
+    /// <summary>
+    /// Whether a creature that falls stands on the ground.
+    /// </summary>
+    private static bool StandsOnGround(Rigidbody2D body) {
+        return body.bodyType == RigidbodyType2D.Dynamic && body.gravityScale != 0f &&
+               body.Cast(Vector2.down, SolidFor(body), FirstHit, GroundGap) > 0;
+    }
+
+    /// <summary>
+    /// Moves a creature by a way, up to what it runs into: one on the ground along it alone, and no further than the
+    /// ground under it goes. The way that it was moved, or null for one that stays where it is, as it would leave the
+    /// ground or touch the local player there (see <see cref="StaysAtPut"/>).
+    /// </summary>
+    private static Vector2? Shift(GameObject creature, Rigidbody2D body, Vector2 way) {
+        var grounded = StandsOnGround(body);
+        if (grounded) {
+            way.y = 0f;
         }
 
-        var far = body.Cast(way.normalized, filter, hits, way.magnitude) > 0 ? hits[0].distance : way.magnitude;
+        var solid = SolidFor(body);
+        var far = body.Cast(way.normalized, solid, FirstHit, way.magnitude) > 0 ? FirstHit[0].distance : way.magnitude;
         var shift = way.normalized * far;
-        if (grounded && !GroundAhead(body, shift, solid) || Catches.WouldTouchTheLocalPlayer(creature, shift)) {
+        if (grounded && !GroundAhead(body, shift, solid.layerMask) ||
+            Catches.WouldTouchTheLocalPlayer(creature, shift)) {
             return null;
         }
 
         body.position += shift;
-        return $"on by {shift.x:F2}, {shift.y:F2} at its speed";
+        return shift;
     }
 
     /// <summary>

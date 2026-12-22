@@ -451,7 +451,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The kinds of actions that send their state on by what its creature does itself, with what they are given: a
-    /// test of a number or a switch of its state machine, where it is against a mark or on which side of one, what a
+    /// test of a number or a switch of its state machine, where it is against a mark, on which side of one or whether it
+    /// passed one, like the points that the gulls fly to and fro between, what a
     /// wall or the ground does to it as it moves, or the end of a while (see GoesOnByItself). The body of a creature
     /// touches no player: the body of this game's player goes through creatures, and the figures of the others are
     /// triggers. Not the next frame: sent a frame after the state's looks at the players, it is the way that they did
@@ -461,8 +462,8 @@ internal partial class CoopSave {
     private static readonly HashSet<string> OwnWayActionTypes = [
         "FloatCompare", "FloatTestToBool", "FloatSwitch", "IntCompare", "IntSwitch", "BoolTest", "BoolTestMulti",
         "BoolAllTrue", "BoolAnyTrue", "BoolNoneTrue", "CheckXPosition", "CheckYPosition", "CheckYPositionV2",
-        "CheckTargetDirection", "CheckCollisionSide", "CheckCollisionSideEnter", "RayCast2d", "RayCast2dV2",
-        "CheckIsCharacterGrounded", "Wait"
+        "CheckTargetDirection", "CheckPassedTarget", "CheckCollisionSide", "CheckCollisionSideEnter", "RayCast2d",
+        "RayCast2dV2", "CheckIsCharacterGrounded", "Wait"
     ];
 
     /// <summary>
@@ -1641,6 +1642,7 @@ internal partial class CoopSave {
         var kept = ReachKeptStep(self, toState.Name);
         if (kept != null) {
             steps.Clear();
+            ReachRound(self, kept, body.position);
 
             // Got there after other rolls and tells of its own than the scene host's had there, it goes on from theirs
             // (USER 12-09 "这个骰子是要和我下一招的骰子对的"): taken by its state alone, the hunter of the bone town
@@ -3575,6 +3577,10 @@ internal partial class CoopSave {
         }
 
         if (found is { } took) {
+            if (took is { OwnWay: false, Alone: false } && update.PartCount != OwnToldPart) {
+                CompareRound(player, fsm, update, took);
+            }
+
             // Played here already, from a blow that came here at another moment: where it is and the way it faces are
             // its own, until it next waits for a step of the scene host's. What the scene host's game rolled and told
             // on its way there between the blow here and the blow there, this one never does, as the blow stopped it
@@ -3685,6 +3691,7 @@ internal partial class CoopSave {
                 $"game, which it gets to here by itself from '{fsm.ActiveStateName}'"
             );
             KeepOwnStep(fsm, player, update);
+            CompareRound(player, fsm, update, null);
             return;
         }
 
@@ -5062,7 +5069,7 @@ internal partial class CoopSave {
         var workedOut = new HashSet<string>();
         foreach (var action in state.Actions) {
             switch (action) {
-                case HutongGames.PlayMaker.Actions.CheckPassedTarget { EveryFrame: true } look:
+                case HutongGames.PlayMaker.Actions.CheckPassedTarget { EveryFrame: true } look when GivenAPlayer(look):
                     if (look.PassedEvent?.Name == eventName) {
                         ends |= RunEnd.EitherWay;
                     }

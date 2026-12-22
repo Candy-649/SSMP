@@ -647,6 +647,14 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
+        // The creatures that go round by themselves, which make up what they are behind or ahead (see
+        // CoopSave.OwnRounds)
+        try {
+            UpdateRounds();
+        } catch (Exception e) {
+            LogInteractionError(e);
+        }
+
         // The creatures that wait in a check for the scene host's step, which are held still there
         try {
             UpdateHeldStill();
@@ -956,6 +964,9 @@ internal partial class CoopSave {
         _valuesNotOfItsOwn.Clear();
         _roomSetValues.Clear();
         _ownWays.Clear();
+        _roundsOff.Clear();
+        _earlyBefore.Clear();
+        _goesRound.Clear();
         _keptOwnSteps.Clear();
         _stepsInLine.Clear();
         _stepsCame.Clear();

@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using GlobalEnums;
 using MonoMod.RuntimeDetour;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -62,6 +63,11 @@ internal static class TravelBoat {
     private static float _liesAt;
 
     /// <summary>
+    /// Where the hero was from the boat when they were last asked about, or null if they were not on it.
+    /// </summary>
+    private static Vector3? _lastOnBoat;
+
+    /// <summary>
     /// Hook that hears the FSMs being made as a room loads.
     /// </summary>
     private static Hook? _fsmInitHook;
@@ -96,9 +102,22 @@ internal static class TravelBoat {
     /// <param name="onBoat">Where they are from the boat, if they are on it.</param>
     /// <returns>Whether they are on it: its deck is the ground below them.</returns>
     public static bool Carries(Vector3 hero, out Vector3 onBoat) {
-        onBoat = default;
+        // Once the next room loads, nothing holds them on the boat any more, which goes on from under them until they are
+        // there: they are where they were on it as long (review of 6ba0a15e)
+        if (_boat == null || HeroController.SilentInstance is not { transitionState: HeroTransitionState.EXITING_SCENE }) {
+            _lastOnBoat = PlaceOn(hero);
+        }
+
+        onBoat = _lastOnBoat ?? default;
+        return _lastOnBoat != null;
+    }
+
+    /// <summary>
+    /// Where a hero is from the boat, or null if they are not on it.
+    /// </summary>
+    private static Vector3? PlaceOn(Vector3 hero) {
         if (_boat == null) {
-            return false;
+            return null;
         }
 
         var boat = _boat.position;
@@ -106,11 +125,10 @@ internal static class TravelBoat {
             boat.x = _liesAt;
         } else if (!Helper.Raycast2DHit(hero, Vector2.down, DeckReach, TerrainMask, out var ground) ||
                    !ground.collider.transform.IsChildOf(_boat)) {
-            return false;
+            return null;
         }
 
-        onBoat = hero - boat;
-        return true;
+        return hero - boat;
     }
 
     /// <summary>
