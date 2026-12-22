@@ -1,6 +1,7 @@
 using System.Linq;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -19,8 +20,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// steps of that game again. A step that it did not set off here, as the creature was in another state, is taken as it
 /// comes.
 ///
-/// A state machine that is behind that game's, on its way to steps from before the strike, is not set off by it (see
-/// <see cref="IsBehindBlow"/>): the step at it comes right behind, and takes the state machine there through those.
+/// It sets off nothing here that it did not set off there, which the word of it says (see
+/// <see cref="CoopHitUpdate.SetOff"/>, <see cref="WhyNotSetOff"/>): the creature here is a moment ahead of that one or
+/// behind it, and can be in another state as the strike comes. The showman of the great stage had come to rest here,
+/// where a strike has him leap away, and still came to rest there, where it does not: he leapt 7 away here, and was put
+/// back as his next step came (two test games, 12-22). Nor does it set off a state machine that is behind that game's,
+/// on its way to steps from before the strike: the step at it comes right behind, and takes the state machine there
+/// through those.
 ///
 /// Where a strike has to wait here, what that game told after it waits behind it, in the line of the creature (see
 /// <see cref="LinesUp"/>): while the creature plays a move through that was over there, and while a thing that counts
@@ -53,16 +59,60 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the blow of another player that plays here now finds a state machine behind the game that tells it: on
-    /// its way to a step of that game's from before the blow, which it gets to by itself (see
-    /// <see cref="KeepOwnStep"/>) or which waits in the line of its creature. Set off from where it is, the state
-    /// machine would leave those out.
+    /// Why the blow of another player that plays here now does not set off a state machine of a creature, in a game that
+    /// follows the one that runs the creature, as the end of a sentence for the log, or null where it does:
+    /// - It did not set it off in the game that runs the creature that it struck (see
+    ///   <see cref="CoopHitUpdate.SetOff"/>).
+    /// - The state machine is behind that game's, on its way to a step from before the blow, which it gets to by itself
+    ///   (see <see cref="KeepOwnStep"/>) or which waits in the line of the creature, and that game tells of its step at
+    ///   the blow. Set off from where it is, it would leave the steps between out. One that plays a move here by itself,
+    ///   like a leap at this game's player, is not behind, though the steps of that game wait for the end of the move
+    ///   (see <see cref="PlaysOwnMove"/>): the blow ends the move here as it did there (review of 99a44067).
     /// </summary>
-    private bool IsBehindBlow(Fsm fsm) {
-        return Blow.Now is { Told: { } told, Number: > 0 } && (_keptOwnSteps.ContainsKey(fsm) ||
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="tells">Whether that game would tell of its step out of the state that it is in here, for a blow
+    /// whose word does not say.</param>
+    private string? WhyNotSetOff(Fsm fsm, bool tells) {
+        if (Blow.Now is not { Told: { } told, Number: > 0 } blow) {
+            return null;
+        }
+
+        if (told.SetOff is { } setOff && OwnCreatures.Owning(fsm.GameObject) == blow.Creature &&
+            !setOff.TryGetValue(MachineNumberOf(fsm), out tells)) {
+            return "which did not set it off in the game that runs it";
+        }
+
+        return tells && !PlaysOwnMove(fsm) && (_keptOwnSteps.ContainsKey(fsm) ||
             LineOf(fsm.GameObject) is { } line && line.Steps.Exists(
                 each => each.Player.Id == told.Teller && each.Step.Order < told.Order && FsmOf(each.Step) == fsm
-            ));
+            ))
+            ? "as it is on its way to steps of that game's from before it"
+            : null;
+    }
+
+    /// <summary>
+    /// Notes, in the game that runs the creature that the blow made or played here now is done to, that the blow takes a
+    /// state machine of it on, for the word of the blow (see <see cref="CoopHitUpdate.SetOff"/>).
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="told">Whether the others are told of the step.</param>
+    private static void NoteSetOff(Fsm fsm, bool told) {
+        if (Blow.Now is not { Creature: { } struck, Number: > 0 } blow || !OwnCreatures.RunsHere(struck) ||
+            OwnCreatures.Owning(fsm.GameObject) != struck) {
+            return;
+        }
+
+        var machine = MachineNumberOf(fsm);
+        blow.SetOff ??= new();
+        blow.SetOff[machine] = told || blow.SetOff.TryGetValue(machine, out var before) && before;
+    }
+
+    /// <summary>
+    /// The number by which every game knows a state machine of a creature that every game runs by itself, or of a part of
+    /// one, in the word of a blow.
+    /// </summary>
+    private static uint MachineNumberOf(Fsm fsm) {
+        return StableHash.Of($"{OwnCreatures.PlaceOf(fsm.GameObject)}|{MachineKeys.Of(fsm)}");
     }
 
     /// <summary>

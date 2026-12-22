@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using SSMP.Networking.Packet.Data;
+using UnityEngine;
 
 namespace SSMP.Game.Client.Save;
 
@@ -62,22 +64,37 @@ internal sealed class Blow : IDisposable {
     /// </summary>
     public bool Critical;
 
-    private Blow(CoopHitUpdate? told, uint number, bool byNoPlayer) {
+    /// <summary>
+    /// The creature that every game runs by itself that it is done to (see CoopHits.CreatureStruck), or null for none.
+    /// </summary>
+    public readonly GameObject? Creature;
+
+    /// <summary>
+    /// What it set off of that creature here so far, in the game that runs the creature, as the others are told with it
+    /// (see <see cref="CoopHitUpdate.SetOff"/>, CoopSave.NoteSetOff), or null for nothing.
+    /// </summary>
+    public Dictionary<uint, bool>? SetOff;
+
+    private Blow(CoopHitUpdate? told, uint number, bool byNoPlayer, GameObject? creature) {
         Told = told;
         Number = number;
         ByNoPlayer = byNoPlayer;
+        Creature = creature;
         Now = this;
     }
 
     /// <summary>
-    /// Marks a blow or touch of this game's player, or a blow by no player, as being made here until it is disposed.
+    /// Marks a blow or touch of this game's player, or a blow by no player, on a creature or on anything else as being
+    /// made here until it is disposed.
     /// </summary>
-    public static Blow Make(bool byNoPlayer = false) => new(null, ++_lastNumber, byNoPlayer);
+    public static Blow Make(GameObject? creature, bool byNoPlayer = false) =>
+        new(null, ++_lastNumber, byNoPlayer, creature);
 
     /// <summary>
-    /// Marks what another game told as playing here until it is disposed.
+    /// Marks what another game told of a creature or of anything else as playing here until it is disposed.
     /// </summary>
-    public static Blow Replay(CoopHitUpdate told) => new(told, told.Strike, told.ByNoPlayer);
+    public static Blow Replay(CoopHitUpdate told, GameObject? creature) =>
+        new(told, told.Strike, told.ByNoPlayer, creature);
 
     /// <summary>
     /// The player in whose game it was made, which numbers it, as the words of the creatures name one: this game's (see

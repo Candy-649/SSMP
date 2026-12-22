@@ -50,7 +50,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The creatures whose health came to none in this game, the scene host's, which told the others so, until a look
-    /// of theirs at it finds some again (see <see cref="TellOwnEmptied"/>).
+    /// of theirs at it finds some again, also in a game that follows by then (see <see cref="TellOwnEmptied"/>).
     /// </summary>
     private readonly HashSet<HealthManager> _emptiedTold = [];
 
@@ -132,8 +132,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Hook on the look of a creature at its health, which compares it with a number: one that every game runs by
     /// itself, in a game that follows the scene host's, has some health to its look until the scene host's game told
-    /// that it came to none, and then goes on as the game has it at the next look that finds none here. In the scene
-    /// host's game, health that it finds again lets the next time it comes to none be told.
+    /// that it came to none, and then goes on as the game has it at the next look that finds none here. Health that it
+    /// finds again lets the next time that it comes to none be told, by whichever game runs it then.
     /// </summary>
     private void OnOwnHealthCompare(Action<CompareHP> orig, CompareHP self) {
         if (OwnCreatures.Count == 0 || CompareHealthField?.GetValue(self) is not HealthManager health ||
@@ -143,11 +143,11 @@ internal partial class CoopSave {
         }
 
         var creature = health.gameObject;
-        if (!OwnCreatures.FollowsSceneHost(creature)) {
-            if (health.hp > 0) {
-                _emptiedTold.Remove(health);
-            }
+        if (health.hp > 0) {
+            _emptiedTold.Remove(health);
+        }
 
+        if (!OwnCreatures.FollowsSceneHost(creature)) {
             orig(self);
             return;
         }

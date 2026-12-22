@@ -410,16 +410,16 @@ internal partial class CoopHits {
     /// host's, which the server finds (see CoopTargets.SceneHostElseRoom), and which passes it on to the others as it
     /// takes it (see PassOnBlow); anything else to every member in the room.
     /// </summary>
-    /// <param name="update">The blow.</param>
-    /// <param name="struck">What it struck: the creature's, a part's or one that passes what it takes on to it (see
-    /// OwnCreatures.OwningHealth), or anything else.</param>
+    /// <param name="update">The word of the blow.</param>
+    /// <param name="blow">The blow, as it was made here.</param>
     /// <param name="place">The place that was kept for it before what it set off (see
     /// ClientUpdateManager.KeepPlace).</param>
-    private void SendBlow(CoopHitUpdate update, Component struck, PlaceInOrder place) {
-        var creature = struck is HealthManager health
-            ? OwnCreatures.OwningHealth(health)
-            : OwnCreatures.Owning(struck.gameObject);
-        if (creature == null || OwnCreatures.RunsHere(creature)) {
+    private void SendBlow(CoopHitUpdate update, Blow blow, PlaceInOrder place) {
+        update.Strike = blow.Number;
+        if (blow.Creature is not { } creature) {
+            SendToRoomMembers(update, place: place);
+        } else if (OwnCreatures.RunsHere(creature)) {
+            update.SetOff = blow.SetOff ?? new();
             SendToRoomMembers(update, place: place);
         } else if (GetRoomMembers().Count > 0) {
             update.TargetId = OwnCreatures.RunnerOf(creature) is { Here: false } runner
@@ -428,6 +428,16 @@ internal partial class CoopHits {
             update.ForRunner = true;
             _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.CoopHitUpdate, update, place);
         }
+    }
+
+    /// <summary>
+    /// The creature that every game runs by itself that what is done to something is done to: the one that it is or is
+    /// a part of, or that it passes what it takes on to (see OwnCreatures.OwningHealth), or null for none.
+    /// </summary>
+    private static GameObject? CreatureStruck(Component struck) {
+        return struck is HealthManager health
+            ? OwnCreatures.OwningHealth(health)
+            : OwnCreatures.Owning(struck.gameObject);
     }
 
     /// <summary>
@@ -689,13 +699,20 @@ internal partial class CoopHits {
     /// <see cref="SetReplayedRanges"/>).
     /// </summary>
     /// <param name="update">The word of it.</param>
+    /// <param name="on">What it is done to here.</param>
     /// <param name="what">What kind of thing it is, as a word.</param>
     /// <param name="play">Plays it.</param>
     /// <returns>Whether it played through.</returns>
-    private bool Replay(CoopHitUpdate update, string what, Action play) {
-        using var blow = Blow.Replay(update);
+    private bool Replay(CoopHitUpdate update, Component on, string what, Action play) {
+        using var blow = Blow.Replay(update, CreatureStruck(on));
         try {
             _gamePatcher.RunAsRemoteHit(play);
+
+            // A blow on a creature that this game runs goes on to the others with what it set off here (see PassOnBlow)
+            if (update.ForRunner && blow.Creature is { } creature && OwnCreatures.RunsHere(creature)) {
+                update.SetOff = blow.SetOff ?? new();
+            }
+
             return true;
         } catch (Exception e) {
             Logger.Warn($"Could not replay the {what} of the partner on {update.Path}:\n{e}");
@@ -825,7 +842,7 @@ internal partial class CoopHits {
         var response = default(IHitResponder.HitResponse);
         var answered = false;
         var deaths = OwnCreatures.DeathsOf(component.gameObject);
-        var played = Replay(update, "hit", () => {
+        var played = Replay(update, component, "hit", () => {
             Blow.Now!.Critical = hit.CriticalHit;
             using var loss = new Loss(component as HealthManager, update);
             answered = AnswersAttack(
@@ -1501,7 +1518,7 @@ internal partial class CoopHits {
             // lets the attack go on through it says it was not hit, and it still answered when one of its state
             // machines moved on to another state. A thing that a creature threw goes after the player who struck it.
             // While both are made, a piece of the world asks about this player alone (see Blow.IsLocalPlayers).
-            using var blow = own ? Blow.Make() : null;
+            using var blow = own ? Blow.Make(CreatureStruck(component)) : null;
             using var kept = own ? _netClient.UpdateManager.KeepPlace() : null;
             var update = own ? CreateUpdate(component, hit) : null;
             GameObject? before = null;
@@ -1534,8 +1551,7 @@ internal partial class CoopHits {
                 update.Uncounted = breakable != null && breakable.isBroken == wasBroken &&
                     breakable.hitsLeft == hitsLeft;
                 update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
-                update.Strike = blow!.Number;
-                SendBlow(update, component, kept!);
+                SendBlow(update, blow!, kept!);
                 NoteTraffic(
                     update.Scene, update.Path,
                     $"sent a hit on {update.Responder} {DescribeStriker(damager)}" +
@@ -1993,7 +2009,7 @@ internal partial class CoopHits {
         // The update is made before the touch, since a touch can break the object and move its parts. A thing that a
         // creature threw goes after the player who touched it. While both are made, a piece of the world asks about
         // this player alone (see Blow.IsLocalPlayers).
-        using var blow = Blow.Make();
+        using var blow = Blow.Make(CreatureStruck(receiver));
         using var kept = _netClient.UpdateManager.KeepPlace();
         var update = HasMembers ? CreateTouchUpdate(receiver, attack, callback: callback) : null;
         GameObject? before = null;
@@ -2005,8 +2021,7 @@ internal partial class CoopHits {
             TurnThrownBack(turned, before);
         } else if (update != null && _netClient.IsConnected) {
             update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
-            update.Strike = blow.Number;
-            SendBlow(update, receiver, kept);
+            SendBlow(update, blow, kept);
             NoteTraffic(
                 update.Scene, update.Path,
                 $"sent a touch through {update.Responder} {DescribeStriker(attack)} ({DescribeMoves(receiver)})"
@@ -2403,7 +2418,7 @@ internal partial class CoopHits {
         // A thing that a creature threw goes after the player who struck it, and goes by its name as they struck: what
         // the tink tells it can put it back into the pool, which takes its name off it. The tink is a strike of this
         // game's player, to what it tells too (see Blow.IsLocalPlayers)
-        using var blow = Blow.Make();
+        using var blow = Blow.Make(CreatureStruck(told));
         using var kept = _netClient.UpdateManager.KeepPlace();
         var turned = TurnThrownToLocalPlayer(tink.gameObject, out var before);
         var thrownPath = turned != null ? ThrownThings.PathOf(told.gameObject) : null;
@@ -2430,8 +2445,7 @@ internal partial class CoopHits {
                 TurnThrownBack(turned, before);
             } else if (CreateEventsUpdate(told, _toldRoom, from, thrownPath, place) is { } update &&
                        _netClient.IsConnected) {
-                update.Strike = blow.Number;
-                SendBlow(update, told, kept);
+                SendBlow(update, blow, kept);
                 NoteTraffic(
                     update.Scene, update.Path, $"sent {_toldRoom.Count} event(s) of a tink to {update.Responder}"
                 );
@@ -2633,7 +2647,8 @@ internal partial class CoopHits {
 
         var source = _directionSource;
         if (Replay(
-                update, "direction", () => SharedDice.Throw(dice, () => tink.SendHitInDirection(source, direction))
+                update, tink, "direction",
+                () => SharedDice.Throw(dice, () => tink.SendHitInDirection(source, direction))
             )) {
             NoteReplayed(update, "direction", true);
         }
@@ -2752,8 +2767,9 @@ internal partial class CoopHits {
         // Nothing strikes a thing while its tinks are off, as a ball of a fight that fell out of sight here a moment
         // before the one there was struck away on the last of its fall: told so all the same, it flew off once more from
         // where it lay, unseen, and was still away as the next volley called it (two test games, 12-22). One on its way
-        // to where theirs was struck waits for it
-        if (!CanBeStruck(told)) {
+        // to where theirs was struck waits for it. What struck a creature there strikes it here, whatever the creature
+        // does here as it comes (see ReplayHit)
+        if (OwnCreatures.Owning(told.gameObject) == null && !CanBeStruck(told)) {
             if (MayWait(update) && told.Fsm.ActiveState is { } here && told.Fsm.GetState(fromThere) is { } there &&
                 Entity.Action.FsmReader.StatesAfter(here).Contains(there)) {
                 return false;
@@ -2774,7 +2790,7 @@ internal partial class CoopHits {
         // judges a player (see OnFsmSendEvent and WalkSignHere)
         var answered = false;
         var decided = 0;
-        var played = Replay(update, "events", () => {
+        var played = Replay(update, told, "events", () => {
             for (var i = 0; i < events.Count; i++) {
                 var (eventName, dice) = events[i];
                 answered |= Answers(told, eventName);
@@ -3212,7 +3228,7 @@ internal partial class CoopHits {
 
         var flew = FliesOn(receiver);
         var answered = false;
-        if (!Replay(update, "touch", () => answered = AnswersAttack(
+        if (!Replay(update, receiver, "touch", () => answered = AnswersAttack(
                 () => SharedDice.Throw(touch.Dice, () => TellOfTouch(receiver, attack, callback)), touch.HitName
             ) || flew && !FliesOn(receiver))) {
             return true;

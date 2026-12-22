@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace SSMP.Networking.Packet.Data;
 
 /// <summary>
@@ -115,6 +117,14 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
     public bool Killed { get; set; }
 
     /// <summary>
+    /// For a blow on a creature that every game runs by itself, from the game that runs it: the state machines of the
+    /// creature and of its parts that the blow set off there, each by the number that every game works out for it (see
+    /// CoopSave.MachineNumberOf), and whether that game tells the others of its step, which comes right behind. It sets
+    /// off no other in the games that follow (see CoopSave.WhyNotSetOff). Null from any other game, which does not know.
+    /// </summary>
+    public Dictionary<uint, bool>? SetOff { get; set; }
+
+    /// <summary>
     /// For damage without a hit that is a tick of what a player left on a creature that every game runs by itself, the
     /// poison of a tool or the zap of a rod, or of what the room left on it, like the dust of a barnacle: its name (see
     /// CoopHits.OwnTags). "" for any other.
@@ -184,6 +194,7 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
             Took = Took,
             Sets = Sets,
             Killed = Killed,
+            SetOff = SetOff,
             Tag = Tag,
             ByNoPlayer = ByNoPlayer,
             AwardsJournal = AwardsJournal,
@@ -212,6 +223,12 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         packet.Write(Took);
         packet.Write(Sets);
         packet.Write(Killed);
+        packet.Write((byte) (SetOff == null ? 0 : SetOff.Count + 1));
+        foreach (var (machine, told) in SetOff ?? new()) {
+            packet.Write(machine);
+            packet.Write(told);
+        }
+
         packet.Write(Tag);
         packet.Write(ByNoPlayer);
         packet.Write(AwardsJournal);
@@ -240,6 +257,13 @@ internal class CoopHitUpdate : IPacketData, IMadeInOrder {
         Took = packet.ReadInt();
         Sets = packet.ReadUShort();
         Killed = packet.ReadBool();
+        if (packet.ReadByte() is var count and > 0) {
+            SetOff = new Dictionary<uint, bool>();
+            for (var i = 1; i < count; i++) {
+                SetOff[packet.ReadUInt()] = packet.ReadBool();
+            }
+        }
+
         Tag = packet.ReadString();
         ByNoPlayer = packet.ReadBool();
         AwardsJournal = packet.ReadBool();

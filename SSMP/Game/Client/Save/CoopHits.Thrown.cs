@@ -324,7 +324,7 @@ internal partial class CoopHits {
 
         TurnThrownToStriker(target, update);
 
-        if (Replay(update, "hurt", fliesOn ? rock!.Break : damager.SendHeroDamagedEvent)) {
+        if (Replay(update, damager, "hurt", fliesOn ? rock!.Break : damager.SendHeroDamagedEvent)) {
             NoteTraffic(update.Scene, update.Path, $"got a hurt of the partner, replayed{AfterWaiting(update)}");
         }
         return true;

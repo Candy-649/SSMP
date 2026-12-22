@@ -1031,6 +1031,7 @@ internal partial class CoopSave {
 
         // The creature, or the part of it that takes its steps as it does
         var creature = machine.gameObject;
+        NoteSetOff(self, false);
 
         // What the checks of a move found in the game of the player whose thing set it off, as it goes out of the move
         // (see CoopSave.OwnToolChecks)
@@ -1347,16 +1348,15 @@ internal partial class CoopSave {
         var picks = PicksAPart(toState);
         var places = PlacesByPlayer(toState);
 
-        // A blow of another player does not set it off while it is behind the game that tells the blow, whose step at
-        // it comes right behind (see CoopSave.OwnBlows), but for a part of a creature that tells no such step (see
-        // TakeStepHere)
-        if (follows && !dies && IsBehindBlow(self) &&
-            (!OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame)) {
+        // A blow of another player does not set off what it did not set off in the game that runs the creature, nor what
+        // is behind that game, whose step at the blow comes right behind (see CoopSave.OwnBlows)
+        if (follows && !dies && WhyNotSetOff(
+                self, !OwnCreatures.IsPart(creature) || waitedFor || picks || places || toldInEveryGame
+            ) is { } why) {
             MachineSwitchToStateField?.SetValue(self, null);
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' is not set off from '{self.ActiveStateName}' to " +
-                $"'{toState.Name}' of '{self.Name}' by blow {Blow.Now!.Number} of the player " +
-                $"{Blow.Now.Player}, as it is on its way to steps of the scene host's from before it"
+                $"'{toState.Name}' of '{self.Name}' by blow {Blow.Now!.Number} of the player {Blow.Now.Player}, {why}"
             );
             return;
         }
@@ -1695,6 +1695,8 @@ internal partial class CoopSave {
                 $" after {step.Counts.Count / 2} kinds of rolls, as the members in the room are told" +
                 FacingChecksOf(self.ActiveState)
             );
+            NoteSetOff(self, true);
+
             // With what another state machine that told it to go on set on it there, which the others take with the
             // step: the nest that drops a worm sets on it which nest it is, which it comes out of, and in a game that
             // follows, whose nest had picked another worm of the pool or none, the worm came out of a nest it went out
@@ -2084,6 +2086,10 @@ internal partial class CoopSave {
             self.NonFatalHit(ignoreEvasion);
             return;
         }
+
+        // One whose state machines play its death already, which the game never marks dead, takes a blow of another
+        // player that comes late as the game has it, but drops what it drops only once (review of 99a44067)
+        disallowDropFlying |= CoopHits.ReplayFoundNoHealth && OwnCreatures.IsMarkedDead(self.gameObject);
 
         var steps = tells && !othersToTell ? new List<(CoopSaveUpdate Word, bool Handed)>() : null;
         var starts = own && _dying.TryAdd(self, steps);
@@ -3089,6 +3095,12 @@ internal partial class CoopSave {
         }
 
         if (!creature.activeInHierarchy || hasHealth && health.isDead) {
+            // Its death there counts here too: one that had died here of a blow of theirs, which tells no death, and came
+            // back, would take the next one that this game tells for this one there, and live on (review of 99a44067)
+            if (update.PartCount == 2) {
+                OwnCreatures.TakeDeath(creature, update.Sequence);
+            }
+
             Logger.Info(
                 $"[Own creatures] {player.Username}'s game told of '{place}', which is dead or not out here" +
                 (update.PartCount is 1 or 2 ? ", and dead there too" : $", and went to '{update.StateName}' there")
@@ -7569,12 +7581,17 @@ internal partial class CoopSave {
             var steps = line.Steps;
             var onItsWay = false;
             List<(ClientPlayerData Player, CoopSaveUpdate Step, bool ByItself)>? kept = null;
-            if (line.MoveThrough is var (fsm, first)) {
-                if (fsm.FsmComponent == null) {
-                    _stepsInLine.Remove(creature);
+            // Gone with the creature, or with the part of it alone whose move the line waited for: the rest go on
+            if (line.MoveThrough is var (gone, _) && gone.FsmComponent == null) {
+                if (creature == null) {
+                    _stepsInLine.Remove(creature!);
                     continue;
                 }
 
+                line.MoveThrough = null;
+            }
+
+            if (line.MoveThrough is var (fsm, first)) {
                 onItsWay = _keptOwnSteps.TryGetValue(fsm, out kept);
                 if (!_ownWays.Contains(fsm) && (onItsWay
                         ? ReachesByItself(fsm, kept![0].Step.StateName)

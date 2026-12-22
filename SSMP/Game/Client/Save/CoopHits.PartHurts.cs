@@ -154,7 +154,7 @@ internal partial class CoopHits {
             return true;
         }
 
-        if (!Replay(update, "hurt", () => machine.SendEvent(eventName))) {
+        if (!Replay(update, machine, "hurt", () => machine.SendEvent(eventName))) {
             return true;
         }
 

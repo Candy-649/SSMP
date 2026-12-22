@@ -181,7 +181,7 @@ internal partial class CoopHits {
         string by,
         bool byNoPlayer
     ) {
-        using var blow = Blow.Make(byNoPlayer);
+        using var blow = Blow.Make(CreatureStruck(health), byNoPlayer);
         using var kept = _netClient.UpdateManager.KeepPlace();
         using var loss = new Loss(health);
         var deaths = OwnCreatures.DeathsOf(health.gameObject);
@@ -225,9 +225,8 @@ internal partial class CoopHits {
         update.AwardsJournal = byNoPlayer && health.WillAwardJournalKill;
         loss.WriteTo(update);
         update.Hit = AppendRolls(update.Hit, dice, hitName ?? "", seeds);
-        update.Strike = blow.Number;
         update.Killed = OwnCreatures.DeathsOf(health.gameObject) > deaths;
-        SendBlow(update, health, kept);
+        SendBlow(update, blow, kept);
         NoteTraffic(
             update.Scene, update.Path,
             $"sent {what} on {update.Responder}{by}" +
