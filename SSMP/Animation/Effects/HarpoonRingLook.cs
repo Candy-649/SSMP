@@ -199,8 +199,8 @@ internal class HarpoonRingLook : ILook {
     }
 
     /// <summary>
-    /// Writes what the local ring shows: where it is in the room, what shows on it, and its sprite's clip, where in it
-    /// the sprite is and at what speed.
+    /// Writes what the local ring shows: where it is in the room, what shows on it, and what its sprite plays (see
+    /// <see cref="ClipPlay"/>).
     /// </summary>
     private static byte[] Write(RingParts ring, Look look) {
         using var stream = new MemoryStream();
@@ -211,13 +211,7 @@ internal class HarpoonRingLook : ILook {
                              (look.SnowOn ? 8 : 0)));
         writer.Write(look.BurstId);
         writer.Write(look.SnowId);
-        writer.Write(look.PlayId);
-        var animator = ring.Animator;
-        var clip = animator != null ? animator.CurrentClip : null;
-        writer.Write(clip?.name ?? "");
-        // Never quite its start: a clip played again from its very start while it plays doesn't start again
-        writer.Write(clip != null ? Mathf.Max(animator!.ClipTimeSeconds, 0.0001f) : 0f);
-        writer.Write(clip != null ? animator!.ClipFps : 0f);
+        ClipPlay.Of(ring.Animator, look.PlayId).Write(writer);
         writer.Flush();
         return stream.ToArray();
     }
@@ -260,10 +254,7 @@ internal class HarpoonRingLook : ILook {
         var flags = reader.ReadByte();
         var burstId = reader.ReadByte();
         var snowId = reader.ReadByte();
-        var playId = reader.ReadByte();
-        var clipName = reader.ReadString();
-        var clipTime = reader.ReadSingle();
-        var fps = reader.ReadSingle();
+        var clipPlay = ClipPlay.Read(reader);
 
         if (!playerObject.TryGetComponent<HarpoonRingShown>(out var shown)) {
             shown = playerObject.AddComponent<HarpoonRingShown>();
@@ -292,10 +283,10 @@ internal class HarpoonRingLook : ILook {
         // was heard of them is kept for each player
         var burst = burstId != shown.BurstId;
         var snow = snowId != shown.SnowId;
-        var play = playId != shown.PlayId;
+        var play = clipPlay.Count != shown.PlayId;
         shown.BurstId = burstId;
         shown.SnowId = snowId;
-        shown.PlayId = playId;
+        shown.PlayId = clipPlay.Count;
 
         // Of two other players who hang on one ring, the ring shows the hold of the first, and the other's from where it
         // is once that is over: it went back and forth between both, as their counts differ (review of 209bdde)
@@ -336,13 +327,8 @@ internal class HarpoonRingLook : ILook {
             Restart(ring.Snow);
         }
 
-        if (!play || ring.Animator == null || clipName.Length == 0) {
-            return;
-        }
-
-        var clip = ring.Animator.GetClipByName(clipName);
-        if (clip != null) {
-            ring.Animator.Play(clip, clipTime, fps);
+        if (play && ring.Animator != null) {
+            clipPlay.PlayOn(ring.Animator);
         }
     }
 

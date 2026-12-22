@@ -133,14 +133,9 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     internal static tk2dSpriteAnimator? LocalAnimator { get; private set; }
 
     /// <summary>
-    /// What the local needle played last: counted round, so that playing the same clip again counts, its clip, where in
-    /// it the clip started and at what speed, and when, in game time.
+    /// How many clips the local needle started, counted round, so that playing the same clip again counts.
     /// </summary>
     private static byte _playId;
-    private static string _clip = "";
-    private static float _clipStart;
-    private static float _fps;
-    private static float _playedAt;
 
     /// <summary>
     /// How many times the local needle's thread started, counted round, and whether it was on in the last frame.
@@ -257,14 +252,10 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Notes a clip that the local needle plays, which goes with the next look of it.
+    /// Notes that the local needle plays a clip, which goes with the next look of it.
     /// </summary>
-    internal static void OnLocalClip(tk2dSpriteAnimationClip clip, float clipStartTime, float overrideFps) {
+    internal static void OnLocalClip() {
         _playId++;
-        _clip = clip.name ?? "";
-        _clipStart = clipStartTime;
-        _fps = overrideFps;
-        _playedAt = Time.time;
     }
 
     /// <summary>
@@ -393,11 +384,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
         writer.Write(scale.x);
         writer.Write(scale.y);
         writer.Write(angle);
-        writer.Write(_playId);
-        writer.Write(_clip);
-        // How far into the clip the needle is now, so that a clip first heard late starts there
-        writer.Write(_clipStart + Mathf.Max(0f, Time.time - _playedAt));
-        writer.Write(_fps);
+        ClipPlay.Of(LocalAnimator, _playId).Write(writer);
         writer.Write(_threadId);
         writer.Flush();
         return stream.ToArray();
@@ -484,10 +471,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
         var position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var scale = new Vector2(reader.ReadSingle(), reader.ReadSingle());
         var angle = reader.ReadSingle();
-        var playId = reader.ReadByte();
-        var clipName = reader.ReadString();
-        var clipTime = reader.ReadSingle();
-        var fps = reader.ReadSingle();
+        var play = ClipPlay.Read(reader);
         var threadId = reader.ReadByte();
 
         var heard = Heard(playerObject);
@@ -509,10 +493,9 @@ internal class HeroHarpoon : AnimationEffect, ILook {
 
         copy.Pin();
 
-        if (playId != copy.PlayId) {
-            copy.PlayId = playId;
-            if (PlayClip(copy, clipName, clipTime, fps) && changed && clipName == WallHitClip &&
-                clipTime <= SparkLateBy) {
+        if (play.Count != copy.PlayId) {
+            copy.PlayId = play.Count;
+            if (PlayClip(copy, play) && changed && play is { Clip: WallHitClip, Time: <= SparkLateBy }) {
                 RaiseSpark(copy.transform.position);
             }
         }
@@ -531,19 +514,17 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// Plays a clip of the needle on its copy, from where the other player's needle is in it.
     /// </summary>
     /// <returns>Whether the clip was started.</returns>
-    private static bool PlayClip(HeroHarpoonNeedleCopy copy, string clipName, float clipTime, float fps) {
-        if (clipName.Length == 0 || !copy.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
+    private static bool PlayClip(HeroHarpoonNeedleCopy copy, ClipPlay play) {
+        if (play.Clip.Length == 0 || !copy.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
             return false;
         }
 
-        var clip = animator.GetClipByName(clipName);
-        if (clip == null) {
-            Logger.Warn($"The harpoon's needle has no clip '{clipName}' to play for another player");
-            return false;
+        if (play.PlayOn(animator)) {
+            return true;
         }
 
-        animator.Play(clip, clipTime, fps);
-        return true;
+        Logger.Warn($"The harpoon's needle has no clip '{play.Clip}' to play for another player");
+        return false;
     }
 
     /// <summary>

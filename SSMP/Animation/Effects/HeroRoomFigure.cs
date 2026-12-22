@@ -406,25 +406,20 @@ internal class HeroRoomFigure : ILook {
     ) => _watcher?.Played(self);
 
     /// <summary>
-    /// Writes what the room's figure of the local hero plays to its look: how many clips it started so far, so that a
-    /// clip is started once however often it is said, where the figure is in the room, the clip it plays, from where it
-    /// is in it now and how fast, and where the figure stands and how it is turned, within what it is part of.
+    /// Writes what the room's figure of the local hero plays to its look: where the figure is in the room, what it plays
+    /// (see <see cref="ClipPlay"/>), and where the figure stands and how it is turned, within what it is part of.
     /// </summary>
     /// <param name="plays">How many clips the figure started so far, counted round.</param>
     /// <param name="path">The path of the figure in its room.</param>
     /// <param name="figure">The animator of the figure.</param>
     internal static byte[] Write(byte plays, string path, tk2dSpriteAnimator figure) {
-        var clip = figure.CurrentClip;
         var position = figure.transform.localPosition;
 
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write(Shown);
-        writer.Write(plays);
         writer.Write(path);
-        writer.Write(clip != null ? clip.name : "");
-        writer.Write(clip != null ? figure.ClipTimeSeconds : 0f);
-        writer.Write(figure.ClipFps);
+        ClipPlay.Of(figure, plays).Write(writer);
         writer.Write(position.x);
         writer.Write(position.y);
         writer.Write(position.z);
@@ -443,18 +438,14 @@ internal class HeroRoomFigure : ILook {
     /// <param name="figure">The animator of the figure.</param>
     /// <param name="offset">Where the figure is from the hero.</param>
     internal static byte[] WriteLoose(byte plays, string key, tk2dSpriteAnimator figure, Vector3 offset) {
-        var clip = figure.CurrentClip;
         var scale = figure.transform.lossyScale;
         var thrown = ThrownThings.TryGetMark(figure.gameObject, out var mark) ? mark.Key ?? "" : "";
 
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write(ShownLoose);
-        writer.Write(plays);
         writer.Write(key);
-        writer.Write(clip != null ? clip.name : "");
-        writer.Write(clip != null ? figure.ClipTimeSeconds : 0f);
-        writer.Write(figure.ClipFps);
+        ClipPlay.Of(figure, plays).Write(writer);
         writer.Write(offset.x);
         writer.Write(offset.y);
         writer.Write(offset.z);
@@ -512,27 +503,21 @@ internal class HeroRoomFigure : ILook {
             return;
         }
 
-        byte plays;
         string path;
-        string clipName;
-        float clipTime;
-        float fps;
+        ClipPlay play;
         Vector3 position;
         float angle;
         try {
             using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
-            plays = reader.ReadByte();
             path = reader.ReadString();
-            clipName = reader.ReadString();
-            clipTime = reader.ReadSingle();
-            fps = reader.ReadSingle();
+            play = ClipPlay.Read(reader);
             position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             angle = reader.ReadSingle();
         } catch (IOException) {
             return;
         }
 
-        copy.Show(plays, path, clipName, clipTime, fps, position + new Vector3(0f, 0f, CopyBehind), angle);
+        copy.Show(path, play, position + new Vector3(0f, 0f, CopyBehind), angle);
     }
 
     /// <inheritdoc/>
@@ -546,22 +531,16 @@ internal class HeroRoomFigure : ILook {
     /// Shows the copy of a figure made during play, from the look that <see cref="WriteLoose"/> wrote.
     /// </summary>
     private static void PlayLoose(RoomFigureCopy copy, byte[] info) {
-        byte plays;
         string key;
-        string clipName;
-        float clipTime;
-        float fps;
+        ClipPlay play;
         Vector3 offset;
         Vector3 scale;
         float angle;
         string thrown;
         try {
             using var reader = new BinaryReader(new MemoryStream(info, 1, info.Length - 1));
-            plays = reader.ReadByte();
             key = reader.ReadString();
-            clipName = reader.ReadString();
-            clipTime = reader.ReadSingle();
-            fps = reader.ReadSingle();
+            play = ClipPlay.Read(reader);
             offset = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             scale = new Vector3(reader.ReadSingle(), reader.ReadSingle(), 1f);
             angle = reader.ReadSingle();
@@ -570,9 +549,7 @@ internal class HeroRoomFigure : ILook {
             return;
         }
 
-        var shown = copy.ShowLoose(
-            plays, key, clipName, clipTime, fps, offset + new Vector3(0f, 0f, CopyBehind), scale, angle
-        );
+        var shown = copy.ShowLoose(key, play, offset + new Vector3(0f, 0f, CopyBehind), scale, angle);
 
         // With every update rather than when the copy is made: the copy stays for a thing that shows the player right
         // after another one did, if the update between them that let them go was lost on the way
@@ -953,22 +930,11 @@ internal class RoomFigureCopy : MonoBehaviour {
     /// Shows the copy of the figure at a path, made now if there is none of it yet, and plays on it the clip that the
     /// player's figure plays when the player's figure started one since.
     /// </summary>
-    /// <param name="plays">How many clips the player's figure started so far.</param>
     /// <param name="path">The path of the figure in its room.</param>
-    /// <param name="clipName">The name of the clip that it plays.</param>
-    /// <param name="clipTime">How far into the clip it is, in seconds.</param>
-    /// <param name="fps">How fast it plays the clip.</param>
+    /// <param name="play">What the player's figure plays.</param>
     /// <param name="position">Where the copy goes, within what the figure is part of.</param>
     /// <param name="angle">How far the copy is turned there, in degrees.</param>
-    public void Show(
-        byte plays,
-        string path,
-        string clipName,
-        float clipTime,
-        float fps,
-        Vector3 position,
-        float angle
-    ) {
+    public void Show(string path, ClipPlay play, Vector3 position, float angle) {
         var made = false;
         if (_copy == null || _path != path || _loose) {
             RemoveCopy();
@@ -1001,7 +967,7 @@ internal class RoomFigureCopy : MonoBehaviour {
         _position = position;
         var turn = _copy.transform.localEulerAngles;
         _copy.transform.localEulerAngles = new Vector3(turn.x, turn.y, angle);
-        Play(made, plays, clipName, clipTime, fps);
+        Play(made, play);
         if (made) {
             _shown = true;
             HeroChildEffects.ShowBodyUnlessHidden(gameObject);
@@ -1013,25 +979,13 @@ internal class RoomFigureCopy : MonoBehaviour {
     /// figure of the same thing in this game if there is none of it yet, and kept where the figure is from the
     /// player's character (see <see cref="HeroRoomFigure.MakeLooseCopy"/>).
     /// </summary>
-    /// <param name="plays">How many clips the player's figure started so far.</param>
     /// <param name="key">What names the figure in every game.</param>
-    /// <param name="clipName">The name of the clip that it plays.</param>
-    /// <param name="clipTime">How far into the clip it is, in seconds.</param>
-    /// <param name="fps">How fast it plays the clip.</param>
+    /// <param name="play">What the player's figure plays.</param>
     /// <param name="offset">Where the figure is from the player's character.</param>
     /// <param name="scale">How big the figure is, and which way it faces.</param>
     /// <param name="angle">How far the figure is turned, in degrees.</param>
     /// <returns>Whether the copy shows.</returns>
-    public bool ShowLoose(
-        byte plays,
-        string key,
-        string clipName,
-        float clipTime,
-        float fps,
-        Vector3 offset,
-        Vector3 scale,
-        float angle
-    ) {
+    public bool ShowLoose(string key, ClipPlay play, Vector3 offset, Vector3 scale, float angle) {
         var made = false;
         if (_copy == null || _path != key || !_loose) {
             RemoveCopy();
@@ -1060,7 +1014,7 @@ internal class RoomFigureCopy : MonoBehaviour {
         _scale = scale;
         _angle = angle;
         Follow();
-        Play(made, plays, clipName, clipTime, fps);
+        Play(made, play);
         if (made) {
             _shown = true;
             HeroChildEffects.ShowBodyUnlessHidden(gameObject);
@@ -1080,22 +1034,13 @@ internal class RoomFigureCopy : MonoBehaviour {
     /// Starts on the copy the clip that the player's figure plays, when the copy is new or the player's figure started
     /// a clip since the copy last did.
     /// </summary>
-    private void Play(bool made, byte plays, string clipName, float clipTime, float fps) {
+    private void Play(bool made, ClipPlay play) {
         // Said again while the same clip goes on, it is not started again; a clip started since that was lost on the
         // way starts from where the player's figure is in it now
-        if (made || (sbyte) (plays - _plays) > 0) {
-            _plays = plays;
-
-            var clip = _animator != null && clipName.Length > 0 ? _animator.GetClipByName(clipName) : null;
-            if (clip != null) {
-                // A clip that plays once stays on its last frame after its end, where a time past the end would show
-                // its first frame until the next update
-                var clipFps = fps > 0f ? fps : clip.fps;
-                if (clip.wrapMode == tk2dSpriteAnimationClip.WrapMode.Once && clipFps > 0f && clip.frames.Length > 0) {
-                    clipTime = Mathf.Min(clipTime, (clip.frames.Length - 0.01f) / clipFps);
-                }
-
-                _animator!.Play(clip, clipTime, fps);
+        if (made || play.Count != _plays) {
+            _plays = play.Count;
+            if (_animator != null) {
+                play.PlayOn(_animator);
             }
         }
     }

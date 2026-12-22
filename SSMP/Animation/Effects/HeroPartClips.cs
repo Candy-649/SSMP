@@ -93,7 +93,7 @@ internal class HeroPartClips : AnimationEffect {
 
         // The needle of the harpoon, whose clips go with where it is (see HeroHarpoon)
         if (ReferenceEquals(self, HeroHarpoon.LocalAnimator)) {
-            HeroHarpoon.OnLocalClip(clip, clipStartTime, overrideFps);
+            HeroHarpoon.OnLocalClip();
             return;
         }
 
