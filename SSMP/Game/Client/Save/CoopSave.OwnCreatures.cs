@@ -3610,9 +3610,7 @@ internal partial class CoopSave {
                     $"this member has just come into, {off.magnitude:F1} away from where it is there, and is moved " +
                     "by that"
                 );
-                transform.position += off;
-                MoveOwnSteps(creature, off);
-                ForgetRounds(creature);
+                PutAt(creature, transform.position + off);
             } else if (off.magnitude > OwnCreatureDrift) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' as in {player.Username}'s game, " +
@@ -3749,10 +3747,6 @@ internal partial class CoopSave {
         var stays = StaysAtPut(fsm, update);
         var putThere = PutsThere(fsm, update, stays);
         var away = Vector2.Distance(transform.position, there);
-        if (putThere) {
-            MoveOwnSteps(creature, there - transform.position);
-            ForgetRounds(creature);
-        }
 
         // Drawn to the character of the player who extracts from it, of an extraction that the step goes into
         FollowExtractAsTold(player, fsm, update);
@@ -3934,7 +3928,7 @@ internal partial class CoopSave {
                 );
             } else {
                 if (!stays) {
-                    transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
+                    PutAt(creature, new Vector2(update.Values[0], update.Values[1]));
                     transform.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
                 }
 
@@ -3962,7 +3956,7 @@ internal partial class CoopSave {
         } else if (PutsThere(fsm, update, stays)) {
             // A thing that flies by itself, which a player touched there, goes off where it was there (see
             // IsFlyingThing)
-            transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
+            PutAt(creature, new Vector2(update.Values[0], update.Values[1]));
         }
 
         // The rolls and tells of its own state machine alone, the rest of the creature's going on from here as the
@@ -7865,6 +7859,20 @@ internal partial class CoopSave {
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Puts a creature that every game runs by itself, or a part of one, at a place where another game has it. What is
+    /// kept of where it was goes with it, whatever put it there: its own steps, one of which a step of the other game's
+    /// may be found to be later, and what it had left to make up of its round, of which nothing is left now. After any
+    /// other put but that of a step, it was drawn on past where it had just been put by what it had to make up before.
+    /// </summary>
+    private void PutAt(GameObject creature, Vector2 place) {
+        var body = OwnCreatures.BodyOf(creature);
+        var by = (Vector3) (place - (Vector2) body.position);
+        body.position += by;
+        MoveOwnSteps(creature, by);
+        ForgetRounds(creature);
     }
 
     /// <summary>

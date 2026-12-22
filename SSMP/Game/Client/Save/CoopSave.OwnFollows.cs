@@ -157,7 +157,7 @@ internal partial class CoopSave {
                 }
 
                 GamePatcher.KeepAfterTarget(machine);
-                var at = moving.transform.position;
+                var at = OwnCreatures.BodyOf(moving).position;
                 var speed = body.linearVelocity;
                 SendToRoomMembers(new CoopSaveUpdate {
                     Kind = CoopSaveUpdateKind.OwnCreature,
@@ -243,7 +243,7 @@ internal partial class CoopSave {
     /// <param name="word">Where that of the game that runs it was.</param>
     /// <param name="turned">Whether it is the first word of the game that it was handed to.</param>
     private void PutIfFar(GameObject moving, OwnFollow word, bool turned) {
-        var at = moving.transform.position;
+        var at = OwnCreatures.BodyOf(moving).position;
         var away = Vector2.Distance(word.Place, at);
         NoteFollowing(moving, word, away);
         if (_followHeldAfterKnock.TryGetValue(moving, out var until) && Time.unscaledTime < until ||
@@ -266,8 +266,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Puts a creature where that of the game that runs it was as it told so, going as fast as it went there.
     /// </summary>
-    private static void PutThere(GameObject moving, OwnFollow word) {
-        moving.transform.position = new Vector3(word.Place.x, word.Place.y, moving.transform.position.z);
+    private void PutThere(GameObject moving, OwnFollow word) {
+        PutAt(moving, word.Place);
         if (moving.TryGetComponent<Rigidbody2D>(out var body)) {
             body.linearVelocity = word.Speed;
         }

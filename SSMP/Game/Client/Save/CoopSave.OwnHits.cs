@@ -193,8 +193,7 @@ internal partial class CoopSave {
                 $"{(put ? "was there" : "is here")}, {away:F1} away"
             );
             if (put) {
-                var transform = creature.transform;
-                transform.position = new Vector3(update.Values[0], update.Values[1], transform.position.z);
+                PutAt(creature, new Vector2(update.Values[0], update.Values[1]));
             }
 
             // The move is this game's own before the way is taken: where the word is played as the state machine gets
