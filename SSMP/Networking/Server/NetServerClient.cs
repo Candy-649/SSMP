@@ -143,8 +143,7 @@ internal class NetServerClient : IDisposable {
             ushort newId;
             do {
                 newId = _lastId++;
-            } while (UsedIds.ContainsKey(newId) || newId == SSMP.Networking.Packet.Data.CoopTargets.Everyone ||
-                     newId == SSMP.Networking.Packet.Data.CoopTargets.SceneHost);
+            } while (UsedIds.ContainsKey(newId) || !SSMP.Networking.Packet.Data.CoopTargets.IsPlayer(newId));
 
             UsedIds[newId] = 0;
             return newId;

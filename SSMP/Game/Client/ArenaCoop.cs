@@ -8,6 +8,7 @@ using SSMP.Game.Client.Entity;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
+using SSMP.Networking.Packet.Update;
 using SSMP.Ui;
 using SSMP.Util;
 using UnityEngine;
@@ -1520,7 +1521,8 @@ internal partial class ArenaCoop {
             return;
         }
 
-        _netClient.UpdateManager.SetBattleSceneUpdate(
+        _netClient.UpdateManager.QueueInOrder(
+            ServerUpdatePacketId.BattleSceneUpdate,
             new BattleSceneUpdate {
                 SceneName = SceneManager.GetActiveScene().name,
                 Path = path,

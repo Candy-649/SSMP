@@ -351,126 +351,16 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     }
 
     /// <summary>
-    /// Add the state of an arena that a player in the same scene sent to the current packet.
+    /// Add something that happened in the world of another player's game to the current packet, as it came: whatever it
+    /// carries goes on, and the packets to the other players hold the same one, which nothing changes any more. Copied
+    /// field by field here, it dropped what it was given later: whether a creature blocked a blow came to no game, so
+    /// that a blow that the knight blocked wounded it in every other game.
     /// </summary>
-    /// <param name="update">The state of the arena.</param>
-    public void AddBattleSceneUpdateData(BattleSceneUpdate update) {
+    /// <param name="packetId">The ID of its kind.</param>
+    /// <param name="update">What happened.</param>
+    public void AddInOrder<T>(ClientUpdatePacketId packetId, T update) where T : IMadeInOrder, new() {
         lock (Lock) {
-            var battleSceneUpdateCollection =
-                GetOrCreateCollection<BattleSceneUpdate>(ClientUpdatePacketId.BattleSceneUpdate);
-            battleSceneUpdateCollection.DataInstances.Add(
-                new BattleSceneUpdate {
-                    PlayerId = update.PlayerId,
-                    SceneName = update.SceneName,
-                    Path = update.Path,
-                    Status = update.Status,
-                    Wave = update.Wave,
-                    Enemies = update.Enemies,
-                    Order = update.Order
-                }
-            );
-        }
-    }
-
-    /// <summary>
-    /// Add something that happened in a room of a player in the same scene to the current packet.
-    /// </summary>
-    /// <param name="update">What happened in the room.</param>
-    public void AddBossRoomUpdateData(BossRoomUpdate update) {
-        lock (Lock) {
-            var bossRoomUpdateCollection = GetOrCreateCollection<BossRoomUpdate>(ClientUpdatePacketId.BossRoomUpdate);
-            bossRoomUpdateCollection.DataInstances.Add(
-                new BossRoomUpdate {
-                    PlayerId = update.PlayerId,
-                    SceneName = update.SceneName,
-                    Kind = update.Kind,
-                    Path = update.Path,
-                    FsmName = update.FsmName,
-                    FromState = update.FromState,
-                    ToState = update.ToState,
-                    EventName = update.EventName,
-                    VariableName = update.VariableName,
-                    DialogueSheet = update.DialogueSheet,
-                    DialogueKey = update.DialogueKey,
-                    DialogueText = update.DialogueText,
-                    Order = update.Order
-                }
-            );
-        }
-    }
-
-    /// <summary>
-    /// Add an update of a two-player save from another player to the current packet.
-    /// </summary>
-    /// <param name="update">The update of the two-player save.</param>
-    public void AddCoopSaveUpdateData(CoopSaveUpdate update) {
-        lock (Lock) {
-            var coopSaveUpdateCollection = GetOrCreateCollection<CoopSaveUpdate>(ClientUpdatePacketId.CoopSaveUpdate);
-            coopSaveUpdateCollection.DataInstances.Add(
-                new CoopSaveUpdate {
-                    PlayerId = update.PlayerId,
-                    TargetId = update.TargetId,
-                    Kind = update.Kind,
-                    Key = update.Key,
-                    PartnerKey = update.PartnerKey,
-                    Part = update.Part,
-                    PartCount = update.PartCount,
-                    Records = update.Records,
-                    ItemScenes = update.ItemScenes,
-                    ItemIds = update.ItemIds,
-                    FlagNames = update.FlagNames,
-                    FlagValues = update.FlagValues,
-                    Scene = update.Scene,
-                    ObjectPath = update.ObjectPath,
-                    FsmName = update.FsmName,
-                    StateName = update.StateName,
-                    WishNames = update.WishNames,
-                    WishValues = update.WishValues,
-                    PlayTime = update.PlayTime,
-                    Sequence = update.Sequence,
-                    Amounts = update.Amounts,
-                    Values = update.Values,
-                    Names = update.Names,
-                    Bytes = update.Bytes,
-                    Order = update.Order,
-                    Frame = update.Frame
-                }
-            );
-        }
-    }
-
-    /// <summary>
-    /// Add a hit in a two-player save from another player to the current packet.
-    /// </summary>
-    /// <param name="update">The hit.</param>
-    public void AddCoopHitUpdateData(CoopHitUpdate update) {
-        lock (Lock) {
-            // All that the hit carries goes on. Built here field by field, it dropped what the hit was given later:
-            // whether a creature blocked a blow, and whether something that breaks counted a hit, came to no game, so
-            // a blow that the knight blocked wounded it in every other game and a lantern broke a hit early there
-            // (review)
-            var coopHitUpdateCollection = GetOrCreateCollection<CoopHitUpdate>(ClientUpdatePacketId.CoopHitUpdate);
-            coopHitUpdateCollection.DataInstances.Add(update.Copy());
-        }
-    }
-
-    /// <summary>
-    /// Add a comparison of the state of the room in a two-player save from another player to the current packet.
-    /// </summary>
-    /// <param name="update">The comparison.</param>
-    public void AddCoopCheckUpdateData(CoopCheckUpdate update) {
-        lock (Lock) {
-            var coopCheckUpdateCollection =
-                GetOrCreateCollection<CoopCheckUpdate>(ClientUpdatePacketId.CoopCheckUpdate);
-            coopCheckUpdateCollection.DataInstances.Add(
-                new CoopCheckUpdate {
-                    PlayerId = update.PlayerId,
-                    TargetId = update.TargetId,
-                    Kind = update.Kind,
-                    Data = update.Data,
-                    Order = update.Order
-                }
-            );
+            GetOrCreateCollection<T>(packetId).DataInstances.Add(update);
         }
     }
 

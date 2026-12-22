@@ -16,9 +16,18 @@ internal class BossRoomUpdate : IPacketData, IMadeInOrder {
     public ushort PlayerId { get; set; }
 
     /// <summary>
+    /// Who the update goes to: the other players in the room, or every other player wherever they are, like that a
+    /// player waits for them (see <see cref="CoopTargets"/>).
+    /// </summary>
+    public ushort TargetId { get; set; } = CoopTargets.Room;
+
+    /// <summary>
     /// The name of the scene that the room is in.
     /// </summary>
     public string SceneName { get; set; } = "";
+
+    /// <inheritdoc />
+    string IMadeInOrder.Scene => SceneName;
 
     /// <summary>
     /// What happened in the room.
@@ -77,6 +86,7 @@ internal class BossRoomUpdate : IPacketData, IMadeInOrder {
     /// <inheritdoc />
     public void WriteData(IPacket packet) {
         packet.Write(PlayerId);
+        packet.Write(TargetId);
         packet.Write(SceneName);
         packet.Write((byte) Kind);
         packet.Write(Path);
@@ -94,6 +104,7 @@ internal class BossRoomUpdate : IPacketData, IMadeInOrder {
     /// <inheritdoc />
     public void ReadData(IPacket packet) {
         PlayerId = packet.ReadUShort();
+        TargetId = packet.ReadUShort();
         SceneName = packet.ReadString();
         Kind = (BossRoomUpdateKind) packet.ReadByte();
         Path = packet.ReadString();

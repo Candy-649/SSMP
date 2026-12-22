@@ -413,7 +413,7 @@ internal partial class BossRoomCoop {
         var heroController = HeroController.instance;
         if (heroController != null && held.Shape.Contains(heroController.transform.position)) {
             UiManager.InternalChatBox.AddMessage(WaitingMessage);
-            Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+            Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
         } else {
             UiManager.InternalChatBox.AddMessage(TeammateWaitingMessage);
         }

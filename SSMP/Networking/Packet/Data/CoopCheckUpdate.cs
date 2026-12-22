@@ -25,6 +25,11 @@ internal class CoopCheckUpdate : IPacketData, IMadeInOrder {
     public ushort TargetId { get; set; }
 
     /// <summary>
+    /// None: a comparison goes to one player, whose game knows the room from what it carries.
+    /// </summary>
+    string IMadeInOrder.Scene => "";
+
+    /// <summary>
     /// What the update is.
     /// </summary>
     public CoopCheckKind Kind { get; set; }

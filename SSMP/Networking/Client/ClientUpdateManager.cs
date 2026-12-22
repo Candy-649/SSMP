@@ -290,26 +290,6 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     }
 
     /// <summary>
-    /// Add the state of an arena in the current scene to the current packet.
-    /// </summary>
-    /// <param name="update">The state of the arena.</param>
-    public void SetBattleSceneUpdate(BattleSceneUpdate update) {
-        lock (Lock) {
-            QueueInOrder(ServerUpdatePacketId.BattleSceneUpdate, update);
-        }
-    }
-
-    /// <summary>
-    /// Add something that happened in a room whose gates are closed by an FSM to the current packet.
-    /// </summary>
-    /// <param name="update">What happened in the room.</param>
-    public void SetBossRoomUpdate(BossRoomUpdate update) {
-        lock (Lock) {
-            QueueInOrder(ServerUpdatePacketId.BossRoomUpdate, update);
-        }
-    }
-
-    /// <summary>
     /// How many updates of a two-player save were added to a packet, but for those that were taken back (see
     /// <see cref="TakeBackCoopSaveUpdates"/>).
     /// </summary>
@@ -323,13 +303,15 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
 
     /// <summary>
     /// Adds what happens in the world of this game to the current packet, numbered among all of it that this game
-    /// queued, whatever its kind (see <see cref="IMadeInOrder"/>). Called within the lock.
+    /// queued, whatever its kind (see <see cref="IMadeInOrder"/>).
     /// </summary>
     /// <param name="packetId">The ID of its kind.</param>
     /// <param name="update">What happens.</param>
-    private void QueueInOrder<T>(ServerUpdatePacketId packetId, T update) where T : IPacketData, IMadeInOrder, new() {
-        update.Order = ++_madeOrder;
-        GetOrCreateCollection<T>(packetId).DataInstances.Add(update);
+    public void QueueInOrder<T>(ServerUpdatePacketId packetId, T update) where T : IMadeInOrder, new() {
+        lock (Lock) {
+            update.Order = ++_madeOrder;
+            GetOrCreateCollection<T>(packetId).DataInstances.Add(update);
+        }
     }
 
     /// <summary>
@@ -358,26 +340,6 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
             var back = System.Math.Min(count, updates.Count);
             updates.RemoveRange(updates.Count - back, back);
             CoopSaveUpdatesSet -= back;
-        }
-    }
-
-    /// <summary>
-    /// Add a hit in a two-player save for another player to the current packet.
-    /// </summary>
-    /// <param name="update">The hit.</param>
-    public void SetCoopHitUpdate(CoopHitUpdate update) {
-        lock (Lock) {
-            QueueInOrder(ServerUpdatePacketId.CoopHitUpdate, update);
-        }
-    }
-
-    /// <summary>
-    /// Add a comparison of the state of the room in a two-player save for another player to the current packet.
-    /// </summary>
-    /// <param name="update">The comparison.</param>
-    public void SetCoopCheckUpdate(CoopCheckUpdate update) {
-        lock (Lock) {
-            QueueInOrder(ServerUpdatePacketId.CoopCheckUpdate, update);
         }
     }
 

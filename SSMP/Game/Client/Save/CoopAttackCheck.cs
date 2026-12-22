@@ -8,6 +8,7 @@ using System.Text;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
+using SSMP.Networking.Packet.Update;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -723,7 +724,7 @@ internal class CoopAttackCheck {
                 continue;
             }
 
-            _netClient.UpdateManager.SetCoopCheckUpdate(new CoopCheckUpdate {
+            _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.CoopCheckUpdate, new CoopCheckUpdate {
                 TargetId = id,
                 Kind = CoopCheckKind.Attacks,
                 Data = data

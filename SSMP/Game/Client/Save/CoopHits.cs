@@ -14,6 +14,7 @@ using SSMP.Animation.Effects.Tools;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
+using SSMP.Networking.Packet.Update;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -596,8 +597,8 @@ internal partial class CoopHits {
     /// <summary>
     /// Sends a blow of the local player: one on a creature that every game runs by itself, from a game that does not run
     /// it, to the game that runs it alone, the game it was handed to (see CoopSave.OwnRunners) or else the scene
-    /// host's, which the server finds (see CoopTargets.SceneHost), and which passes it on to the others as it takes it
-    /// (see PassOnBlow); anything else to every member in the room.
+    /// host's, which the server finds (see CoopTargets.SceneHostElseRoom), and which passes it on to the others as it
+    /// takes it (see PassOnBlow); anything else to every member in the room.
     /// </summary>
     /// <param name="update">The blow.</param>
     /// <param name="struck">What it struck: the creature's, a part's or one that passes what it takes on to it (see
@@ -611,9 +612,9 @@ internal partial class CoopHits {
         } else if (GetRoomMembers().Count > 0) {
             update.TargetId = OwnCreatures.RunnerOf(creature) is { Here: false } runner
                 ? runner.Player
-                : CoopTargets.SceneHost;
+                : CoopTargets.SceneHostElseRoom;
             update.ForRunner = true;
-            _netClient.UpdateManager.SetCoopHitUpdate(update);
+            _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.CoopHitUpdate, update);
         }
     }
 
@@ -635,11 +636,11 @@ internal partial class CoopHits {
         }
 
         update.TargetId = members[0];
-        _netClient.UpdateManager.SetCoopHitUpdate(update);
+        _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.CoopHitUpdate, update);
         for (var i = 1; i < members.Count; i++) {
             var copy = update.Copy();
             copy.TargetId = members[i];
-            _netClient.UpdateManager.SetCoopHitUpdate(copy);
+            _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.CoopHitUpdate, copy);
         }
 
         return true;

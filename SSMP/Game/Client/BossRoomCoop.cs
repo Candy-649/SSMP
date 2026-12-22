@@ -9,6 +9,7 @@ using SSMP.Game.Client.Save;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
+using SSMP.Networking.Packet.Update;
 using SSMP.Ui;
 using SSMP.Util;
 using UnityEngine;
@@ -421,7 +422,7 @@ internal partial class BossRoomCoop {
     /// bosses wait for every player the same way.
     /// </summary>
     public void TellTeammatesWaiting() {
-        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
     }
 
     /// <summary>
@@ -610,7 +611,7 @@ internal partial class BossRoomCoop {
 
         progress.NextNoticeTime = Time.unscaledTime + NoticeInterval;
         UiManager.InternalChatBox.AddMessage(WaitingMessage);
-        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
     }
 
     /// <summary>
@@ -1414,7 +1415,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Sends something that happened in a room to the other players.
+    /// Sends something that happened in a room to the other players in it, or to those given (see
+    /// <see cref="CoopTargets"/>).
     /// </summary>
     private void Send(
         BossRoomUpdateKind kind,
@@ -1423,14 +1425,17 @@ internal partial class BossRoomCoop {
         string fromState,
         string toState,
         string eventName,
-        string variableName = ""
+        string variableName = "",
+        ushort to = CoopTargets.Room
     ) {
         if (!_netClient.IsConnected) {
             return;
         }
 
-        _netClient.UpdateManager.SetBossRoomUpdate(
+        _netClient.UpdateManager.QueueInOrder(
+            ServerUpdatePacketId.BossRoomUpdate,
             new BossRoomUpdate {
+                TargetId = to,
                 SceneName = SceneManager.GetActiveScene().name,
                 Kind = kind,
                 Path = path,

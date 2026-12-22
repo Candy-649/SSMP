@@ -72,7 +72,7 @@ internal partial class BossRoomCoop {
         );
         Send(
             inCutscene ? BossRoomUpdateKind.CutsceneBegan : BossRoomUpdateKind.CutsceneEnded,
-            "", "", "", "", ""
+            "", "", "", "", "", to: CoopTargets.Everyone
         );
     }
 
@@ -81,7 +81,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void TellCutsceneToNewPlayer() {
         if (_localInCutscene) {
-            Send(BossRoomUpdateKind.CutsceneBegan, "", "", "", "", "");
+            Send(BossRoomUpdateKind.CutsceneBegan, "", "", "", "", "", to: CoopTargets.Everyone);
         }
     }
 

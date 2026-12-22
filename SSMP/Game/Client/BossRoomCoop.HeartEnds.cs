@@ -5,6 +5,7 @@ using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Networking.Packet.Data;
+using SSMP.Networking.Packet.Update;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -132,13 +133,14 @@ internal partial class BossRoomCoop {
             try {
                 var update = CreateDialogueUpdate(fsm, state.Name, dialogue);
                 update.Kind = BossRoomUpdateKind.HeartEndText;
+                update.TargetId = CoopTargets.Everyone;
                 update.SceneName = SceneManager.GetActiveScene().name;
                 update.EventName = fsm.Variables.FindFsmString(ReturnSceneVariableName)?.Value ?? "";
                 Logger.Info(
                     "Telling every other player the words of the end of the boss of a memory " +
                     $"('{update.DialogueSheet}', '{update.DialogueKey}', back to '{update.EventName}')"
                 );
-                _netClient.UpdateManager.SetBossRoomUpdate(update);
+                _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.BossRoomUpdate, update);
             } catch (Exception e) {
                 Logger.Warn($"Could not tell the other players the words of the end of a memory:\n{e}");
             }
@@ -240,9 +242,9 @@ internal partial class BossRoomCoop {
         }
 
         Logger.Info($"Sharing '{name}' of the end of the boss of a memory with every other player, wherever they are");
-        Send(BossRoomUpdateKind.HeartEndRecord, "", "", "", "", "", name);
+        Send(BossRoomUpdateKind.HeartEndRecord, "", "", "", "", "", name, CoopTargets.Everyone);
         foreach (var (written, source) in GetOwnDataWrites(state)) {
-            Send(BossRoomUpdateKind.HeartEndRecord, "", "", source, "", "", written);
+            Send(BossRoomUpdateKind.HeartEndRecord, "", "", source, "", "", written, CoopTargets.Everyone);
         }
 
         return true;

@@ -304,7 +304,7 @@ internal partial class BossRoomCoop {
                 if (Time.unscaledTime >= held.NextNoticeTime) {
                     held.NextNoticeTime = Time.unscaledTime + NoticeInterval;
                     UiManager.InternalChatBox.AddMessage(StoryWaitingMessage);
-                    Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+                    Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
                 }
 
                 continue;
@@ -556,7 +556,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void SendStoryReport(BossRoomUpdateKind kind, StoryKey story) {
         var number = (++_storyReportCount).ToString(CultureInfo.InvariantCulture);
-        Send(kind, story.Path, story.FsmName, story.StateName, "", number);
+        Send(kind, story.Path, story.FsmName, story.StateName, "", number, to: CoopTargets.Everyone);
     }
 
     /// <summary>

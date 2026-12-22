@@ -292,7 +292,7 @@ internal partial class BossRoomCoop {
 
         _nextChallengeNoticeTime = Time.unscaledTime + ChallengeNoticeInterval;
         UiManager.InternalChatBox.AddMessage(WaitingMessage);
-        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
     }
 
     /// <summary>

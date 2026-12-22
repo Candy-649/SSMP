@@ -16,9 +16,17 @@ internal class BattleSceneUpdate : IPacketData, IMadeInOrder {
     public ushort PlayerId { get; set; }
 
     /// <summary>
+    /// The other players in the room of the arena, and nobody else.
+    /// </summary>
+    public ushort TargetId => CoopTargets.Room;
+
+    /// <summary>
     /// The name of the scene that the arena is in.
     /// </summary>
     public string SceneName { get; set; } = "";
+
+    /// <inheritdoc />
+    string IMadeInOrder.Scene => SceneName;
 
     /// <summary>
     /// The path of the arena object in the scene.

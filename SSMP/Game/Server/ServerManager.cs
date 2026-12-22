@@ -323,26 +323,13 @@ internal abstract class ServerManager : IServerManager {
             ServerUpdatePacketId.SemiPersistentReset,
             OnSemiPersistentReset
         );
-        _packetManager.RegisterServerUpdatePacketHandler<BattleSceneUpdate>(
-            ServerUpdatePacketId.BattleSceneUpdate,
-            OnBattleSceneUpdate
+        PassOnFrom<BattleSceneUpdate>(ServerUpdatePacketId.BattleSceneUpdate, ClientUpdatePacketId.BattleSceneUpdate);
+        PassOnFrom<BossRoomUpdate>(ServerUpdatePacketId.BossRoomUpdate, ClientUpdatePacketId.BossRoomUpdate);
+        PassOnFrom<CoopSaveUpdate>(
+            ServerUpdatePacketId.CoopSaveUpdate, ClientUpdatePacketId.CoopSaveUpdate, NoteDownOrUp
         );
-        _packetManager.RegisterServerUpdatePacketHandler<BossRoomUpdate>(
-            ServerUpdatePacketId.BossRoomUpdate,
-            OnBossRoomUpdate
-        );
-        _packetManager.RegisterServerUpdatePacketHandler<CoopSaveUpdate>(
-            ServerUpdatePacketId.CoopSaveUpdate,
-            OnCoopSaveUpdate
-        );
-        _packetManager.RegisterServerUpdatePacketHandler<CoopHitUpdate>(
-            ServerUpdatePacketId.CoopHitUpdate,
-            OnCoopHitUpdate
-        );
-        _packetManager.RegisterServerUpdatePacketHandler<CoopCheckUpdate>(
-            ServerUpdatePacketId.CoopCheckUpdate,
-            OnCoopCheckUpdate
-        );
+        PassOnFrom<CoopHitUpdate>(ServerUpdatePacketId.CoopHitUpdate, ClientUpdatePacketId.CoopHitUpdate);
+        PassOnFrom<CoopCheckUpdate>(ServerUpdatePacketId.CoopCheckUpdate, ClientUpdatePacketId.CoopCheckUpdate);
         _packetManager.RegisterServerUpdatePacketHandler<ChatMessage>(
             ServerUpdatePacketId.ChatMessage,
             OnChatMessage
@@ -1132,86 +1119,77 @@ internal abstract class ServerManager : IServerManager {
     }
 
     /// <summary>
-    /// Callback method for when a player sends the state of an arena, or asks the scene host to start its battle. It
-    /// goes to the other players in the scene of the arena.
+    /// Registers that a kind of what happens in the world of a player's game goes on to the players it names (see
+    /// <see cref="PassOn{T}"/>).
     /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="update">The BattleSceneUpdate packet data.</param>
-    private void OnBattleSceneUpdate(ushort id, BattleSceneUpdate update) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received BattleSceneUpdate data, but player with ID {id} is not in mapping");
-            return;
-        }
+    /// <param name="from">The ID of the kind in the packets of the players.</param>
+    /// <param name="to">The ID of the kind in the packets to them.</param>
+    /// <param name="note">What the server notes of the player who sent it before it goes on, if anything.</param>
+    private void PassOnFrom<T>(
+        ServerUpdatePacketId from,
+        ClientUpdatePacketId to,
+        Action<ServerPlayerData, T>? note = null
+    ) where T : IMadeInOrder, new() {
+        _packetManager.RegisterServerUpdatePacketHandler<T>(
+            from, (id, update) => {
+                if (!_playerData.TryGetValue(id, out var sender)) {
+                    Logger.Warn($"Received {typeof(T).Name} data, but player with ID {id} is not in mapping");
+                    return;
+                }
 
-        update.PlayerId = id;
-        SendDataInSameScene(
-            id,
-            RoomOf(playerData, update.SceneName),
-            otherId => _netServer.GetUpdateManagerForClient(otherId)?.AddBattleSceneUpdateData(update)
+                note?.Invoke(sender, update);
+                PassOn(sender, update, to);
+            }
         );
     }
 
     /// <summary>
-    /// Callback method for when a player sends something that happened in a room whose gates are closed by an FSM. It
-    /// goes to the other players in the scene of the room, or to all other players when the player waits for them or
-    /// for a story scene that the game sets in several rooms.
+    /// Passes something that happened in the world of a player's game on to the players it names, whatever its kind
+    /// (see <see cref="CoopTargets"/>).
     /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="update">The BossRoomUpdate packet data.</param>
-    private void OnBossRoomUpdate(ushort id, BossRoomUpdate update) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received BossRoomUpdate data, but player with ID {id} is not in mapping");
-            return;
+    /// <param name="sender">The player whose game made it.</param>
+    /// <param name="update">What happened.</param>
+    /// <param name="packetId">The ID of its kind in the packets to the players.</param>
+    private void PassOn<T>(ServerPlayerData sender, T update, ClientUpdatePacketId packetId)
+        where T : IMadeInOrder, new() {
+        update.PlayerId = sender.Id;
+        var target = update.TargetId;
+        if (target is CoopTargets.SceneHost or CoopTargets.SceneHostElseRoom && OtherSceneHost(sender) is { } host) {
+            target = host.Id;
         }
 
-        update.PlayerId = id;
-
-        // A film of the game goes to every player wherever they are, as their games take it (BossRoomCoop.Cutscenes):
-        // sent to the room alone, the end of one missed a player who was between two loads of that room at that
-        // moment, whose game kept the player of the film out of whom anything goes after for the whole fight there
-        // (12-05, 21:10:51, the user's game: the boss swooped at the user alone, and was put 15.1 off at its next step)
-        if (update.Kind is BossRoomUpdateKind.Waiting or BossRoomUpdateKind.WaitingAtStory or
-            BossRoomUpdateKind.StartedStory or BossRoomUpdateKind.LeftStory or BossRoomUpdateKind.HeartEndRecord or
-            BossRoomUpdateKind.HeartEndText or BossRoomUpdateKind.DebugCommand or BossRoomUpdateKind.CutsceneBegan or
-            BossRoomUpdateKind.CutsceneEnded) {
-            foreach (var otherId in _playerData.Keys) {
-                if (otherId != id) {
-                    _netServer.GetUpdateManagerForClient(otherId)?.AddBossRoomUpdateData(update);
-                }
+        // A blow with no scene host to go to goes to the room of the player who struck, not to that of the scene it
+        // names: a creature of a part of the room that loads on its own, like the boss's of a room whose fight does
+        // (Bone_05_boss), is of that scene, in which no player is (review of d77d784: every blow on the boss of such a
+        // room by a player who was not the scene host came to no other game)
+        var room = target == CoopTargets.SceneHostElseRoom ? sender.CurrentScene : RoomOf(sender, update.Scene);
+        foreach (var (id, player) in _playerData) {
+            if (id == sender.Id) {
+                continue;
             }
 
-            return;
+            if (id == target || target == CoopTargets.Everyone ||
+                target is CoopTargets.Room or CoopTargets.SceneHostElseRoom && player.CurrentScene == room) {
+                _netServer.GetUpdateManagerForClient(id)?.AddInOrder(packetId, update);
+            }
         }
-
-        SendDataInSameScene(
-            id,
-            RoomOf(playerData, update.SceneName),
-            otherId => _netServer.GetUpdateManagerForClient(otherId)?.AddBossRoomUpdateData(update)
-        );
     }
 
     /// <summary>
-    /// Callback method for when a player sends an update of a two-player save, which goes to the player it names, or to
-    /// every other player.
+    /// Notes of a player whether they lie in their cocoon and whether they died for good, as an update of their co-op
+    /// save tells it.
     /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="update">The CoopSaveUpdate packet data.</param>
-    private void OnCoopSaveUpdate(ushort id, CoopSaveUpdate update) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received CoopSaveUpdate data, but player with ID {id} is not in mapping");
-            return;
-        }
-
+    private void NoteDownOrUp(ServerPlayerData player, CoopSaveUpdate update) {
         switch (update.Kind) {
             case CoopSaveUpdateKind.RescueOffer:
-                playerData.Down = true;
+                player.Down = true;
                 break;
             case CoopSaveUpdateKind.RescueStoodUp or CoopSaveUpdateKind.RescueEnd:
-                playerData.Down = false;
+                player.Down = false;
 
                 // One who gave up their wait dies for good, while another may fight on in the room
-                if (update is { Kind: CoopSaveUpdateKind.RescueEnd, Part: 0 } && IsOfTheirRoom(update, playerData)) {
-                    MarkDiedForGood(playerData, false);
+                if (update is { Kind: CoopSaveUpdateKind.RescueEnd, Part: 0 } && IsOfTheirRoom(update, player)) {
+                    MarkDiedForGood(player, false);
                 }
 
                 break;
@@ -1221,78 +1199,17 @@ internal abstract class ServerManager : IServerManager {
             // (CoopSave.TellNobodyIsComing). Only of the room they said it in: held up on the way, it can come along
             // with their coming into the next, which a packet has taken in first, and that room goes on
             case CoopSaveUpdateKind.RescueLost:
-                if (IsOfTheirRoom(update, playerData)) {
-                    MarkDiedForGood(playerData, true);
+                if (IsOfTheirRoom(update, player)) {
+                    MarkDiedForGood(player, true);
                 } else {
                     Logger.Info(
-                        $"({id}, {playerData.Username}) said that nobody is coming in '{update.Scene}' (room " +
-                        $"{update.Sequence}), which they have left since: they are in '{playerData.CurrentScene}' " +
-                        $"(room {playerData.RoomsEntered})"
+                        $"({player.Id}, {player.Username}) said that nobody is coming in '{update.Scene}' (room " +
+                        $"{update.Sequence}), which they have left since: they are in '{player.CurrentScene}' " +
+                        $"(room {player.RoomsEntered})"
                     );
                 }
 
                 break;
-        }
-
-        update.PlayerId = id;
-        if (update.TargetId == CoopTargets.SceneHost) {
-            if (OtherSceneHost(playerData) is { } host) {
-                _netServer.GetUpdateManagerForClient(host.Id)?.AddCoopSaveUpdateData(update);
-            }
-
-            return;
-        }
-
-        foreach (var target in GetCoopTargets(id, update.TargetId)) {
-            _netServer.GetUpdateManagerForClient(target)?.AddCoopSaveUpdateData(update);
-        }
-    }
-
-    /// <summary>
-    /// Callback method for when a player sends a hit in a two-player save, which goes to the player it names, or to
-    /// every other player.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="update">The CoopHitUpdate packet data.</param>
-    private void OnCoopHitUpdate(ushort id, CoopHitUpdate update) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received CoopHitUpdate data, but player with ID {id} is not in mapping");
-            return;
-        }
-
-        update.PlayerId = id;
-        if (update.TargetId == CoopTargets.SceneHost) {
-            SendToSceneHost(playerData, update);
-            return;
-        }
-
-        foreach (var target in GetCoopTargets(id, update.TargetId)) {
-            _netServer.GetUpdateManagerForClient(target)?.AddCoopHitUpdateData(update);
-        }
-    }
-
-    /// <summary>
-    /// Sends a blow on a creature that every game runs by itself to the scene host of the room of the player who
-    /// struck, whose game passes it on to the others as it takes it (CoopHits.PassOnBlow). Where that player is the
-    /// scene host there, which their game did not know yet, or nobody else there is, it goes to every other player in
-    /// the room, as a blow of the scene host's player, each copy naming the player it goes to. The room is the
-    /// player's, not that of the scene of the blow: a creature of a part of the room that loads on its own, like the
-    /// boss's of a room whose fight does (Bone_05_boss), is of that scene, in which no player is (review of d77d784:
-    /// every blow on the boss of such a room by a player who was not the scene host came to no other game).
-    /// </summary>
-    /// <param name="sender">The player who struck.</param>
-    /// <param name="update">The blow.</param>
-    private void SendToSceneHost(ServerPlayerData sender, CoopHitUpdate update) {
-        if (OtherSceneHost(sender) is { } host) {
-            _netServer.GetUpdateManagerForClient(host.Id)?.AddCoopHitUpdateData(update);
-            return;
-        }
-
-        foreach (var other in _playerData.Values) {
-            if (other.Id != sender.Id && other.CurrentScene == sender.CurrentScene) {
-                update.TargetId = other.Id;
-                _netServer.GetUpdateManagerForClient(other.Id)?.AddCoopHitUpdateData(update);
-            }
         }
     }
 
@@ -1304,40 +1221,6 @@ internal abstract class ServerManager : IServerManager {
         return _playerData.Values.FirstOrDefault(
             other => other.Id != player.Id && other.IsSceneHost && other.CurrentScene == player.CurrentScene
         );
-    }
-
-    /// <summary>
-    /// Callback method for when a player sends a comparison of the state of the room in a two-player save, which goes
-    /// to the player it names, or to every other player.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    /// <param name="update">The CoopCheckUpdate packet data.</param>
-    private void OnCoopCheckUpdate(ushort id, CoopCheckUpdate update) {
-        if (!_playerData.ContainsKey(id)) {
-            Logger.Warn($"Received CoopCheckUpdate data, but player with ID {id} is not in mapping");
-            return;
-        }
-
-        update.PlayerId = id;
-        foreach (var target in GetCoopTargets(id, update.TargetId)) {
-            _netServer.GetUpdateManagerForClient(target)?.AddCoopCheckUpdateData(update);
-        }
-    }
-
-    /// <summary>
-    /// The players that an update of a co-op save goes to: the player it names, unless that is the sender or nobody on
-    /// the server, or every player but the sender for <see cref="CoopTargets.Everyone"/>. Each of them gets a copy of
-    /// its own, which the update managers make as they add it.
-    /// </summary>
-    /// <param name="id">The ID of the player who sent the update.</param>
-    /// <param name="targetId">The target that the update names.</param>
-    /// <returns>The IDs of the players to send it to.</returns>
-    private List<ushort> GetCoopTargets(ushort id, ushort targetId) {
-        if (targetId == CoopTargets.Everyone) {
-            return _playerData.Keys.Where(other => other != id).ToList();
-        }
-
-        return targetId == id || !_playerData.ContainsKey(targetId) ? [] : [targetId];
     }
 
     /// <summary>
@@ -1722,31 +1605,6 @@ internal abstract class ServerManager : IServerManager {
 
         // Since the client has timed out, we can formally disconnect them
         ProcessPlayerDisconnect(id, true);
-    }
-
-    /// <summary>
-    /// Execute a given action by passing the ID of each player that is in the same scene as the given
-    /// scene name except for the source ID.
-    /// </summary>
-    /// <param name="sourceId">The ID of the source player.</param>
-    /// <param name="sceneName">The name of the scene to send to.</param>
-    /// <param name="dataAction">The action to execute with each ID.</param>
-    private void SendDataInSameScene(ushort sourceId, string sceneName, Action<ushort> dataAction) {
-        foreach (var idPlayerDataPair in _playerData) {
-            // Skip sending to same ID
-            if (idPlayerDataPair.Key == sourceId) {
-                continue;
-            }
-
-            var otherPd = idPlayerDataPair.Value;
-
-            // Skip sending to players not in the same scene
-            if (!string.Equals(otherPd.CurrentScene, sceneName)) {
-                continue;
-            }
-
-            dataAction(idPlayerDataPair.Key);
-        }
     }
 
     /// <summary>

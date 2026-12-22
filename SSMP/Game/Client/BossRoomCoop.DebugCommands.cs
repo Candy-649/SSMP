@@ -307,7 +307,7 @@ internal partial class BossRoomCoop {
         }
 
         Logger.Info("Debug: the other players are told that the debug commands are on");
-        Send(BossRoomUpdateKind.DebugCommand, "", "", "", "", DebugOnCommand);
+        Send(BossRoomUpdateKind.DebugCommand, "", "", "", "", DebugOnCommand, to: CoopTargets.Everyone);
     }
 
     /// <summary>
@@ -338,7 +338,7 @@ internal partial class BossRoomCoop {
         );
         Send(
             BossRoomUpdateKind.DebugCommand, index.ToString(CultureInfo.InvariantCulture), "", "", "",
-            command.ToString(CultureInfo.InvariantCulture)
+            command.ToString(CultureInfo.InvariantCulture), to: CoopTargets.Everyone
         );
         CarryOutDebugTrip(null, command, index);
     }
@@ -355,7 +355,7 @@ internal partial class BossRoomCoop {
         );
 
         // The number of a fight stays empty, which a game of a build before /3 takes for a fight it has not
-        Send(BossRoomUpdateKind.DebugCommand, "", given, "", "", DebugShardsCommand);
+        Send(BossRoomUpdateKind.DebugCommand, "", given, "", "", DebugShardsCommand, to: CoopTargets.Everyone);
         GiveDebugShards(null, amount);
     }
 
@@ -1028,7 +1028,7 @@ internal partial class BossRoomCoop {
                 var index = Array.FindIndex(DebugBosses, each => IsScene(each.Scene, end.Scene));
                 Send(
                     BossRoomUpdateKind.DebugCommand, index.ToString(CultureInfo.InvariantCulture), "", "", "",
-                    "1"
+                    "1", to: CoopTargets.Everyone
                 );
                 CarryOutDebugTrip(null, 1, index);
             }

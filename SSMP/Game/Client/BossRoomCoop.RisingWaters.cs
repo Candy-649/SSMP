@@ -62,7 +62,7 @@ internal partial class BossRoomCoop {
             if (Time.unscaledTime >= _nextWaterNoticeTime) {
                 _nextWaterNoticeTime = Time.unscaledTime + NoticeInterval;
                 UiManager.InternalChatBox.AddMessage(WaitingMessage);
-                Send(BossRoomUpdateKind.Waiting, "", "", "", "", "");
+                Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
             }
 
             return;

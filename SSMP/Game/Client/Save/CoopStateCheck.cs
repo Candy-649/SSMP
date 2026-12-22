@@ -11,6 +11,7 @@ using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
+using SSMP.Networking.Packet.Update;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -1672,7 +1673,7 @@ internal class CoopStateCheck {
             return;
         }
 
-        _netClient.UpdateManager.SetCoopCheckUpdate(new CoopCheckUpdate {
+        _netClient.UpdateManager.QueueInOrder(ServerUpdatePacketId.CoopCheckUpdate, new CoopCheckUpdate {
             TargetId = memberId,
             Kind = kind,
             Data = data
