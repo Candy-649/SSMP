@@ -363,7 +363,6 @@ internal partial class CoopSave {
         RegisterRestHooks();
         RegisterSpikedCogHooks();
         RegisterPodSequenceHooks();
-        RegisterShownPartHooks();
         RegisterRoomLayoutHooks();
         RegisterWorldRumbleHooks();
         RegisterJournalKillHooks();
@@ -1284,9 +1283,6 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.MachineGo:
                 OnMachineGo(player, update);
-                break;
-            case CoopSaveUpdateKind.MachinePart:
-                OnMachinePart(player, update);
                 break;
             case CoopSaveUpdateKind.RoomLayoutPlace:
                 OnRoomLayoutPlace(player, update);

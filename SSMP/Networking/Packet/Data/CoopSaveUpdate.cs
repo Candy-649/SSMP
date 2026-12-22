@@ -721,24 +721,6 @@ internal enum CoopSaveUpdateKind : byte {
     PodProgress,
 
     /// <summary>
-    /// A part of a controller of a fight went up, moved, played its particles, went out or was told something in the
-    /// game of the sender, which runs the room, for the other games to show it as it is there (see
-    /// CoopSave.ShownParts). <see cref="CoopSaveUpdate.Scene"/>, <see cref="CoopSaveUpdate.ObjectPath"/> and
-    /// <see cref="CoopSaveUpdate.FsmName"/> name the controller, and <see cref="CoopSaveUpdate.StateName"/> the path of
-    /// the part under it. <see cref="CoopSaveUpdate.Part"/> is 0 for a part that moved or whose flags changed, 1 for
-    /// one that went up, 2 for particles played, 3 for one that went out and 4 for one told something.
-    /// <see cref="CoopSaveUpdate.Values"/> holds the time in the sender's game and the x and y of the part, and then:
-    /// for one that went up with a state machine of its own, its size and the place and size of each of its pieces;
-    /// for particles, how many were let out at once and whether they start over; for one that went out, how long it
-    /// was up; for one told something, whether the state machines under it were told too.
-    /// <see cref="CoopSaveUpdate.Names"/> and <see cref="CoopSaveUpdate.Amounts"/> hold the flags of a part with a
-    /// state machine that went up or moved; for one told something, <see cref="CoopSaveUpdate.Names"/> holds the event
-    /// and the state machine it went to. <see cref="CoopSaveUpdate.Sequence"/> tells a word that comes again, and names
-    /// what a part told something rolls from then on.
-    /// </summary>
-    MachinePart,
-
-    /// <summary>
     /// The sender is going into a room of the maze, as their load begins, or left the maze (see
     /// CoopSave.RoomLayouts). <see cref="CoopSaveUpdate.Scene"/> is the room, or empty for none, and
     /// <see cref="CoopSaveUpdate.Part"/> is 0 when nobody was known to be in it or on the way into it, 1 otherwise.

@@ -359,9 +359,7 @@ internal static partial class SharedDice {
     /// dice, so that every game that gives the object the same name rolls the same, at whatever time and in whatever
     /// order its actions come, as the things that creatures throw do (see ThrownThings): the first uses of each action
     /// from the seeds that the game that named it rolled and sent with the name, and past those from the name and how
-    /// many times that action rolled under it before. A part that a controller of a fight sends off is given one by the
-    /// word that tells the other game (see CoopSave.ShownParts), and keeps it until it is given another or the room is
-    /// left.
+    /// many times that action rolled under it before. It keeps the name until it is given another or the room is left.
     /// </summary>
     /// <param name="gameObject">The object.</param>
     /// <param name="name">The name, the same in every game. The name the object has already keeps what rolled under

@@ -24,7 +24,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// machine of the room that was given one - rolls under a name made from its own, the same in every game with no word
 /// between them (see SharedDice.NextTellName), and so on: a holder that tells its spikes to come up passes the name on.
 /// A thing that rolls under its place in the room alone passes none on, as what it tells has a place to roll under too
-/// (see SharedDice.PassesNameOn). Whom a part looks
+/// (see SharedDice.PassesNameOn). What hangs under what was told and is off then gets a name after it as well, as it is
+/// switched on rather than told: the flares over the stage of one fight. Until 0.5.35 the flares, and the spiked balls
+/// of another fight, went up where the scene host's game told that its own did, word by word, as only that game had the
+/// creature that sets them off when they were made so (USER 10-13 "要么就房主投骰子，客机只同步骰子骰了啥", 12-22 "改吧", to
+/// each game's going by its own creature's tell with the same dice).
+///
+/// Whom a part looks
 /// at is the player that the creature which set it off goes after (GamePatcher.NoteWhatAnEnemySetsOff). A machine of
 /// the room that goes round by itself is not named: its rounds roll under names of their own (see
 /// CoopSave.PacedMachines).
@@ -39,7 +45,7 @@ internal static class ToldParts {
     private const char PartStart = '|';
 
     /// <summary>
-    /// The hooks on the actions that tell or broadcast.
+    /// The hooks on state machines sending events to others and on the actions that tell or broadcast.
     /// </summary>
     private static readonly HookSet Hooks = new();
 
@@ -79,13 +85,19 @@ internal static class ToldParts {
     public static Action<FsmStateAction>? ToldOwnPick { get; set; }
 
     /// <summary>
-    /// Registers the hooks on the actions with which a creature tells something (see <see cref="OwnPick"/>).
+    /// Registers the hooks on a state machine sending an event to others and on the actions with which a creature tells
+    /// something (see <see cref="OwnPick"/>).
     /// </summary>
     public static void RegisterHooks() {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const string without = "what it picks is not shared";
         var tell = new Action<Action<FsmStateAction>, FsmStateAction>(OnTell);
 
+        Hooks.Add(
+            typeof(Fsm).GetMethod("Event", flags, null, [typeof(FsmEventTarget), typeof(FsmEvent)], null),
+            new Action<Action<Fsm, FsmEventTarget?, FsmEvent?>, Fsm, FsmEventTarget?, FsmEvent?>(OnEvent),
+            "what is told rolls by its place in the room"
+        );
         Hooks.Add(typeof(SendEventByName).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null), tell, without);
         Hooks.Add(typeof(SendEventByNameV2).GetMethod("OnEnter", flags, null, Type.EmptyTypes, null), tell, without);
         Hooks.Add(typeof(SendEventByNameOnExit).GetMethod("OnExit", flags, null, Type.EmptyTypes, null), tell, without);
@@ -127,12 +139,25 @@ internal static class ToldParts {
     }
 
     /// <summary>
+    /// Hook on a state machine sending an event to others, which passes its name on first (see <see cref="PassOn"/>).
+    /// </summary>
+    private static void OnEvent(
+        Action<Fsm, FsmEventTarget?, FsmEvent?> orig,
+        Fsm self,
+        FsmEventTarget? eventTarget,
+        FsmEvent? fsmEvent
+    ) {
+        PassOn(self, eventTarget);
+        orig(self, eventTarget, fsmEvent);
+    }
+
+    /// <summary>
     /// Names what an object of the room that rolls under a name tells, after it, in every game alike (see
-    /// SharedDice.NextTellName): called as any state machine sends an event to others.
+    /// SharedDice.NextTellName).
     /// </summary>
     /// <param name="sender">The state machine that sends the event.</param>
     /// <param name="eventTarget">Where it goes.</param>
-    public static void PassOn(Fsm sender, FsmEventTarget? eventTarget) {
+    private static void PassOn(Fsm sender, FsmEventTarget? eventTarget) {
         if (eventTarget == null || sender.GameObject is not { } senderObject || senderObject == null ||
             !SharedDice.PassesNameOn(senderObject)) {
             return;
@@ -192,17 +217,21 @@ internal static class ToldParts {
         foreach (var machine in children
                      ? target.GetComponentsInChildren<PlayMakerFSM>()
                      : target.GetComponents<PlayMakerFSM>()) {
-            if (machine == null || fsmName != null && machine.FsmName != fsmName) {
-                continue;
-            }
-
-            if (CoopHits.IsRoomObject(machine) && IsFollowedInEveryState?.Invoke(machine) != true &&
-                KeepsOwnName?.Invoke(machine) != true && !OwnCreatures.RollsUnderPlace(machine.gameObject)) {
+            if (machine != null && (fsmName == null || machine.FsmName == fsmName) && MayBeNamed(machine)) {
                 machines.Add(machine);
             }
         }
 
         return machines.Count == 0 ? null : new ToldMachines(target.transform, machines);
+    }
+
+    /// <summary>
+    /// Whether a state machine is of a part of the room that has no name of its own that a tell must leave it (see
+    /// <see cref="FindTold"/>).
+    /// </summary>
+    private static bool MayBeNamed(PlayMakerFSM machine) {
+        return CoopHits.IsRoomObject(machine) && IsFollowedInEveryState?.Invoke(machine) != true &&
+               KeepsOwnName?.Invoke(machine) != true && !OwnCreatures.RollsUnderPlace(machine.gameObject);
     }
 
     /// <summary>
@@ -244,8 +273,36 @@ internal static class ToldParts {
             last = gameObject;
             var partName = name + PartStart + ScenePath.Get(machine.transform, told.Target);
             SharedDice.RollByName(gameObject, partName);
-            Logger.Info($"[Told parts] '{ScenePath.Get(machine.transform)}' rolls under '{partName}' from now on");
+            var under = NameWhatIsOff(gameObject, partName);
+            Logger.Info(
+                $"[Told parts] '{ScenePath.Get(machine.transform)}' rolls under '{partName}' from now on" +
+                (under > 0 ? $", and so do {under} state machine(s) under it that are off" : "")
+            );
         }
+    }
+
+    /// <summary>
+    /// Has what hangs under an object that was told something and is off, which it may switch on, roll under names made
+    /// from its name and where each is under it. Whatever it is, as one that was never on has no actions to look at yet,
+    /// and but for what makes creatures, whose names go by the visit of the room (see OwnCreatures.IsRoomMaker).
+    /// </summary>
+    /// <param name="told">The object.</param>
+    /// <param name="name">The name it was given.</param>
+    /// <returns>How many state machines that is.</returns>
+    private static int NameWhatIsOff(GameObject told, string name) {
+        var count = 0;
+        foreach (var machine in told.GetComponentsInChildren<PlayMakerFSM>(true)) {
+            var part = machine.gameObject;
+            if (part.activeInHierarchy || !MayBeNamed(machine) || IsPacedMachine(machine) ||
+                OwnCreatures.IsRoomMaker(part)) {
+                continue;
+            }
+
+            SharedDice.RollByName(part, name + PartStart + ScenePath.Get(machine.transform, told.transform));
+            count++;
+        }
+
+        return count;
     }
 
     /// <summary>

@@ -282,26 +282,6 @@ internal partial class CoopSave {
                 "All Defeated", "Solo Ready", "Waiting For Pos", "Solo Fight L", "Solo Fight R", "Battle Start S",
                 "Battle End S"
             ]
-        ),
-
-        // The controller of the fight on the stage that sets off flares over it, whose parts the other game shows as
-        // they go up in the scene host's game, and which it holds past the states where it finds its parts (see
-        // CoopSave.ShownParts). Only the object of this name, since the flares under it are named after it. The one
-        // that bursts the floor open in a row is each game's: it rolls under a name from what the boss tells it (see
-        // ToldParts.PassOn), and the boss comes up out of the last of its pick, which a game that held it did not
-        // know: the boss came out 5 to 20.7 from where it did in the scene host's game each time (both logs of 11-29).
-        new(
-            ["Flare Glitter"], "Control", [], sceneName: "Library_13", ownStateNames: ["Init", "Build Array"],
-            wholeNames: true, showsParts: true
-        ),
-
-        // The controllers of another fight that send spiked balls flying, one for each part of the fight, which tell
-        // the balls of their pick which way to fly; the other game shows which ball was told what, and holds its own
-        // past the state where each finds the creature (see CoopSave.ShownParts). The balls are never switched on or
-        // off, and fly by themselves once told.
-        new(
-            ["Spike Balls", "Spike Balls P1"], "Control", [], sceneName: "Shellwood_11b_Memory",
-            ownStateNames: ["Init"], wholeNames: true, showsParts: true, partsTold: true
         )
     ];
 
@@ -467,14 +447,9 @@ internal partial class CoopSave {
             return MachineStep.None;
         }
 
-        // The controller of a fight, which is paced in every state rather than at the starts of rounds, or whose parts
-        // the other game shows (see CoopSave.ShownParts)
+        // The controller of a fight, which is paced in every state rather than at the starts of rounds
         if (FindDirector(fsm) is { } director) {
             kind = director;
-            if (director.ShowsParts) {
-                NoteShownController(fsm, director);
-            }
-
             return DecideDirectorSwitch(fsm, toState, director);
         }
 
@@ -1214,7 +1189,6 @@ internal partial class CoopSave {
     private void UpdateMachines() {
         UpdateGrinderStops();
         UpdateCaughtCogs();
-        UpdateShownParts();
         UpdateOwnClocks();
         if (_heldMachines.Count == 0 && _pendingMachineRounds.Count == 0) {
             return;
@@ -1284,17 +1258,12 @@ internal partial class CoopSave {
             Logger.Info($"The machine '{fsm.GameObject.name}' goes by itself, since this game runs the room now");
 
             // A machine of a game that now runs the room goes through the hook as any other, so that the round is said
-            // to a partner in the room. A controller whose parts the other game shows, held in the fight, goes into the
-            // state it was held in afresh rather than on to the step it was held from, which was set going long ago:
-            // by the creature's word to send balls flying.
-            if (FindDirector(fsm) is { } director) {
-                var goTo = director.ShowsParts && !director.OwnStateNames!.Contains(from.Name) ? from.Name : state.Name;
-                EnterDirectedState(fsm, null, null, () => fsm.SetState(goTo));
-
-                continue;
+            // to a partner in the room
+            if (FindDirector(fsm) != null) {
+                EnterDirectedState(fsm, null, null, () => fsm.SetState(state.Name));
+            } else {
+                fsm.SetStateAsItRuns(state.Name);
             }
-
-            fsm.SetStateAsItRuns(state.Name);
         }
     }
 
@@ -1408,7 +1377,6 @@ internal partial class CoopSave {
         _grindersStoppedForPartner.Clear();
         _directors.Clear();
         _fightStatesHere.Clear();
-        ResetShownParts();
         LogDirectedStates();
     }
 
@@ -1643,8 +1611,6 @@ internal partial class CoopSave {
             string? sceneName = null,
             string[]? ownStateNames = null,
             bool wholeNames = false,
-            bool showsParts = false,
-            bool partsTold = false,
             bool waitsForHost = false,
             string[]? againFromStateNames = null,
             bool namesThrows = false,
@@ -1657,8 +1623,6 @@ internal partial class CoopSave {
             SceneName = sceneName;
             OwnStateNames = ownStateNames == null ? null : new HashSet<string>(ownStateNames, StringComparer.Ordinal);
             WholeNames = wholeNames;
-            ShowsParts = showsParts;
-            PartsTold = partsTold;
             WaitsForHost = waitsForHost;
             AgainFromStateNames = againFromStateNames;
             NamesThrows = namesThrows;
@@ -1702,19 +1666,6 @@ internal partial class CoopSave {
         /// host's word.
         /// </summary>
         public bool RunsOwnClock => !IsDirector && !WaitsForHost;
-
-        /// <summary>
-        /// For a controller of a fight, whether the other game doesn't follow its states but shows its parts the way
-        /// they go up in the scene host's game, and holds it in every state but <see cref="OwnStateNames"/> (see
-        /// CoopSave.ShownParts).
-        /// </summary>
-        public bool ShowsParts { get; }
-
-        /// <summary>
-        /// For a controller whose parts the other game shows, whether it sends its parts off only by telling them, so
-        /// that only what it tells them is told to the other game, and not how they go up, move or go out.
-        /// </summary>
-        public bool PartsTold { get; }
 
         /// <summary>
         /// What the objects of this kind are called, of which the name of one starts with any of them, or is one of

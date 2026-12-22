@@ -22,8 +22,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// the joined move with no ring before it (USER 10-07), and charges crossed the room for them at other times than for
 /// the host.
 ///
-/// A controller whose only work is to put up parts, like the two of the fight on the stage, isn't followed in its
-/// states: the other game shows its parts the way they go up in the host's game (see CoopSave.ShownParts).
+/// A controller whose only work is to put up parts as a creature tells it, like the two of the fight on the stage, isn't
+/// followed: every game's goes by the tell of its own creature, with the same dice (see ToldParts).
 ///
 /// The other game's controller now follows the host's in every state. The host's tells the other game each state it
 /// goes into, with the dice the state rolled, which pick the charges, and the order that the lists of charges were
@@ -36,7 +36,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Where a part goes up hangs on more than the dice of the state, though: on where an earlier state left it, or on
 /// what the state puts it next to, which each game came to by itself. So the word also says where the parts right under
 /// the controller stand that the state switched on or moved, and the other game puts its own there, rather than work
-/// it out again, as the user asked for the parts of the fight on the stage (USER 10-13: 烟花的位置不能直接拿到吗).
+/// it out again.
 ///
 /// The start of the fight before the first beat each game still has by itself, since what it does there is for its
 /// own player: the gates, the lights and the beat setting off. The words that come while the controller here is still
@@ -171,9 +171,8 @@ internal partial class CoopSave {
             return MachineStep.None;
         }
 
-        // A controller whose parts the other game shows goes on by itself here, and only its parts are told
         if (IsSceneHost?.Invoke() == true) {
-            return director.ShowsParts ? MachineStep.None : MachineStep.Tell;
+            return MachineStep.Tell;
         }
 
         if (director.CountsOwnDead) {
@@ -265,24 +264,17 @@ internal partial class CoopSave {
     /// throws as it starts is written in the log and left, as the game leaves a part that throws as it starts.
     /// </summary>
     private void StartSwitchedOnParts(Fsm fsm) {
-        if (fsm.GameObject is { } gameObject && gameObject != null) {
-            StartMachinesUnder(gameObject.transform);
+        if (fsm.GameObject is not { } gameObject || gameObject == null) {
+            return;
         }
-    }
 
-    /// <summary>
-    /// Starts the state machines on an object and under it that are on but haven't started yet, as the game would a
-    /// moment later, before they first update. One that throws as it starts is written in the log and left, as the
-    /// game leaves one that throws as it starts.
-    /// </summary>
-    private void StartMachinesUnder(Transform top) {
         // A part that starts can set off a state of another controller, which starts its own parts with a list of its
         // own
         var parts = _startingParts ? [] : StartingParts;
         var wasStarting = _startingParts;
         _startingParts = true;
         try {
-            top.GetComponentsInChildren(false, parts);
+            gameObject.GetComponentsInChildren(false, parts);
             foreach (var part in parts) {
                 if (part == null || !part.isActiveAndEnabled || part.Fsm is not { Started: false } partFsm) {
                     continue;
