@@ -201,7 +201,7 @@ internal partial class CoopSave {
 
         var (left, right) = (solid.Min(part => part.bounds.min.x), solid.Max(part => part.bounds.max.x));
         return GetRoomMemberBodies().Find(
-            member => member.PlayerObject!.transform.position.x is var x && x >= left && x <= right
+            member => PlayerTargetRegistry.GetPlayerPlace(member.PlayerObject!).x is var x && x >= left && x <= right
         );
     }
 

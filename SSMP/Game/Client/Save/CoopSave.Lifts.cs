@@ -750,7 +750,7 @@ internal partial class CoopSave {
     private static bool IsAvatarOn(SyncedLift lift, ClientPlayerData member) {
         return member.PlayerContainer is { } container &&
                (container.GetComponent<PredictiveInterpolation>().GoesAlongWith(lift.Transform) ||
-                lift.Contains(container.transform.position));
+                lift.Contains(PlayerTargetRegistry.GetPlayerPlace(container)));
     }
 
     /// <summary>

@@ -152,7 +152,7 @@ internal partial class CoopSave {
 
         foreach (var member in members) {
             if (member is not { IsInLocalScene: true, PlayerObject: { } body } || !body.activeInHierarchy ||
-                !area.OverlapPoint(body.transform.position)) {
+                !area.OverlapPoint(PlayerTargetRegistry.GetPlayerPlace(body))) {
                 return false;
             }
         }

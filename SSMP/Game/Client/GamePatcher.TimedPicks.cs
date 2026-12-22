@@ -513,12 +513,12 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Whether a player stands in a part of the world: their body meets it, or their place is in it for a figure with
-    /// its body off.
+    /// Whether a player stands in a part of the world: their body meets it, or, with their body off, their place is in
+    /// it.
     /// </summary>
     private static bool IsInArea(GameObject player, Rect area) {
         if (GetBody(player) is not { } body) {
-            return area.Contains(player.transform.position);
+            return area.Contains(PlayerTargetRegistry.GetPlayerPlace(player));
         }
 
         var bounds = body.bounds;

@@ -345,7 +345,8 @@ internal partial class BossRoomCoop {
             player => heroController != null && IsIn(heroController.gameObject) && IsIn(player.PlayerContainer)
         );
 
-        bool IsIn(GameObject? figure) => figure != null && shape.Contains(figure.transform.position);
+        bool IsIn(GameObject? figure) =>
+            figure != null && shape.Contains(PlayerTargetRegistry.GetPlayerPlace(figure));
     }
 
     /// <summary>

@@ -538,10 +538,14 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// The collider of a player's body, if they are in the room with it on.
+    /// The collider of a player's body (see PlayerTargetRegistry.GetPlayerColliders), if they are in the room with it on.
     /// </summary>
     private static Collider2D? GetBody(GameObject player) =>
-        player.activeInHierarchy && player.GetComponent<Collider2D>() is { enabled: true } body ? body : null;
+        player.activeInHierarchy && PlayerTargetRegistry.GetPlayerColliders(player) is [
+            { isActiveAndEnabled: true } body, ..
+        ]
+            ? body
+            : null;
 
     /// <summary>
     /// Whether a player whose body was somewhere stood in a zone there: whether the place in the zone that is nearest

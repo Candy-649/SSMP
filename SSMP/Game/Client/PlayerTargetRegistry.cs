@@ -40,7 +40,6 @@ internal static class PlayerTargetRegistry {
     /// <param name="playerObject">The remote player root object.</param>
     public static void RegisterRemotePlayer(GameObject playerObject) {
         RemotePlayerObjects.Add(playerObject);
-        PlayerCollidersCache[playerObject] = playerObject.GetComponents<Collider2D>();
     }
 
     /// <summary>
@@ -80,26 +79,34 @@ internal static class PlayerTargetRegistry {
     }
 
     /// <summary>
-    /// The colliders of a player's body, by which they stand in a range: those of the player object itself. The game's
-    /// ranges see the player by the player's layer, which only the body of the hero is on; its attacks, its hurt box
-    /// and its pusher are on layers that the ranges do not see. The partner's figure carries a copy of the hero's body
-    /// box on itself. With every collider under the hero counted, the tip of a slash counted as the player standing
-    /// there: a vine that is cut from one side only called off the strikes of a player who stood against it on the
-    /// side it is cut from, as the slash reached into the room behind it, where a strike counts as one from behind
-    /// (USER 10-30, "我朋友打了那个门两三下，那个门都是不可打的状态"), and a creature took a player who swung near it for one
-    /// standing in its reach.
+    /// The colliders of a player's body, by which they stand in a range: those of the hero object itself for this
+    /// game's player, and the box of the body of another, where they were last heard to be (see
+    /// <see cref="FigureBody"/>). The game's ranges see the player by the player's layer, which only the body of the
+    /// hero is on; its attacks, its hurt box and its pusher are on layers that the ranges do not see. With every
+    /// collider under the hero counted, the tip of a slash counted as the player standing there: a vine that is cut
+    /// from one side only called off the strikes of a player who stood against it on the side it is cut from, as the
+    /// slash reached into the room behind it, where a strike counts as one from behind (USER 10-30,
+    /// "我朋友打了那个门两三下，那个门都是不可打的状态"), and a creature took a player who swung near it for one standing in its
+    /// reach.
     /// </summary>
     public static Collider2D[] GetPlayerColliders(GameObject player) {
-        if (PlayerCollidersCache.TryGetValue(player, out var colliders)) {
-            return colliders;
+        if (!PlayerCollidersCache.TryGetValue(player, out var colliders)) {
+            colliders = FigureBody.Of(player) is { } body ? [body.Box] : player.GetComponents<Collider2D>();
+            PlayerCollidersCache[player] = colliders;
         }
 
-        // Fallback (e.g. local player or un-cached remote player)
-        colliders = player.GetComponents<Collider2D>();
-        PlayerCollidersCache[player] = colliders;
         return colliders;
     }
 
+    /// <summary>
+    /// Where a player stands, for whatever asks who is in a place: this game's player where their hero is, and another
+    /// where they were last heard to be, not where their figure is guessed to have gone on to while nothing is heard
+    /// (USER 12-06 "很简单猜测的位置不能触发机关就可以", 12-22 "改吧").
+    /// </summary>
+    /// <param name="player">The hero or the figure of a player, or what holds the figure.</param>
+    public static Vector2 GetPlayerPlace(GameObject player) {
+        return FigureBody.Of(player) is { } body ? body.HeardAt : player.transform.position;
+    }
 
     /// <summary>
     /// Walks up the transform hierarchy to find the tracked player root object.

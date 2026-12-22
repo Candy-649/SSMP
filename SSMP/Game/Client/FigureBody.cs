@@ -22,6 +22,11 @@ namespace SSMP.Game.Client;
 /// with the hero's tag, standing where the player was last heard to stand - never where their character is guessed to
 /// have gone on to while nothing is heard - so the mechanisms of every game feel them there themselves.
 ///
+/// The ranges of the room and of its creatures, which the mod asks who is in them, go by the body too (see
+/// GamePatcher.IsPlayerInside): while nothing was heard, the character went on by itself into the range of spikes that
+/// drop, which fell in this game, though the player had stopped before it. One place answers whatever asks whether
+/// they are in there; what looks at them, aims at them or measures how far they are goes by the character.
+///
 /// Nothing may feel the body but what is listed as a mechanism of the room (<see cref="FigureBodyRules"/>): before each
 /// step of the physics, each collider that the body comes near is looked at once, and unless the scripts that hear its
 /// touches are such mechanisms, the two are set to ignore each other. What changes the local player's own things - a
@@ -136,6 +141,21 @@ internal class FigureBody : MonoBehaviour {
     /// Whether this object is the body of another player's character.
     /// </summary>
     internal static bool IsBody(GameObject? gameObject) => gameObject != null && BodyObjects.Contains(gameObject);
+
+    /// <summary>
+    /// The body of the player whose character, or what holds it, this is, or null for the local hero.
+    /// </summary>
+    internal static FigureBody? Of(GameObject player) => player.GetComponentInParent<FigureBody>(true);
+
+    /// <summary>
+    /// The box of the body.
+    /// </summary>
+    internal Collider2D Box => _box;
+
+    /// <summary>
+    /// Where the player was last heard to be.
+    /// </summary>
+    internal Vector2 HeardAt => _interpolation.LastHeard;
 
     /// <summary>
     /// The player whose touch this is, the same in every game: the local player's for the local hero, the owner's for a

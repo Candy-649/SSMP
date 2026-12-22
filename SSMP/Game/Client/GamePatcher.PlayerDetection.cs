@@ -620,8 +620,9 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Whether a player, this game's or another, stands in a range of the room: whether their body touches a shape of
-    /// it that is switched on, as the game hears its own player in it, or, for a figure with its body off, whether
-    /// their place is in one. The one answer for every range, whatever asks it: the alert ranges, the zones of NPCs,
+    /// it that is switched on, as the game hears its own player in it, or, with their body off, whether their place is
+    /// in one. Another player is where they were last heard to be, as for the mechanisms of the room (see
+    /// <see cref="FigureBody"/>). The one answer for every range, whatever asks it: the alert ranges, the zones of NPCs,
     /// the ranges of flocks and larvae, of the timers that strike by a player and of the walls of an escape. Each had
     /// a way of its own, and what was found wrong of one stayed in the others: the zones went by the boxes around the
     /// shapes alone, which the alert ranges no longer do since 11-15, and the timers asked the game who of this game's
@@ -669,7 +670,7 @@ internal partial class GamePatcher {
         // Cache player bounds and position per frame
         if (playerInfo.FrameCount != currentFrame) {
             playerInfo.FrameCount = currentFrame;
-            playerInfo.Position = player.transform.position;
+            playerInfo.Position = PlayerTargetRegistry.GetPlayerPlace(player);
 
             var colliders = PlayerTargetRegistry.GetPlayerColliders(player);
             playerInfo.Colliders = colliders;
@@ -870,7 +871,7 @@ internal class CachedPlayerInfo {
     public Bounds[] ColliderBounds = [];
 
     /// <summary>
-    /// The cached transform position of the player.
+    /// The cached place of the player, as PlayerTargetRegistry.GetPlayerPlace gives it.
     /// </summary>
-    public Vector3 Position;
+    public Vector2 Position;
 }

@@ -576,7 +576,7 @@ internal partial class CoopSave {
     private List<ClientPlayerData> GetMembersOutsideStoryLift(StoryLift lift) {
         return GetCheckedMembers().FindAll(member =>
             !member.IsInLocalScene || member.PlayerContainer is not { } container ||
-            !lift.Contains(container.transform.position)
+            !lift.Contains(PlayerTargetRegistry.GetPlayerPlace(container))
         );
     }
 }

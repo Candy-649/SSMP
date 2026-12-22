@@ -464,7 +464,8 @@ internal partial class ArenaCoop {
         );
 
         bool IsIn(GameObject? figure) {
-            return figure != null && IsInBossArena(battleScene, state, figure.transform.position);
+            return figure != null &&
+                   IsInBossArena(battleScene, state, PlayerTargetRegistry.GetPlayerPlace(figure));
         }
     }
 
