@@ -1363,7 +1363,7 @@ internal partial class CoopSave {
         // (see CoopSave.OwnToolChecks)
         var byLocalThing = setOffHere && ToldByLocalPlayer();
         if (byLocalThing) {
-            _toolChecks.Remove(self);
+            FindToolChecks(self, toState);
         }
 
         // A tell from outside that the scene host's game played at the word of another game a moment before, which
@@ -1746,7 +1746,7 @@ internal partial class CoopSave {
             // What the checks of what the player has on in a move that a thing of this game's player sets off find
             // here (see CoopSave.OwnToolChecks)
             if (byLocalThing) {
-                update.Names = ToolChecksOf(self, toState);
+                update.Names = ToolChecksOf(self);
             }
 
             // In a death that this game tells, after the word of it (see OnOwnCreatureDie)
@@ -6147,9 +6147,9 @@ internal partial class CoopSave {
     /// players: the last judge, at the first sight of the player, threw its censer in a game whose player had never met
     /// it and waited in the other's (review of 556ca6e). So does what the player has on (CheckIfToolEquipped): the
     /// shaman of the swamp swallows a bomb into the burst of poison where the player has the pouch on, and a game whose
-    /// player had not would burst it plain, to be put back into the swallow as the scene host's step came. A bomb of
-    /// another player than the scene host's is theirs, and so is the move that swallows it, which their game leads (see
-    /// CoopSave.OwnTells, LeadsMoveByWhatPlayerHas).
+    /// player had not would burst it plain, to be put back into the swallow as the scene host's step came. Not in a
+    /// move that a thing of a player's set off, like that swallow, once every game was told what that player has on
+    /// (see <see cref="FindsAsInEveryGame"/>).
     ///
     /// A value that a machine of the room that runs by the scene host's word sets on its state machine (see
     /// <see cref="MachineSetValues"/>), like the flag by which the foremen of the docks leap out of the way of the lava
@@ -6183,7 +6183,7 @@ internal partial class CoopSave {
         var own = OwnValuesOf(state.Fsm);
         foreach (var action in state.Actions) {
             if (action.Enabled && Entity.Action.FsmReader.ChoosesWhereItGoes(action) &&
-                (LooksAtWhatPlayerHas(action) ||
+                (LooksAtWhatPlayerHas(action) && !FindsAsInEveryGame(action) ||
                  Entity.Action.FsmReader.ValueVariablesOf(action).Any(own.Contains))) {
                 return true;
             }

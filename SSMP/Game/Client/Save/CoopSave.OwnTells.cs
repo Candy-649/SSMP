@@ -593,46 +593,12 @@ internal partial class CoopSave {
             $"'{word.FsmName}' by '{word.Names[0]}', and goes at once, as the scene host's game is told"
         );
         if (word.Key == PlayersTellKey) {
-            // The move of this game's player's thing, which this game leads where it goes by what they have, and
-            // whose checks of what they have on find in every game what they find here (see CoopSave.OwnToolChecks)
-            word.Sequence = LeadsMoveByWhatPlayerHas(machine, toState);
-            word.Names.AddRange(ToolChecksOf(fsm, toState));
+            // The move of this game's player's thing, whose checks of what they have on find in every game what they
+            // find here (see CoopSave.OwnToolChecks)
+            word.Names.AddRange(ToolChecksOf(fsm));
         }
 
         SendToRoomMembers(word);
-    }
-
-    /// <summary>
-    /// Has a state machine of a creature that every game runs by itself, in a game that follows the scene host's, lead
-    /// the move that a state machine that each game runs by itself for its own player told it into, where the move
-    /// goes by what that player has (see ChoosesByWhatPlayerHas), telling every step of it (see CoopSave.OwnLedMoves):
-    /// the shaman of the swamp swallows a bomb into the burst of poison where the player who threw it has the pouch
-    /// on, and the scene host's game, told of the swallow, looked at whether its own player had it (USER 11-26 "肯定得
-    /// 改吧！"). The number of the move, which the word of the tell carries, or 0 for a move that goes by nothing of
-    /// the player's, whose way on stays the scene host's.
-    /// </summary>
-    private ulong LeadsMoveByWhatPlayerHas(PlayMakerFSM machine, FsmState toState) {
-        var fsm = machine.Fsm;
-        if (_ownLeaps.ContainsKey(fsm)) {
-            return 0;
-        }
-
-        var states = MoveOf(fsm, toState);
-        if (!states.Any(ChoosesByWhatPlayerHas)) {
-            return 0;
-        }
-
-        var leap = new OwnLeap(OwnCreatures.PlaceOf(machine.gameObject), false, "move by what the local player has") {
-            Catch = states,
-            Led = true,
-            Move = ++_grabsLed
-        };
-        _ownLeaps[fsm] = leap;
-        Logger.Info(
-            $"[Own creatures] '{leap.Place}' goes into '{toState.Name}' of '{fsm.Name}', a move that goes by what " +
-            $"the local player has, which it plays here by itself to its end, leading it as move {leap.Move}"
-        );
-        return leap.Move;
     }
 
     /// <summary>
@@ -704,10 +670,6 @@ internal partial class CoopSave {
             return;
         }
 
-        // The move that it goes into, which goes by what that player has, their game leads (see
-        // LeadsMoveByWhatPlayerHas)
-        var move = update.Key == PlayersTellKey ? update.Sequence : 0UL;
-
         // One that comes as the creature here holds a player, in any state machine of its own or of a part of it (see
         // HoldsAPlayer), or plays a move that another player's game leads, goes nowhere, as a catch over a catch that
         // it plays already does (see TakeOwnCatch): the move goes on here to its end. The shaman of the swamp, holding
@@ -716,10 +678,6 @@ internal partial class CoopSave {
         // off there as it was in the other's here, would have taken the place of that one (review of d9dee93)
         if (_ledMoves.ContainsKey(fsm) || HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
             Logger.Info($"[Own creatures] {told}, and is in '{fsm.ActiveStateName}' here, in a move that goes on");
-            if (move > 0) {
-                MeetLedMove(fsm, player.Id, move);
-            }
-
             return;
         }
 
@@ -732,10 +690,6 @@ internal partial class CoopSave {
                   fsm.GlobalTransitions.FirstOrDefault(each => each.EventName == by);
         if (way == null) {
             Logger.Info($"[Own creatures] {told}, and is in '{fsm.ActiveStateName}' here, which that takes nowhere");
-            if (move > 0) {
-                MeetLedMove(fsm, player.Id, move);
-            }
-
             return;
         }
 
@@ -744,20 +698,12 @@ internal partial class CoopSave {
         var away = Vector2.Distance(
             OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
         );
-        var stays = move == 0 && !(update.Key == FeltTellKey && IsFlyingThing(creature)) &&
-                    StaysNear(creature, update);
+        var stays = !(update.Key == FeltTellKey && IsFlyingThing(creature)) && StaysNear(creature, update);
         Logger.Info(
             $"[Own creatures] {told}, and is told the same here, from '{fsm.ActiveStateName}' into '{way.ToState}', " +
-            $"where it {(PutsThere(fsm, update, stays) ? "was there" : "is here")}, {away:F1} away" +
-            (move > 0 ? $", move {move}, which goes on as their game leads" : "")
+            $"where it {(PutsThere(fsm, update, stays) ? "was there" : "is here")}, {away:F1} away"
         );
         PutAtSceneHostsStep(fsm, update, stays);
-        if (move > 0) {
-            FollowLedMove(
-                fsm, MoveOf(fsm, way.ToFsmState ?? fsm.GetState(way.ToState)), null,
-                player.Id, move
-            );
-        }
 
         using (var reader = new BinaryReader(new MemoryStream(update.Bytes))) {
             _toldOnWord = ToldValues.Read(reader).Names;
@@ -778,10 +724,6 @@ internal partial class CoopSave {
             _toldOnWord = null;
             _feltOnWord = null;
             OwnCreatures.SeeTargetHere();
-        }
-
-        if (move > 0) {
-            MeetLedMove(fsm, player.Id, move);
         }
     }
 }

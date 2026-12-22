@@ -21,34 +21,63 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// The game of the player whose thing it is, where a state machine that each game runs by itself for its own player
 /// tells the creature of it (see CoopSave.OwnTells), finds what the checks of the move find there, and tells every
 /// other game with the word of the step into the move: the tell of a game that follows the scene host's, or the scene
-/// host's step. In every other game, those checks find the same through the move (see <see cref="OnToolCheck"/>). The
-/// shaman, which chooses its way by the pouch, goes on as the game of that player leads besides (see
-/// LeadsMoveByWhatPlayerHas).
+/// host's step. In every other game, those checks find the same through the move (see <see cref="OnToolCheck"/>). So
+/// every game goes on by itself also where the way on is by such a check, as the shaman's and the clams' are, and waits
+/// for no step of another's there (see <see cref="FindsAsInEveryGame"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
     /// What the checks of what the player has on in a move of a state machine of a creature that every game runs by
     /// itself found in the game of the player whose thing set it off, by the state machine: the states of the move,
-    /// and what each check in them found (see <see cref="NoteToolChecks"/>).
+    /// and what each check in them found (see <see cref="FindToolChecks"/>, <see cref="NoteToolChecks"/>).
     /// </summary>
     private readonly Dictionary<Fsm, (HashSet<FsmState> Move, Dictionary<CheckIfToolEquipped, bool> Found)>
         _toolChecks = new();
 
     /// <summary>
-    /// The words that tell what the checks of what the player has on in the move from a state find in this game, one
-    /// for each check: the place of the check among the actions of its state, what it finds, and the name of the state.
+    /// Has the checks of what the player has on in the move from a state, which a thing of this game's player sets off,
+    /// find in every game what they find here now.
     /// </summary>
-    private static List<string> ToolChecksOf(Fsm fsm, FsmState first) {
-        var words = new List<string>();
-        foreach (var state in MoveOf(fsm, first)) {
-            for (var i = 0; i < state.Actions.Length; i++) {
-                if (state.Actions[i] is CheckIfToolEquipped { Enabled: true } check) {
-                    words.Add($"{i}:{(check.IsTrue ? 1 : 0)}:{state.Name}");
+    private void FindToolChecks(Fsm fsm, FsmState first) {
+        _toolChecks.Remove(fsm);
+        var move = MoveOf(fsm, first);
+        var found = new Dictionary<CheckIfToolEquipped, bool>();
+        foreach (var state in move) {
+            foreach (var action in state.Actions) {
+                if (action is CheckIfToolEquipped { Enabled: true } check) {
+                    found[check] = check.IsTrue;
                 }
             }
         }
 
+        if (found.Count > 0) {
+            _toolChecks[fsm] = (move, found);
+        }
+    }
+
+    /// <summary>
+    /// The words that tell the other games what the checks of a move that a thing of this game's player sets off find
+    /// (see <see cref="FindToolChecks"/>), one for each check: the place of the check among the actions of its state,
+    /// what it finds, and the name of the state.
+    /// </summary>
+    private List<string> ToolChecksOf(Fsm fsm) {
+        var words = new List<string>();
+        if (_toolChecks.TryGetValue(fsm, out var noted)) {
+            foreach (var (check, found) in noted.Found) {
+                words.Add($"{Array.IndexOf(check.State.Actions, check)}:{(found ? 1 : 0)}:{check.State.Name}");
+            }
+        }
+
         return words;
+    }
+
+    /// <summary>
+    /// Whether an action is a check of what the player has on that finds the same in every game now, as it is of a move
+    /// that a thing of a player's set off (see <see cref="FindToolChecks"/>).
+    /// </summary>
+    private bool FindsAsInEveryGame(FsmStateAction action) {
+        return _toolChecks.Count > 0 && action is CheckIfToolEquipped check &&
+               _toolChecks.TryGetValue(check.Fsm, out var noted) && noted.Found.ContainsKey(check);
     }
 
     /// <summary>
@@ -77,9 +106,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Forgets what the checks of a move of a state machine found in another game (see <see cref="NoteToolChecks"/>)
-    /// as it goes out of the move. A move that a thing of this game's player sets off here finds what they have on
-    /// (see OnOwnCreatureStep).
+    /// Forgets what the checks of a move of a state machine found in the game of the player whose thing set it off (see
+    /// <see cref="_toolChecks"/>) as it goes out of the move.
     /// </summary>
     private void ForgetToolChecks(Fsm fsm, FsmState toState) {
         if (_toolChecks.TryGetValue(fsm, out var noted) && fsm.ActiveState is { } from && noted.Move.Contains(from) &&
@@ -89,8 +117,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for a check of whether the player has something on, which in a move that a thing of another player's set
-    /// off finds what it found in that player's game (see <see cref="NoteToolChecks"/>).
+    /// Hook for a check of whether the player has something on, which in a move that a thing of a player's set off finds
+    /// what it found in that player's game (see <see cref="_toolChecks"/>).
     /// </summary>
     private bool OnToolCheck(Func<CheckIfToolEquipped, bool> orig, CheckIfToolEquipped self) {
         if (_toolChecks.Count == 0 || self.Fsm is not { } fsm || !_toolChecks.TryGetValue(fsm, out var noted) ||
