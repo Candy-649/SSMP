@@ -83,7 +83,7 @@ internal partial class CoopSave {
         }
 
         var creature = machine.gameObject;
-        GamePatcher.GoAfterStriker(creature, hero.gameObject, fsm, MoveOf(fsm, toState));
+        GamePatcher.GoAfterForMove(creature, hero.gameObject, fsm, MoveOf(fsm, toState), "strikes back at");
         TellOwnStrikeBack(machine, toState.Name);
         var strikeBack = new OwnLeap(OwnCreatures.PlaceOf(creature), false, "strike back at the local player");
         _ownLeaps[fsm] = strikeBack;
@@ -144,9 +144,9 @@ internal partial class CoopSave {
 
             // From the blocked blow, which came before the word: after them all the same, if it is in it still
             // (review)
-            if (figure != null && MoveOf(fsm, fsm.GetState(into))
-                    .Contains(fsm.ActiveState)) {
-                GamePatcher.GoAfterStriker(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
+            var move = MoveOf(fsm, fsm.GetState(into));
+            if (figure != null && move.Contains(fsm.ActiveState)) {
+                GamePatcher.GoAfterForMove(creature, figure, fsm, move, "strikes back at");
             }
 
             return;
@@ -168,7 +168,9 @@ internal partial class CoopSave {
         );
         PutAtSceneHostsStep(fsm, update, StaysWhereItIs(fsm, update));
         if (figure != null) {
-            GamePatcher.GoAfterStriker(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
+            GamePatcher.GoAfterForMove(
+                creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)), "strikes back at"
+            );
         }
 
         // It plays here as the creature's own, with the moment that every game stands still for its parry but no other

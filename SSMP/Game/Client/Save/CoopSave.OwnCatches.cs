@@ -893,7 +893,9 @@ internal partial class CoopSave {
             // StartsOwnRoomCatch): turned to another player in the move, as by the wound of their blow, or in the rest
             // of a move after a hurt of theirs, it kept the catch of this game's player off them (see KeepOut; review
             // of 5b1c183)
-            GamePatcher.GoAfterGrabbed(creature, HeroController.instance.gameObject, fsm, MoveOf(fsm, toState));
+            GamePatcher.GoAfterForMove(
+                creature, HeroController.instance.gameObject, fsm, MoveOf(fsm, toState), "caught"
+            );
             leap.Caught = true;
             TellOwnCatch(machine, toState);
         }
@@ -1071,7 +1073,7 @@ internal partial class CoopSave {
             return false;
         }
 
-        GamePatcher.GoAfterGrabbed(creature, hero.gameObject, machine.Fsm, MoveOf(machine.Fsm, toState));
+        GamePatcher.GoAfterForMove(creature, hero.gameObject, machine.Fsm, MoveOf(machine.Fsm, toState), "caught");
         var grab = IsGrabWay(machine.Fsm.ActiveState, machine.Fsm.LastTransition!);
         var what = grab ? "grab of the local player" : "catch of the local player";
         var leap = new OwnLeap(OwnCreatures.PlaceOf(creature), false, what) {
@@ -1501,7 +1503,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Plays in the scene host's game the catch of the player of another member's game (see
     /// <see cref="TakeOwnCatch"/>): the creature is put where theirs caught them, goes after the player it caught (see
-    /// GamePatcher.GoAfterGrabbed) and takes the catch, which every other game takes from here, with what it does to
+    /// GamePatcher.GoAfterForMove) and takes the catch, which every other game takes from here, with what it does to
     /// that player kept off this game's (see <see cref="KeepOut"/>).
     ///
     /// One that lies away here, or goes on to lie so by itself, as it is through its leap, comes out for a grab first,
@@ -1546,7 +1548,7 @@ internal partial class CoopSave {
 
         PutAtSceneHostsStep(fsm, update, false);
         if (ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } figure && figure != null) {
-            GamePatcher.GoAfterGrabbed(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)));
+            GamePatcher.GoAfterForMove(creature, figure, fsm, MoveOf(fsm, fsm.GetState(into)), "caught");
         }
 
         // A grab, which their game leads, goes on by their steps from its start (see CoopSave.OwnLedMoves)

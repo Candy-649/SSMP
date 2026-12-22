@@ -1655,13 +1655,13 @@ internal partial class CoopSave {
         }
 
         // Where this game decides whom it goes after, it goes after the player it caught through the catch (see
-        // GamePatcher.GoAfterGrabbed), and the player whose blow it strikes back at through the strike back (see
+        // GamePatcher.GoAfterForMove), and the player whose blow it strikes back at through the strike back (see
         // CoopSave.OwnStrikeBacks), which the step tells every game: the move is that player's
         if (!OwnCreatures.FollowsSceneHost(creature) && HeroController.SilentInstance is { } hero) {
             if (CatchesLocalPlayer(self, toState, creature)) {
-                GamePatcher.GoAfterGrabbed(creature, hero.gameObject, self, MoveOf(self, toState));
+                GamePatcher.GoAfterForMove(creature, hero.gameObject, self, MoveOf(self, toState), "caught");
             } else if (StrikesBackAtLocalBlow(self, toState)) {
-                GamePatcher.GoAfterStriker(creature, hero.gameObject, self, MoveOf(self, toState));
+                GamePatcher.GoAfterForMove(creature, hero.gameObject, self, MoveOf(self, toState), "strikes back at");
             }
         }
 

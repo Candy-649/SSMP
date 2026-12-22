@@ -252,7 +252,7 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Whether a creature or a thing may be turned to a player, asked wherever one is turned (<see cref="TurnTo"/>,
-    /// AnswerWound, GoAfterGrabbed, GoAfterStriker, ThrownThings.TurnTo): not to one whom nothing goes after now, who
+    /// AnswerWound, GoAfterForMove, ThrownThings.TurnTo): not to one whom nothing goes after now, who
     /// lies down or is in a film (PlayerTargetRegistry.IsKeptOff); it goes on after whom it went after (USER 12-02 "应该
     /// 在转目标的时候拦截住，如果那个目标是倒地的人"). The answer to a wound wrote whom a creature goes after by itself: a
     /// crystal that came out of Luminary as she was hurt hit the beastfly of fight 18 while she lay there, and in her

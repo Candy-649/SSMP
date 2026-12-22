@@ -1055,68 +1055,32 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Has a creature go after the player that it caught or that a part of its own grabbed (see CoopSave.OwnCatches),
-    /// held to them as after any turn (see <see cref="IsHeldByTime"/>) also when it went after them already: what it
-    /// does with the catch then goes to the player it holds, rather than to whichever player stands nearest to it (see
-    /// <see cref="AcquireNearestNoticed"/>).
+    /// Has a creature that every game runs by itself go after a player for the length of a move at them: the one that
+    /// it caught or that a part of its own grabbed (see CoopSave.OwnCatches), or the one whose blow it blocked and
+    /// strikes back at (see CoopSave.OwnStrikeBacks). So it does in the game of that player, which plays the move by
+    /// itself, though it follows the scene host's otherwise, and in the scene host's, which follows it. It is held to
+    /// them as after any turn (see <see cref="IsHeldByTime"/>), also when it went after them already, and until the
+    /// move is through (see <see cref="HoldForMove"/>): what it does with a catch then goes to the player it holds,
+    /// rather than to whichever player stands nearest to it (see <see cref="AcquireNearestNoticed"/>).
     /// </summary>
     /// <param name="creature">The creature.</param>
-    /// <param name="player">The player it grabbed.</param>
-    /// <param name="fsm">For a creature that every game runs by itself, the state machine of the catch, by which it is
-    /// held to them until the catch is through (see <see cref="HoldForMove"/>); otherwise null.</param>
-    /// <param name="move">The states of the catch (see CoopSave.MoveOf), with <paramref name="fsm"/>.</param>
-    public static void GoAfterGrabbed(
-        GameObject creature,
-        GameObject player,
-        HutongGames.PlayMaker.Fsm? fsm = null,
-        HashSet<FsmState>? move = null
-    ) {
-        var owner = GetEnemyTargetOwner(creature);
-        if (owner == null || !MayTurnTo(owner, player)) {
-            return;
-        }
-
-        Logger.Info($"{owner.name} grabbed {DescribePlayer(player)} and goes after them through the catch");
-        if (fsm != null && move != null) {
-            HoldForMove(owner, player, fsm, move);
-        }
-
-        if (GetApprovedEnemyTarget(owner) == player) {
-            NoteTurn(owner.GetInstanceID(), null);
-            return;
-        }
-
-        _takingSceneHostsTarget = true;
-        try {
-            ApproveEnemyTarget(owner, player);
-        } finally {
-            _takingSceneHostsTarget = false;
-        }
-    }
-
-    /// <summary>
-    /// Has a creature that every game runs by itself go after the player whose blow it blocked and strikes back at,
-    /// held to them as after any turn (see <see cref="IsHeldByTime"/>): in the game of that player, which plays the
-    /// strike back by itself, though it follows the scene host's otherwise, and in the scene host's, which follows it
-    /// (see CoopSave.OwnStrikeBacks), and in the game of the scene host's player whose blow it is. It is held to them
-    /// until the strike back is through (see <see cref="HoldForMove"/>).
-    /// </summary>
-    /// <param name="creature">The creature.</param>
-    /// <param name="player">The player who struck: this game's, or the figure of another.</param>
-    /// <param name="fsm">The state machine of the strike back.</param>
-    /// <param name="move">The states of the strike back (see CoopSave.MoveOf).</param>
-    public static void GoAfterStriker(
+    /// <param name="player">The player: this game's, or the figure of another.</param>
+    /// <param name="fsm">The state machine of the move.</param>
+    /// <param name="move">The states of the move (see CoopSave.MoveOf).</param>
+    /// <param name="why">What it does to them, for the log.</param>
+    public static void GoAfterForMove(
         GameObject creature,
         GameObject player,
         HutongGames.PlayMaker.Fsm fsm,
-        HashSet<FsmState> move
+        HashSet<FsmState> move,
+        string why
     ) {
         var owner = GetEnemyTargetOwner(creature);
         if (owner == null || !MayTurnTo(owner, player)) {
             return;
         }
 
-        Logger.Info($"{owner.name} strikes back at the blow of {DescribePlayer(player)} and goes after them");
+        Logger.Info($"{owner.name} {why} {DescribePlayer(player)} and goes after them through the move");
         HoldForMove(owner, player, fsm, move);
         if (GetApprovedEnemyTarget(owner) == player) {
             NoteTurn(owner.GetInstanceID(), null);
