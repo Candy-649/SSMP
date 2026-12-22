@@ -358,44 +358,9 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
 /// <summary>
 /// What an update of a two-player save is about.
 /// A kind travels as a byte. Every game in a session runs the same build (ModVersion), so the numbers only have to
-/// agree within one build; a kind no longer used keeps its place only so that the kinds after it keep their numbers.
+/// agree within one build.
 /// </summary>
 internal enum CoopSaveUpdateKind : byte {
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    PairRequest,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    PairAccept,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    PairRefused,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    PairConfirm,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    PairCancel,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    UnpairRequest,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    Unpaired,
-
     /// <summary>
     /// A player plays a co-op save and says hello for a check: the save key in the update is the one their save has for
     /// the player it goes to.
@@ -648,12 +613,6 @@ internal enum CoopSaveUpdateKind : byte {
     LiftUnlock,
 
     /// <summary>
-    /// Unused: what the members carry for a turn-in at a board comes with their yes (0.5.35). It stays so that the
-    /// kinds after it keep their numbers.
-    /// </summary>
-    WishCopyCheck,
-
-    /// <summary>
     /// The sender keeps a toll bench up, one that flips back into its toll machine a few seconds after the last one
     /// left it, by paying for it or by sitting on it, or no longer does. <see cref="CoopSaveUpdate.PartCount"/> is 1
     /// while they keep it up and 0 once they don't, <see cref="CoopSaveUpdate.Scene"/> and
@@ -702,17 +661,13 @@ internal enum CoopSaveUpdateKind : byte {
     CreatureDeath,
 
     /// <summary>
-    /// A platform that slides along its rails when struck came to rest in the sender's game.
+    /// A thing that a strike sends one way or the other came to rest in the sender's game: a platform that slides along
+    /// its rails, or the dial that levers turn a way through a room with (see CoopSave.Rests).
     /// <see cref="CoopSaveUpdate.ItemScenes"/> and <see cref="CoopSaveUpdate.ItemIds"/> name it the way its item saves
-    /// it, and <see cref="CoopSaveUpdate.Amounts"/> holds the place it came to rest at and 1 if its item keeps it only
-    /// until a rest.
+    /// it, and <see cref="CoopSaveUpdate.Amounts"/> holds where it came to rest, the place on its rails or 1 for a dial
+    /// that is turned, and 1 if it is a dial, which is saved as a flag.
     /// </summary>
-    SlidePlatform,
-
-    /// <summary>
-    /// Unused: saves are no longer paired (63ccd82, 0.4.91). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    UnpairAccept,
+    CameToRest,
 
     /// <summary>
     /// The sender chose a save in the menu to join the host's game with and asks for the host's save, which goes to
@@ -843,13 +798,6 @@ internal enum CoopSaveUpdateKind : byte {
     RingHold,
 
     /// <summary>
-    /// A dial that levers turn a way through a room with came to rest in the sender's game (see CoopSave.DialDoors).
-    /// <see cref="CoopSaveUpdate.ItemScenes"/> and <see cref="CoopSaveUpdate.ItemIds"/> name it the way its item saves
-    /// it, and <see cref="CoopSaveUpdate.Amounts"/> holds 1 if it came to rest turned.
-    /// </summary>
-    DialRest,
-
-    /// <summary>
     /// The sender bought in a shop something that both saves share, like a furnishing of the house that the players
     /// share (see CoopSave.SharedPurchases). <see cref="CoopSaveUpdate.FlagNames"/> and
     /// <see cref="CoopSaveUpdate.FlagValues"/> hold what the purchase set, <see cref="CoopSaveUpdate.Key"/> its random
@@ -897,12 +845,6 @@ internal enum CoopSaveUpdateKind : byte {
     /// not by themselves.
     /// </summary>
     WorldRumble,
-
-    /// <summary>
-    /// Unused: a player who rides a lift is told by where they are on it with their position (0.5.36, see
-    /// PlayerUpdate.Carrier). It stays so that the kinds after it keep their numbers.
-    /// </summary>
-    LiftRide,
 
     /// <summary>
     /// How an object of the sender's room started, which it picks at random as the room loads (see

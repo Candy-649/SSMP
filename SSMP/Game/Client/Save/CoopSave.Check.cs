@@ -974,7 +974,7 @@ internal partial class CoopSave {
     /// They still look the old way until the player enters the scene again, and without this they would save the old way
     /// when the player leaves.
     /// A dial is put that way instead, since it turns both ways: an override would have it save as turned whichever way
-    /// it stood from then on (see CoopSave.DialDoors).
+    /// it stood from then on (see CoopSave.Rests).
     /// </summary>
     private void OverrideLoadedItems(HashSet<string> keys) {
         if (keys.Count == 0) {
@@ -991,7 +991,7 @@ internal partial class CoopSave {
 
             var dial = item.GetComponent<DialDoorBridge>();
             if (dial != null) {
-                PutDial(dial, true);
+                PutToRest(dial, 1);
             } else {
                 item.SetValueOverride(true);
             }
@@ -1001,7 +1001,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Gets the scene and the ID that a saved object is saved under.
     /// </summary>
-    private static void GetItemSceneAndId(PersistentBoolItem item, out string scene, out string id) {
+    private static void GetItemSceneAndId<T>(PersistentItem<T> item, out string scene, out string id)
+        where T : IEquatable<T> {
         var data = item.ItemData;
         id = string.IsNullOrEmpty(data?.ID) ? item.gameObject.name : data!.ID;
         scene = string.IsNullOrEmpty(data?.SceneName) ? item.gameObject.scene.name : data!.SceneName;

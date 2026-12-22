@@ -370,7 +370,7 @@ internal partial class CoopSave {
             GetItemSceneAndId(item, out var scene, out var id);
             var key = GetItemKey(scene, id);
 
-            // A dial turns both ways and says how it stands each time it comes to rest (see CoopSave.DialDoors). This
+            // A dial turns both ways and says how it stands each time it comes to rest (see CoopSave.Rests). This
             // word only goes from not set to set, and the partner's game would lock its loaded dial to save as turned
             // whichever way it then stood
             if (item.GetComponent<DialDoorBridge>() != null) {

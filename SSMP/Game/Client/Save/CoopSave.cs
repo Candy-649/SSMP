@@ -296,9 +296,8 @@ internal partial class CoopSave {
         RegisterTrapdoorHooks();
         RegisterPrisonCaptureHooks();
         RegisterCreatureDeathHooks();
-        RegisterSlidePlatformHooks();
+        RegisterRestHooks();
         RegisterSpikedCogHooks();
-        RegisterDialDoorHooks();
         RegisterPodSequenceHooks();
         RegisterShownPartHooks();
         RegisterRoomLayoutHooks();
@@ -1516,11 +1515,8 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.CreatureDeath:
                 OnCreatureDeath(player, update);
                 break;
-            case CoopSaveUpdateKind.SlidePlatform:
-                OnSlidePlatform(player, update);
-                break;
-            case CoopSaveUpdateKind.DialRest:
-                OnDialRest(player, update);
+            case CoopSaveUpdateKind.CameToRest:
+                OnCameToRest(player, update);
                 break;
             case CoopSaveUpdateKind.PodStrike:
                 OnPodStrike(player, update);
