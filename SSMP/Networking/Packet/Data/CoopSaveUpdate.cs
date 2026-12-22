@@ -840,13 +840,11 @@ internal enum CoopSaveUpdateKind : byte {
     WorldRumble,
 
     /// <summary>
-    /// How an object of the sender's room started, which it picks at random as the room loads (see
-    /// CoopSave.StartPicks): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name the
-    /// object, <see cref="CoopSaveUpdate.FsmName"/> its state machine, and <see cref="CoopSaveUpdate.StateName"/> the
-    /// state it started in. The scene host sends it as the object picks and to whoever walks in later; the other games
-    /// start theirs that way instead of picking.
+    /// The beast of the bellway station that the sender is in started awake for a player, rather than as it picked (see
+    /// CoopSave.BeastStart): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name it. It
+    /// is awake in the other games too then.
     /// </summary>
-    StartPick,
+    BeastAwake,
 
     /// <summary>
     /// The seeds that the sender's game rolled for the clusters of a Rune Rage cast and for their blasts (see
@@ -969,5 +967,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// (0), which makes the person busy in every game while it lasts (see CoopSave.NpcTalks):
     /// <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name the character.
     /// </summary>
-    NpcTalk
+    NpcTalk,
+
+    /// <summary>
+    /// How often the things of the room that roll under their place in it rolled in the scene host's game before the
+    /// player it is for came in (see CoopSave.RoomPicks): <see cref="CoopSaveUpdate.Scene"/> names the scene,
+    /// <see cref="CoopSaveUpdate.Names"/> the paths of the things, by the part that they share first, and
+    /// <see cref="CoopSaveUpdate.Amounts"/> holds for each how many numbers follow for it, then the number of each of
+    /// its actions that rolled with how often it did.
+    /// </summary>
+    RoomCounts
 }

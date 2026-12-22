@@ -112,10 +112,6 @@ internal partial class CoopSave {
             TellRoomPick(piles.transform, ScenePath.Get(piles.transform), player);
         }
 
-        if (OwnCreatures.Count == 0) {
-            return;
-        }
-
         foreach (var group in Object.FindObjectsByType<ActivateRandomChild>(FindObjectsSortMode.None)) {
             if (HoldsOwnCreature(group.transform)) {
                 TellRoomPick(group.transform, ScenePath.Get(group.transform), player);
@@ -139,6 +135,58 @@ internal partial class CoopSave {
             update.TargetId = player.Id;
             Send(update);
         }
+
+        SendRoomCountsTo(player);
+    }
+
+    /// <summary>
+    /// Tells a member who came into the room how many times each action of the things of the room that roll under their
+    /// place in it rolled here since it had loaded (see SharedDice.RollsSinceLoaded), one word for each scene of the
+    /// room: what rolls here for the fifth time next does so there too, rather than for the first.
+    /// </summary>
+    private void SendRoomCountsTo(ClientPlayerData player) {
+        foreach (var scene in SharedDice.RollsSinceLoaded().GroupBy(rolls => rolls.Thing.scene.name)) {
+            var rolls = scene.ToList();
+            Logger.Info(
+                $"[Room dice] {player.Username}, who came in, is told how often {rolls.Count} thing(s) of " +
+                $"'{scene.Key}' rolled here"
+            );
+            Send(new CoopSaveUpdate {
+                TargetId = player.Id,
+                Kind = CoopSaveUpdateKind.RoomCounts,
+                Scene = scene.Key,
+                Names = GamePatcher.SharedPathParts(rolls.Select(each => ScenePath.Get(each.Thing.transform)).ToList()),
+                Amounts = rolls.SelectMany(each => each.Counts.Prepend(each.Counts.Count)).ToList()
+            });
+        }
+    }
+
+    /// <summary>
+    /// Takes the word of the scene host's game of how often the things of a scene of the room rolled there before the
+    /// player of this game came in (see <see cref="SendRoomCountsTo"/>): those here roll on from there.
+    /// </summary>
+    private static void OnRoomCounts(ClientPlayerData player, CoopSaveUpdate update) {
+        if (OwnCreatures.SceneRole?.Invoke() == true) {
+            return;
+        }
+
+        var paths = GamePatcher.PathsFromShared(update.Names);
+        var taken = 0;
+        var at = 0;
+        foreach (var path in paths) {
+            var count = update.Amounts[at];
+            if (ScenePath.Find(path, update.Scene) is { } thing &&
+                SharedDice.TakeRolls(thing, update.Amounts.GetRange(at + 1, count))) {
+                taken++;
+            }
+
+            at += 1 + count;
+        }
+
+        Logger.Info(
+            $"[Room dice] {taken} of {paths.Count} thing(s) of '{update.Scene}' that rolled in {player.Username}'s " +
+            "game before this one came in go on from there"
+        );
     }
 
     /// <summary>

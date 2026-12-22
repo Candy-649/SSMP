@@ -750,7 +750,7 @@ internal partial class CoopSave {
         // First, so that none of the others throwing on the way can keep them from running. Forgetting the machines
         // and how the objects of the room started only empties lists, which can't throw.
         ResetMachines();
-        ResetStartPicks();
+        ResetBeastStart();
         _layoutPickingStates.Clear();
         ForgetBeatMachines();
         _ownSteps.Clear();
@@ -1303,8 +1303,8 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.RoomTime:
                 OnRoomTime(player, update);
                 break;
-            case CoopSaveUpdateKind.StartPick:
-                OnStartPick(player, update);
+            case CoopSaveUpdateKind.BeastAwake:
+                OnBeastAwake(player, update);
                 break;
             case CoopSaveUpdateKind.OwnCreature:
                 update.CameAt = Time.unscaledTime;
@@ -1331,6 +1331,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.RoomRolls:
                 OnRoomRolls(player, update);
+                break;
+            case CoopSaveUpdateKind.RoomCounts:
+                OnRoomCounts(player, update);
                 break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);

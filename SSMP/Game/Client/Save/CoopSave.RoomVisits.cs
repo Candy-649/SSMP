@@ -10,10 +10,10 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// The visits of the rooms. What a room rolls as it starts, and what its things that go by no player roll after, rolls
-/// under a name of the room and of the number of its visit, the same in every game, which every game rolls by itself:
-/// how its people start (see CoopSave.StartPicks), what its parts make of the creatures that every game runs by itself
-/// (see RoomCreatures), what those creatures roll (see OwnCreatures.RollName, GamePatcher.PlainCreatures) (USER
+/// The visits of the rooms. What the things of a room roll, as it starts and after, rolls under a name of the room and
+/// of the number of its visit, the same in every game, which every game rolls by itself: how its people start and go on
+/// (see <see cref="RoomRollNameOf"/>), what its parts make of the creatures that every game runs by itself (see
+/// RoomCreatures), what those creatures roll (see OwnCreatures.RollName, GamePatcher.PlainCreatures) (USER
 /// 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷，如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"). Before, those
 /// names were of the place alone, and their rolls started from the first at every visit, so that a room rolled the
 /// same each time; or the scene host's game told how its people started, and a game that came in waited for the word.
@@ -86,76 +86,49 @@ internal partial class CoopSave {
         var visit = _visitsByLoad.TryGetValue(room.handle, out var had) ? had : StartVisit(room);
         _visitsByLoad.Clear();
         _visitsByLoad[room.handle] = visit;
-        _letsCreaturesOut.Clear();
+        _rollsAsRoom.Clear();
         SharedDice.ForgetRollNames(room);
     }
 
     /// <summary>
-    /// The name that a thing of the room rolls under from the start of the room, as an action of it rolls, if it goes
-    /// by no player and starts alike in every game so (see SharedDice.RoomRollName), or null: a part of the room that
-    /// makes creatures that every game runs by itself (see OwnCreatures.IsRoomMaker), one that each game runs alone
-    /// (see OwnCreatures.IsAlone), one that lets creatures out (see <see cref="LetsCreaturesOut"/>), a person of the
-    /// room as they pick how they start (see <see cref="FindStartPickKind"/>), one that picks which of the people under it
-    /// is out (see <see cref="PicksAPerson"/>), and a mechanism that any player sets off in every game by themselves or by
-    /// their body (see FigureBodyRules.IsBodyMechanism), which rolled with each game's own dice for the same touch (USER
-    /// 12-20 "就一定要发随机数才可以？").
+    /// The name that a thing of the room rolls under from its first roll until something gives it another, like a strike
+    /// or a trap that goes off (see SharedDice.RoomRollName): that of its place and of the visit of the room; or null
+    /// for what is not the room's (see <see cref="RollsAsRoom"/>). It is every thing of the room, whatever it is: the
+    /// names were given to what was found to go otherwise in each game, one kind after another - what makes creatures or
+    /// lets them out, how people start, which of them is out, what a body sets off - and all else rolled for itself
+    /// until somebody saw it, as the servant of the mansion, who stood in the hall in one game and rummaged behind it in
+    /// the other (both logs of 12-21, 20:44:00; USER 12-22 "改吧", to rolling all of the room alike but what is kept
+    /// out). A thing that each game sets off another number of times goes otherwise in each, as it did.
     /// </summary>
-    /// <param name="action">The action that rolls.</param>
-    private string? RoomRollNameOf(FsmStateAction action) {
-        var fsm = action.Fsm;
-        if (fsm.GameObject is not { } thing || thing == null) {
-            return null;
+    private string? RoomRollNameOf(GameObject thing) {
+        if (!OwnCreatures.IsRoomMaker(thing) && !OwnCreatures.IsAlone(thing)) {
+            if (!_rollsAsRoom.TryGetValue(thing, out var does)) {
+                _rollsAsRoom[thing] = does = RollsAsRoom(thing);
+            }
+
+            if (!does) {
+                return null;
+            }
         }
 
-        var picksItsStart = action.State is { } state && FindStartPickKind(thing, fsm, state) != null;
-        return OwnCreatures.IsRoomMaker(thing) || OwnCreatures.IsAlone(thing) || picksItsStart ||
-               PicksAPerson(action) || LetsCreaturesOut(thing) ||
-               fsm.FsmComponent is { } machine && FigureBodyRules.IsBodyMechanism(machine)
-            ? OwnCreatures.RoomRollName(thing)
-            : null;
+        return OwnCreatures.RoomRollName(thing);
     }
 
     /// <summary>
-    /// Whether each object of the room that rolled, with no name to roll under, lets creatures out (see
-    /// <see cref="LetsCreaturesOut"/>).
+    /// Whether each object that rolled with no name to roll under is one that rolls as the room does (see
+    /// <see cref="RollsAsRoom"/>).
     /// </summary>
-    private readonly Dictionary<GameObject, bool> _letsCreaturesOut = new();
+    private readonly Dictionary<GameObject, bool> _rollsAsRoom = new();
 
     /// <summary>
-    /// Whether an object is a part of the room, and no creature, that has creatures under it, which it picks, places or
-    /// sends by the dice, like the one that picks which scholars are back in a hall as the room loads, the one that
-    /// picks which of its lily pads is a trap, or the one that picks in what order its drillers charge; or a part of a
-    /// wave of an arena, like its trapdoors, each of which waits a moment that it rolls; or one that makes things in
-    /// places of its own that it picks (see <see cref="MakesThingsAtRandom"/>). Each game rolled for its own, and had other
-    /// creatures out than the scene host's, whose steps of theirs went nowhere here. Not a machine that rolls under names
-    /// of its own, like one that the scene host paces or that lays a room of the maze out.
+    /// Whether an object rolls under its place in the room: it is there from the start of the room in every game, and
+    /// neither a creature nor a part of one, which rolls under a name of its own (see OwnCreatures.RollName), nor of a
+    /// room of the maze, whose parts roll as it was laid out (see CoopSave.RoomLayouts).
     /// </summary>
-    private bool LetsCreaturesOut(GameObject thing) {
-        if (!_letsCreaturesOut.TryGetValue(thing, out var lets)) {
-            lets = (thing.GetComponentInChildren<HealthManager>(true) != null ||
-                    thing.GetComponentInParent<BattleWave>(true) != null || MakesThingsAtRandom(thing)) &&
-                   thing.GetComponentInParent<HealthManager>(true) == null && OwnCreatures.Owning(thing) == null &&
-                   LayoutOf(thing) == null &&
-                   thing.GetComponents<PlayMakerFSM>().All(
-                       machine => FindMachineKind(thing, machine.FsmName) == null && BeatMachineOf(machine) == null
-                   );
-            _letsCreaturesOut[thing] = lets;
-        }
-
-        return lets;
-    }
-
-    /// <summary>
-    /// Whether an object makes things in places that it picks at random among those under it: how many of the beast's
-    /// young ones are at a station, and where (the one kind of the game that does, FsmScan 12-22).
-    /// </summary>
-    private static bool MakesThingsAtRandom(GameObject thing) {
-        return thing.GetComponents<PlayMakerFSM>().Any(
-            machine => StatesOf(machine).Any(
-                state => state.Actions.Any(action => action is HutongGames.PlayMaker.Actions.GetRandomChild) &&
-                         state.Actions.Any(action => action is HutongGames.PlayMaker.Actions.CreateObject)
-            )
-        );
+    private bool RollsAsRoom(GameObject thing) {
+        return CoopHits.IsRoomObject(thing.transform) && GamePatcher.IsOfTheRoom(thing.transform) &&
+               thing.GetComponentInParent<HealthManager>(true) == null && OwnCreatures.Owning(thing) == null &&
+               LayoutOf(thing) == null;
     }
 
     /// <summary>

@@ -51,9 +51,12 @@ namespace SSMP.Game.Client.Save;
 /// its own player, so the same seed soon gives different numbers. Here the dice are lent for the one thing and handed
 /// back.
 ///
-/// Only an object that is given a name to roll under rolls the same later too, as the creatures and the things that
-/// they throw do (<see cref="RollByName"/>): each roll comes from the name and how many times that action rolled under
-/// it before, whatever the frame rate. Where one game names it for the others, like what was struck, that game rolls a
+/// What rolls under a name rolls the same later too, as the creatures and the things that they throw do
+/// (<see cref="RollByName"/>), and every other thing of the room, which rolls under its place in the room from its first
+/// roll until something else names it (see <see cref="RoomRollName"/>): each roll comes from the name and how many times
+/// that action rolled under it before, whatever the frame rate. What a player sets off goes by the dice that come with it
+/// for a thing under its place, as each game may have had it roll more or fewer times (see
+/// <see cref="RollInTheMoment"/>). Where one game names a thing for the others, like what was struck, that game rolls a
 /// seed for each of the first uses of each of its actions that roll and sends them with the name, which come first (see
 /// <see cref="WaitingTables"/>). A part that a controller of a fight sends off is given a name by the word that tells
 /// the other game, for as long as it goes, and so is a machine of the room for each round that the scene host paces
@@ -182,11 +185,10 @@ internal static partial class SharedDice {
     private static readonly Dictionary<GameObject, NamedRoller> NamedRollers = new();
 
     /// <summary>
-    /// The name that a thing of the room that rolls with no name yet rolls under from then on, as an action of it
-    /// starts that rolls, if it goes by no player and rolls alike in every game from the start of the room, or null
-    /// (see CoopSave.RoomVisits); set by the CoopSave.
+    /// The name of its place in the room that a thing of the room that has no name yet rolls under from then on, the
+    /// same in every game, or null for what is not the room's (see CoopSave.RoomVisits); set by the CoopSave.
     /// </summary>
-    public static Func<FsmStateAction, string?>? RoomRollName { get; set; }
+    public static Func<GameObject, string?>? RoomRollName { get; set; }
 
     /// <summary>
     /// <see cref="RollingActionNames"/> as a set, to look an action up by the name of its kind.
@@ -400,10 +402,50 @@ internal static partial class SharedDice {
     public static void NameOwn(GameObject creature) => RollByName(creature, Entity.OwnCreatures.RollName(creature));
 
     /// <summary>
-    /// Whether an object of the room rolls under a name now.
+    /// What an object rolls under, or null for one that rolls with the game's own dice. A thing of the room that has no
+    /// name yet is given that of its place in the room (see <see cref="RoomRollName"/>).
     /// </summary>
-    public static bool RollsByName(GameObject gameObject) {
-        return NamedRollers.Count > 0 && NamedRollers.ContainsKey(gameObject);
+    private static NamedRoller? NamedOf(GameObject thing) {
+        if (!NamedRollers.TryGetValue(thing, out var named) && RoomRollName?.Invoke(thing) is { } name) {
+            NamedRollers[thing] = named = new NamedRoller(name, null, true);
+        }
+
+        return named;
+    }
+
+    /// <summary>
+    /// Whether what an object tells rolls under a name made from its own (see ToldParts): one that rolls under a name
+    /// that it was given, and not under its place in the room alone, as what it tells has a place of its own to roll
+    /// under.
+    /// </summary>
+    public static bool PassesNameOn(GameObject gameObject) {
+        return NamedRollers.TryGetValue(gameObject, out var named) && !named.OfRoom;
+    }
+
+    /// <summary>
+    /// The things that roll under their place in the room and rolled here since it had loaded, with how many times each
+    /// of their actions did (see <see cref="RollCounts"/>), for a player who comes in: one that rolled only as the room
+    /// loaded did so in their game too, and one that something gave another name is given the next with what sets it off
+    /// next.
+    /// </summary>
+    public static IEnumerable<(GameObject Thing, List<int> Counts)> RollsSinceLoaded() {
+        return NamedRollers.Where(roller => roller.Value is { OfRoom: true, SinceLoaded: true } && roller.Key != null)
+            .Select(roller => (roller.Key, RollCounts(roller.Key)));
+    }
+
+    /// <summary>
+    /// Has a thing of the room roll on from how many times each of its actions rolled in the scene host's game, as the
+    /// player of this one came in (see <see cref="RollsSinceLoaded"/>), unless something here gave it another name.
+    /// </summary>
+    /// <returns>Whether it goes on so.</returns>
+    public static bool TakeRolls(GameObject thing, List<int> counts) {
+        if (NamedOf(thing) is not { OfRoom: true } named) {
+            return false;
+        }
+
+        SetRollCounts(thing, counts);
+        named.SinceLoaded = true;
+        return true;
     }
 
     /// <summary>
@@ -963,8 +1005,7 @@ internal static partial class SharedDice {
     /// that the object was just given for what it is about to do, like a trap that another one tells to go off.
     /// </summary>
     public static string? FreshName(GameObject gameObject) {
-        return NamedRollers.Count > 0 && NamedRollers.TryGetValue(gameObject, out var named) &&
-               named.Times.Count == 0
+        return NamedRollers.TryGetValue(gameObject, out var named) && !named.OfRoom && named.Times.Count == 0
             ? named.Name
             : null;
     }
@@ -1141,53 +1182,94 @@ internal static partial class SharedDice {
     /// roll in the same moment, and none of that is done again in the other game: the player is that game's own.
     /// </summary>
     private static void OnRollingActionEnter(Action<FsmStateAction> orig, FsmStateAction self) {
+        if (self.Fsm?.FsmComponent is not { } fsm || fsm == null) {
+            orig(self);
+            return;
+        }
+
         // The start of the action as it would be is made into an action apart from this hook (EnterCall): a lambda in
         // it made its parameters into a closure on every start of an action that rolls, in the whole game
         // A thing that a creature threw rolls by its name, the same in every game (ThrownThings), whatever set it off
-        if (ThrownThings.Count > 0 && self.Fsm?.FsmComponent is { } thrownFsm &&
-            ThrownThings.TryGetMark(thrownFsm.gameObject, out var mark)) {
-            Rolling(mark.NextRoll(IdentifyThrown(self, thrownFsm, mark)), EnterCall(orig, self));
+        var thing = fsm.gameObject;
+        if (ThrownThings.Count > 0 && ThrownThings.TryGetMark(thing, out var mark)) {
+            Rolling(mark.NextRoll(IdentifyThrown(self, fsm, mark)), EnterCall(orig, self));
             return;
         }
 
         // A creature that every game runs by itself rolls under its place in the room, the same in every game, from its
         // first roll, and so does each part of it with state machines of its own, under its own place (see
         // OwnCreatures)
-        if (Entity.OwnCreatures.Count > 0 && self.Fsm?.FsmComponent is { } ownFsm && ownFsm != null &&
-            Entity.OwnCreatures.RollsUnderPlace(ownFsm.gameObject)) {
-            NameOwn(ownFsm.gameObject);
-        } else if (RoomRollName != null && self.Fsm?.FsmComponent is { } roomFsm && roomFsm != null &&
-                   !NamedRollers.ContainsKey(roomFsm.gameObject) && RoomRollName(self) is { } roomName) {
-            // And a thing of the room that goes by no player under the visit of its room, from its first roll, unless
-            // it rolls under another name already (see CoopSave.RoomVisits)
-            RollByName(roomFsm.gameObject, roomName);
+        if (Entity.OwnCreatures.Count > 0 && Entity.OwnCreatures.RollsUnderPlace(thing)) {
+            NameOwn(thing);
         }
 
-        // So does an object of the room that was given a name to roll under
-        if (NamedRollers.Count > 0 && self.Fsm?.FsmComponent is { } namedFsm && namedFsm != null &&
-            NamedRollers.TryGetValue(namedFsm.gameObject, out var named)) {
-            var roller = Identify(self, namedFsm);
-            named.Times.TryGetValue(roller, out var times);
-            named.Times[roller] = times + 1;
-            Rolling(
-                SeedFor(named.Name, named.Table, roller, times, namedFsm.gameObject), EnterCall(orig, self)
-            );
+        // So does an object of the room that was given a name to roll under, and every other thing of the room under
+        // its place in it, but for what a player's own hero does by it
+        var named = NamedOf(thing);
+        if (named is { OfRoom: true } && PicksForTheHero(self)) {
+            named = null;
+        }
+
+        if (named is { OfRoom: false }) {
+            Rolling(NextSeedOf(named, Identify(self, fsm), thing), EnterCall(orig, self));
             return;
         }
 
-        if (Recordings.Count == 0 && _thrown == null || self.Fsm?.FsmComponent is not { } fsm ||
-            !CoopHits.IsRoomObject(fsm)) {
+        if (named == null && (Recordings.Count == 0 && _thrown == null || !CoopHits.IsRoomObject(fsm))) {
             orig(self);
             return;
         }
 
         var action = Identify(self, fsm);
+        if (named == null) {
+            RollInTheMoment(orig, self, action);
+            return;
+        }
 
+        var own = Random.state;
+        Random.InitState(NextSeedOf(named, action, thing));
+        try {
+            RollInTheMoment(orig, self, action);
+        } finally {
+            Random.state = own;
+        }
+    }
+
+    /// <summary>
+    /// The seed of the next use of an action of an object that rolls under a name, which is counted.
+    /// </summary>
+    private static int NextSeedOf(NamedRoller named, int roller, GameObject thing) {
+        named.Times.TryGetValue(roller, out var times);
+        named.Times[roller] = times + 1;
+        if (!named.SinceLoaded) {
+            named.SinceLoaded = Entity.OwnCreatures.SceneRole?.Invoke() != null;
+        }
+
+        return SeedFor(named.Name, named.Table, roller, times, thing);
+    }
+
+    /// <summary>
+    /// Whether an action of a thing of the room picks what the hero of its own game does: the way to sit on a bench, or
+    /// to come out of a door, which it picks as the name of a clip. Two heroes who sit down side by side would move alike
+    /// otherwise.
+    /// </summary>
+    private static bool PicksForTheHero(FsmStateAction action) => action is SelectRandomString;
+
+    /// <summary>
+    /// Starts an action that rolls with the dice that the game has now, those of the action's own name or its own: but
+    /// where what a player of another game set off is done here, with the dice that the same action had in their game, and
+    /// where something set off here goes to the others, the dice are written down.
+    /// </summary>
+    /// <param name="orig">The start of the action as it would be.</param>
+    /// <param name="self">The action.</param>
+    /// <param name="action">The number of the action (see <see cref="Identify(FsmStateAction, PlayMakerFSM)"/>).</param>
+    private static void RollInTheMoment(Action<FsmStateAction> orig, FsmStateAction self, int action) {
         // A shuffle takes the order the partner's came to, rather than its dice
         if (self is ArrayShuffle shuffle) {
             if (_thrown is { } thrownOrder && TakeOrder(shuffle, thrownOrder, action)) {
                 shuffle.Finish();
             } else {
+                PutInPlainOrder(shuffle);
                 orig(self);
             }
 
@@ -1218,7 +1300,31 @@ internal static partial class SharedDice {
     /// The start of an action as it would be, as an action (see <see cref="OnRollingActionEnter"/>).
     /// </summary>
     private static Action EnterCall(Action<FsmStateAction> orig, FsmStateAction self) {
-        return () => orig(self);
+        return () => {
+            if (self is ArrayShuffle shuffle) {
+                PutInPlainOrder(shuffle);
+            }
+
+            orig(self);
+        };
+    }
+
+    /// <summary>
+    /// Puts the part of its list that a shuffle goes through in an order that hangs on the things in it alone (see
+    /// <see cref="KeyOf"/>), so that the same dice shuffle it the same in every game, also in one that shuffled it fewer
+    /// times before, as one that came in later.
+    /// </summary>
+    private static void PutInPlainOrder(ArrayShuffle shuffle) {
+        if (shuffle.array is not { Values: { } values } array) {
+            return;
+        }
+
+        var (first, count) = ShuffledPart(shuffle, values.Length);
+        var part = values.Skip(first).Take(count).ToArray();
+        Array.Sort(part.Select(KeyOf).ToArray(), part);
+        var ordered = (object[]) values.Clone();
+        part.CopyTo(ordered, first);
+        array.Values = ordered;
     }
 
     /// <summary>
@@ -1511,20 +1617,15 @@ internal static partial class SharedDice {
     /// state was left before it updated, would put off.
     /// </summary>
     private static int? NextSeedByName(FsmStateAction action) {
-        if (NamedRollers.Count == 0 || action.Fsm?.FsmComponent is not { } fsm || fsm == null) {
+        if (action.Fsm?.FsmComponent is not { } fsm || fsm == null) {
             return null;
         }
 
         var thing = fsm.gameObject;
-        if (!NamedRollers.TryGetValue(thing, out var named) ||
-            Entity.OwnCreatures.Count > 0 && Entity.OwnCreatures.RollsUnderPlace(thing)) {
-            return null;
-        }
-
-        var roller = Identify(action, fsm);
-        named.Times.TryGetValue(roller, out var times);
-        named.Times[roller] = times + 1;
-        return SeedFor(named.Name, named.Table, roller, times, thing);
+        return Entity.OwnCreatures.Count > 0 && Entity.OwnCreatures.RollsUnderPlace(thing) ||
+               NamedOf(thing) is not { } named
+            ? null
+            : NextSeedOf(named, Identify(action, fsm), thing);
     }
 
     /// <summary>
@@ -1639,7 +1740,7 @@ internal static partial class SharedDice {
     /// <summary>
     /// An object of the room that rolls under a name (see <see cref="RollByName"/>).
     /// </summary>
-    private sealed class NamedRoller(string name, SeedTable? table) {
+    private sealed class NamedRoller(string name, SeedTable? table, bool ofRoom = false) {
         /// <summary>
         /// The name, the same in every game.
         /// </summary>
@@ -1649,6 +1750,17 @@ internal static partial class SharedDice {
         /// The seeds that the game that named it rolled for the first uses of its actions, or null for none.
         /// </summary>
         public SeedTable? Table { get; } = table;
+
+        /// <summary>
+        /// Whether the name is that of its place in the room, under which it rolls until something gives it another (see
+        /// <see cref="RoomRollName"/>).
+        /// </summary>
+        public bool OfRoom { get; } = ofRoom;
+
+        /// <summary>
+        /// Whether it rolled since it was settled whose game runs the room, and not only as the room loaded.
+        /// </summary>
+        public bool SinceLoaded { get; set; }
 
         /// <summary>
         /// How many times each of its actions rolled under the name, by the number of the action, and how many things

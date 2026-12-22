@@ -413,11 +413,11 @@ internal partial class CoopSave {
     /// </summary>
     private void OnInteractionSwitchState(Action<Fsm, FsmState> orig, Fsm self, FsmState toState) {
         if (toState == null || (!_everChecked && _replays.Count == 0)) {
-            // Before a member was checked, only the start of an object for the local player is noted (see
-            // CoopSave.StartPicks)
+            // Before a member was checked, only that the beast of a station is awake for the local player is noted (see
+            // CoopSave.BeastStart)
             if (toState != null) {
                 try {
-                    NoteStartBeforeCheck(self, toState);
+                    NoteBeastBeforeCheck(self, toState);
                 } catch (Exception e) {
                     LogInteractionError(e);
                 }
@@ -476,10 +476,10 @@ internal partial class CoopSave {
             LogInteractionError(e);
         }
 
-        // And objects of the room that pick how they start, of which a pick goes the way that another game told of,
-        // where one started so for a player there (see CoopSave.StartPicks)
+        // And the beast of a station as it picks how it starts, which is awake here too where it is for a player in
+        // another game (see CoopSave.BeastStart)
         try {
-            toState = TakeStartPick(self, toState);
+            toState = TakeBeastStart(self, toState);
         } catch (Exception e) {
             LogInteractionError(e);
         }

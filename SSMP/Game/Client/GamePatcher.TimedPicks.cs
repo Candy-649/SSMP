@@ -573,7 +573,7 @@ internal partial class GamePatcher {
     /// across scenes, like those of the hero and the camera, and not taken from the pool, which each game takes for its
     /// own.
     /// </summary>
-    private static bool IsOfTheRoom(Component thing) {
+    internal static bool IsOfTheRoom(Component thing) {
         var scene = thing.gameObject.scene;
         if (!scene.IsValid() || scene.name == "DontDestroyOnLoad") {
             return false;

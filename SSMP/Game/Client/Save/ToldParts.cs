@@ -21,8 +21,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// (FsmScan --hazards, USER 10-13: 先清查，再做对比).
 ///
 /// What something that rolls under a name tells - a creature that every game runs by itself (see OwnCreatures), a
-/// machine of the room - rolls under a name made from its own, the same in every game with no word between them (see
-/// SharedDice.NextTellName), and so on: a holder that tells its spikes to come up passes the name on. Whom a part looks
+/// machine of the room that was given one - rolls under a name made from its own, the same in every game with no word
+/// between them (see SharedDice.NextTellName), and so on: a holder that tells its spikes to come up passes the name on.
+/// A thing that rolls under its place in the room alone passes none on, as what it tells has a place to roll under too
+/// (see SharedDice.PassesNameOn). Whom a part looks
 /// at is the player that the creature which set it off goes after (GamePatcher.NoteWhatAnEnemySetsOff). A machine of
 /// the room that goes round by itself is not named: its rounds roll under names of their own (see
 /// CoopSave.PacedMachines).
@@ -132,7 +134,7 @@ internal static class ToldParts {
     /// <param name="eventTarget">Where it goes.</param>
     public static void PassOn(Fsm sender, FsmEventTarget? eventTarget) {
         if (eventTarget == null || sender.GameObject is not { } senderObject || senderObject == null ||
-            !SharedDice.RollsByName(senderObject)) {
+            !SharedDice.PassesNameOn(senderObject)) {
             return;
         }
 

@@ -153,7 +153,7 @@ internal static class FigureBodyRules {
 
     /// <summary>
     /// The state machines checked as mechanisms of the room (12-20), which feel the bodies whatever their actions look
-    /// like, and which roll the same dice in every game as any player sets them off (see <see cref="IsBodyMechanism"/>).
+    /// like.
     /// </summary>
     private static readonly FsmRule[] Fsms = [
         // Cages and nets hung up that sway as a player lands on them, and some that drop and stay down
@@ -394,12 +394,6 @@ internal static class FigureBodyRules {
         settled = started;
         return hears;
     }
-
-    /// <summary>
-    /// Whether a state machine is one of the checked mechanisms of the room, which rolls the same dice in every game as
-    /// any player sets it off (see CoopSave.RoomVisits) and bears several players on it at once (see FigureBodyParts).
-    /// </summary>
-    internal static bool IsBodyMechanism(PlayMakerFSM machine) => Fsms.Any(rule => rule.Matches(machine));
 
     /// <summary>
     /// Whether a tracker of who is in a place of the room counts the bodies in it: one of no class of its own, which only

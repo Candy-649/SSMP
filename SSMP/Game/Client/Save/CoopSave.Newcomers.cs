@@ -132,8 +132,8 @@ internal partial class CoopSave {
         // Where the lifts of the room are (see CoopSave.Lifts)
         SendLiftsTo(member);
 
-        // How the objects of the room started that started so for a player (see CoopSave.StartPicks)
-        SendStartPicksTo(member);
+        // Whether the beast of the station started awake for a player (see CoopSave.BeastStart)
+        SendBeastStartTo(member);
 
         // And the time of the room with the next frame (see CoopSave.RoomTime), rather than in up to the time between
         // two words of it
