@@ -843,10 +843,10 @@ internal enum CoopSaveUpdateKind : byte {
     SkillSeeds,
 
     /// <summary>
-    /// How a thing that breaks and that the game counts as a creature stands in the sender's room, sent to a member who
-    /// walks in while it does not stand as the room loads it (see CoopSave.BreakingCreatures):
-    /// <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name its breakable part,
-    /// <see cref="CoopSaveUpdate.PartCount"/> is 1 if it is broken, and <see cref="CoopSaveUpdate.Amounts"/> holds the
+    /// How a thing that breaks stands in the sender's room, sent to a member who walks in while it does not stand as the
+    /// room loads it (see CoopSave.BreakingCreatures): <see cref="CoopSaveUpdate.Scene"/> and
+    /// <see cref="CoopSaveUpdate.ObjectPath"/> name its object, <see cref="CoopSaveUpdate.Part"/> which of the breakable
+    /// parts on it it is, <see cref="CoopSaveUpdate.PartCount"/> is 1 if it is broken, and <see cref="CoopSaveUpdate.Amounts"/> holds the
     /// hits it has left.
     /// </summary>
     BreakingCreature,

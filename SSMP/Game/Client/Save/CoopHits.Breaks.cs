@@ -80,7 +80,7 @@ internal partial class CoopHits {
     /// Whether a thing that breaks is one whose break the others are told: one of the room (see
     /// <see cref="IsRoomObject"/>), and not one that each player has to themselves.
     /// </summary>
-    private static bool TellsBreak(Breakable breakable) {
+    internal static bool TellsBreak(Breakable breakable) {
         return IsRoomObject(breakable) && !PersonalPlaces.Contains(breakable.gameObject);
     }
 

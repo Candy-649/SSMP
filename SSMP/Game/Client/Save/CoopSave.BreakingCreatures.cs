@@ -1,3 +1,4 @@
+using System;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -15,6 +16,11 @@ namespace SSMP.Game.Client.Save;
 /// isBroken=false, hitsLeft=4", partner "on, isBroken=true, hitsLeft=0""). And its break goes into the save of every
 /// member, as the death of a creature does (see CoopSave.CreatureDeaths), so that once everyone has left, the room
 /// brings it back as the game does, at the next rest, for everyone alike.
+///
+/// So does every thing of the room that breaks and that no save keeps, like barrels, lamps and plants, as long as someone
+/// is in the room: whole again for one who went out and came back, they lay broken for the one who had stayed (13 of them
+/// in the bay's basement, both logs of 12-22, 21:53:26). One that gives something as it breaks stays whole for them: it
+/// is theirs to break, as what a room gives is for each player.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -41,14 +47,32 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells a member who just walked into the room how each thing here that breaks and counts as a creature stands,
-    /// for each that does not stand as its room loads it: broken, or with hits taken.
+    /// Whether a thing that breaks stands for one who comes into the room as it does for the others there: one that counts
+    /// as a creature, and one that no save keeps, that does not come back whole by itself and that gives nothing.
+    /// </summary>
+    private static bool StandsAlikeForAll(Breakable breakable) {
+        return breakable.persistent != null
+            ? CountsAsAKill(breakable.persistent)
+            : breakable.silkDropsPersistent == null && !breakable.resetOnEnable && CoopHits.TellsBreak(breakable) &&
+              breakable is {
+                  smallGeoDrops.End: 0, mediumGeoDrops.End: 0, largeGeoDrops.End: 0, largeSmoothGeoDrops.End: 0,
+                  shellShardDrops.End: 0, silkDrops.End: 0, silkGain: 0, itemDropGroups.Length: 0, flingDrops.Length: 0
+              };
+    }
+
+    /// <summary>
+    /// Tells a member who just walked into the room how each thing here that breaks stands (see
+    /// <see cref="StandsAlikeForAll"/>), for each that does not stand as its room loads it: broken, which switches some of
+    /// them off, or with hits taken.
     /// </summary>
     /// <param name="player">The member.</param>
     private void SendBreakingCreaturesTo(ClientPlayerData player) {
-        foreach (var breakable in Object.FindObjectsByType<Breakable>(FindObjectsSortMode.None)) {
-            if (breakable.persistent == null || !breakable.isBroken && breakable.hitsLeft >= breakable.hitsToBreak ||
-                !CountsAsAKill(breakable.persistent)) {
+        foreach (var breakable in Object.FindObjectsByType<Breakable>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None
+                 )) {
+            if (!breakable.isBroken &&
+                (!breakable.isActiveAndEnabled || breakable.hitsLeft >= breakable.hitsToBreak) ||
+                !StandsAlikeForAll(breakable)) {
                 continue;
             }
 
@@ -58,6 +82,7 @@ internal partial class CoopSave {
                 Kind = CoopSaveUpdateKind.BreakingCreature,
                 Scene = breakable.gameObject.scene.name,
                 ObjectPath = path,
+                Part = (ushort) Array.IndexOf(breakable.GetComponents<Breakable>(), breakable),
                 PartCount = (ushort) (breakable.isBroken ? 1 : 0),
                 Amounts = [breakable.hitsLeft]
             });
@@ -69,10 +94,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Has a thing that breaks and counts as a creature stand as it does in the game of a member who was in the room
-    /// as the local player came in: broken, the way its room loads it when it is, or with as few hits left as there.
-    /// One that is broken here already, or has no more hits left, stays as it is, so that the most broken goes when
-    /// more members are in the room.
+    /// Has a thing that breaks stand as it does in the game of a member who was in the room as the local player came in:
+    /// broken, the way its room loads it when it is, or with as few hits left as there. One that is broken here already, or
+    /// has no more hits left, stays as it is, so that the most broken goes when more members are in the room.
     /// </summary>
     /// <param name="player">The member.</param>
     /// <param name="update">How the thing stands in their game.</param>
@@ -83,10 +107,12 @@ internal partial class CoopSave {
         }
 
         if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } found ||
-            !found.TryGetComponent<Breakable>(out var breakable)) {
+            found.GetComponents<Breakable>() is not { } parts || update.Part >= parts.Length) {
             Logger.Info($"[Breaks] '{update.ObjectPath}' of the room of {player.Username} is not here");
             return;
         }
+
+        var breakable = parts[update.Part];
 
         var broken = update.PartCount != 0;
         var hitsLeft = update.Amounts[0];
