@@ -44,6 +44,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// back 1.7 (12-21). The game that it is handed to takes every step of that game's that came before the word first, also
 /// those that still wait here behind a move that ends (see <see cref="TakeStepsBeforeRunning"/>).
 ///
+/// A game that has a creature out, which waits there for a step of the game that runs it, asks that one for it, which
+/// hands it over where it does not have it out itself (see <see cref="AskForIt"/>): the game of a player who goes into
+/// the chamber of a boss puts away what is above it, and the birds there stood still for 68 s in the game of the other
+/// player, who had come back into the room from their death, until they went into the chamber too (the user's log of
+/// 12-21, 21:28:08; both games have them for their own player, as each has the room around them).
+///
 /// A creature that goes after no one stays with the game that ran it last. One that was never handed over is the scene
 /// host's, and so is one whose runner left the room or the game (see <see cref="GiveBackRunsOf"/>), and a boss, whose
 /// fight the scene host's game runs. Only a member in the room whose game is told the creatures here is handed one (see
@@ -61,6 +67,24 @@ internal partial class CoopSave {
     /// <see cref="CoopSaveUpdate.Sequence"/>.
     /// </summary>
     private const ushort OwnRunnerPart = 28;
+
+    /// <summary>
+    /// What an update of a creature that every game runs by itself is when a game that has it out asks the game that
+    /// runs it for it (see <see cref="AskForIt"/>).
+    /// </summary>
+    private const ushort OwnAskPart = 29;
+
+    /// <summary>
+    /// How long a creature waits here for a step of the game that runs it, in seconds, before this game asks that one
+    /// for it, and before it asks once more: of the 2060 waits in both logs of 12-21, 2.4 hours, 36 were longer.
+    /// </summary>
+    private const float AskAfter = 0.5f;
+
+    /// <summary>
+    /// When this game last asked for each creature that waited here for long, by Time.unscaledTime (see
+    /// <see cref="AskForIt"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, float> _askedAt = new();
 
     /// <summary>
     /// The number of the latest handover that this game made or heard of, after which its next one goes (see
@@ -193,8 +217,55 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hands a creature that this game runs to the game of another player whom it goes after here, which runs it from
-    /// then on (see the summary above), and follows that game from now on: the members in the room are told.
+    /// Asks the game that runs a creature for it, as a state machine of it has waited here for a step of that game's for
+    /// <see cref="AskAfter"/>, and each time that it has for as long again: that game may not have it out, and would never
+    /// take one (see <see cref="OnAskedFor"/>). Not for a boss, which the scene host's game runs however long it takes.
+    /// </summary>
+    /// <param name="fsm">The state machine that waits.</param>
+    /// <param name="held">How it waits.</param>
+    private void AskForIt(Fsm fsm, OwnHold held) {
+        var now = Time.unscaledTime;
+        if (now - held.At < AskAfter || held.In != fsm.ActiveStateName) {
+            return;
+        }
+
+        var creature = OwnCreatures.Owning(fsm.GameObject);
+        if (creature == null || !creature.activeInHierarchy ||
+            _askedAt.TryGetValue(creature, out var asked) && now - asked < AskAfter ||
+            !OwnCreatures.FollowsSceneHost(creature) || OwnCreatures.IsMarkedDead(creature) ||
+            BossRoomCoop.FindBossRoot(creature.transform) != null) {
+            return;
+        }
+
+        _askedAt[creature] = now;
+        SendToRunnerOf(creature, new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.OwnCreature,
+            Scene = creature.scene.name,
+            ObjectPath = OwnCreatures.PlaceOf(creature),
+            PartCount = OwnAskPart
+        });
+    }
+
+    /// <summary>
+    /// Takes the word of a game that has a creature out which waits there for a step of this game's (see
+    /// <see cref="AskForIt"/>): one that this game runs and that is alive but not out here, as the room put away what it
+    /// hangs under or as it never came out, is handed to that game, which runs it from then on. One that is out here has
+    /// just not taken the step yet, and one that went away here by itself after it was out is gone. While the saves are
+    /// checked anew, as another member joins, no one is told of a handover: that game asks once more after it.
+    /// </summary>
+    private void OnAskedFor(ClientPlayerData player, CoopSaveUpdate update) {
+        if (_checkedMembers.Contains(player.Id) && player.IsInLocalScene &&
+            OwnCreatures.Find(update.Scene, update.ObjectPath) is { activeInHierarchy: false } creature &&
+            OwnCreatures.RunsHere(creature) && !OwnCreatures.IsMarkedDead(creature) && !_gone.Contains(creature) &&
+            (creature.activeSelf || !creature.GetComponents<PlayMakerFSM>().Any(machine => machine.Fsm.Started))) {
+            HandOver(creature, player.Id);
+        }
+    }
+
+    /// <summary>
+    /// Hands a creature that this game runs to the game of another player whom it goes after here, or who has it out
+    /// while it is not out here, which runs it from then on (see the summary above), and follows that game from now on:
+    /// the members in the room are told.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="code">The number of the player.</param>
@@ -220,8 +291,9 @@ internal partial class CoopSave {
             Sequence = number
         });
         Logger.Info(
-            $"[Own creatures] '{place}' goes after the player {code} now, and is handed to their game, which runs it " +
-            $"from now on (handover {number}); this game follows it"
+            $"[Own creatures] '{place}' " + (creature.activeInHierarchy ? "goes after" : "is not out here, but is for") +
+            $" the player {code} now, and is handed to their game, which runs it from now on (handover {number}); this " +
+            "game follows it"
         );
     }
 
@@ -280,7 +352,7 @@ internal partial class CoopSave {
         if (here) {
             Logger.Info(
                 $"[Own creatures] {player.Username}'s game handed '{place}' to this game, whose player it goes after " +
-                $"(handover {number}): this game runs it from now on"
+                $"or which has it out (handover {number}): this game runs it from now on"
             );
             if (!ranHere) {
                 TakeOverRunning(creature, true);
@@ -326,7 +398,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells a member who came into the room which creatures this game runs as they were handed to it (see
-    /// <see cref="HandOver"/>), so that their game follows this one for them. Every game tells its own.
+    /// <see cref="HandOver"/>), so that their game follows this one for them, or asks this one for those that are not
+    /// out here (see <see cref="AskForIt"/>). Every game tells its own.
     /// </summary>
     private void TellRunsTo(ClientPlayerData player) {
         if (!_checkedMembers.Contains(player.Id)) {
@@ -334,7 +407,7 @@ internal partial class CoopSave {
         }
 
         foreach (var (creature, runner) in OwnCreatures.AllRunners()) {
-            if (!runner.Here || creature == null || !creature.activeInHierarchy) {
+            if (!runner.Here || creature == null) {
                 continue;
             }
 

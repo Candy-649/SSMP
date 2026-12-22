@@ -87,9 +87,10 @@ internal partial class CoopSave {
     /// by no player and starts alike in every game so (see SharedDice.RoomRollName), or null: a part of the room that
     /// makes creatures that every game runs by itself (see OwnCreatures.IsRoomMaker), one that each game runs alone
     /// (see OwnCreatures.IsAlone), one that lets creatures out (see <see cref="LetsCreaturesOut"/>), a person of the
-    /// room as they pick how they start (see <see cref="FindStartPickKind"/>), and a mechanism that any player sets off
-    /// in every game by themselves or by their body (see FigureBodyRules.IsBodyMechanism), which rolled with each game's
-    /// own dice for the same touch (USER 12-20 "就一定要发随机数才可以？").
+    /// room as they pick how they start (see <see cref="FindStartPickKind"/>), one that picks which of the people under it
+    /// is out (see <see cref="PicksAPerson"/>), and a mechanism that any player sets off in every game by themselves or by
+    /// their body (see FigureBodyRules.IsBodyMechanism), which rolled with each game's own dice for the same touch (USER
+    /// 12-20 "就一定要发随机数才可以？").
     /// </summary>
     /// <param name="action">The action that rolls.</param>
     private string? RoomRollNameOf(FsmStateAction action) {
@@ -100,7 +101,8 @@ internal partial class CoopSave {
 
         var picksItsStart = action.State is { } state && FindStartPickKind(thing, fsm, state) != null;
         return OwnCreatures.IsRoomMaker(thing) || OwnCreatures.IsAlone(thing) || picksItsStart ||
-               LetsCreaturesOut(thing) || fsm.FsmComponent is { } machine && FigureBodyRules.IsBodyMechanism(machine)
+               PicksAPerson(action) || LetsCreaturesOut(thing) ||
+               fsm.FsmComponent is { } machine && FigureBodyRules.IsBodyMechanism(machine)
             ? OwnCreatures.RoomRollName(thing)
             : null;
     }
@@ -115,14 +117,15 @@ internal partial class CoopSave {
     /// Whether an object is a part of the room, and no creature, that has creatures under it, which it picks, places or
     /// sends by the dice, like the one that picks which scholars are back in a hall as the room loads, the one that
     /// picks which of its lily pads is a trap, or the one that picks in what order its drillers charge; or a part of a
-    /// wave of an arena, like its trapdoors, each of which waits a moment that it rolls. Each game rolled for its own,
-    /// and had other creatures out than the scene host's, whose steps of theirs went nowhere here. Not a machine that
-    /// rolls under names of its own, like one that the scene host paces or that lays a room of the maze out.
+    /// wave of an arena, like its trapdoors, each of which waits a moment that it rolls; or one that makes things in
+    /// places of its own that it picks (see <see cref="MakesThingsAtRandom"/>). Each game rolled for its own, and had other
+    /// creatures out than the scene host's, whose steps of theirs went nowhere here. Not a machine that rolls under names
+    /// of its own, like one that the scene host paces or that lays a room of the maze out.
     /// </summary>
     private bool LetsCreaturesOut(GameObject thing) {
         if (!_letsCreaturesOut.TryGetValue(thing, out var lets)) {
             lets = (thing.GetComponentInChildren<HealthManager>(true) != null ||
-                    thing.GetComponentInParent<BattleWave>(true) != null) &&
+                    thing.GetComponentInParent<BattleWave>(true) != null || MakesThingsAtRandom(thing)) &&
                    thing.GetComponentInParent<HealthManager>(true) == null && OwnCreatures.Owning(thing) == null &&
                    LayoutOf(thing) == null &&
                    thing.GetComponents<PlayMakerFSM>().All(
@@ -132,6 +135,19 @@ internal partial class CoopSave {
         }
 
         return lets;
+    }
+
+    /// <summary>
+    /// Whether an object makes things in places that it picks at random among those under it: how many of the beast's
+    /// young ones are at a station, and where (the one kind of the game that does, FsmScan 12-22).
+    /// </summary>
+    private static bool MakesThingsAtRandom(GameObject thing) {
+        return thing.GetComponents<PlayMakerFSM>().Any(
+            machine => StatesOf(machine).Any(
+                state => state.Actions.Any(action => action is HutongGames.PlayMaker.Actions.GetRandomChild) &&
+                         state.Actions.Any(action => action is HutongGames.PlayMaker.Actions.CreateObject)
+            )
+        );
     }
 
     /// <summary>

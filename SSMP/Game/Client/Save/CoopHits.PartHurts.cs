@@ -173,7 +173,7 @@ internal partial class CoopHits {
             NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, whose replay failed");
             return;
         } finally {
-            _isReplaying = false;
+            EndReplay();
         }
 
         NoteTraffic(

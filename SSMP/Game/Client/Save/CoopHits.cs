@@ -833,7 +833,7 @@ internal partial class CoopHits {
         DeregisterThrownHooks();
         DeregisterBreakHooks();
         DeregisterNoiseHooks();
-        _isReplaying = false;
+        EndReplay();
         _isMakingRemoteHit = false;
         ReplayedRanges.Clear();
 
@@ -1107,7 +1107,7 @@ internal partial class CoopHits {
             NoteTraffic(update.Scene, update.Path, $"got a hit on {update.Responder}, whose replay failed");
             return true;
         } finally {
-            _isReplaying = false;
+            EndReplay();
             _replayingCriticalHit = false;
             _struck = null;
             _replayUncounted = false;
@@ -3111,6 +3111,7 @@ internal partial class CoopHits {
             return;
         } finally {
             _replayingDirection = false;
+            StruckStates.Clear();
         }
 
         NoteReplayed(update, "direction", true);
@@ -3267,7 +3268,7 @@ internal partial class CoopHits {
             Logger.Warn($"Could not replay the events the partner's game told {update.Path}:\n{e}");
             return;
         } finally {
-            _isReplaying = false;
+            EndReplay();
         }
 
         NoteReplayed(update, "events", answered, decided > 0 ? $"{decided} way(s) decided as there" : null);
@@ -3674,7 +3675,7 @@ internal partial class CoopHits {
             NoteTraffic(update.Scene, update.Path, $"got a touch through {update.Responder}, whose replay failed");
             return;
         } finally {
-            _isReplaying = false;
+            EndReplay();
             ReplayedRanges.Clear();
         }
 

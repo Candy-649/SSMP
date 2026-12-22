@@ -229,6 +229,12 @@ internal partial class CoopSave {
             }
         }
 
+        // What a round had left to make up is made up by that (see CoopSave.OwnRounds): made up once more, a gull that the
+        // user came in on was as much ahead at its next turn (two test games, 12-22)
+        if (ran.Count > 0 || clips.Count > 0) {
+            _roundsOff.Remove(fsm);
+        }
+
         // The clips last, each once: one that ends takes the state machine out of the state, and what was not run on
         // by then would be of the next (review of 188c2fb)
         foreach (var animator in clips) {

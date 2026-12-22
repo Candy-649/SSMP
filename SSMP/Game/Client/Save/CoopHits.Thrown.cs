@@ -50,6 +50,12 @@ internal partial class CoopHits {
     private static readonly HashSet<string> KeptOutOfStates = [];
 
     /// <summary>
+    /// The state in which the replay that goes on now found each state machine of a thrown thing (see
+    /// <see cref="StruckIn"/>).
+    /// </summary>
+    private static readonly Dictionary<Fsm, FsmState?> StruckStates = new();
+
+    /// <summary>
     /// Whether naming a thrown thing or sending what happened to one threw, which is only logged once.
     /// </summary>
     private bool _thrownFailed;
@@ -359,7 +365,7 @@ internal partial class CoopHits {
             NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, whose replay failed");
             return;
         } finally {
-            _isReplaying = false;
+            EndReplay();
         }
 
         NoteTraffic(update.Scene, update.Path, "got a hurt of the partner, replayed");
@@ -478,7 +484,7 @@ internal partial class CoopHits {
         try {
             if ((_isReplaying || _replayingDirection) && ThrownThings.Count > 0 && transition?.ToFsmState is { } to &&
                 self.FsmComponent is { } fsm && fsm != null && ThrownThings.TryGetMark(fsm.gameObject, out var hit) &&
-                hit != _carriedBy?.Thing && WorksOnThePlayerFrom(to, self.ActiveState) is { } acting) {
+                hit != _carriedBy?.Thing && WorksOnThePlayerFrom(to, StruckIn(self)) is { } acting) {
                 SayKeptOutOfState(fsm, to, acting);
                 return false;
             }
@@ -505,15 +511,39 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// The first action that works on this game's player in a state, or in the states it goes on to by itself once
-    /// it is finished, or null. The state that the thing is in already counts for nothing as it comes back to it, nor
-    /// does what comes after a test there that sends it on at once: the spit of a gull flies in a state that also puts
-    /// the player it carries at it, and bursts by way of one that lets that player go if it carries one, so that a
-    /// partner's needle turned it aside in their game alone (the user's log of 12-12, 20:15:28.442).
+    /// The state in which what is replayed now found a state machine of a thrown thing, noted as it is first about to go
+    /// on from there, until the replay ends (see <see cref="EndReplay"/>). A gull's spit that a weak blow of the partner's
+    /// wobbled was kept from coming back out of the wobble into its flight, two states on, and hung in it for good: it
+    /// touched nothing and nobody any more, and did not burst, as it did in their game (both of the two in both logs of
+    /// 12-21, 20:36:01.857, 20:49:43.495).
     /// </summary>
-    private static FsmStateAction? WorksOnThePlayerFrom(FsmState state, FsmState? now) {
+    private static FsmState? StruckIn(Fsm fsm) {
+        if (!StruckStates.TryGetValue(fsm, out var state)) {
+            StruckStates[fsm] = state = fsm.ActiveState;
+        }
+
+        return state;
+    }
+
+    /// <summary>
+    /// Ends the replay of what another player did, and with it what <see cref="StruckIn"/> noted for it.
+    /// </summary>
+    private static void EndReplay() {
+        _isReplaying = false;
+        StruckStates.Clear();
+    }
+
+    /// <summary>
+    /// The first action that works on this game's player in a state, or in the states it goes on to by itself once
+    /// it is finished, or null. The state that the replay found the thing in counts for nothing as it comes back to it,
+    /// however many states it goes through first (see <see cref="StruckIn"/>), nor does what comes after a test there
+    /// that sends it on at once: the spit of a gull flies in a state that also puts the player it carries at it, and
+    /// bursts by way of one that lets that player go if it carries one, so that a partner's needle turned it aside in
+    /// their game alone (the user's log of 12-12, 20:15:28.442).
+    /// </summary>
+    private static FsmStateAction? WorksOnThePlayerFrom(FsmState state, FsmState? struckIn) {
         var current = state;
-        for (var i = 0; current != null && current != now && i < MaxStatesLookedThrough; i++) {
+        for (var i = 0; current != null && current != struckIn && i < MaxStatesLookedThrough; i++) {
             FsmTransition? on = null;
             foreach (var action in current.Actions) {
                 if (action is not { Enabled: true }) {

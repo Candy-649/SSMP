@@ -342,9 +342,12 @@ internal partial class CoopSave {
     /// home, tending or away, and was away in one game and at home in the other). A person is what the game names as
     /// one ("NPC" in its name or in the name of a part of it), with no health of its own or above it. Their pick is the
     /// first state that rolls where it goes (<see cref="RollActionTypes"/>) on the way from where the machine starts
-    /// that it takes by itself, by FINISHED alone, and what the roll can go to; the other ways out of there go by each
-    /// game's own save. Of the game's people, nine pick so (FsmScan over every room, 11-29), the couriers above among
-    /// them; two of the nine only start a round of idling by it.
+    /// that it takes by itself, by FINISHED alone or as it tests what the save has (see <see cref="TestsTheSave"/>), and
+    /// what the roll can go to; the other ways out of there go by each game's own save. Of the game's people, nine pick
+    /// so by FINISHED alone (FsmScan over every room, 11-29), the couriers above among them; two of the nine only start a
+    /// round of idling by it. Two more pick behind a test of the save (FsmScan, 12-22): the servant of the mansion, who
+    /// stood in the hall in one game and rummaged behind it in the other at both visits of the two players after he had
+    /// put his boards up (both logs of 12-21, 20:44:00, 20:45:54), and a courier who sleeps or not in the town.
     /// </summary>
     private static StartPickKind? FindPersonStartPick(GameObject gameObject, Fsm fsm) {
         if (!IsPerson(gameObject) || string.IsNullOrEmpty(fsm.StartState)) {
@@ -366,8 +369,9 @@ internal partial class CoopSave {
                 return picked.Length == 0 ? null : new StartPickKind(gameObject.name, fsm.Name, state.Name, picked);
             }
 
+            var tests = TestsTheSave(state);
             foreach (var way in state.Transitions) {
-                if (way.EventName == "FINISHED") {
+                if (tests || way.EventName == "FINISHED") {
                     next.Enqueue(way.ToState);
                 }
             }
@@ -383,6 +387,28 @@ internal partial class CoopSave {
         "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3", "SendRandomEventV3ActiveBool",
         "SendRandomEventV4", "SendRandomEventFair"
     };
+
+    /// <summary>
+    /// Whether a state does nothing but go on by what the save has, a flag of it or how far a wish of it is.
+    /// </summary>
+    private static bool TestsTheSave(FsmState state) {
+        var running = Array.FindAll(state.Actions, action => action.Enabled);
+        return running.Length > 0 && Array.TrueForAll(
+            running,
+            action => action.GetType().Name is "PlayerDataBoolTest" or "PlayerDataVariableTest" or "CheckQuestState" or
+                "CheckQuestStateV2"
+        );
+    }
+
+    /// <summary>
+    /// Whether an action picks at random which of the people of the room under an object is out, like the place where the
+    /// servant of the mansion rummages, which was another in each of the two games (both logs of 12-21, 20:42:42).
+    /// </summary>
+    private static bool PicksAPerson(FsmStateAction action) {
+        return action is HutongGames.PlayMaker.Actions.GetRandomChild pick &&
+               action.Fsm.GetOwnerDefaultTarget(pick.gameObject) is { } among && among != null &&
+               among.transform.Cast<Transform>().Any(each => IsPerson(each.gameObject));
+    }
 
     /// <summary>
     /// The names of the events that an action of a state that is on rolls among, or null for a state with none.

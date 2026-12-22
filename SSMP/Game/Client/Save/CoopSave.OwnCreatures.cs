@@ -366,7 +366,7 @@ internal partial class CoopSave {
         "SendRandomEventV4", "SendEventToRegister", "SetFsmBool", "SetFsmFloat", "SetFsmGameObject", "SetFsmVector2",
         "SpawnObjectFromGlobalPool", "Tk2dWatchAnimationEvents", "TransitionToAudioSnapshot", "BoolCompare",
         "BoolFlipEveryFrame", "CheckYPositionV2", "FloatAddV3", "FloatInRangeV2", "FloatOperatorConditional",
-        "SetBoolByXScale", "SetFloatValueV2"
+        "SetBoolByXScale", "SetFloatValueV2", "GetFsmBool"
     ];
 
     /// <summary>
@@ -388,7 +388,7 @@ internal partial class CoopSave {
     private static readonly HashSet<string> ObjectActionTypes = [
         "SetCollider", "SetPositionToObject2D", "SetPosition", "SetPosition2d", "SetPosition2D", "SetVelocityAsAngle",
         "SetRotation", "SetScale", "SetParent", "ActivateGameObject", "ActivateGameObjectDelay",
-        "SetParticleEmissionSpeed", "SendMessage"
+        "SetParticleEmissionSpeed", "SendMessage", "TranslateRandom", "ClampPosition", "RandomlyFlipScale"
     ];
 
     /// <summary>
@@ -2695,10 +2695,13 @@ internal partial class CoopSave {
         // the member who came in neither bound her nor went into the memory that her end sends them to (review of
         // b18af06..c5de11d). So does one that is dead in a death that it comes back from, like a bug of the maggot
         // water that bursts and falls back into its pool: taken away there, it never came back in that game, which
-        // had one fewer of them than the others
+        // had one fewer of them than the others. One that died in another game while it is not out here, which dies here
+        // as it comes out (see UpdateDeathsOwed), is dead (review of the birds that are handed to who has them out: one
+        // that the member had killed before they died and came back was handed to them alive)
         foreach (var pair in OwnCreatures.All) {
             var creature = pair.Key;
-            if (creature == null || creature.TryGetComponent<HealthManager>(out var health) && health.isDead &&
+            if (creature == null || _deathsOwed.ContainsKey(creature) ||
+                creature.TryGetComponent<HealthManager>(out var health) && health.isDead &&
                 !(OwnCreatures.IsMarkedDead(creature) &&
                   (OwnCreatures.PlaysEndInEachGame(creature) || ComesBackFromDeath(creature)))) {
                 Logger.Info($"[Own creatures] {player.Username} is told that '{pair.Value.Place}' is dead here");
@@ -2980,6 +2983,13 @@ internal partial class CoopSave {
                 TakeOwnFollow(player, moving, update);
             }
 
+            return;
+        }
+
+        // A game that has a creature out asks for it, as it waits there for a step of this game's (see
+        // CoopSave.OwnRunners)
+        if (update.PartCount == OwnAskPart) {
+            OnAskedFor(player, update);
             return;
         }
 
@@ -5644,7 +5654,11 @@ internal partial class CoopSave {
     /// every quarter of a second while it sucked (the user's log of 11-29, 14:48:05.851 on). The roach keeper's guard
     /// against nails from below, up as the player it goes after comes under it, put it 1.0 away (the user's log of
     /// 11-28, 16:43:59.927). And the shots of a mosquito, which the state that fires it off tells it before it does,
-    /// set it going as it went before that, and so stopped it (from the game's files, 12-01).
+    /// set it going as it went before that, and so stopped it (from the game's files, 12-01). So did what throws seekers
+    /// at a player who stays over the head of a boss, which the head's own state machine tells to stop as its charge
+    /// starts: the head lost the speed that it draws back with first in the game that followed, 16 of its charges of one
+    /// kind ended 9 further on there and 7 of 8 of the other kind 7 further, and it was at the wall 0.4 to 0.9 s sooner,
+    /// and so were the rocks that it brings down (both logs of 12-21).
     /// </summary>
     private static bool OnlyWatches(Fsm fsm) {
         return fsm.States.All(
@@ -6430,7 +6444,8 @@ internal partial class CoopSave {
     /// again, which decides once more where it goes. What it waited at had told it once, like a roll of its next move,
     /// and would not again. One that waited only to go into the state that its own way leads to goes into it. And has
     /// those of them go on the way that they picked here that may, once nothing comes of the game that runs them (see
-    /// CoopSave.OwnAlone).
+    /// CoopSave.OwnAlone), and asks that game for those that wait for long, which it may not have out (see
+    /// CoopSave.OwnRunners).
     /// </summary>
     private void UpdateOwnCreatureHolds() {
         if (_heldOwnSteps.Count == 0) {
@@ -6446,6 +6461,7 @@ internal partial class CoopSave {
 
             var held = pair.Value;
             if (!OwnCreatures.RunsHere(fsm.FsmComponent.gameObject)) {
+                AskForIt(fsm, held);
                 GoOnAlone(fsm, held);
                 continue;
             }
@@ -7754,6 +7770,11 @@ internal partial class CoopSave {
 
         var index = OwnStepIndex(fsm, steps, update);
         if (index < 0) {
+            // What it did here before a member who has just come in is told where it is there is no step of that game's
+            if (update.PartCount == OwnToldPart) {
+                steps.Clear();
+            }
+
             return null;
         }
 
@@ -7812,7 +7833,9 @@ internal partial class CoopSave {
     /// gone on from was not found for its step there any more, and it was set back into it (review of 3c95bf49). While
     /// nothing comes of the game that runs its creature, none grows older (see ClientPlayerData.TimeHeard): the steps of
     /// a slash that came 1.1 s late found none of those that a flyer had taken here, and it was put back 5.9 and slashed
-    /// once more (two test games, 12-21).
+    /// once more (two test games, 12-21). The last one goes as well once a step of that game's has taken it out of it: a
+    /// gull that had begun its round here as the room started, and was then put where it was there, found its next turn
+    /// there in that start, 5 s later, seemed as much ahead and went slower for it, up to 7.8 away (two test games, 12-22).
     /// </summary>
     private List<OwnStep>? KeptOwnSteps(Fsm fsm) {
         if (!_ownSteps.TryGetValue(fsm, out var steps)) {
@@ -7824,7 +7847,8 @@ internal partial class CoopSave {
             : LineSince(fsm) ?? RunnerOf(fsm)?.TimeHeard ?? Time.unscaledTime;
         var old = steps.FindLastIndex(step => now - step.At > OwnStepsKeptFor);
         if (old >= 0) {
-            steps.RemoveRange(0, Mathf.Min(old + 1, steps.Count - 1));
+            var isInLast = steps[^1].State == fsm.ActiveStateName;
+            steps.RemoveRange(0, Mathf.Min(old + 1, isInLast ? steps.Count - 1 : steps.Count));
         }
 
         return steps;
