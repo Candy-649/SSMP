@@ -354,15 +354,16 @@ internal partial class CoopSave {
     ///
     /// Only while the lift is under way: a lift that stands may stand at another stop in another game, where the place
     /// in the room is right. A player rides it from when they are in or on it until it is no longer the ground below
-    /// them, as a jump on it takes them higher than it reaches. They are told by their place in the room while anyone
-    /// in it has lifts that go by themselves (see <see cref="AreLiftsAlikeHere"/>).
+    /// them, as a jump on it takes them higher than it reaches. They are told by their place in the room while the lifts
+    /// in it go by themselves (see <see cref="GetLiftMembers"/>), and with nobody else in it, as the server keeps that
+    /// place for the next who comes in.
     /// </summary>
     /// <param name="hero">The local hero.</param>
     /// <returns>The number that every game has for the lift, and what moves of it, or null if none carries
     /// them.</returns>
     public (uint CarrierId, Transform Body)? FindLiftUnder(HeroController hero) {
         try {
-            var alike = _lifts.Count > 0 && AreLiftsAlikeHere();
+            var alike = _lifts.Count > 0 && GetLiftMembers().Count > 0;
             SyncedLift? ridden = null;
             if (alike) {
                 foreach (var lift in _lifts.Values) {
@@ -401,29 +402,6 @@ internal partial class CoopSave {
             LogLiftError(e);
             return null;
         }
-    }
-
-    /// <summary>
-    /// Whether every other player in the room has its lifts where they are here, as the members of the save do, and
-    /// anyone else is in it at all. A player outside the save has lifts that only their own player moves, and everyone
-    /// in the room is told the same place. With nobody else in it, the server keeps the place for the next who comes
-    /// in.
-    /// </summary>
-    private bool AreLiftsAlikeHere() {
-        var someoneIsHere = false;
-        foreach (var player in _playerData.Values) {
-            if (!player.IsInLocalScene) {
-                continue;
-            }
-
-            if (!_checkedMembers.Contains(player.Id)) {
-                return false;
-            }
-
-            someoneIsHere = true;
-        }
-
-        return someoneIsHere;
     }
 
     /// <summary>

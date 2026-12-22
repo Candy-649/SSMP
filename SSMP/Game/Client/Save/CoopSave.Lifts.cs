@@ -400,9 +400,17 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The members with whom the lifts of the current room are synced: checked, and in the room.
+    /// The members with whom the lifts of the current room are synced: checked, and in the room. None while a player
+    /// outside the save is in it as well, whose lifts only their own player moves: they may be the scene host, whose
+    /// game would serve no call, and no lift would move. Each game then moves its lifts by itself.
     /// </summary>
     private List<ClientPlayerData> GetLiftMembers() {
+        foreach (var player in _playerData.Values) {
+            if (player.IsInLocalScene && !_checkedMembers.Contains(player.Id)) {
+                return [];
+            }
+        }
+
         return GetCheckedMembers().FindAll(member => member.IsInLocalScene);
     }
 
