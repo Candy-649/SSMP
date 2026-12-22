@@ -64,4 +64,10 @@ internal enum LookKind : byte {
     /// What the ring that the harpoon struck shows of the hold while the player holds it (see Effects.HarpoonRingLook).
     /// </summary>
     HookedRing,
+
+    /// <summary>
+    /// The parts of the hero that stay on until the game switches them off, like the stand-in that a tool poses with,
+    /// and what they play (see Effects.HeroChildEffects).
+    /// </summary>
+    Parts,
 }

@@ -486,6 +486,7 @@ internal class Bind : DamageAnimationEffect {
         var cursedFailAntic = bindEffects.transform.parent.Find(CursedBindFailPath);
         if (cursedFailAntic != null) {
             cursedFailAntic.gameObject.SetActive(false);
+            HeroChildEffects.ShowBodyUnlessHidden(bindEffects.transform.parent.gameObject);
         }
 
         var beastAntic = bindEffects.FindGameObjectInChildren(BeastCrestAnticObjectName);

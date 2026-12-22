@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using HutongGames.PlayMaker.Actions;
+using SSMP.Hooks;
 using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
@@ -128,9 +129,14 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     private static PlayMakerFSM? _fsm;
 
     /// <summary>
-    /// The animator of the local needle, whose clips <see cref="HeroPartClips"/> tells this.
+    /// The animator of the local needle.
     /// </summary>
-    internal static tk2dSpriteAnimator? LocalAnimator { get; private set; }
+    private static tk2dSpriteAnimator? _animator;
+
+    /// <summary>
+    /// Whether <see cref="OnPlay"/> hears the clips that animators play.
+    /// </summary>
+    private static bool _hearsPlays;
 
     /// <summary>
     /// How many clips the local needle started, counted round, so that playing the same clip again counts.
@@ -178,12 +184,12 @@ internal class HeroHarpoon : AnimationEffect, ILook {
 
         _needle = null;
         _thread = null;
-        LocalAnimator = null;
+        _animator = null;
         _lookAgainAt = 0f;
         if (!FindNeedle()) {
             // Out in the room as this connected, or not made yet: it is looked for again while watching
             Logger.Info("The hero's harpoon needle isn't under the hero now; it is looked for again");
-        } else if (_thread == null || LocalAnimator == null) {
+        } else if (_thread == null || _animator == null) {
             Logger.Warn("The hero's harpoon needle has no thread or no animator to show to other players");
         }
 
@@ -193,6 +199,11 @@ internal class HeroHarpoon : AnimationEffect, ILook {
 
         if (!hero.TryGetComponent<HeroHarpoonWatcher>(out _)) {
             hero.gameObject.AddComponent<HeroHarpoonWatcher>();
+        }
+
+        if (!_hearsPlays) {
+            _hearsPlays = true;
+            EventHooks.SpriteAnimatorPlay += OnPlay;
         }
     }
 
@@ -230,7 +241,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
         _needle = needle;
         var thread = needle.Find(ThreadName);
         _thread = thread != null ? thread.gameObject : null;
-        LocalAnimator = needle.GetComponent<tk2dSpriteAnimator>();
+        _animator = needle.GetComponent<tk2dSpriteAnimator>();
         return true;
     }
 
@@ -252,10 +263,18 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Notes that the local needle plays a clip, which goes with the next look of it.
+    /// Called after a clip started playing (<see cref="EventHooks.SpriteAnimatorPlay"/>): counts it when the local
+    /// needle plays it, for the next look of it.
     /// </summary>
-    internal static void OnLocalClip() {
-        _playId++;
+    private static void OnPlay(
+        tk2dSpriteAnimator self,
+        tk2dSpriteAnimationClip clip,
+        float clipStartTime,
+        float overrideFps
+    ) {
+        if (_animator is not null && ReferenceEquals(self, _animator)) {
+            _playId++;
+        }
     }
 
     /// <summary>
@@ -384,7 +403,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
         writer.Write(scale.x);
         writer.Write(scale.y);
         writer.Write(angle);
-        ClipPlay.Of(LocalAnimator, _playId).Write(writer);
+        ClipPlay.Of(_animator, _playId).Write(writer);
         writer.Write(_threadId);
         writer.Flush();
         return stream.ToArray();

@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
+using GlobalSettings;
 using SSMP.Animation.Effects.Tools;
+using SSMP.Hooks;
 using SSMP.Util;
 using SSMP.Internals;
 using UnityEngine;
@@ -18,10 +21,17 @@ namespace SSMP.Animation.Effects;
 /// the player it belongs to is switched on and off with it. The parts whose clip tells when they show go by the clips
 /// of the character instead (<see cref="PartsByClips"/>), and are listed here only so that their copies are switched
 /// off with the rest as a character leaves the room.
+///
+/// The parts that stay on until the game switches them off - the stand-in that a tool poses with, the glow of a song or
+/// of a charge, the rage and the halo of a crest - are a look of the player, said with every update of theirs while any
+/// is on, with what those with animations of their own play (see <see cref="ILook"/>). Said once as they changed, the
+/// word that a stand-in was over could be lost on the way: the body of the player stayed hidden behind the stand-in,
+/// frozen in its last pose, until another part changed; and a player who walked into the room saw none of them. The
+/// parts that end by themselves are moments, said once as they start, as the flash of a slash is.
 /// </summary>
-internal class HeroChildEffects : AnimationEffect {
+internal class HeroChildEffects : AnimationEffect, ILook {
     /// <summary>
-    /// The single instance, which <see cref="AnimationManager"/> plays for every player.
+    /// The single instance, which <see cref="AnimationManager"/> plays and shows for every player.
     /// </summary>
     public static readonly HeroChildEffects Instance = new();
 
@@ -33,8 +43,7 @@ internal class HeroChildEffects : AnimationEffect {
     /// the parts that show or hide by what the local player has equipped, the parts of the local player's own view
     /// (the light around the hero and the dark of a room), and what the game shows when the hero is hit, which is for
     /// the player who was hit alone: the dark burst of a hit at low health, half a screen wide and drawn over
-    /// everything, flashed on the other player's screen as if it were theirs. The parts with animations of their own
-    /// play what the hero's parts play by <see cref="HeroPartClips"/>.
+    /// everything, flashed on the other player's screen as if it were theirs.
     /// </summary>
     private static readonly string[] Paths = [
         "Effects/Taunt Thread",
@@ -180,21 +189,52 @@ internal class HeroChildEffects : AnimationEffect {
     private const string AmplifyCopyPath = "Tool Effects/Amplify_Effect(Clone)";
 
     /// <summary>
-    /// The value of the second byte of a change for a part that is switched off: it is switched off.
+    /// The path of the stand-in's gun for the tool that shoots silk, which shows with the stand-in alone: after a shot
+    /// with the tool of the weaver the game leaves it on, on the last frame of its clip, while the hero shows again.
+    /// </summary>
+    private const string StandInGunPath = "Tool Effects/WebShot Effects/Gun Sprite";
+
+    /// <summary>
+    /// The parts that the game plays clips of its own on, whose copies play the same: the stand-in, what goes on top of
+    /// it, the glow of the syringe, which goes from its wind-up to its hit by its clips, and the silk of the
+    /// linecaster. The needles at the sides of a charging super jump, which end by a clip too, go by the clips of the
+    /// character instead (see <see cref="PartsByClips"/>).
+    /// </summary>
+    private static readonly string[] WithClips = [
+        StandInPath,
+        "Tool Effects/Tool Hornet Poison Screw Attack",
+        StandInGunPath,
+        "Tool Effects/Syringe Glow",
+        "Tool Effects/Syringe Glow poison",
+        "Tool Effects/Linecaster Silk"
+    ];
+
+    /// <summary>
+    /// The parts that the game leaves on after what they show is over, until they show it again: the flash of the
+    /// cannon that shoots rosaries, the venom of a screw attack and the halo of the shaman's bind. They are moments
+    /// like the parts that switch themselves off, as they would else be said for good after their first use.
+    /// </summary>
+    private static readonly string[] LeftOn = [
+        "Tool Effects/Rosary Cannon Point/Shoot Effect",
+        "Tool Effects/Pt ScrewAttack Poison Trail",
+        "Tool Effects/Pt ScrewAttack Poison Impact",
+        "Bind Effects/shaman_focus_halo"
+    ];
+
+    /// <summary>
+    /// The value of the second byte of the word about a part that ends by itself: it is switched off or on.
     /// </summary>
     private const byte SwitchedOff = 0;
 
-    /// <summary>
-    /// The value of the second byte of a change for a part that is switched on: it is switched on.
-    /// </summary>
+    /// <inheritdoc cref="SwitchedOff"/>
     private const byte SwitchedOn = 1;
 
     /// <summary>
-    /// The value of the second byte of a change for a part that stays on: it fades out now, and is switched off by a
-    /// change of its own once it has. The game fades out the glow of a song by its animation "Disappear" and switches
-    /// it off only after that, so the change of it being switched off came late, and the copy went off at once.
+    /// What is added to the place of a part in the look for a glow of a song that fades out now. The game fades it out
+    /// by its animation "Disappear" and switches it off only after that, so by its being switched off alone the copy
+    /// went off at once, and late (USER 11-01 "她装上蛛丝弦之后有时候我能看到她有这个道具的弹琴特效有时候看不到", c353ab79).
     /// </summary>
-    private const byte FadesOut = 2;
+    private const byte FadesOut = 0x80;
 
     /// <summary>
     /// The state of the animator of a glow of a song in which it fades out, as the game plays it.
@@ -207,16 +247,16 @@ internal class HeroChildEffects : AnimationEffect {
     private static Transform? _watchedHero;
 
     /// <summary>
-    /// Sends the effect info of a change to the other players, for the copy of the glow of a song, which is watched as
-    /// a song starts, and for the fading out of the glow.
+    /// Sends the word about a part that ends by itself to the other players, for the copy of the glow of a song, which
+    /// is watched as a song starts.
     /// </summary>
     private static Action<byte[]>? _send;
 
     /// <summary>
-    /// Whether <see cref="OnStartedPerforming"/> and <see cref="OnStoppedPerforming"/> hear the local hero start and
-    /// stop a song.
+    /// Whether <see cref="OnStartedPerforming"/> hears the local hero start a song, and <see cref="OnPlay"/> the clips
+    /// that animators play.
     /// </summary>
-    private static bool _hearsSongs;
+    private static bool _hearsHero;
 
     /// <summary>
     /// The watched parts that the game switches on together with a flash of the hero's whole sprite, by their path,
@@ -228,21 +268,14 @@ internal class HeroChildEffects : AnimationEffect {
     };
 
     /// <summary>
-    /// The number of bytes that one bit for each watched part takes.
+    /// The watched parts of the local hero, at the places of their paths.
     /// </summary>
-    private static readonly int MaskLength = (Paths.Length + 7) / 8;
-
-    /// <summary>
-    /// Which watched parts of the local hero are switched on. It goes along in full with every change, so that a
-    /// change that got lost on the way is put right by the next one.
-    /// </summary>
-    private static readonly byte[] LocalMask = new byte[MaskLength];
+    private static readonly LocalPart[] Local = Array.ConvertAll(Paths, _ => new LocalPart());
 
     /// <summary>
     /// Which places in <see cref="Paths"/> hold parts that go by the clips of the character instead, like the needles
-    /// and threads of a super jump (see <see cref="PartsByClips"/>): they are neither watched nor sent, and the changes
-    /// of the other parts leave their copies be. Their places stay, so that their copies go with the rest as a
-    /// character leaves the room.
+    /// and threads of a super jump (see <see cref="PartsByClips"/>): they are neither watched nor sent. Their places
+    /// stay, so that their copies go with the rest as a character leaves the room.
     /// </summary>
     private static readonly bool[] ByCharacterClips = MarkByCharacterClips();
 
@@ -266,9 +299,12 @@ internal class HeroChildEffects : AnimationEffect {
     /// that part's Awake and leaves the part unset.
     /// </summary>
     /// <param name="hero">The local hero.</param>
-    /// <param name="send">Sends the effect info of a change to the other players.</param>
+    /// <param name="send">Sends the word about a part that ends by itself to the other players.</param>
     public static void Watch(HeroController hero, Action<byte[]> send) {
-        Array.Clear(LocalMask, 0, MaskLength);
+        foreach (var part in Local) {
+            part.On = false;
+            part.Animator = null;
+        }
 
         // The transform of the object, not HeroController.transform: the hero keeps a field of that name that hides
         // the component's own, and fills it in only in its set-up. Read before that it is null, and the exception
@@ -295,10 +331,10 @@ internal class HeroChildEffects : AnimationEffect {
         }
 
         // The copy of the song glow, which HeroPerformanceRegion.Awake can make after this, is watched as songs start
-        if (!_hearsSongs) {
-            _hearsSongs = true;
+        if (!_hearsHero) {
+            _hearsHero = true;
             HeroPerformanceRegion.StartedPerforming += OnStartedPerforming;
-            HeroPerformanceRegion.StoppedPerforming += OnStoppedPerforming;
+            EventHooks.SpriteAnimatorPlay += OnPlay;
         }
     }
 
@@ -325,7 +361,7 @@ internal class HeroChildEffects : AnimationEffect {
     /// </summary>
     /// <param name="heroTransform">The transform of the local hero.</param>
     /// <param name="index">The place of the part in the watched parts.</param>
-    /// <param name="send">Sends the effect info of a change to the other players.</param>
+    /// <param name="send">Sends the word about a part that ends by itself to the other players.</param>
     /// <returns>Whether the hero has the part.</returns>
     private static bool WatchPart(Transform heroTransform, int index, Action<byte[]> send) {
         var part = heroTransform.Find(Paths[index]);
@@ -339,7 +375,11 @@ internal class HeroChildEffects : AnimationEffect {
 
         watcher.Index = index;
         watcher.Toggled = (changed, on) => OnToggled(changed, on, send);
-        SetBit(LocalMask, index, part.gameObject.activeInHierarchy);
+
+        var local = Local[index];
+        local.Lasts = !EndsByItself(part.gameObject) && Array.IndexOf(LeftOn, Paths[index]) < 0;
+        local.On = part.gameObject.activeInHierarchy;
+        local.Animator = Array.IndexOf(WithClips, Paths[index]) >= 0 ? part.GetComponent<tk2dSpriteAnimator>() : null;
         return true;
     }
 
@@ -372,54 +412,89 @@ internal class HeroChildEffects : AnimationEffect {
     }
 
     /// <summary>
-    /// Called as the local hero stops playing the needolin, right before the game starts to fade out the glow of
-    /// the song, when it has one: tells the other players that their copy of that glow fades out now (see
-    /// <see cref="FadesOut"/>). The game fades out only a glow that is on and not fading out already.
+    /// Whether a part is a glow of a song that the game fades out now, which is while the routine that fades it runs.
     /// </summary>
-    private static void OnStoppedPerforming() {
-        // This runs inside the game's stop of the song, which fades out the glow and puts the view back after it
-        try {
-            var region = HeroPerformanceRegion._instance;
-            var send = _send;
-            if (region == null || send == null) {
-                return;
-            }
-
-            var isCopy = region.amplifyEffectIsB;
-            var glow = isCopy ? region.amplifyEffectB : region.amplifyEffect;
-            var fading = isCopy ? region.endAmplifyEffectRoutineB : region.endAmplifyEffectRoutineA;
-            if (glow == null || fading != null || !glow.gameObject.activeSelf ||
-                !glow.TryGetComponent<HeroChildEffectWatcher>(out var watcher) || watcher.Toggled == null) {
-                return;
-            }
-
-            Send(watcher.Index, FadesOut, send);
-        } catch (Exception e) {
-            Logger.Warn($"Could not tell the other players that the glow of the song fades out: {e.Message}");
-        }
+    private static bool Fades(string path) {
+        var region = HeroPerformanceRegion._instance;
+        return region != null && path switch {
+            AmplifyPath => region.endAmplifyEffectRoutineA != null,
+            AmplifyCopyPath => region.endAmplifyEffectRoutineB != null,
+            _ => false
+        };
     }
 
     /// <summary>
     /// Called when a watched part of the local hero is switched on or off.
     /// </summary>
     private static void OnToggled(int index, bool on, Action<byte[]> send) {
-        SetBit(LocalMask, index, on);
-        Send(index, on ? SwitchedOn : SwitchedOff, send);
+        var part = Local[index];
+        part.On = on;
+        if (on) {
+            part.Starts++;
+        }
+
+        if (!part.Lasts) {
+            send([(byte) index, on ? SwitchedOn : SwitchedOff]);
+        }
     }
 
     /// <summary>
-    /// Sends a change of a watched part with which of them are on now.
+    /// Called after a clip started playing (<see cref="EventHooks.SpriteAnimatorPlay"/>): counts it when a watched part
+    /// of the local hero plays it, and notes the tint of the part, which goes by the pouch that poisons tools and by
+    /// the tool that the part belongs to.
     /// </summary>
-    /// <param name="index">The place of the part in the watched parts.</param>
-    /// <param name="change">What became of it: <see cref="SwitchedOff"/>, <see cref="SwitchedOn"/> or
-    /// <see cref="FadesOut"/>.</param>
-    /// <param name="send">Sends the effect info to the other players.</param>
-    private static void Send(int index, byte change, Action<byte[]> send) {
-        var effectInfo = new byte[2 + MaskLength];
-        effectInfo[0] = (byte) index;
-        effectInfo[1] = change;
-        Array.Copy(LocalMask, 0, effectInfo, 2, MaskLength);
-        send(effectInfo);
+    private static void OnPlay(
+        tk2dSpriteAnimator self,
+        tk2dSpriteAnimationClip clip,
+        float clipStartTime,
+        float overrideFps
+    ) {
+        foreach (var part in Local) {
+            if (part.Animator is null || !ReferenceEquals(part.Animator, self)) {
+                continue;
+            }
+
+            part.Plays++;
+            part.Poisoned = Gameplay.PoisonPouchTool.IsEquipped;
+            part.TintTool = self.TryGetComponent<PoisonTintBase>(out var tint) && tint.ReadFromTool != null
+                ? tint.ReadFromTool.name
+                : "";
+            return;
+        }
+    }
+
+    /// <summary>
+    /// The watched parts of the local hero that are on and stay on: for each, its place in <see cref="Paths"/>, with
+    /// <see cref="FadesOut"/> added for a glow that fades out, and how many times it was switched on, counted round, so
+    /// that the copy of one that the game switched off and on again between two updates starts over; and for one that
+    /// plays clips of its own, what it plays (see <see cref="ClipPlay"/>) and its tint. Three of those at most are on
+    /// at once, for a tool that poses with the stand-in, of less than 60 bytes each: well within what a look carries.
+    /// </summary>
+    public byte[]? LocalLook() {
+        if (!Array.Exists(Local, part => part.On && part.Lasts)) {
+            return null;
+        }
+
+        var standsIn = Local[Array.IndexOf(Paths, StandInPath)].On;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        for (var i = 0; i < Local.Length; i++) {
+            var part = Local[i];
+            if (!part.On || !part.Lasts || Paths[i] == StandInGunPath && !standsIn) {
+                continue;
+            }
+
+            writer.Write((byte) (i | (Fades(Paths[i]) ? FadesOut : 0)));
+            writer.Write(part.Starts);
+            if (Array.IndexOf(WithClips, Paths[i]) >= 0) {
+                ClipPlay.Of(part.Animator, part.Plays).Write(writer);
+                writer.Write(part.Poisoned);
+                writer.Write(part.TintTool);
+            }
+        }
+
+        writer.Flush();
+        return stream.Length > 0 ? stream.ToArray() : null;
     }
 
     /// <inheritdoc/>
@@ -428,58 +503,140 @@ internal class HeroChildEffects : AnimationEffect {
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The word about a part that ends by itself, as it was switched on, or as the game switched it off before its end.
+    /// </remarks>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
-        if (effectInfo == null || effectInfo.Length != 2 + MaskLength || effectInfo[0] >= Paths.Length) {
+        if (effectInfo is not [var index, var change]) {
             return;
         }
 
-        var changed = effectInfo[0];
-        var on = effectInfo[1] == SwitchedOn;
-        if (effectInfo[1] == FadesOut) {
-            // Stays on until the change of it being switched off, as the part there does
-            var fading = playerObject.transform.Find(Paths[changed]);
-            if (fading != null && fading.gameObject.activeInHierarchy &&
-                fading.TryGetComponent<Animator>(out var animator)) {
-                animator.Play(DisappearState);
-            }
-        } else {
-            if (!on) {
-                SwitchOff(playerObject, Paths[changed]);
-            } else if (CopyOf(playerObject, Paths[changed]) is { } part) {
-                Restart(part);
-            }
+        if (change == SwitchedOff) {
+            SwitchOff(playerObject, Paths[index]);
+            return;
         }
 
-        if (on && Flashes.TryGetValue(Paths[changed], out var flash) &&
+        if (CopyOf(playerObject, Paths[index]) is { } part) {
+            Restart(part);
+        }
+
+        if (Flashes.TryGetValue(Paths[index], out var flash) &&
             playerObject.TryGetComponent<SpriteFlash>(out var spriteFlash)) {
             flash(spriteFlash);
         }
+    }
 
-        // What the changes that got lost on the way would have done. A part that is off there is off here. A part
-        // that stays on until it is switched off is on here too, but a part that ends by itself is only ever started by
-        // its own change: it may already have ended here while it is still showing there.
-        for (var i = 0; i < Paths.Length; i++) {
-            if (i == changed || ByCharacterClips[i]) {
-                continue;
+    /// <inheritdoc/>
+    public void Show(GameObject playerObject, byte[] info) {
+        if (!playerObject.TryGetComponent<HeroPartsShown>(out var shown)) {
+            shown = playerObject.AddComponent<HeroPartsShown>();
+        }
+
+        shown.Said++;
+        var changed = false;
+        try {
+            using var stream = new MemoryStream(info);
+            using var reader = new BinaryReader(stream);
+            while (stream.Position < stream.Length) {
+                changed |= ShowPart(playerObject, shown, reader);
             }
+        } catch (IOException) {
+            // A look cut short
+            return;
+        }
 
-            if ((effectInfo[2 + i / 8] & (1 << (i % 8))) == 0) {
-                SwitchOff(playerObject, Paths[i]);
-                continue;
-            }
+        SwitchOffUnsaid(playerObject, shown, changed);
+    }
 
-            var local = HeroController.instance.transform.Find(Paths[i]);
-            if (local == null || EndsByItself(local.gameObject)) {
-                continue;
-            }
+    /// <inheritdoc/>
+    public void End(GameObject playerObject) {
+        if (playerObject.TryGetComponent<HeroPartsShown>(out var shown)) {
+            shown.Said++;
+            SwitchOffUnsaid(playerObject, shown, false);
+        }
+    }
 
-            var other = CopyOf(playerObject, Paths[i]);
-            if (other != null && !other.activeSelf) {
-                Restart(other);
+    /// <summary>
+    /// Shows on the character of another player one part of their look (see <see cref="LocalLook"/>): switched on from
+    /// its start when it was not on, or was switched on again since; and playing what theirs plays, from where theirs
+    /// is in it, when theirs started a clip since. A copy that is on goes on as it is.
+    /// </summary>
+    /// <returns>Whether the part was switched on.</returns>
+    private static bool ShowPart(GameObject playerObject, HeroPartsShown shown, BinaryReader reader) {
+        var said = reader.ReadByte();
+        var starts = reader.ReadByte();
+        var index = said & ~FadesOut;
+        var path = Paths[index];
+
+        var part = shown.Parts[index];
+        var starting = part == null || part.Starts != starts;
+        if (starting) {
+            shown.Parts[index] = part = new HeroPartsShown.Part(CopyOf(playerObject, path), starts);
+            if (part.Copy != null) {
+                Restart(part.Copy);
             }
         }
 
-        ShowBodyUnlessHidden(playerObject);
+        part!.Said = shown.Said;
+        if (Array.IndexOf(WithClips, path) >= 0) {
+            var play = ClipPlay.Read(reader);
+            var poisoned = reader.ReadBoolean();
+            var tintTool = reader.ReadString();
+            if (play.Count != part.Plays && part.Copy != null) {
+                part.Plays = play.Count;
+                PlayClip(part.Copy, path, play, poisoned, tintTool);
+            }
+        }
+
+        if ((said & FadesOut) != 0 && !part.FadesOut && part.Copy != null) {
+            part.FadesOut = true;
+            part.Copy.GetComponent<Animator>().Play(DisappearState);
+        }
+
+        return starting;
+    }
+
+    /// <summary>
+    /// Plays on the copy of a part what the part of the other player plays, in the tint that theirs has.
+    /// </summary>
+    private static void PlayClip(GameObject copy, string path, ClipPlay play, bool poisoned, string tintToolName) {
+        var tintTool = tintToolName.Length > 0 ? ToolItemManager.GetToolByName(tintToolName) as ToolItem : null;
+        foreach (var tint in copy.GetComponentsInChildren<PoisonTintBase>(true)) {
+            if (tintTool != null) {
+                tint.ReadFromTool = tintTool;
+            }
+
+            tint.SetPoisoned(poisoned);
+        }
+
+        if (!play.PlayOn(copy.GetComponent<tk2dSpriteAnimator>()) && play.Clip.Length > 0) {
+            Logger.Warn($"The part '{path}' has no clip '{play.Clip}' to play");
+        }
+    }
+
+    /// <summary>
+    /// Switches off the parts on the character of another player that their newest look does not say, and shows or
+    /// hides its own sprite in the same frame, as the stand-in came or went.
+    /// </summary>
+    /// <param name="playerObject">The character of the other player.</param>
+    /// <param name="shown">The parts that are on there.</param>
+    /// <param name="changed">Whether the look switched a part on.</param>
+    private static void SwitchOffUnsaid(GameObject playerObject, HeroPartsShown shown, bool changed) {
+        for (var i = 0; i < shown.Parts.Length; i++) {
+            if (shown.Parts[i] is not { } part || part.Said == shown.Said) {
+                continue;
+            }
+
+            shown.Parts[i] = null;
+            changed = true;
+            if (part.Copy != null) {
+                part.Copy.SetActive(false);
+            }
+        }
+
+        if (changed) {
+            ShowBodyUnlessHidden(playerObject);
+        }
     }
 
     /// <summary>
@@ -489,6 +646,7 @@ internal class HeroChildEffects : AnimationEffect {
     /// </summary>
     /// <param name="playerObject">The character of the other player.</param>
     public static void ResetCopies(GameObject playerObject) {
+        Instance.End(playerObject);
         foreach (var path in Paths) {
             SwitchOff(playerObject, path);
         }
@@ -546,6 +704,7 @@ internal class HeroChildEffects : AnimationEffect {
         return part.GetComponent<DeactivateAfter2dtkAnimation>() ||
                part.GetComponent<DeactivateAfterDelay>() ||
                part.GetComponent<DisableAfterTime>() ||
+               part.GetComponent<SimpleFadeOut>() ||
                part.GetComponent<ParticleSystemAutoDisable>() ||
                part.GetComponent<ParticleSystemAutoDeactivate>();
     }
@@ -585,7 +744,7 @@ internal class HeroChildEffects : AnimationEffect {
     /// <param name="playerObject">The character of the other player.</param>
     /// <param name="path">The path of the part under the hero.</param>
     /// <returns>The copy, or null when the hero has no such part.</returns>
-    internal static GameObject? CopyOf(GameObject playerObject, string path) {
+    private static GameObject? CopyOf(GameObject playerObject, string path) {
         var copy = HeroCopies.PartOn(playerObject, path, out var made);
         if (copy == null || !made) {
             return copy;
@@ -614,15 +773,96 @@ internal class HeroChildEffects : AnimationEffect {
     }
 
     /// <summary>
-    /// Sets whether the part with an index is on in a mask.
+    /// A watched part of the local hero.
     /// </summary>
-    private static void SetBit(byte[] mask, int index, bool value) {
-        if (value) {
-            mask[index / 8] |= (byte) (1 << (index % 8));
-        } else {
-            mask[index / 8] &= (byte) ~(1 << (index % 8));
-        }
+    private sealed class LocalPart {
+        /// <summary>
+        /// Whether it is on.
+        /// </summary>
+        public bool On;
+
+        /// <summary>
+        /// Whether it stays on until the game switches it off, and so is said with every update while it is.
+        /// </summary>
+        public bool Lasts;
+
+        /// <summary>
+        /// How many times it was switched on, counted round.
+        /// </summary>
+        public byte Starts;
+
+        /// <summary>
+        /// Its animator, for a part that the game plays clips of its own on (see <see cref="WithClips"/>).
+        /// </summary>
+        public tk2dSpriteAnimator? Animator;
+
+        /// <summary>
+        /// How many clips it started, counted round.
+        /// </summary>
+        public byte Plays;
+
+        /// <summary>
+        /// Whether it was poisoned as it started the last of them, and the name of the tool whose tint it had then, or
+        /// nothing for none.
+        /// </summary>
+        public bool Poisoned;
+
+        /// <inheritdoc cref="Poisoned"/>
+        public string TintTool = "";
     }
+
+    /// <summary>
+    /// How many parts are watched, for <see cref="HeroPartsShown"/>.
+    /// </summary>
+    internal static int Count => Paths.Length;
+}
+
+/// <summary>
+/// The parts of the hero that stay on until the game switches them off and are on now on the character of another
+/// player, as that player last said, for <see cref="HeroChildEffects"/>.
+/// </summary>
+internal class HeroPartsShown : MonoBehaviour {
+    /// <summary>
+    /// One part that is on.
+    /// </summary>
+    internal sealed class Part(GameObject? copy, byte starts) {
+        /// <summary>
+        /// The copy of the part, or null when the hero has no such part.
+        /// </summary>
+        public readonly GameObject? Copy = copy;
+
+        /// <summary>
+        /// How many times the player's part had been switched on when the copy was.
+        /// </summary>
+        public readonly byte Starts = starts;
+
+        /// <summary>
+        /// How many clips the player's part had started when the copy last started one, or -1 before it did.
+        /// </summary>
+        public int Plays = -1;
+
+        /// <summary>
+        /// Whether the copy fades out, for a glow of a song.
+        /// </summary>
+        public bool FadesOut;
+
+        /// <summary>
+        /// The last look that said the part (see <see cref="HeroPartsShown.Said"/>).
+        /// </summary>
+        public int Said;
+    }
+
+    /// <summary>
+    /// The parts that are on, at the places of the watched parts.
+    /// </summary>
+    [NonSerialized]
+    public readonly Part?[] Parts = new Part?[HeroChildEffects.Count];
+
+    /// <summary>
+    /// How many looks of the player were taken: what the newest of them did not say goes.
+    /// </summary>
+    [NonSerialized]
+    public int Said;
 }
 
 /// <summary>

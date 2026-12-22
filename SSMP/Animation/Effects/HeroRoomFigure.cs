@@ -406,8 +406,8 @@ internal class HeroRoomFigure : ILook {
     ) => _watcher?.Played(self);
 
     /// <summary>
-    /// Writes what the room's figure of the local hero plays to its look: where the figure is in the room, what it plays
-    /// (see <see cref="ClipPlay"/>), and where the figure stands and how it is turned, within what it is part of.
+    /// Writes what the room's figure of the local hero plays to its look: where the figure is in the room, what it
+    /// plays (see <see cref="ClipPlay"/>), and where the figure stands and how it is turned, within what it is part of.
     /// </summary>
     /// <param name="plays">How many clips the figure started so far, counted round.</param>
     /// <param name="path">The path of the figure in its room.</param>

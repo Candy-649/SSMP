@@ -802,9 +802,8 @@ internal class AnimationManager {
         { AnimationClip.ToolMagmaBell, new MagmaBell() },
         { AnimationClip.ToolThrown, new ThrownTool() },
 
-        // Parts of the hero that the game switches on and off, and what they play
+        // Parts of the hero that the game switches on and that end by themselves
         { AnimationClip.HeroChildEffect, HeroChildEffects.Instance },
-        { AnimationClip.HeroPartClip, HeroPartClips.Instance },
 
         // The dust that the game raises anew under the hero as they land, jump or dash back
         { AnimationClip.HeroDust, HeroDust.Instance },
@@ -824,6 +823,9 @@ internal class AnimationManager {
     private static readonly Dictionary<LookKind, ILook> LookEffects = new() {
         // The game hiding the hero
         { LookKind.Hidden, HeroHidden.Instance },
+
+        // Parts of the hero that stay on until the game switches them off, and what they play
+        { LookKind.Parts, HeroChildEffects.Instance },
 
         // Particles on the hero that the game starts and stops
         { LookKind.Particles, HeroChildParticles.Instance },
@@ -1788,7 +1790,6 @@ internal class AnimationManager {
         CreateToolHooks();
 
         HeroChildEffects.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroChildEffect, effectInfo));
-        HeroPartClips.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroPartClip, effectInfo));
         HeroChildParticles.Watch(hc);
         HeroHidden.Watch(hc);
         HeroRoomFigure.Watch(hc);
