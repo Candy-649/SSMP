@@ -853,6 +853,13 @@ internal enum CoopSaveUpdateKind : byte {
     StruckThing,
 
     /// <summary>
+    /// The grass that is cut in the sender's room, sent to a member who comes into it (see CoopSave.StruckThings):
+    /// <see cref="CoopSaveUpdate.Scene"/> names the scene and <see cref="CoopSaveUpdate.Names"/> its pieces (see
+    /// GamePatcher.SharedPathParts).
+    /// </summary>
+    CutGrass,
+
+    /// <summary>
     /// A creature that every game runs by itself as the room's own, as the scene host's game has it (see
     /// CoopSave.OwnCreatures): <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name it,
     /// and <see cref="CoopSaveUpdate.PartCount"/> is 1 if it is dead there, as told to a member who comes in, 2 if it

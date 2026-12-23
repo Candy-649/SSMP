@@ -10,14 +10,14 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// The things of a room that take the blows of every player in every game and stay as those left them (see CoopHits):
-/// barrels, lamps and lanterns, plants, spools of silk, cocoons, shelves and strings with something on them. A player
-/// who walks into a room that others are in sees each of them as it stands there now, broken or with the blows it took,
-/// whatever it gives (USER 12-23 "会掉东西的为啥是完好的，会掉丝的丝轴？其实我们是同步的，所以规则应该是同步的东西都要看到的就是那个
-/// 样子"), and one who was there sees what the one who comes in has struck further, in a visit of their own. Before, they
-/// stood whole for whoever had been away: a lantern that summons fireballs, which the partner had broken, took three
-/// more hits in the game of one who had rested elsewhere (the friend's game on 11-13 at 21:24:39; USER 11-14 "火灯就按照
-/// 小怪来"), and 13 barrels and lamps of the bay's basement were whole again for one who went out and came back (both
-/// logs of 12-22, 21:53:26).
+/// barrels, lamps and lanterns, plants, spools of silk, cocoons, rocks, shelves and strings with something on them, and
+/// the grass, which the slash of each player's character cuts in every game. A player who walks into a room that others are
+/// in sees each of them as it stands there now, broken or with the blows it took, whatever it gives (USER 12-23
+/// "会掉东西的为啥是完好的，会掉丝的丝轴？其实我们是同步的，所以规则应该是同步的东西都要看到的就是那个样子"), and one who was there sees
+/// what the one who comes in has struck further, in a visit of their own. Before, they stood whole for whoever had been
+/// away: a lantern that summons fireballs, which the partner had broken, took three more hits in the game of one who
+/// had rested elsewhere (the friend's game on 11-13 at 21:24:39; USER 11-14 "火灯就按照小怪来"), and 13 barrels and lamps
+/// of the bay's basement were whole again for one who went out and came back (both logs of 12-22, 21:53:26).
 ///
 /// What comes back at the next rest is so in the saves of all members once the room was left (see CoopSave.UntilRest),
 /// and a wall or a window that breaks for good at once (see CoopSave.WorldChanges). What stays as it is for good and
@@ -119,8 +119,79 @@ internal partial class CoopSave {
                     pole.bottom.SetActive(true);
                 }
             }
+        ),
+        StruckKind.Of<GeoRock>(
+            rock => [rock.hitsInt.Value < 1 ? 1 : 0, RockHits - rock.hitsInt.Value],
+            (rock, taken) => {
+                rock.hitsInt.Value = RockHits - taken[1];
+                if (taken[0] != 0) {
+                    rock.fsm.SetState("Broken");
+                }
+            }
         )
     ];
+
+    /// <summary>
+    /// How many blows a rock with money in it takes, all 33 of the game alike.
+    /// </summary>
+    private const int RockHits = 3;
+
+    /// <summary>
+    /// The pieces of grass that were cut in the loaded rooms, by whichever player.
+    /// </summary>
+    private readonly HashSet<GameObject> _cutGrass = [];
+
+    /// <summary>
+    /// Registers the hook on grass being cut, which leaves nothing on it to tell it by.
+    /// </summary>
+    private void RegisterGrassHook() {
+        _hooks.Add(
+            typeof(GrassCut).GetMethod("DoCut", InstanceFlags, null, [typeof(Collider2D)], null),
+            new Action<Action<GrassCut, Collider2D?>, GrassCut, Collider2D?>((orig, self, collision) => {
+                _cutGrass.Add(self.gameObject);
+                orig(self, collision);
+            })
+        );
+    }
+
+    /// <summary>
+    /// Tells a member which pieces of grass are cut here, as they come into the room.
+    /// </summary>
+    /// <param name="player">The member.</param>
+    private void SendCutGrassTo(ClientPlayerData player) {
+        foreach (var room in _cutGrass.Where(grass => grass != null).GroupBy(grass => grass.scene.name)) {
+            var paths = room.Select(grass => ScenePath.Get(grass.transform)).ToList();
+            Send(new CoopSaveUpdate {
+                TargetId = player.Id,
+                Kind = CoopSaveUpdateKind.CutGrass,
+                Scene = room.Key,
+                Names = GamePatcher.SharedPathParts(paths)
+            });
+            Logger.Info($"[Breaks] {player.Username} is told of {paths.Count} piece(s) of grass cut in '{room.Key}'");
+        }
+    }
+
+    /// <summary>
+    /// Cuts the grass that is cut in the game of another member, as the local player came into their room, with none of
+    /// the show of it.
+    /// </summary>
+    private static void OnCutGrass(ClientPlayerData player, CoopSaveUpdate update) {
+        var paths = GamePatcher.PathsFromShared(update.Names);
+        var cut = 0;
+        foreach (var path in paths) {
+            if (ScenePath.Find(path, update.Scene) is { } found && found.TryGetComponent<GrassCut>(out var grass)) {
+                grass.cutEffectPrefab = null;
+                grass.particles = null;
+                grass.DoCut(null);
+                cut++;
+            }
+        }
+
+        Logger.Info(
+            $"[Breaks] {paths.Count} piece(s) of grass are cut in '{update.Scene}' in the game of {player.Username}: " +
+            $"{cut} stood here, and are cut too"
+        );
+    }
 
     /// <summary>
     /// Has a thing that breaks stand with so much taken off it: broken, the way its room loads it when it is
@@ -244,6 +315,11 @@ internal partial class CoopSave {
             if (!item.GetIsSemiPersistent()) {
                 item.SetValueOverride(item.GetCurrentValue());
             }
+        }
+
+        // A rock writes how it stands into the save by itself
+        if (thing is GeoRock rock) {
+            global::GameManager.instance.SavePersistentObjects -= rock.SaveState;
         }
     }
 

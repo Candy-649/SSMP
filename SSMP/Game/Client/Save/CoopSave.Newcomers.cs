@@ -128,6 +128,7 @@ internal partial class CoopSave {
         // loaded whole or from its own save. One who was here already is told what the local player had struck before
         try {
             SendStruckThingsTo(member);
+            SendCutGrassTo(member);
         } catch (Exception e) {
             Logger.Warn($"Could not send how the things that take blows stand to {member.Username}: {e.Message}");
         }

@@ -964,6 +964,7 @@ internal partial class GamePatcher {
         orig(self);
         if (atDeath != null) {
             Entity.OwnCreatures.LookedAtDeath(self.Fsm.GameObject);
+            GiveBackAims(self);
         }
 
         ForceApprovedTargetOnFsmAction(self);
@@ -1082,13 +1083,14 @@ internal partial class GamePatcher {
     /// <summary>
     /// The stand-in for the player that the death of a creature that every game runs by itself looks at first, where
     /// the word of the death says (see Entity.OwnCreatures.SeeTargetAtDeath), for an action of the creature or of a
-    /// part of it that looks once at where the player is, while it goes after one.
+    /// part of it that looks once at where the player is. Whether the creature goes after a player by then or not: the
+    /// game lets go of it a frame after its death, and the corpses of 17 bosses turn to the player only then, away
+    /// from whom they fall, each in its own game to that game's player (two test games of 12-23: -9 and 9 across).
     /// </summary>
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksAtDeath(FsmStateAction action) {
         return action.Fsm?.GameObject is { } looker && Entity.OwnCreatures.DeathLookOf(looker) is { } there &&
-               action is not (SetGameObject or SetGameObjectDelay or GetScale) && LooksOnce(action) &&
-               GetFsmActionTarget(looker) != null
+               action is not (SetGameObject or SetGameObjectDelay or GetScale) && LooksOnce(action)
             ? there
             : null;
     }

@@ -449,18 +449,33 @@ internal partial class GamePatcher {
     /// (PlayerSigns), nor while a wound of a player plays, after which a move it started turns it to them. A move
     /// that a creature which answers a wound starts gives it back whom it went after first (see
     /// <see cref="AnswerWound"/>).
+    ///
+    /// Every other game notes the move, and the answer to a wound ends with it there too: the game that a creature is
+    /// handed to in the middle of a fight had never seen it start a move, took it for one that fought no player, and
+    /// turned it to whoever struck it. With both players striking a boss, it went from one game to the other 6 times in
+    /// 1.5 s, and leapt back from one player in one game and from the other in the other, 8.2 apart (two test games of
+    /// 12-23, 11:58:12.587 to 11:58:14.122).
     /// </summary>
     /// <param name="machine">The FSM of the creature.</param>
     /// <param name="state">The state where the move starts.</param>
     /// <param name="previous">The state that the FSM leaves for it, or null.</param>
     private static void TurnAtMoveStart(PlayMakerFSM machine, FsmState state, FsmState? previous) {
-        if (!AimsAtPlayers(machine) || !Entity.OwnCreatures.RunsHere(machine.gameObject)) {
+        if (!AimsAtPlayers(machine)) {
             return;
         }
 
         var owner = GetEnemyTargetOwner(machine.gameObject);
         var health = owner == null ? null : owner.GetComponent<HealthManager>();
         if (owner == null || health == null) {
+            return;
+        }
+
+        if (!Entity.OwnCreatures.RunsHere(machine.gameObject)) {
+            if (_woundedNow != owner) {
+                EndWoundAnswer(owner, owner.GetInstanceID(), null);
+                NoteMove(TurnsFor(owner), state, previous);
+            }
+
             return;
         }
 
@@ -484,30 +499,21 @@ internal partial class GamePatcher {
         }
 
         var now = Time.unscaledTime;
-        if (!Turns.TryGetValue(id, out var turns)) {
+        var isFirst = !Turns.ContainsKey(id);
+        var turns = TurnsFor(owner);
+        if (!NoteMove(turns, state, previous)) {
+            return;
+        }
+
+        if (isFirst) {
             // The first move it is seen to start counts as a turn to whom it goes after: one that goes after no one yet
             // and notices players by no range of its own goes after the nearest player it can reach
-            Turns[id] = new TargetTurns { TurnedAt = now, MoveFrame = Time.frameCount, MoveAt = now, PicksMoves = true };
             if (GetApprovedEnemyTarget(owner) == null && !HasAwarenessRanges(owner)) {
                 AcquireNearestNoticed(owner, $"as it started its first move in '{state.Name}' of '{machine.FsmName}'");
             }
 
             return;
         }
-
-        turns.PicksMoves = true;
-
-        // Two of its FSMs that start a move in the same frame start one move, as does one whose turn was settled before
-        // the step (see SettleTargetFor), and a pick that the state where the move started leads straight into is a
-        // part of that move
-        if (turns.MoveFrame == Time.frameCount || previous != null &&
-            previous != state && NoteOfState(previous) is { Starts: true, Leads: true } && LeadsInto(previous, state)) {
-            return;
-        }
-
-        turns.MoveFrame = Time.frameCount;
-        turns.MoveAt = now;
-        turns.MovesSince++;
 
         if (!IsFighting(turns, now)) {
             return;
@@ -570,6 +576,30 @@ internal partial class GamePatcher {
 
         // Turned as the move starts, this move is the first with the one it turned to
         turns.MovesSince = 0;
+    }
+
+    /// <summary>
+    /// Notes that a creature starts a move in a state, one that it picks at random, by which it holds to the player it
+    /// turned to and fights one (see <see cref="PicksMovesLately"/>, <see cref="FightsAPlayer"/>). Not once more for the
+    /// same move: two of its FSMs that start one in the same frame start one move, as does one whose turn was settled
+    /// before the step (see <see cref="SettleTargetFor"/>), and a pick that the state where the move started leads
+    /// straight into is a part of that move.
+    /// </summary>
+    /// <param name="turns">How the creature has turned.</param>
+    /// <param name="state">The state where the move starts.</param>
+    /// <param name="previous">The state that the FSM leaves for it, or null.</param>
+    /// <returns>Whether a move starts here.</returns>
+    private static bool NoteMove(TargetTurns turns, FsmState state, FsmState? previous) {
+        turns.PicksMoves = true;
+        if (turns.MoveFrame == Time.frameCount || previous != null &&
+            previous != state && NoteOfState(previous) is { Starts: true, Leads: true } && LeadsInto(previous, state)) {
+            return false;
+        }
+
+        turns.MoveFrame = Time.frameCount;
+        turns.MoveAt = Time.unscaledTime;
+        turns.MovesSince++;
+        return true;
     }
 
     /// <summary>

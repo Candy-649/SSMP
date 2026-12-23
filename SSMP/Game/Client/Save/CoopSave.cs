@@ -360,6 +360,7 @@ internal partial class CoopSave {
         RegisterTrapdoorHooks();
         RegisterPrisonCaptureHooks();
         RegisterUntilRestHooks();
+        RegisterGrassHook();
         RegisterRestHooks();
         RegisterSpikedCogHooks();
         RegisterPodSequenceHooks();
@@ -760,6 +761,7 @@ internal partial class CoopSave {
         _heldOwnSteps.Clear();
         _cameInFrame.Clear();
         _heldStill.Clear();
+        _cutGrass.Clear();
         ForgetOwnFollows();
         _awaitsStart.Clear();
         _handedBeforeTold.Clear();
@@ -1370,6 +1372,9 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.StruckThing:
                 OnStruckThing(player, update);
+                break;
+            case CoopSaveUpdateKind.CutGrass:
+                OnCutGrass(player, update);
                 break;
             case CoopSaveUpdateKind.JournalKill:
                 OnJournalKillElsewhere(player, update);
