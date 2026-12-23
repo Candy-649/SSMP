@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -16,7 +17,8 @@ namespace SSMP.Game.Client.Entity;
 /// which a tendril puts on the creature before it tells the creature to reel the thing in (see <see cref="SetBy"/>); an
 /// object placed in the room that it picked, like the platform nearest the player that a creature comes up out of, by
 /// its path there (see <see cref="RoomObject"/>); the creature that an ally fights (see
-/// <see cref="FoughtCreature"/>); and where a piece of a creature that it let go into the room stands (see
+/// <see cref="FoughtCreature"/>); how long it is until a time of the game's own clock (see
+/// <see cref="TimesHeldBy"/>); and where a piece of a creature that it let go into the room stands (see
 /// <see cref="PlacedAt"/>).
 /// </summary>
 internal sealed class ToldValues {
@@ -47,6 +49,11 @@ internal sealed class ToldValues {
     /// The fields of each kind of action in which it is given an object, by type (see <see cref="OwnPiecesHeldBy"/>).
     /// </summary>
     private static readonly Dictionary<Type, FieldInfo[]> ObjectFields = new();
+
+    /// <summary>
+    /// The variables of each state machine that hold a time of the game's own clock (see <see cref="TimesHeldBy"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<string>> TimesHeld = new();
 
     /// <summary>
     /// The values, by the name of their variable.
@@ -119,7 +126,9 @@ internal sealed class ToldValues {
             var variable = fsm.Variables.GetVariable(name);
             var value = fought?.Contains(name) == true && variable is FsmGameObject creature
                 ? FoughtCreature.Of(creature.Value)
-                : ValueOf(variable);
+                : variable is FsmFloat time && TimesHeldBy(fsm).Contains(name)
+                    ? new TimeLeft(time.Value - Time.time)
+                    : ValueOf(variable);
             if (value != null) {
                 values.Add((name, value));
             }
@@ -154,6 +163,9 @@ internal sealed class ToldValues {
             switch (value) {
                 case float number when variables.FindFsmFloat(name) is { } variable:
                     variable.Value = number;
+                    break;
+                case TimeLeft time when variables.FindFsmFloat(name) is { } variable:
+                    variable.Value = Time.time + time.Seconds;
                     break;
                 case int number when variables.FindFsmInt(name) is { } variable:
                     variable.Value = number;
@@ -208,6 +220,25 @@ internal sealed class ToldValues {
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The names of the variables of an FSM that hold a time of the game's own clock, how long that game has run, like
+    /// from when on a pilgrim may leap at a player again: those that an action sets to some time from now, and another
+    /// checks (TimeLimitCheck). They go as how long it is until then. Sent as they are, the clock of one game was read
+    /// by that of another, which had run for longer or shorter: a creature could strike at once there, or not for as
+    /// long as the two were apart (two test games, 12-23, where a pilgrim leapt at every look in the game that
+    /// followed, and was put back each time).
+    /// </summary>
+    public static HashSet<string> TimesHeldBy(HutongGames.PlayMaker.Fsm fsm) {
+        return TimesHeld.GetValue(fsm, each => each.States.SelectMany(state => state.Actions).Select(
+            action => action switch {
+                TimeLimitSet set => set.storeValue,
+                TimeLimitSetV2 set => set.StoreValue,
+                TimeLimitSetRandom set => set.StoreValue,
+                _ => null
+            }
+        ).OfType<FsmFloat>().Select(time => time.Name).ToHashSet());
     }
 
     /// <summary>
@@ -307,6 +338,11 @@ internal sealed class ToldValues {
                     writer.Write(thing.Scene);
                     writer.Write(thing.Path);
                     break;
+                // Under the kind of a variable of a colour, which no other value is sent as
+                case TimeLeft time:
+                    writer.Write((byte) VariableType.Color);
+                    writer.Write(time.Seconds);
+                    break;
                 // Under the kind of a variable of any object, which no other value is sent as
                 case FoughtCreature creature:
                     writer.Write((byte) VariableType.Object);
@@ -341,6 +377,7 @@ internal sealed class ToldValues {
                 VariableType.Vector2 => new Vector2(reader.ReadSingle(), reader.ReadSingle()),
                 VariableType.Vector3 => new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()),
                 VariableType.GameObject => new RoomObject(reader.ReadString(), reader.ReadString()),
+                VariableType.Color => new TimeLeft(reader.ReadSingle()),
                 VariableType.Object => new FoughtCreature(reader.ReadString(), reader.ReadString()),
                 VariableType.Rect => new PlacedAt(
                     new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle())
@@ -368,6 +405,12 @@ internal sealed class ToldValues {
             _ => null
         };
     }
+
+    /// <summary>
+    /// How long it is until a time of the game's own clock, below nothing for one that is past (see
+    /// <see cref="TimesHeldBy"/>).
+    /// </summary>
+    private sealed record TimeLeft(float Seconds);
 
     /// <summary>
     /// An object placed in the room, by its scene and its path there (see ScenePath), which finds the same object in

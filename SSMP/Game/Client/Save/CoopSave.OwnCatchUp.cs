@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -90,6 +90,9 @@ internal partial class CoopSave {
         );
         if (!EndWait(way) && ClipDoneEvent(way) is { } done) {
             fsm.Event(done);
+
+            // The move that it comes to starts here now, however long the frame before took (see HoldForTheFrame)
+            HoldForTheFrame(fsm);
         }
     }
 

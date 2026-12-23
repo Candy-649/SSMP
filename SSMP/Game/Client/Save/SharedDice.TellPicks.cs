@@ -127,10 +127,10 @@ internal static partial class SharedDice {
             picks.There.Clear();
         }
 
-        // Where none of its ways may come once more, the game takes the first of them
+        // Where none of its ways may come once more, the game takes the first of them. One of them may be to stay
         var way = Array.FindIndex(pick.trackingInts, inARow => inARow > 0);
         Logger.Info(
-            $"[Told parts] '{ScenePath.Get(machine.transform)}' picks '{pick.events[Mathf.Max(way, 0)].Name}' at " +
+            $"[Told parts] '{ScenePath.Get(machine.transform)}' picks '{pick.events[Mathf.Max(way, 0)]?.Name}' at " +
             $"'{pick.State.Name}' of '{machine.FsmName}' under '{name}'" +
             (told ? ", as the members in the room are told" : "")
         );

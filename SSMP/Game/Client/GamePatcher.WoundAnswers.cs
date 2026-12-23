@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
 using UnityEngine;
@@ -102,6 +102,7 @@ internal partial class GamePatcher {
         // Where the creature sees them, where their game had them beside its own, for a blow of another player (see
         // CoopHits.HitRoomObject)
         var id = owner.GetInstanceID();
+        WoundPlaces.TryGetValue(id, out var placeBefore);
         WoundPlaces[id] = Entity.OwnCreatures.TargetSeen is { } seen && seen.Creature == owner
             ? seen.Place
             : striker.transform.position;
@@ -113,6 +114,7 @@ internal partial class GamePatcher {
 
         var fights = FightsAPlayer(owner);
         var isNew = answer == null;
+        var strikerBefore = answer?.Striker;
         answer ??= new WoundAnswer(TargetHoldOf(owner)!, striker);
         answer.Striker = striker;
         WoundAnswers[id] = answer;
@@ -158,8 +160,16 @@ internal partial class GamePatcher {
         }
 
         if (!moved) {
-            if (isNew) {
+            if (strikerBefore == null) {
                 EndWoundAnswer(owner, id, null);
+            } else {
+                // It answers the wound before this one still, at the player who dealt that: turned to the player of a
+                // blow that did nothing to it, a boss that had parried one player's blow leapt back at the other in the
+                // game that ran it, and at the one who had struck it in theirs, where the parry was over by the time
+                // that the blow came (two test games, 12-23)
+                answer.Striker = strikerBefore;
+                WoundPlaces[id] = placeBefore;
+                TurnTo(owner, strikerBefore);
             }
 
             return;

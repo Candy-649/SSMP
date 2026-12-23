@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -2416,9 +2416,10 @@ internal partial class CoopSave {
     /// stands, which each game has a little elsewhere, and jumped as far as its own game had it, to be moved where the
     /// scene host's landed as it landed (USER 11-15, of that fight, "只有一步闪了一下，其他时候都很丝滑"). So does where the
     /// player that it goes after was beside it, which the start of the step turns to and measures by in every game
-    /// (see SeeTargetAsTold). The variables named in <paramref name="setOnIt"/> go with what the state worked with. A
-    /// step that the others wait for goes with where the state put the pieces of the creature that it let go into the
-    /// room, which a game that stopped short in the state for it never put there (see <see cref="PiecesPutBy"/>).
+    /// (see SeeTargetAsTold). The variables named in <paramref name="setOnIt"/> go with what the state worked with, and
+    /// so do the times that the state of the step checks as it starts (see <see cref="TimesOf"/>). A step that the
+    /// others wait for goes with where the state put the pieces of the creature that it let go into the room, which a
+    /// game that stopped short in the state for it never put there (see <see cref="PiecesPutBy"/>).
     /// </summary>
     /// <param name="machine">The state machine that takes the step.</param>
     /// <param name="step">The step.</param>
@@ -2447,7 +2448,8 @@ internal partial class CoopSave {
         var fought = FoughtBy(fsm);
         var worked = fsm.ActiveState is { } state
             ? ToldValues.Of(
-                fsm, WorkedWith(state).Concat(setOnIt ?? []).Concat(fought).Distinct(), fought,
+                fsm, WorkedWith(state).Concat(TimesOf(fsm, step.State)).Concat(setOnIt ?? []).Concat(fought).Distinct(),
+                fought,
                 waitedFor ? PiecesPutBy(state, machine.gameObject) : null
             )
             : ToldValues.None;
@@ -2669,6 +2671,18 @@ internal partial class CoopSave {
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// The names of the variables of the times that a state works with (see ToldValues.TimesHeldBy), which go with the
+    /// step into it, so that whether one of them is past comes out there as it did here, however long the word was on
+    /// its way: a pilgrim asks at every other frame whether it may leap again, and goes on or leaps by that.
+    /// </summary>
+    private static IEnumerable<string> TimesOf(Fsm fsm, string stateName) {
+        var times = ToldValues.TimesHeldBy(fsm);
+        return times.Count == 0 || fsm.GetState(stateName) is not { } state
+            ? []
+            : state.Actions.SelectMany(Entity.Action.FsmReader.ValueVariablesOf).Where(times.Contains);
     }
 
     /// <summary>
@@ -3938,12 +3952,21 @@ internal partial class CoopSave {
     /// that one. The step comes before the state machines of the game go on in this frame, and the state would count
     /// the whole time of the frame that is over: after one of 0.3 s, as this game had stood still, that is more than a
     /// boss takes to leap up out of the ground, whose leap ended where it began, in the ground, which it was stuck in
-    /// from then on, for 19 s (two test games, 12-23).
+    /// from then on, for 19 s (two test games, 12-23). So does the clip that the state began, which the game goes on
+    /// with at the end of this frame, by the whole time of the one that is over: a dash that a clip of 0.1 s ends was
+    /// over as it began after a frame of 0.09 s, 3.0 short of where it got to there (two test games, 12-23).
     /// </summary>
     private void HoldForTheFrame(Fsm fsm) {
         if (!fsm.ManualUpdate) {
             fsm.ManualUpdate = true;
             _heldForFrame.Add(fsm);
+        }
+
+        foreach (var action in fsm.ActiveState?.Actions ?? []) {
+            if ((ClipDoneEvent(action) ?? ClipFrameEvent(action)) != null &&
+                ClipOf(action) is { Playing: true, clipTime: 0f } animator) {
+                animator.clipTime = -Time.deltaTime * animator.ClipFps;
+            }
         }
     }
 
