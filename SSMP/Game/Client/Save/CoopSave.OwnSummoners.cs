@@ -20,7 +20,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// The scene host's word of the step by which a creature is sent out there, and those after it, wait for this game's
 /// summoner to send the creature out, a moment after the scene host's did, as the flyer or its cage came a moment later
-/// here (see ComesOutAsThere), for <see cref="SummonWait"/> at most from when the first of them came.
+/// here (see ComesOutAsThere), for <see cref="SummonWait"/> at most from when the first of them came. A creature that
+/// lies in wait for a player as well, which the summoner here has sent out, waits for that word in its turn (see
+/// CoopSave.IsWaitedFor), and gets it at once.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -54,11 +56,18 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature waits under the summoner here.
+    /// Whether a creature waits under the summoner here, which has not sent it out yet. The spitter of the fight in the
+    /// lava looks for players around it as it lies there, and once it is sent out it waits for the scene host's step,
+    /// while the word of that step waited for the summoner here: it came out 2 s after it did there each time, and not
+    /// at all where it was handed over meanwhile (two test games, 12-23).
     /// </summary>
-    private static bool WaitsUnderOwnSummoner(GameObject creature) {
+    private bool WaitsUnderOwnSummoner(GameObject creature) {
         return creature.transform.parent is { } folder && folder.name == OwnSummonerName &&
-               folder.GetComponents<PlayMakerFSM>().Any(machine => machine.FsmName == OwnSummonerFsmName);
+               folder.GetComponents<PlayMakerFSM>().Any(machine => machine.FsmName == OwnSummonerFsmName) &&
+               !creature.GetComponents<PlayMakerFSM>().Any(
+                   machine => _heldOwnSteps.TryGetValue(machine.Fsm, out var held) && held.Told &&
+                              held.In == machine.ActiveStateName
+               );
     }
 
     /// <summary>
@@ -71,7 +80,7 @@ internal partial class CoopSave {
     /// <param name="creature">The creature, or the part of it, whose state machine the word is of.</param>
     /// <param name="whole">The creature.</param>
     /// <param name="update">The word.</param>
-    private static bool WaitsForOwnSummoner(GameObject creature, GameObject whole, CoopSaveUpdate update) {
+    private bool WaitsForOwnSummoner(GameObject creature, GameObject whole, CoopSaveUpdate update) {
         return WaitsUnderOwnSummoner(whole) && Time.unscaledTime - update.CameAt < SummonWait &&
                MachineKeys.FindOn(creature, update.FsmName) is { Fsm.ActiveState: { } waiting } &&
                Array.Exists(
