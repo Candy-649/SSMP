@@ -2649,7 +2649,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The variables of the objects that a state finds by where a player is (see <see cref="LooksAtPlayersAtTimes"/>),
-    /// and those that it then sets to one of them, like the floor that a boss goes for next.
+    /// or by where the creature is itself, as the nearest of a kind, which each game has a little elsewhere as well: a
+    /// fly whose work was done went on to another spot than there (two test games, 12-23). And those that it then sets
+    /// to one of them, like the floor that a boss goes for next.
     /// </summary>
     private static HashSet<string> FoundByLooksIn(FsmState state) {
         var found = new HashSet<string>();
@@ -2658,7 +2660,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            if (LooksAtPlayersAtTimes(action)) {
+            if (LooksAtPlayersAtTimes(action) || action is HutongGames.PlayMaker.Actions.FindClosest) {
                 found.UnionWith(ToldValues.ObjectsStoredBy(action));
             } else if (action is HutongGames.PlayMaker.Actions.SetGameObject {
                            variable: { UseVariable: true, Name.Length: > 0 } kept, gameObject: { UseVariable: true } set

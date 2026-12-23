@@ -221,15 +221,17 @@ internal partial class CoopSave {
     /// about to put down its foot took it a whole step on, on the other foot, whose steps are longer: 2.4 apart by
     /// then, and 8.9 after 14 s; and a flyer that was about to turn round slowed down for all of 1.25 s once more, 4.1
     /// apart (two test games, 12-23). Not where an ease or a tween of the state moves something from where it stood as
-    /// the state started, which is not told: that takes all of its time from where the thing is now.
+    /// the state started, which is not told: that takes all of its time from where the thing is now, unless it is over
+    /// there by then, like the last bit of a fly's way to where it works for the next 5 s.
     /// </summary>
     private void GoOnInStateAsThere(Fsm fsm, CoopSaveUpdate update) {
         if (fsm.ActiveState is not { } state || state.Name != update.StateName) {
             return;
         }
 
-        var longer = update.Values[OwnStateTimeValue] + Time.unscaledTime - update.CameAt - state.StateTime;
-        var runs = !GoingOn(state).Any(MovesFromStart);
+        var there = update.Values[OwnStateTimeValue] + Time.unscaledTime - update.CameAt;
+        var longer = there - state.StateTime;
+        var runs = !GoingOn(state).Any(action => MovesFromStart(action) && !IsOverBy(action, there));
         var ran = runs ? RunTimersOn(state, longer) : [];
         using (var reader = new BinaryReader(new MemoryStream(update.Bytes))) {
             ToldValues.Read(reader).ApplyAtJoin(fsm);
@@ -263,6 +265,14 @@ internal partial class CoopSave {
         return action is iTweenFsmAction or AnimatePositionBy or AnimatePositionTo or AnimatePositionToV2 or
             AnimateRigidBody2DPositionTo or AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or
             AnimateXPositionTo or AnimateYPositionTo or EasePosX;
+    }
+
+    /// <summary>
+    /// Whether an ease is over once its state has been on for a while.
+    /// </summary>
+    private static bool IsOverBy(FsmStateAction action, float time) {
+        return action is EaseFsmAction ease &&
+               time >= ease.delay.Value + ease.time.Value / (ease.speed.IsNone ? 1f : ease.speed.Value);
     }
 
     /// <summary>
@@ -510,7 +520,11 @@ internal partial class CoopSave {
             return null;
         }
 
+        // The object along with its body: what moves the object before the next step of the physics, like the jitter of a
+        // fly at work, puts the body back where the object still is. The fly stayed 3.0 behind for it, and flew to
+        // another place to work at (two test games, 12-23)
         body.position += shift;
+        body.transform.position += (Vector3) shift;
         return shift;
     }
 
