@@ -1649,6 +1649,8 @@ internal partial class CoopHits {
             return IHitResponder.Response.None;
         }
 
+        Blow.Now!.TooLate = !Reaches(creature, hit);
+
         // One that kills nothing took no more there than it could (see TakeBlowsLoss)
         hit.NonLethal &= !GoesAlike(creature);
         var guarded = creature.immuneToNailAttacks;
@@ -1667,6 +1669,24 @@ internal partial class CoopHits {
         }
 
         return IHitResponder.Response.DamageEnemy;
+    }
+
+    /// <summary>
+    /// Whether a blow like one of another player reaches a creature in this game now: the creature does not keep it
+    /// off, as the game asks (HealthManager.Hit), and a collider of it that attacks touch is on. What the creature did
+    /// since it was struck in that player's game can have it out of reach here, in the lava or gone in a flash (see
+    /// <see cref="Blow.TooLate"/>).
+    /// </summary>
+    private static bool Reaches(HealthManager creature, HitInstance hit) {
+        var direction = hit.GetActualDirection(creature.transform, HitInstance.TargetType.Regular);
+        return !creature.IsBlockingByDirection(
+                   DirectionUtils.GetCardinalDirection(direction), hit.AttackType, hit.SpecialType
+               ) &&
+               Array.Exists(
+                   creature.GetComponentsInChildren<Collider2D>(),
+                   each => each.enabled && each.GetComponentInParent<HealthManager>() == creature &&
+                           !Physics2D.GetIgnoreLayerCollision((int) PhysLayers.HERO_ATTACK, each.gameObject.layer)
+               );
     }
 
     /// <summary>

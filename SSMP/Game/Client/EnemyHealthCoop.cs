@@ -90,9 +90,10 @@ internal class EnemyHealthCoop {
 
     /// <summary>
     /// What the co-op scaling made of what the hit that a creature is taking now does to its stance, by the creature's
-    /// instance ID, for the line of the hit in the log: what it was given, the multiplier, and what came of it.
+    /// instance ID, for the line of the hit in the log: what it was given, the multiplier, what came of it, and what
+    /// the hits did to the creature in all, for one that only counts (see <see cref="OnApplyStunDamage"/>).
     /// </summary>
-    private readonly Dictionary<int, (float From, float By, float To)> _stunScaled = new();
+    private readonly Dictionary<int, (float From, float By, float To, float? Sum)> _stunScaled = new();
 
     /// <summary>
     /// What the co-op scaling made of the damage that a creature is taking now, by the creature's instance ID, for its
@@ -207,13 +208,29 @@ internal class EnemyHealthCoop {
     /// number of its own, and players together, who had to strike it as many times more as its health was more, dazed
     /// it as many times more in the fight than one player alone. Each hit adds less instead, and the number stays the
     /// game's. Written down with the line of the hit.
+    ///
+    /// A blow of another player that comes as the creature is out of reach here (see <see cref="Blow.TooLate"/>) is
+    /// added to what the hits did to it, as the game adds one while it has the creature not stunned (its state 'Unstun
+    /// Increment'), and the next one that reaches it stuns it. In the game no blow stuns a creature that none reaches,
+    /// and the states that take it out of reach leave it to those after them to bring it back: a boss stunned as it
+    /// had gone into the lava stayed unseen, struck by nothing, and fell out of the room at its next dive (two test
+    /// games, 12-23).
     /// </summary>
     private void OnApplyStunDamage(Action<HealthManager, float> orig, HealthManager self, float stunDamage) {
         var multiplier = GetHealthMultiplier();
         var scaled = stunDamage / multiplier;
-        orig(self, scaled);
-        if (stunDamage > 0f && self.stunControlFsm != null) {
-            _stunScaled[self.GetInstanceID()] = (stunDamage, multiplier, scaled);
+        var counts = stunDamage > 0f && self.stunControlFsm != null;
+        var hits = counts && Blow.Now is { TooLate: true }
+            ? self.stunControlFsm!.FsmVariables.FindFsmFloat("Hits Total")
+            : null;
+        if (hits != null) {
+            hits.Value += scaled;
+        } else {
+            orig(self, scaled);
+        }
+
+        if (counts) {
+            _stunScaled[self.GetInstanceID()] = (stunDamage, multiplier, scaled, hits?.Value);
         }
     }
 
@@ -273,6 +290,9 @@ internal class EnemyHealthCoop {
 
         if (stanceTook) {
             line.Append($"; stance: {stance.From:0.##} / {stance.By:0.###} = {stance.To:0.##}");
+            if (stance.Sum is { } sum) {
+                line.Append($", added to {sum:0.##} without a stun, as no blow reaches it here now");
+            }
         }
 
         if (CoopHits.TakeLossNote() is { } note) {

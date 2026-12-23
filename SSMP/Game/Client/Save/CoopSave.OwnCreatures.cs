@@ -766,7 +766,8 @@ internal partial class CoopSave {
     /// <summary>
     /// While a state machine goes on in a frame through what is left of a way of its own (see PlayOnInAFrame): that
     /// state machine, the state that it started from, the state of the step of the scene host's, and the states that it
-    /// gets to only through the one it started from; and the states that it went through.
+    /// gets to only through the one it started from, but for an end of the way that would leave the creature away (see
+    /// LeaveOutGoingAway); and the states that it went through.
     /// </summary>
     private PlayOn? _playOn;
 
@@ -4635,7 +4636,8 @@ internal partial class CoopSave {
     /// 函数做完，然后再拉到那个位置"): from state to state as each finishes, into states that it gets to only through the
     /// state that it is in, every one doing what it does as it is entered, with no sound and no shake (see
     /// <see cref="EnterQuietOnTheWay"/>), until it comes to one whose way on waits for the scene host's step, or that
-    /// finishes into no such state, or from which a way leads into the step. Set straight past them, the lace of the
+    /// finishes into no such state, or from which a way leads into the step, and not into the end of such a way that
+    /// would leave the creature away (see <see cref="LeaveOutGoingAway"/>). Set straight past them, the lace of the
     /// tower, whose dive missed the floor here and flashed her away as the scene host's landed, never came out of the
     /// flash, where her body takes weight and touch again: her next dives went through the floor, and a bounce took her
     /// off at 45 degrees for 18.7 s (the user's log of 12-01, 20:35:19.823, 20:35:27.663 and 20:35:35.670).
@@ -4649,7 +4651,9 @@ internal partial class CoopSave {
             return [];
         }
 
-        _playOn = new PlayOn(fsm, from, step, Entity.Action.FsmReader.StatesOnlyThrough(fsm, from));
+        var left = Entity.Action.FsmReader.StatesOnlyThrough(fsm, from);
+        LeaveOutGoingAway(from, left);
+        _playOn = new PlayOn(fsm, from, step, left);
         try {
             for (var i = 0; i < MaxWayInSteps && fsm.ActiveState is { } at; i++) {
                 var on = Array.Find(at.Transitions, way => way.EventName == FsmEvent.Finished.Name);
@@ -4669,6 +4673,52 @@ internal partial class CoopSave {
         }
 
         return [.._playedOn];
+    }
+
+    /// <summary>
+    /// Leaves out of what is left of a way of a creature's own the end of it that would leave the creature out of sight
+    /// or out of reach (see <see cref="TakesAway"/>): the states after the last one at which all that the way took of
+    /// it is back, up to where it would wait for the scene host's step, like the one in which it picks where it comes
+    /// out. The boss that flashes about, struck as it was to cast, leapt off into a flash for the one who had struck
+    /// it, while it had begun to cast in the other game: it was gone in that frame, set into its cast from where it was
+    /// to pick its place, and cast for 1.1 s with nothing to be seen or struck of it, 2 to 5 times in a fight of 40 s
+    /// (two test games, 12-23).
+    /// </summary>
+    /// <param name="from">The state that the way goes on from.</param>
+    /// <param name="left">The states that are left of the way.</param>
+    private void LeaveOutGoingAway(FsmState from, HashSet<FsmState> left) {
+        var seen = new HashSet<FsmState> { from };
+        var away = new HashSet<SwitchKind>();
+        var gone = new List<FsmState>();
+        for (var at = from;;) {
+            var next = Array.Find(at.Transitions, way => way.EventName == FsmEvent.Finished.Name)?.ToFsmState;
+            if (next == null || !left.Contains(next) || !seen.Add(next) || GoesByPlayers(at) ||
+                ChoosesByOwnValue(at) || PicksAPart(next) || PlacesByPlayer(next)) {
+                break;
+            }
+
+            foreach (var action in next.Actions) {
+                if (!action.Enabled || TakesAway(action) is not { } takes) {
+                    continue;
+                }
+
+                var kind = SwitchOf(action)!.Value.Kind;
+                if (takes) {
+                    away.Add(kind);
+                } else {
+                    away.Remove(kind);
+                }
+            }
+
+            gone.Add(next);
+            if (away.Count == 0) {
+                gone.Clear();
+            }
+
+            at = next;
+        }
+
+        left.ExceptWith(gone);
     }
 
     /// <summary>

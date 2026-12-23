@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GlobalEnums;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
@@ -153,6 +154,31 @@ internal partial class CoopSave {
             SetInvincibleRecoil set => (SwitchKind.InvincibleRecoil, set.target, false),
             SetRecoilBlocked set => (SwitchKind.Recoil, set.Target, false),
             SetRecoilFreeze set => (SwitchKind.Recoil, set.target, false),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Whether an action takes the creature whose state machine runs it out of sight or out of reach, its renderer or
+    /// its collider off, onto a layer that no attack touches or wounded from no side, false for one that brings it back
+    /// from there, or null for neither, as for one that its state puts back as it ends.
+    /// </summary>
+    private static bool? TakesAway(FsmStateAction action) {
+        if (SwitchOf(action) is not { PutBack: false } set ||
+            action.Fsm.GetOwnerDefaultTarget(set.Thing) != action.Fsm.GameObject) {
+            return null;
+        }
+
+        return action switch {
+            SetMeshRenderer mesh => !mesh.active.Value,
+            SetSpriteRenderer sprite => !sprite.active.Value,
+            SetCollider collider => !collider.active.Value,
+            SetPolygonCollider collider => !collider.active.Value,
+            SetCircleCollider collider => !collider.active.Value,
+            ActivateBoxCollider2D collider => !collider.active.Value,
+            SetLayer put => Physics2D.GetIgnoreLayerCollision((int) PhysLayers.HERO_ATTACK, put.layer),
+            SetInvincible { resetOnStateExit: false } guard =>
+                guard.Invincible.Value && guard.InvincibleFromDirection.Value == 0,
             _ => null
         };
     }

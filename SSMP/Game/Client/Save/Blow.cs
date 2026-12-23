@@ -65,6 +65,13 @@ internal sealed class Blow : IDisposable {
     public bool Critical;
 
     /// <summary>
+    /// Whether one that another game told comes as no blow like it reaches the creature here any more, which went into
+    /// the lava or flashed away since it was struck there (see CoopHits.Reaches): it wounds the creature all the same,
+    /// and counts for its stun, but does not stun it (see EnemyHealthCoop.OnApplyStunDamage).
+    /// </summary>
+    public bool TooLate;
+
+    /// <summary>
     /// The creature that every game runs by itself that it is done to (see CoopHits.CreatureStruck), or null for none.
     /// </summary>
     public readonly GameObject? Creature;
