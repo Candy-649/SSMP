@@ -245,6 +245,15 @@ internal partial class CoopSave {
         if (taken[0] != 0) {
             breakable.isBroken = true;
             breakable.SetAlreadyBroken();
+
+            // What is left of it that answers blows from then on comes on with the pieces that fly off, as the post of a
+            // sign does, whose lamp is what breaks: without it the sign neither rang nor swung at a blow here any more
+            foreach (var part in breakable.debrisParts) {
+                if (part != null && part.TryGetComponent<IHitResponder>(out _) &&
+                    !part.TryGetComponent<Rigidbody2D>(out _)) {
+                    part.SetActive(true);
+                }
+            }
         } else {
             breakable.hitsLeft = breakable.hitsToBreak - taken[1];
         }
