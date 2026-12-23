@@ -13,22 +13,20 @@ namespace SSMP.Util;
 /// which is aligned to 16 bytes, pushes one register and calls on, so everything under it runs with the stack 8 bytes
 /// off the alignment that Windows requires. Putting the guard page back loads a system library the first time, and the
 /// loader saves registers with instructions that fault on such a stack: the game dies with an access violation in
-/// ntdll.dll (offset 0x3ed12), inside <c>RtlDosApplyFileIsolationRedirection_Ustr</c>, and the exception is never
-/// thrown. Rewriting the first eight bytes of that code to align the stack itself lets the exception reach its catch,
-/// where it is logged with the calls that ran out of stack.
+/// ntdll.dll, inside <c>RtlDosApplyFileIsolationRedirection_Ustr</c>, and the exception is never thrown. Rewriting the
+/// first eight bytes of that code to align the stack itself lets the exception reach its catch, where it is logged with
+/// the calls that ran out of stack.
+///
+/// Mono keeps the address of the code in the data of its module (<c>restore_stack</c> in exceptions-amd64.c), at another
+/// place in every build: it was looked for at the place of one build alone, and game 1.1 brought another, so from then
+/// on nothing was mended and a stack overflow closed the game again (two test games, twice, 12-23). It is found by what
+/// it is now.
 /// </summary>
 internal static class StackOverflowRecovery {
     /// <summary>
     /// The Mono runtime of the game.
     /// </summary>
     private const string MonoModuleName = "mono-2.0-bdwgc.dll";
-
-    /// <summary>
-    /// Where the Mono runtime of the game keeps the address of that code (<c>restore_stack</c> in exceptions-amd64.c),
-    /// from the start of its module. Found in three crash dumps of this build; another build is recognised by the code
-    /// not being there, and is left alone.
-    /// </summary>
-    private const int RestoreStackRva = 0x745328;
 
     /// <summary>
     /// The code as Mono generates it, up to the address of the first call: push rbp; mov rbp, rsp; sub rsp, 32;
@@ -42,12 +40,19 @@ internal static class StackOverflowRecovery {
     /// </summary>
     private static readonly byte[] Aligned = [0x48, 0x83, 0xE4, 0xF0, 0x48, 0x83, 0xEC, 0x20];
 
+    /// <summary>
+    /// What the address of a piece of code that Mono generates is a multiple of (MIN_ALIGN in mono-codeman.c).
+    /// </summary>
+    private const int CodeAlignment = 16;
+
     private const uint MemCommit = 0x1000;
+    private const uint PageReadWrite = 0x04;
+    private const uint PageWriteCopy = 0x08;
     private const uint PageExecuteRead = 0x20;
     private const uint PageExecuteReadWrite = 0x40;
 
     /// <summary>
-    /// Rewrites the code that Mono resumes in after a stack overflow, if this is the build of Mono it was found in.
+    /// Rewrites the code that Mono resumes in after a stack overflow.
     /// </summary>
     public static void Apply() {
         var mono = GetModuleHandleW(MonoModuleName);
@@ -56,27 +61,9 @@ internal static class StackOverflowRecovery {
             return;
         }
 
-        var slot = mono + RestoreStackRva;
-        if (!Query(slot, out var slotInfo) || slotInfo.AllocationBase != mono) {
-            Logger.Info("Stack overflow recovery: this build of Mono has no such place, nothing changed");
-            return;
-        }
-
-        var code = Marshal.ReadIntPtr(slot);
-        if (code == IntPtr.Zero || !Query(code, out var codeInfo) ||
-            codeInfo.Protect != PageExecuteRead && codeInfo.Protect != PageExecuteReadWrite ||
-            codeInfo.BaseAddress.ToInt64() + codeInfo.RegionSize.ToInt64() - code.ToInt64() < Generated.Length) {
-            Logger.Info($"Stack overflow recovery: no code at {code.ToInt64():x} in this Mono, nothing changed");
-            return;
-        }
-
-        var found = new byte[Generated.Length];
-        Marshal.Copy(code, found, 0, found.Length);
-        if (!found.AsSpan().SequenceEqual(Generated)) {
-            Logger.Info(
-                $"Stack overflow recovery: the code at {code.ToInt64():x} is not what Mono generates " +
-                $"({BitConverter.ToString(found)}), nothing changed"
-            );
+        var code = FindCode(mono);
+        if (code == IntPtr.Zero) {
+            Logger.Warn("Stack overflow recovery: this Mono keeps no code of that shape, nothing changed");
             return;
         }
 
@@ -93,6 +80,43 @@ internal static class StackOverflowRecovery {
             $"Stack overflow recovery: aligned the stack in the code Mono resumes in after a stack overflow, at " +
             $"{code.ToInt64():x}, so that one is logged as a StackOverflowException instead of closing the game"
         );
+    }
+
+    /// <summary>
+    /// Finds the code that Mono resumes in after a stack overflow, by its address in the data of the module of Mono.
+    /// </summary>
+    /// <param name="mono">Where the module starts.</param>
+    /// <returns>Where the code starts, or zero if there is none of its shape.</returns>
+    private static IntPtr FindCode(IntPtr mono) {
+        for (var at = mono; Query(at, out var data) && data.AllocationBase == mono;
+             at = data.BaseAddress + data.RegionSize.ToInt32()) {
+            if (data.Protect is not (PageReadWrite or PageWriteCopy)) {
+                continue;
+            }
+
+            for (var offset = 0; offset < data.RegionSize.ToInt32(); offset += IntPtr.Size) {
+                var kept = Marshal.ReadIntPtr(data.BaseAddress, offset);
+                if (kept != IntPtr.Zero && kept.ToInt64() % CodeAlignment == 0 && IsTheCode(kept)) {
+                    return kept;
+                }
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Whether there is code at an address that begins as the one Mono resumes in after a stack overflow.
+    /// </summary>
+    private static bool IsTheCode(IntPtr address) {
+        if (!Query(address, out var region) || region.Protect is not (PageExecuteRead or PageExecuteReadWrite) ||
+            region.BaseAddress.ToInt64() + region.RegionSize.ToInt64() - address.ToInt64() < Generated.Length) {
+            return false;
+        }
+
+        var found = new byte[Generated.Length];
+        Marshal.Copy(address, found, 0, found.Length);
+        return found.AsSpan().SequenceEqual(Generated);
     }
 
     /// <summary>
