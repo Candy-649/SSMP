@@ -18,6 +18,9 @@ using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client;
 
+// SSMP.Fsm hides the Fsm type of PlayMaker in this namespace
+using Fsm = HutongGames.PlayMaker.Fsm;
+
 /// <summary>
 /// Co-op rules for arenas, where gates close and waves of enemies attack (<see cref="BattleScene"/>).
 /// The players in a room share its battle. Whoever walks in first starts it, but the gates only close for the players
@@ -529,12 +532,9 @@ internal partial class ArenaCoop {
             return;
         }
 
-        // Nor is one that was won here. A machine of the room that starts it as a player walks in, like that of the
-        // mess hall of a ship, shuts its gates first, and the game opens them only as a battle ends: one who had
-        // stayed outside until it was won was shut in for good (two test games, 12-24)
+        // Nor is one that was won here, which a machine of the room starts as one who had stayed outside until then
+        // walks in (see StaysOpen)
         if (!isRemote && IsCompleted(self)) {
-            Logger.Info($"Arena '{state.Path}' is won, so its gates open again for the local player who walks in");
-            Release(self, state);
             return;
         }
 
@@ -1380,6 +1380,27 @@ internal partial class ArenaCoop {
         if (!state.LockedIn) {
             CallArenaMethod(LockInBattleMethod!, battleScene);
         }
+    }
+
+    /// <summary>
+    /// Whether a gate that something shuts stays open, as the arena that it belongs to was won, with the camera let go
+    /// of there. Alone, a player who shuts one by walking in is inside until the battle ends, which is all that opens
+    /// it. Of two, one can stay outside until the other has won: the machine of the mess hall of a ship, the closer of
+    /// the doors of a library and the start of the battle itself shut them in then for good (two test games, 12-24).
+    /// </summary>
+    /// <param name="gate">The state machine that is told to shut.</param>
+    public bool StaysOpen(Fsm gate) {
+        if (gate.GameObject is not { } shut || shut.GetComponentInParent<BattleScene>(true) is not { } arena ||
+            !IsCompleted(arena)) {
+            return false;
+        }
+
+        Logger.Info($"Gate '{shut.name}' of arena '{GetState(arena).Path}' stays open, as the arena was won already");
+        if (CamLocksField!.GetValue(arena) is GameObject camLocks && camLocks != null) {
+            camLocks.SetActive(false);
+        }
+
+        return true;
     }
 
     /// <summary>

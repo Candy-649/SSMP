@@ -515,6 +515,9 @@ internal partial class BossRoomCoop {
         var isClose = CloseEventNames.Contains(eventName);
         if (isClose) {
             LeaveGateToFight(self);
+            if (_netClient.IsConnected && _arenaCoop.StaysOpen(self)) {
+                return;
+            }
         }
 
         if ((!isClose && !OpenEventNames.Contains(eventName)) || !GetInfo(self).IsGate) {
