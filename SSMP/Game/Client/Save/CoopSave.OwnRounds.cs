@@ -109,6 +109,11 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmState, bool> _goesRound = new();
 
     /// <summary>
+    /// Whether each state machine turns its creature round by flipping it over (see <see cref="TurnsInRound"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, bool> _flipsCreature = new();
+
+    /// <summary>
     /// What a state machine of a creature that goes round by itself has yet to make up.
     /// </summary>
     /// <param name="Time">How long it is behind the scene host's, in seconds, or ahead of it, below 0.</param>
@@ -131,6 +136,33 @@ internal partial class CoopSave {
         }
 
         return goes;
+    }
+
+    /// <summary>
+    /// Whether a step of a state machine is one of a round that it goes by itself (see <see cref="GoesRound"/>), and it
+    /// turns its creature in it by flipping it over, whichever way that faces: the creature faces at the step the way
+    /// it did there at the same one, or else it goes the other way from then on, and turns the wrong way at each turn
+    /// after that. An automaton that walks to and fro by steps, and turned once more at a wall in one of two games than
+    /// in the other, walked away from where it was there for up to 4 s at a time, 13.9 apart (two test games, 12-23).
+    /// Not one that the game's own code walks along (Walker, WalkerV2, Crawler, Climber), which keeps the way it goes
+    /// itself.
+    /// </summary>
+    private bool TurnsInRound(Fsm fsm, string step) {
+        if (fsm.GetState(step) is not { } state || !GoesRound(fsm, state)) {
+            return false;
+        }
+
+        if (!_flipsCreature.TryGetValue(fsm, out var flips)) {
+            var creature = fsm.GameObject;
+            flips = !creature.TryGetComponent<Walker>(out _) && !creature.TryGetComponent<WalkerV2>(out _) &&
+                    !creature.TryGetComponent<Crawler>(out _) && !creature.TryGetComponent<Climber>(out _) &&
+                    fsm.States.Any(each => each.Actions.Any(
+                        action => action is FlipScale or FlipScaleDelay or FlipScaleOnExit
+                    ));
+            _flipsCreature[fsm] = flips;
+        }
+
+        return flips;
     }
 
     /// <summary>
@@ -459,7 +491,7 @@ internal partial class CoopSave {
         // The clips last, as one that ends takes the state machine out of the state
         foreach (var animator in clips) {
             if (by > 0f && fsm.ActiveState == state) {
-                animator!.UpdateAnimation(by);
+                PlayClipOn(animator!, by);
             }
         }
 

@@ -246,7 +246,7 @@ internal partial class CoopSave {
             }
 
             ran.Add($"its clip '{animator.CurrentClip?.name}'");
-            animator.UpdateAnimation(since);
+            PlayClipOn(animator, since);
         }
 
         if (ran.Count > 0) {
@@ -609,6 +609,21 @@ internal partial class CoopSave {
                animator.ClipFps > 0f
             ? (animator.ClipTimeSeconds, clip.frames.Length / animator.ClipFps)
             : null;
+    }
+
+    /// <summary>
+    /// Has the clip of a sprite play on by a while. One of a state that a step put its creature into in this frame is
+    /// set back by the whole frame until the end of it (see <see cref="HoldForTheFrame"/>), and has no picture to show
+    /// as long as it is before its start: after a long frame, as a member came into a room, that threw, and none of the
+    /// creatures there made up anything in that frame (two test games, 12-23).
+    /// </summary>
+    private static void PlayClipOn(tk2dSpriteAnimator animator, float by) {
+        var on = by * animator.ClipFps;
+        if (animator.clipTime + on < 0f) {
+            animator.clipTime += on;
+        } else {
+            animator.UpdateAnimation(by);
+        }
     }
 
     /// <summary>

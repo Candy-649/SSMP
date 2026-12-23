@@ -56,6 +56,18 @@ internal sealed class ToldValues {
     private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<string>> TimesHeld = new();
 
     /// <summary>
+    /// The numbers, points, switches and texts that each state machine of a creature held as the room loaded it, by the
+    /// name of their variable (see <see cref="NoteLoaded"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, Dictionary<string, object>> Loaded = new();
+
+    /// <summary>
+    /// The names of the variables of each state machine in which it keeps what it found of this game's own player (see
+    /// <see cref="FoundOfPlayer"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<string>> OfPlayer = new();
+
+    /// <summary>
     /// The values, by the name of their variable.
     /// </summary>
     private readonly List<(string Name, object Value)> _values;
@@ -223,6 +235,24 @@ internal sealed class ToldValues {
     }
 
     /// <summary>
+    /// Puts the values on a state machine of a creature of a player who has just come in, and the rest of its numbers,
+    /// points and switches back to what the room loaded them with, which they are in the game that told it: its own may
+    /// have changed them in the moment that it ran here by itself (see <see cref="KeptBy"/>).
+    /// </summary>
+    public void ApplyAtJoin(HutongGames.PlayMaker.Fsm fsm) {
+        if (Loaded.TryGetValue(fsm, out var loaded)) {
+            var told = Names.ToHashSet();
+            foreach (var variable in KeptIn(fsm)) {
+                if (!told.Contains(variable.Name) && loaded.TryGetValue(variable.Name, out var was)) {
+                    variable.RawValue = was;
+                }
+            }
+        }
+
+        ApplyTo(fsm);
+    }
+
+    /// <summary>
     /// The names of the variables of an FSM that hold a time of the game's own clock, how long that game has run, like
     /// from when on a pilgrim may leap at a player again: those that an action sets to some time from now, and another
     /// checks (TimeLimitCheck). They go as how long it is until then. Sent as they are, the clock of one game was read
@@ -239,6 +269,73 @@ internal sealed class ToldValues {
                 _ => null
             }
         ).OfType<FsmFloat>().Select(time => time.Name).ToHashSet());
+    }
+
+    /// <summary>
+    /// Notes what the variables of a state machine of a creature hold as the room loaded it, before it runs (see
+    /// <see cref="KeptBy"/>).
+    /// </summary>
+    public static void NoteLoaded(HutongGames.PlayMaker.Fsm fsm) {
+        var loaded = new Dictionary<string, object>();
+        foreach (var variable in NumbersOf(fsm)) {
+            loaded[variable.Name] = ValueOf(variable)!;
+        }
+
+        Loaded.Remove(fsm);
+        Loaded.Add(fsm, loaded);
+    }
+
+    /// <summary>
+    /// The names of the variables of a state machine of a creature in which it keeps what it did so far, which one who
+    /// comes in later never saw it do: the numbers, points, switches and texts that are others than as the room loaded
+    /// it, like that a boss is in its second phase, but for what it found of this game's own player, and the pieces of
+    /// the creature that it changes for others, like the point that it flies to next. The state that it is in works
+    /// with some of them alone: a flyer that slowed down at one end of its round flew back to that end for one who came
+    /// in then, up to 6.6 from the one in the room (two test games, 12-23), and a boss that goes after them, whose game
+    /// runs it from then on, would have none of its phases behind it.
+    /// </summary>
+    public static IEnumerable<string> KeptBy(HutongGames.PlayMaker.Fsm fsm) {
+        Loaded.TryGetValue(fsm, out var loaded);
+        foreach (var variable in KeptIn(fsm)) {
+            if (loaded == null || !loaded.TryGetValue(variable.Name, out var was) || !ValueOf(variable)!.Equals(was)) {
+                yield return variable.Name;
+            }
+        }
+
+        foreach (var action in fsm.States.SelectMany(state => state.Actions)) {
+            foreach (var name in OwnPiecesHeldBy(action, true)) {
+                yield return name;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The variables of a state machine that hold a number, a point, a switch or a text.
+    /// </summary>
+    private static IEnumerable<NamedVariable> NumbersOf(HutongGames.PlayMaker.Fsm fsm) {
+        return fsm.Variables.GetAllNamedVariables().Where(
+            variable => variable is FsmFloat or FsmInt or FsmBool or FsmString or FsmVector2 or FsmVector3
+        );
+    }
+
+    /// <summary>
+    /// The variables of a state machine that a player who comes in takes from the game in the room (see
+    /// <see cref="KeptBy"/>): all of <see cref="NumbersOf"/> but those that hold what it found of a game's own player.
+    /// </summary>
+    private static IEnumerable<NamedVariable> KeptIn(HutongGames.PlayMaker.Fsm fsm) {
+        return NumbersOf(fsm).Where(variable => !FoundOfPlayer(fsm).Contains(variable.Name));
+    }
+
+    /// <summary>
+    /// The names of the variables of a state machine in which it keeps what it found of this game's own player, like
+    /// how many rosaries a thief may take or whether they have a tool on (GetPlayerDataInt, CheckIfToolEquipped).
+    /// </summary>
+    private static HashSet<string> FoundOfPlayer(HutongGames.PlayMaker.Fsm fsm) {
+        return OfPlayer.GetValue(fsm, each => each.States.SelectMany(state => state.Actions).Where(
+            action => action.GetType().Name is { } kind &&
+                      (kind.StartsWith("GetPlayerData", StringComparison.Ordinal) ||
+                       kind.StartsWith("CheckIfTool", StringComparison.Ordinal))
+        ).SelectMany(Action.FsmReader.ValueVariablesStoredBy).ToHashSet());
     }
 
     /// <summary>
@@ -275,7 +372,9 @@ internal sealed class ToldValues {
     /// own next point in a game that had come in on it at another point of its round, and was put back 18.0 at its next
     /// point (the user's log of 12-01, 20:10:40.937 and 20:10:43.582).
     /// </summary>
-    public static IEnumerable<string> OwnPiecesHeldBy(FsmStateAction action) {
+    /// <param name="action">The action.</param>
+    /// <param name="changed">Whether only the variables count that the action puts another object into.</param>
+    public static IEnumerable<string> OwnPiecesHeldBy(FsmStateAction action, bool changed = false) {
         var type = action.GetType();
         if (!ObjectFields.TryGetValue(type, out var fields)) {
             fields = Array.FindAll(
@@ -287,6 +386,8 @@ internal sealed class ToldValues {
 
         foreach (var field in fields) {
             var held = field.GetValue(action) switch {
+                FsmGameObject given when changed && !(action is HutongGames.PlayMaker.Actions.SetGameObject set &&
+                                                      ReferenceEquals(set.variable, given)) => null,
                 FsmGameObject { UseVariable: true, Name.Length: > 0 } variable => variable,
                 FsmVar { useVariable: true, variableName.Length: > 0 } slot =>
                     action.Fsm.Variables.FindFsmGameObject(slot.variableName),

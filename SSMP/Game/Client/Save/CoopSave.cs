@@ -789,7 +789,8 @@ internal partial class CoopSave {
         _reachesOthers.Clear();
         _toldInARow.Clear();
         _searches.Clear();
-        _search = null;
+        _searching.Clear();
+        _searched = null;
         _runEnds.Clear();
         _repeats.Clear();
         _checksRepeat.Clear();
@@ -803,6 +804,7 @@ internal partial class CoopSave {
         _foughtAt.Clear();
         _askedAt.Clear();
         _goesRound.Clear();
+        _flipsCreature.Clear();
         _keptOwnSteps.Clear();
         _stepsInLine.Clear();
         _stepsCame.Clear();

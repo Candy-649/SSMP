@@ -792,10 +792,15 @@ internal partial class CoopSave {
     private (Fsm Fsm, int Frame, int WordsAfter) _toldInARowOf;
 
     /// <summary>
-    /// The search that a state machine goes round in silently (see <see cref="Search"/>), or that it went out of in
-    /// the frame of its step out, which is yet to take what it worked with, or null.
+    /// The searches that state machines go round in silently, by state machine (see <see cref="Search"/>).
     /// </summary>
-    private Search? _search;
+    private readonly Dictionary<Fsm, Search> _searching = new();
+
+    /// <summary>
+    /// The search that a state machine went out of last, in the frame of its step out, which is yet to take what it
+    /// worked with, or null.
+    /// </summary>
+    private Search? _searched;
 
     /// <summary>
     /// Whether each state of a creature that every game runs by itself that it went round to does nothing but search
@@ -815,6 +820,15 @@ internal partial class CoopSave {
         "SetVector3Value", "Vector2Multiply", "ConvertAngleToVector2", "DistanceBetweenPoints",
         "GetDifferenceBetweenFloats", "NextFrameEvent", "SetMeshRenderer", "SetPosition", "SetPosition2d",
         "SetPosition2D", "SetPositionToObject", "SetPositionToObject2D", "Translate", "TranslateRandom"
+    ];
+
+    /// <summary>
+    /// Those of <see cref="SearchActionTypes"/> that put or show something, which stays to be seen while a search waits
+    /// for the next frame (see <see cref="TriesUnseen"/>).
+    /// </summary>
+    private static readonly HashSet<string> SearchPutTypes = [
+        "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
+        "SetPositionToObject2D", "Translate", "TranslateRandom"
     ];
 
     /// <summary>
@@ -914,10 +928,10 @@ internal partial class CoopSave {
             return;
         }
 
-        // A round of a search that it goes round in within one frame in the scene host's game, past its second, goes
-        // as the game has it, and nothing of it is kept, told or written down: its step out of the search stands for
-        // it (see Search)
-        if (_search is { Over: false } searching && searching.Fsm == self) {
+        // A round of a search that it goes round in in the scene host's game, past its second within one frame, or past
+        // its first of one that waits a frame between, goes as the game has it, and nothing of it is kept, told or
+        // written down: its step out of the search stands for it (see Search)
+        if (_searching.TryGetValue(self, out var searching)) {
             if (GoesRoundSilently(searching, toState)) {
                 searching.Leaves(self.ActiveState);
                 if (toState == searching.First) {
@@ -1663,7 +1677,7 @@ internal partial class CoopSave {
             }
 
             TakeLooksAsTold(self, kept);
-            if (MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) &&
+            if ((MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) || TurnsInRound(self, toState.Name)) &&
                 !Mathf.Approximately(body.localScale.x, kept.Values[2])) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' by " +
@@ -1726,9 +1740,9 @@ internal partial class CoopSave {
             }
 
             // And with what the rounds of a search that it went round silently worked with (see Search)
-            if (_search is { Over: true } searched && searched.Fsm == self && searched.Frame == Time.frameCount) {
+            if (_searched is { } searched && searched.Fsm == self && searched.Frame == Time.frameCount) {
                 setOnIt.AddRange(searched.Worked);
-                _search = null;
+                _searched = null;
             }
 
             var update = OwnCreatureUpdate(machine, step, setOnIt, waitedFor);
@@ -1868,6 +1882,36 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a state does nothing but search (see <see cref="Searches"/>), and leaves nothing to be seen of it until
+    /// the next frame, as one does that puts or shows something.
+    /// </summary>
+    private bool TriesUnseen(FsmState state) {
+        return Searches(state) &&
+               !Array.Exists(state.Actions, action => action.Enabled && SearchPutTypes.Contains(action.GetType().Name));
+    }
+
+    /// <summary>
+    /// The states of the round before of a state machine that goes into the state that this round started with, as it
+    /// waited for this frame to try once more (see <see cref="TriesUnseen"/>), from that state on; none where it does
+    /// not.
+    /// </summary>
+    private List<FsmState> TriesBefore(Fsm fsm, FsmState state) {
+        if (fsm.ActiveState is not { } at || !WaitsAFrame(at) || !_ownSteps.TryGetValue(fsm, out var steps) ||
+            steps.Count < 2) {
+            return [];
+        }
+
+        // The last of them is the step into the state itself
+        var first = steps.FindLastIndex(steps.Count - 2, step => step.State == state.Name);
+        if (first < 0) {
+            return [];
+        }
+
+        var round = steps.GetRange(first, steps.Count - 1 - first).ConvertAll(step => fsm.GetState(step.State));
+        return round[^1] == at && round.TrueForAll(TriesUnseen) ? round : [];
+    }
+
+    /// <summary>
     /// Tells the members in the room a step of a state machine, rather than the steps of the rounds before that it
     /// stands for (see <see cref="RoundsBefore"/>), of those that have not gone out yet.
     /// </summary>
@@ -1899,7 +1943,8 @@ internal partial class CoopSave {
     /// <see cref="RoundsBefore"/>) by nothing but its own way, as no blow and nothing else told it, and not into its
     /// death or a look at the silk of a player: if so, the steps of the round before are taken out of the packet again,
     /// as long as they have not gone out, this step is not told either, and the state machine goes round silently from
-    /// here on (see <see cref="Search"/>). Not one of a part, which tells only some of its steps (see TakeStepHere): its
+    /// here on (see <see cref="Search"/>). So does one that tries once more in each frame, from its second round on
+    /// (see <see cref="TriesBefore"/>). Not one of a part, which tells only some of its steps (see TakeStepHere): its
     /// step out of the search may be told to nobody, and what the rounds worked with with it (review of 9ef5710).
     /// </summary>
     private bool StartsSilentRounds(Fsm fsm, FsmState state, GameObject creature, Fsm? teller, bool struck) {
@@ -1909,23 +1954,35 @@ internal partial class CoopSave {
             return false;
         }
 
+        var updates = _netClient.UpdateManager;
         var rounds = RoundsBefore(fsm, state);
         if (rounds.Count == 0) {
-            return false;
+            var tries = TriesBefore(fsm, state);
+            if (tries.Count == 0) {
+                return false;
+            }
+
+            var trying = new Search(fsm, state, true) {
+                Frame = Time.frameCount, WordsAfter = updates.CoopSaveUpdatesSet, Rounds = 1
+            };
+            tries.ForEach(trying.Leaves);
+            _searching[fsm] = trying;
+            return true;
         }
 
-        var updates = _netClient.UpdateManager;
         updates.TakeBackCoopSaveUpdates(updates.CoopSaveUpdatesSet - rounds[0].WordsBefore);
         _toldInARow.RemoveRange(_toldInARow.Count - rounds.Count, rounds.Count);
         _toldInARowOf = (fsm, Time.frameCount, updates.CoopSaveUpdatesSet);
-        var search = new Search(fsm, state, Time.frameCount, updates.CoopSaveUpdatesSet);
+        var search = new Search(fsm, state, false) {
+            Frame = Time.frameCount, WordsAfter = updates.CoopSaveUpdatesSet, Rounds = 2
+        };
         foreach (var before in rounds) {
             search.Worked.UnionWith(before.SetOnIt);
             search.Leaves(before.Left);
         }
 
         search.Leaves(fsm.ActiveState);
-        _search = search;
+        _searching[fsm] = search;
         return true;
     }
 
@@ -1935,15 +1992,33 @@ internal partial class CoopSave {
     /// by a way out of the one, which nothing else told it, and not at a blow. Not into one that waits for the next
     /// frame, which ends the search in this one: the grasshopper fly gives up after 990 places by such a state, which
     /// went silently and was told only as the fly went on out of it a frame later, and with nothing of the search if
-    /// another creature had begun a search of its own meanwhile (review of 9ef5710).
+    /// another creature had begun a search of its own meanwhile (review of 9ef5710). But one that tries once more in
+    /// each frame does, as long as this game runs it, into the states that leave nothing to be seen (see
+    /// <see cref="TriesUnseen"/>).
     /// </summary>
     private bool GoesRoundSilently(Search search, FsmState toState) {
         var fsm = search.Fsm;
         var teller = Fsm.EventData?.SentByFsm;
-        return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter &&
-               fsm.ActiveState is { } at && Searches(at) && Searches(toState) && !WaitsAFrame(toState) &&
-               fsm.LastTransition is { } way && way.ToState == toState.Name && Array.IndexOf(at.Transitions, way) >= 0 &&
-               (teller == null || teller == fsm) && Blow.Now == null;
+        if (fsm.ActiveState is not { } at || !Searches(at) || !Searches(toState) ||
+            fsm.LastTransition is not { } way || way.ToState != toState.Name ||
+            Array.IndexOf(at.Transitions, way) < 0 || teller != null && teller != fsm || Blow.Now != null) {
+            return false;
+        }
+
+        if (search.OverFrames) {
+            if (!TriesUnseen(toState) || !OwnCreatures.RunsHere(fsm.GameObject)) {
+                return false;
+            }
+
+            if (WaitsAFrame(at)) {
+                search.Frame = Time.frameCount;
+                search.WordsAfter = _netClient.UpdateManager.CoopSaveUpdatesSet;
+            }
+        } else if (WaitsAFrame(toState)) {
+            return false;
+        }
+
+        return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter;
     }
 
     /// <summary>
@@ -1959,8 +2034,9 @@ internal partial class CoopSave {
     /// Ends the silent rounds of a search (see <see cref="Search"/>), as its state machine goes into a state otherwise
     /// than on a round of it: the step into that state, told, stands for them.
     /// </summary>
-    private static void EndSearch(Search search, FsmState toState) {
-        search.Over = true;
+    private void EndSearch(Search search, FsmState toState) {
+        _searching.Remove(search.Fsm);
+        _searched = search;
         search.Frame = Time.frameCount;
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(search.Fsm.GameObject)}' went round to '{search.First.Name}' of " +
@@ -1985,8 +2061,13 @@ internal partial class CoopSave {
     /// the user's game as hers stood still, were out of step with hers for the rest of it (USER 12-07 "甲去做", of
     /// "遇到这种一帧里反复试的，模组只处理第一圈和最后一圈，中间的既不记日志也不打包"; the last round is not told step by step:
     /// the step out of the search stands for it, as it does for the rounds before it).
+    ///
+    /// So does one that tries once more in each frame until a place fits, from its second round on (see
+    /// <see cref="TriesBefore"/>). A creature that lurks in the water comes out beside the player it goes after, and
+    /// tries that, unseen, in every frame for as long as they are not where it can reach: it told four steps a frame,
+    /// and after 15 s of it everything that either game told came 1.5 s late (two test games, 12-23).
     /// </summary>
-    private sealed class Search(Fsm fsm, FsmState first, int frame, int wordsAfter) {
+    private sealed class Search(Fsm fsm, FsmState first, bool overFrames) {
         /// <summary>
         /// The state machine.
         /// </summary>
@@ -1998,9 +2079,9 @@ internal partial class CoopSave {
         public readonly FsmState First = first;
 
         /// <summary>
-        /// How many words there were after the steps told before it (see _toldInARowOf).
+        /// Whether it waits a frame between its rounds.
         /// </summary>
-        public readonly int WordsAfter = wordsAfter;
+        public readonly bool OverFrames = overFrames;
 
         /// <summary>
         /// What the states of its rounds worked with, and what was set on it in the round before the third.
@@ -2013,19 +2094,15 @@ internal partial class CoopSave {
         private readonly HashSet<FsmState> _left = [];
 
         /// <summary>
-        /// The frame in which it goes round, or in which it went out of the search.
+        /// The frame in which it goes round, or in which it went out of the search, and how many words there were as it
+        /// went on in that frame (see _toldInARowOf).
         /// </summary>
-        public int Frame = frame;
+        public int Frame, WordsAfter;
 
         /// <summary>
         /// How many times it went round to its first state after its first round.
         /// </summary>
-        public int Rounds = 2;
-
-        /// <summary>
-        /// Whether it went out of the search, and its step out of it is yet to take what it worked with.
-        /// </summary>
-        public bool Over;
+        public int Rounds;
 
         /// <summary>
         /// Notes what a state of the search worked with, as the state machine leaves it.
@@ -2912,10 +2989,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells a member who has come into the room which state a state machine of a creature that every game runs by
-    /// itself, or of a part of one, is in here, whether it is shown here, and the creature's health. Not of one that is
-    /// in none, as the game never ran it: the word of one that has not even an empty name of a state could not be
-    /// written, and all that went with it was lost, so that the user, who came into a room of eight such guards, was
-    /// told nothing of any creature there (Luminary's log of 11-29, 19:55:46.956).
+    /// itself, or of a part of one, is in here, what it keeps of all that it did so far (see
+    /// <see cref="ToldValues.KeptBy"/>), whether it is shown here, and the creature's health. Not of one that is in
+    /// none, as the game never ran it: the word of one that has not even an empty name of a state could not be written,
+    /// and all that went with it was lost, so that the user, who came into a room of eight such guards, was told
+    /// nothing of any creature there (Luminary's log of 11-29, 19:55:46.956).
     /// </summary>
     private void TellOwnState(ClientPlayerData player, PlayMakerFSM machine, HealthManager? health) {
         var fsm = machine.Fsm;
@@ -2935,7 +3013,8 @@ internal partial class CoopSave {
             machine,
             new OwnStep(
                 state.Name, counts, OwnCreatures.BodyOf(thing).position, OwnCreatures.BodyOf(thing).localScale.x
-            )
+            ),
+            ToldValues.KeptBy(fsm)
         );
         update.TargetId = player.Id;
         update.PartCount = OwnToldPart;
@@ -2957,7 +3036,7 @@ internal partial class CoopSave {
         Logger.Info(
             $"[Own creatures] {player.Username} is told that '{OwnCreatures.PlaceOf(thing)}' is in " +
             $"'{state.Name}' of '{fsm.Name}' here" + (look != null && !shown ? ", out of sight" : "") +
-            (health != null ? $", with {health.hp} health" : "")
+            (health != null ? $", with {health.hp} health" : "") + $", in {update.Bytes.Length} bytes"
         );
         Send(update);
     }
@@ -3725,12 +3804,12 @@ internal partial class CoopSave {
             // A member who has just come in: its walk goes on where the scene host's walks now, rather than from the
             // fresh start that the room gave it as it came in, which took it to the same step within a few frames
             // (review), and so do its picks at random from what the scene host's kept, where it has none, and so does
-            // what the state works with there, as at a step that it takes as it comes (see PutAtSceneHostsStep): the
-            // creature it fights, if it fights the room's creatures (see CoopSave.OwnFighters), and the point of its
-            // round that a flyer makes for, which its own picked anew from the start of the round
+            // what it keeps there of all that it did, as at a step that it takes as it comes (see PutAtSceneHostsStep):
+            // the creature it fights, if it fights the room's creatures (see CoopSave.OwnFighters), and the point of
+            // its round that a flyer makes for, which its own picked anew from the start of the round
             if (newest && update.Values.Count > OwnHealthValue) {
                 using var reader = new BinaryReader(new MemoryStream(update.Bytes));
-                ToldValues.Read(reader).ApplyTo(fsm);
+                ToldValues.Read(reader).ApplyAtJoin(fsm);
                 SharedDice.PutPastPicks(reader, fsm);
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 ReadSwitches(reader);
@@ -3771,15 +3850,16 @@ internal partial class CoopSave {
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
                     $"{player.Username}'s game, and turns round"
                 );
-            } else if (newest && took.Looks && FacesOtherwiseThere(took)) {
+            } else if (newest && (took.Looks || TurnsInRound(fsm, update.StateName)) && FacesOtherwiseThere(took)) {
                 // Facing the way it faced there as it took the step, when that is the step it is at, the step looks at
-                // the players (see LooksAtPlayersAt), it does not crawl turned by itself (see TurnsByItself) and the
-                // state has not turned it here since: it faced the player it went after where this game has them. A
-                // state that turns it as it starts, toward the player it goes after, was turned back to the facing it
-                // had before, which the word tells, and turned again at the next step that came (review). The speed
-                // that the state gave it the way it faced turns with it: turned alone, a flying pilgrim charged on
-                // backwards the way it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left, and
-                // died 18.9 from where it died there (the user's log of 12-01, 21:23:25.720)
+                // the players (see LooksAtPlayersAt) or is one of a round that it turns in by itself (see
+                // TurnsInRound), it does not crawl turned by itself (see TurnsByItself) and the state has not turned it
+                // here since: it faced the player it went after where this game has them, or turned once more than
+                // there. A state that turns it as it starts, toward the player it goes after, was turned back to the
+                // facing it had before, which the word tells, and turned again at the next step that came (review). The
+                // speed that the state gave it the way it faced turns with it: turned alone, a flying pilgrim charged
+                // on backwards the way it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left,
+                // and died 18.9 from where it died there (the user's log of 12-01, 21:23:25.720)
                 TurnAsThere();
             }
 
@@ -4084,8 +4164,9 @@ internal partial class CoopSave {
     /// host's set off there (see <see cref="MovesAt"/>), but turned as there, as its move goes the way it faces: the
     /// conductor that a slash of the user's from below set off into its call drew back to the right here and to the
     /// left there, 5.1 apart, as each game had the user on another side of it before (both logs of 11-29,
-    /// 20:31:44.168). Not one that walks by itself, which goes on the way it walks. A thing that flies by itself is put
-    /// where it was there at a touch of a player, which it goes off at there (see IsFlyingThing).
+    /// 20:31:44.168). So does a step of a round that the state machine turns it in (see <see cref="TurnsInRound"/>).
+    /// Not one that walks by itself, which goes on the way it walks. A thing that flies by itself is put where it was
+    /// there at a touch of a player, which it goes off at there (see IsFlyingThing).
     /// </summary>
     /// <param name="fsm">The state machine that takes the step.</param>
     /// <param name="update">The step.</param>
@@ -4113,7 +4194,8 @@ internal partial class CoopSave {
                 PutAsThere(fsm, update, stays);
             }
         } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&
-                   !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update)) {
+                   !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update) ||
+                   TurnsInRound(fsm, update.StateName)) {
             var scale = transform.localScale;
             NoteTurnAsThere(creature, fsm, update, scale.x);
             scale.x = update.Values[2];
@@ -4135,7 +4217,11 @@ internal partial class CoopSave {
         }
 
         SharedDice.SetSong(creature, (int) update.Values[4]);
-        worked.ApplyTo(fsm);
+        if (update.PartCount == OwnToldPart) {
+            worked.ApplyAtJoin(fsm);
+        } else {
+            worked.ApplyTo(fsm);
+        }
     }
 
     /// <summary>

@@ -1133,6 +1133,7 @@ internal static class OwnCreatures {
                 continue;
             }
 
+            ToldValues.NoteLoaded(machine.Fsm);
             keepsHealth |= machine.FsmName == FsmHealth.PartFsmName;
             if (part != creature && !Parts.ContainsKey(part)) {
                 Parts[part] = (creature, creature.scene.name, PlaceOfPart(part));
