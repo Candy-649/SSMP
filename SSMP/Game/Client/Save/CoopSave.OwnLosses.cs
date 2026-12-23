@@ -72,7 +72,7 @@ internal partial class CoopSave {
             new Action<Action<SetHP>, SetHP>((orig, self) => {
                 orig(self);
                 if (!self.hp.IsNone && HealthOf(self.target, self) is { } health) {
-                    GivenHealthAnew(health, self.Fsm);
+                    GivenHealthAnew(health, self.Fsm, self.State.Name);
                 }
             })
         );
@@ -142,14 +142,16 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="health">The health.</param>
     /// <param name="by">The state machine whose step did it, or null for none.</param>
-    /// <param name="how">For none, what did it.</param>
-    private void GivenHealthAnew(HealthManager health, Fsm? by, string how = "") {
+    /// <param name="how">What did it, for none, and for one that is in no step by then, as its object went: one of two
+    /// dancers, whose death filled up its health so, told of no step, and the others took the word for one of a member
+    /// who comes in, which threw (two test games, 12-23).</param>
+    private void GivenHealthAnew(HealthManager health, Fsm? by, string how) {
         if (OwnCreatures.OwningHealth(health) == null ||
             by?.FsmComponent is { } machine && OwnCreatures.RunsInEachGame(machine)) {
             return;
         }
 
-        var (fsmName, stateName) = (by != null ? MachineKeys.Of(by) : "", by?.ActiveStateName ?? how);
+        var (fsmName, stateName) = (by != null ? MachineKeys.Of(by) : "", by?.ActiveState?.Name ?? how);
         var leads = OwnCreatures.OwningHealth(health) is { } led && OwnCreatures.RunsHere(led);
         if (OwnLosses.SetAnew(health, StepName(fsmName, stateName), leads) is { } given) {
             TellOfHealth(health, OwnSetPart, OwnLosses.SetsOf(health), given, fsmName, stateName);
