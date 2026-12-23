@@ -424,7 +424,7 @@ internal partial class GamePatcher {
     /// Whether a state picks a creature's next move at random.
     /// </summary>
     /// <param name="state">The state.</param>
-    private static bool PicksAMove(FsmState state) {
+    internal static bool PicksAMove(FsmState state) {
         foreach (var action in state.Actions ?? []) {
             if (action != null && MovePickActionNames.Contains(action.GetType().Name)) {
                 return true;

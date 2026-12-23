@@ -520,8 +520,8 @@ internal partial class CoopSave {
             return null;
         }
 
-        // The object along with its body: what moves the object before the next step of the physics, like the jitter of a
-        // fly at work, puts the body back where the object still is. The fly stayed 3.0 behind for it, and flew to
+        // The object along with its body: what moves the object before the next step of the physics, like the jitter of
+        // a fly at work, puts the body back where the object still is. The fly stayed 3.0 behind for it, and flew to
         // another place to work at (two test games, 12-23)
         body.position += shift;
         body.transform.position += (Vector3) shift;

@@ -1683,7 +1683,22 @@ internal partial class CoopSave {
             }
 
             TakeLooksAsTold(self, kept);
-            if ((MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) || TurnsInRound(self, toState.Name)) &&
+            var level = StartsPickedMove(self, self.ActiveStateName, kept);
+            if (level) {
+                var place = new Vector2(kept.Values[0], kept.Values[1]);
+                if (Vector2.Distance(body.position, place) is > OwnCreatureDrift and var off) {
+                    Logger.Info(
+                        $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of " +
+                        $"'{self.Name}' by itself {off:F1} away from where it did there, and is put level as it " +
+                        "starts a move"
+                    );
+                }
+
+                PutAt(creature, place);
+            }
+
+            if ((MovesAt(self, kept) && looks && !TurnsByItself(creature, kept) || level ||
+                 TurnsInRound(self, toState.Name)) &&
                 !Mathf.Approximately(body.localScale.x, kept.Values[2])) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' by " +
@@ -3791,6 +3806,10 @@ internal partial class CoopSave {
             // on it after was put twice as far (42.8, Luminary's log, 20:47:06.595)
             var off = there - (update.PartCount == OwnToldPart ? transform.position : took.Place);
             off.z = 0f;
+
+            // While it is still at the start of the move, which it may have come to through states that do nothing
+            var level = _ownSteps[fsm].TrueForAll(later => later.At <= took.At) &&
+                        StartsPickedMove(fsm, took.From, update);
             if (update.PartCount == OwnToldPart) {
                 // And goes as there: a gull that had turned round a moment before in the scene host's game, and was
                 // still slowing down, flew on the new way at its full speed here, 5.2 ahead of it until it turned
@@ -3804,8 +3823,13 @@ internal partial class CoopSave {
             } else if (off.magnitude > OwnCreatureDrift) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' as in {player.Username}'s game, " +
-                    $"{off.magnitude:F1} away from where it did there, and goes on from where it is to its next move"
+                    $"{off.magnitude:F1} away from where it did there, and " +
+                    (level ? "is put level as it starts a move" : "goes on from where it is to its next move")
                 );
+            }
+
+            if (level) {
+                PutAt(creature, transform.position + off);
             }
 
             // A member who has just come in: its walk goes on where the scene host's walks now, rather than from the
@@ -3858,16 +3882,18 @@ internal partial class CoopSave {
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
                     $"{player.Username}'s game, and turns round"
                 );
-            } else if (newest && (took.Looks || TurnsInRound(fsm, update.StateName)) && FacesOtherwiseThere(took)) {
+            } else if ((newest && (took.Looks || TurnsInRound(fsm, update.StateName)) || level) &&
+                       FacesOtherwiseThere(took)) {
                 // Facing the way it faced there as it took the step, when that is the step it is at, the step looks at
-                // the players (see LooksAtPlayersAt) or is one of a round that it turns in by itself (see
-                // TurnsInRound), it does not crawl turned by itself (see TurnsByItself) and the state has not turned it
-                // here since: it faced the player it went after where this game has them, or turned once more than
-                // there. A state that turns it as it starts, toward the player it goes after, was turned back to the
-                // facing it had before, which the word tells, and turned again at the next step that came (review). The
-                // speed that the state gave it the way it faced turns with it: turned alone, a flying pilgrim charged
-                // on backwards the way it had set off here, 7.5 to the right, as Luminary's charged 7.3 to the left,
-                // and died 18.9 from where it died there (the user's log of 12-01, 21:23:25.720)
+                // the players (see LooksAtPlayersAt), starts a move that it picked (see StartsPickedMove) or is one of
+                // a round that it turns in by itself (see TurnsInRound), it does not crawl turned by itself (see
+                // TurnsByItself) and the state has not turned it here since: it faced the player it went after where
+                // this game has them, or turned once more than there. A state that turns it as it starts, toward the
+                // player it goes after, was turned back to the facing it had before, which the word tells, and turned
+                // again at the next step that came (review). The speed that the state gave it the way it faced turns
+                // with it: turned alone, a flying pilgrim charged on backwards the way it had set off here, 7.5 to the
+                // right, as Luminary's charged 7.3 to the left, and died 18.9 from where it died there (the user's log
+                // of 12-01, 21:23:25.720)
                 TurnAsThere();
             }
 
@@ -6071,6 +6097,23 @@ internal partial class CoopSave {
             $"{Vector2.Distance(OwnCreatures.BodyOf(creature).position, place):F1} away, it would touch the local player"
         );
         return true;
+    }
+
+    /// <summary>
+    /// Whether a creature in a fight starts a move with a step of the scene host's that it takes by itself, as it
+    /// picked that move at random by the same dice as there: it is put level with the scene host's there, like at a
+    /// move that looks where the players are, which waits for that game's (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的
+    /// 信息校准啊"). What goes round by itself outside a fight is made level as it goes on (see CoopSave.OwnRounds). A
+    /// hunter that was stunned in the air came down 4.7 from where it did there, and leapt, dived and called its spikes
+    /// up there for 3.3 s (two test games, 12-23).
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="left">The state that it leaves with the step.</param>
+    /// <param name="update">The step of the scene host's.</param>
+    private bool StartsPickedMove(Fsm fsm, string? left, CoopSaveUpdate update) {
+        return update.PartCount == 0 && FoughtLately(fsm.GameObject) && fsm.GetState(left) is { } from &&
+               GamePatcher.PicksAMove(from) && MovesAt(fsm, update) && !TurnsByItself(fsm.GameObject, update) &&
+               !StaysAtPut(fsm, update);
     }
 
     /// <summary>
