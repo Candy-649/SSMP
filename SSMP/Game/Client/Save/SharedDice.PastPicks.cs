@@ -50,7 +50,14 @@ internal static partial class SharedDice {
     /// Has the picks at random of a state machine go on from what the same picks of another game kept of their past
     /// picks, as that game wrote them with a step that this one is put to (see <see cref="WritePastPicks"/>).
     /// </summary>
-    public static void PutPastPicks(BinaryReader reader, HutongGames.PlayMaker.Fsm fsm) {
+    /// <param name="reader">What the picks are read from.</param>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="but">The state whose own picks go on from those here, or null for none.</param>
+    public static void PutPastPicks(
+        BinaryReader reader,
+        HutongGames.PlayMaker.Fsm fsm,
+        HutongGames.PlayMaker.FsmState? but = null
+    ) {
         var picks = PastPickersOf(fsm);
         var count = ReadCount(reader);
         for (var i = 0; i < count; i++) {
@@ -59,7 +66,7 @@ internal static partial class SharedDice {
             int[] missed = setUp ? ReadCounts(reader) : [];
 
             // One that has not started here has none to go on from yet (see PastPickersOf)
-            if (i >= picks.Length) {
+            if (i >= picks.Length || picks[i].State == but) {
                 continue;
             }
 

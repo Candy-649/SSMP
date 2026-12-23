@@ -250,6 +250,7 @@ internal partial class CoopSave {
             // Also once the partner is gone, so that a creature half a second behind the steps of the scene host's that
             // came is set onto the latest, before the creatures through their move here take those that came meanwhile
             ("catch up with the steps of the creatures", UpdateKeptSteps),
+            ("run the creatures handed over before they were told here", UpdateHandedBeforeTold),
             // The creatures that go round by themselves, which make up what they are behind or ahead (see
             // CoopSave.OwnRounds)
             ("put the creatures right that go round by themselves", UpdateRounds),
@@ -761,6 +762,7 @@ internal partial class CoopSave {
         _heldStill.Clear();
         ForgetOwnFollows();
         _awaitsStart.Clear();
+        _handedBeforeTold.Clear();
         ForgetNpcTalks();
         _playerWayValues.Clear();
         _lookedUpBy.Clear();

@@ -1623,17 +1623,17 @@ internal partial class CoopSave {
             : AimedAtHere(creature);
         var looks = LooksAtPlayersAt(self.ActiveState, toState);
         var body = OwnCreatures.BodyOf(creature);
-        var step = new OwnStep(
-            toState.Name, SharedDice.RollCounts(creature), body.position, body.localScale.x,
-            target != null ? target.transform.position.x - body.position.x : 0f, _ownWays.Contains(self),
-            Time.unscaledTime, looks, self.ActiveStateName, alone,
-            Blow.IsLocalPlayers && tells ? blow?.Number ?? 0 : 0
-        );
         if (KeptOwnSteps(self) is not { } steps) {
             steps = [];
             _ownSteps[self] = steps;
         }
 
+        var step = new OwnStep(
+            toState.Name, SharedDice.RollCounts(creature), body.position, body.localScale.x,
+            target != null ? target.transform.position.x - body.position.x : 0f, _ownWays.Contains(self),
+            Time.unscaledTime, looks, self.ActiveStateName, alone || steps.Exists(before => before.Alone),
+            Blow.IsLocalPlayers && tells ? blow?.Number ?? 0 : 0
+        );
         steps.Add(step);
 
         // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
@@ -3428,6 +3428,17 @@ internal partial class CoopSave {
         // CoopSave.OwnAlone), is none of the steps that it took since, and takes it out of those at once
         var wentOtherwise = WentOtherwiseAlone(fsm, update);
 
+        // One more round of a search that it is through here, as it went on by itself, is none of them either, and
+        // leaves them as they are: what comes after the search is found among them
+        if (SearchedOnThere(fsm, update)) {
+            Logger.Info(
+                $"[Own creatures] '{place}' went round to '{update.StateName}' of '{fsm.Name}' once more in " +
+                $"{player.Username}'s game, in a search that it is through here by itself, and goes on from " +
+                $"'{fsm.ActiveStateName}'"
+            );
+            return;
+        }
+
         // One into a state that the creature here is past for good, like its coming out, which a game that called its
         // wave out a moment sooner has it through already, is let go of, and the creature goes on from where it is
         // (USER 12-01 "我出场了凭啥房主可以再放回去": the ones of the last two waves came out twice, one of them put 13.0
@@ -3615,23 +3626,26 @@ internal partial class CoopSave {
                 CompareRound(player, fsm, update, took);
             }
 
-            // Played here already, from a blow that came here at another moment: where it is and the way it faces are
-            // its own, until it next waits for a step of the scene host's. What the scene host's game rolled and told
-            // on its way there between the blow here and the blow there, this one never does, as the blow stopped it
-            // before: it goes on from as many as there, and so do the steps that it took since, so that what comes
-            // after the blow rolls the same in every game (USER 11-17 "然后后面得泥石流，战吼，都是统一的")
-            if (took.OwnWay) {
-                var ahead = SharedDice.CountsAheadOf(fsm, update.Amounts, took.Counts);
-                if (ahead.Count > 0) {
-                    SharedDice.NameOwn(creature);
-                    SharedDice.SetRollCounts(creature, SharedDice.AddCounts(SharedDice.RollCounts(creature), ahead));
-                    AddToOwnWays(creature, ahead);
-                }
+            // Played here already, from a blow that came here at another moment, or as nothing came of that game (see
+            // CoopSave.OwnAlone). What the scene host's game rolled and told on its way there between the blow here and
+            // the blow there, this one never does, as the blow stopped it before, and what this one rolled before a
+            // blow that came later here, that one never does: it goes on from as many as there, and so do the steps
+            // that it took since, so that what comes after rolls the same in every game (USER 11-17 "然后后面得泥石流，
+            // 战吼，都是统一的")
+            var apart = took.OwnWay || took.Alone ? SharedDice.CountsApart(fsm, update.Amounts, took.Counts) : [];
+            if (apart.Count > 0) {
+                SharedDice.NameOwn(creature);
+                SharedDice.SetRollCounts(creature, SharedDice.AddCounts(SharedDice.RollCounts(creature), apart));
+                AddToOwnWays(creature, apart);
+            }
 
+            // From a blow, where it is and the way it faces are its own, until it next waits for a step of the scene
+            // host's
+            if (took.OwnWay) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
-                    $"game, which it played here already, as a blow or a hurt set it off, {ahead.Count / 2} kinds " +
-                    "of rolls later there"
+                    $"game, which it played here already, as a blow or a hurt set it off, {apart.Count / 2} kinds " +
+                    "of rolls otherwise there"
                 );
 
                 // The last that a blow of another player set off here, as there: it goes on from here by the steps of
@@ -3694,6 +3708,21 @@ internal partial class CoopSave {
 
             if (newest && update.PartCount != OwnToldPart) {
                 TakeFoundAsTold(fsm, update);
+            }
+
+            // As far as that game again, it picks on from the past picks there, but for a pick of the state itself,
+            // which it made here since
+            if (took.Alone) {
+                Logger.Info(
+                    $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
+                    $"game, as here by itself while nothing came of that game, {apart.Count / 2} kinds of rolls " +
+                    "otherwise there" + (newest ? ", and is as far as there again" : "")
+                );
+                if (newest) {
+                    using var reader = new BinaryReader(new MemoryStream(update.Bytes));
+                    ToldValues.Read(reader);
+                    SharedDice.PutPastPicks(reader, fsm, fsm.ActiveState);
+                }
             }
 
             // Turned to the player as the state started, by itself here a moment before the word of it came, and they
@@ -7996,9 +8025,12 @@ internal partial class CoopSave {
         );
 
         // One that it took on a way of its own from a blow came at another moment of its way here, after other rolls
-        // than there: it is the first of the same state (USER 11-17 "房主那边如果自己还没打到，客机打到了就演，自己已经
+        // than there, and so did those that it took since it went on by itself (see CoopSave.OwnAlone): it is the first
+        // of the same state (USER 11-17 "房主那边如果自己还没打到，客机打到了就演，自己已经
         // 打到了那就已经演了", "房主传过来同理")
-        return index >= 0 ? index : steps.FindIndex(step => step.OwnWay && step.State == update.StateName);
+        return index >= 0
+            ? index
+            : steps.FindIndex(step => (step.OwnWay || step.Alone) && step.State == update.StateName);
     }
 
     /// <summary>
@@ -8070,8 +8102,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Adds to the counts of rolls of the kept steps of a creature that every game runs by itself that it took on a way
-    /// of its own from a blow (see TakeOwnStep), as it was just given as many more, so that the scene host's game is
-    /// ahead of them by no more.
+    /// of its own from a blow, or since it went on by itself (see TakeOwnStep), as it was just given as many more, or
+    /// less, so that the scene host's game is apart from them by no more.
     /// </summary>
     private void AddToOwnWays(GameObject creature, List<int> more) {
         foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
@@ -8080,7 +8112,7 @@ internal partial class CoopSave {
             }
 
             for (var i = 0; i < steps.Count; i++) {
-                if (steps[i].OwnWay) {
+                if (steps[i].OwnWay || steps[i].Alone) {
                     steps[i] = steps[i] with { Counts = SharedDice.AddCounts(steps[i].Counts, more) };
                 }
             }
@@ -8123,9 +8155,9 @@ internal partial class CoopSave {
     /// across from it the player was that it looked at, whether it took it on a way of its own from a blow (see
     /// TakeOwnStep), when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>), whether the step looks
     /// at the players (see <see cref="LooksAtPlayersAt"/>), the state that it left, whether it took it by itself as
-    /// nothing came of the game that runs the creature (see CoopSave.OwnAlone), and the number of the blow of this
-    /// game's player that it took it at, or 0 for none and for a step that that game never tells of, whose answer would
-    /// never come (see <see cref="FirstOwnStepAt"/>).
+    /// nothing came of the game that runs the creature (see CoopSave.OwnAlone), or after such a one that no step of
+    /// that game answered yet, and the number of the blow of this game's player that it took it at, or 0 for none and
+    /// for a step that that game never tells of, whose answer would never come (see <see cref="FirstOwnStepAt"/>).
     /// </summary>
     private readonly record struct OwnStep(
         string State,

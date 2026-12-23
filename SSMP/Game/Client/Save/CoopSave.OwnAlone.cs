@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using HutongGames.PlayMaker;
@@ -19,8 +20,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// "你这个等不到反而让误差大了"). It takes the way that it picked here, by the rolls that every game has alike and by where
 /// this game has the players, and so on from there, however long nothing comes, so that it is behind by no more than the
 /// first wait. The steps of that game, as they come, are found among those that it took here, which are kept as long as
-/// the link is held up (see <see cref="KeptOwnSteps"/>); from the first that went another way out of a state than here
-/// on, it takes that game's (see <see cref="WentOtherwiseAlone"/>).
+/// the link is held up (see <see cref="KeptOwnSteps"/>), by their states alone, as it took them where this game has the
+/// players, after other rolls than there: a boss whose game had stood still for a second rolled whether to leave here,
+/// as the player was far off, and left there without a roll, as they were near it, and the user's game had it leave and
+/// throw its pins twice (two test games, 12-23). From the first that went another way out of a state than here on, it
+/// takes that game's (see <see cref="WentOtherwiseAlone"/>).
 ///
 /// Only then, not after a while of waiting: of the 218 waits of more than 0.05 s in both logs of 12-20, 2.4 hours, 28
 /// were for a step that came more than 0.05 s later than steps did in that minute, and this game had picked that step in
@@ -204,13 +208,37 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a step of the game that runs a creature leads out of a state that the state machine here went on from by
-    /// itself as nothing came of that game, into another state than here: of the steps that no step of that game
-    /// answered yet, the first out of that state.
+    /// Whether a step of the game that runs a creature leads out of a state that the state machine here went on from
+    /// since it went on by itself as nothing came of that game, into another state than here: of the steps that no step
+    /// of that game answered yet, the first out of that state. The rounds of a search, in either game, are no other way
+    /// (see <see cref="IsSearchRound"/>).
     /// </summary>
     private bool WentOtherwiseAlone(Fsm fsm, CoopSaveUpdate step) {
-        return step.LeftThere is { } left && KeptOwnSteps(fsm) is { } steps &&
-               steps.Find(own => own.From == left) is { Alone: true } went && went.State != step.StateName;
+        return step.LeftThere is { } left && !IsSearchRound(fsm, left, step.StateName) &&
+               KeptOwnSteps(fsm) is { } steps &&
+               steps.Find(own => own.From == left && !IsSearchRound(fsm, left, own.State)) is { Alone: true } went &&
+               went.State != step.StateName;
+    }
+
+    /// <summary>
+    /// Whether a step of the game that runs a creature goes round once more in a search that the state machine here
+    /// went through in fewer rounds since it went on by itself as nothing came of that game: the way out of the search
+    /// there is found among the steps that it took here.
+    /// </summary>
+    private bool SearchedOnThere(Fsm fsm, CoopSaveUpdate step) {
+        return step.LeftThere is { } left && IsSearchRound(fsm, left, step.StateName) &&
+               KeptOwnSteps(fsm) is { } steps && steps.Exists(own => own.Alone) &&
+               !steps.Exists(own => own.From == left && own.State == step.StateName);
+    }
+
+    /// <summary>
+    /// Whether the way from a state to another is a part of a round of a search: both do nothing but search (see
+    /// <see cref="Searches"/>), and the other leads straight back, like that of a boss that looks for a place to come
+    /// out at to its next try.
+    /// </summary>
+    private bool IsSearchRound(Fsm fsm, string from, string to) {
+        return fsm.GetState(from) is { } search && fsm.GetState(to) is { } next && Searches(search) && Searches(next) &&
+               Array.Exists(next.Transitions, way => way.ToState == from);
     }
 
     /// <summary>

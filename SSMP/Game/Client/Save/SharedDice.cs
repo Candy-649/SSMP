@@ -765,29 +765,23 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// How many more times each action rolled, and each state machine told, in some roll counts than in others (see
-    /// <see cref="RollCounts"/>), for those that are more, in the same form.
+    /// How many more times what is a state machine's own rolled and told in some roll counts of its object than in
+    /// others (see <see cref="RollCountsFor"/>), less than 0 for fewer, for those that are not the same, in the same
+    /// form.
     /// </summary>
-    public static List<int> CountsAhead(List<int> counts, List<int> than) {
-        var ahead = TimesOf(counts);
-        foreach (var (roller, times) in TimesOf(than)) {
-            ahead.TryGetValue(roller, out var more);
-            ahead[roller] = more - times;
+    public static List<int> CountsApart(HutongGames.PlayMaker.Fsm fsm, List<int> counts, List<int> than) {
+        var apart = TimesOf(RollCountsFor(fsm, counts));
+        foreach (var (roller, times) in TimesOf(RollCountsFor(fsm, than))) {
+            apart.TryGetValue(roller, out var more);
+            apart[roller] = more - times;
         }
 
-        return CountsOf(ahead);
+        return CountsOf(apart);
     }
 
     /// <summary>
-    /// How many more times what is a state machine's own rolled and told in some roll counts of its object than in
-    /// others (see <see cref="CountsAhead"/>, <see cref="RollCountsFor"/>).
-    /// </summary>
-    public static List<int> CountsAheadOf(HutongGames.PlayMaker.Fsm fsm, List<int> counts, List<int> than) {
-        return CountsAhead(RollCountsFor(fsm, counts), RollCountsFor(fsm, than));
-    }
-
-    /// <summary>
-    /// Roll counts with others added to them (see <see cref="RollCounts"/>), in the same form.
+    /// Roll counts with others added to them (see <see cref="RollCounts"/>, <see cref="CountsApart"/>), in the same
+    /// form.
     /// </summary>
     public static List<int> AddCounts(List<int> counts, List<int> more) {
         var sums = TimesOf(counts);
@@ -812,15 +806,15 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Roll counts of the times of each action and state machine (see <see cref="RollCounts"/>), of those that are more
-    /// than none.
+    /// Roll counts of the times of each action and state machine (see <see cref="RollCounts"/>), but of those that are
+    /// none.
     /// </summary>
     private static List<int> CountsOf(Dictionary<int, int> times) {
         var rollers = new List<int>(times.Keys);
         rollers.Sort();
         var counts = new List<int>();
         foreach (var roller in rollers) {
-            if (times[roller] > 0) {
+            if (times[roller] != 0) {
                 counts.Add(roller);
                 counts.Add(times[roller]);
             }

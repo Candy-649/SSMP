@@ -90,6 +90,12 @@ internal partial class CoopSave {
     private readonly Dictionary<GameObject, float> _askedAt = new();
 
     /// <summary>
+    /// The creatures handed to this game that it runs only once another creature has told them here what it told them
+    /// there, each with the word of the handover and whose game it came from (see <see cref="WaitsToBeTold"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, (ClientPlayerData Player, CoopSaveUpdate Word)> _handedBeforeTold = new();
+
+    /// <summary>
     /// The number of the latest handover that this game made or heard of, after which its next one goes (see
     /// <see cref="HandOver"/>): only the game that runs a creature hands it over, so the numbers of its handovers go up
     /// from game to game.
@@ -321,6 +327,15 @@ internal partial class CoopSave {
 
         var ranHere = OwnCreatures.RunsHere(creature);
         var known = _playerData.TryGetValue(runner, out var member);
+        if (!known && !ranHere && WaitsToBeTold(creature)) {
+            _handedBeforeTold[creature] = (player, update);
+            Logger.Info(
+                $"[Own creatures] {player.Username}'s game handed '{place}' to this game (handover {number}), which " +
+                "runs it once what told it to go there has told it here"
+            );
+            return;
+        }
+
         ForgetStepsCame(creature);
         if (known ? !member!.IsInLocalScene : _playersGone.Contains(runner)) {
             OwnCreatures.ForgetRunner(creature);
@@ -366,6 +381,40 @@ internal partial class CoopSave {
         }
 
         AwaitStartOf(creature);
+    }
+
+    /// <summary>
+    /// Whether a creature keeps a step of the game that runs it that another creature told it to take there, and has
+    /// not here yet (see <see cref="ToldKey"/>), like what a boss puts in place and throws. Handed over right as it was
+    /// thrown there, it took the step at once, before this game runs it (see <see cref="TakeStepsBeforeRunning"/>), and
+    /// flew off from where it lies away, 159 from the room, and the boss here, a moment behind, threw another one (two
+    /// test games, 12-23).
+    /// </summary>
+    private bool WaitsToBeTold(GameObject creature) {
+        return _keptOwnSteps.Any(
+            pair => IsOf(pair.Key, creature) && pair.Value.Exists(each => each.Step is { PartCount: 0, Key: ToldKey })
+        );
+    }
+
+    /// <summary>
+    /// Has this game run each creature handed to it that waited to be told here (see <see cref="WaitsToBeTold"/>), once
+    /// it has been, or was put to that step as it was not told in time.
+    /// </summary>
+    private void UpdateHandedBeforeTold() {
+        if (_handedBeforeTold.Count == 0) {
+            return;
+        }
+
+        foreach (var creature in _handedBeforeTold.Keys.ToList()) {
+            if (creature != null && WaitsToBeTold(creature)) {
+                continue;
+            }
+
+            _handedBeforeTold.Remove(creature!, out var handed);
+            if (creature != null) {
+                TakeRunnerWord(handed.Player, creature, handed.Word);
+            }
+        }
     }
 
     /// <summary>
