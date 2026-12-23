@@ -656,11 +656,12 @@ internal enum CoopSaveUpdateKind : byte {
     MachineGo,
 
     /// <summary>
-    /// A creature that the game brings back after a rest died in the sender's game, which keeps it dead in its save until
-    /// then. <see cref="CoopSaveUpdate.ItemScenes"/> and <see cref="CoopSaveUpdate.ItemIds"/> name it the way the
-    /// creature's item saves it.
+    /// Something that the game brings back after a rest is so in the sender's save until then: a creature died, or a
+    /// thing of a room was broken or struck (see CoopSave.UntilRest). <see cref="CoopSaveUpdate.ItemScenes"/> and
+    /// <see cref="CoopSaveUpdate.ItemIds"/> name it the way its item saves it, and <see cref="CoopSaveUpdate.Amounts"/>
+    /// holds the number that one that is saved as a number is saved with, and nothing for one that is only set.
     /// </summary>
-    CreatureDeath,
+    UntilRest,
 
     /// <summary>
     /// A thing that a strike sends one way or the other came to rest in the sender's game: a platform that slides along
@@ -843,13 +844,13 @@ internal enum CoopSaveUpdateKind : byte {
     SkillSeeds,
 
     /// <summary>
-    /// How a thing that breaks stands in the sender's room, sent to a member who walks in while it does not stand as the
-    /// room loads it (see CoopSave.BreakingCreatures): <see cref="CoopSaveUpdate.Scene"/> and
-    /// <see cref="CoopSaveUpdate.ObjectPath"/> name its object, <see cref="CoopSaveUpdate.Part"/> which of the breakable
-    /// parts on it it is, <see cref="CoopSaveUpdate.PartCount"/> is 1 if it is broken, and
-    /// <see cref="CoopSaveUpdate.Amounts"/> holds the hits it has left and how many of them take silk from it.
+    /// How a thing that takes blows stands in the sender's room, sent to a member as one of the two comes into the room
+    /// of the other while something was struck off it (see CoopSave.StruckThings): <see cref="CoopSaveUpdate.Scene"/>
+    /// and <see cref="CoopSaveUpdate.ObjectPath"/> name its object, <see cref="CoopSaveUpdate.PartCount"/> is its kind,
+    /// by its place in the list of them, <see cref="CoopSaveUpdate.Part"/> which of the components of that kind on the
+    /// object it is, and <see cref="CoopSaveUpdate.Amounts"/> holds what was taken off it.
     /// </summary>
-    BreakingCreature,
+    StruckThing,
 
     /// <summary>
     /// A creature that every game runs by itself as the room's own, as the scene host's game has it (see

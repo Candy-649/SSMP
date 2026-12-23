@@ -1,0 +1,157 @@
+using System;
+using SSMP.Game.Client.Entity;
+using SSMP.Networking.Packet.Data;
+using SSMP.Util;
+using Logger = SSMP.Logging.Logger;
+
+namespace SSMP.Game.Client.Save;
+
+/// <summary>
+/// What the game brings back after a rest, in the saves that are played together: the creatures that died, and the
+/// things of the rooms that were broken, struck or set off. The game keeps each in the save as it is, a creature as it
+/// dies and a thing as the player leaves its room, until a rest or a death of either player clears them all (see
+/// BenchCoop). What one player killed or broke while the partner was in another room was so in one save only, and back
+/// in both games whenever the partner's game ran the room next. So each goes into the saves of the other members too,
+/// wherever they are: they find the room as it was left (USER 12-23 "规则应该是同步的东西都要看到的就是那个样子").
+/// </summary>
+internal partial class CoopSave {
+    /// <summary>
+    /// Registers the hooks on the items of the world saving a yes or no and a number.
+    /// </summary>
+    private void RegisterUntilRestHooks() {
+        _hooks.Add(
+            typeof(PersistentBoolItem).GetMethod(
+                "SaveValue", InstanceFlags, null, [typeof(PersistentItemData<bool>)], null
+            ),
+            new Action<Action<PersistentBoolItem, PersistentItemData<bool>>, PersistentBoolItem,
+                PersistentItemData<bool>>(OnBoolItemSaveValue)
+        );
+        _hooks.Add(
+            typeof(PersistentIntItem).GetMethod(
+                "SaveValue", InstanceFlags, null, [typeof(PersistentItemData<int>)], null
+            ),
+            new Action<Action<PersistentIntItem, PersistentItemData<int>>, PersistentIntItem,
+                PersistentItemData<int>>(OnIntItemSaveValue)
+        );
+    }
+
+    /// <summary>
+    /// Tells the members of what the game brings back after a rest and is saved now as dead, broken or gone off, as the
+    /// save did not have it so yet. A member in the room has a creature's death from this word before the creature dies
+    /// there too (see OwnCreatures), and one in another room finds it dead as they come in.
+    /// </summary>
+    private void OnBoolItemSaveValue(
+        Action<PersistentBoolItem, PersistentItemData<bool>> orig,
+        PersistentBoolItem self,
+        PersistentItemData<bool> data
+    ) {
+        var isNew = false;
+        try {
+            isNew = data is { Value: true, IsSemiPersistent: true } && _checkedMembers.Count > 0 &&
+                    SceneData.instance is { } sceneData &&
+                    !(sceneData.PersistentBools.TryGetValue(data.SceneName, data.ID, out var saved) && saved.Value) &&
+                    IsKeptAsOne(self);
+        } catch (Exception e) {
+            PartSteps.Tell($"tell whether '{self.name}' is saved until the next rest", e);
+        }
+
+        orig(self, data);
+
+        if (isNew) {
+            TellUntilRest(data.SceneName, data.ID, null);
+        }
+    }
+
+    /// <summary>
+    /// Tells the members of a thing that the game brings back after a rest and is saved now with other blows on it than
+    /// the save had it with, like a barrel that takes some.
+    /// </summary>
+    private void OnIntItemSaveValue(
+        Action<PersistentIntItem, PersistentItemData<int>> orig,
+        PersistentIntItem self,
+        PersistentItemData<int> data
+    ) {
+        var isNew = false;
+        try {
+            isNew = data.IsSemiPersistent && _checkedMembers.Count > 0 && SceneData.instance is { } sceneData &&
+                    IsStruck(self.gameObject) &&
+                    !(sceneData.PersistentInts.TryGetValue(data.SceneName, data.ID, out var saved) &&
+                      saved.Value == data.Value) &&
+                    IsKeptAsOne(self);
+        } catch (Exception e) {
+            PartSteps.Tell($"tell whether '{self.name}' is saved until the next rest", e);
+        }
+
+        orig(self, data);
+
+        if (isNew) {
+            TellUntilRest(data.SceneName, data.ID, data.Value);
+        }
+    }
+
+    /// <summary>
+    /// Whether what is saved until the next rest is the same one in every game: a creature that the games keep as one
+    /// (see OwnCreatures), or a thing of the room that every player strikes and sets off in every game. One that each
+    /// game has for itself is each player's own.
+    /// </summary>
+    private static bool IsKeptAsOne(UnityEngine.Component item) {
+        return item.TryGetComponent<HealthManager>(out _)
+            ? OwnCreatures.Has(item.gameObject)
+            : CoopHits.IsOneForAll(item);
+    }
+
+    /// <summary>
+    /// Tells the members of something that is so until the next rest.
+    /// </summary>
+    /// <param name="scene">The scene that its item saves it under.</param>
+    /// <param name="id">The ID that its item saves it under.</param>
+    /// <param name="number">The number that it is saved with, or null for one that is only set.</param>
+    private void TellUntilRest(string scene, string id, int? number) {
+        var update = new CoopSaveUpdate { Kind = CoopSaveUpdateKind.UntilRest };
+        update.ItemScenes.Add(scene);
+        update.ItemIds.Add(id);
+        if (number is { } value) {
+            update.Amounts.Add(value);
+        }
+
+        SendToMembers(update);
+        Logger.Info(
+            $"'{id}' in {scene} is saved as {(number is { } left ? $"{left}" : "dead or gone")} here until the next " +
+            "rest, which goes into the saves of the members too"
+        );
+    }
+
+    /// <summary>
+    /// Keeps what is so in the game of another member until the next rest of either player so in this save too. In a
+    /// room that this game has loaded, it comes to be so by itself, and is saved the same.
+    /// </summary>
+    private void OnUntilRest(ClientPlayerData player, CoopSaveUpdate update) {
+        if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !IsFromMemberInSave(player) ||
+            SceneData.instance is not { } sceneData) {
+            return;
+        }
+
+        var scene = update.ItemScenes[0];
+        var id = update.ItemIds[0];
+        if (update.Amounts.Count > 0) {
+            sceneData.PersistentInts.SetValue(new PersistentItemData<int> {
+                ID = id,
+                SceneName = scene,
+                Value = update.Amounts[0],
+                IsSemiPersistent = true
+            });
+        } else {
+            sceneData.PersistentBools.SetValue(new PersistentItemData<bool> {
+                ID = id,
+                SceneName = scene,
+                Value = true,
+                IsSemiPersistent = true
+            });
+        }
+
+        Logger.Info(
+            $"'{id}' in {scene} is {(update.Amounts.Count > 0 ? $"{update.Amounts[0]}" : "dead or gone")} until the " +
+            $"next rest in the save of {player.Username}, so it is in this one too"
+        );
+    }
+}

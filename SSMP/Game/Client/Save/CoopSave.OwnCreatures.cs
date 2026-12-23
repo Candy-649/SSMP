@@ -3665,11 +3665,14 @@ internal partial class CoopSave {
                 );
 
                 // The last that a blow of another player set off here, as there: it goes on from here by the steps of
-                // that game again, with what that game's worked with and turned as there (see CoopSave.OwnBlows)
+                // that game again, with what that game's worked with and turned as there (see CoopSave.OwnBlows). Not
+                // by a state machine that makes no move of it: the count of a boss's stun turned it back to how it
+                // had stood there at the blow, as it had turned to the player here already for its next stab, which
+                // went the other way, 7.1 from where it went there (two test games, 12-23)
                 if (newest && IsAtOthersBlow(player, update)) {
                     _ownWays.Remove(fsm);
                     TakeFoundAsTold(fsm, update);
-                    if (FacesOtherwiseThere(took)) {
+                    if (MakesMoves(fsm) && FacesOtherwiseThere(took)) {
                         TurnAsThere();
                     }
                 }
@@ -6560,7 +6563,10 @@ internal partial class CoopSave {
     /// USER "还有幽影也有会冲出去的bug？"). The next step starts as fast as the creature went (see
     /// <see cref="GoOnFromCheck"/>). A state that moves it, like one that goes after a player, goes on with that. So is
     /// one held at the end of a state, which is through, as it waits for the game that it was handed to to start it (see
-    /// <see cref="WaitsForStart"/>), but in a knockback: where it ends is where the scene host's goes on from.
+    /// <see cref="WaitsForStart"/>), but in a knockback: where it ends is where the scene host's goes on from. Not by a
+    /// state machine that never moves the creature, while the one that does goes on: the last boss of the second act,
+    /// whose attacks are a state machine of their own that waited there for its hands, stood where it was for 3.9 s of
+    /// its other one's moves, and dashed 18 in the game that ran it and 1 in the other (two test games, 12-23).
     /// Whether it holds it.
     /// </summary>
     /// <param name="fsm">The state machine, in the state that it waits in.</param>
@@ -6573,7 +6579,7 @@ internal partial class CoopSave {
               !check.ActiveActions.Exists(action => !action.Finished);
         if (!stands || !MakesMoves(fsm) ||
             !OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body) ||
-            body.linearVelocity == Vector2.zero) {
+            body.linearVelocity == Vector2.zero || !MovesItsCreature(fsm)) {
             return false;
         }
 

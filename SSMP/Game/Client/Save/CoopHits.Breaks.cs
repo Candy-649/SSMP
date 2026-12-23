@@ -57,7 +57,7 @@ internal partial class CoopHits {
     ) {
         var wasBroken = self.isBroken;
         orig(self, angleMin, angleMax, impactMultiplier);
-        if (wasBroken || !self.isBroken || self == _breakingAsTold || !HasMembers || !TellsBreak(self) ||
+        if (wasBroken || !self.isBroken || self == _breakingAsTold || !HasMembers || !IsOneForAll(self) ||
             !TryGetPlace(self.gameObject, out var scene, out var path)) {
             return;
         }
@@ -77,12 +77,12 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whether a thing that breaks is one whose break the others are told, and one who comes in how it stands (see
-    /// CoopSave.BreakingCreatures): one of the room (see <see cref="IsRoomObject"/>), and not one that each player has to
-    /// themselves.
+    /// Whether a thing is one for every player, which takes the blows of all of them in every game: its break is
+    /// told to the others, and how it stands to one who comes in (see CoopSave.StruckThings). One of the room (see
+    /// <see cref="IsRoomObject"/>), and not one that each player has to themselves.
     /// </summary>
-    internal static bool TellsBreak(Breakable breakable) {
-        return IsRoomObject(breakable) && !PersonalPlaces.Contains(breakable.gameObject);
+    internal static bool IsOneForAll(UnityEngine.Component thing) {
+        return IsRoomObject(thing) && !PersonalPlaces.Contains(thing.gameObject);
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ internal partial class CoopHits {
             return;
         }
 
-        if (!TellsBreak(breakable)) {
+        if (!IsOneForAll(breakable)) {
             NotReplayed(update, "break", "the object is not one of the room here whose breaks go between the games");
             return;
         }

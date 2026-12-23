@@ -124,15 +124,12 @@ internal partial class CoopSave {
             );
         }
 
-        // How the lanterns and the other things that break stand (see CoopSave.BreakingCreatures), which their game loaded
-        // whole or from its own save as they came in. One who was here already has them as they stand in the room, which
-        // this game loaded after them
-        if (cameIn) {
-            try {
-                SendBreakingCreaturesTo(member);
-            } catch (Exception e) {
-                Logger.Warn($"Could not send how the things that break stand to {member.Username}, who came in: {e.Message}");
-            }
+        // What the blows of the players left of the things of the room (see CoopSave.StruckThings), which their game
+        // loaded whole or from its own save. One who was here already is told what the local player had struck before
+        try {
+            SendStruckThingsTo(member);
+        } catch (Exception e) {
+            Logger.Warn($"Could not send how the things that take blows stand to {member.Username}: {e.Message}");
         }
 
         // Where the lifts of the room are (see CoopSave.Lifts)

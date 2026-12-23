@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using SSMP.Fsm;
@@ -171,6 +172,20 @@ internal partial class CoopSave {
         new(["FlyAway Crow"], "Control", "FLY AWAY", "Deactivate", [], ["Init", "Idle L", "Idle R"],
             endsSwitchedOff: true),
 
+        // What takes the blows of every player in every game until it breaks, by a count of its own: a cage that holds
+        // a creature, and the one that a trap drops on a player, which stands there until it is struck to pieces. One
+        // who came in while it was struck has none of those blows in their game, so it is told as it breaks. A cage
+        // that dropped before they came stands there in their game as well, without them caught in it: before the
+        // plates, which take one that still waits overhead for gone as they are put down (USER 12-23 "同步的东西都要看到的
+        // 就是那个样子")
+        new(["Enemy Break Cage"], "Control", "", "Break", ["Hit"], ["Idle", "Hit Dir", "Hit L", "Hit R", "Hit"]),
+        new(["Hunter Trap Cage"], "Control", "", "Break", ["Hit"],
+            ["Pause", "Init", "Range Check", "Capture", "Miss", "Idle", "Hit", "Heavy Break"], after: "Activated"),
+        new(["Hunter Trap Cage"], "Control", "", "Miss", [], ["Pause", "Init"]),
+
+        // Spools that float on water and break at a blow
+        new(["Float spool"], "Destroy", "", "Destroy", [], ["Init", "Idle"], endsSwitchedOff: true),
+
         // What every game's own player and the bodies of the others set off by themselves (see FigureBodyRules), so
         // that nothing is sent at the moment itself either: spikes that a step brings out of the floor, a boat that
         // fires its flares, plates that set off what they are wired to, cages that drop, and floors and platforms that
@@ -279,14 +294,21 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="player">The member who walked in.</param>
     private void SendGoneOffTo(ClientPlayerData player) {
-        // Switched off ones too, since some of these switch themselves off as they end
-        foreach (var fsm in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
+        // Switched off ones too, since some of these switch themselves off as they end. In the order of the kinds, as
+        // one can set off another where it is put
+        var gone = new List<(PlayMakerFSM Machine, WorldTriggerKind Kind)>();
+        foreach (var machine in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
                      FindObjectsInactive.Include, FindObjectsSortMode.None
                  )) {
-            if (fsm == null || GetStateForNewcomer(fsm) is not { } stateName) {
-                continue;
+            if (machine != null && FindGoneOffKind(machine) is { } kind) {
+                gone.Add((machine, kind));
             }
+        }
 
+        foreach (var (fsm, kind) in gone.OrderBy(found => Array.IndexOf(WorldTriggerKinds, found.Kind))) {
+            var stateName = kind.AfterStateName is { } after && fsm.GetStateOrNull(after) != null
+                ? after
+                : kind.GoneOffStateName;
             var word = WorldTriggerWord(fsm.gameObject, fsm.FsmName, stateName);
             word.TargetId = player.Id;
             Send(word);
@@ -331,29 +353,24 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The state that one of <see cref="WorldTriggerKinds"/> that went off here for good is to go into in the game of a
-    /// member who walked in, or null if the FSM is none of them, waits, or comes back to wait by itself. One that
-    /// switches itself off as it ends forgets its state as it goes off (it starts over when switched on), so it is
-    /// known by being off, having run, while what it is in is on. Not one that each player has to themselves.
+    /// The one of <see cref="WorldTriggerKinds"/> by which a state machine went off here for good, or null if it is of
+    /// none of them, waits, or comes back to wait by itself. One that switches itself off as it ends forgets its state
+    /// as it goes off (it starts over when switched on), so it is known by being off, having run, while what it is in
+    /// is on. Not one that each player has to themselves.
     /// </summary>
-    private static string? GetStateForNewcomer(PlayMakerFSM machine) {
+    private static WorldTriggerKind? FindGoneOffKind(PlayMakerFSM machine) {
         var gameObject = machine.gameObject;
         if (machine.Fsm is not { Started: true } fsm ||
-            FindWorldTriggerKind(gameObject, machine.FsmName) is not { } kind || PersonalPlaces.Contains(gameObject)) {
+            FindWorldTriggerKind(gameObject, machine.FsmName) == null || PersonalPlaces.Contains(gameObject)) {
             return null;
         }
 
-        var isGone = gameObject.activeInHierarchy
-            ? IsGoneForGood(fsm, kind)
-            : kind.EndsSwitchedOff && !gameObject.activeSelf &&
-              (gameObject.transform.parent is not { } parent || parent.gameObject.activeInHierarchy);
-        if (!isGone) {
-            return null;
-        }
-
-        return kind.AfterStateName is { } after && fsm.GetState(after) != null ? after
-            : fsm.GetState(kind.GoneOffStateName) != null ? kind.GoneOffStateName
-            : null;
+        var isOff = !gameObject.activeSelf &&
+                    (gameObject.transform.parent is not { } parent || parent.gameObject.activeInHierarchy);
+        return MatchWorldTriggerKinds(gameObject.name, machine.FsmName, null).FirstOrDefault(
+            kind => fsm.GetState(kind.GoneOffStateName) != null &&
+                    (gameObject.activeInHierarchy ? IsGoneForGood(fsm, kind) : kind.EndsSwitchedOff && isOff)
+        );
     }
 
     /// <summary>
@@ -547,7 +564,7 @@ internal partial class CoopSave {
 
         // The kind before the parents: some of the states these go into, such as "Antic", are ones that creatures
         // go into all the time, and none of those is one of these
-        if (MatchWorldTriggerKind(name, fsmName, stateName) is not { } kind) {
+        if (MatchWorldTriggerKinds(name, fsmName, stateName).FirstOrDefault() is not { } kind) {
             return null;
         }
 
@@ -561,23 +578,18 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The kind of trap that objects of a name are, going by the FSM and the state that says it went off, if any.
+    /// The kinds of trap that objects of a name are, going by the FSM and the state that says it went off, if any.
     /// </summary>
-    private static WorldTriggerKind? MatchWorldTriggerKind(string name, string fsmName, string? stateName) {
-        foreach (var kind in WorldTriggerKinds) {
-            if (kind.FsmName != fsmName ||
-                stateName != null && kind.GoneOffStateName != stateName && kind.AfterStateName != stateName) {
-                continue;
-            }
-
-            foreach (var prefix in kind.NamePrefixes) {
-                if (name.StartsWith(prefix, StringComparison.Ordinal)) {
-                    return kind;
-                }
-            }
-        }
-
-        return null;
+    private static IEnumerable<WorldTriggerKind> MatchWorldTriggerKinds(
+        string name,
+        string fsmName,
+        string? stateName
+    ) {
+        return WorldTriggerKinds.Where(
+            kind => kind.FsmName == fsmName &&
+                    (stateName == null || kind.GoneOffStateName == stateName || kind.AfterStateName == stateName) &&
+                    Array.Exists(kind.NamePrefixes, prefix => name.StartsWith(prefix, StringComparison.Ordinal))
+        );
     }
 
     /// <summary>

@@ -359,7 +359,7 @@ internal partial class CoopSave {
         RegisterArrivalHooks();
         RegisterTrapdoorHooks();
         RegisterPrisonCaptureHooks();
-        RegisterCreatureDeathHooks();
+        RegisterUntilRestHooks();
         RegisterRestHooks();
         RegisterSpikedCogHooks();
         RegisterPodSequenceHooks();
@@ -1350,8 +1350,8 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.MinigameWatch:
                 OnMinigameWatch?.Invoke(player, update);
                 break;
-            case CoopSaveUpdateKind.CreatureDeath:
-                OnCreatureDeath(player, update);
+            case CoopSaveUpdateKind.UntilRest:
+                OnUntilRest(player, update);
                 break;
             case CoopSaveUpdateKind.CameToRest:
                 OnCameToRest(player, update);
@@ -1368,8 +1368,8 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.SharedPurchase:
                 OnSharedPurchase(player, update);
                 break;
-            case CoopSaveUpdateKind.BreakingCreature:
-                OnBreakingCreature(player, update);
+            case CoopSaveUpdateKind.StruckThing:
+                OnStruckThing(player, update);
                 break;
             case CoopSaveUpdateKind.JournalKill:
                 OnJournalKillElsewhere(player, update);

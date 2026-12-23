@@ -312,6 +312,20 @@ internal class BenchCoop {
                 Logger.Warn($"Could not leave '{item.name}' reset in the save:\n{e}");
             }
         }
+
+        // So do the things that are saved with the blows they took, like a barrel
+        foreach (var item in UnityEngine.Object.FindObjectsByType<PersistentIntItem>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None
+                 )) {
+            try {
+                if (item.started && !item.dontSave && item.GetIsSemiPersistent() &&
+                    Save.CoopSave.IsStruck(item.gameObject)) {
+                    item.dontSave = true;
+                }
+            } catch (Exception e) {
+                Logger.Warn($"Could not leave '{item.name}' reset in the save:\n{e}");
+            }
+        }
     }
 
     /// <summary>
