@@ -1327,9 +1327,9 @@ internal partial class CoopSave {
                       !(_heldOwnSteps.TryGetValue(self, out var heldFor) && heldFor.In == current!.Name) &&
                       GamePatcher.ReactsToANoise(self, way);
 
-        // Out of a check of a blow that the creature repeats by itself, the scene host's step is the one where it came
-        // here before the check and goes the other way: it is taken at once, as one that a held state machine kept (see
-        // UpdateKeptSteps)
+        // Out of a check of a blow that the creature repeats by itself, or of its health, the scene host's step is the
+        // one where it came here before the check and goes the other way: it is taken at once, as one that a held state
+        // machine kept (see UpdateKeptSteps)
         var otherwise = GoesOtherwiseThere(self, toState.Name);
 
         // What a machine of the room that every game runs to a beat of its own tells it, each game's machine tells its
@@ -5063,13 +5063,32 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine at a check of a blow that its creature repeats by itself (see
-    /// <see cref="ChecksRepeat"/>) goes another way here than the scene host's did out of it, whose step came here
-    /// before the check (see <see cref="KeepOwnStep"/>).
+    /// <see cref="ChecksRepeat"/>), or of its health (see <see cref="ChecksHealth"/>), goes another way here than the
+    /// scene host's did out of it, whose step came here before the check (see <see cref="KeepOwnStep"/>).
     /// </summary>
     private bool GoesOtherwiseThere(Fsm fsm, string toState) {
         return fsm.ActiveState is { } check && _keptOwnSteps.TryGetValue(fsm, out var kept) &&
-               kept[0].Step.StateName != toState && ChecksRepeat(check) &&
+               kept[0].Step.StateName != toState && (ChecksRepeat(check) || ChecksHealth(check)) &&
                Array.Exists(check.Transitions, way => way.ToState == kept[0].Step.StateName);
+    }
+
+    /// <summary>
+    /// Whether a state checks whether the health of its creature is under a mark, like that of the next part of its
+    /// fight, which a blow may have it under in one game and not yet in the other. Each game goes by its own there, but
+    /// where the scene host's step out of the state came here already (USER 11-17 "我说白了血条听房主的"): the last boss went
+    /// on to the last part of its fight at 515 health in a game that followed the one in which it had picked another
+    /// move at 575 (two test games, 12-24; so went 4 of 3094 checks in all the fights). Whether it has any left goes
+    /// by the scene host's word (see CoopSave.OwnHealth).
+    /// </summary>
+    private static bool ChecksHealth(FsmState state) {
+        return Array.Exists(
+            state.Actions,
+            action => action.Enabled && action switch {
+                HutongGames.PlayMaker.Actions.CompareHP check => check.integer2.Value > 0,
+                HutongGames.PlayMaker.Actions.CompareHPBool check => check.compareTo.Value > 0,
+                _ => false
+            }
+        );
     }
 
     /// <summary>
