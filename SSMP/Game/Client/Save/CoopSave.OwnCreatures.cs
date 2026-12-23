@@ -3759,7 +3759,7 @@ internal partial class CoopSave {
         }
 
         if (found is { } took) {
-            if (took is { OwnWay: false, Alone: false } && update.PartCount != OwnToldPart) {
+            if (!took.Alone && update.PartCount != OwnToldPart) {
                 CompareRound(player, fsm, update, took);
             }
 

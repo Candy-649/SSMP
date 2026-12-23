@@ -20,7 +20,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// took it and where it was then: one that is behind goes half as fast again until it is as far, one that is ahead half
 /// as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never jumps and never slides
 /// while it stands, and none of this goes for one in a fight, which its moves at players put right (see
-/// <see cref="FoughtLately"/>) (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"). Nothing did before: a game that came into
+/// <see cref="FoughtLately"/>) (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"), but for a charge that blows keep in one
+/// and the same move (see <see cref="ChargesThroughBlocks"/>). Nothing did before: a game that came into
 /// the room a moment later, or stood still as its player was hurt, had its creatures as much behind from then on, up to the
 /// half second after which they are set onto the latest step (see <see cref="MoveThroughWait"/>), which is 3 for a gull:
 /// more than ten seconds after a creature was last put right, 56 in a hundred of its steps came 0.1 s late and more, and
@@ -109,6 +110,12 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmState, bool> _goesRound = new();
 
     /// <summary>
+    /// Whether a creature charges on in each state through the blows that it blocks (see
+    /// <see cref="ChargesThroughBlocks"/>).
+    /// </summary>
+    private readonly Dictionary<FsmState, bool> _chargesThroughBlocks = new();
+
+    /// <summary>
     /// Whether each state machine turns its creature round by flipping it over (see <see cref="TurnsInRound"/>).
     /// </summary>
     private readonly Dictionary<Fsm, bool> _flipsCreature = new();
@@ -139,6 +146,33 @@ internal partial class CoopSave {
         }
 
         return goes;
+    }
+
+    /// <summary>
+    /// Whether a creature gathers speed in a state, and a blow that it blocks there throws it back and into the same
+    /// state again by itself, like the charge of the guard with the big shield: it goes on in that one move for as long
+    /// as blows come. They come a moment earlier or later in each game, so it gets another way between two of them in
+    /// each. For that it is compared with the scene host's at every step into that state, in the middle of the fight,
+    /// by where it stood as it blocked the same blow, and makes the way up as it charges on. Under the blows of two
+    /// players the guard was 7 from where it was in the other game after 4 s, came to the end of its floor there and
+    /// stopped, and was 22 away as it charged on in the other game (two test games, 12-23).
+    /// </summary>
+    private bool ChargesThroughBlocks(Fsm fsm, FsmState state) {
+        if (!_chargesThroughBlocks.TryGetValue(state, out var charges)) {
+            charges = Array.Exists(
+                          state.Actions,
+                          action => action.Enabled &&
+                                    action.GetType().Name.StartsWith("Accelerate", StringComparison.Ordinal)
+                      ) &&
+                      Array.Exists(
+                          state.Transitions,
+                          way => BlockEvents.Contains(way.EventName) && fsm.GetState(way.ToState) is { } block &&
+                                 WayOnLeadsTo(fsm, block, state.Name, [], false)
+                      );
+            _chargesThroughBlocks[state] = charges;
+        }
+
+        return charges;
     }
 
     /// <summary>
@@ -199,19 +233,29 @@ internal partial class CoopSave {
     /// <summary>
     /// Compares a creature with a step of the scene host's as it comes, if it is one of a round that it goes by itself:
     /// the state machine of the step by when it took that step here, or how long it still takes to it, and each other one
-    /// that moves the creature another way by how far that has it along that way (see <see cref="CompareAlong"/>).
+    /// that moves the creature another way by how far that has it along that way (see <see cref="CompareAlong"/>). One
+    /// that charges on through blows (see <see cref="ChargesThroughBlocks"/>) by where it stood at the step alone: each
+    /// game has the blows at a moment of its own.
     /// </summary>
     /// <param name="player">The player whose game told it.</param>
     /// <param name="fsm">The state machine of the step.</param>
     /// <param name="update">The step.</param>
     /// <param name="took">The step as it took it here already, or null while it is on its way to it.</param>
     private void CompareRound(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update, OwnStep? took) {
-        if (OwnCreatures.IsPart(fsm.GameObject) || FoughtLately(fsm.GameObject) ||
-            fsm.GetState(update.StateName) is not { } state || !GoesRound(fsm, state)) {
+        if (OwnCreatures.IsPart(fsm.GameObject) || fsm.GetState(update.StateName) is not { } state) {
             return;
         }
 
         var there = new Vector2(update.Values[0], update.Values[1]);
+        if (took is { } charged && ChargesThroughBlocks(fsm, state)) {
+            NoteRound(player, fsm, 0f, there - (Vector2) charged.Place);
+            return;
+        }
+
+        if (took is { OwnWay: true } || FoughtLately(fsm.GameObject) || !GoesRound(fsm, state)) {
+            return;
+        }
+
         if (took is { } own) {
             NoteRound(player, fsm, own.At - update.CameAt, there - (Vector2) own.Place);
         } else if (TimeTo(fsm, update, there) is { } late and > 0f) {
@@ -424,10 +468,10 @@ internal partial class CoopSave {
         _roundsLookedAt.Clear();
         _roundsLookedAt.AddRange(_roundsOff.Keys);
         foreach (var fsm in _roundsLookedAt) {
-            if (fsm.FsmComponent == null || fsm.ActiveState is not { } state || !GoesRound(fsm, state) ||
+            if (fsm.FsmComponent == null || fsm.ActiveState is not { } state ||
+                !ChargesThroughBlocks(fsm, state) && (!GoesRound(fsm, state) || FoughtLately(fsm.GameObject)) ||
                 !OwnCreatures.FollowsSceneHost(fsm.GameObject) || OwnCreatures.IsMarkedDead(fsm.GameObject) ||
-                FoughtLately(fsm.GameObject) || PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm) ||
-                _heldOwnSteps.ContainsKey(fsm)) {
+                PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm) || _heldOwnSteps.ContainsKey(fsm)) {
                 _roundsOff.Remove(fsm);
                 continue;
             }
