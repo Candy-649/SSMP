@@ -254,6 +254,8 @@ internal partial class CoopSave {
             // The creatures that go round by themselves, which make up what they are behind or ahead (see
             // CoopSave.OwnRounds)
             ("put the creatures right that go round by themselves", UpdateRounds),
+            // The creatures that walk to and fro outside their state machines (see CoopSave.OwnTurns)
+            ("put the creatures right that walk by themselves", UpdateOwnPaths),
             // The creatures that wait in a check for the scene host's step, which are held still there
             ("hold the creatures still that wait in a check", UpdateHeldStill),
             // The beats of the machines that every game runs to a beat of its own, where they are apart from the scene
@@ -791,6 +793,7 @@ internal partial class CoopSave {
         _roomSetValues.Clear();
         _ownWays.Clear();
         _roundsOff.Clear();
+        _ownPaths.Clear();
         _earlyBefore.Clear();
         _foughtAt.Clear();
         _askedAt.Clear();

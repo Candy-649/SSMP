@@ -540,6 +540,7 @@ internal partial class CoopSave {
         }
 
         _nextOwnFollowWord = 0f;
+        ForgetPath(creature);
         ForgetOf(creature, _awaitsStart);
         _ownFollows.Remove(creature);
         EndFollowingHost(creature);
@@ -592,6 +593,7 @@ internal partial class CoopSave {
     /// which every game had by its steps.
     /// </summary>
     private void LetGoOfRunning(GameObject creature) {
+        ForgetPath(creature);
         _ownFollows.Remove(creature);
         EndFollowingHost(creature);
         ForgetOf(creature, _ownSteps);

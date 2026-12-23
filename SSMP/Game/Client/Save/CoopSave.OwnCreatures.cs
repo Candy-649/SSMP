@@ -3061,6 +3061,12 @@ internal partial class CoopSave {
             return;
         }
 
+        // A turn of its walk to and fro there, which is no step of a state machine either (see CoopSave.OwnTurns)
+        if (update.PartCount == OwnTurnPart) {
+            TakeTurnThere(player, creature, update);
+            return;
+        }
+
         // A step or the walk of a creature that this game runs, which it decides itself, from another game: a game that
         // handed it over tells all that it did with it before the word of the handover (see CoopSave.OwnRunners)
         if (update.PartCount is 0 or OwnStruckPart or OwnHostStruckPart or OwnHostHitPart or OwnWalkPart &&
@@ -8162,6 +8168,7 @@ internal partial class CoopSave {
         body.position += by;
         MoveOwnSteps(creature, by);
         ForgetRounds(creature);
+        ForgetPath(creature);
     }
 
     /// <summary>
