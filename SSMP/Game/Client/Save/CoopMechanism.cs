@@ -71,9 +71,13 @@ internal sealed class CoopMechanism {
     /// that wakes the fight around it. By the scene, the object and its FSM, with the state in which the change of the
     /// room starts; the states before it are the part of the player who pressed the button. As a player reaches for
     /// what wakes a fight, the music before it ends for everybody: started a state later, it went on under the fight
-    /// for the other player (two test games, 12-23).
+    /// for the other player (two test games, 12-23). What lies on the table of the cellar was the business of the one
+    /// who reached for it: the ants came for both, but for the other player the table and the two walls that they come
+    /// through stood whole, the way out stayed open, and they could reach for it again, which shuts the way out until
+    /// a fight ends (two test games, 12-24).
     /// </summary>
     private static readonly Dictionary<(string Scene, string Object, string Fsm), string> FreeStarts = new() {
+        [("ant_08", "BattleStart Inspect Region", "Control")] = "Crash",
         [("bay_island", "door_control", "Control")] = "Open",
         [("bay_island_basement_boss", "Inspect Region", "Control")] = "Break Antic",
         [("bay_cave_11", "Inspect Region", "Control")] = "Hornet Reach",
@@ -113,6 +117,16 @@ internal sealed class CoopMechanism {
     public static bool IsPromptAction(FsmStateAction action) => HasPrefix(action, PromptPrefixes);
 
     /// <summary>
+    /// The state in which the change of the room starts of a thing of it whose use costs nothing and asks nothing (see
+    /// <see cref="FreeStarts"/>), or null for any other FSM.
+    /// </summary>
+    public static string? FreeStartOf(Fsm fsm) {
+        return fsm.GameObject is { } owner && owner != null
+            ? FreeStarts.GetValueOrDefault((owner.scene.name.ToLowerInvariant(), owner.name, fsm.Name))
+            : null;
+    }
+
+    /// <summary>
     /// Finds out whether an FSM is a mechanism, and which of its states are idle, prompt and change the world.
     /// </summary>
     /// <returns>The mechanism, or null if the FSM isn't one.</returns>
@@ -146,9 +160,7 @@ internal sealed class CoopMechanism {
             .Distinct()
             .ToList();
 
-        if (fsm.GameObject is { } owner && owner != null && FreeStarts.TryGetValue(
-                (owner.scene.name.ToLowerInvariant(), owner.name, fsm.Name), out var freeStart
-            )) {
+        if (FreeStartOf(fsm) is { } freeStart) {
             return new CoopMechanism(
                 idle,
                 Reach(states, targets, [.. idle, freeStart]),

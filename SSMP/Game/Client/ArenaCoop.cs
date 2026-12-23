@@ -1016,7 +1016,7 @@ internal partial class ArenaCoop {
             polygonCollider.enabled = polygonEnabled;
         }
 
-        ApplyStarterDarkness(battleScene);
+        TakeOverStarter(battleScene);
 
         // The tense music before the battle ends for this player as well, who may come to where it plays only now (see
         // BossRoomCoop.EndsTensionAhead): in some arenas what the player who started it set off ended it for them
@@ -1025,15 +1025,17 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Makes the room as dark as the start of the battle made it for the player who started it.
+    /// Makes the room as dark as the start of the battle made it for the player who started it, for one who comes in
+    /// once it is on, and what started it serves no second time, where one use of it is for everybody.
     ///
     /// Some arenas start from the interact button: the FSM of what the player pressed it on calls the arena's
-    /// StartBattle itself, and in one of them the same state lights up the dark room. That FSM only runs in the game of
-    /// the player who pressed the button, and the dark is drawn around each player's own character, so the room stayed
-    /// dark for everyone else in it. Only the darkness is taken over: the rest of such a state belongs to the player who
-    /// pressed the button, and some of them also close the way in, which stays open for a player who hasn't come in.
+    /// StartBattle itself, and in one of them the same state lights up the dark room. That FSM plays for whoever is in
+    /// the room then (see CoopMechanism.FreeStarts), and the dark is drawn around each player's own character, so the
+    /// room stayed dark for one who came later. Only the darkness is taken over: the state also closes the way in,
+    /// which stays open for a player who hasn't come in. Reached for once more after the fight, where its item lies, it
+    /// would close that way for good, as it opens it again at the end of a fight.
     /// </summary>
-    private static void ApplyStarterDarkness(BattleScene battleScene) {
+    private static void TakeOverStarter(BattleScene battleScene) {
         var fsms = Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         foreach (var fsm in fsms) {
             // A starter that isn't waiting for the button any more ran here, and changed the darkness itself
@@ -1056,6 +1058,14 @@ internal partial class ArenaCoop {
                             $"'{fsm.gameObject.name}' made it for them ({darkness.SetLevel.Value})"
                         );
                     }
+                }
+
+                if (Save.CoopMechanism.FreeStartOf(fsm.Fsm) != null &&
+                    fsm.TryGetComponent<InteractableBase>(out var starter)) {
+                    Logger.Info(
+                        $"'{fsm.gameObject.name}' started '{battleScene.name}' already, so it is out of reach here"
+                    );
+                    starter.Deactivate(false);
                 }
             }
         }
