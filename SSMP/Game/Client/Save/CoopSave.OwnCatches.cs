@@ -556,7 +556,7 @@ internal partial class CoopSave {
         var outer = _stepOf;
         _stepOf = OwnCreatures.Owning(fsm.GameObject);
         try {
-            EnterQuietOnTheWay(orig, fsm, toState);
+            StartWhileHeld(fsm, () => EnterQuietOnTheWay(orig, fsm, toState));
         } finally {
             _stepOf = outer;
         }

@@ -6797,6 +6797,38 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Starts a state of a state machine of a creature with the creature as fast as it went where another state
+    /// machine of it holds it still at a check (see <see cref="HoldStillAtCheck"/>), and holds it still again after,
+    /// to go on from there as fast as it goes by then. The wings of a bat beat by a state machine of their own, which
+    /// had it go up while it was held still here: it went on down as before, up to 10 away from where the other game
+    /// had it, until its next move (two test games, 12-23).
+    /// </summary>
+    private void StartWhileHeld(Fsm fsm, Action start) {
+        var waiting = _heldStill.Where(held => held.Key != fsm && held.Value.Body != null &&
+                                               OwnCreatures.Owning(held.Key.GameObject) == _stepOf).ToList();
+        waiting.ForEach(held => GoOnFromCheck(held.Key));
+        start();
+        foreach (var (waits, held) in waiting) {
+            if (waits.ActiveState != held.Check || held.Body == null ||
+                _heldStill.Values.Any(other => other.Body == held.Body)) {
+                continue;
+            }
+
+            var speed = held.Body.linearVelocity;
+            if (speed != held.Speed) {
+                Logger.Info(
+                    $"[Own creatures] '{OwnCreatures.PlaceOf(waits.GameObject)}' goes at {speed.x:F1}, {speed.y:F1} " +
+                    $"by '{fsm.ActiveStateName}' of '{fsm.Name}', not at {held.Speed.x:F1}, {held.Speed.y:F1}, once " +
+                    $"it goes on from '{held.Check.Name}' of '{waits.Name}', where it is held still"
+                );
+            }
+
+            _heldStill[waits] = held with { Speed = speed };
+            held.Body.linearVelocity = Vector2.zero;
+        }
+    }
+
+    /// <summary>
     /// Keeps the creatures held still at a check so (see <see cref="HoldStillAtCheck"/>), which fall meanwhile.
     /// </summary>
     private void UpdateHeldStill() {
