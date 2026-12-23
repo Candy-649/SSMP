@@ -10,14 +10,14 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// The things of a room that take the blows of every player in every game and stay as those left them (see CoopHits):
-/// barrels, lamps and lanterns, plants, spools of silk, cocoons, rocks, shelves and strings with something on them, and
-/// the grass, which the slash of each player's character cuts in every game. A player who walks into a room that others are
-/// in sees each of them as it stands there now, broken or with the blows it took, whatever it gives (USER 12-23
-/// "会掉东西的为啥是完好的，会掉丝的丝轴？其实我们是同步的，所以规则应该是同步的东西都要看到的就是那个样子"), and one who was there sees
+/// barrels, lamps and lanterns, plants, spools of silk, cocoons, rocks, shelves and strings with something on them,
+/// drapes, vines and chains, and the grass, which the slash of each player's character cuts in every game. A player who
+/// walks into a room that others are in sees each of them as it stands there now, broken or with the blows it took,
+/// whatever it gives (USER 12-23 "会掉东西的为啥是完好的，会掉丝的丝轴？其实我们是同步的，所以规则应该是同步的东西都要看到的就是那个样子"), and one who was there sees
 /// what the one who comes in has struck further, in a visit of their own. Before, they stood whole for whoever had been
 /// away: a lantern that summons fireballs, which the partner had broken, took three more hits in the game of one who
-/// had rested elsewhere (the friend's game on 11-13 at 21:24:39; USER 11-14 "火灯就按照小怪来"), and 13 barrels and lamps
-/// of the bay's basement were whole again for one who went out and came back (both logs of 12-22, 21:53:26).
+/// had rested elsewhere (the friend's game on 11-13 at 21:24:39; USER 11-14 "火灯就按照小怪来"), and 13 barrels and lamps of
+/// the bay's basement were whole again for one who went out and came back (both logs of 12-22, 21:53:26).
 ///
 /// What comes back at the next rest is so in the saves of all members once the room was left (see CoopSave.UntilRest),
 /// and a wall or a window that breaks for good at once (see CoopSave.WorldChanges). What stays as it is for good and
@@ -118,6 +118,22 @@ internal partial class CoopSave {
                 if (pole.bottom != null) {
                     pole.bottom.SetActive(true);
                 }
+            }
+        ),
+        StruckKind.Of<ChainInteraction>(
+            // A drape, a vine, a rope or a chain: cut, it makes room for what is left of it, if anything is
+            chain => [
+                chain.canBreak && !chain.gameObject.activeSelf &&
+                (chain.brokenObject == null || chain.brokenObject.activeSelf)
+                    ? 1
+                    : 0
+            ],
+            (chain, _) => {
+                if (chain.brokenObject != null) {
+                    chain.brokenObject.SetActive(true);
+                }
+
+                chain.gameObject.SetActive(false);
             }
         ),
         StruckKind.Of<GeoRock>(
