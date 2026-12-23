@@ -13,13 +13,16 @@ namespace SSMP.Game.Client.Save;
 /// is behind or ahead at the same one, and makes that up as it goes on, as a creature does that a state machine takes
 /// round (see CoopSave.OwnRounds). It never jumps. Nothing told of such a path before: after a blow that knocked it
 /// back or a frame that took long, a crawler was as far behind for good, 3 apart in the middle of two fights (four of
-/// them, two test games of 12-23; USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊").
+/// them, two test games of 12-23; USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"). One that rests
+/// on its way rests where that one does: from the same turn on, it walks as long until its next rest. As far behind on
+/// its way, but resting at the same time, a guard of the docks made up its way, rested that much sooner for it, and was
+/// as far ahead after it, up to 3 apart for 18 s (two test games, 12-23).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
     /// What an update of a creature that every game runs by itself is when the game that runs it tells a turn of its
-    /// path: in <see cref="CoopSaveUpdate.Values"/>, where it turned and how it is turned from then on (see
-    /// <see cref="PathTurn"/>).
+    /// path: in <see cref="CoopSaveUpdate.Values"/>, where it turned, how it is turned from then on and how long it
+    /// walks on until it rests, below 0 if it does not (see <see cref="PathTurn"/>).
     /// </summary>
     private const ushort OwnTurnPart = 31;
 
@@ -89,7 +92,9 @@ internal partial class CoopSave {
     /// <param name="Place">Where it turned.</param>
     /// <param name="Turned">How it is turned from then on (see <see cref="TurnedOf"/>).</param>
     /// <param name="At">When it turned here, or when the word of it came.</param>
-    private readonly record struct PathTurn(Vector2 Place, Vector2 Turned, float At) {
+    /// <param name="RestsIn">How long it walks on from then until it rests, in seconds, or null if it does not (see
+    /// GamePatcher.RestsIn).</param>
+    private readonly record struct PathTurn(Vector2 Place, Vector2 Turned, float At, float? RestsIn) {
         /// <summary>
         /// Whether another turn is at the same place, the same way round.
         /// </summary>
@@ -175,10 +180,11 @@ internal partial class CoopSave {
     /// </summary>
     private void TakeTurnHere(GameObject creature, OwnPath path) {
         Vector2 place = creature.transform.position;
+        var restsIn = GamePatcher.RestsIn(path.Walker);
         if (!OwnCreatures.RunsHere(creature)) {
-            var turn = new PathTurn(place, path.Turned, Time.unscaledTime);
-            if (TimeSinceSame(path.Here, path.There, turn) is { } behind) {
-                NoteOff(creature, path, behind);
+            var turn = new PathTurn(place, path.Turned, Time.unscaledTime, restsIn);
+            if (SameTurnIn(path.Here, path.There, turn) is { } there) {
+                NoteOff(creature, path, turn, there);
             }
 
             return;
@@ -190,7 +196,7 @@ internal partial class CoopSave {
                 Scene = creature.scene.name,
                 ObjectPath = OwnCreatures.PlaceOf(creature),
                 PartCount = OwnTurnPart,
-                Values = [place.x, place.y, path.Turned.x, path.Turned.y]
+                Values = [place.x, place.y, path.Turned.x, path.Turned.y, restsIn ?? -1f]
             });
         }
     }
@@ -206,24 +212,24 @@ internal partial class CoopSave {
 
         var turn = new PathTurn(
             new Vector2(update.Values[0], update.Values[1]), new Vector2(update.Values[2], update.Values[3]),
-            update.CameAt
+            update.CameAt, update.Values[4] >= 0f ? update.Values[4] : null
         );
         path.Teller = player.Id;
-        if (TimeSinceSame(path.There, path.Here, turn) is { } ahead) {
-            NoteOff(creature, path, -ahead);
+        if (SameTurnIn(path.There, path.Here, turn) is { } here) {
+            NoteOff(creature, path, here, turn);
         }
     }
 
     /// <summary>
-    /// Keeps a turn of a path as the last one at its place in one game, and gives how long after the last one there in
-    /// the other game it came, in seconds. Null where the other had none there yet, or where it is nearer to its next:
-    /// that one says how far apart they are, as it comes. How long a round takes tells which it is nearer to, and at the
-    /// first turn at a place, whether the other turned elsewhere since.
+    /// Keeps a turn of a path as the last one at its place in one game, and gives the last one there in the other game,
+    /// which it is to be compared with. Null where the other had none there yet, or where it is nearer to its next:
+    /// that one says how far apart they are, as it comes. How long a round takes tells which it is nearer to, and at
+    /// the first turn at a place, whether the other turned elsewhere since.
     /// </summary>
     /// <param name="own">The turns of the game that turned.</param>
     /// <param name="others">The turns of the other.</param>
     /// <param name="turn">The turn.</param>
-    private static float? TimeSinceSame(List<PathTurn> own, List<PathTurn> others, PathTurn turn) {
+    private static PathTurn? SameTurnIn(List<PathTurn> own, List<PathTurn> others, PathTurn turn) {
         float? round = null;
         var before = own.FindIndex(turn.IsAt);
         if (before >= 0) {
@@ -238,23 +244,26 @@ internal partial class CoopSave {
             return null;
         }
 
-        var since = turn.At - others[same].At;
         var isNearer = round == null
             ? others.TrueForAll(other => other.At <= others[same].At)
-            : since <= round / 2f;
-        return isNearer ? since : null;
+            : turn.At - others[same].At <= round / 2f;
+        return isNearer ? others[same] : null;
     }
 
     /// <summary>
     /// Notes how long a creature is behind on its path, to make up from now on, in the place of what it had left (see
-    /// <see cref="TimeApart"/>).
+    /// <see cref="TimeApart"/>), and has it rest where the one of the game that runs it does.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="path">Its path.</param>
-    /// <param name="late">How long after the word of the turn it turned here, in seconds, or before it, below
-    /// 0.</param>
-    private void NoteOff(GameObject creature, OwnPath path, float late) {
-        var off = TimeApart(path.Teller, path, late);
+    /// <param name="here">Its last turn at a place here.</param>
+    /// <param name="there">The one there of the game that runs it, by when the word of it came.</param>
+    private void NoteOff(GameObject creature, OwnPath path, PathTurn here, PathTurn there) {
+        if (here.RestsIn - there.RestsIn is { } later) {
+            GamePatcher.RunOnBy(path.Walker, later);
+        }
+
+        var off = TimeApart(path.Teller, path, here.At - there.At);
         if (path.Off == 0f && Mathf.Abs(off) >= RoundTimeTold) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' walks {Mathf.Abs(off):F2}s " +
@@ -286,11 +295,7 @@ internal partial class CoopSave {
             return;
         }
 
-        if (path.Walker is Walker walk) {
-            walk.walkTimeRemaining -= by;
-        } else if (path.Walker is WalkerV2 walkV2) {
-            GamePatcher.RunOnBy(walkV2, by);
-        }
+        GamePatcher.RunOnBy(path.Walker, by);
 
         // It would have made the turns that the word of that game is yet to come of as much sooner
         for (var i = 0; i < path.Here.Count; i++) {

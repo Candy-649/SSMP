@@ -231,12 +231,32 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Has the walk of a WalkerV2 come to its next rest by so much sooner, or later, below 0, as the creature is moved
-    /// on by as much of its way (see CoopSave.OwnTurns): one that walked on where the other games' was, but rested as
-    /// much later as it had been behind, stood elsewhere at each rest.
+    /// Has the walk of a Walker or a WalkerV2 come to its next rest by so much sooner, or later, below 0, as the
+    /// creature is moved on by as much of its way (see CoopSave.OwnTurns): one that walked on where the other games'
+    /// was, but rested as much later as it had been behind, stood elsewhere at each rest.
     /// </summary>
-    internal static void RunOnBy(WalkerV2 walker, float seconds) {
-        WalkOf(walker).Ahead += seconds;
+    internal static void RunOnBy(Component walker, float seconds) {
+        switch (walker) {
+            case Walker walk:
+                walk.walkTimeRemaining -= seconds;
+                break;
+            case WalkerV2 walk:
+                WalkOf(walk).Ahead += seconds;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// How long a Walker or a WalkerV2 walks on yet until it rests, in seconds, or null for what walks otherwise, never
+    /// rests, or stands now.
+    /// </summary>
+    internal static float? RestsIn(Component walker) {
+        return walker switch {
+            Walker { state: not Walker.States.Stopped } walk => walk.walkTimeRemaining,
+            WalkerV2 { isMoving: true } walk when WalkOf(walk).Length is > 0f and var length =>
+                (float) (WalkOf(walk).Since + length - ClockOf(Time.timeAsDouble, walk)),
+            _ => null
+        };
     }
 
     /// <summary>
