@@ -214,6 +214,10 @@ internal partial class CoopSave {
             new Vector2(update.Values[0], update.Values[1]), new Vector2(update.Values[2], update.Values[3]),
             update.CameAt, update.Values[4] >= 0f ? update.Values[4] : null
         );
+        if (PutOnItsGround(player, creature, turn.Place, turn.Turned.x)) {
+            return;
+        }
+
         path.Teller = player.Id;
         if (SameTurnIn(path.There, path.Here, turn) is { } here) {
             NoteOff(creature, path, here, turn);

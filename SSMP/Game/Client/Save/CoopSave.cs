@@ -799,6 +799,7 @@ internal partial class CoopSave {
         _roomSetValues.Clear();
         _ownWays.Clear();
         _roundsOff.Clear();
+        _onOtherGround.Clear();
         _ownPaths.Clear();
         _earlyBefore.Clear();
         _foughtAt.Clear();

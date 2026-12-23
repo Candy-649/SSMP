@@ -532,15 +532,22 @@ internal partial class CoopSave {
     /// Whether there is ground under the front of a creature on the ground where it would be moved to.
     /// </summary>
     private static bool GroundAhead(Rigidbody2D body, Vector2 shift, int solid) {
-        var colliders = new List<Collider2D>();
-        body.GetAttachedColliders(colliders);
-        if (colliders.Find(each => each.enabled && !each.isTrigger) is not { } feet) {
+        if (FeetOf(body) is not { } feet) {
             return false;
         }
 
         var bounds = feet.bounds;
         var front = new Vector2(shift.x > 0f ? bounds.max.x : bounds.min.x, bounds.min.y) + shift;
         return Physics2D.Raycast(front + Vector2.up * GroundGap, Vector2.down, 2f * GroundGap, solid);
+    }
+
+    /// <summary>
+    /// What a body stands on the ground with, the first solid collider of it, or null.
+    /// </summary>
+    private static Collider2D? FeetOf(Rigidbody2D body) {
+        var colliders = new List<Collider2D>();
+        body.GetAttachedColliders(colliders);
+        return colliders.Find(each => each.enabled && !each.isTrigger);
     }
 
     /// <summary>

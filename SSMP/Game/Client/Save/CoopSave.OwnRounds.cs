@@ -93,6 +93,12 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, RoundOff> _roundsOff = new();
 
     /// <summary>
+    /// Since when each creature that goes its way by itself has stood on another ground here than the scene host's (see
+    /// <see cref="PutOnItsGround"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, float> _onOtherGround = new();
+
+    /// <summary>
     /// The state machines of <see cref="_roundsOff"/> as this game looks at them each frame, kept to make no garbage.
     /// </summary>
     private readonly List<Fsm> _roundsLookedAt = [];
@@ -217,12 +223,16 @@ internal partial class CoopSave {
     /// <param name="update">The step.</param>
     /// <param name="took">The step as it took it here already, or null while it is on its way to it.</param>
     private void CompareRound(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update, OwnStep? took) {
-        if (OwnCreatures.IsPart(fsm.GameObject) || FoughtLately(fsm.GameObject) ||
-            fsm.GetState(update.StateName) is not { } state || !GoesRound(fsm, state)) {
+        if (OwnCreatures.IsPart(fsm.GameObject) || fsm.GetState(update.StateName) is not { } state ||
+            !GoesRound(fsm, state)) {
             return;
         }
 
         var there = new Vector2(update.Values[0], update.Values[1]);
+        if (PutOnItsGround(player, fsm.GameObject, there, update.Values[2]) || FoughtLately(fsm.GameObject)) {
+            return;
+        }
+
         if (took is { } own) {
             NoteRound(player, fsm, own.At - update.CameAt, there - (Vector2) own.Place);
         } else if (TimeTo(fsm, update, there) is { } late and > 0f) {
@@ -422,6 +432,56 @@ internal partial class CoopSave {
         }
 
         _roundsOff[fsm] = new RoundOff(time, way, off.Steps, known ? off.Moves : MovesItsCreature(fsm));
+    }
+
+    /// <summary>
+    /// Puts a creature that goes its way by itself, in a round of a state machine or outside them (see
+    /// CoopSave.OwnTurns), where the scene host's is, once the words of that one have had it on another ground for
+    /// longer than any blow takes to come here (see <see cref="LocalBlowAnswerWait"/>): higher or lower than the one
+    /// that stands here by more than it is tall. No walk leads from the one to the other, so what it is to make up on
+    /// its way it never did, and one that makes no move at a player is put level by nothing else. The same blows threw
+    /// a small crab off its ledge in one game and only up to the edge in the other, and it went to and fro on the floor
+    /// there and on the ledge here for as long as it lived, for 14 s and up to 15 apart, in two of three fights (two
+    /// test games, 12-23; USER 12-20 "保留位置校准，差的多的直接校准").
+    /// </summary>
+    /// <param name="player">The player whose game told where it is there.</param>
+    /// <param name="creature">The creature.</param>
+    /// <param name="there">Where it is there.</param>
+    /// <param name="turned">Which way across it is turned there.</param>
+    /// <returns>Whether it was put there.</returns>
+    private bool PutOnItsGround(ClientPlayerData player, GameObject creature, Vector2 there, float turned) {
+        if (!OwnCreatures.BodyOf(creature).TryGetComponent<Rigidbody2D>(out var body) || !StandsOnGround(body) ||
+            FeetOf(body) is not { } feet || Mathf.Abs(there.y - body.position.y) <= feet.bounds.size.y) {
+            _onOtherGround.Remove(creature);
+            return false;
+        }
+
+        if (!_onOtherGround.TryGetValue(creature, out var since)) {
+            _onOtherGround[creature] = Time.unscaledTime;
+            return false;
+        }
+
+        if (Time.unscaledTime - since < LocalBlowAnswerWait || WouldTouchAt(creature, there)) {
+            return false;
+        }
+
+        Logger.Info(
+            $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' has stood on another ground than in " +
+            $"{player.Username}'s game for {Time.unscaledTime - since:F1} s, which is {there.y - body.position.y:F1} " +
+            "from it up or down, and is put there"
+        );
+        _onOtherGround.Remove(creature);
+        PutAt(creature, there);
+
+        // A crawler sets off anew from there the way it goes there; what else walks by itself turns by itself
+        if (creature.TryGetComponent<Crawler>(out _)) {
+            var scale = creature.transform.localScale;
+            scale.x = Mathf.Abs(scale.x) * Mathf.Sign(turned);
+            creature.transform.localScale = scale;
+            CrawlOnFromPut(creature);
+        }
+
+        return true;
     }
 
     /// <summary>
