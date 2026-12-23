@@ -862,10 +862,10 @@ internal partial class BossRoomCoop {
             return;
         }
 
+        // Also where this game finds the start only once its own player is there (see FindStartFromOutside): one who
+        // leaves the room again is taken off there (see UpdateArrivals)
         GetArrivals(fsm).Remote.Add(update.PlayerId);
-        if (GetInfo(fsm).StartTriggers.Count > 0) {
-            _startFsms.Add(fsm);
-        }
+        _startFsms.Add(fsm);
     }
 
     /// <summary>
@@ -1137,24 +1137,20 @@ internal partial class BossRoomCoop {
                 continue;
             }
 
+            var arrivals = GetArrivals(fsm);
+            arrivals.Remote.RemoveWhere(_isNotInLocalScene ??= IsNotInLocalScene);
             var regions = GetRegions(fsm);
             if (regions.Count == 0) {
                 continue;
             }
 
-            var arrivals = GetArrivals(fsm);
             if (!arrivals.Local && IsSegmentInRegions(regions, previousPosition, position)) {
                 MarkLocalArrival(fsm, arrivals);
             }
 
             foreach (var playerData in _playerData.Values) {
-                if (!playerData.IsInLocalScene) {
-                    arrivals.Remote.Remove(playerData.Id);
-                    continue;
-                }
-
                 var container = playerData.PlayerContainer;
-                if (container == null || arrivals.Remote.Contains(playerData.Id)) {
+                if (!playerData.IsInLocalScene || container == null || arrivals.Remote.Contains(playerData.Id)) {
                     continue;
                 }
 

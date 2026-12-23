@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Logger = SSMP.Logging.Logger;
 
@@ -61,11 +63,13 @@ internal static class StackOverflowRecovery {
             return;
         }
 
-        var code = FindCode(mono);
-        if (code == IntPtr.Zero) {
-            Logger.Warn("Stack overflow recovery: this Mono keeps no code of that shape, nothing changed");
+        var codes = FindCodes(mono);
+        if (codes.Count != 1) {
+            Logger.Warn($"Stack overflow recovery: this Mono keeps {codes.Count} codes of that shape, nothing changed");
             return;
         }
+
+        var code = codes.First();
 
         if (!VirtualProtect(code, (UIntPtr) Aligned.Length, PageExecuteReadWrite, out var oldProtect)) {
             Logger.Warn($"Stack overflow recovery: the code could not be made writable ({Marshal.GetLastWin32Error()})");
@@ -86,8 +90,10 @@ internal static class StackOverflowRecovery {
     /// Finds the code that Mono resumes in after a stack overflow, by its address in the data of the module of Mono.
     /// </summary>
     /// <param name="mono">Where the module starts.</param>
-    /// <returns>Where the code starts, or zero if there is none of its shape.</returns>
-    private static IntPtr FindCode(IntPtr mono) {
+    /// <returns>Where the code of its shape starts that the data has the address of: that one alone, unless another
+    /// begins alike.</returns>
+    private static HashSet<IntPtr> FindCodes(IntPtr mono) {
+        var codes = new HashSet<IntPtr>();
         for (var at = mono; Query(at, out var data) && data.AllocationBase == mono;
              at = data.BaseAddress + data.RegionSize.ToInt32()) {
             if (data.Protect is not (PageReadWrite or PageWriteCopy)) {
@@ -97,12 +103,12 @@ internal static class StackOverflowRecovery {
             for (var offset = 0; offset < data.RegionSize.ToInt32(); offset += IntPtr.Size) {
                 var kept = Marshal.ReadIntPtr(data.BaseAddress, offset);
                 if (kept != IntPtr.Zero && kept.ToInt64() % CodeAlignment == 0 && IsTheCode(kept)) {
-                    return kept;
+                    codes.Add(kept);
                 }
             }
         }
 
-        return IntPtr.Zero;
+        return codes;
     }
 
     /// <summary>

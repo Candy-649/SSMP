@@ -559,9 +559,10 @@ internal partial class BossRoomCoop {
             _fsmBossRooms[fsm] = room;
         }
 
-        // Objects that woke up after the room was read may start the fight too
+        // Objects that woke up after the room was read may start the fight too; one that starts it from beside the room
+        // (see FindStartFromOutside) is never found in it, and had it read anew every second for the whole fight
         if (room != null && fsm.Owner != null && !room.AwakeFsms.Contains(fsm) &&
-            Time.unscaledTime >= room.NextAnalysisTime) {
+            Time.unscaledTime >= room.NextAnalysisTime && fsm.GameObject.transform.IsChildOf(room.Root)) {
             AnalyzeRoom(room);
         }
 

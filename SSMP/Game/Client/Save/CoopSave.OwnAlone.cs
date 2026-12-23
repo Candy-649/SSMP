@@ -227,13 +227,14 @@ internal partial class CoopSave {
     /// Whether a step of the game that runs a creature leads out of a state that the state machine here went on from
     /// since it went on by itself as nothing came of that game, into another state than here: of the steps that no step
     /// of that game answered yet, the first out of that state. The rounds of a search, in either game, are no other way
-    /// (see <see cref="IsSearchRound"/>).
+    /// (see <see cref="IsSearchRound"/>), nor is what a blow of this game's player set off, which that game took its
+    /// step before: taken for one, a creature that was struck between two steps of its own did the second again.
     /// </summary>
     private bool WentOtherwiseAlone(Fsm fsm, CoopSaveUpdate step) {
         return step.LeftThere is { } left && !IsSearchRound(fsm, left, step.StateName) &&
                KeptOwnSteps(fsm) is { } steps &&
-               steps.Find(own => own.From == left && !IsSearchRound(fsm, left, own.State)) is { Alone: true } went &&
-               went.State != step.StateName;
+               steps.Find(own => own.From == left && !own.OwnWay && !IsSearchRound(fsm, left, own.State)) is
+                   { Alone: true } went && went.State != step.StateName;
     }
 
     /// <summary>

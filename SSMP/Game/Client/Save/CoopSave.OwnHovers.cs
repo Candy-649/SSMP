@@ -52,7 +52,8 @@ internal partial class CoopSave {
         }
 
         SharedDice.PutHovers(
-            machine.Fsm, update.Values.Skip(1).ToList(), update.Amounts, WordAge(update.Values[0])
+            machine.Fsm, update.Values.Skip(1).ToList(), update.Amounts,
+            WordAge(update.Values[0]) + Time.unscaledTime - update.CameAt
         );
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' flies about in '{update.StateName}' as in " +
