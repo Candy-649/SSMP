@@ -1722,7 +1722,57 @@ internal partial class BossRoomCoop {
             }
         }
 
-        return null;
+        return FindStartFromOutside(fsm, state, eventName);
+    }
+
+    /// <summary>
+    /// The trigger of a machine of the room that starts the fight of a boss scene, which it stands outside of, as a
+    /// player walks into it, or null: the controller of the clockwork dancers brings them in by itself, and tells their
+    /// boss scene to shut its gates. With the gates alone held for the others, it had the dancers begin in the game of
+    /// the player who had come in first, and they danced as far ahead of the ones in the other's game as that one came
+    /// in after them, 3 s, until the beats had met 12 s later (two test games, 12-23). Looked for once for each event
+    /// that a trigger sends, as it comes: what the machine tells is found as it starts.
+    /// </summary>
+    private StartTrigger? FindStartFromOutside(Fsm fsm, FsmState state, string eventName) {
+        var info = GetInfo(fsm);
+        if (info.IsInBossScene || info.IsCreature || !info.LookedOutside.Add((state.Name, eventName))) {
+            return null;
+        }
+
+        var action = Array.Find(state.Actions, each => GetTriggerKind(each) == TriggerKind.Collider &&
+                                                       GetTriggerEventName(each, TriggerKind.Collider) == eventName);
+        if (action == null) {
+            return null;
+        }
+
+        var starts = new Dictionary<string, BossRoom>();
+        foreach (var each in fsm.States) {
+            foreach (var sender in each.Actions) {
+                if (GetSentEventName(sender) is { } sent &&
+                    GetActionField(sender, "eventTarget") is FsmEventTarget { gameObject: { } told } &&
+                    fsm.GetOwnerDefaultTarget(told) is { } target && target != null &&
+                    FindBossRoot(target.transform) is { } root && GetBossRoom(root) is { Started: false } room &&
+                    room.StartEventNames.Contains(sent)) {
+                    starts[each.Name] = room;
+                }
+            }
+        }
+
+        if (starts.Count == 0 || !LeadsToStates(
+                state, eventName, fsm.GlobalTransitions, fsm.States.ToDictionary(each => each.Name), [..starts.Keys]
+            )) {
+            return null;
+        }
+
+        var trigger = new StartTrigger(state.Name, eventName, action, TriggerKind.Collider);
+        info.StartTriggers.Add(trigger);
+        _startFsms.Add(fsm);
+        _fsmBossRooms[fsm] = starts.Values.First();
+        Logger.Info(
+            $"'{GetPath(fsm)}' starts the fight of boss room '{GetRoomPath(starts.Values.First())}' from outside it, by " +
+            $"'{eventName}' in '{state.Name}'"
+        );
+        return trigger;
     }
 
     /// <summary>
@@ -2032,6 +2082,12 @@ internal partial class BossRoomCoop {
         /// The trigger actions of the FSM that start its room.
         /// </summary>
         public readonly List<StartTrigger> StartTriggers = [];
+
+        /// <summary>
+        /// The events of its triggers, by their state, by which it was asked whether it starts a boss room that it
+        /// stands outside of (see <see cref="FindStartFromOutside"/>).
+        /// </summary>
+        public readonly HashSet<(string State, string Event)> LookedOutside = [];
 
         /// <summary>
         /// The colliders of the triggers that start the room of the FSM, once they are found.
