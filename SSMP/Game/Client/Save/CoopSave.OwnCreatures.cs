@@ -7076,21 +7076,42 @@ internal partial class CoopSave {
                 continue;
             }
 
-            Logger.Info(
-                $"[Own creatures] '{newest.Step.ObjectPath}' had no answer of {newest.Player.Username}'s game to the " +
-                $"blow of this game's player in {LocalBlowAnswerWait:F0}s, and takes the newest step of " +
-                $"'{pair.Key.Name}' that it let go of meanwhile, '{newest.Step.StateName}'"
+            TakeStepLetGo(
+                pair.Key, pair.Value.Strike, newest.Player, newest.Step,
+                $"had no answer of {newest.Player.Username}'s game to blow {pair.Value.Strike} of this game's player " +
+                $"in {LocalBlowAnswerWait:F0}s"
             );
-            TakeStepLetGo(pair.Key, pair.Value.Strike, newest.Player, newest.Step);
         }
     }
 
     /// <summary>
     /// Has a state machine take the newest step of the scene host's that it let go of as it waited for the answer to a
     /// blow of this game's player (see <see cref="_stepsBeforeBlow"/>), which takes the creature out of what the blow set
-    /// off here: that game went another way at it.
+    /// off here: that game went another way at it. Not one of a creature that the blow killed here, which that game
+    /// answers with its death: the step is from before that. A crawler that a boss had called died in the user's game,
+    /// went on into its next bounce, which it had made there before the blow, by way of being called out once more, and
+    /// fell from the ceiling again for a second (two test games, 12-23).
     /// </summary>
-    private void TakeStepLetGo(Fsm fsm, uint strike, ClientPlayerData player, CoopSaveUpdate step) {
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="strike">The number of the blow.</param>
+    /// <param name="player">The player whose game told the step.</param>
+    /// <param name="step">The step.</param>
+    /// <param name="why">Why it waits for the answer no longer, for the log.</param>
+    private void TakeStepLetGo(Fsm fsm, uint strike, ClientPlayerData player, CoopSaveUpdate step, string why) {
+        var died = KeptOwnSteps(fsm) is { } steps && steps.Exists(
+            own => own.Strike == strike && own.From is { } from &&
+                   fsm.GetState(from).Transitions.Concat(fsm.GlobalTransitions)
+                       .Any(way => way.ToState == own.State && DeathEvents.Contains(way.EventName))
+        );
+        Logger.Info(
+            $"[Own creatures] '{step.ObjectPath}' {why}, " + (died
+                ? $"which killed it here, and does not take '{step.StateName}' of '{fsm.Name}' from before it"
+                : $"and takes the newest step of '{fsm.Name}' that it let go of meanwhile, '{step.StateName}'")
+        );
+        if (died) {
+            return;
+        }
+
         ForgetOwnWay(fsm, strike);
         if (step.PartCount == OwnStruckPart && IsLocalPlayersBlow(player, step)) {
             ForgetOwnWay(fsm, (uint) step.Sequence);
@@ -7149,12 +7170,10 @@ internal partial class CoopSave {
                 continue;
             }
 
-            Logger.Info(
-                $"[Own creatures] '{newest.Step.ObjectPath}' had all that {player.Username}'s game set off by blow " +
-                $"{update.Sequence} of this game's player, and takes the newest step of '{fsm.Name}' that it let go " +
-                $"of meanwhile, '{newest.Step.StateName}'"
+            TakeStepLetGo(
+                fsm, pair.Value.Strike, newest.Player, newest.Step,
+                $"had all that {player.Username}'s game set off by blow {update.Sequence} of this game's player"
             );
-            TakeStepLetGo(fsm, pair.Value.Strike, newest.Player, newest.Step);
         }
     }
 
