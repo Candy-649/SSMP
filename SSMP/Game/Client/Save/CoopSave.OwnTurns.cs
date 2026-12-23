@@ -278,7 +278,9 @@ internal partial class CoopSave {
             return;
         }
 
-        var most = MakeUpShare * Time.deltaTime;
+        // No further at once than for a step of the physics, at each of which the game looks for the end of its ground:
+        // in the long frame of another stall one would be pushed on past the end, and go on through the air
+        var most = MakeUpShare * Mathf.Min(Time.deltaTime, Time.fixedDeltaTime);
         var by = Mathf.Clamp(path.Off, -most, most);
         if (by == 0f || Shift(creature, body, by * body.linearVelocity) == null) {
             return;
@@ -286,6 +288,8 @@ internal partial class CoopSave {
 
         if (path.Walker is Walker walk) {
             walk.walkTimeRemaining -= by;
+        } else if (path.Walker is WalkerV2 walkV2) {
+            GamePatcher.RunOnBy(walkV2, by);
         }
 
         // It would have made the turns that the word of that game is yet to come of as much sooner

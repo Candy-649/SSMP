@@ -3068,12 +3068,6 @@ internal partial class CoopSave {
             return;
         }
 
-        // How it flies about a place of its own there, for a member who has just come in (see CoopSave.OwnHovers)
-        if (update.PartCount == OwnHoverPart) {
-            TakeHovers(player, creature, update);
-            return;
-        }
-
         // A step or the walk of a creature that this game runs, which it decides itself, from another game: a game that
         // handed it over tells all that it did with it before the word of the handover (see CoopSave.OwnRunners)
         if (update.PartCount is 0 or OwnStruckPart or OwnHostStruckPart or OwnHostHitPart or OwnWalkPart &&
@@ -3148,6 +3142,13 @@ internal partial class CoopSave {
                 $"[Own creatures] {player.Username}'s game told of '{place}', which is dead or not out here" +
                 (update.PartCount is 1 or 2 ? ", and dead there too" : $", and went to '{update.StateName}' there")
             );
+            return;
+        }
+
+        // How it flies about a place of its own there, for a member who has just come in (see CoopSave.OwnHovers), after
+        // the word of the state that it does so in, which one that is not out here yet waits for too
+        if (update.PartCount == OwnHoverPart) {
+            TakeHovers(player, creature, update);
             return;
         }
 
@@ -3733,7 +3734,7 @@ internal partial class CoopSave {
                 SharedDice.PutPastPicks(reader, fsm);
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 ReadSwitches(reader);
-                GamePatcher.PutWalk(reader, creature);
+                GamePatcher.PutWalk(reader, creature, true);
             }
 
             if (newest && update.PartCount != OwnToldPart) {
@@ -4102,7 +4103,7 @@ internal partial class CoopSave {
         if (MovesAt(fsm, update)) {
             // The walk first: the game's own steps of it turn the creature and set it going, which the rest then puts
             // as it was there
-            GamePatcher.PutWalk(reader, creature);
+            GamePatcher.PutWalk(reader, creature, update.PartCount == OwnToldPart);
             if (TurnsByItself(creature, update)) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' crawls on here, turned otherwise than the " +

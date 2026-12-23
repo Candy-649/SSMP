@@ -323,7 +323,7 @@ internal partial class GamePatcher {
         }
 
         if (walks) {
-            PutWalk(reader, creature);
+            PutWalk(reader, creature, false);
         }
     }
 
@@ -366,6 +366,7 @@ internal partial class GamePatcher {
         SeenThere.Clear();
         SightTold.Clear();
         FacingsTold.Clear();
+        WalksV2.Clear();
     }
 
     /// <summary>
@@ -402,9 +403,12 @@ internal partial class GamePatcher {
     /// setting off afresh where the scene host's was halfway along, and each walked and stood by other times from then:
     /// they take it at the step that their own took already too (see CoopSave.OnOwnCreature).
     /// </summary>
-    internal static void PutWalk(BinaryReader reader, GameObject creature) {
-        if (creature.TryGetComponent<WalkerV2>(out _)) {
-            PutWalkV2(reader, creature);
+    /// <param name="reader">Where the walk is there.</param>
+    /// <param name="creature">The creature.</param>
+    /// <param name="cameIn">Whether the local player has just come into the room.</param>
+    internal static void PutWalk(BinaryReader reader, GameObject creature, bool cameIn) {
+        if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
+            PutWalkV2(reader, walkerV2, creature, cameIn);
             return;
         }
 

@@ -42,6 +42,50 @@ internal partial class GamePatcher {
     private static readonly Dictionary<WalkerV2, float> FacingsTold = [];
 
     /// <summary>
+    /// How the walk of each WalkerV2 of the creatures here that every game runs by itself goes on.
+    /// </summary>
+    private static readonly Dictionary<WalkerV2, WalkV2> WalksV2 = [];
+
+    /// <summary>
+    /// How long a WalkerV2 walks on that is to rest at once, in seconds: one that walks on for none never rests.
+    /// </summary>
+    private const float RestsAtOnce = 0.001f;
+
+    /// <summary>
+    /// What a WalkerV2 does, as it is written.
+    /// </summary>
+    private const byte StandsStill = 0, Walks = 1, Rests = 2;
+
+    /// <summary>
+    /// How the walk of a WalkerV2 goes on, which its coroutine keeps to itself.
+    /// </summary>
+    private sealed class WalkV2 {
+        /// <summary>
+        /// When it set out or came to rest, by its clock (see <see cref="ClockOf"/>), or last had a player in its range,
+        /// from whom on it walks as long again.
+        /// </summary>
+        public double Since;
+
+        /// <summary>
+        /// How long it goes on so from then, in seconds, 0 for one that never rests, or null for one that set out before
+        /// the games ran the creatures of the room together.
+        /// </summary>
+        public float? Length;
+
+        /// <summary>
+        /// How long it is to go on as it next sets out and comes to rest, in the place of what it would roll, as it is
+        /// put where the walk of another game is (see <see cref="SetOutAsThere"/>).
+        /// </summary>
+        public readonly Queue<float> Told = new();
+
+        /// <summary>
+        /// How far its clock is ahead of the game's, in seconds, by what it made up of its way (see
+        /// <see cref="RunOnBy"/>).
+        /// </summary>
+        public double Ahead;
+    }
+
+    /// <summary>
     /// Has the WalkerV2 of a creature that every game runs by itself roll under the creature's name, and look at the
     /// players in the scene host's game alone.
     /// </summary>
@@ -57,8 +101,8 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// IL hook for the walk of the WalkerV2: how long it walks before it rests and how long it rests come through
-    /// <see cref="RollWalkV2"/>, each look at its range through <see cref="AggroAsTold"/>, and the side of the player
-    /// that it turns to face through <see cref="FaceAsTold"/>.
+    /// <see cref="RollWalkV2"/>, each look at its range through <see cref="AggroAsTold"/>, the side of the player that
+    /// it turns to face through <see cref="FaceAsTold"/>, and the time through <see cref="ClockOf"/>.
     /// </summary>
     private static void ILOwnWalkV2(ILContext il) {
         try {
@@ -83,10 +127,20 @@ internal partial class GamePatcher {
                 faces++;
             }
 
-            if (rolls != 2 || looks == 0 || faces != 1) {
+            c.Index = 0;
+            var times = 0;
+            while (c.TryGotoNext(MoveType.After, i => i.MatchCall(typeof(Time), "get_timeAsDouble"))) {
+                c.Emit(OpCodes.Ldarg_0);
+                c.Emit(OpCodes.Ldfld, self);
+                c.EmitDelegate<Func<double, WalkerV2, double>>(ClockOf);
+                times++;
+            }
+
+            if (rolls != 2 || looks == 0 || faces != 1 || times == 0) {
                 Logger.Warn(
-                    $"WalkerV2#Walking no longer rolls, looks at its range or turns to the player where they were " +
-                    $"looked for ({rolls} rolls, {looks} looks, {faces} turns), so its walk is not the same"
+                    $"WalkerV2#Walking no longer rolls, looks at its range or the time or turns to the player where " +
+                    $"they were looked for ({rolls} rolls, {looks} looks, {times} times, {faces} turns), so its walk " +
+                    "is not the same"
                 );
             }
         } catch (Exception e) {
@@ -132,7 +186,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// Rolls a range of the walk of a creature, for its WalkerV2, given the name of the field of the range: under the
     /// creature's name if it is one that every game runs by itself, else with the game's own dice, as the game rolls
-    /// it.
+    /// it. How long one is to walk or rest as it is put where that of another game is, is not rolled but as told.
     /// </summary>
     private static float RollWalkV2(WalkerV2 walker, string field) {
         var range = field switch {
@@ -140,9 +194,49 @@ internal partial class GamePatcher {
             "RestPauseTime" => walker.RestPauseTime,
             _ => walker.TurnAggroCooldown
         };
-        return Entity.OwnCreatures.Owning(walker.gameObject) is { } creature
-            ? Save.SharedDice.RollForWalk(creature, () => range.GetRandomValue())
-            : range.GetRandomValue();
+        if (Entity.OwnCreatures.Owning(walker.gameObject) is not { } creature) {
+            return range.GetRandomValue();
+        }
+
+        if (field == "TurnAggroCooldown") {
+            return Save.SharedDice.RollForWalk(creature, () => range.GetRandomValue());
+        }
+
+        var walk = WalkOf(walker);
+        var length = walk.Told.Count > 0
+            ? walk.Told.Dequeue()
+            : Save.SharedDice.RollForWalk(creature, () => range.GetRandomValue());
+        walk.Length = length;
+        walk.Since = ClockOf(Time.timeAsDouble, walker);
+        return length;
+    }
+
+    /// <summary>
+    /// How the walk of the WalkerV2 of a creature that every game runs by itself goes on.
+    /// </summary>
+    private static WalkV2 WalkOf(WalkerV2 walker) {
+        if (!WalksV2.TryGetValue(walker, out var walk)) {
+            WalksV2[walker] = walk = new WalkV2();
+        }
+
+        return walk;
+    }
+
+    /// <summary>
+    /// The time by which the walk of a WalkerV2 goes: that of the game, and what the creature made up of its way since
+    /// (see <see cref="RunOnBy"/>).
+    /// </summary>
+    private static double ClockOf(double time, WalkerV2 walker) {
+        return WalksV2.TryGetValue(walker, out var walk) ? time + walk.Ahead : time;
+    }
+
+    /// <summary>
+    /// Has the walk of a WalkerV2 come to its next rest by so much sooner, or later, below 0, as the creature is moved
+    /// on by as much of its way (see CoopSave.OwnTurns): one that walked on where the other games' was, but rested as
+    /// much later as it had been behind, stood elsewhere at each rest.
+    /// </summary>
+    internal static void RunOnBy(WalkerV2 walker, float seconds) {
+        WalkOf(walker).Ahead += seconds;
     }
 
     /// <summary>
@@ -157,10 +251,15 @@ internal partial class GamePatcher {
         }
 
         if (Entity.OwnCreatures.FollowsSceneHost(walker.gameObject)) {
-            return SeenThere.Contains(walker);
+            inRange = SeenThere.Contains(walker);
+        } else {
+            NoteSight(walker, inRange);
         }
 
-        NoteSight(walker, inRange);
+        if (inRange && walker.isMoving) {
+            WalkOf(walker).Since = ClockOf(Time.timeAsDouble, walker);
+        }
+
         return inRange;
     }
 
@@ -244,23 +343,68 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Writes where the walk of a creature that every game runs by itself is, for its WalkerV2 (see
-    /// <see cref="WriteWalk"/>): the side of the player that it goes after, and how many numbers of its walk it rolled.
-    /// A step carries the side too, as the words of the walk and the steps write the walk alike, but only a word of the
-    /// walk tells it (see <see cref="FacingsTold"/>).
+    /// <see cref="WriteWalk"/>): the side of the player that it goes after, how many numbers of its walk it rolled, and
+    /// whether it walks or rests, which way it walks, and for how long yet, below 0 if that is not known here. A step
+    /// carries the side too, as the words of the walk and the steps write the walk alike, but only a word of the walk
+    /// tells it (see <see cref="FacingsTold"/>).
     /// </summary>
     private static void WriteWalkV2(BinaryWriter writer, WalkerV2 walker, GameObject creature) {
         writer.Write((sbyte) PlayerSide(walker));
         writer.Write(Save.SharedDice.WalksOf(creature));
+        var walk = WalkOf(walker);
+        writer.Write(walker.walkRoutine == null ? StandsStill : walker.isMoving ? Walks : Rests);
+        writer.Write((sbyte) walker.moveDirection);
+        writer.Write(walk.Length switch {
+            null => -1f,
+            <= 0f => 0f,
+            { } length => Mathf.Max(RestsAtOnce, (float) (walk.Since + length - ClockOf(Time.timeAsDouble, walker)))
+        });
     }
 
     /// <summary>
     /// Puts the walk of a creature that every game runs by itself where the scene host's was at a step, for its
-    /// WalkerV2 (see <see cref="WriteWalkV2"/>): it rolls on from where the scene host's rolled. The side of the player
-    /// that the step carries is left, as only the words of the walk tell it (see <see cref="FacingsTold"/>).
+    /// WalkerV2 (see <see cref="WriteWalkV2"/>): it rolls on from where the scene host's rolled, and that of a member
+    /// who has just come in sets out as there first (see <see cref="SetOutAsThere"/>). The side of the player that the
+    /// step carries is left, as only the words of the walk tell it (see <see cref="FacingsTold"/>).
     /// </summary>
-    private static void PutWalkV2(BinaryReader reader, GameObject creature) {
+    private static void PutWalkV2(BinaryReader reader, WalkerV2 walker, GameObject creature, bool cameIn) {
         reader.ReadSByte();
-        GoOnFromWalk(creature, reader.ReadInt32());
+        var walks = reader.ReadInt32();
+        if (cameIn) {
+            SetOutAsThere(walker, reader.ReadByte(), reader.ReadSByte(), reader.ReadSingle());
+        }
+
+        GoOnFromWalk(creature, walks);
+    }
+
+    /// <summary>
+    /// Has the walk of a WalkerV2, in the game of a member who has just come in, go on as in the game that tells of it:
+    /// it sets out anew the way it walks there, or comes to rest at once, for as long as that one walks or rests yet, by
+    /// the game's own steps of the walk. Put where that one was and turned as it, but walking on as the room had started
+    /// it, it turned back and went backwards along its ground, or stood there stepping on the spot (review of
+    /// 7882e6e6).
+    /// </summary>
+    private static void SetOutAsThere(WalkerV2 walker, byte does, float direction, float left) {
+        walker.StopWalking();
+        if (does == StandsStill) {
+            return;
+        }
+
+        if (!Mathf.Approximately(walker.GetFacingDirection(), direction)) {
+            walker.FlipScale();
+        }
+
+        var walk = WalkOf(walker);
+        walk.Told.Clear();
+        if (does == Rests) {
+            walk.Told.Enqueue(RestsAtOnce);
+        }
+
+        if (left >= 0f) {
+            walk.Told.Enqueue(left);
+        }
+
+        walker.StartWalking();
     }
 
     /// <summary>
