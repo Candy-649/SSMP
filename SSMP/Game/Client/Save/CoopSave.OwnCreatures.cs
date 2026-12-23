@@ -817,25 +817,29 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The kinds of actions of a search (see <see cref="Searches"/>): those that look, reckon, roll or pick, set what
-    /// their state machine keeps, or put something, as the next round puts it anew.
+    /// their state machine keeps, or put or turn something, as the next round puts it anew. The last boss, which tries
+    /// up to 100 places in a frame and flips on which side of the player each is (RandomlyFlipFloat), told every one of
+    /// them where none fitted, 80 kB in a frame, more than a packet holds: it was dropped with all that was in it (two
+    /// test games, 12-24).
     /// </summary>
     private static readonly HashSet<string> SearchActionTypes = [
-        ..OwnWayActionTypes, ..OwnValueActionTypes, ..PlayerLookActionTypes, "RandomFloat", "RandomInt", "RandomBool",
-        "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3", "SendRandomEventV4", "GetRandomChild",
-        "GetRandomObject", "FindClosest", "GetColliderRange", "GetSceneDimensions", "GetFsmString", "GameObjectCompare",
-        "StringSwitch", "GetVector2XY", "GetVector3XYZ", "SetVector2XY", "SetVector3XYZ", "SetVector2Value",
-        "SetVector3Value", "Vector2Multiply", "ConvertAngleToVector2", "DistanceBetweenPoints",
-        "GetDifferenceBetweenFloats", "NextFrameEvent", "SetMeshRenderer", "SetPosition", "SetPosition2d",
-        "SetPosition2D", "SetPositionToObject", "SetPositionToObject2D", "Translate", "TranslateRandom"
+        ..OwnWayActionTypes, ..OwnValueActionTypes, ..PlayerLookActionTypes, "RandomFloat", "RandomFloatEither",
+        "RandomlyFlipFloat", "RandomInt", "RandomBool", "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3",
+        "SendRandomEventV4", "GetRandomChild", "GetRandomObject", "FindClosest", "GetColliderRange",
+        "GetSceneDimensions", "GetFsmString", "GameObjectCompare", "StringSwitch", "GetVector2XY", "GetVector3XYZ",
+        "SetVector2XY", "SetVector3XYZ", "SetVector2Value", "SetVector3Value", "Vector2Multiply",
+        "ConvertAngleToVector2", "DistanceBetweenPoints", "GetDifferenceBetweenFloats", "NextFrameEvent",
+        "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
+        "SetPositionToObject2D", "Translate", "TranslateRandom", "FaceObjectV2"
     ];
 
     /// <summary>
-    /// Those of <see cref="SearchActionTypes"/> that put or show something, which stays to be seen while a search waits
-    /// for the next frame (see <see cref="TriesUnseen"/>).
+    /// Those of <see cref="SearchActionTypes"/> that put, turn or show something, which stays to be seen while a search
+    /// waits for the next frame (see <see cref="TriesUnseen"/>).
     /// </summary>
     private static readonly HashSet<string> SearchPutTypes = [
         "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
-        "SetPositionToObject2D", "Translate", "TranslateRandom"
+        "SetPositionToObject2D", "Translate", "TranslateRandom", "FaceObjectV2"
     ];
 
     /// <summary>
