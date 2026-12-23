@@ -2011,33 +2011,30 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine that goes round silently in its search (see <see cref="Search"/>) goes on in it into a
     /// state: in the frame in which it went round, with nothing told meanwhile, from a state of the search into another
-    /// by a way out of the one, which nothing else told it, and not at a blow. Not into one that waits for the next
-    /// frame, which ends the search in this one: the grasshopper fly gives up after 990 places by such a state, which
-    /// went silently and was told only as the fly went on out of it a frame later, and with nothing of the search if
-    /// another creature had begun a search of its own meanwhile (review of 9ef5710). But one that tries once more in
-    /// each frame does, as long as this game runs it, into the states that leave nothing to be seen (see
-    /// <see cref="TriesUnseen"/>).
+    /// by a way out of the one, which nothing else told it, and not at a blow. One that waits for the next frame, as it
+    /// tried often enough in this one, goes on in that one, as long as this game runs it: the head of the centipede in
+    /// the arena of the bells comes out nowhere within 10 of its tail, and tries 100 places in each frame, for up to 6
+    /// s with the tail in the middle. Its search ended at each such wait and was told anew from there, 4000 steps a
+    /// second, which took that game from 38 to 28 frames a second (two test games, 12-24). One that tries once in each
+    /// frame goes on only into the states that leave nothing to be seen (see <see cref="TriesUnseen"/>).
     /// </summary>
     private bool GoesRoundSilently(Search search, FsmState toState) {
         var fsm = search.Fsm;
         var teller = Fsm.EventData?.SentByFsm;
         if (fsm.ActiveState is not { } at || !Searches(at) || !Searches(toState) ||
             fsm.LastTransition is not { } way || way.ToState != toState.Name ||
-            Array.IndexOf(at.Transitions, way) < 0 || teller != null && teller != fsm || Blow.Now != null) {
+            Array.IndexOf(at.Transitions, way) < 0 || teller != null && teller != fsm || Blow.Now != null ||
+            search.OverFrames && !TriesUnseen(toState)) {
             return false;
         }
 
-        if (search.OverFrames) {
-            if (!TriesUnseen(toState) || !OwnCreatures.RunsHere(fsm.GameObject)) {
+        if (WaitsAFrame(at)) {
+            if (!OwnCreatures.RunsHere(fsm.GameObject)) {
                 return false;
             }
 
-            if (WaitsAFrame(at)) {
-                search.Frame = Time.frameCount;
-                search.WordsAfter = _netClient.UpdateManager.CoopSaveUpdatesSet;
-            }
-        } else if (WaitsAFrame(toState)) {
-            return false;
+            search.Frame = Time.frameCount;
+            search.WordsAfter = _netClient.UpdateManager.CoopSaveUpdatesSet;
         }
 
         return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter;
@@ -2069,8 +2066,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// A search that a state machine of a creature that every game runs by itself goes round in within one frame in the
-    /// scene host's game, from its third round on (see StartsSilentRounds): each state goes as the game has it, and
-    /// nothing of it is kept, told or written down. The members in the room are told its first round as it goes, and
+    /// scene host's game, from its third round on (see StartsSilentRounds), and on in the frames after where it waits
+    /// for one between its tries (see <see cref="GoesRoundSilently"/>): each state goes as the game has it, and nothing
+    /// of it is kept, told or written down. The members in the room are told its first round as it goes, and
     /// the step out of the search stands for the rest, with as many rolls as it rolled and what every state of its
     /// rounds worked with, as it last did; the second round, told as it went, is taken out of the packet again as the
     /// third begins, as long as it has not gone out. Told round by round and taken out again, each step with what all
