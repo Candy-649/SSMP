@@ -4021,6 +4021,7 @@ internal partial class CoopSave {
         CoopHits.TakesAnothersBlow = update.PartCount == OwnHostStruckPart ||
                                      update.PartCount == OwnStruckPart && !IsLocalPlayersBlow(player, update);
         _waySkipsTalk = intoFight || toTalk;
+        bool gotThere;
         try {
             if (way != null) {
                 // It goes on again as the scene host's did as it gets to the step, as on a way through the states
@@ -4040,6 +4041,7 @@ internal partial class CoopSave {
                 WalkInto(fsm, update);
             }
         } finally {
+            gotThere = OwnCreatures.SceneHostsStep == null;
             OwnCreatures.SceneHostsStep = null;
             _wayInStep = null;
             _waySkipsTalk = false;
@@ -4059,10 +4061,12 @@ internal partial class CoopSave {
         }
 
         // A state between that does its part over a while finishes into the step after this, as the step of the scene
-        // host's that it is (see OnOwnCreatureStep)
-        var through = way != null && fsm.ActiveStateName != update.StateName &&
-                      fsm.ActiveState is { Transitions: [var only] } && only.EventName == FsmEvent.Finished.Name &&
-                      only.ToState == update.StateName;
+        // host's that it is (see OnOwnCreatureStep). One that it went on into by itself from the step, which it was
+        // through with at once, is a step of its own: a bat that found the ground under it as it flapped down flapped
+        // up again, and its next flap down was taken for the step once more, so it flapped down as the one there
+        // flapped up, and called twice for each time (two test games, 12-23)
+        var through = way != null && !gotThere && fsm.ActiveState is { Transitions: [var only] } &&
+                      only.EventName == FsmEvent.Finished.Name && only.ToState == update.StateName;
         if (through) {
             _waysThrough[fsm] = update;
         }
@@ -7324,16 +7328,18 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a step of the scene host's that a blow set off there leads straight out of the state that a state
-    /// machine is in here: the blow cut that state short there, and the step is taken at once, also where the state
-    /// machine would get to it by itself in its time, though not before a step of that game's before it that another
-    /// state machine of its creature still holds here (see WaitsInLine). A boss that a blow of the scene host's player
-    /// woke from its rest rested on here to the end of the rest, 0.3 s behind from there on, and was put into the air
-    /// of its next jump as it left the ground; others rested on for up to a second (the user's log of 11-29,
-    /// 20:58:45.754: 25 of the steps at blows there were kept so for longer than a tenth of a second).
+    /// machine is in here, or into that one once more: the blow cut that state short there, or took it round at once,
+    /// and the step is taken at once, also where the state machine would get to it by itself in its time, though not
+    /// before a step of that game's before it that another state machine of its creature still holds here (see
+    /// WaitsInLine). A boss that a blow of the scene host's player woke from its rest rested on here to the end of the
+    /// rest, 0.3 s behind from there on, and was put into the air of its next jump as it left the ground; others
+    /// rested on for up to a second (the user's log of 11-29, 20:58:45.754: 25 of the steps at blows there were kept so
+    /// for longer than a tenth of a second). A bat that a blow took from flapping up through flapping down and up again
+    /// there hung in the air here until it had flapped down and up by itself, 0.5 s (two test games, 12-23).
     /// </summary>
     private static bool CutShortThere(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnStruckPart or OwnHostStruckPart && fsm.ActiveState is { } at &&
-               Array.Exists(at.Transitions, each => each.ToState == update.StateName);
+               (at.Name == update.StateName || Array.Exists(at.Transitions, each => each.ToState == update.StateName));
     }
 
     /// <summary>
