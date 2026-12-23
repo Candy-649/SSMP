@@ -3759,9 +3759,11 @@ internal partial class CoopSave {
         }
 
         if (found is { } took) {
-            if (!took.Alone && update.PartCount != OwnToldPart) {
+            if (took is { OwnWay: false, Alone: false } && update.PartCount != OwnToldPart) {
                 CompareRound(player, fsm, update, took);
             }
+
+            CompareStruck(player, fsm, update, took.Place);
 
             // Played here already, from a blow that came here at another moment, or as nothing came of that game (see
             // CoopSave.OwnAlone). What the scene host's game rolled and told on its way there between the blow here and
@@ -3964,8 +3966,12 @@ internal partial class CoopSave {
 
         // A step that it did not get to by itself is a move of its fight (see CoopSave.OwnRounds): not one of a state
         // machine that makes no move of it, which no blow set off there and which leaves it where it is here, like the
-        // walk of an automaton, which stops after a count of its steps
-        _roundsOff.Remove(fsm);
+        // walk of an automaton, which stops after a count of its steps. What a blow put it apart by it still makes up,
+        // unless the step puts it there
+        if (_roundsOff.TryGetValue(fsm, out var round) && !round.Struck) {
+            _roundsOff.Remove(fsm);
+        }
+
         if (update.PartCount != OwnToldPart && !_settingOntoLatest && !_takingKeptSteps &&
             (MakesMoves(fsm) || update.PartCount is OwnStruckPart or OwnHostStruckPart)) {
             NoteFight(creature);
@@ -4006,6 +4012,7 @@ internal partial class CoopSave {
         // Drawn to the character of the player who extracts from it, of an extraction that the step goes into
         FollowExtractAsTold(player, fsm, update);
         PutAtSceneHostsStep(fsm, update, stays);
+        CompareStruck(player, fsm, update, transform.position);
         OwnCreatures.SceneHostsStep = (fsm, update.StateName);
         _stepsHost = player.Id;
 
