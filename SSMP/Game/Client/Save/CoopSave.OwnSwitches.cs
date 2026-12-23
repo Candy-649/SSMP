@@ -275,7 +275,11 @@ internal partial class CoopSave {
                 thing.GetComponent<DamageHero>().enabled = on;
                 break;
             case SwitchKind.Crawls when on:
-                thing.GetComponent<Crawler>().StartCrawling(scheduleTurn: false);
+                var crawler = thing.GetComponent<Crawler>();
+                crawler.StartCrawling(scheduleTurn: false);
+
+                // One that lies idle until it is first hurt would only lie down again (Crawler.StartCrawling)
+                crawler.EndAmbientIdle();
                 break;
             case SwitchKind.Crawls:
                 thing.GetComponent<Crawler>().StopCrawling();
