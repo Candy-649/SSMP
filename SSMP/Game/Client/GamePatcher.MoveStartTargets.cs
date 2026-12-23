@@ -199,6 +199,11 @@ internal partial class GamePatcher {
         /// Whether one of the ways out of it leads straight into a state where a move is picked at random.
         /// </summary>
         public bool Leads;
+
+        /// <summary>
+        /// Whether something in it looks whom the creature goes after as it starts (see <see cref="LookAsItAims"/>).
+        /// </summary>
+        public bool Aims;
     }
 
     /// <summary>
@@ -356,23 +361,34 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Settles whom a creature goes after from a state on that one of its state machines goes into: a move at one
-    /// player that the state is not of is through (see <see cref="FollowMoves"/>), and where a move starts there, it
-    /// rolls (see <see cref="TurnAtMoveStart"/>). In the game that runs a creature that every game runs by itself this
-    /// comes before a step that it takes by itself, which tells the others of whom it goes after (see
-    /// CoopSave.HandsOverBefore): settled only as the state started, it turned after the step was told, and the other
-    /// games started the move after the player that it had turned from (two test games, 12-21).
+    /// player that the state is not of is through (see <see cref="FollowMoves"/>), where a move starts there, it rolls
+    /// (see <see cref="TurnAtMoveStart"/>), and where it aims at a player there, it looks whom it goes after (see
+    /// <see cref="LookAsItAims"/>). In the game that runs a creature that every game runs by itself this comes before a
+    /// step that it takes by itself, which tells the others of whom it goes after (see CoopSave.HandsOverBefore):
+    /// settled only as the state started, it turned after the step was told, and the other games started the move after
+    /// the player that it had turned from (two test games, 12-21). The jellies that a boss threw looked as they began
+    /// to aim, 2 ms after that step was told: they flew at the one player in the game that had run them, and beside the
+    /// other in the game that they were handed to, up to 12.6 apart, and the conductor charged the one player in the
+    /// one game and the other in the other (two test games, 12-23).
     /// </summary>
     /// <param name="machine">The state machine.</param>
     /// <param name="state">The state that it goes into.</param>
     /// <param name="previous">The state that it leaves, or null.</param>
     internal static void SettleTargetFor(PlayMakerFSM machine, FsmState state, FsmState? previous) {
         FollowMoves(state);
-        if (!NoteOfState(state).Starts) {
+        var note = NoteOfState(state);
+        if (!note.Starts && !note.Aims) {
             return;
         }
 
         try {
-            TurnAtMoveStart(machine, state, previous);
+            if (note.Starts) {
+                TurnAtMoveStart(machine, state, previous);
+            }
+
+            if (note.Aims) {
+                LookAsItAims(machine);
+            }
         } catch (Exception e) {
             Logger.Warn($"Could not have '{machine.name}' roll whom it goes after: {e.GetType().Name}: {e.Message}");
         }
@@ -396,7 +412,10 @@ internal partial class GamePatcher {
             }
         }
 
-        note = new MoveStartNote { Starts = PicksAMove(state) || leads && MeasuresAPlayer(state), Leads = leads };
+        note = new MoveStartNote {
+            Starts = PicksAMove(state) || leads && MeasuresAPlayer(state), Leads = leads,
+            Aims = AimsAtAPlayerNow(state) || state.Actions is { } actions && Array.Exists(actions, a => a is GetHero)
+        };
         MoveStartStates.Add(state, note);
         return note;
     }

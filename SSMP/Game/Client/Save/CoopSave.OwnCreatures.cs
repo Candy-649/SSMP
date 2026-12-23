@@ -2627,16 +2627,14 @@ internal partial class CoopSave {
     /// player between two slams: each game went for the one of its own, and slammed down up to 19 from where it did
     /// there (both logs of 12-01, 21:01:45 to 21:01:52; USER "还有就是闪现了很多次"). A look for one blow alone waits for no
     /// word (USER 11-30 "虽然看人，但是只影响那一下，主机的“继续砸/收招”过来如果错位也可以矫正的…这种就不要等房主挑了"), and is
-    /// put right by it. In a move in which it keeps after a player it goes after the one of the step from here on, not
-    /// from the next word of where it is there (see CoopSave.OwnFollows).
+    /// put right by it. What it does now that aims at a player, or keeps after one, goes after the one of the step from
+    /// here on, not from the next step or word of where it is there (see CoopSave.OwnFollows): a jelly that turns at
+    /// the player all through its wind-up went on turning at the one before to the end of it.
     /// </summary>
     /// <param name="fsm">The state machine, in the state of the step.</param>
     /// <param name="step">The step, which holds what the state before worked with there.</param>
     private void TakeFoundAsTold(Fsm fsm, CoopSaveUpdate step) {
-        if (KeepsAfterAPlayer(fsm.ActiveState)) {
-            GamePatcher.PointNow(fsm.FsmComponent);
-        }
-
+        GamePatcher.PointNow(fsm.FsmComponent);
         if (fsm.PreviousActiveState is not { } left) {
             return;
         }
