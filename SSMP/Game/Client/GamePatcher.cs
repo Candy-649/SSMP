@@ -118,6 +118,11 @@ internal partial class GamePatcher {
 
         // Remote players' attacks must not knock back the local player
         _hooks.Add(typeof(DamageEnemies), nameof(DamageEnemies.LateFixedUpdate), DamageEnemiesOnLateFixedUpdate);
+        _hooks.Add(
+            typeof(DamageEnemies),
+            "GetClosestHookTarget",
+            new Func<Func<DamageEnemies, bool, GameObject?>, DamageEnemies, bool, GameObject?>(OnGetClosestHookTarget)
+        );
         _hooks.Add(typeof(HeroController), nameof(HeroController.CanRecoil), HeroControllerOnCanRecoil);
         _hooks.Add(typeof(HeroController), nameof(HeroController.RecoilDown), HeroControllerOnRecoilDown);
         _hooks.Add(typeof(BouncePod), nameof(BouncePod.Hit), IgnoreRemoteHit<BouncePod>);
@@ -690,6 +695,23 @@ internal partial class GamePatcher {
         } finally {
             _suppressHeroKnockback = lastSuppress;
         }
+    }
+
+    /// <summary>
+    /// Hook for what a swing that pulls its player to what it struck, as those of the witch's crest do, takes for
+    /// struck: not a creature that is gone since. The game asks each of them where it is, so that one that had died of
+    /// the swing, or of a blow of another player while it went on, had it throw at the next that it struck: that one
+    /// lost its health here, no other player was told of the blow, and the swing struck it again at the next step of
+    /// the physics (two test games, 12-23: a creature had 12 health left here and 17 there, died 1.1 s apart, and the
+    /// next wave came as far apart).
+    /// </summary>
+    private static GameObject? OnGetClosestHookTarget(
+        Func<DamageEnemies, bool, GameObject?> orig,
+        DamageEnemies self,
+        bool getDamageTarget
+    ) {
+        self.damageTargets.RemoveAll(struck => struck.hookTarget == null || struck.healthManager == null);
+        return orig(self, getDamageTarget);
     }
 
     /// <summary>
