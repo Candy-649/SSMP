@@ -529,6 +529,15 @@ internal partial class ArenaCoop {
             return;
         }
 
+        // Nor is one that was won here. A machine of the room that starts it as a player walks in, like that of the
+        // mess hall of a ship, shuts its gates first, and the game opens them only as a battle ends: one who had
+        // stayed outside until it was won was shut in for good (two test games, 12-24)
+        if (!isRemote && IsCompleted(self)) {
+            Logger.Info($"Arena '{state.Path}' is won, so its gates open again for the local player who walks in");
+            Release(self, state);
+            return;
+        }
+
         // Nor is one that the scene host's game won already or has no battle in, which a player who follows the scene
         // host walks into, whether their game follows the scene host's battle there or runs its own (see IsOwnArena):
         // the end of a memory's arena that the scene host won is played as they walk in
@@ -572,10 +581,6 @@ internal partial class ArenaCoop {
             }
 
             ReportBossArenaStarted(self, state);
-            return;
-        }
-
-        if (IsCompleted(self)) {
             return;
         }
 
