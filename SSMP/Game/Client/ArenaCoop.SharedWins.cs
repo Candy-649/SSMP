@@ -57,7 +57,10 @@ internal partial class ArenaCoop {
     private static readonly LiveEnd[] LiveEnds = [
         // An ambush guards an item: a wall breaks and the item turns up. What starts the ambush is switched off once it
         // opened the way out, since it would start the fight again
-        new("ant_08", ["Init"], "BattleStart Inspect Region", "Control", "Idle", ["Wall Chunk B", "Wall Chunk C"]),
+        new(
+            "ant_08", ["Init"], "BattleStart Inspect Region", "Control", "Idle", ["Wall Chunk B", "Wall Chunk C"],
+            ("vintage_table/regular", "vintage_table/smashed")
+        ),
         // A character who hides during the fight comes out
         new("arborium_11", ["Cowering"]),
         new("song_07", ["Barrel Idle", "Hiding"]),
@@ -238,16 +241,7 @@ internal partial class ArenaCoop {
             }
 
             state.LiveEndStarterOff = true;
-            foreach (var name in liveEnd.BreakNames) {
-                var chunk = battleScene.transform.Find(name);
-                if (chunk == null) {
-                    continue;
-                }
-
-                foreach (var fsm in chunk.GetComponents<PlayMakerFSM>()) {
-                    fsm.SendEvent(BreakEvent);
-                }
-            }
+            BreakAsStartDid(battleScene, liveEnd);
         }
 
         if (EndSceneField?.GetValue(battleScene) is not PlayMakerFSM endScene || endScene == null) {
@@ -267,6 +261,29 @@ internal partial class ArenaCoop {
         state.LiveEndPlayed = true;
         Logger.Info($"Playing the end of arena '{state.Path}' for '{endScene.gameObject.name}'");
         endScene.SendEvent(BattleEndEvent);
+    }
+
+    /// <summary>
+    /// Has an arena stand as the start of its fight left it in a game that did not play that start: what it broke
+    /// broken, for one who comes in during the fight like for one who comes in after it.
+    /// </summary>
+    private static void BreakAsStartDid(BattleScene battleScene, LiveEnd liveEnd) {
+        foreach (var name in liveEnd.BreakNames) {
+            var chunk = battleScene.transform.Find(name);
+            if (chunk == null) {
+                continue;
+            }
+
+            foreach (var fsm in chunk.GetComponents<PlayMakerFSM>()) {
+                fsm.SendEvent(BreakEvent);
+            }
+        }
+
+        if (liveEnd.Smashed is { } smashed && battleScene.transform.Find(smashed.Whole) is { } whole &&
+            battleScene.transform.Find(smashed.Broken) is { } broken) {
+            whole.gameObject.SetActive(false);
+            broken.gameObject.SetActive(true);
+        }
     }
 
     /// <summary>
@@ -432,6 +449,7 @@ internal partial class ArenaCoop {
             string? starterFsm = null,
             string? starterReadyState = null,
             string[]? breakNames = null,
+            (string Whole, string Broken)? smashed = null,
             string? targetFsm = null
         ) {
             SceneName = sceneName;
@@ -440,6 +458,7 @@ internal partial class ArenaCoop {
             StarterFsm = starterFsm;
             StarterReadyState = starterReadyState;
             BreakNames = breakNames ?? [];
+            Smashed = smashed;
             TargetFsm = targetFsm;
         }
 
@@ -472,6 +491,12 @@ internal partial class ArenaCoop {
         /// Objects under the arena that the start of the fight breaks.
         /// </summary>
         public string[] BreakNames { get; }
+
+        /// <summary>
+        /// What the start of the fight smashes, as two objects under the arena, the one that stands until then and the
+        /// one that lies there from then on, or null.
+        /// </summary>
+        public (string Whole, string Broken)? Smashed { get; }
 
         /// <summary>
         /// The FSM on the object of the arena's end scene that waits for the end, when it is not the end scene itself,

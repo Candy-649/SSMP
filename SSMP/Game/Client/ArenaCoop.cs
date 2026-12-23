@@ -1031,14 +1031,15 @@ internal partial class ArenaCoop {
 
     /// <summary>
     /// Makes the room as dark as the start of the battle made it for the player who started it, for one who comes in
-    /// once it is on, and what started it serves no second time, where one use of it is for everybody.
+    /// once it is on, and what started it serves no second time, where one use of it is for everybody, with what it
+    /// broke broken.
     ///
     /// Some arenas start from the interact button: the FSM of what the player pressed it on calls the arena's
     /// StartBattle itself, and in one of them the same state lights up the dark room. That FSM plays for whoever is in
     /// the room then (see CoopMechanism.FreeStarts), and the dark is drawn around each player's own character, so the
-    /// room stayed dark for one who came later. Only the darkness is taken over: the state also closes the way in,
-    /// which stays open for a player who hasn't come in. Reached for once more after the fight, where its item lies, it
-    /// would close that way for good, as it opens it again at the end of a fight.
+    /// room stayed dark for one who came later. Of that state only the darkness and what it breaks are taken over: it
+    /// also closes the way in, which stays open for a player who hasn't come in. Reached for once more after the
+    /// fight, where its item lies, it would close that way for good, as it opens it again at the end of a fight.
     /// </summary>
     private static void TakeOverStarter(BattleScene battleScene) {
         var fsms = Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
@@ -1071,6 +1072,9 @@ internal partial class ArenaCoop {
                         $"'{fsm.gameObject.name}' started '{battleScene.name}' already, so it is out of reach here"
                     );
                     starter.Deactivate(false);
+                    if (FindLiveEnd(battleScene) is { } liveEnd) {
+                        BreakAsStartDid(battleScene, liveEnd);
+                    }
                 }
             }
         }
