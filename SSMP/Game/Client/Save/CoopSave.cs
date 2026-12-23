@@ -1332,6 +1332,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.SubmarineLeaves:
                 OnSubmarineLeaves(player, update);
                 break;
+            case CoopSaveUpdateKind.PicksByTell:
+                OnPicksByTell(player, update);
+                break;
             case CoopSaveUpdateKind.LavaChase:
                 OnLavaChase(player, update);
                 break;

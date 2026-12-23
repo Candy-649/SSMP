@@ -1094,6 +1094,7 @@ internal static partial class SharedDice {
             PastPickers.Remove(fsm);
         }
 
+        ForgetPicksByTell(Left);
         ForgetTables();
     }
 
@@ -1187,7 +1188,16 @@ internal static partial class SharedDice {
         }
 
         if (named is { OfRoom: false }) {
+            var pick = PickByTell(named, self);
+            if (pick != null) {
+                GoOnFromTellBefore(fsm, named);
+            }
+
             Rolling(NextSeedOf(named, Identify(self, fsm), thing), EnterCall(orig, self));
+            if (pick != null) {
+                KeepPickByTell(fsm, pick, named.Name);
+            }
+
             return;
         }
 
@@ -1732,6 +1742,12 @@ internal static partial class SharedDice {
         /// <see cref="RoomRollName"/>).
         /// </summary>
         public bool OfRoom { get; } = ofRoom;
+
+        /// <summary>
+        /// What the tells that came to it started from, if it rolls under the name of a tell (see
+        /// <see cref="RollByTell"/>).
+        /// </summary>
+        public GameObject? Teller { get; set; }
 
         /// <summary>
         /// Whether it rolled since it was settled whose game runs the room, and not only as the room loaded.

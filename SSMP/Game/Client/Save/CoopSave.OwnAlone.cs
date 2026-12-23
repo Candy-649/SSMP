@@ -34,8 +34,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// Not into a move that reaches beyond the creature, like the call of a gull that lets another one out, which nothing
 /// would take back where that game's picked another (see <see cref="ReachesOthers"/>), nor by what each game counts for
-/// itself, like the health by which a boss goes into its next part (see <see cref="ChoosesByOwnValue"/>). With three or
-/// four players, each creature goes by the player whose game runs it, whatever comes of the others.
+/// itself, like the health by which a boss goes into its next part (see <see cref="ChoosesByOwnValue"/>), whether it is
+/// the first step that it takes by itself or one after it (see <see cref="WaitsAhead"/>). With three or four players,
+/// each creature goes by the player whose game runs it, whatever comes of the others.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -85,6 +86,21 @@ internal partial class CoopSave {
     /// </summary>
     private bool MayGoAlone(Fsm fsm, FsmState toState) {
         return !ChoosesByOwnValue(fsm.ActiveState) && !ReachesOthers(fsm, toState);
+    }
+
+    /// <summary>
+    /// Whether a state machine that went on by itself as nothing came of the game that runs its creature, and is ahead
+    /// of that game since, waits for the step of that game before it goes into a move that reaches beyond the creature
+    /// (see <see cref="ReachesOthers"/>), unless that step came already: that game may have gone another way meanwhile.
+    /// A boss that went on so through its choice to its throw threw its pins, as it drew back there, and what throws
+    /// them picked otherwise in each game from then on (two test games, 12-23). Not one of a part, of whose steps the
+    /// others are told only those that they wait for (see TakeStepHere).
+    /// </summary>
+    private bool WaitsAhead(Fsm fsm, FsmState toState) {
+        return KeptOwnSteps(fsm) is { } steps && steps.Exists(own => own.Alone) &&
+               !OwnCreatures.IsPart(fsm.GameObject) && ReachesOthers(fsm, toState) &&
+               !(_keptOwnSteps.TryGetValue(fsm, out var kept) &&
+                 kept.Exists(each => each.Step.StateName == toState.Name));
     }
 
     /// <summary>

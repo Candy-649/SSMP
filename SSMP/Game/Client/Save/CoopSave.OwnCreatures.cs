@@ -841,6 +841,7 @@ internal partial class CoopSave {
         RegisterRunnerHooks();
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
+        SharedDice.PickedByTell = TellPickByTell;
         GamePatcher.LetChildOut = OnChildLetOut;
         RegisterBroughtBackHooks();
         _hooks.Add(
@@ -1417,7 +1418,8 @@ internal partial class CoopSave {
         // another state machine of the creature tells it (see CoopSave.OwnAlone)
         var forChoice = waitedFor && !endsRun && !byItself && !byNoise && !byBeat && !byWave ||
                         otherwise && !toldInEveryGame;
-        var forStart = follows && way != null && !byNoise && !byWave && WaitsForStart(self, toState);
+        var forStart = follows && way != null && !byNoise && !byWave && WaitsForStart(self, toState) ||
+                       follows && WaitsAhead(self, toState);
         var waitsHere = follows && !dies && !dances && !PlaysOwnLeap(machine, toState) &&
                         !GoesByItselfBeforeFight(self, toState) &&
                         (WaitsAfterOwnTalk(self) ||

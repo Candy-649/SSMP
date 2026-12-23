@@ -53,10 +53,12 @@ internal static partial class SharedDice {
     /// <param name="reader">What the picks are read from.</param>
     /// <param name="fsm">The state machine.</param>
     /// <param name="but">The state whose own picks go on from those here, or null for none.</param>
+    /// <param name="whose">Which past picks they are, for the log.</param>
     public static void PutPastPicks(
         BinaryReader reader,
         HutongGames.PlayMaker.Fsm fsm,
-        HutongGames.PlayMaker.FsmState? but = null
+        HutongGames.PlayMaker.FsmState? but = null,
+        string whose = "there in the game whose step it is put to"
     ) {
         var picks = PastPickersOf(fsm);
         var count = ReadCount(reader);
@@ -83,8 +85,7 @@ internal static partial class SharedDice {
                 : ScenePath.Get(fsm.GameObject.transform);
             Logger.Info(
                 $"[Own creatures] '{place}' picks at '{pick.State.Name}' of " +
-                $"'{fsm.Name}' from the past picks there in the game whose step it is put to, " +
-                $"{PastOf(setUp, inARow, missed)}, rather than its own, " +
+                $"'{fsm.Name}' from the past picks {whose}, {PastOf(setUp, inARow, missed)}, rather than its own, " +
                 PastOf(pick.setupArrays, pick.trackingInts, pick.trackingIntsMissed)
             );
             pick.setupArrays = setUp;

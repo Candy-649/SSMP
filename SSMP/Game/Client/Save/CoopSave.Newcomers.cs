@@ -110,6 +110,7 @@ internal partial class CoopSave {
         // How often what rolls by the dice of the room rolled here, after what goes off there as they come in, which
         // rolls what it rolled here so
         SendRoomCountsTo(member);
+        SendPicksByTellTo(member);
 
         // The rings that the local player holds here (see CoopSave.PullRings), and the plates of doors that are down
         // here (see SendDownDoorPlatesTo). The plates that the local player stands on feel the local player's body in

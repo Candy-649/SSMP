@@ -75,6 +75,10 @@ internal partial class BossRoomCoop {
             typeof(HeroAnimationController).GetMethod("StartControlToIdle", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroAnimationController, bool>, HeroAnimationController, bool>(OnStartControlToIdle)
         );
+        _hooks.Add(
+            typeof(InteractableBase).GetMethod("EnableInteraction", InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<InteractableBase>, InteractableBase>(OnInteractionEnds)
+        );
     }
 
     /// <summary>
@@ -145,6 +149,25 @@ internal partial class BossRoomCoop {
             freed.RegainedControl = false;
             freed.StartedAnimation = false;
             freed.EnabledPause = false;
+        }
+    }
+
+    /// <summary>
+    /// Forgets that an interaction took control from the local player as it ends by itself while they wait for the
+    /// others, which would have given it back. A talk whose last state closes its box ends a moment later, as the box is
+    /// gone, by when the wait had given control back and with that ended what blocked it: the game had nothing left to
+    /// give back, and the player who was through the talk first was held again as the fight started, for good, until a
+    /// blow of the boss (two test games, 12-23: they stood still for all of a fight).
+    /// </summary>
+    private void OnInteractionEnds(Action<InteractableBase> orig, InteractableBase self) {
+        orig(self);
+        foreach (var freed in FreedHeroes()) {
+            if (freed.Interaction == self) {
+                freed.RegainedControl = false;
+                freed.StartedAnimation = false;
+                freed.Interaction = null;
+                Logger.Info($"The interaction with '{self.name}' is over during the wait, and holds the player no more");
+            }
         }
     }
 

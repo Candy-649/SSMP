@@ -972,5 +972,14 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Scene"/> names its scene, <see cref="CoopSaveUpdate.Amounts"/> holds the number of the
     /// place and <see cref="CoopSaveUpdate.Values"/> the way that the film shows it going.
     /// </summary>
-    SubmarineLeaves
+    SubmarineLeaves,
+
+    /// <summary>
+    /// What the picks at random of a part of the room that a creature told to go kept of their past picks after a pick
+    /// in the game that runs the creature (see SharedDice.TellPicks): <see cref="CoopSaveUpdate.Scene"/>,
+    /// <see cref="CoopSaveUpdate.ObjectPath"/> and <see cref="CoopSaveUpdate.FsmName"/> name the state machine of the
+    /// part, <see cref="CoopSaveUpdate.Names"/> holds the name of the tell that it picked by, and
+    /// <see cref="CoopSaveUpdate.Bytes"/> what its picks kept.
+    /// </summary>
+    PicksByTell
 }

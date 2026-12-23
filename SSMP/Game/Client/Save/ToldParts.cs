@@ -174,7 +174,7 @@ internal static class ToldParts {
                 return;
             }
 
-            NameMachines(told, name);
+            NameMachines(told, name, SharedDice.TellerOf(senderObject) ?? senderObject);
         } catch (Exception e) {
             SayFailed(e);
         }
@@ -262,7 +262,8 @@ internal static class ToldParts {
     /// </summary>
     /// <param name="told">What was told.</param>
     /// <param name="name">The name.</param>
-    private static void NameMachines(ToldMachines told, string name) {
+    /// <param name="teller">What the tells started from, like a creature.</param>
+    private static void NameMachines(ToldMachines told, string name, GameObject teller) {
         GameObject? last = null;
         foreach (var machine in told.Machines) {
             var gameObject = machine.gameObject;
@@ -272,8 +273,8 @@ internal static class ToldParts {
 
             last = gameObject;
             var partName = name + PartStart + ScenePath.Get(machine.transform, told.Target);
-            SharedDice.RollByName(gameObject, partName);
-            var under = NameWhatIsOff(gameObject, partName);
+            SharedDice.RollByTell(gameObject, partName, teller);
+            var under = NameWhatIsOff(gameObject, partName, teller);
             Logger.Info(
                 $"[Told parts] '{ScenePath.Get(machine.transform)}' rolls under '{partName}' from now on" +
                 (under > 0 ? $", and so do {under} state machine(s) under it that are off" : "")
@@ -288,8 +289,9 @@ internal static class ToldParts {
     /// </summary>
     /// <param name="told">The object.</param>
     /// <param name="name">The name it was given.</param>
+    /// <param name="teller">What the tells started from.</param>
     /// <returns>How many state machines that is.</returns>
-    private static int NameWhatIsOff(GameObject told, string name) {
+    private static int NameWhatIsOff(GameObject told, string name, GameObject teller) {
         var count = 0;
         foreach (var machine in told.GetComponentsInChildren<PlayMakerFSM>(true)) {
             var part = machine.gameObject;
@@ -298,7 +300,8 @@ internal static class ToldParts {
                 continue;
             }
 
-            SharedDice.RollByName(part, name + PartStart + ScenePath.Get(machine.transform, told.transform));
+            var partName = name + PartStart + ScenePath.Get(machine.transform, told.transform);
+            SharedDice.RollByTell(part, partName, teller);
             count++;
         }
 
