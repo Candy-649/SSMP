@@ -177,7 +177,7 @@ internal partial class CoopSave {
     /// the local player waits crouching until every one of them reached for theirs too.
     /// </summary>
     private void OnLocalClothesGrab(Fsm fsm) {
-        var cloakless = GetCheckedMembers().FindAll(member => member.CrestType == CrestType.Cloakless);
+        var cloakless = GetCheckedMembers().FindAll(TakesTheirsBackToo);
         if (cloakless.Count == 0) {
             return;
         }
@@ -207,11 +207,20 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a member takes theirs back along with the local player: one who is without them, and everyone where the
+    /// local player reaches for theirs while they wear them, as a debug trip to the room has it. By one alone there, the
+    /// creature that holds them stayed in the other game, and had the last one of the fight laugh there as its wave
+    /// called it, which that one does not hear while it laughs: the fight could not be won (two test games, 12-23).
+    /// </summary>
+    private static bool TakesTheirsBackToo(ClientPlayerData member) =>
+        member.CrestType == CrestType.Cloakless || !IsInPrisonClothes();
+
+    /// <summary>
     /// Whether every other member without their clothes reached for them, which lets a grab that waits go.
     /// </summary>
     private bool AreClothesGrabbersReady() {
         return GetCheckedMembers().TrueForAll(member =>
-            member.CrestType != CrestType.Cloakless || _membersReadyToGrab.Contains(member.Id)
+            !TakesTheirsBackToo(member) || _membersReadyToGrab.Contains(member.Id)
         );
     }
 
