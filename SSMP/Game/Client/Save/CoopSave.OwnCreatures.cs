@@ -8251,12 +8251,16 @@ internal partial class CoopSave {
     /// shield, still at the end of its stab here after its catch, as the stab leads on there. Not one that a way out of
     /// the state here leads into, which is its next step, as a walk that the scene host's took out of the stand that
     /// the walk ends in (see <see cref="WayInto"/>), nor one for a member who has just come in, whose creature is put
-    /// into the step from where the room started it.
+    /// into the step from where the room started it. Nor one out of a state that picks a move at random, which starts
+    /// the move picked there, all of it yet to come here: the showman of the stage picked to whirl there with 352
+    /// health, at a blow of this game's player that was yet to be taken off, and roared here with 349, under the 350
+    /// of its second part, so that each game played a move of its own for 2.5 s (two test games, 12-24).
     /// </summary>
     private bool PassedOnItsWay(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount != OwnToldPart && update.LeftThere is { } left && fsm.ActiveState is { } at &&
                at.Name != update.StateName && fsm.GetState(update.StateName) is { } state &&
-               fsm.GetState(left) is { } split && KeptOwnSteps(fsm) is [var first, ..] &&
+               fsm.GetState(left) is { } split && !GamePatcher.PicksAMove(split) &&
+               KeptOwnSteps(fsm) is [var first, ..] &&
                first.State != update.StateName && LeadsStraightInto(split, update.StateName) &&
                LeadsStraightInto(split, first.State) && WayInto(fsm, update.StateName) == null &&
                WayOnLeadsTo(fsm, state, at.Name, [], false);
