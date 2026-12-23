@@ -93,7 +93,7 @@ internal static partial class SharedDice {
             if (HasActions(state)) {
                 var actions = state.Actions;
                 for (var place = 0; place < actions.Length; place++) {
-                    if (actions[place] is { } action && RollingActionSet.Contains(action.GetType().Name)) {
+                    if (actions[place] is { } action && Rolls(action)) {
                         rollers.Add(Identify(objectName, fsmName, state.Name, place));
                     }
                 }

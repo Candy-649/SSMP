@@ -2785,12 +2785,17 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The names of the variables of what a state worked with, which go with the step out of it: what it worked out,
-    /// the objects that it found by where a player is (see <see cref="FoundByLooksIn"/>), and what of the creature it
-    /// holds, like the point of its round that it makes for (see ToldValues.OwnPiecesHeldBy).
+    /// the objects that it found by where a player is (see <see cref="FoundByLooksIn"/>) or picked at random, and what
+    /// of the creature it holds, like the point of its round that it makes for (see ToldValues.OwnPiecesHeldBy). A pick
+    /// comes out alike in every game by the same dice, but one of a round of a search that goes silently is made by the
+    /// game that runs the creature alone (see <see cref="Search"/>): the white stag of the clover woods, which picks a
+    /// point to come out at once more while that is too near to the player, came out at another than there in 25 of 140
+    /// of its leaps, the one that it had picked first here, up to 24 away (two test games, 12-23).
     /// </summary>
     private static IEnumerable<string> WorkedWith(FsmState state) {
         return state.Actions.Where(action => action.Enabled).SelectMany(
             action => Entity.Action.FsmReader.ValueVariablesOf(action).Concat(ToldValues.OwnPiecesHeldBy(action))
+                .Concat(SharedDice.Rolls(action) ? ToldValues.ObjectsStoredBy(action) : [])
         ).Concat(FoundByLooksIn(state));
     }
 

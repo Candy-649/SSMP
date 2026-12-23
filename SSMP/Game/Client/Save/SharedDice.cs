@@ -190,6 +190,13 @@ internal static partial class SharedDice {
     private static readonly HashSet<string> RollingActionSet = new(RollingActionNames, StringComparer.Ordinal);
 
     /// <summary>
+    /// Whether an action rolls as it starts (see <see cref="RollingActionNames"/>).
+    /// </summary>
+    internal static bool Rolls(FsmStateAction action) {
+        return RollingActionSet.Contains(action.GetType().Name);
+    }
+
+    /// <summary>
     /// The actions of state machines that check something that only the player of their own game has: the crest they
     /// wear, a tool they have on them. What the partner set off is about the partner, and only their game knows these
     /// of them: a creature that turns on a player who binds, unless they wear a crest that binds another way, judged a
