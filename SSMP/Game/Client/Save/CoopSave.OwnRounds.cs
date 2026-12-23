@@ -127,11 +127,14 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state is one of a round that a state machine goes by itself: the ways that its states take by what they
     /// do themselves lead from it back to it (see <see cref="WayOnLeadsTo"/>), and so its steps may go on for good with
-    /// none that waits for the scene host's.
+    /// none that waits for the scene host's. However many states it may go through, as it is found once for each: a fly
+    /// that bounces about comes back into its flight by the 17th of them, one more than are looked at on the way to a
+    /// step (see <see cref="MaxWayInSteps"/>), so no bounce of it was compared, and it flew on 0.4 s behind, 3 apart,
+    /// for as long as it lived (two test games, 12-23).
     /// </summary>
     private bool GoesRound(Fsm fsm, FsmState state) {
         if (!_goesRound.TryGetValue(state, out var goes)) {
-            goes = WayOnLeadsTo(fsm, state, state.Name, [], false);
+            goes = WayOnLeadsTo(fsm, state, state.Name, [], false, most: int.MaxValue);
             _goesRound[state] = goes;
         }
 

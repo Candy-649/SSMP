@@ -161,6 +161,12 @@ internal partial class CoopSave {
     private const int OwnShownValue = 10;
 
     /// <summary>
+    /// Where in those values how long its state machine has been in that state here is, in seconds of the time that the
+    /// state's timers go by (see <see cref="GoOnInStateAsThere"/>).
+    /// </summary>
+    private const int OwnStateTimeValue = 11;
+
+    /// <summary>
     /// Where in the values of an update of a creature that every game runs by itself its speed is, with how it falls
     /// after it (see <see cref="GoOnAsThere"/>).
     /// </summary>
@@ -170,7 +176,7 @@ internal partial class CoopSave {
     /// Where in the values of an update of a creature that every game runs by itself its health is, which a member who
     /// has just come into the room is told with it (see TellOwnState).
     /// </summary>
-    private const int OwnHealthValue = 11;
+    private const int OwnHealthValue = 12;
 
     /// <summary>
     /// The most steps that a state machine takes through the states between on its way into a step of the scene host's
@@ -2989,7 +2995,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells a member who has come into the room which state a state machine of a creature that every game runs by
-    /// itself, or of a part of one, is in here, what it keeps of all that it did so far (see
+    /// itself, or of a part of one, is in here and for how long, what it keeps of all that it did so far (see
     /// <see cref="ToldValues.KeptBy"/>), whether it is shown here, and the creature's health. Not of one that is in
     /// none, as the game never ran it: the word of one that has not even an empty name of a state could not be written,
     /// and all that went with it was lost, so that the user, who came into a room of eight such guards, was told
@@ -3025,6 +3031,7 @@ internal partial class CoopSave {
         // Whether it is shown here, as the states that show it and hide it made it (see OnOwnCreature)
         var shown = thing.TryGetComponent<Renderer>(out var look) && look.enabled;
         update.Values.Add(shown ? 1f : 0f);
+        update.Values.Add(state.StateTime);
 
         // Their own has all its health, which the blows before they came took here, and counts its deaths from as many
         // as it had here, of one that came back from them (see OwnCreatures.TakeDeath)
@@ -3807,13 +3814,14 @@ internal partial class CoopSave {
             // what it keeps there of all that it did, as at a step that it takes as it comes (see PutAtSceneHostsStep):
             // the creature it fights, if it fights the room's creatures (see CoopSave.OwnFighters), and the point of
             // its round that a flyer makes for, which its own picked anew from the start of the round
-            if (newest && update.Values.Count > OwnHealthValue) {
+            if (newest && update.PartCount == OwnToldPart) {
                 using var reader = new BinaryReader(new MemoryStream(update.Bytes));
-                ToldValues.Read(reader).ApplyAtJoin(fsm);
+                ToldValues.Read(reader);
                 SharedDice.PutPastPicks(reader, fsm);
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 ReadSwitches(reader);
                 GamePatcher.PutWalk(reader, creature, true);
+                GoOnInStateAsThere(fsm, update);
             }
 
             if (newest && update.PartCount != OwnToldPart) {
@@ -3922,9 +3930,12 @@ internal partial class CoopSave {
         // behind here, still on its way to the guard that parried a blow of this game's player there (review)
         _waysThrough.Remove(fsm);
 
-        // A step that it did not get to by itself is a move of its fight (see CoopSave.OwnRounds)
+        // A step that it did not get to by itself is a move of its fight (see CoopSave.OwnRounds): not one of a state
+        // machine that makes no move of it, which no blow set off there and which leaves it where it is here, like the
+        // walk of an automaton, which stops after a count of its steps
         _roundsOff.Remove(fsm);
-        if (update.PartCount != OwnToldPart && !_settingOntoLatest && !_takingKeptSteps) {
+        if (update.PartCount != OwnToldPart && !_settingOntoLatest && !_takingKeptSteps &&
+            (MakesMoves(fsm) || update.PartCount is OwnStruckPart or OwnHostStruckPart)) {
             NoteFight(creature);
         }
 
@@ -3998,6 +4009,9 @@ internal partial class CoopSave {
         }
 
         HoldForTheFrame(fsm);
+        if (update.PartCount == OwnToldPart) {
+            GoOnInStateAsThere(fsm, update);
+        }
 
         // A creature that came out on the way here may have been given its health anew by it, like a crawler that a boss
         // calls out
@@ -6286,11 +6300,13 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself gets from the state it is in to another
     /// (see <see cref="ReachesByItself"/>), with the events that it is told on the way, each of which takes it on
-    /// whatever its state goes by.
+    /// whatever its state goes by. Back into the state that it is in once it has gone all its round (see
+    /// <see cref="GoesRound"/>).
     /// </summary>
     private bool Reaches(Fsm fsm, string stateName, HashSet<string> told, bool touched = false) {
         return fsm.ActiveState is { } from && !_heldOwnSteps.ContainsKey(fsm) &&
-               WayOnLeadsTo(fsm, from, stateName, told, true, touched);
+               (WayOnLeadsTo(fsm, from, stateName, told, true, touched) ||
+                from.Name == stateName && GoesRound(fsm, from));
     }
 
     /// <summary>
@@ -6316,13 +6332,15 @@ internal partial class CoopSave {
     /// <param name="told">The events that it is told on the way.</param>
     /// <param name="isIn">Whether it is in the state that it goes on from.</param>
     /// <param name="touched">Whether a thing touched it into the state that it goes on to there.</param>
+    /// <param name="most">How many states are looked at at most.</param>
     private bool WayOnLeadsTo(
         Fsm fsm,
         FsmState from,
         string stateName,
         HashSet<string> told,
         bool isIn,
-        bool touched = false
+        bool touched = false,
+        int most = MaxWayInSteps
     ) {
         var seen = new HashSet<FsmState> { from };
         var next = new Queue<FsmState>();
@@ -6359,7 +6377,7 @@ internal partial class CoopSave {
                     return true;
                 }
 
-                if (seen.Count < MaxWayInSteps && seen.Add(to)) {
+                if (seen.Count < most && seen.Add(to)) {
                     next.Enqueue(to);
                 }
             }

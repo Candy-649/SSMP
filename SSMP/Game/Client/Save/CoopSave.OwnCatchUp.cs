@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -174,51 +175,14 @@ internal partial class CoopSave {
             return;
         }
 
-        var ran = new List<string>();
-        var tweened = new HashSet<GameObject>();
-        var eased = false;
-        var clips = new HashSet<tk2dSpriteAnimator>();
-        foreach (var action in state.Actions) {
-            if (!action.Enabled || action.Finished) {
-                continue;
-            }
-
-            if (RunOnBy(action, since)) {
-                ran.Add(NoteOf(action));
-                eased |= action is AnimatePositionTo or AnimatePositionToV2 or AnimateRigidBody2DPositionTo or
-                    AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or AnimateXPositionTo or
-                    AnimateYPositionTo or EasePosX;
-                continue;
-            }
-
-            switch (action) {
-                // The tween that it set off on what it moves, which has not started yet: not one of another state
-                // machine there, which would end before its time (review of 188c2fb: the tweens of the creature were
-                // run on, which the action may not move)
-                case iTweenFsmAction { itweenEvents: { } events } when tweened.Add(events.gameObject):
-                    foreach (var tween in events.GetComponents<iTween>()) {
-                        if (!tween.isRunning) {
-                            TweenTime?.SetValue(tween, (float) TweenTime.GetValue(tween) + since);
-                            ran.Add($"its tween of '{events.gameObject.name}'");
-                        }
-                    }
-
-                    break;
-                default:
-                    if (ClipDoneEvent(action) != null && ClipOf(action) is { } animator &&
-                        ClipProgress(animator) != null) {
-                        clips.Add(animator);
-                    }
-
-                    break;
-            }
-        }
+        var moves = GoingOn(state).Any(MovesFromStart);
+        var ran = RunTimersOn(state, since);
 
         // What no tween or ease moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段"),
         // the ways that the steps gave it one: both where it goes on as the scene host's did then (see GoesOnAsThere),
         // as every state machine of it moved that one since, otherwise those that they changed its speed in, as this
         // one does
-        if (speed is { } before && tweened.Count == 0 && !eased &&
+        if (speed is { } before && !moves &&
             OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body)) {
             var asThere = GoesOnAsThere(fsm, latest);
             var across = asThere || !Mathf.Approximately(body.linearVelocity.x, before.x);
@@ -234,26 +198,131 @@ internal partial class CoopSave {
 
         // What a round had left to make up is made up by that (see CoopSave.OwnRounds): made up once more, a gull that the
         // user came in on was as much ahead at its next turn (two test games, 12-22)
+        var clips = ClipsOf(state);
         if (ran.Count > 0 || clips.Count > 0) {
             _roundsOff.Remove(fsm);
         }
 
-        // The clips last, each once: one that ends takes the state machine out of the state, and what was not run on
-        // by then would be of the next (review of 188c2fb)
-        foreach (var animator in clips) {
-            if (fsm.ActiveState != state) {
-                break;
-            }
-
-            ran.Add($"its clip '{animator.CurrentClip?.name}'");
-            PlayClipOn(animator, since);
-        }
-
+        RunClipsOn(fsm, state, clips, since, ran);
         if (ran.Count > 0) {
             Logger.Info(
                 $"[Own creatures] '{latest.ObjectPath}' goes on in '{state.Name}' of '{fsm.Name}' as far as it would " +
                 $"have in the {since:F2}s since the step came here: {string.Join(", ", ran)}"
             );
+        }
+    }
+
+    /// <summary>
+    /// Has a state machine of a creature that every game runs by itself, in the game of a member who has just come into
+    /// the room, be as far on in its state as in the game that told of it (see <see cref="TellOwnState"/>), which has
+    /// been in it for a while: its timers run on by how much longer that one was in it, or back where this one was,
+    /// and so does the clip that ends it, but never back. What it keeps of numbers stands as there after that, as the
+    /// state worked some of it out once more as it started here. Begun anew there, the step of an automaton that was
+    /// about to put down its foot took it a whole step on, on the other foot, whose steps are longer: 2.4 apart by
+    /// then, and 8.9 after 14 s; and a flyer that was about to turn round slowed down for all of 1.25 s once more, 4.1
+    /// apart (two test games, 12-23). Not where an ease or a tween of the state moves something from where it stood as
+    /// the state started, which is not told: that takes all of its time from where the thing is now.
+    /// </summary>
+    private void GoOnInStateAsThere(Fsm fsm, CoopSaveUpdate update) {
+        if (fsm.ActiveState is not { } state || state.Name != update.StateName) {
+            return;
+        }
+
+        var longer = update.Values[OwnStateTimeValue] + Time.unscaledTime - update.CameAt - state.StateTime;
+        var runs = !GoingOn(state).Any(MovesFromStart);
+        var ran = runs ? RunTimersOn(state, longer) : [];
+        using (var reader = new BinaryReader(new MemoryStream(update.Bytes))) {
+            ToldValues.Read(reader).ApplyAtJoin(fsm);
+        }
+
+        if (runs && longer > 0f) {
+            RunClipsOn(fsm, state, ClipsOf(state), longer, ran);
+        }
+
+        if (ran.Count > 0) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' has been in '{state.Name}' of '{fsm.Name}' for " +
+                $"{Mathf.Abs(longer):F2}s {(longer < 0f ? "less" : "more")} there than here, and is as far on in it " +
+                $"as there: {string.Join(", ", ran)}"
+            );
+        }
+    }
+
+    /// <summary>
+    /// The actions of a state that go on in it.
+    /// </summary>
+    private static IEnumerable<FsmStateAction> GoingOn(FsmState state) {
+        return state.Actions.Where(action => action.Enabled && !action.Finished);
+    }
+
+    /// <summary>
+    /// Whether an action moves something over a while from where that stood as its state started, by an ease or a
+    /// tween.
+    /// </summary>
+    private static bool MovesFromStart(FsmStateAction action) {
+        return action is iTweenFsmAction or AnimatePositionBy or AnimatePositionTo or AnimatePositionToV2 or
+            AnimateRigidBody2DPositionTo or AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or
+            AnimateXPositionTo or AnimateYPositionTo or EasePosX;
+    }
+
+    /// <summary>
+    /// Has what a state counts by its own clock run on by a while, or back (see <see cref="RunOnBy"/>), and the tweens
+    /// that it has just set off, and gives what did, for the log.
+    /// </summary>
+    private static List<string> RunTimersOn(FsmState state, float by) {
+        var ran = new List<string>();
+        var tweened = new HashSet<GameObject>();
+        foreach (var action in GoingOn(state)) {
+            if (RunOnBy(action, by)) {
+                ran.Add(NoteOf(action));
+                continue;
+            }
+
+            // The tween that it set off on what it moves, which has not started yet: not one of another state machine
+            // there, which would end before its time (review of 188c2fb: the tweens of the creature were run on, which
+            // the action may not move)
+            if (action is iTweenFsmAction { itweenEvents: { } events } && tweened.Add(events.gameObject)) {
+                foreach (var tween in events.GetComponents<iTween>()) {
+                    if (!tween.isRunning) {
+                        TweenTime?.SetValue(tween, (float) TweenTime.GetValue(tween) + by);
+                        ran.Add($"its tween of '{events.gameObject.name}'");
+                    }
+                }
+            }
+        }
+
+        return ran;
+    }
+
+    /// <summary>
+    /// The clips of a state whose end, or a frame of which, sets something off, each once.
+    /// </summary>
+    private static HashSet<tk2dSpriteAnimator> ClipsOf(FsmState state) {
+        return [
+            ..GoingOn(state)
+                .Where(action => (ClipDoneEvent(action) ?? ClipFrameEvent(action)) != null)
+                .Select(ClipOf).OfType<tk2dSpriteAnimator>().Where(animator => ClipProgress(animator) != null)
+        ];
+    }
+
+    /// <summary>
+    /// Has the clips of a state play on by a while, after all else of it: one that ends takes the state machine out of
+    /// the state, and what was not run on by then would be of the next (review of 188c2fb).
+    /// </summary>
+    private static void RunClipsOn(
+        Fsm fsm,
+        FsmState state,
+        HashSet<tk2dSpriteAnimator> clips,
+        float by,
+        List<string> ran
+    ) {
+        foreach (var animator in clips) {
+            if (fsm.ActiveState != state) {
+                return;
+            }
+
+            ran.Add($"its clip '{animator.CurrentClip?.name}'");
+            PlayClipOn(animator, by);
         }
     }
 
@@ -287,9 +356,9 @@ internal partial class CoopSave {
                     by = Mathf.Max(0f, by - delay);
                 }
 
-                EaseTime.SetValue(
-                    ease, (float) EaseTime.GetValue(ease) + (ease.speed.IsNone ? by : by * ease.speed.Value)
-                );
+                // Back to its start at the most
+                by *= ease.speed.IsNone ? 1f : ease.speed.Value;
+                EaseTime.SetValue(ease, Mathf.Max(0f, (float) EaseTime.GetValue(ease) + by));
                 return true;
             default:
                 return false;
