@@ -78,7 +78,8 @@ internal partial class CoopSave {
     /// <summary>
     /// All the children of each line that a creature picked from by a roll here, out of it or in it, each with its whole
     /// name, its name without its number and the number (see <see cref="NumberOf"/>), in the order of their numbers, and
-    /// the same children as a set: those in it as it was first picked from, and each other one as it is first found in
+    /// the same children as a set: each one that left it, from before the first pick on (see
+    /// <see cref="NoteLineMove"/>), those in it as it was first picked from, and each other one as it is first found in
     /// it (see <see cref="PickAmongAll"/>).
     /// </summary>
     private static readonly Dictionary<GameObject, (List<(GameObject Child, string Whole, string Name, int Number)> All,
@@ -248,18 +249,8 @@ internal partial class CoopSave {
 
         var unread = false;
         foreach (Transform child in folder.transform) {
-            foreach (var machine in child.GetComponents<PlayMakerFSM>()) {
-                if (machine.Fsm.States is { Length: > 0 } states && !states[0].IsInitialized) {
-                    unread = true;
-                    continue;
-                }
-
-                line |= machine.FsmStates.Any(state => state.Actions.Any(action => action is SetParent {
-                    gameObject.OwnerOption: OwnerDefaultOption.UseOwner
-                } or SetTransformParent { gameObject.OwnerOption: OwnerDefaultOption.UseOwner }));
-            }
-
-            if (line) {
+            if (PutsItselfElsewhere(child.gameObject, ref unread)) {
+                line = true;
                 break;
             }
         }
@@ -272,14 +263,40 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a state machine of an object puts it under another parent itself (see <see cref="IsLine"/>).
+    /// </summary>
+    /// <param name="child">The object.</param>
+    /// <param name="unread">Set where one of its state machines cannot be read yet.</param>
+    private static bool PutsItselfElsewhere(GameObject child, ref bool unread) {
+        foreach (var machine in child.GetComponents<PlayMakerFSM>()) {
+            if (machine.Fsm.States is { Length: > 0 } states && !states[0].IsInitialized) {
+                unread = true;
+                continue;
+            }
+
+            if (machine.FsmStates.Any(state => state.Actions.Any(action => action is SetParent {
+                    gameObject.OwnerOption: OwnerDefaultOption.UseOwner
+                } or SetTransformParent { gameObject.OwnerOption: OwnerDefaultOption.UseOwner }))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The line that an action of a creature that every game runs by itself, or of a part of it, or of the summoner of
     /// the fights with the giant bone flyer, picks a child of by a roll (see <see cref="Lines"/>), or the object that
     /// it picks a child of to tell it something or go to it (see <see cref="ChildPicksIn"/>), which it picks from as
-    /// from a line, or null for any other pick.
+    /// from a line, or null for any other pick. So does what such a creature tells to go, which rolls the same dice in
+    /// every game too (see <see cref="ToldParts"/>): each pin that a boss sends up takes one of the loose ones on the
+    /// ground with it, and as two of those came back to the ground in another order in one game, each took another from
+    /// then on, which flew from elsewhere (two test games, 12-23).
     /// </summary>
     private static GameObject? LineOf(GetRandomChild pick) {
         if (OwnCreatures.Count == 0 || pick.Fsm is not { } fsm || fsm.GameObject is not { } picker || picker == null ||
-            !OwnCreatures.Has(picker) && !OwnCreatures.IsPart(picker) && !IsOwnSummoner(fsm) ||
+            !OwnCreatures.Has(picker) && !OwnCreatures.IsPart(picker) && !IsOwnSummoner(fsm) &&
+            SharedDice.NameOf(picker) == null ||
             fsm.GetOwnerDefaultTarget(pick.gameObject) is not { } line || line == null ||
             !IsLine(line) && !ChildPicksIn(pick.State).Contains(MachineKeys.PlaceOf(pick))) {
             return null;
@@ -295,7 +312,9 @@ internal partial class CoopSave {
     /// </summary>
     private static void PickFromLine(GetRandomChild pick, GameObject line) {
         var picker = pick.Fsm.GameObject;
-        var pickerName = IsOwnSummoner(pick.Fsm) ? ScenePath.Get(picker.transform) : OwnCreatures.PlaceOf(picker);
+        var pickerName = OwnCreatures.Has(picker) || OwnCreatures.IsPart(picker)
+            ? OwnCreatures.PlaceOf(picker)
+            : ScenePath.Get(picker.transform);
         var inIt = new List<GameObject>();
         foreach (Transform child in line.transform) {
             inIt.Add(child.gameObject);
@@ -346,24 +365,11 @@ internal partial class CoopSave {
             return null;
         }
 
-        if (!LineMembers.TryGetValue(line, out var members)) {
-            members = ([], []);
-            LineMembers[line] = members;
-        }
-
-        var all = members.All;
         foreach (var child in inIt) {
-            if (!members.Known.Add(child)) {
-                continue;
-            }
-
-            var whole = child.name;
-            var (name, number) = NumberOf(whole);
-            var at = all.FindIndex(each => string.CompareOrdinal(each.Name, name) > 0 ||
-                each.Name == name && each.Number > number);
-            all.Insert(at < 0 ? all.Count : at, (child, whole, name, number));
+            KeepInLine(line, child);
         }
 
+        var all = LineMembers[line].All;
         List<string>? passed = null;
         int drawn;
         while (true) {
@@ -381,6 +387,27 @@ internal partial class CoopSave {
             (passed != null ? $", after {string.Join(", ", passed)}, which were out" : "")
         );
         return all[drawn].Child;
+    }
+
+    /// <summary>
+    /// Keeps a child of a line among all of its children, where it goes by its number (see <see cref="LineMembers"/>).
+    /// </summary>
+    private static void KeepInLine(GameObject line, GameObject child) {
+        if (!LineMembers.TryGetValue(line, out var members)) {
+            members = ([], []);
+            LineMembers[line] = members;
+        }
+
+        if (!members.Known.Add(child)) {
+            return;
+        }
+
+        var all = members.All;
+        var whole = child.name;
+        var (name, number) = NumberOf(whole);
+        var at = all.FindIndex(each => string.CompareOrdinal(each.Name, name) > 0 ||
+            each.Name == name && each.Number > number);
+        all.Insert(at < 0 ? all.Count : at, (child, whole, name, number));
     }
 
     /// <summary>
@@ -435,17 +462,24 @@ internal partial class CoopSave {
     /// Notes a child that an action put under another parent (see GamePatcher.LineMoved): one that left a line (see
     /// <see cref="Lines"/>), and says one that came back to one, where it is in the line and how long after it left, in
     /// every game: when the barbs came back, by which a roll that comes to one takes it or rolls again, was not in the
-    /// log (USER 12-07 "加日志，查不到就加日志").
+    /// log (USER 12-07 "加日志，查不到就加日志"). One that puts itself out of an object makes that a line, which has
+    /// that one among all its children, picked from here before or not: of the five corpses that a boss throws, the
+    /// one thrown first in one game had left before the first pick in the other, whose picks went by four from then on
+    /// (two test games, 12-23).
     /// </summary>
     /// <param name="moved">The child.</param>
     /// <param name="before">Its parent before.</param>
     private static void NoteLineMove(GameObject moved, Transform? before) {
         var now = moved.transform.parent;
-        if (Lines.Count == 0 || now == before) {
+        if (OwnCreatures.Count == 0 || now == before) {
             return;
         }
 
-        if (before != null && Lines.TryGetValue(before.gameObject, out var left) && left) {
+        var unread = false;
+        if (before != null && (Lines.TryGetValue(before.gameObject, out var left) && left ||
+                               PutsItselfElsewhere(moved, ref unread))) {
+            Lines[before.gameObject] = true;
+            KeepInLine(before.gameObject, moved);
             LeftLines[moved] = Time.time;
         }
 

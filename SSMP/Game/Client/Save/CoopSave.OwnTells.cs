@@ -109,6 +109,17 @@ internal partial class CoopSave {
     private const ulong PlayerTouchKey = 2;
 
     /// <summary>
+    /// The <see cref="CoopSaveUpdate.Key"/> of a step of the scene host's (<see cref="CoopSaveUpdate.PartCount"/> 0)
+    /// that another creature that every game runs by itself told the creature to take there, as it tells it in every
+    /// game (see <see cref="TellsInEveryGame"/>), like a boss what it puts in place and throws: every other game's
+    /// creature gets to it by itself, as the teller there tells it (see <see cref="ToldEventOf"/>), and is put where it
+    /// was there only where that does not come in time (see <see cref="MovesAt"/>). Taken as it came, in a game whose
+    /// boss was 0.3 s behind, the corpse that the boss throws flew off from where it lies away until then, 144 from the
+    /// room, and stayed away: 10 of 22 throws (two test games, 12-23).
+    /// </summary>
+    private const ulong ToldKey = 3;
+
+    /// <summary>
     /// The state machine of a creature that every game runs by itself that a touch of a player of another game takes
     /// into a state now, in the scene host's game, at the word of that game (see <see cref="TakeOwnTell"/>), with the
     /// state: its step goes to the others as of a player's touch (see <see cref="PlayerTouchKey"/>). Null otherwise.
@@ -399,8 +410,29 @@ internal partial class CoopSave {
     /// CoopSave.OwnHits), as does a crawler that walks on after it hurt someone.
     /// </summary>
     private bool IsFlyingThing(GameObject creature) {
-        return !OwnCreatures.IsPart(creature) && !creature.TryGetComponent<HealthManager>(out _) &&
+        return !creature.TryGetComponent<HealthManager>(out _) && MakesNoMoves(creature);
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself is a thing that goes by what let it go alone, with health or
+    /// without: none of its state machines makes its moves by where the players are (see MakesMoves), and it is no part
+    /// of another.
+    /// </summary>
+    private bool MakesNoMoves(GameObject creature) {
+        return !OwnCreatures.IsPart(creature) &&
                Array.TrueForAll(creature.GetComponents<PlayMakerFSM>(), machine => !MakesMoves(machine.Fsm));
+    }
+
+    /// <summary>
+    /// The event by which another creature told a state machine of a creature to take a step of the scene host's there
+    /// (see <see cref="ToldKey"/>): that of the way into the state of the step out of the one that it was in there, or,
+    /// where no step of it came before, out of the one that it is in here. Null for any other step.
+    /// </summary>
+    private static string? ToldEventOf(Fsm fsm, CoopSaveUpdate step) {
+        return step is { PartCount: 0, Key: ToldKey }
+            ? fsm.GetState(step.LeftThere ?? fsm.ActiveStateName).Transitions.Concat(fsm.GlobalTransitions)
+                .FirstOrDefault(way => way.ToState == step.StateName)?.EventName
+            : null;
     }
 
     /// <summary>

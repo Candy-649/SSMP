@@ -378,6 +378,7 @@ internal partial class CoopSave {
         RegisterHostSyncHooks();
 
         EventHooks.HeroControllerUpdate += OnHeroControllerUpdate;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += LetGoOfTheFrame;
         EventHooks.UIManagerReturnToMainMenu += OnReturnToMainMenu;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
         SceneManager.sceneLoaded += OnWorldSceneLoaded;

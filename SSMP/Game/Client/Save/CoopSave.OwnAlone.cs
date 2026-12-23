@@ -142,7 +142,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a state machine that waits here for a step of the game that runs its creature go on by itself, if it does
     /// now (see <see cref="GoesOnAlone"/>): by the way that it picked first, or, where that game did not go that way,
-    /// by the end of its state, if that came since.
+    /// by the end of its state, if that came since, in a later frame (see <see cref="OwnHold.Ends"/>).
     /// </summary>
     private void GoOnAlone(Fsm fsm, OwnHold held) {
         if (held.Way == null || held.In != fsm.ActiveStateName) {
