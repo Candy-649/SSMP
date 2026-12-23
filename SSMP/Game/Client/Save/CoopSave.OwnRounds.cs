@@ -611,8 +611,9 @@ internal partial class CoopSave {
             body.linearVelocity += by * FallOf(body);
         }
 
+        // Of what a blow put it apart by it makes up both ways, whichever of its state machines moves it either way
         var speed = body.linearVelocity;
-        if (along is { } alone) {
+        if (along is { } alone && !left.Struck) {
             speed = Vector2.Scale(speed, alone);
         }
 
