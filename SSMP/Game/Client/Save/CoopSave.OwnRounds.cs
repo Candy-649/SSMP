@@ -14,18 +14,19 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// A creature that goes round by itself, like a gull that flies to and fro over a place: no step of its round looks at a
-/// player, so none waits for the game that runs it, and none puts it where that game has it, as the start of a move at a
-/// player does (see MovesAt). It is put right by every step of that game's all the same, which tells when that game's
-/// took it and where it was then: one that is behind goes half as fast again until it is as far, one that is ahead half
-/// as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never jumps and never slides
-/// while it stands, and none of this goes for one in a fight, which its moves at players put right (see
-/// <see cref="FoughtLately"/>) (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"), but for what blows in the
-/// middle of its flight put it apart by (see <see cref="CompareStruck"/>). Nothing did before: a game that came into
-/// the room a moment later, or stood still as its player was hurt, had its creatures as much behind from then on, up to the
-/// half second after which they are set onto the latest step (see <see cref="MoveThroughWait"/>), which is 3 for a gull:
-/// more than ten seconds after a creature was last put right, 56 in a hundred of its steps came 0.1 s late and more, and
-/// 3 in a hundred in the first second (the user's log of 12-21; USER 12-22 "半秒这海鸥都不知道飞到哪去了").
+/// A creature that goes round by itself, like a gull that flies to and fro over a place: no step of its round looks at
+/// a player, so none waits for the game that runs it, and none puts it where that game has it, as the start of a move
+/// at a player does (see MovesAt). It is put right by every step of that game's all the same, which tells when that
+/// game's took it and where it was then: one that is behind goes half as fast again until it is as far, one that is
+/// ahead half as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never slides
+/// while it stands, and never jumps but from one ground to another (see <see cref="PutOnItsGround"/>), and none of this
+/// goes for one in a fight that its moves at players put right (see <see cref="IsLevelByItsMoves"/>) (USER 12-22
+/// "不看人的步骤不等房主不代表不用房主发来的信息校准啊"), but for what blows in the middle of its way put it apart by (see
+/// <see cref="CompareStruck"/>). Nothing did before: a game that came into the room a moment later, or stood still as
+/// its player was hurt, had its creatures as much behind from then on, up to the half second after which they are set
+/// onto the latest step (see <see cref="MoveThroughWait"/>), which is 3 for a gull: more than ten seconds after a
+/// creature was last put right, 56 in a hundred of its steps came 0.1 s late and more, and 3 in a hundred in the first
+/// second (the user's log of 12-21; USER 12-22 "半秒这海鸥都不知道飞到哪去了").
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -165,17 +166,23 @@ internal partial class CoopSave {
     /// after that. An automaton that walks to and fro by steps, and turned once more at a wall in one of two games than
     /// in the other, walked away from where it was there for up to 4 s at a time, 13.9 apart (two test games, 12-23).
     /// Not one that the game's own code walks along (Walker, WalkerV2, Crawler, Climber), which keeps the way it goes
-    /// itself.
+    /// itself, but for a crawler that rests, which sets off the way it is turned (see CrawlOnFromPut): of a small crab
+    /// that had come down from its ledge turned one way in one game and the other in the other, each walked away from
+    /// where the other was at every walk after that (two test games, 12-24).
     /// </summary>
     private bool TurnsInRound(Fsm fsm, string step) {
         if (fsm.GetState(step) is not { } state || !GoesRound(fsm, state)) {
             return false;
         }
 
+        if (fsm.GameObject.TryGetComponent<Crawler>(out var crawler)) {
+            return !crawler.IsCrawling && !crawler.IsTurning;
+        }
+
         if (!_flipsCreature.TryGetValue(fsm, out var flips)) {
             var creature = fsm.GameObject;
             flips = !creature.TryGetComponent<Walker>(out _) && !creature.TryGetComponent<WalkerV2>(out _) &&
-                    !creature.TryGetComponent<Crawler>(out _) && !creature.TryGetComponent<Climber>(out _) &&
+                    !creature.TryGetComponent<Climber>(out _) &&
                     fsm.States.Any(each => each.Actions.Any(
                         action => action is FlipScale or FlipScaleDelay or FlipScaleOnExit
                     ));
@@ -204,6 +211,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Whether a creature is in a fight in which its moves at players put it level with the scene host's, so that it is
+    /// not compared by its rounds. One that makes no such move (see MakesNoMoves), like a small crab that goes to and
+    /// fro whatever strikes it, has nothing but its rounds, in a fight as well: left alone for as long as it was
+    /// struck, it was up to 8 away on the same floor (two test games, 12-24).
+    /// </summary>
+    private bool IsLevelByItsMoves(GameObject creature) {
+        return FoughtLately(creature) && !MakesNoMoves(creature);
+    }
+
+    /// <summary>
     /// A creature is put where the scene host's is: no state machine of it has anything left to make up from before
     /// (review of 6dc49851: put level by a step taken as it came, it went on past that one by the rest).
     /// </summary>
@@ -229,7 +246,7 @@ internal partial class CoopSave {
         }
 
         var there = new Vector2(update.Values[0], update.Values[1]);
-        if (PutOnItsGround(player, fsm.GameObject, there, update.Values[2]) || FoughtLately(fsm.GameObject)) {
+        if (PutOnItsGround(player, fsm.GameObject, there, update.Values[2]) || IsLevelByItsMoves(fsm.GameObject)) {
             return;
         }
 
@@ -350,7 +367,7 @@ internal partial class CoopSave {
     /// <param name="step">The step of the scene host's.</param>
     /// <param name="place">Where the creature is.</param>
     private void ReachRound(Fsm fsm, CoopSaveUpdate step, Vector2 place) {
-        if (OwnCreatures.IsPart(fsm.GameObject) || FoughtLately(fsm.GameObject) ||
+        if (OwnCreatures.IsPart(fsm.GameObject) || IsLevelByItsMoves(fsm.GameObject) ||
             fsm.GetState(step.StateName) is not { } state || !GoesRound(fsm, state) ||
             RunnerOf(fsm) is not { } player) {
             return;
@@ -553,7 +570,7 @@ internal partial class CoopSave {
             if (fsm.FsmComponent == null || fsm.ActiveState is not { } state ||
                 (before.Struck
                     ? before.Begun && !MovesByItself(state)
-                    : held || !GoesRound(fsm, state) || FoughtLately(fsm.GameObject)) ||
+                    : held || !GoesRound(fsm, state) || IsLevelByItsMoves(fsm.GameObject)) ||
                 !OwnCreatures.FollowsSceneHost(fsm.GameObject) || OwnCreatures.IsMarkedDead(fsm.GameObject) ||
                 PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm)) {
                 _roundsOff.Remove(fsm);
