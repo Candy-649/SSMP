@@ -3892,7 +3892,8 @@ internal partial class CoopSave {
                     $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
                     $"{player.Username}'s game, and turns round"
                 );
-            } else if ((newest && (took.Looks || TurnsInRound(fsm, update.StateName)) || level) &&
+            } else if (update.PartCount != OwnToldPart &&
+                       (newest && (took.Looks || TurnsInRound(fsm, update.StateName)) || level) &&
                        FacesOtherwiseThere(took)) {
                 // Facing the way it faced there as it took the step, when that is the step it is at, the step looks at
                 // the players (see LooksAtPlayersAt), starts a move that it picked (see StartsPickedMove) or is one of
@@ -3903,7 +3904,9 @@ internal partial class CoopSave {
                 // again at the next step that came (review). The speed that the state gave it the way it faced turns
                 // with it: turned alone, a flying pilgrim charged on backwards the way it had set off here, 7.5 to the
                 // right, as Luminary's charged 7.3 to the left, and died 18.9 from where it died there (the user's log
-                // of 12-01, 21:23:25.720)
+                // of 12-01, 21:23:25.720). Not for a member who has just come in, whose was put turned as there a
+                // moment before: a crawler put at the end of its ground turned round at once, and turned back from
+                // that it crawled on backwards, its rays behind it, off its ledge (two test games, 12-24)
                 TurnAsThere();
             }
 
