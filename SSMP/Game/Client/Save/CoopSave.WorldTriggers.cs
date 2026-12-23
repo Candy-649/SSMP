@@ -183,9 +183,11 @@ internal partial class CoopSave {
             ["Pause", "Init", "Range Check", "Capture", "Miss", "Idle", "Hit", "Heavy Break"], after: "Activated"),
         new(["Hunter Trap Cage"], "Control", "", "Miss", [], ["Pause", "Init"]),
 
-        // Spools and sacks that float on water or in the air and break at a blow, of which nothing is left
+        // Spools and sacks that float on water or in the air and break at a blow, and signposts, which a heavy blow
+        // breaks, or their fall as a blow sends them over a ledge: nothing is left of them
         new(["Float spool", "Float Spool", "Float Sack"], "Destroy", "", "Destroy", [], ["Init", "Idle"],
             endsSwitchedOff: true),
+        new(["caravan_signpost"], "Hit Animate", "", "Break", [], ["Idle"], endsSwitchedOff: true),
 
         // What every game's own player and the bodies of the others set off by themselves (see FigureBodyRules), so
         // that nothing is sent at the moment itself either: spikes that a step brings out of the floor, a boat that
