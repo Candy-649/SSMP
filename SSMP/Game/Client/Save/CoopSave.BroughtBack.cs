@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using SSMP.Game.Client.Entity;
@@ -140,10 +141,26 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for what comes back as the game puts the local player back after a fall: the same comes back in every game,
-    /// but for a ship that another player is on.
+    /// Hook for what comes back as the game puts the local player back after a fall.
     /// </summary>
     private void OnRestoreAfterFall(Action<Vector2> orig, Vector2 respawnPos) {
+        MonoBehaviourUtil.Instance.StartCoroutine(RestoreAfterFall(respawnPos));
+    }
+
+    /// <summary>
+    /// Brings back what comes back as the local player is put back at a place: the same in every game, but for a ship
+    /// that another player is on.
+    ///
+    /// It comes back at once, but a frame later where the player is put back right at a touch, as the game does at a
+    /// second hurt within half a second of the last fall (HeroController.TakeDamage). Nothing can be taken off an object
+    /// there: the copy that the game makes of a ship or a pod keeps the part that makes the copies, which makes one of
+    /// its own, and so on until the game goes down (both of two test games, twice, 12-23).
+    /// </summary>
+    private IEnumerator RestoreAfterFall(Vector2 respawnPos) {
+        if (Time.inFixedTimeStep) {
+            yield return null;
+        }
+
         foreach (var group in GroupsToRestore()) {
             if (!group.WillRestore(respawnPos)) {
                 continue;
