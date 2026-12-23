@@ -366,6 +366,7 @@ internal partial class CoopSave {
         RegisterPrisonCaptureHooks();
         RegisterUntilRestHooks();
         RegisterGrassHook();
+        RegisterRockHook();
         RegisterRestHooks();
         RegisterSpikedCogHooks();
         RegisterPodSequenceHooks();
@@ -767,6 +768,7 @@ internal partial class CoopSave {
         _cameInFrame.Clear();
         _heldStill.Clear();
         _cutGrass.Clear();
+        _shownStruck.Clear();
         ForgetOwnFollows();
         _awaitsStart.Clear();
         _handedBeforeTold.Clear();

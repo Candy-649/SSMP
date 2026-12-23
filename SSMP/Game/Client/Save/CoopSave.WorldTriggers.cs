@@ -183,8 +183,9 @@ internal partial class CoopSave {
             ["Pause", "Init", "Range Check", "Capture", "Miss", "Idle", "Hit", "Heavy Break"], after: "Activated"),
         new(["Hunter Trap Cage"], "Control", "", "Miss", [], ["Pause", "Init"]),
 
-        // Spools that float on water and break at a blow
-        new(["Float spool"], "Destroy", "", "Destroy", [], ["Init", "Idle"], endsSwitchedOff: true),
+        // Spools and sacks that float on water or in the air and break at a blow, of which nothing is left
+        new(["Float spool", "Float Spool", "Float Sack"], "Destroy", "", "Destroy", [], ["Init", "Idle"],
+            endsSwitchedOff: true),
 
         // What every game's own player and the bodies of the others set off by themselves (see FigureBodyRules), so
         // that nothing is sent at the moment itself either: spikes that a step brings out of the floor, a boat that
@@ -311,6 +312,7 @@ internal partial class CoopSave {
                 : kind.GoneOffStateName;
             var word = WorldTriggerWord(fsm.gameObject, fsm.FsmName, stateName);
             word.TargetId = player.Id;
+            word.Key = IsResetInSave(fsm.GetComponent<PersistentBoolItem>()) ? ResetInSavesKey : 0;
             Send(word);
             Logger.Info(
                 $"Sent '{word.ObjectPath}', which went off here before {player.Username} came in, to them, to go into " +
@@ -428,7 +430,8 @@ internal partial class CoopSave {
         }
 
         MonoBehaviourUtil.Instance.StartCoroutine(SpringWorldTrigger(
-            player.Username, update.Scene, update.ObjectPath, update.FsmName, update.StateName
+            player.Username, update.Scene, update.ObjectPath, update.FsmName, update.StateName,
+            update.Key == ResetInSavesKey
         ));
     }
 
@@ -440,12 +443,15 @@ internal partial class CoopSave {
     /// <param name="path">The path of the trap in that scene.</param>
     /// <param name="fsmName">The name of the FSM that runs it.</param>
     /// <param name="stateName">The state it is to go into, which says which trap this is.</param>
+    /// <param name="isReset">Whether a rest has brought it back in the saves since (see
+    /// <see cref="IsResetInSave"/>).</param>
     private IEnumerator SpringWorldTrigger(
         string username,
         string scene,
         string path,
         string fsmName,
-        string stateName
+        string stateName,
+        bool isReset
     ) {
         var until = Time.unscaledTime + WorldTriggerRetryTime;
 
@@ -468,6 +474,10 @@ internal partial class CoopSave {
                 }
 
                 if (IsWaitingWorldTrigger(fsm, kind, stateName)) {
+                    if (isReset) {
+                        LeaveOutOfSave(fsm.GetComponent<PersistentBoolItem>());
+                    }
+
                     ReplayWorldTrigger(fsm, kind, stateName, username);
 
                     yield break;
@@ -491,7 +501,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Sends a waiting trap the event that sets it off, without letting that go back to the partner, or puts it where it
-    /// is once it went off (see <see cref="WorldTriggerKind.AfterStateName"/>).
+    /// is once it went off (see <see cref="WorldTriggerKind.AfterStateName"/>), or takes it away, if it is one of those
+    /// that only one who comes in is told of and nothing is left of it: its end played for them as they came in, with
+    /// its sound and its shake.
     /// </summary>
     /// <param name="fsm">The FSM that runs the trap.</param>
     /// <param name="kind">What kind of trap it is.</param>
@@ -500,17 +512,21 @@ internal partial class CoopSave {
     private void ReplayWorldTrigger(PlayMakerFSM fsm, WorldTriggerKind kind, string stateName, string username) {
         var name = fsm.gameObject.name;
         var goesOff = stateName == kind.GoneOffStateName;
+        var isGone = goesOff && kind is { IsTold: false, EndsSwitchedOff: true, EventName.Length: 0 };
         _replayingWorldTrigger = true;
         try {
             var keptOff = goesOff && kind.KeepOffThePlayer ? KeepTrapOffThePlayer(fsm) : 0;
-            if (goesOff && kind.EventName.Length > 0) {
+            if (isGone) {
+                fsm.gameObject.SetActive(false);
+            } else if (goesOff && kind.EventName.Length > 0) {
                 fsm.SendEvent(kind.EventName);
             } else {
                 fsm.SetStateAsItRuns(stateName);
             }
 
             Logger.Info(
-                !goesOff ? $"'{name}' is in '{stateName}' here, as it went off for {username} before"
+                isGone ? $"'{name}' is gone here, as it is for {username}"
+                : !goesOff ? $"'{name}' is in '{stateName}' here, as it went off for {username} before"
                 : keptOff > 0 ? $"Set off '{name}' the way {username} did, without the {keptOff} of its actions about them"
                 : $"Set off '{name}' the way {username} did"
             );

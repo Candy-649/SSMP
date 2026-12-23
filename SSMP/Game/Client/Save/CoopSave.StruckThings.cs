@@ -22,8 +22,8 @@ namespace SSMP.Game.Client.Save;
 /// What comes back at the next rest is so in the saves of all members once the room was left (see CoopSave.UntilRest),
 /// and a wall or a window that breaks for good at once (see CoopSave.WorldChanges). What stays as it is for good and
 /// gives each player their own, like a string of rosaries, is only shown here as it stands: the save of the player
-/// keeps it as they left it themselves, and it stands so again once they come back to it alone (see
-/// <see cref="KeepOwnShare"/>).
+/// keeps it with none of the blows that others gave it while they were away, and it stands so again once they come back
+/// to it alone (see <see cref="TakeButKeepOwnShare"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -34,7 +34,9 @@ internal partial class CoopSave {
             thing => [
                 thing.isBroken ? 1 : 0, thing.hitsToBreak - thing.hitsLeft, thing.startSilkHits - thing.silkHits
             ],
-            TakeOffBreakable
+            TakeOffBreakable,
+            // A spool of silk is saved with its silk alone
+            thing => thing.persistent != null ? thing.persistent : thing.silkDropsPersistent
         ),
         StruckKind.Of<BreakableHolder>(
             holder => [holder.isBroken ? 1 : 0, holder.totalHits - holder.hitsLeft],
@@ -47,7 +49,8 @@ internal partial class CoopSave {
                         holder.forwardToBreakable.SetAlreadyBroken();
                     }
                 }
-            }
+            },
+            holder => holder.persistent
         ),
         StruckKind.Of<RosaryCache>(
             cache => [
@@ -67,7 +70,8 @@ internal partial class CoopSave {
                         cache.breaker.SetAlreadyBroken();
                     }
                 }
-            }
+            },
+            cache => cache.persistent
         ),
         StruckKind.Of<ThreadSpinner>(
             // The last two blows, which give nothing any more, knock it loose and send it flying
@@ -88,7 +92,8 @@ internal partial class CoopSave {
                 if (taken[0] != 0) {
                     spinner.transform.position = new Vector3(-2000f, -2000f, spinner.transform.position.z);
                 }
-            }
+            },
+            spinner => spinner.persistent
         ),
         StruckKind.Of<SilkcatcherPlant>(
             plant => [plant.destroyed ? 1 : 0], (plant, _) => plant.Destroy(giveSilk: false, doEffects: false)
@@ -151,6 +156,19 @@ internal partial class CoopSave {
     /// How many blows a rock with money in it takes, all 33 of the game alike.
     /// </summary>
     private const int RockHits = 3;
+
+    /// <summary>
+    /// What an update of how a thing stands holds in <see cref="CoopSaveUpdate.Key"/> if it stands so from before the
+    /// last rest, which brought it back in the saves.
+    /// </summary>
+    private const ulong ResetInSavesKey = 1;
+
+    /// <summary>
+    /// How much more, or less, the save of the local player keeps of a thing that gives each player their own than it
+    /// stands with in the loaded rooms, by what saves it: the blows that it was only shown with here (see
+    /// <see cref="TakeButKeepOwnShare"/>).
+    /// </summary>
+    private readonly Dictionary<Component, int> _shownStruck = [];
 
     /// <summary>
     /// The pieces of grass that were cut in the loaded rooms, by whichever player.
@@ -233,13 +251,40 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether something was struck off an object, one of <see cref="StruckKinds"/>.
+    /// Whether an item saves how one of <see cref="StruckKinds"/> stands, and something was struck off that: the item
+    /// may be on what holds the thing, like that of a spool of silk under a weaver.
     /// </summary>
-    internal static bool IsStruck(GameObject target) {
+    internal static bool IsStruck(PersistentIntItem item) {
         return Array.Exists(
             StruckKinds,
-            kind => target.TryGetComponent(kind.Type, out var thing) && kind.Taken(thing).Any(number => number > 0)
+            kind => Array.Exists(
+                item.GetComponentsInChildren(kind.Type, true),
+                thing => kind.Item(thing) == item && kind.Taken(thing).Any(number => number > 0)
+            )
         );
+    }
+
+    /// <summary>
+    /// Whether an item saves nothing any more, as what it saves stands in the room as it was before the last rest (see
+    /// BenchCoop).
+    /// </summary>
+    private static bool IsResetInSave(Component? item) {
+        return item switch {
+            PersistentBoolItem set => set.dontSave,
+            PersistentIntItem number => number.dontSave,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    /// Has an item save nothing any more (see <see cref="IsResetInSave"/>).
+    /// </summary>
+    private static void LeaveOutOfSave(Component? item) {
+        if (item is PersistentBoolItem set) {
+            set.dontSave = true;
+        } else if (item is PersistentIntItem number) {
+            number.dontSave = true;
+        }
     }
 
     /// <summary>
@@ -268,6 +313,7 @@ internal partial class CoopSave {
                     ObjectPath = path,
                     Part = (ushort) Array.IndexOf(thing.GetComponents(kind.Type), thing),
                     PartCount = (ushort) i,
+                    Key = IsResetInSave(kind.Item(thing)) ? ResetInSavesKey : 0,
                     Amounts = [..taken]
                 });
                 Logger.Info(
@@ -281,7 +327,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a thing that takes blows stand as it does in the game of another member, as one of the two came into the
     /// room of the other: with as much taken off it as there. What was struck further here stays so, and the other game
-    /// is told that of it.
+    /// is told that of it. What a rest brought back since, but for the room that it stands in, goes into no save here
+    /// either: told of after the rest, it was saved as broken again, for all of them, as the player left the room.
     /// </summary>
     /// <param name="player">The member.</param>
     /// <param name="update">How the thing stands in their game.</param>
@@ -308,35 +355,58 @@ internal partial class CoopSave {
             return;
         }
 
-        if (taken[0] != 0) {
-            KeepOwnShare(thing);
+        TakeButKeepOwnShare(kind, thing, taken);
+        var isReset = update.Key == ResetInSavesKey;
+        if (isReset) {
+            LeaveOutOfSave(kind.Item(thing));
         }
 
-        kind.Take(thing, taken);
-        Logger.Info($"{stands}: so here too");
+        Logger.Info($"{stands}: so here too" + (isReset ? ", but in no save, as it was so before a rest" : ""));
     }
 
     /// <summary>
-    /// Has the save of the local player keep a thing of which nothing is left to strike as it stood here, if it stays
-    /// as it is for good and is no part of the world that the saves share: what it gives is each player's own.
+    /// Has a thing stand with so much taken off it, and the save of the local player keep it as it stood, if it stays as
+    /// it is for good and is no part of the world that the saves share: what it gives is each player's own. Of one that
+    /// counts the blows on it, the save keeps none of those that it is shown with, and all that it takes here from now
+    /// on, each of which gives this player its share: a rock that had taken two of its three blows from another player
+    /// had two less for this one for good, who had only walked by.
     /// </summary>
-    private void KeepOwnShare(Component thing) {
-        foreach (var item in thing.GetComponents<PersistentBoolItem>()) {
-            if (!item.GetIsSemiPersistent() && !IsSharedWorldItem(item, out _, out _)) {
-                item.SetValueOverride(item.GetCurrentValue());
-            }
+    private void TakeButKeepOwnShare(StruckKind kind, Component thing, int[] taken) {
+        var item = kind.Item(thing);
+        if (taken[0] != 0 && item is PersistentBoolItem set && !set.GetIsSemiPersistent() &&
+            !IsSharedWorldItem(set, out _, out _)) {
+            set.SetValueOverride(set.GetCurrentValue());
         }
 
-        foreach (var item in thing.GetComponents<PersistentIntItem>()) {
-            if (!item.GetIsSemiPersistent()) {
-                item.SetValueOverride(item.GetCurrentValue());
-            }
+        var before = SavedNumber(thing, item);
+        kind.Take(thing, taken);
+        var shown = before - SavedNumber(thing, item);
+        if (shown != 0) {
+            var saves = item != null ? item : thing;
+            _shownStruck[saves] = _shownStruck.GetValueOrDefault(saves) + shown;
         }
+    }
 
-        // A rock writes how it stands into the save by itself
-        if (thing is GeoRock rock) {
-            global::GameManager.instance.SavePersistentObjects -= rock.SaveState;
-        }
+    /// <summary>
+    /// The number that the save keeps for good of how a thing stands here, or 0 for one that it keeps none of.
+    /// </summary>
+    private static int SavedNumber(Component thing, Component? item) {
+        return thing is GeoRock rock ? rock.hitsInt.Value
+            : item is PersistentIntItem number && !number.GetIsSemiPersistent() ? number.GetCurrentValue()
+            : 0;
+    }
+
+    /// <summary>
+    /// Registers the hook on a rock with money in it reading how it stands for the save, which it writes by itself.
+    /// </summary>
+    private void RegisterRockHook() {
+        _hooks.Add(
+            typeof(GeoRock).GetMethod("UpdateHitsLeftFromFsm", InstanceFlags),
+            new Action<Action<GeoRock>, GeoRock>((orig, self) => {
+                orig(self);
+                self.geoRockData.hitsLeft += _shownStruck.GetValueOrDefault(self);
+            })
+        );
     }
 
     /// <summary>
@@ -353,12 +423,25 @@ internal partial class CoopSave {
     /// <param name="Taken">What was taken off one, in numbers that only go up and are nothing as its room loads it
     /// whole: whether nothing is left of it to strike, then how far it is.</param>
     /// <param name="Take">Has one stand with so much taken off it, the way its room loads it so.</param>
-    private sealed record StruckKind(Type Type, Func<Component, int[]> Taken, Action<Component, int[]> Take) {
+    /// <param name="Item">What saves how one stands, or null for one that is whole again as its room loads.</param>
+    private sealed record StruckKind(
+        Type Type,
+        Func<Component, int[]> Taken,
+        Action<Component, int[]> Take,
+        Func<Component, Component?> Item
+    ) {
         /// <summary>
-        /// Makes the kind of a component.
+        /// Makes the kind of a component, which something else beside it saves unless the item is given.
         /// </summary>
-        public static StruckKind Of<T>(Func<T, int[]> taken, Action<T, int[]> take) where T : MonoBehaviour {
-            return new StruckKind(typeof(T), thing => taken((T) thing), (thing, to) => take((T) thing, to));
+        public static StruckKind Of<T>(
+            Func<T, int[]> taken,
+            Action<T, int[]> take,
+            Func<T, Component?>? item = null
+        ) where T : MonoBehaviour {
+            return new StruckKind(
+                typeof(T), thing => taken((T) thing), (thing, to) => take((T) thing, to),
+                thing => item != null ? item((T) thing) : thing.GetComponent<PersistentBoolItem>()
+            );
         }
     }
 }

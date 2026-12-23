@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -38,7 +39,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells the members of what the game brings back after a rest and is saved now as dead, broken or gone off, as the
     /// save did not have it so yet. A member in the room has a creature's death from this word before the creature dies
-    /// there too (see OwnCreatures), and one in another room finds it dead as they come in.
+    /// there too (see OwnCreatures), and one in another room finds it dead as they come in. Nothing of what a rest saves
+    /// on its way, just before it clears all of it: a member on a ride took the word of it only after that of the rest.
     /// </summary>
     private void OnBoolItemSaveValue(
         Action<PersistentBoolItem, PersistentItemData<bool>> orig,
@@ -47,7 +49,7 @@ internal partial class CoopSave {
     ) {
         var isNew = false;
         try {
-            isNew = data is { Value: true, IsSemiPersistent: true } && _checkedMembers.Count > 0 &&
+            isNew = data is { Value: true, IsSemiPersistent: true } && !BenchCoop.Clears && _checkedMembers.Count > 0 &&
                     SceneData.instance is { } sceneData &&
                     !(sceneData.PersistentBools.TryGetValue(data.SceneName, data.ID, out var saved) && saved.Value) &&
                     IsKeptAsOne(self);
@@ -64,7 +66,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Tells the members of a thing that the game brings back after a rest and is saved now with other blows on it than
-    /// the save had it with, like a barrel that takes some.
+    /// the save had it with, like a barrel that takes some. Of one that stays as it is for good and gives each player
+    /// their own, it is saved without the blows that it was only shown with here (see
+    /// <see cref="TakeButKeepOwnShare"/>).
     /// </summary>
     private void OnIntItemSaveValue(
         Action<PersistentIntItem, PersistentItemData<int>> orig,
@@ -73,8 +77,8 @@ internal partial class CoopSave {
     ) {
         var isNew = false;
         try {
-            isNew = data.IsSemiPersistent && _checkedMembers.Count > 0 && SceneData.instance is { } sceneData &&
-                    IsStruck(self.gameObject) &&
+            isNew = data.IsSemiPersistent && !BenchCoop.Clears && _checkedMembers.Count > 0 &&
+                    SceneData.instance is { } sceneData && IsStruck(self) &&
                     !(sceneData.PersistentInts.TryGetValue(data.SceneName, data.ID, out var saved) &&
                       saved.Value == data.Value) &&
                     IsKeptAsOne(self);
@@ -82,6 +86,7 @@ internal partial class CoopSave {
             PartSteps.Tell($"tell whether '{self.name}' is saved until the next rest", e);
         }
 
+        data.Value += _shownStruck.GetValueOrDefault(self);
         orig(self, data);
 
         if (isNew) {

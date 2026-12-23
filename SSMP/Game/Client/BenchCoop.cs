@@ -254,15 +254,26 @@ internal class BenchCoop {
     }
 
     /// <summary>
+    /// Whether a rest or a death of the local player is clearing the save of all that comes back after one. The game
+    /// saves each thing of the room on the way.
+    /// </summary>
+    internal static bool Clears { get; private set; }
+
+    /// <summary>
     /// Shares a semi-persistent reset of the local player, from resting at a bench or dying, with the other players.
     /// While another player is in the same room, only the saved state is reset, so that the room itself stays as it is
     /// for both players until it is loaded again.
     /// </summary>
     private void OnResetSemiPersistentItems(Action<global::GameManager> orig, global::GameManager self) {
-        if (IsOtherPlayerInLocalScene()) {
-            ResetSceneData(self);
-        } else {
-            orig(self);
+        Clears = true;
+        try {
+            if (IsOtherPlayerInLocalScene()) {
+                ResetSceneData(self);
+            } else {
+                orig(self);
+            }
+        } finally {
+            Clears = false;
         }
 
         if (_netClient.IsConnected) {
@@ -318,8 +329,7 @@ internal class BenchCoop {
                      FindObjectsInactive.Include, FindObjectsSortMode.None
                  )) {
             try {
-                if (item.started && !item.dontSave && item.GetIsSemiPersistent() &&
-                    Save.CoopSave.IsStruck(item.gameObject)) {
+                if (item.started && !item.dontSave && item.GetIsSemiPersistent() && Save.CoopSave.IsStruck(item)) {
                     item.dontSave = true;
                 }
             } catch (Exception e) {
