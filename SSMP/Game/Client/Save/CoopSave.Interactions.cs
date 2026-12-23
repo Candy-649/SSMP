@@ -1179,10 +1179,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an action of a mechanism belongs to the hero who used it: it ends their dialogue, belongs to their
-    /// prompt, or works on the hero.
+    /// prompt, takes or gives back their control, or works on the hero.
     /// </summary>
     private static bool IsHeroAction(Fsm fsm, FsmStateAction action, GameObject? hero) {
-        if (action.GetType().Name is "EndDialogue" or "EndInteractEvents" || CoopMechanism.IsPromptAction(action)) {
+        if (action.GetType().Name is "EndDialogue" or "EndInteractEvents" or "HeroControllerMethods" ||
+            CoopMechanism.IsPromptAction(action)) {
             return true;
         }
 

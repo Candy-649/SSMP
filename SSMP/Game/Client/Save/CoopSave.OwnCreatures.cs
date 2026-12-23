@@ -6965,13 +6965,15 @@ internal partial class CoopSave {
     /// user struck at 16:42:26.849, which Luminary's blow had woken at 26.899 there, rose only at 27.850 in the user's
     /// game and leapt 14 units, and the boss at the end of the second act, struck at 16:32:00.807, lay there until
     /// 01.807, while its hands struck from both sides by Luminary's steps (the user's log of 11-22; USER
-    /// "第一次晕的时候针出了从两边射的招式", "那为啥不告诉我醒了啊", "可是为什么怪本身会多晕一秒").
+    /// "第一次晕的时候针出了从两边射的招式", "那为啥不告诉我醒了啊", "可是为什么怪本身会多晕一秒"). What is left of a creature
+    /// that is gone, like the ball that a bomber lets go of as it dies, takes strikes for as long as it is there, and
+    /// has no creature that would wait.
     /// </summary>
     /// <param name="struck">What the blow or touch reached.</param>
     /// <param name="striker">The player who struck.</param>
     /// <param name="strike">The number of the strike in the game of that player.</param>
     private void TellStrikeDone(GameObject struck, ushort striker, uint strike) {
-        if (!OwnCreatures.RunsHere(struck) || OwnCreatures.Owning(struck) is not { } creature) {
+        if (!OwnCreatures.RunsHere(struck) || OwnCreatures.Owning(struck) is not { } creature || creature == null) {
             return;
         }
 

@@ -25,6 +25,8 @@ namespace SSMP.Game.Client;
 ///   up to half a unit each way): the same mine was up to a unit off in another game (USER 12-17 "那就同步骰子").
 /// - Which of its children a group lets out (ActivateRandomChild.DoActivateRandomChildren): the next worm of a group
 ///   that burrows, how the drillers of a room are laid out, what a barrel looks like (see CoopSave.RoomPicks).
+/// - Which of its children a group is made of as it is switched on (ActivateRandomChildren), outside the maze: the
+///   gulls of a room of the fort, the silk flies of a town (see CoopSave.RoomLayouts).
 /// - Whether an egg bursts at a player's touch, and where rubble rolls at one (see FigureBodyParts.RollTouch), the
 ///   touches of each player counted for themselves.
 ///

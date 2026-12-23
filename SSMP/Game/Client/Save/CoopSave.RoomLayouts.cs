@@ -780,11 +780,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for a part of a room that is built one of a few ways, which it picks as it is switched on.
+    /// Hook for a part of a room that is built one of a few ways, which it picks as it is switched on. Outside the maze
+    /// it picks by the dice of the room (see GamePatcher.RoomDice): which gulls sit in the cages of a room of the fort,
+    /// and which silk flies are out in a town, each game picked for itself (two test games, 12-23).
     /// </summary>
     private void OnLayoutSetEnable(Action<ActivateRandomChildren> orig, ActivateRandomChildren self) {
         if (LayoutOf(self.gameObject) is not { } layout) {
-            orig(self);
+            GamePatcher.RollAsRoom(
+                self.gameObject, "children",
+                () => RollForScene(new System.Random(UnityEngine.Random.Range(0, int.MaxValue)), () => orig(self))
+            );
             return;
         }
 
@@ -938,6 +943,20 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Lets something that rolls with the random numbers of the scene roll with these, and gives the game its own back.
+    /// </summary>
+    private static void RollForScene(System.Random random, Action roll) {
+        var gameManager = global::GameManager.instance;
+        var own = gameManager.SceneSeededRandom;
+        gameManager.SceneSeededRandom = random;
+        try {
+            roll();
+        } finally {
+            gameManager.SceneSeededRandom = own;
+        }
+    }
+
+    /// <summary>
     /// Lets something of a room of the maze roll with the random numbers of the scene, written down as results for the
     /// layout this game writes, or taken from the layout it follows, under a name of what rolls.
     /// </summary>
@@ -958,15 +977,13 @@ internal partial class CoopSave {
             layout.Rolls.TryGetValue(key, out results);
         }
 
-        var own = gameManager.SceneSeededRandom;
         var random = new LayoutRandom(
-            own ?? new System.Random(), results, !recording, layout.Taken.TryGetValue(key, out var taken) ? taken : 0
+            gameManager.SceneSeededRandom ?? new System.Random(), results, !recording,
+            layout.Taken.TryGetValue(key, out var taken) ? taken : 0
         );
-        gameManager.SceneSeededRandom = random;
         try {
-            roll();
+            RollForScene(random, roll);
         } finally {
-            gameManager.SceneSeededRandom = own;
             if (!recording) {
                 layout.Taken[key] = random.Taken;
                 if (random.Missed) {

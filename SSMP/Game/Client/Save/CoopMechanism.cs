@@ -69,13 +69,15 @@ internal sealed class CoopMechanism {
     /// a thing that a player only looks at, but that change the room for whoever is in it: a door that its button
     /// opens once its machines run, a floor that gives way under what a player reads, and what a player reaches for
     /// that wakes the fight around it. By the scene, the object and its FSM, with the state in which the change of the
-    /// room starts; the states before it are the part of the player who pressed the button.
+    /// room starts; the states before it are the part of the player who pressed the button. As a player reaches for
+    /// what wakes a fight, the music before it ends for everybody: started a state later, it went on under the fight
+    /// for the other player (two test games, 12-23).
     /// </summary>
     private static readonly Dictionary<(string Scene, string Object, string Fsm), string> FreeStarts = new() {
         [("bay_island", "door_control", "Control")] = "Open",
         [("bay_island_basement_boss", "Inspect Region", "Control")] = "Break Antic",
-        [("bay_cave_11", "Inspect Region", "Control")] = "Shake",
-        [("bay_raft", "Inspect Region", "Control")] = "Battle Antic 1",
+        [("bay_cave_11", "Inspect Region", "Control")] = "Hornet Reach",
+        [("bay_raft", "Inspect Region", "Control")] = "Hornet Kneel",
         [("bay_island_test", "Inspect Region Battle Start", "Control")] = "Hornet React"
     };
 

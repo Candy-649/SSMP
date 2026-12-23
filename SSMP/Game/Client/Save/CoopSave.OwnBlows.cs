@@ -119,6 +119,7 @@ internal partial class CoopSave {
     /// Has a strike of another player on a creature that every game runs by itself, or on a part of it, wait in the
     /// line of the creature (see <see cref="InLine"/>), in its place among the steps of the game that tells it, where
     /// it waits behind something there already (see <see cref="WaitsBehind"/>), or where its thing cannot take it yet.
+    /// One on what is left of a creature that is gone waits in no line (see <see cref="TellStrikeDone"/>).
     /// </summary>
     /// <param name="blow">The strike.</param>
     /// <param name="struck">What it struck.</param>
@@ -126,7 +127,7 @@ internal partial class CoopSave {
     /// <returns>Whether it waits there.</returns>
     private bool LinesUp(CoopHitUpdate blow, GameObject struck, bool cannotTakeIt) {
         if (!OwnCreatures.FollowsSceneHost(struck) || OwnCreatures.Owning(struck) is not { } creature ||
-            !_playerData.TryGetValue(blow.Teller, out var teller) ||
+            creature == null || !_playerData.TryGetValue(blow.Teller, out var teller) ||
             !cannotTakeIt && !(LineOf(creature) is { } before && WaitsBehind(before, teller, blow.Order))) {
             return false;
         }
