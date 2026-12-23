@@ -256,6 +256,9 @@ internal partial class CoopSave {
             ("put the creatures right that go round by themselves", UpdateRounds),
             // The creatures that walk to and fro outside their state machines (see CoopSave.OwnTurns)
             ("put the creatures right that walk by themselves", UpdateOwnPaths),
+            // What it lost as it stood still for a moment, which what flies about at random makes up (see
+            // SharedDice.Buzz)
+            ("note how much time this game lost", SharedDice.NoteTimeLost),
             // The creatures that wait in a check for the scene host's step, which are held still there
             ("hold the creatures still that wait in a check", UpdateHeldStill),
             // The beats of the machines that every game runs to a beat of its own, where they are apart from the scene

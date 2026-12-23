@@ -1706,8 +1706,12 @@ internal static partial class SharedDice {
     /// <summary>
     /// Takes the state of <see cref="Random"/> as numbers.
     /// </summary>
-    private static int[] TakeState() {
-        var state = Random.state;
+    private static int[] TakeState() => ToNumbers(Random.state);
+
+    /// <summary>
+    /// A state of <see cref="Random"/> as numbers.
+    /// </summary>
+    private static int[] ToNumbers(Random.State state) {
         return MemoryMarshal.Cast<Random.State, int>(MemoryMarshal.CreateSpan(ref state, 1)).ToArray();
     }
 

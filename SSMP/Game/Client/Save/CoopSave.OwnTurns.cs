@@ -217,13 +217,14 @@ internal partial class CoopSave {
     /// <summary>
     /// Keeps a turn of a path as the last one at its place in one game, and gives how long after the last one there in
     /// the other game it came, in seconds. Null where the other had none there yet, or where it is nearer to its next:
-    /// that one says how far apart they are, as it comes.
+    /// that one says how far apart they are, as it comes. How long a round takes tells which it is nearer to, and at the
+    /// first turn at a place, whether the other turned elsewhere since.
     /// </summary>
     /// <param name="own">The turns of the game that turned.</param>
     /// <param name="others">The turns of the other.</param>
     /// <param name="turn">The turn.</param>
     private static float? TimeSinceSame(List<PathTurn> own, List<PathTurn> others, PathTurn turn) {
-        var round = float.PositiveInfinity;
+        float? round = null;
         var before = own.FindIndex(turn.IsAt);
         if (before >= 0) {
             round = turn.At - own[before].At;
@@ -233,7 +234,15 @@ internal partial class CoopSave {
         }
 
         var same = others.FindIndex(turn.IsAt);
-        return same >= 0 && turn.At - others[same].At <= round / 2f ? turn.At - others[same].At : null;
+        if (same < 0) {
+            return null;
+        }
+
+        var since = turn.At - others[same].At;
+        var isNearer = round == null
+            ? others.TrueForAll(other => other.At <= others[same].At)
+            : since <= round / 2f;
+        return isNearer ? since : null;
     }
 
     /// <summary>

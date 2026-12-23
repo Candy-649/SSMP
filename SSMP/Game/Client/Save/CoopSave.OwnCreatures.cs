@@ -2792,6 +2792,7 @@ internal partial class CoopSave {
             foreach (var machine in creature.GetComponents<PlayMakerFSM>().OrderBy(WaitsForTalkHere)) {
                 if (!OwnCreatures.RunsInEachGame(machine)) {
                     TellOwnState(player, machine, health);
+                    TellHovers(player, machine);
                 }
             }
         }
@@ -3064,6 +3065,12 @@ internal partial class CoopSave {
         // A turn of its walk to and fro there, which is no step of a state machine either (see CoopSave.OwnTurns)
         if (update.PartCount == OwnTurnPart) {
             TakeTurnThere(player, creature, update);
+            return;
+        }
+
+        // How it flies about a place of its own there, for a member who has just come in (see CoopSave.OwnHovers)
+        if (update.PartCount == OwnHoverPart) {
+            TakeHovers(player, creature, update);
             return;
         }
 
@@ -3697,18 +3704,16 @@ internal partial class CoopSave {
             // on it after was put twice as far (42.8, Luminary's log, 20:47:06.595)
             var off = there - (update.PartCount == OwnToldPart ? transform.position : took.Place);
             off.z = 0f;
-            if (update.PartCount == OwnToldPart && MakesMoves(fsm)) {
+            if (update.PartCount == OwnToldPart) {
+                // And goes as there: a gull that had turned round a moment before in the scene host's game, and was
+                // still slowing down, flew on the new way at its full speed here, 5.2 ahead of it until it turned
+                // again (two test games, 12-22)
                 Logger.Info(
                     $"[Own creatures] '{place}' is in '{update.StateName}' as in {player.Username}'s game, which " +
                     $"this member has just come into, {off.magnitude:F1} away from where it is there, and is moved " +
                     "by that"
                 );
-                PutAt(creature, transform.position + off);
-
-                // And goes as there: a gull that had turned round a moment before in the scene host's game, and was
-                // still slowing down, flew on the new way at its full speed here, 5.2 ahead of it until it turned
-                // again (two test games, 12-22)
-                GoOnAsThere(transform, update, OwnSpeedValue);
+                PutAsThere(fsm, update, false);
             } else if (off.magnitude > OwnCreatureDrift) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' as in {player.Username}'s game, " +
@@ -4104,20 +4109,7 @@ internal partial class CoopSave {
                     "scene host's, and turns where its ground ends by itself"
                 );
             } else {
-                if (!stays) {
-                    PutAt(creature, new Vector2(update.Values[0], update.Values[1]));
-                    transform.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
-                }
-
-                var scale = transform.localScale;
-                NoteTurnAsThere(creature, fsm, update, scale.x);
-                scale.x = update.Values[2];
-                transform.localScale = scale;
-                // Its fall too, which a state that the way here left out may have switched off: the knight's choice of
-                // a slash of wind in the air did, and the jump that it was then set into never came down (Luminary's
-                // log of 11-19, 20:39:34.777)
-                GoOnAsThere(transform, update, OwnSpeedValue);
-                ClimbOnFromPut(creature);
+                PutAsThere(fsm, update, stays);
             }
         } else if (MakesMoves(fsm) && !creature.TryGetComponent<Walker>(out _) &&
                    !creature.TryGetComponent<WalkerV2>(out _) && !TurnsByItself(creature, update)) {
@@ -4143,6 +4135,33 @@ internal partial class CoopSave {
 
         SharedDice.SetSong(creature, (int) update.Values[4]);
         worked.ApplyTo(fsm);
+    }
+
+    /// <summary>
+    /// Puts a creature that every game runs by itself where it was in the game of a step of it, unless it stays where
+    /// it is, turned, going and falling as there.
+    /// </summary>
+    private void PutAsThere(Fsm fsm, CoopSaveUpdate update, bool stays) {
+        var creature = fsm.GameObject;
+        var transform = OwnCreatures.BodyOf(creature);
+        if (!stays) {
+            PutAt(creature, new Vector2(update.Values[0], update.Values[1]));
+            transform.rotation = Quaternion.Euler(0f, 0f, update.Values[3]);
+        }
+
+        var scale = transform.localScale;
+        NoteTurnAsThere(creature, fsm, update, scale.x);
+        scale.x = update.Values[2];
+        transform.localScale = scale;
+
+        // Its fall too, which a state that the way here left out may have switched off: the knight's choice of a slash
+        // of wind in the air did, and the jump that it was then set into never came down (Luminary's log of 11-19,
+        // 20:39:34.777)
+        GoOnAsThere(transform, update, OwnSpeedValue);
+        ClimbOnFromPut(creature);
+        if (update.PartCount == OwnToldPart) {
+            CrawlOnFromPut(creature);
+        }
     }
 
     /// <summary>
@@ -4252,10 +4271,11 @@ internal partial class CoopSave {
     /// was, which had turned at the top of its wall there, it went on the way that it had set off, up the wall
     /// backwards, its rays looking down the wall behind it, past the top and into the air, and was put back 3.4 at its
     /// next step (the little blade spider, the user's log of 11-29, 14:43:33.569; USER "这个小蜘蛛感觉有问题",
-    /// "小蜘蛛你就让它自己按照游戏本身的设定到墙头转身呢").
+    /// "小蜘蛛你就让它自己按照游戏本身的设定到墙头转身呢"). Not that of a member who has just come in, which sets off
+    /// anew from where it is put (see <see cref="CrawlOnFromPut"/>).
     /// </summary>
     private static bool TurnsByItself(GameObject creature, CoopSaveUpdate update) {
-        if (!creature.TryGetComponent<Crawler>(out var crawler)) {
+        if (update.PartCount == OwnToldPart || !creature.TryGetComponent<Crawler>(out var crawler)) {
             return false;
         }
 
@@ -4288,6 +4308,23 @@ internal partial class CoopSave {
 
         climber.enabled = false;
         climber.enabled = true;
+    }
+
+    /// <summary>
+    /// Has a creature that crawls along its ground (Crawler) set off anew from where a member who has just come in finds
+    /// it, the way the game stops and starts its crawl (StopCrawler, StartCrawler): which way it goes it takes from how
+    /// it is turned as it starts (Crawler.UpdateCrawlerType). Left on the way it had set off here by itself, it was up
+    /// to 13.2 from the one of the game in the room, and one that waits for a player before it sets off stood still for
+    /// that member for good (see SwitchKind.Crawls; two test games, 12-23).
+    /// </summary>
+    private static void CrawlOnFromPut(GameObject creature) {
+        if (creature.TryGetComponent<Crawler>(out var crawler) && crawler.IsCrawling) {
+            crawler.StopCrawling();
+
+            // A turn that it was in, which the game counts as over only once it is through
+            crawler.IsTurning = false;
+            crawler.StartCrawling(scheduleTurn: false);
+        }
     }
 
     /// <summary>
@@ -5872,10 +5909,12 @@ internal partial class CoopSave {
     /// of the blow at once: each goes on from such a step as its creature goes (USER 11-19 "击退本身已经不把怪拉回去了。晕倒凭
     /// 什么在还没击退的时候就把位置发过来？").
     /// So does a thing that makes no moves, at a step that another creature told it to take, which had put it in place
-    /// for it there (see <see cref="IsThrown"/>).
+    /// for it there (see <see cref="IsThrown"/>), and whatever a member who has just come in finds, which their room put
+    /// where it starts.
     /// </summary>
     private bool MovesAt(Fsm fsm, CoopSaveUpdate update) {
-        return MakesMoves(fsm) && update.PartCount != OwnStruckPart || IsThrown(fsm, update);
+        return update.PartCount == OwnToldPart || MakesMoves(fsm) && update.PartCount != OwnStruckPart ||
+               IsThrown(fsm, update);
     }
 
     /// <summary>

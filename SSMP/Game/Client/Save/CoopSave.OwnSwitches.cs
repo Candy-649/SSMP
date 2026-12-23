@@ -57,6 +57,19 @@ internal partial class CoopSave {
         Hurts,
 
         /// <summary>
+        /// Whether it goes along its ground by itself, by the code of the game that crawls or that climbs.
+        /// </summary>
+        Crawls,
+
+        /// <inheritdoc cref="Crawls"/>
+        Climbs,
+
+        /// <summary>
+        /// Whether its sound is on.
+        /// </summary>
+        Sounds,
+
+        /// <summary>
         /// Which of its colliders are on, and which of them are felt rather than in the way.
         /// </summary>
         Colliders,
@@ -123,6 +136,11 @@ internal partial class CoopSave {
             SetSpriteRenderer set => (SwitchKind.Sprite, set.gameObject, false),
             SetIsKinematic2d set => (SwitchKind.Kinematic, set.gameObject, false),
             SetDamageHero set => (SwitchKind.Hurts, set.Target, false),
+            StartCrawler set => (SwitchKind.Crawls, set.Target, false),
+            StopCrawler set => (SwitchKind.Crawls, set.Target, false),
+            StartClimber set => (SwitchKind.Climbs, set.Target, false),
+            StopClimber set => (SwitchKind.Climbs, set.Target, false),
+            SetAudioSource set => (SwitchKind.Sounds, set.gameObject, false),
             SetCollider set => (SwitchKind.Colliders, set.gameObject, set.resetOnExit),
             SetPolygonCollider set => (SwitchKind.Colliders, set.gameObject, false),
             SetCircleCollider set => (SwitchKind.Colliders, set.gameObject, false),
@@ -205,6 +223,9 @@ internal partial class CoopSave {
             SwitchKind.Kinematic when thing.TryGetComponent<Rigidbody2D>(out var body) =>
                 Of(body.bodyType == RigidbodyType2D.Kinematic),
             SwitchKind.Hurts when thing.TryGetComponent<DamageHero>(out var damager) => Of(damager.enabled),
+            SwitchKind.Crawls when thing.TryGetComponent<Crawler>(out var crawler) => Of(crawler.IsCrawling),
+            SwitchKind.Climbs when thing.TryGetComponent<Climber>(out var climber) => Of(climber.enabled),
+            SwitchKind.Sounds when thing.TryGetComponent<AudioSource>(out var sound) => Of(sound.enabled),
             SwitchKind.Colliders => Bits(thing.GetComponents<Collider2D>().Select(each => each.enabled)),
             SwitchKind.Triggers => Bits(thing.GetComponents<Collider2D>().Select(each => each.isTrigger)),
             SwitchKind.Layer => (byte) thing.layer,
@@ -253,6 +274,18 @@ internal partial class CoopSave {
             case SwitchKind.Hurts:
                 thing.GetComponent<DamageHero>().enabled = on;
                 break;
+            case SwitchKind.Crawls when on:
+                thing.GetComponent<Crawler>().StartCrawling(scheduleTurn: false);
+                break;
+            case SwitchKind.Crawls:
+                thing.GetComponent<Crawler>().StopCrawling();
+                break;
+            case SwitchKind.Climbs:
+                thing.GetComponent<Climber>().enabled = on;
+                break;
+            case SwitchKind.Sounds:
+                thing.GetComponent<AudioSource>().enabled = on;
+                break;
             case SwitchKind.Colliders:
                 EachOf(thing.GetComponents<Collider2D>(), (collider, isOn) => collider.enabled = isOn);
                 break;
@@ -293,7 +326,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a switch is told as one of four in a byte, as it is on, off or not told.
     /// </summary>
-    private static bool IsOnOrOff(SwitchKind kind) => kind <= SwitchKind.Hurts;
+    private static bool IsOnOrOff(SwitchKind kind) => kind <= SwitchKind.Sounds;
 
     /// <summary>
     /// Writes how all that a state machine of a creature that every game runs by itself switches of it stands here, as

@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
+using UnityEngine;
 using Random = UnityEngine.Random;
 
 namespace SSMP.Game.Client.Save;
@@ -58,6 +59,20 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
+    /// How much less time went by in this game than outside of it since it started, in seconds, and the frame that told
+    /// it: a frame that takes over a third of a second counts as a third, and a hurt or a heavy blow has the time of the
+    /// game stand still for a moment.
+    /// </summary>
+    private static (double Seconds, int Frame) _timeLost;
+
+    /// <summary>
+    /// Notes how much time this game has lost, each frame (see <see cref="_timeLost"/>).
+    /// </summary>
+    public static void NoteTimeLost() {
+        _timeLost = (Time.unscaledTimeAsDouble - Time.timeAsDouble, Time.frameCount);
+    }
+
+    /// <summary>
     /// A run of an action that rolls on while its state lasts, from the beginning of a visit of the state to its end.
     /// </summary>
     internal sealed class Run {
@@ -81,10 +96,63 @@ internal static partial class SharedDice {
         /// </summary>
         private bool _rolls;
 
+        /// <summary>
+        /// How much time this game had lost as the run was last where time outside has it, in seconds, which it falls
+        /// behind by as more is lost (see <see cref="IsToMakeUp"/>). Null until that is told, which it is only after
+        /// the first steps of the frame that the run begins in: a room that was just loaded comes with a long one.
+        /// </summary>
+        private double? _levelAt;
+
+        /// <summary>
+        /// The frame in which the run began here, and how long ago what it goes on from was then, in seconds.
+        /// </summary>
+        private (int Frame, float Ago) _began = (Time.frameCount, 0f);
+
+        /// <summary>
+        /// Whether the run took one more step at the last step of the game's physics.
+        /// </summary>
+        private bool _madeUp;
+
         public Run(int seed, ThrownThings.Series? names, float visit) {
             Names = names;
             Visit = visit;
             Rolling(seed, () => _dice = Random.state);
+        }
+
+        /// <summary>
+        /// The dice of the run, as numbers.
+        /// </summary>
+        public int[] Dice => ToNumbers(_dice);
+
+        /// <summary>
+        /// Goes on with the dice of the same run in another game, from as long ago.
+        /// </summary>
+        public void GoOnFrom(Random.State dice, float ago) {
+            _dice = dice;
+            _levelAt = null;
+            _began = (Time.frameCount, ago);
+        }
+
+        /// <summary>
+        /// How long the run is behind where time outside has it, in seconds.
+        /// </summary>
+        public float Behind => _levelAt is { } level ? (float) (_timeLost.Seconds - level) : _began.Ago;
+
+        /// <summary>
+        /// Whether what goes by the run at each step of the game's physics is to go one more step now, as it is behind
+        /// by one at least: at every other step, half as fast again (see CoopSave.OwnRounds).
+        /// </summary>
+        public bool IsToMakeUp() {
+            if (_timeLost.Frame >= _began.Frame) {
+                _levelAt ??= _timeLost.Seconds - _began.Ago;
+            }
+
+            _madeUp = !_madeUp && Behind >= Time.fixedDeltaTime;
+            if (_madeUp) {
+                _levelAt += Time.fixedDeltaTime;
+            }
+
+            return _madeUp;
         }
 
         /// <summary>
