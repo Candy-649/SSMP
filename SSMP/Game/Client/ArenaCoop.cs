@@ -1017,6 +1017,10 @@ internal partial class ArenaCoop {
         }
 
         ApplyStarterDarkness(battleScene);
+
+        // The tense music before the battle ends for this player as well, who may come to where it plays only now (see
+        // BossRoomCoop.EndsTensionAhead): in some arenas what the player who started it set off ended it for them
+        EventRegister.SendEvent(BossRoomCoop.TensionEndEvent, null);
         LockInIfInBossArena(battleScene, GetState(battleScene));
     }
 

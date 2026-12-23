@@ -486,8 +486,9 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        // A room doesn't shut its gate on the local player while they are still in its doorway
-        if (IsWalkInAtDoorway(self, eventName)) {
+        // A room doesn't shut its gate on the local player while they are still in its doorway, and the tense music
+        // before its fight ends as that begins wherever they are
+        if (IsWalkInAtDoorway(self, eventName) || EndsTensionAhead(self, eventName)) {
             return;
         }
 

@@ -52,6 +52,16 @@ internal partial class BossRoomCoop {
     private const string FinishedEventName = "FINISHED";
 
     /// <summary>
+    /// The event that ends the tense music before a fight as that begins.
+    /// </summary>
+    internal const string TensionEndEvent = "TENSION END";
+
+    /// <summary>
+    /// Part of the names of what plays the tense music before a fight.
+    /// </summary>
+    private const string TensionNamePart = "Tension";
+
+    /// <summary>
     /// The name of the action that shows the title of a boss when its fight starts.
     /// </summary>
     private const string BossTitleActionName = "DisplayBossTitle";
@@ -355,6 +365,30 @@ internal partial class BossRoomCoop {
         room.FightBegan = true;
         room.Started = true;
         OnBossFightStarting(room);
+    }
+
+    /// <summary>
+    /// Has the tense music before a fight end as that begins also where the local player has not come to where it plays
+    /// yet: what still waits for them there has no way for the end of it, and played it under the fight once they
+    /// walked in (two test games, 12-23). In a game of one nobody begins the fight from further off than that. In one
+    /// arena its start ends it.
+    /// </summary>
+    /// <returns>Whether it ended so.</returns>
+    private bool EndsTensionAhead(Fsm fsm, string eventName) {
+        if (eventName is not (TensionEndEvent or ArenaCoop.WaveStartEvent) ||
+            !fsm.GameObject.name.Contains(TensionNamePart) || !IsCoopActive() || fsm.ActiveState is not { } state ||
+            Array.Exists(state.Transitions, way => way.EventName == eventName) ||
+            fsm.States.SelectMany(each => each.Transitions).FirstOrDefault(way => way.EventName == eventName)
+                is not { } end || state.Name == end.ToState) {
+            return false;
+        }
+
+        Logger.Info(
+            $"The tense music of '{GetPath(fsm)}' ends in '{state.Name}', before the local player came to it: the " +
+            "fight begins"
+        );
+        fsm.SetState(end.ToState);
+        return true;
     }
 
     /// <summary>
