@@ -208,9 +208,10 @@ internal static partial class SharedDice {
     private static readonly Type[] JudgingActionTypes = [typeof(CheckIfCrestEquipped), typeof(CheckIfToolEquipped)];
 
     /// <summary>
-    /// The state machines found to have an action that rolls or that aims at a player (see <see cref="Rolls"/> and
-    /// <see cref="Aims"/>), each with which of the two, kept until the room is left. Only what was found is kept: the
-    /// actions of a state machine that hasn't woken yet may not be there to look at.
+    /// The state machines found to have an action that rolls or that aims at a player (see
+    /// <see cref="Rolls(PlayMakerFSM)"/> and <see cref="Aims"/>), each with which of the two, kept until the room is
+    /// left. Only what was found is kept: the actions of a state machine that hasn't woken yet may not be there to look
+    /// at.
     /// </summary>
     private static readonly Dictionary<HutongGames.PlayMaker.Fsm, (bool Rolls, bool Aims)> FoundMachines = new();
 
