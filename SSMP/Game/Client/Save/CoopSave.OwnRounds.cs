@@ -20,8 +20,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// took it and where it was then: one that is behind goes half as fast again until it is as far, one that is ahead half
 /// as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never jumps and never slides
 /// while it stands, and none of this goes for one in a fight, which its moves at players put right (see
-/// <see cref="FoughtLately"/>) (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"), but for a charge that blows keep in one
-/// and the same move (see <see cref="ChargesThroughBlocks"/>). Nothing did before: a game that came into
+/// <see cref="FoughtLately"/>) (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"), but for one that blows
+/// keep from any (see <see cref="BreaksOffAtBlows"/>). Nothing did before: a game that came into
 /// the room a moment later, or stood still as its player was hurt, had its creatures as much behind from then on, up to the
 /// half second after which they are set onto the latest step (see <see cref="MoveThroughWait"/>), which is 3 for a gull:
 /// more than ten seconds after a creature was last put right, 56 in a hundred of its steps came 0.1 s late and more, and
@@ -110,10 +110,15 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmState, bool> _goesRound = new();
 
     /// <summary>
-    /// Whether a creature charges on in each state through the blows that it blocks (see
-    /// <see cref="ChargesThroughBlocks"/>).
+    /// The event by which the game tells a creature that a blow wounded it (HealthManager.TakeDamage).
     /// </summary>
-    private readonly Dictionary<FsmState, bool> _chargesThroughBlocks = new();
+    private const string WoundEvent = "TOOK DAMAGE";
+
+    /// <summary>
+    /// Whether a creature gathers speed in each state, which a blow takes it out of (see
+    /// <see cref="BreaksOffAtBlows"/>).
+    /// </summary>
+    private readonly Dictionary<FsmState, bool> _breaksOffAtBlows = new();
 
     /// <summary>
     /// Whether each state machine turns its creature round by flipping it over (see <see cref="TurnsInRound"/>).
@@ -149,30 +154,30 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature gathers speed in a state, and a blow that it blocks there throws it back and into the same
-    /// state again by itself, like the charge of the guard with the big shield: it goes on in that one move for as long
-    /// as blows come. They come a moment earlier or later in each game, so it gets another way between two of them in
-    /// each. For that it is compared with the scene host's at every step into that state, in the middle of the fight,
-    /// by where it stood as it blocked the same blow, and makes the way up as it charges on. Under the blows of two
-    /// players the guard was 7 from where it was in the other game after 4 s, came to the end of its floor there and
-    /// stopped, and was 22 away as it charged on in the other game (two test games, 12-23).
+    /// Whether a creature gathers speed by itself in a state that a blow takes it out of, like the flight of a bat, or
+    /// the charge of the guard with the big shield, which a blow that it blocks throws back and into the same charge
+    /// again. Struck again and again it starts that anew at each blow and makes no move at a player, which would put
+    /// it level, and each game has the blows a moment earlier or later, so it gets another way between two of them in
+    /// each. In a fight it is compared with the scene host's at every step into that state for it, by where it stood at
+    /// the same step, and makes the way up as it goes on. Under the blows of two players the guard was 7 from where it
+    /// was in the other game after 4 s, came to the end of its floor there and stopped, and was 22 away as it charged
+    /// on in the other game; the bats were 3 to 5 away at half of the blows, 12 at the most (two test games, 12-23).
     /// </summary>
-    private bool ChargesThroughBlocks(Fsm fsm, FsmState state) {
-        if (!_chargesThroughBlocks.TryGetValue(state, out var charges)) {
-            charges = Array.Exists(
-                          state.Actions,
-                          action => action.Enabled &&
-                                    action.GetType().Name.StartsWith("Accelerate", StringComparison.Ordinal)
-                      ) &&
-                      Array.Exists(
-                          state.Transitions,
-                          way => BlockEvents.Contains(way.EventName) && fsm.GetState(way.ToState) is { } block &&
-                                 WayOnLeadsTo(fsm, block, state.Name, [], false)
-                      );
-            _chargesThroughBlocks[state] = charges;
+    private bool BreaksOffAtBlows(FsmState state) {
+        if (!_breaksOffAtBlows.TryGetValue(state, out var breaks)) {
+            breaks = Array.Exists(
+                         state.Actions,
+                         action => action.Enabled &&
+                                   action.GetType().Name.StartsWith("Accelerate", StringComparison.Ordinal)
+                     ) &&
+                     Array.Exists(
+                         state.Transitions,
+                         way => way.EventName == WoundEvent || BlockEvents.Contains(way.EventName)
+                     );
+            _breaksOffAtBlows[state] = breaks;
         }
 
-        return charges;
+        return breaks;
     }
 
     /// <summary>
@@ -233,8 +238,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Compares a creature with a step of the scene host's as it comes, if it is one of a round that it goes by itself:
     /// the state machine of the step by when it took that step here, or how long it still takes to it, and each other one
-    /// that moves the creature another way by how far that has it along that way (see <see cref="CompareAlong"/>). One
-    /// that charges on through blows (see <see cref="ChargesThroughBlocks"/>) by where it stood at the step alone: each
+    /// that moves the creature another way by how far that has it along that way (see <see cref="CompareAlong"/>). In a
+    /// fight one that blows break off (see <see cref="BreaksOffAtBlows"/>) by where it stood at the step alone, as each
     /// game has the blows at a moment of its own.
     /// </summary>
     /// <param name="player">The player whose game told it.</param>
@@ -247,12 +252,15 @@ internal partial class CoopSave {
         }
 
         var there = new Vector2(update.Values[0], update.Values[1]);
-        if (took is { } charged && ChargesThroughBlocks(fsm, state)) {
-            NoteRound(player, fsm, 0f, there - (Vector2) charged.Place);
+        if (FoughtLately(fsm.GameObject) || !GoesRound(fsm, state)) {
+            if (took is { } broken && BreaksOffAtBlows(state)) {
+                NoteRound(player, fsm, 0f, there - (Vector2) broken.Place);
+            }
+
             return;
         }
 
-        if (took is { OwnWay: true } || FoughtLately(fsm.GameObject) || !GoesRound(fsm, state)) {
+        if (took is { OwnWay: true }) {
             return;
         }
 
@@ -469,7 +477,7 @@ internal partial class CoopSave {
         _roundsLookedAt.AddRange(_roundsOff.Keys);
         foreach (var fsm in _roundsLookedAt) {
             if (fsm.FsmComponent == null || fsm.ActiveState is not { } state ||
-                !ChargesThroughBlocks(fsm, state) && (!GoesRound(fsm, state) || FoughtLately(fsm.GameObject)) ||
+                (!GoesRound(fsm, state) || FoughtLately(fsm.GameObject)) && !BreaksOffAtBlows(state) ||
                 !OwnCreatures.FollowsSceneHost(fsm.GameObject) || OwnCreatures.IsMarkedDead(fsm.GameObject) ||
                 PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm) || _heldOwnSteps.ContainsKey(fsm)) {
                 _roundsOff.Remove(fsm);

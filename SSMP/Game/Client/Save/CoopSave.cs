@@ -804,7 +804,7 @@ internal partial class CoopSave {
         _foughtAt.Clear();
         _askedAt.Clear();
         _goesRound.Clear();
-        _chargesThroughBlocks.Clear();
+        _breaksOffAtBlows.Clear();
         _flipsCreature.Clear();
         _keptOwnSteps.Clear();
         _stepsInLine.Clear();
