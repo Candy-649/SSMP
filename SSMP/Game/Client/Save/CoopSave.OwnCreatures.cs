@@ -4012,7 +4012,10 @@ internal partial class CoopSave {
         // Drawn to the character of the player who extracts from it, of an extraction that the step goes into
         FollowExtractAsTold(player, fsm, update);
         PutAtSceneHostsStep(fsm, update, stays);
-        CompareStruck(player, fsm, update, transform.position);
+        if (!isAtOwnBlow) {
+            CompareStruck(player, fsm, update, transform.position);
+        }
+
         OwnCreatures.SceneHostsStep = (fsm, update.StateName);
         _stepsHost = player.Id;
 

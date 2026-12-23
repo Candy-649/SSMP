@@ -115,8 +115,8 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, bool> _flipsCreature = new();
 
     /// <summary>
-    /// What a state machine of a creature that goes round by itself, or that a blow took out of its flight, has yet to
-    /// make up.
+    /// What a state machine of a creature that goes round by itself, or that a blow stopped on its way, has yet to make
+    /// up.
     /// </summary>
     /// <param name="Time">How long it is behind the scene host's, in seconds, or ahead of it, below 0.</param>
     /// <param name="Way">How far it has yet to go to where the scene host's was at the same step.</param>
@@ -125,14 +125,14 @@ internal partial class CoopSave {
     /// <param name="Moves">Whether the state machine is one that moves its creature (see <see cref="MovesItsCreature"/>).
     /// </param>
     /// <param name="Struck">Whether a blow put it that far apart (see <see cref="CompareStruck"/>).</param>
-    /// <param name="In">The state in which it makes that up then, once it gathers speed again after the blow.</param>
+    /// <param name="Begun">Whether it moves by itself again since that blow, and makes it up as it does.</param>
     private readonly record struct RoundOff(
         float Time,
         Vector2 Way,
         float Steps,
         bool Moves,
         bool Struck = false,
-        FsmState? In = null
+        bool Begun = false
     );
 
     /// <summary>
@@ -311,7 +311,8 @@ internal partial class CoopSave {
                 SetVelocity2d { vector.IsNone: true } set => (!set.x.IsNone, !set.y.IsNone),
                 DecelerateXY slow => (!slow.decelerationX.IsNone, !slow.decelerationY.IsNone),
                 _ => action.GetType().Name switch {
-                    "AccelerateToX" or "AccelerateToXByScale" or "AccelerateToXByLossyScale" => (true, false),
+                    "AccelerateToX" or "AccelerateToXByScale" or "AccelerateToXByLossyScale" or "WalkLeftRight" =>
+                        (true, false),
                     "AccelerateToY" => (false, true),
                     _ => (true, true)
                 }
@@ -424,27 +425,26 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature gathers speed by itself in a state, like the flight of a bat, or the charge of the guard with
-    /// the big shield.
+    /// Whether a creature moves by itself in a state, like the flight of a bat, the charge of the guard with the big
+    /// shield, or the walk of a pilgrim.
     /// </summary>
-    private static bool GathersSpeed(FsmState state) {
-        return Array.Exists(
-            state.Actions,
-            action => action.Enabled && action.GetType().Name.StartsWith("Accelerate", StringComparison.Ordinal)
-        );
+    private static bool MovesByItself(FsmState state) {
+        return Array.Exists(state.Actions, action => action.Enabled && SetsSpeed(action));
     }
 
     /// <summary>
-    /// Compares a creature with the scene host's by where each stood as a blow took it out of a state in which it
-    /// gathers speed by itself (see <see cref="GathersSpeed"/>). Struck again and again it starts its flight or its
-    /// charge anew at each blow and makes no move at a player, which would put it level, and each game has the blows a
-    /// moment earlier or later, so it gets another way between two of them in each. It makes the way up as it next
-    /// gathers speed, and not in the knockback, which each game plays from where it has it (USER 11-18 "检查位置越频繁，就
-    /// 越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移"): so it goes by the step that the blow set off, which each
-    /// took as the blow struck, and by none after it, which the scene host's took before its knockback, and the one
-    /// here after it at a blow of this game's player. Under the blows of two players the guard was 7 from where it was
-    /// in the other game after 4 s, came to the end of its floor there and stopped, and was 22 away as it charged on in
-    /// the other game; the bats were 3 to 5 away at half of the blows, 12 at the most (two test games, 12-23).
+    /// Compares a creature with the scene host's by where each stood as a blow took it out of a state in which it moves
+    /// by itself (see <see cref="MovesByItself"/>). Struck again and again it starts its flight or its walk anew at
+    /// each blow and makes no move at a player, which would put it level, and each game has the blows a moment earlier
+    /// or later, or waits at one for the word of what comes after it, so it gets another way between two of them in
+    /// each. It makes the way up as it next moves by itself, and not in the knockback, which each game plays from where
+    /// it has it (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移"): so it goes by the
+    /// step that the blow set off, which each took as the blow struck, and by none after it, which the scene host's
+    /// took before its knockback, and the one here after it at a blow of this game's player. Under the blows of two
+    /// players the guard was 7 from where it was in the other game after 4 s, came to the end of its floor there and
+    /// stopped, and was 22 away as it charged on in the other game; the bats were 3 to 5 away at half of the blows, 12
+    /// at the most; a pilgrim and a roller on their walk stood still for the word of what comes next at each blow of
+    /// the one player, and were 3 behind (two test games, 12-23).
     /// </summary>
     /// <param name="player">The player whose game told the step.</param>
     /// <param name="fsm">The state machine of the step.</param>
@@ -452,21 +452,21 @@ internal partial class CoopSave {
     /// <param name="place">Where the creature was as it took the step here.</param>
     private void CompareStruck(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update, Vector2 place) {
         if (update.PartCount is not (OwnStruckPart or OwnHostStruckPart) || OwnCreatures.IsPart(fsm.GameObject) ||
-            update.LeftThere is not { } left || fsm.GetState(left) is not { } flight || !GathersSpeed(flight)) {
+            update.LeftThere is not { } left || fsm.GetState(left) is not { } way || !MovesByItself(way)) {
             return;
         }
 
         ForgetRounds(fsm.GameObject);
-        var way = new Vector2(update.Values[0], update.Values[1]) - place;
-        if (way.magnitude < LeastRoundWay) {
+        var off = new Vector2(update.Values[0], update.Values[1]) - place;
+        if (off.magnitude < LeastRoundWay) {
             return;
         }
 
-        _roundsOff[fsm] = new RoundOff(0f, way, 0f, MovesItsCreature(fsm), true);
-        if (way.magnitude >= RoundWayTold) {
+        _roundsOff[fsm] = new RoundOff(0f, off, 0f, MovesItsCreature(fsm), true);
+        if (off.magnitude >= RoundWayTold) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' was struck in '{left}' of '{fsm.Name}' " +
-                $"{way.magnitude:F1} from where it was in {player.Username}'s game, and makes that up as it goes on"
+                $"{off.magnitude:F1} from where it was in {player.Username}'s game, and makes that up as it goes on"
             );
         }
     }
@@ -474,7 +474,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Has the creatures that go round by themselves make up what they are behind or ahead of the scene host's, a frame's
     /// share: not one that went out of its round, or plays a move here by itself, or that another game leads. One that
-    /// a blow put apart (see <see cref="CompareStruck"/>) does so in the first state after it that gathers speed.
+    /// a blow put apart (see <see cref="CompareStruck"/>) does so as it next moves by itself, until it does no more.
     /// </summary>
     private void UpdateRounds() {
         if (_roundsOff.Count == 0) {
@@ -492,7 +492,7 @@ internal partial class CoopSave {
             var held = _heldOwnSteps.ContainsKey(fsm);
             if (fsm.FsmComponent == null || fsm.ActiveState is not { } state ||
                 (before.Struck
-                    ? before.In != null && before.In != state
+                    ? before.Begun && !MovesByItself(state)
                     : held || !GoesRound(fsm, state) || FoughtLately(fsm.GameObject)) ||
                 !OwnCreatures.FollowsSceneHost(fsm.GameObject) || OwnCreatures.IsMarkedDead(fsm.GameObject) ||
                 PlaysOwnMove(fsm) || _ledMoves.ContainsKey(fsm)) {
@@ -501,12 +501,12 @@ internal partial class CoopSave {
             }
 
             if (Time.deltaTime <= 0f || !fsm.GameObject.activeInHierarchy ||
-                before.Struck && (held || !GathersSpeed(state))) {
+                before.Struck && (held || !MovesByItself(state))) {
                 continue;
             }
 
             if (before.Struck) {
-                _roundsOff[fsm] = before = before with { In = state };
+                _roundsOff[fsm] = before = before with { Begun = true };
             }
 
             // A step that the clip of the state ended in on the way noted anew what is left
@@ -638,7 +638,7 @@ internal partial class CoopSave {
     private static bool SetsSpeed(FsmStateAction action) {
         var name = action.GetType().Name;
         return SpeedStepTypes.Contains(name) || name.StartsWith("SetVelocity", StringComparison.Ordinal) ||
-               name.StartsWith("StartWalker", StringComparison.Ordinal);
+               name.StartsWith("StartWalker", StringComparison.Ordinal) || name == "WalkLeftRight";
     }
 
     /// <summary>
