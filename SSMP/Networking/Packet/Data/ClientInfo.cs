@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SSMP.Api.Addon;
 
 namespace SSMP.Networking.Packet.Data;
 
@@ -25,24 +24,25 @@ internal class ClientInfo : IPacketData {
     public string AuthKey { get; set; } = null!;
 
     /// <summary>
-    /// A list of addon data of the client.
+    /// The names and versions that the client tells the server: the version of the mod and KnightInSilksong where the
+    /// game runs it.
     /// </summary>
-    public List<AddonData>? AddonData { get; set; }
+    public List<NamedVersion>? NamedVersions { get; set; }
 
     /// <inheritdoc />
     public void WriteData(IPacket packet) {
         packet.Write(Username);
         packet.Write(AuthKey);
 
-        AddonData ??= [];
+        NamedVersions ??= [];
 
-        var addonDataLength = (byte) System.Math.Min(byte.MaxValue, AddonData.Count);
+        var count = (byte) System.Math.Min(byte.MaxValue, NamedVersions.Count);
 
-        packet.Write(addonDataLength);
+        packet.Write(count);
 
-        for (var i = 0; i < addonDataLength; i++) {
-            packet.Write(AddonData[i].Identifier);
-            packet.Write(AddonData[i].Version);
+        for (var i = 0; i < count; i++) {
+            packet.Write(NamedVersions[i].Identifier);
+            packet.Write(NamedVersions[i].Version);
         }
     }
 
@@ -51,76 +51,53 @@ internal class ClientInfo : IPacketData {
         Username = packet.ReadString();
         AuthKey = packet.ReadString();
 
-        var addonDataLength = packet.ReadByte();
+        var count = packet.ReadByte();
 
-        AddonData = new List<AddonData>();
+        NamedVersions = new List<NamedVersion>();
 
-        for (var i = 0; i < addonDataLength; i++) {
+        for (var i = 0; i < count; i++) {
             var id = packet.ReadString();
             var version = packet.ReadString();
 
-            if (id.Length > Addon.MaxNameLength || version.Length > Addon.MaxVersionLength) {
-                throw new ArgumentException("Identifier or version of addon exceeds max length");
+            if (id.Length > NamedVersion.MaxNameLength || version.Length > NamedVersion.MaxVersionLength) {
+                throw new ArgumentException("Name or version exceeds max length");
             }
 
-            AddonData.Add(new AddonData(id, version));
+            NamedVersions.Add(new NamedVersion(id, version));
         }
     }
 }
 
 /// <summary>
-/// Addon data class denoting identifying information about an addon.
+/// A name and a version that a game tells the other as one joins the other: the version of the mod (see
+/// <see cref="Util.ModVersion"/>) and KnightInSilksong where the game runs it (see <see cref="Util.KnightMod"/>). The
+/// list of them goes where older builds of the mod sent the addons they had, and is read by every build as such: their
+/// limits on its length are kept, and a build from before the check of the version reads the version as an addon it
+/// doesn't have.
 /// </summary>
-internal class AddonData : IEquatable<AddonData> {
+internal class NamedVersion {
     /// <summary>
-    /// The identifier of the addon (aka name).
+    /// The most characters that the name may have, as every build of the mod reads it.
+    /// </summary>
+    public const int MaxNameLength = 20;
+
+    /// <summary>
+    /// The most characters that the version may have, as every build of the mod reads it.
+    /// </summary>
+    public const int MaxVersionLength = 10;
+
+    /// <summary>
+    /// The name of what has the version.
     /// </summary>
     public string Identifier { get; }
 
     /// <summary>
-    /// The version of the addon.
+    /// The version.
     /// </summary>
     public string Version { get; }
 
-    public AddonData(string identifier, string version) {
+    public NamedVersion(string identifier, string version) {
         Identifier = identifier;
         Version = version;
-    }
-
-    /// <inheritdoc/>
-    public bool Equals(AddonData other) {
-        if (ReferenceEquals(null, other)) {
-            return false;
-        }
-
-        if (ReferenceEquals(this, other)) {
-            return true;
-        }
-
-        return Identifier == other.Identifier && Version == other.Version;
-    }
-
-    /// <inheritdoc/>
-    public override bool Equals(object? obj) {
-        if (ReferenceEquals(null, obj)) {
-            return false;
-        }
-
-        if (ReferenceEquals(this, obj)) {
-            return true;
-        }
-
-        if (obj.GetType() != GetType()) {
-            return false;
-        }
-
-        return Equals((AddonData) obj);
-    }
-
-    /// <inheritdoc/>
-    public override int GetHashCode() {
-        unchecked {
-            return Identifier.GetHashCode() * 397 ^ Version.GetHashCode();
-        }
     }
 }

@@ -11,8 +11,9 @@ namespace SSMP.Util;
 /// see ConnectInterface.OnLobbyJoined): a player who joined with a room code or an address joined a host of another
 /// version as if nothing were wrong, and was stuck there (USER 10-25: a host of a version from before 0.4.130 went into
 /// their save while the player who joined waited in a room for them to be ready). The joining game now sends its
-/// version among the addons it has, which every version of the mod reads and checks, and an older host answers with
-/// the addons that it has, which don't name a version: either way, both games know.
+/// version among the names and versions that go where older builds sent their addons (see <see cref="NamedVersion"/>),
+/// which every version of the mod reads and checks, and a host from before the check answers with the addons that it
+/// has, which don't name a version: either way, both games know.
 /// </summary>
 internal static class ModVersion {
     /// <summary>
@@ -26,38 +27,36 @@ internal static class ModVersion {
     public static readonly string Short = ReadShort();
 
     /// <summary>
-    /// The name that the version goes by among the addons of a joining game. Within the 20 characters that every
-    /// version of the mod allows the name of an addon, as Short is within its 10 for a version: an older host that
-    /// read more would fail to read the request at all, and the player would only see the connection time out.
+    /// The name that the version goes by among the names and versions of a joining game. Within the 20 characters that
+    /// every version of the mod allows a name there, as Short is within its 10 for a version: an older host that read
+    /// more would fail to read the request at all, and the player would only see the connection time out.
     /// </summary>
-    private const string AddonName = "SSMP version";
+    private const string Name = "SSMP version";
 
     /// <summary>
-    /// The version as an addon, which the joining game sends among its addons, and which a host sends among its own
-    /// where it turns a player away for their addons.
+    /// The version as a name and a version, which the joining game sends.
     /// </summary>
-    public static AddonData AsAddon() => new(AddonName, Short);
+    public static NamedVersion AsNamedVersion() => new(Name, Short);
 
     /// <summary>
-    /// Takes the version out of a list of addons that came from the other game, so that the list holds only its
-    /// addons, and gives it.
+    /// Takes the version out of the names and versions that came from the other game, and gives it.
     /// </summary>
-    /// <param name="addons">The addons that came, or null for none.</param>
+    /// <param name="sent">The names and versions that came, or null for none.</param>
     /// <returns>The version of the mod that the other game runs, or null where it didn't say, as one older than
     /// 0.4.133 doesn't.</returns>
-    public static string? TakeFrom(List<AddonData>? addons) {
-        if (addons == null) {
+    public static string? TakeFrom(List<NamedVersion>? sent) {
+        if (sent == null) {
             return null;
         }
 
         string? version = null;
-        for (var i = addons.Count - 1; i >= 0; i--) {
-            if (addons[i].Identifier != AddonName) {
+        for (var i = sent.Count - 1; i >= 0; i--) {
+            if (sent[i].Identifier != Name) {
                 continue;
             }
 
-            version ??= addons[i].Version;
-            addons.RemoveAt(i);
+            version ??= sent[i].Version;
+            sent.RemoveAt(i);
         }
 
         return version;

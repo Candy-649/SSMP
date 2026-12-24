@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using SSMP.Logging;
 using SSMP.Networking.Chunk;
 using SSMP.Networking.Packet;
@@ -61,25 +60,17 @@ internal class ClientConnectionManager : ConnectionManager {
     /// </summary>
     /// <param name="username">The username of the player.</param>
     /// <param name="authKey">The authentication key of the player.</param>
-    /// <param name="addonData">
-    /// List of addon data that represents the enabled networked addons that the client uses.
-    /// </param>
-    public void StartConnection(
-        string username,
-        string authKey,
-        List<AddonData> addonData
-    ) {
+    public void StartConnection(string username, string authKey) {
         // Create the connection packet that will be chunk-transported to the server.
         var connectionPacket = new ServerConnectionPacket();
 
-        // Set the client info data in the connection packet, with the version of the mod among the addons, which the
-        // host checks (see ModVersion), and KnightInSilksong where this game runs it, which a host may ask for (see
-        // KnightMod)
+        // Set the client info data in the connection packet, with the version of the mod, which the host checks (see
+        // ModVersion), and KnightInSilksong where this game runs it, which a host may ask for (see KnightMod)
         connectionPacket.SetSendingPacketData(
             ServerConnectionPacketId.ClientInfo, new ClientInfo {
                 Username = username,
                 AuthKey = authKey,
-                AddonData = [..addonData, ModVersion.AsAddon(), ..KnightMod.AsAddons()]
+                NamedVersions = [ModVersion.AsNamedVersion(), ..KnightMod.AsNamedVersions()]
             }
         );
 

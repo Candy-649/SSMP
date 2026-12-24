@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Threading;
-using SSMP.Api.Server;
-using SSMP.Api.Server.Networking;
 using SSMP.Logging;
 using SSMP.Networking.Packet;
 using SSMP.Networking.Packet.Connection;
@@ -19,7 +17,7 @@ namespace SSMP.Networking.Server;
 /// <summary>
 /// Server that manages connection with clients.
 /// </summary>
-internal class NetServer : INetServer {
+internal class NetServer {
     /// <summary>
     /// The time to throttle a client after they were rejected connection in milliseconds.
     /// </summary>
@@ -116,7 +114,9 @@ internal class NetServer : INetServer {
     /// </summary>
     public event Action<NetServerClient, ClientInfo, ServerInfo>? ConnectionRequestEvent;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Whether the server is currently started.
+    /// </summary>
     public bool IsStarted { get; private set; }
 
     public NetServer(
@@ -585,85 +585,6 @@ internal class NetServer : INetServer {
         foreach (var netServerClient in _clientsById.Values) {
             dataAction(netServerClient.UpdateManager);
         }
-    }
-
-    /// <inheritdoc />
-    public IServerAddonNetworkSender<TPacketId> GetNetworkSender<TPacketId>(
-        ServerAddon addon
-    ) where TPacketId : Enum {
-        if (addon == null) {
-            throw new ArgumentNullException(nameof(addon));
-        }
-
-        // Check whether this addon has actually requested network access through their property
-        // We check this otherwise an ID has not been assigned and it can't send network data
-        if (!addon.NeedsNetwork) {
-            throw new InvalidOperationException("Addon has not requested network access through property");
-        }
-
-        // Check whether there already is a network sender for the given addon
-        if (addon.NetworkSender != null) {
-            if (!(addon.NetworkSender is IServerAddonNetworkSender<TPacketId> addonNetworkSender)) {
-                throw new InvalidOperationException(
-                    "Cannot request network senders with differing generic parameters"
-                );
-            }
-
-            return addonNetworkSender;
-        }
-
-        // Otherwise create one, store it and return it
-        var newAddonNetworkSender = new ServerAddonNetworkSender<TPacketId>(this, addon);
-        addon.NetworkSender = newAddonNetworkSender;
-
-        return newAddonNetworkSender;
-    }
-
-    /// <inheritdoc />
-    public IServerAddonNetworkReceiver<TPacketId> GetNetworkReceiver<TPacketId>(
-        ServerAddon addon,
-        Func<TPacketId, IPacketData> packetInstantiator
-    ) where TPacketId : Enum {
-        if (addon == null) {
-            throw new ArgumentException("Parameter 'addon' cannot be null");
-        }
-
-        if (packetInstantiator == null) {
-            throw new ArgumentNullException(nameof(packetInstantiator));
-        }
-
-        // Check whether this addon has actually requested network access through their property
-        // We check this otherwise an ID has not been assigned and it can't send network data
-        if (!addon.NeedsNetwork) {
-            throw new InvalidOperationException("Addon has not requested network access through property");
-        }
-
-        if (!addon.Id.HasValue) {
-            throw new InvalidOperationException("Addon has no ID assigned");
-        }
-
-        ServerAddonNetworkReceiver<TPacketId>? networkReceiver = null;
-
-        // Check whether an existing network receiver exists
-        if (addon.NetworkReceiver == null) {
-            networkReceiver = new ServerAddonNetworkReceiver<TPacketId>(addon, _packetManager);
-            addon.NetworkReceiver = networkReceiver;
-        } else if (addon.NetworkReceiver is not IServerAddonNetworkReceiver<TPacketId>) {
-            throw new InvalidOperationException(
-                "Cannot request network receivers with differing generic parameters"
-            );
-        }
-
-        // After we know that this call did not use a different generic, we can update packet info
-        var addonPacketInfo = new AddonPacketInfo(
-            // Transform the packet instantiator function from a TPacketId as parameter to byte
-            networkReceiver?.TransformPacketInstantiator(packetInstantiator)!,
-            (byte) Enum.GetValues(typeof(TPacketId)).Length
-        );
-        ServerUpdatePacket.AddonPacketInfoDict[addon.Id.Value] = addonPacketInfo;
-        ServerConnectionPacket.AddonPacketInfoDict[addon.Id.Value] = addonPacketInfo;
-
-        return (addon.NetworkReceiver as IServerAddonNetworkReceiver<TPacketId>)!;
     }
 }
 

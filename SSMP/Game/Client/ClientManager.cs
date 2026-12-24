@@ -7,7 +7,6 @@ using SSMP.Animation;
 using SSMP.Animation.Effects;
 using SSMP.Api.Client;
 using SSMP.Api.Server;
-using SSMP.Eventing;
 using SSMP.Fsm;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
@@ -166,11 +165,6 @@ internal class ClientManager : IClientManager {
     /// The FSM patcher instance.
     /// </summary>
     private readonly FsmPatcher _fsmPatcher;
-
-    /// <summary>
-    /// The client addon manager instance.
-    /// </summary>
-    private readonly ClientAddonManager _addonManager;
 
     /// <summary>
     /// The client command manager instance.
@@ -477,10 +471,6 @@ internal class ClientManager : IClientManager {
         _fsmPatcher = new FsmPatcher();
 
         _commandManager = new ClientCommandManager();
-        var eventAggregator = new EventAggregator();
-
-        var clientApi = new ClientApi(this, _commandManager, uiManager, netClient, eventAggregator);
-        _addonManager = new ClientAddonManager(clientApi, _modSettings);
 
         _lastPositionStopwatch = new Stopwatch();
     }
@@ -500,8 +490,6 @@ internal class ClientManager : IClientManager {
         PartSteps.Run("set up the two-player save", _coopSave.Initialize);
 
         PartSteps.Run("register the commands", RegisterCommands);
-
-        PartSteps.Run("load the addons", _addonManager.LoadAddons);
 
         PartSteps.Run("authorize the key of this game on its own server", () => {
             // Check if there is a valid authentication key and if not, generate a new one
@@ -629,7 +617,6 @@ internal class ClientManager : IClientManager {
     /// Register the default client commands.
     /// </summary>
     private void RegisterCommands() {
-        _commandManager.RegisterCommand(new AddonCommand(_addonManager, _netClient));
         _commandManager.RegisterCommand(new InviteCommand());
         _commandManager.RegisterCommand(new GiveUpCommand(_arenaCoop));
         _commandManager.RegisterCommand(new MemoryCommand());
@@ -833,7 +820,6 @@ internal class ClientManager : IClientManager {
             port,
             username,
             _modSettings.AuthKey!,
-            _addonManager.GetNetworkedAddonData(),
             transport
         );
     }
@@ -894,8 +880,6 @@ internal class ClientManager : IClientManager {
 
         PartSteps.Run("take down the connection's interface", _uiManager.OnClientDisconnect);
 
-        PartSteps.Run("forget the addon IDs", _addonManager.ClearNetworkedAddonIds);
-
         // Check whether the game is in the pause menu and reset timescale to 0 in that case
         PartSteps.Run("stop the time in the pause menu", () => {
             if (UIManager.instance.uiState.Equals(UIState.PAUSED)) {
@@ -922,52 +906,6 @@ internal class ClientManager : IClientManager {
     /// <param name="result">The result of the failed connection.</param>
     private void OnConnectFailed(ConnectionFailedResult result) {
         _uiManager.OnFailedConnect(result, _lastFallbackAddress);
-
-        if (result.Reason == ConnectionFailedReason.InvalidAddons) {
-            // Inform the user of the correct addons that the server needs
-            UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                "Server requires the following addons:",
-                "服务器需要以下附加组件："
-            ));
-
-            // Keep track of addons that the client has that the server does not, by removing all addons
-            // that the server reports to have
-            var clientAddonData = _addonManager.GetNetworkedAddonData();
-            var serverAddonData = ((ConnectionInvalidAddonsResult) result).AddonData;
-
-            // First check for each of the addons that the server has, whether the client has them or not
-            foreach (var addonData in serverAddonData) {
-                var addonName = addonData.Identifier;
-                var addonVersion = addonData.Version;
-                var message = $"  {addonName} v{addonVersion}";
-
-                if (_addonManager.TryGetNetworkedAddon(addonName, addonVersion, out var addon)) {
-                    if (addon is TogglableClientAddon { Disabled: true }) {
-                        message += Lang.Pick(" (disabled)", "（已停用）");
-                    } else {
-                        message += Lang.Pick(" (installed)", "（已安装）");
-                    }
-                } else {
-                    message += Lang.Pick(" (missing)", "（缺少）");
-                }
-
-                UiManager.InternalChatBox.AddMessage(message);
-
-                clientAddonData.Remove(addonData);
-            }
-
-            // If the client has additional addons that the server does not, we list these as well
-            if (clientAddonData.Count > 0) {
-                UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                    "Incompatible client addons:",
-                    "你这边多出来、服务器没有的附加组件："
-                ));
-
-                foreach (var addonData in clientAddonData) {
-                    UiManager.InternalChatBox.AddMessage($"  {addonData.Identifier} v{addonData.Version}");
-                }
-            }
-        }
     }
 
     /// <summary>
@@ -1016,9 +954,6 @@ internal class ClientManager : IClientManager {
         // Register hooks and packet handlers before we load into the game
         PartSteps.Run("put on the hooks", RegisterHooks);
         PartSteps.Run("register the packet handlers", RegisterPacketHandlers);
-
-        // Relay the addon order from the server info to the addon manager
-        PartSteps.Run("take the addon order", () => _addonManager.UpdateNetworkedAddonOrder(serverInfo.AddonOrder));
 
         // Each connection starts without one: kept from a join that ended before both were ready, it made the host's
         // next room a joining player's room, whose save menu went back by disconnecting the host

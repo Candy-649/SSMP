@@ -4,8 +4,6 @@ using System.IO;
 using System.Net.Sockets;
 using System.Threading;
 using Org.BouncyCastle.Tls;
-using SSMP.Api.Client;
-using SSMP.Api.Client.Networking;
 using SSMP.Logging;
 using SSMP.Networking.Chunk;
 using SSMP.Networking.Packet;
@@ -20,7 +18,7 @@ namespace SSMP.Networking.Client;
 /// The networking client that manages the UDP client for sending and receiving data. This only
 /// manages client side networking, e.g. sending to and receiving from the server.
 /// </summary>
-internal class NetClient : INetClient {
+internal class NetClient : IDisposable {
     /// <summary>
     /// The packet manager instance.
     /// </summary>
@@ -62,7 +60,9 @@ internal class NetClient : INetClient {
     /// </summary>
     private readonly List<ClientUpdatePacket> _cameBeforeAccepted = [];
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Whether the client is connected to a server.
+    /// </summary>
     public bool IsConnected => ConnectionStatus == ClientConnectionStatus.Connected;
 
     /// <summary>
@@ -122,14 +122,12 @@ internal class NetClient : INetClient {
     /// <param name="port">The port to connect to.</param>
     /// <param name="username">The username to connect with.</param>
     /// <param name="authKey">The authentication key to use.</param>
-    /// <param name="addonData">A list of addon data that the client has.</param>
     /// <param name="transport">The transport to use.</param>
     public void Connect(
         string address,
         int port,
         string username,
         string authKey,
-        List<AddonData> addonData,
         IEncryptedTransport transport
     ) {
         var disconnectExisting = false;
@@ -188,7 +186,7 @@ internal class NetClient : INetClient {
                         // Subscribes all connection methods to timeout events
                         UpdateManager.TimeoutEvent += OnConnectTimedOut;
 
-                        _connectionManager.StartConnection(username, authKey, addonData);
+                        _connectionManager.StartConnection(username, authKey);
                     }
                 } catch (TlsTimeoutException) {
                     Logger.Info("DTLS connection timed out");
@@ -400,7 +398,7 @@ internal class NetClient : INetClient {
         // before the check of the version, which counted the version that this game sent as an addon it doesn't have.
         // Taken out of the host's addons either way, as it isn't one
         if (serverInfo.ConnectionResult == ServerConnectionResult.InvalidAddons &&
-            ModVersion.TakeFrom(serverInfo.AddonData) == null) {
+            ModVersion.TakeFrom(serverInfo.NamedVersions) == null) {
             Logger.Info($"The host runs a version of the mod older than this one ({ModVersion.Short})");
             HandleConnectFailed(
                 new ConnectionFailedMessageResult {
@@ -413,10 +411,7 @@ internal class NetClient : INetClient {
 
         // Connection rejected
         ConnectionFailedResult result = serverInfo.ConnectionResult == ServerConnectionResult.InvalidAddons
-            ? new ConnectionInvalidAddonsResult {
-                Reason = ConnectionFailedReason.InvalidAddons,
-                AddonData = serverInfo.AddonData
-            }
+            ? new ConnectionFailedResult { Reason = ConnectionFailedReason.InvalidAddons }
             : new ConnectionFailedMessageResult {
                 Reason = ConnectionFailedReason.Other,
                 Message = serverInfo.ConnectionRejectedMessage
@@ -479,70 +474,5 @@ internal class NetClient : INetClient {
     private void EnterPostAuthChunkMode() {
         _chunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxChunkSize;
         _connectionManager.AllowAddonChunks = true;
-    }
-
-    /// <inheritdoc />
-    public IClientAddonNetworkSender<TPacketId> GetNetworkSender<TPacketId>(
-        ClientAddon addon
-    ) where TPacketId : Enum {
-        ValidateAddon(addon);
-
-        // Check whether there already is a network sender for the given addon
-        if (addon.NetworkSender != null) {
-            if (addon.NetworkSender is not IClientAddonNetworkSender<TPacketId> addonNetworkSender) {
-                throw new InvalidOperationException(
-                    "Cannot request network senders with differing generic parameters"
-                );
-            }
-
-            return addonNetworkSender;
-        }
-
-        // Otherwise create one, store it and return it
-        var newAddonNetworkSender = new ClientAddonNetworkSender<TPacketId>(this, addon);
-        addon.NetworkSender = newAddonNetworkSender;
-
-        return newAddonNetworkSender;
-    }
-
-    /// <summary>
-    /// Validates that an addon is non-null and has requested network access.
-    /// </summary>
-    private static void ValidateAddon(ClientAddon addon) {
-        if (addon == null) {
-            throw new ArgumentNullException(nameof(addon));
-        }
-
-        if (!addon.NeedsNetwork) {
-            throw new InvalidOperationException("Addon has not requested network access through property");
-        }
-    }
-
-    /// <inheritdoc />
-    public IClientAddonNetworkReceiver<TPacketId> GetNetworkReceiver<TPacketId>(
-        ClientAddon addon,
-        Func<TPacketId, IPacketData> packetInstantiator
-    ) where TPacketId : Enum {
-        ValidateAddon(addon);
-
-        if (packetInstantiator == null) {
-            throw new ArgumentNullException(nameof(packetInstantiator));
-        }
-
-        ClientAddonNetworkReceiver<TPacketId>? networkReceiver = null;
-
-        // Check whether an existing network receiver exists
-        if (addon.NetworkReceiver == null) {
-            networkReceiver = new ClientAddonNetworkReceiver<TPacketId>(addon, _packetManager);
-            addon.NetworkReceiver = networkReceiver;
-        } else if (addon.NetworkReceiver is not IClientAddonNetworkReceiver<TPacketId>) {
-            throw new InvalidOperationException(
-                "Cannot request network receivers with differing generic parameters"
-            );
-        }
-
-        networkReceiver?.AssignAddonPacketInfo(packetInstantiator);
-
-        return (addon.NetworkReceiver as IClientAddonNetworkReceiver<TPacketId>)!;
     }
 }

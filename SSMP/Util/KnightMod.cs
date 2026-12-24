@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using BepInEx.Bootstrap;
-using SSMP.Api.Addon;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 
@@ -19,10 +18,11 @@ internal static class KnightMod {
     private const string PluginGuid = "io.github.shownyoung.knightinsilksong";
 
     /// <summary>
-    /// The name that the mod goes by among the addons of a joining game, within the 20 characters that every version of
-    /// this mod allows the name of an addon, as the version of this mod goes among them (see <see cref="ModVersion"/>).
+    /// The name that the mod goes by among the names and versions that a joining game sends, within the 20 characters
+    /// that every build of this mod allows a name there, as the version of this mod goes among them (see
+    /// <see cref="ModVersion"/>).
     /// </summary>
-    private const string AddonName = "KnightInSilksong";
+    private const string Name = "KnightInSilksong";
 
     /// <summary>
     /// The name of the sheet of Hornet's head on the map, which the game has loaded at its main menu already.
@@ -41,29 +41,28 @@ internal static class KnightMod {
     public static bool IsLoaded => Chainloader.PluginInfos.ContainsKey(PluginGuid);
 
     /// <summary>
-    /// The addons that a joining game sends to say that it runs the mod: the mod with its version, or none where the
-    /// game doesn't run it.
+    /// What a joining game sends to say that it runs the mod: the mod with its version, or nothing where the game
+    /// doesn't run it.
     /// </summary>
-    public static List<AddonData> AsAddons() {
+    public static List<NamedVersion> AsNamedVersions() {
         if (!Chainloader.PluginInfos.TryGetValue(PluginGuid, out var info)) {
             return [];
         }
 
         var version = info.Metadata.Version.ToString();
-        if (version.Length > Addon.MaxVersionLength) {
-            version = version[..Addon.MaxVersionLength];
+        if (version.Length > NamedVersion.MaxVersionLength) {
+            version = version[..NamedVersion.MaxVersionLength];
         }
 
-        return [new AddonData(AddonName, version)];
+        return [new NamedVersion(Name, version)];
     }
 
     /// <summary>
-    /// Takes the mod out of a list of addons that came from a joining game, so that the list holds only its addons,
-    /// and says whether it was among them.
+    /// Takes the mod out of the names and versions that came from a joining game, and says whether it was among them.
     /// </summary>
-    /// <param name="addons">The addons that came, or null for none.</param>
-    public static bool TakeFrom(List<AddonData>? addons) =>
-        addons != null && addons.RemoveAll(addon => addon.Identifier == AddonName) > 0;
+    /// <param name="sent">The names and versions that came, or null for none.</param>
+    public static bool TakeFrom(List<NamedVersion>? sent) =>
+        sent != null && sent.RemoveAll(item => item.Identifier == Name) > 0;
 
     /// <summary>
     /// What a host whose room asks for the mod tells a player whose game doesn't run it, in both languages, as the

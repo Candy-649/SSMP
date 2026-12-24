@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SSMP.Api.Addon;
 using SSMP.Game;
 using SSMP.Internals;
 
@@ -27,9 +26,11 @@ internal class ServerInfo : IPacketData {
     public string ConnectionRejectedMessage { get; set; } = null!;
 
     /// <summary>
-    /// List of addon data that the server uses.
+    /// The names and versions that a server sends where it turns a game away for its addons, as only a build that still
+    /// loaded addons does: one from before the check of the version names none, which tells the joining game that the
+    /// host runs an older version (see NetClient.OnServerInfoReceived).
     /// </summary>
-    public List<AddonData> AddonData { get; set; } = [];
+    public List<NamedVersion> NamedVersions { get; set; } = [];
 
     /// <summary>
     /// The order in which the addons have been assigned IDs.
@@ -70,13 +71,13 @@ internal class ServerInfo : IPacketData {
         }
 
         if (ConnectionResult == ServerConnectionResult.InvalidAddons) {
-            var addonDataLength = (byte) System.Math.Min(byte.MaxValue, AddonData.Count);
+            var count = (byte) System.Math.Min(byte.MaxValue, NamedVersions.Count);
 
-            packet.Write(addonDataLength);
+            packet.Write(count);
 
-            for (var i = 0; i < addonDataLength; i++) {
-                packet.Write(AddonData[i].Identifier);
-                packet.Write(AddonData[i].Version);
+            for (var i = 0; i < count; i++) {
+                packet.Write(NamedVersions[i].Identifier);
+                packet.Write(NamedVersions[i].Version);
             }
 
             return;
@@ -111,19 +112,19 @@ internal class ServerInfo : IPacketData {
         }
 
         if (ConnectionResult == ServerConnectionResult.InvalidAddons) {
-            var addonDataLength = packet.ReadByte();
+            var count = packet.ReadByte();
 
-            AddonData = new List<AddonData>();
+            NamedVersions = new List<NamedVersion>();
 
-            for (var i = 0; i < addonDataLength; i++) {
+            for (var i = 0; i < count; i++) {
                 var id = packet.ReadString();
                 var version = packet.ReadString();
 
-                if (id.Length > Addon.MaxNameLength || version.Length > Addon.MaxVersionLength) {
-                    throw new ArgumentException("Identifier or version of addon exceeds max length");
+                if (id.Length > NamedVersion.MaxNameLength || version.Length > NamedVersion.MaxVersionLength) {
+                    throw new ArgumentException("Name or version exceeds max length");
                 }
 
-                AddonData.Add(new AddonData(id, version));
+                NamedVersions.Add(new NamedVersion(id, version));
             }
 
             return;

@@ -9,7 +9,6 @@ using SSMP.Animation;
 using SSMP.Api.Command.Server;
 using SSMP.Api.Eventing.ServerEvents;
 using SSMP.Api.Server;
-using SSMP.Eventing;
 using SSMP.Eventing.ServerEvents;
 using SSMP.Game.Command.Server;
 using SSMP.Game.Server.Auth;
@@ -106,11 +105,6 @@ internal abstract class ServerManager : IServerManager {
     /// The server command manager instance.
     /// </summary>
     protected readonly ServerCommandManager CommandManager;
-
-    /// <summary>
-    /// The addon manager instance.
-    /// </summary>
-    protected readonly ServerAddonManager AddonManager;
 
     #endregion
 
@@ -219,10 +213,6 @@ internal abstract class ServerManager : IServerManager {
         _playerData = new ConcurrentDictionary<ushort, ServerPlayerData>();
 
         CommandManager = new ServerCommandManager();
-        var eventAggregator = new EventAggregator();
-
-        var serverApi = new ServerApi(this, CommandManager, _netServer, eventAggregator);
-        AddonManager = new ServerAddonManager(serverApi);
 
         // Load the lists
         _whiteList = WhiteList.LoadFromFile();
@@ -1334,19 +1324,6 @@ internal abstract class ServerManager : IServerManager {
     }
 
     /// <summary>
-    /// Handle a login request for a client that has invalid addons.
-    /// </summary>
-    /// <param name="serverInfo">The server info instance to send to the client containing the invalid addons
-    /// result.</param>
-    private void HandleInvalidLoginAddons(ServerInfo serverInfo) {
-        serverInfo.ConnectionResult = ServerConnectionResult.InvalidAddons;
-        serverInfo.AddonData.AddRange(AddonManager.GetNetworkedAddonData());
-        // With the version of the mod, by which the player's game tells this host from one that turned it away for the
-        // version that it sent among its addons, as one from before the check of the version does
-        serverInfo.AddonData.Add(ModVersion.AsAddon());
-    }
-
-    /// <summary>
     /// Method for handling a login request for a new client.
     /// </summary>
     /// <param name="netServerClient">The net server client that tries to connect.</param>
@@ -1414,10 +1391,15 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        // The version of the mod that the player runs, which their game sends among its addons and which is taken out
-        // of them for the check of the addons below. Before the old session of a player who comes back is replaced, as
-        // a game of another version doesn't come in at all (see ModVersion)
-        var joiningVersion = ModVersion.TakeFrom(clientInfo.AddonData);
+        // What the player's game says it runs, as names and versions: the version of the mod, and KnightInSilksong
+        // where it runs that. The list goes where older builds took the addons of a game, and the mod loads none
+        Logger.Info(
+            $"  Client says it runs: {string.Join(", ", clientInfo.NamedVersions.Select(item => $"{item.Identifier} v{item.Version}"))}"
+        );
+
+        // The version of the mod that the player runs. Before the old session of a player who comes back is replaced,
+        // as a game of another version doesn't come in at all (see ModVersion)
+        var joiningVersion = ModVersion.TakeFrom(clientInfo.NamedVersions);
         if (joiningVersion != ModVersion.Short) {
             Logger.Info(
                 $"  Client runs mod version {joiningVersion ?? "(none said: older than 0.4.133)"}, this host runs " +
@@ -1429,10 +1411,9 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        // Whether the player's game runs KnightInSilksong, which it says among its addons and which is taken out of
-        // them for the check of the addons below as the version is. A room that asks for it takes only such players,
-        // while the host's own game runs it (see KnightMod)
-        var joiningKnight = KnightMod.TakeFrom(clientInfo.AddonData);
+        // Whether the player's game runs KnightInSilksong. A room that asks for it takes only such players, while the
+        // host's own game runs it (see KnightMod)
+        var joiningKnight = KnightMod.TakeFrom(clientInfo.NamedVersions);
         if (InternalServerSettings.RequireKnightMod && KnightMod.IsLoaded && !joiningKnight) {
             Logger.Info("  Client doesn't run KnightInSilksong, which this room asks for, rejected connection");
 
@@ -1455,59 +1436,11 @@ internal abstract class ServerManager : IServerManager {
             }
         }
 
-        var addonData = clientInfo.AddonData;
-        if (addonData == null) {
-            Logger.Warn("  Addon data was null for client");
-
-            serverInfo.ConnectionResult = ServerConnectionResult.RejectedOther;
-            serverInfo.ConnectionRejectedMessage = "Internal error";
-            return;
-        }
-
-        // Construct a string that contains all addons and respective versions by mapping the items in the addon data
-        var addonStringList = string.Join(", ", addonData.Select(addon => $"{addon.Identifier} v{addon.Version}"));
-        Logger.Info($"  Client tries to connect with following addons: {addonStringList}");
-
-        // If there is a mismatch between the number of networked addons of the client and the server,
-        // we can immediately invalidate the request
-        if (addonData.Count != AddonManager.GetNetworkedAddonData().Count) {
-            Logger.Debug("  Client addons are invalid, rejected connection");
-
-            HandleInvalidLoginAddons(serverInfo);
-            return;
-        }
-
-        // Create a byte list denoting the order of the addons on the server
-        var addonOrder = new List<byte>();
-
-        foreach (var addon in addonData) {
-            // Check and retrieve the server addon with the same name and version
-            if (!AddonManager.TryGetNetworkedAddon(
-                    addon.Identifier,
-                    addon.Version,
-                    out var correspondingServerAddon
-                )) {
-                Logger.Debug("  Client addons are invalid, rejected connection");
-
-                // There was no corresponding server addon, so we send a login response with an invalid status
-                // and the addon data that is present on the server, so the client knows what is invalid
-                HandleInvalidLoginAddons(serverInfo);
-                return;
-            }
-
-            if (!correspondingServerAddon.Id.HasValue) {
-                continue;
-            }
-
-            // If the addon is also present on the server, we append the addon order with the correct index
-            addonOrder.Add(correspondingServerAddon.Id.Value);
-        }
-
         Logger.Debug("  Accepting client connection, preparing server info");
 
         // Finally after all the checks, the client is accepted, and we note that in the server info
         serverInfo.ConnectionResult = ServerConnectionResult.Accepted;
-        serverInfo.AddonOrder = addonOrder.ToArray();
+        serverInfo.AddonOrder = [];
 
         serverInfo.ServerSettingsUpdate = new ServerSettingsUpdate {
             ServerSettings = InternalServerSettings

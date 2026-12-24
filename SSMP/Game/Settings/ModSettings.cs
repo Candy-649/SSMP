@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using SSMP.Api.Client;
@@ -200,12 +199,6 @@ internal class ModSettings : IModSettings {
             ChangedEvent?.Invoke(nameof(SlashSkin));
         }
     } = "";
-
-    /// <summary>
-    /// Set of addon names for addons that are disabled by the user.
-    /// </summary>
-    // ReSharper disable once AutoPropertyCanBeMadeGetOnly.Global
-    public HashSet<string> DisabledAddons { get; set; } = [];
 
     /// <summary>
     /// The last used server settings in a hosted server.
