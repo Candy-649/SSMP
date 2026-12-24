@@ -632,8 +632,10 @@ internal partial class CoopSave {
     /// host's was as it took the step (see <see cref="StillOnItsWay"/>). It was a second until 12-07 (USER "1秒太长了"):
     /// of the steps that the creatures got to by themselves in the logs of 12-06, nine in ten took 0.15 s at most and 99
     /// in a hundred 0.6 s, and half a second sets the user's game onto the scene host's about once more a minute.
+    /// What another game told of a thing that cannot take it yet waits here as long at the most (see
+    /// CoopHits.WaitTime): one number for both.
     /// </summary>
-    private const float MoveThroughWait = 0.5f;
+    internal const float MoveThroughWait = 0.5f;
 
     /// <summary>
     /// Whether this game takes steps of the scene host's that waited here, in line (see

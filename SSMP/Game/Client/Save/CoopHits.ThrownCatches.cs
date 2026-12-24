@@ -224,7 +224,7 @@ internal partial class CoopHits {
     /// <see cref="ShowThrownCatch"/>): its part that caught them there catches no one here yet (see
     /// <see cref="CanCatch"/>), but the state machine comes to the state that theirs caught them from by itself and is
     /// not past it (see ComesToTake), as it is a moment behind there: a sickle still being summoned, a tornado whose
-    /// state machine has not started yet. It waits a second at most (see <see cref="WaitTime"/>), and is played as soon
+    /// state machine has not started yet. It waits half a second at most (see <see cref="WaitTime"/>), and is played as soon
     /// as it is in that state or its part catches a player here.
     /// </summary>
     private static bool CatchWaits(PlayMakerFSM machine, string eventName, string catcherPath, string fromThere) {

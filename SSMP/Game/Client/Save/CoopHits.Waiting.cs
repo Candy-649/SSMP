@@ -7,8 +7,8 @@ using UnityEngine;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// What another game told that a thing here cannot take yet: it waits, up to a second, and is taken as soon as the thing
-/// can. The same things are a moment apart in two games, and what was dropped where the thing here was not as far yet
+/// What another game told that a thing here cannot take yet: it waits, up to half a second, and is taken as soon as the
+/// thing can. The same things are a moment apart in two games, and what was dropped where the thing here was not as far yet
 /// went in one game alone:
 /// - A thing that counts hits plays the last one that it took and does not wait for another. The hit counted in the
 ///   partner's game, so it counts here too, once the thing waits for hits again: two hits that came a moment apart there
@@ -19,19 +19,21 @@ namespace SSMP.Game.Client.Save;
 ///   caught a player there is (see <see cref="CatchWaits"/>), or one that chases is still coming out (see
 ///   <see cref="ApplyThrownChase"/>).
 /// - The creature here has not thrown the thing yet: the bubbles that her tool popped as they came out were still to
-///   come, the strikes on all 15 were dropped, and they stayed whole here (12-01 22:11:29; USER 12-04 "123去修", to
-///   "这一下先留 1 秒左右，泡泡出来了再算到它身上").
+///   come, the strikes on all 15 were dropped, and they stayed whole here (12-01 22:11:29): since 12-04 such a strike
+///   is kept for a moment and counts once the bubbles are out.
 /// What comes while something earlier for the same thing waits, waits behind it, so that a thing takes everything in the
 /// order in which it was done to it there. A strike on a creature that every game runs by itself waits in the line of
 /// that creature instead, in its place among the steps of the game that runs it (see <see cref="LinesUp"/>).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
-    /// How long what another game told waits here at most, in seconds: about what the user gave it (USER 12-04). The
-    /// walls and the vines are back within a few tenths of a second after a hit, and what is not by then won't be: it is
-    /// told all the same then, where it is here.
+    /// How long what another game told waits here at most, in seconds: the half second that a step of a creature waits
+    /// for at the most, one number for both as chosen on 12-24. It was a second here until then, set by no measure, and
+    /// a strike that waited in the line of a creature had half a second all the same. The walls and the vines are back
+    /// within a few tenths of a second after a hit, and what is not by then won't be: it is told all the same then,
+    /// where it is here.
     /// </summary>
-    private const float WaitTime = 1f;
+    private const float WaitTime = CoopSave.MoveThroughWait;
 
     /// <summary>
     /// What waits, in the order it came.

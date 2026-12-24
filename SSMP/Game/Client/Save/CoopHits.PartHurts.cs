@@ -182,7 +182,7 @@ internal partial class CoopHits {
     /// <summary>
     /// Whether a state machine of the room that the hurt or the tink of another player tells, which theirs answered
     /// from a state there, does not answer it where it is here, but comes to that state by itself, as each state on the
-    /// way is done, and is not past it: it is a moment behind there, and the replay waits for it, a second at most (see
+    /// way is done, and is not past it: it is a moment behind there, and the replay waits for it, half a second at most (see
     /// <see cref="WaitTime"/>). A barb that hurt Luminary as it landed in her game was still flying in the user's,
     /// thrown a moment later, which no hurt takes on, and it never broke there: it came back to its line seconds after
     /// hers, and from the next throw on the boss threw other barbs in the two games (both logs of 12-05, 19:39:12.033);

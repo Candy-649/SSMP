@@ -177,7 +177,8 @@ internal partial class CoopSave {
     /// <param name="player">The player whose game told it.</param>
     /// <param name="word">The word.</param>
     /// <param name="now">Whether a strike is taken whether its thing can take it or not, as this game goes through the
-    /// line in one go. So is one that waited for <see cref="MoveThroughWait"/>.</param>
+    /// line in one go. One that waited for <see cref="MoveThroughWait"/> is taken so by itself, as any strike that
+    /// waits for its thing (see CoopHits.WaitTime).</param>
     /// <returns>Whether this game is through with it: false for a strike whose thing cannot take it yet.</returns>
     private bool TakeWord(ClientPlayerData player, CoopSaveUpdate word, bool now = false) {
         if (word.Blow is not { } blow) {
@@ -185,7 +186,7 @@ internal partial class CoopSave {
             return true;
         }
 
-        return CoopHits.TakesFromLine?.Invoke(blow, now || Time.unscaledTime - blow.CameAt >= MoveThroughWait) != false;
+        return CoopHits.TakesFromLine?.Invoke(blow, now) != false;
     }
 
     /// <summary>
