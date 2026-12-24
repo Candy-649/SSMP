@@ -100,7 +100,7 @@ internal static class HarpoonWatch {
         try {
             Watch();
         } catch (Exception e) {
-            PartSteps.Tell("watch the harpoon", e);
+            PartSteps.Tell("watch the harpoon for its [Harpoon] lines", e);
         }
     }
 
