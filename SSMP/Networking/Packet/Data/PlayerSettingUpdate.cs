@@ -111,17 +111,12 @@ internal class ServerPlayerSettingUpdate : IPacketData {
     /// Each update says all of the player's settings, so a lost one need not come again with a newer one.
     /// </summary>
     public bool DropReliableDataIfNewerExists => true;
-    
-    /// <summary>
-    /// Set of the types of updates that this packet contains. For example, only a skin update, or a skin and a team
-    /// update.
-    /// </summary>
-    public ISet<PlayerSettingUpdateType> UpdateTypes { get; set; }
 
     /// <summary>
-    /// The team of the player.
+    /// Set of the types of updates that this packet contains: the skin, the crest or both. A player's team is not
+    /// among them: it is asked for by a command, and only the server says it.
     /// </summary>
-    public Team Team { get; set; }
+    public ISet<PlayerSettingUpdateType> UpdateTypes { get; set; }
 
     /// <summary>
     /// What the player wears through skin mods, as the text of a <c>SkinLook</c>, empty for the game's own look.
@@ -148,14 +143,10 @@ internal class ServerPlayerSettingUpdate : IPacketData {
         packet.Write(Version);
         packet.WriteBitFlag(UpdateTypes);
 
-        if (UpdateTypes.Contains(PlayerSettingUpdateType.Team)) {
-            packet.Write((byte) Team);
-        }
-
         if (UpdateTypes.Contains(PlayerSettingUpdateType.Skin)) {
             packet.Write(Skin);
         }
-        
+
         if (UpdateTypes.Contains(PlayerSettingUpdateType.Crest)) {
             packet.Write((byte) CrestType);
         }
@@ -166,14 +157,10 @@ internal class ServerPlayerSettingUpdate : IPacketData {
         Version = packet.ReadUShort();
         UpdateTypes = packet.ReadBitFlag<PlayerSettingUpdateType>();
 
-        if (UpdateTypes.Contains(PlayerSettingUpdateType.Team)) {
-            Team = (Team) packet.ReadByte();
-        }
-
         if (UpdateTypes.Contains(PlayerSettingUpdateType.Skin)) {
             Skin = packet.ReadString();
         }
-        
+
         if (UpdateTypes.Contains(PlayerSettingUpdateType.Crest)) {
             CrestType = (CrestType) packet.ReadByte();
         }
