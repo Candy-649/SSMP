@@ -649,11 +649,11 @@ Suspects
 Purpose: if one player is captured, the others go through the capture with them and are taken to the prison too.
 Send `PrisonCatch` with PartCount 0 when the game marks the local player as held in a cage (`OnMarkSet`, mark
 `HeroInCage`), 1 when that cage blacks out the screen (`OnPrisonScreenFade`), 2 when it lets go without the capture
-(a catch the local game led was cut, `Entity.CatchGivenBack`; control back after the black screen; a change of room;
-40 s). Handler `OnPrisonCatch`: drop unless marker/partner/checked; 0 starts a hold (one at a time, not in prison
+(the creature's state machine is in 'Uncatch', where its death takes it, seen in `UpdateOwnCatch`; control back after
+the black screen; a change of room). Handler `OnPrisonCatch`: drop unless marker/partner/checked; 0 starts a hold (one at a time, not in prison
 clothes), 1 blacks it out, 2 releases it. `UpdatePartnerCatch` holds the hero (input blocker and invulnerability,
-added again every frame) once nothing else holds them, blacks out the screen once the partner's is black, and lets go
-after 30 s without a word unless the capture came. Send `PrisonCapture` in `OnApplyCaptured` after the game's own
+added again every frame) once nothing else holds them, and blacks out the screen once the partner's is black; it has
+no clock of its own since 12-24, as the partner's game tells every way a catch ends. Send `PrisonCapture` in `OnApplyCaptured` after the game's own
 capture, unless replaying (`_capturingForPartner`) or unchecked. Handler `OnPrisonCapture`: drop unless
 marker/partner/checked, drop if already in prison clothes; set `_pendingCaptureBy`. `UpdatePrisonCapture` moves the
 hero when movable (no timeout; cleared by ResetPrisonCapture on ResetSession only), letting go of the hold first. A

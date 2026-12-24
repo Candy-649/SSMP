@@ -43,10 +43,13 @@ internal partial class CoopSave {
     private const string HeroInCageName = "HeroInCage";
 
     /// <summary>
-    /// How long a catch of the partner's holds the local player at the most without a word of it from their game, in
-    /// seconds. The capture comes well within it.
+    /// The state in which the state machine of such a creature lets go of a player that it has in its cage without
+    /// taking them to the prison, and stays: it gives them their control back there. It comes to it from its death,
+    /// which takes it there from any state, and nothing else leaves its catch before the capture, each state of the
+    /// catch going on to the next by itself (the machines of the three such creatures in the game's files, read
+    /// 12-24). Its health does not tell it: a creature with a death of its own is not marked dead by the game.
     /// </summary>
-    private const float PartnerCatchTimeout = 30f;
+    private const string LetGoStateName = "Uncatch";
 
     /// <summary>
     /// How long a catch of the partner's still holds the local player after the capture came while they can't be moved,
@@ -54,13 +57,6 @@ internal partial class CoopSave {
     /// good, as the hold keeps them from getting out of it. They are taken along once they can be moved all the same.
     /// </summary>
     private const float PendingHoldTimeout = 10f;
-
-    /// <summary>
-    /// How long a cage that has the local player is followed at the most before the others are told that it let go of
-    /// them, in seconds. The capture comes well within it, also with the pause menu open, which in a session does not
-    /// stop the game.
-    /// </summary>
-    private const float OwnCatchTimeout = 40f;
 
     /// <summary>
     /// How long the screen of the local player takes to go black along with the partner's, in seconds: about as long as
@@ -168,7 +164,7 @@ internal partial class CoopSave {
     /// The local player is in a cage that takes them to the prison: the others are held.
     /// </summary>
     private void OnCaged() {
-        _ownCatch = new OwnCatch(Time.unscaledTime, HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm);
+        _ownCatch = new OwnCatch(HutongGames.PlayMaker.FsmExecutionStack.ExecutingFsm);
 
         // Their own cage comes first. A catch of a partner's that held them holds them again if it lets go of them.
         if (_partnerCatch is { Frozen: true } held && HeroController.SilentInstance is { } hero && hero != null) {
@@ -239,17 +235,20 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Follows a cage that has the local player: past the black screen, the cage gives them their control back only
-    /// when it lets go of them, as the capture takes them to the prison without; and one that takes far longer than a
-    /// capture let go of them some other way.
+    /// Follows a cage that has the local player to where the game itself ends the catch without the capture, and
+    /// tells the others there and then. Before the black screen that is the creature's state machine letting go of
+    /// them as it dies (see <see cref="LetGoStateName"/>). Past the black screen, the cage gives them their control
+    /// back only when it lets go of them, as the capture takes them to the prison without. Until 12-24 a death was
+    /// told only by a clock of 40 s here, before which one of 30 s in the other games let their players go with
+    /// nothing heard.
     /// </summary>
     private void UpdateOwnCatch(HeroController hero) {
         if (_ownCatch is not { } own) {
             return;
         }
 
-        if (Time.unscaledTime - own.Since > OwnCatchTimeout) {
-            LetGoOfOwnCatch($"it did not take them to the prison within {OwnCatchTimeout} s");
+        if (own.By?.ActiveStateName == LetGoStateName) {
+            LetGoOfOwnCatch("the creature died with them in its cage, and its state machine let go of them");
             return;
         }
 
@@ -275,12 +274,6 @@ internal partial class CoopSave {
 
         switch (stage) {
             case 0:
-                // Caught again by the time a word of the last catch would have come, it holds on
-                if (_partnerCatch is { } again && again.Id == player.Id) {
-                    again.Heard = Time.unscaledTime;
-                    return;
-                }
-
                 if (_partnerCatch != null || IsInPrisonClothes()) {
                     return;
                 }
@@ -298,7 +291,6 @@ internal partial class CoopSave {
             case 1:
                 if (_partnerCatch is { } dark && dark.Id == player.Id) {
                     dark.Dark = true;
-                    dark.Heard = Time.unscaledTime;
                 }
 
                 break;
@@ -418,29 +410,18 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Holds the local player while a cage has a partner (see <see cref="OnPrisonCatch"/>), as soon as they can be
-    /// held: they can't move, and nothing hurts them. Their screen goes black once the partner's does. A catch that
-    /// nothing more is heard of lets go of them, unless the capture came already, which takes them along whenever they
-    /// can be moved.
+    /// held: they can't move, and nothing hurts them. Their screen goes black once the partner's does. They are held
+    /// until the partner's game tells how the catch ended, which it does for every way it ends (see
+    /// <see cref="UpdateOwnCatch"/>), or until that partner is gone (see <see cref="OnPrisonCatchMemberLeft"/>); a
+    /// capture that came takes them along whenever they can be moved.
     /// </summary>
     private void UpdatePartnerCatch(HeroController hero) {
         if (_partnerCatch is not { } held) {
             return;
         }
 
-        var now = Time.unscaledTime;
-        if (_pendingCaptureBy == null && now - held.Heard > PartnerCatchTimeout) {
-            ReleasePartnerCatch(
-                hero,
-                $"nothing more was heard of it for {PartnerCatchTimeout} s",
-                Lang.Pick(
-                    $"Nothing more came from {held.Name}, so you can move again.",
-                    $"{held.Name} 那边一直没有消息，你可以动了。"
-                )
-            );
-            return;
-        }
-
-        if (_pendingCaptureBy != null && held.CaptureCame is { } came && now - came > PendingHoldTimeout) {
+        if (_pendingCaptureBy != null && held.CaptureCame is { } came &&
+            Time.unscaledTime - came > PendingHoldTimeout) {
             ReleasePartnerCatch(
                 hero,
                 $"the capture came {PendingHoldTimeout} s ago, and they still can't be moved",
@@ -572,11 +553,6 @@ internal partial class CoopSave {
         public string Name { get; } = name;
 
         /// <summary>
-        /// When the partner's game last said anything of it.
-        /// </summary>
-        public float Heard { get; set; } = Time.unscaledTime;
-
-        /// <summary>
         /// Whether the local player was told that they are held.
         /// </summary>
         public bool Told { get; set; }
@@ -619,13 +595,11 @@ internal partial class CoopSave {
     /// <summary>
     /// A cage that has the local player.
     /// </summary>
-    /// <param name="since">When it caught them.</param>
     /// <param name="by">The state machine that marked them held in it, of the creature whose cage it is.</param>
-    private sealed class OwnCatch(float since, HutongGames.PlayMaker.Fsm? by) {
-        public float Since { get; } = since;
-
+    private sealed class OwnCatch(HutongGames.PlayMaker.Fsm? by) {
         /// <summary>
-        /// The state machine that marked them held in it (see <see cref="CagesLocalPlayer"/>).
+        /// The state machine that marked them held in it (see <see cref="CagesLocalPlayer"/>), which is followed to
+        /// where it lets go of them (see <see cref="UpdateOwnCatch"/>).
         /// </summary>
         public HutongGames.PlayMaker.Fsm? By { get; } = by;
 
