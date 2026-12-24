@@ -143,7 +143,6 @@ internal partial class CoopSave {
     private static readonly FieldInfo? WaitingToBeginField = typeof(NPCControlBase).GetField("isWaitingToBegin", InstanceFlags);
     private static readonly FieldInfo? MoveHeroRoutineField = typeof(NPCControlBase).GetField("moveHeroRoutine", InstanceFlags);
     private static readonly FieldInfo? TemplateTargetField = typeof(FsmTemplateControl).GetField("target", InstanceFlags);
-    private static readonly FieldInfo? TemplateFsmField = typeof(FsmTemplate).GetField("fsm", InstanceFlags);
 
     /// <summary>
     /// The field of FSM actions that run a template FSM which holds how they run it, by type of action, or null.
@@ -1438,7 +1437,7 @@ internal partial class CoopSave {
         }
 
         return TemplateTargetField?.GetValue(control) switch {
-            FsmTemplate template => TemplateFsmField?.GetValue(template) as Fsm,
+            FsmTemplate template => Entity.Action.FsmReader.ReadableFsmOf(template),
             PlayMakerFSM component => component.Fsm,
             _ => null
         };

@@ -116,6 +116,53 @@ internal static partial class FsmReader {
     }
 
     /// <summary>
+    /// The states where an FSM ends up after a move: each state with no way out of its own that states of the move
+    /// lead into and no other state does. The FSM waits there for something outside it to take it on (see
+    /// <see cref="Rests"/>), so the move is over as it comes there, and the move leaves such a state out (see
+    /// <see cref="MoveFrom"/>); but what the state does as the FSM comes into it is the last of what the move does.
+    /// What is kept off this game's player through a catch of another player is kept off them there too, as it is done
+    /// to the player caught: the large fly of the prison takes the player it caught to the prison in such a state, and
+    /// a game that played the catch of another player took its own player there by that state, 0.8 s before the game
+    /// of the player caught did; the barnacle gives the bite that kills the player it holds in such a state, which
+    /// took a mask off the player of the other game too, who stood at the door of the room (two test games, 12-24).
+    /// </summary>
+    /// <param name="fsm">The FSM.</param>
+    /// <param name="move">The states of the move.</param>
+    internal static List<FsmState> EndsOf(HutongGames.PlayMaker.Fsm fsm, HashSet<FsmState> move) {
+        var ends = new List<FsmState>();
+        foreach (var state in move) {
+            foreach (var transition in state.Transitions) {
+                if (transition.ToFsmState is { Transitions.Length: 0 } end && !move.Contains(end) &&
+                    !ends.Contains(end) && IsEnteredOnlyFrom(fsm, end, move)) {
+                    ends.Add(end);
+                }
+            }
+        }
+
+        return ends;
+    }
+
+    /// <summary>
+    /// Whether an FSM gets to a state from some of its states alone: it does not start there, no way that every state
+    /// has leads there, and every state with a way there is one of them.
+    /// </summary>
+    private static bool IsEnteredOnlyFrom(HutongGames.PlayMaker.Fsm fsm, FsmState state, HashSet<FsmState> from) {
+        if (state.Name == fsm.StartState ||
+            Array.Exists(fsm.GlobalTransitions, transition => transition.ToState == state.Name)) {
+            return false;
+        }
+
+        foreach (var other in fsm.States) {
+            if (!from.Contains(other) &&
+                Array.Exists(other.Transitions, transition => transition.ToFsmState == state)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Whether an FSM rests in a state, where it waits for something outside it: none of the ways out of it is one
     /// that it takes by itself, as the actions of the state are through, or by an event that one of them is given.
     /// </summary>

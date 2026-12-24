@@ -376,6 +376,13 @@ internal sealed class ChunkSender : IDisposable {
             while (!cancellationToken.IsCancellationRequested) {
                 InvokeFinishCallbackIfIdle();
 
+                // Whoever is told that all is sent may stop this sender, from this thread: the server disconnects a
+                // client that it turned away once the refusal is sent, which disposes of what the next packet is
+                // taken from
+                if (cancellationToken.IsCancellationRequested) {
+                    break;
+                }
+
                 if (!TryTakeNextPacket(cancellationToken, out var packet)) {
                     continue;
                 }

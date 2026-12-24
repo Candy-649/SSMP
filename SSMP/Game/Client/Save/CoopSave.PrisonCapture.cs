@@ -19,7 +19,8 @@ namespace SSMP.Game.Client.Save;
 /// it lets go of the others as well. The capture itself is one call of the game's own, made both where it happens and
 /// in the other games, which then do to their own player what the capture did: they take away what the prison takes
 /// away, and send them in through the same door. That is why the hook sits on that call and not on the creature; the
-/// game that follows the partner's catch leaves that call to the partner's game (FsmReader.IsThePlayersOwn).
+/// game that follows the partner's catch leaves that call to the partner's game (FsmReader.IsThePlayersOwn; the state
+/// that makes it is one where the creature ends up after the catch, see FsmReader.EndsOf).
 ///
 /// A player who can't be held right away - dead, on a bench, being moved already, riding a lift, in the pause menu, or
 /// held by something the game is doing to them - is held as soon as they can be, and one who can't be moved when the

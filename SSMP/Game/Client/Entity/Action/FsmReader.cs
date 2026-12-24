@@ -217,6 +217,26 @@ internal static partial class FsmReader {
     }
 
     /// <summary>
+    /// The FSM of a template, with the actions of its states there to be read. A template is an asset that the game
+    /// never starts: a state of it has no FSM of its own until the game first builds an FSM from the template, which
+    /// gives each state the template's as the first thing of its copy (Fsm(Fsm, FsmVariables)). Asked for its actions
+    /// before that, a state writes an error into the game's own log every time (FsmState.Actions), and loads them
+    /// broken the first time, with an error and an exception for each field of them that reads a variable: 2,444 and
+    /// 165 lines as a test game came into its first room, for the two templates of the pooled things that nothing was
+    /// built from yet (the game's log of two test games, 12-24). So each state is given it here, the same way.
+    /// </summary>
+    internal static HutongGames.PlayMaker.Fsm ReadableFsmOf(FsmTemplate template) {
+        var fsm = template.fsm;
+        foreach (var state in fsm.States) {
+            if (!state.IsInitialized) {
+                state.Fsm = fsm;
+            }
+        }
+
+        return fsm;
+    }
+
+    /// <summary>
     /// The name of the event an action sends, for the actions that send one by its name or as an event.
     /// </summary>
     private static string? SentEventName(FsmStateAction action) {

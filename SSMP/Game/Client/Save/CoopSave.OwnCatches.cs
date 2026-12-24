@@ -94,17 +94,19 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The state machines of creatures that every game runs by itself that play a catch of another player's, with the
-    /// states of the catch, what is kept off this game's player meanwhile and the state that the catch came from (see
-    /// <see cref="KeepOut"/>).
+    /// states of the catch, what is kept off this game's player meanwhile, the state that the catch came from and
+    /// those of the states where it ends up after the catch (see <see cref="KeepOut"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept, FsmState From)> _keptOut = new();
+    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept, FsmState From, List<FsmState> Ends)>
+        _keptOut = new();
 
     /// <summary>
     /// The other state machines of creatures that every game runs by itself that a catch of another player tells to do
-    /// something, with the states it tells them into and what is kept off this game's player in those (see
-    /// <see cref="KeepOutTold"/>).
+    /// something, with the states it tells them into, what is kept off this game's player in those and those of the
+    /// states where they end up after it (see <see cref="KeepOutTold"/>).
     /// </summary>
-    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept)> _keptOutTold = new();
+    private readonly Dictionary<Fsm, (HashSet<FsmState> States, KeptOff Kept, List<FsmState> Ends)> _keptOutTold =
+        new();
 
     /// <summary>
     /// The state machines of creatures that every game runs by itself, each with the first state of a catch of each of
@@ -500,7 +502,10 @@ internal partial class CoopSave {
     /// the boss at the end of the second act caught the player of a game that played a catch of another player, who
     /// was neither held nor hurt by their own catch). Into a state of a catch of another player from outside it, its
     /// first or one after it, as a member who comes in while it plays the catch is put there, it is kept off this
-    /// game's player (see <see cref="KeepOut"/>; review: put into the slash of that boss, they were cut by it).
+    /// game's player (see <see cref="KeepOut"/>; review: put into the slash of that boss, they were cut by it). Out of
+    /// a state where it ended up after the catch (see Entity.Action.FsmReader.EndsOf), whatever takes it on and
+    /// wherever to, the catch is over and the player is let back in: back into the same catch from there, it is a
+    /// new catch, kept and followed anew (review of 12-24).
     /// </summary>
     private void EnterOwnState(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
         GoOnFromCheck(fsm);
@@ -519,7 +524,8 @@ internal partial class CoopSave {
 
         behind.Add(toState.Name);
         if (_keptOutTold.TryGetValue(fsm, out var told) &&
-            (!told.States.Contains(toState) || GoesAfterLocalPlayer(fsm.GameObject))) {
+            (told.Ends.Contains(fsm.ActiveState) || !told.States.Contains(toState) ||
+             GoesAfterLocalPlayer(fsm.GameObject))) {
             told.Kept.LetBackIn();
             _keptOutTold.Remove(fsm);
             Logger.Info(
@@ -529,7 +535,7 @@ internal partial class CoopSave {
         }
 
         if (_keptOut.TryGetValue(fsm, out var kept) &&
-            (CatchesLocalPlayer(fsm, toState, fsm.GameObject) ||
+            (kept.Ends.Contains(fsm.ActiveState) || CatchesLocalPlayer(fsm, toState, fsm.GameObject) ||
              !kept.States.Contains(toState) && !KeepOutOfTheAftermath(fsm, toState, kept))) {
             kept.Kept.LetBackIn();
             _keptOut.Remove(fsm);
@@ -614,18 +620,22 @@ internal partial class CoopSave {
     /// Keeps off this game's player what a state machine of a creature that every game runs by itself does to the
     /// player it caught, as it goes into a catch of another player, of which the given state is the first, until it is
     /// through the move of the catch (see <see cref="MoveOf"/>): the knight, as it held another
-    /// player for its blows, pulled this game's player up to it too. So is what it does to the player whose silk it
-    /// looks at, in the move from the look (see CoopSave.OwnSilkLooks), and its putting out of the note of a grab of
-    /// this game's player that it did not take yet (see <see cref="GrabNotesPutOutIn"/>).
+    /// player for its blows, pulled this game's player up to it too. So is what it does to them as it comes into a
+    /// state where it ends up after the move (see Entity.Action.FsmReader.EndsOf), until something takes it on from
+    /// there. So is what it does to the player whose silk it looks at, in the move from the look (see
+    /// CoopSave.OwnSilkLooks), and its putting out of the note of a grab of this game's player that it did not take
+    /// yet (see <see cref="GrabNotesPutOutIn"/>).
     /// </summary>
     private void KeepOut(Fsm fsm, FsmState toState) {
         var states = MoveOf(fsm, toState);
+        var ends = Entity.Action.FsmReader.EndsOf(fsm, states);
+        states.UnionWith(ends);
         var muted = PlayersOwnIn(fsm, states);
         var notes = GrabNotesPutOutIn(fsm, states);
         muted.AddRange(notes);
         var kept = new KeptOff();
         kept.Keep(muted, FigureCaughtBy(fsm));
-        _keptOut[fsm] = (states, kept, fsm.ActiveState);
+        _keptOut[fsm] = (states, kept, fsm.ActiveState, ends);
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes into '{toState.Name}' of '{fsm.Name}', a " +
             $"catch of another player, with {muted.Count} of what it does to the player caught kept off the local " +
@@ -746,7 +756,8 @@ internal partial class CoopSave {
     /// the user). Not into a catch of that state machine's own, which keeps itself (see <see cref="KeepOut"/>). Every
     /// move that the catch tells it into is kept so, as one: the handmaiden's spin tells its suck to start and to stop,
     /// and only the first of these that came up was kept, which was now the one and now the other (see
-    /// CoopSave.OwnSilkLooks).
+    /// CoopSave.OwnSilkLooks). A state where it ends up after such a move is kept so too, as after a catch of its own
+    /// (see <see cref="KeepOut"/>).
     /// </summary>
     private void KeepOutTold(Fsm fsm, FsmState into) {
         if (_keptOut.ContainsKey(fsm) || CatchStateOf(fsm, into) != null ||
@@ -755,6 +766,8 @@ internal partial class CoopSave {
         }
 
         var states = MoveOf(fsm, into);
+        var ends = Entity.Action.FsmReader.EndsOf(fsm, states);
+        states.UnionWith(ends);
         var muted = PlayersOwnIn(fsm, states);
         if (muted.Count == 0) {
             return;
@@ -762,8 +775,9 @@ internal partial class CoopSave {
 
         if (_keptOutTold.TryGetValue(fsm, out var told)) {
             told.States.UnionWith(states);
+            told.Ends.AddRange(ends);
         } else {
-            _keptOutTold[fsm] = told = (states, new KeptOff());
+            _keptOutTold[fsm] = told = (states, new KeptOff(), ends);
         }
 
         told.Kept.Keep(muted, FigureCaughtBy(fsm));
@@ -787,7 +801,7 @@ internal partial class CoopSave {
     private bool KeepOutOfTheAftermath(
         Fsm fsm,
         FsmState toState,
-        (HashSet<FsmState> States, KeptOff Kept, FsmState From) kept
+        (HashSet<FsmState> States, KeptOff Kept, FsmState From, List<FsmState> Ends) kept
     ) {
         if (fsm.LastTransition is not { } way || way.ToState != toState.Name ||
             Array.IndexOf(fsm.GlobalTransitions, way) < 0) {

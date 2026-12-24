@@ -224,10 +224,10 @@ internal static class NeedolinRemoteAudio {
                 continue;
             }
 
-            _loopClip = GetFirstAction<StartNeedolinAudioLoop>(template.fsm, LoopStateName)?.DefaultClip.Value
-                as AudioClip;
-            _highClip = GetFirstAction<SetAudioClip>(template.fsm, HighTuneStateName)?.audioClip.Value as AudioClip;
-            _lowClip = GetFirstAction<SetAudioClip>(template.fsm, LowTuneStateName)?.audioClip.Value as AudioClip;
+            var fsm = Entity.Action.FsmReader.ReadableFsmOf(template);
+            _loopClip = GetFirstAction<StartNeedolinAudioLoop>(fsm, LoopStateName)?.DefaultClip.Value as AudioClip;
+            _highClip = GetFirstAction<SetAudioClip>(fsm, HighTuneStateName)?.audioClip.Value as AudioClip;
+            _lowClip = GetFirstAction<SetAudioClip>(fsm, LowTuneStateName)?.audioClip.Value as AudioClip;
             break;
         }
 

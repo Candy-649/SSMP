@@ -5998,9 +5998,12 @@ internal partial class CoopSave {
     /// <summary>
     /// The states of a state machine of a room, those of its template where it has one: it is built from that only as
     /// it is first switched on (PlayMakerFSM.Init), and holds a stand-in without them until then (review of 26d9231).
+    /// Those of a template are made to be read first (see Entity.Action.FsmReader.ReadableFsmOf).
     /// </summary>
     private static FsmState[] StatesOf(PlayMakerFSM machine) {
-        return machine.FsmTemplate != null ? machine.FsmTemplate.fsm.States : machine.FsmStates;
+        return machine.FsmTemplate != null
+            ? Entity.Action.FsmReader.ReadableFsmOf(machine.FsmTemplate).States
+            : machine.FsmStates;
     }
 
     /// <summary>

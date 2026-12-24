@@ -50,7 +50,9 @@ internal static class SawtoothCirclet {
         circlet.SetActive(true);
 
         // Play audio
-        var audioFsm = _localCirclet.LocateMyFSM("brolly_spike_cooldown_check").FsmTemplate.fsm;
+        var audioFsm = Game.Client.Entity.Action.FsmReader.ReadableFsmOf(
+            _localCirclet.LocateMyFSM("brolly_spike_cooldown_check").FsmTemplate
+        );
 
         var audioAction = audioFsm.GetState("Check").Actions[4];
         if (audioAction is PlayAudioEvent audio) {

@@ -111,7 +111,8 @@ internal partial class CoopHits {
     /// Plays the catch of another player by a thrown thing, as their game told (see <see cref="TellThrownCatch"/>), on
     /// their figure here: the twin goes after the figure, is put where the thing was from that player there and goes on
     /// by the way of the catch, with what the states of the catch do to the player caught kept off this game's player
-    /// until it is through them (see CoopSave.PlayersOwnIn, KeptOff). Not where it holds this game's player, who was
+    /// until it is through them (see CoopSave.PlayersOwnIn, KeptOff), and what a state does where it ends up after
+    /// them (see FsmReader.EndsOf). Not where it holds this game's player, who was
     /// caught by it first (the user, 12-04), nor where it plays that catch already, nor where it is through already: it
     /// is not in the state that theirs caught the player from, and the part that caught them there catches no one here
     /// (see <see cref="CanCatch"/>), as the thing burst here already or flew off: its catch would bring it back unseen,
@@ -173,6 +174,7 @@ internal partial class CoopHits {
         mark.transform.position = new Vector3(at.x, at.y, mark.transform.position.z);
 
         var kept = new KeptOff();
+        states.UnionWith(FsmReader.EndsOf(fsm, states));
         kept.Keep(CoopSave.PlayersOwnIn(fsm, states), figure);
         _thrownCatchesShown[fsm] = new ShownCatch(mark, states, kept);
         Logger.Info(
