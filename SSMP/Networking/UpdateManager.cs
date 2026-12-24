@@ -1034,9 +1034,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             Monitor.PulseAll(Lock);
         }
 
-        // Timed only where the other side's acks close the round trip (see OnReceivePacket): on a transport that says
-        // its own ping nothing ever took a send out of the tracker again, which then held its full count and made a
-        // list of all of them at every send
+        // Timed only where the other side's acks close the round trip (see OnReceivePacket): a transport that says its
+        // own ping takes no sample here
         if (_requiresSequencing) {
             _rttTracker?.OnSendPacket(packetToSend.Sequence);
         }
@@ -1724,6 +1723,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _seenNewAt = 0;
 
             _rttTracker?.Reset();
+
+            // On every transport: the congestion manager of a direct connection whose round trip went past its limit
+            // left the slow rate behind for every later connection, and on Steam's relay nothing sets it back
+            CurrentSendRate = CongestionManager<TOutgoing, TPacketId>.HighSendRate;
 
             if (RequiresReliability && _rttTracker != null) {
                 _reliabilityManager = new ReliabilityManager<TOutgoing, TPacketId>(this, _rttTracker);

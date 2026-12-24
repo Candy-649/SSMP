@@ -34,7 +34,8 @@ internal class ReliabilityManager<TOutgoing, TPacketId>(
 
     /// <summary>
     /// Checks all sent packets for those exceeding maximum expected RTT.
-    /// Marks them as lost and resends reliable data if needed.
+    /// Takes them out as lost and resends reliable data if needed. They stay timed in the RttTracker, whose sample their
+    /// late ACK still is; here such an ACK finds nothing to take out.
     /// </summary>
     private void CheckForLostPackets() {
         var maxExpectedRtt = rttTracker.MaximumExpectedRtt;
@@ -44,12 +45,17 @@ internal class ReliabilityManager<TOutgoing, TPacketId>(
             long elapsedTicks = currentTimestamp - tracked.Timestamp;
             long elapsedMs = elapsedTicks * 1000 / Stopwatch.Frequency;
 
-            if (tracked.Lost || elapsedMs <= maxExpectedRtt) {
+            if (elapsedMs <= maxExpectedRtt) {
                 continue;
             }
 
-            tracked.Lost = true;
-            rttTracker.StopTracking(key);
+            // Taken out rather than marked lost, so that this walk at every send covers only what is still on its way:
+            // marked, a packet that was lost for good stayed until another took its sequence number, 65536 sends
+            // later. If an ACK took it out first, it arrived, and nothing of it goes again
+            if (!_sentPackets.TryRemove(key, out _)) {
+                continue;
+            }
+
             if (tracked.Packet.ContainsReliableData) {
                 updateManager.ResendReliableData(tracked.Packet);
             }
@@ -57,11 +63,10 @@ internal class ReliabilityManager<TOutgoing, TPacketId>(
     }
 
     /// <summary>
-    /// Tracks a sent packet with its stopwatch and lost status.
+    /// Tracks a sent packet with its send timestamp.
     /// </summary>
     private class TrackedPacket {
         public TOutgoing Packet { get; init; } = null!;
         public long Timestamp { get; } = Stopwatch.GetTimestamp();
-        public bool Lost { get; set; }
     }
 }

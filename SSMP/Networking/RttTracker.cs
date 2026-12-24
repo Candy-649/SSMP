@@ -1,5 +1,6 @@
-using System.Collections.Concurrent;
+using System;
 using System.Diagnostics;
+using System.Threading;
 
 namespace SSMP.Networking;
 
@@ -34,9 +35,32 @@ internal sealed class RttTracker {
     private const int LossDetectionMultiplier = 2;
 
     /// <summary>
-    /// Dictionary tracking packets by sequence number with their send timestamp (from Stopwatch.GetTimestamp()).
+    /// How many of the last sends are timed, a power of two. Each takes the slot of its sequence number, so above it
+    /// the oldest goes: some 4 s of sends at the high send rate, twice <see cref="MaxTrackedAgeMillis"/>.
     /// </summary>
-    private readonly ConcurrentDictionary<ushort, long> _trackedPackets = new();
+    private const int TrackedKept = 256;
+
+    /// <summary>
+    /// How long a send stays timed without an ACK, in milliseconds: twice the longest loss timeout, so that the late
+    /// ACK of a packet that was counted as lost is still a sample, while a send whose ACK is not coming any more is no
+    /// longer taken for one.
+    /// </summary>
+    private const int MaxTrackedAgeMillis = 2 * MaxRttThreshold;
+
+    /// <summary>
+    /// How many ticks of <see cref="Stopwatch"/> make a millisecond.
+    /// </summary>
+    private static readonly long TicksPerMillisecond = Stopwatch.Frequency / 1000;
+
+    /// <summary>
+    /// When each of the last <see cref="TrackedKept"/> sends went, by its sequence number: the time in milliseconds of
+    /// <see cref="Stopwatch"/> shifted up 16 bits, with the sequence number in them, so that one read tells a send from
+    /// the one that took its slot (as UpdateManager._sentAt does). Written as a packet is sent, and taken back to 0 by
+    /// its first ACK, so that the ACKs of it that the next packets repeat are no samples. It was a dictionary until
+    /// 2026-12-24, which dropped an arbitrary send once it held more than 128 by asking for all of its keys at every
+    /// send, with every lock taken and a list made.
+    /// </summary>
+    private readonly long[] _sentAt = new long[TrackedKept];
 
     /// <summary>
     /// Indicates whether the first acknowledgment has been received.
@@ -66,51 +90,41 @@ internal sealed class RttTracker {
     }
 
     /// <summary>
-    /// Maximum number of packets to track before starting cleanup.
-    /// Cleanup removes the oldest expected sequence on each send.
-    /// </summary>
-    private const int MaxTrackedPackets = 128;
-
-    /// <summary>
     /// Begins tracking round-trip time for a packet with the given sequence number.
     /// </summary>
     /// <param name="sequence">The packet sequence number to track.</param>
     public void OnSendPacket(ushort sequence) {
-        _trackedPackets[sequence] = Stopwatch.GetTimestamp();
-
-        // Remove an arbitrary tracked sequence if the dictionary is getting too large.
-        // This runs once per send and removes at most one entry, preventing unbounded growth
-        // while keeping the amount of cleanup work per send bounded.
-        if (_trackedPackets.Count > MaxTrackedPackets) {
-            foreach (var key in _trackedPackets.Keys) {
-                _trackedPackets.TryRemove(key, out _);
-                break;
-            }
-        }
+        Volatile.Write(
+            ref _sentAt[sequence & (TrackedKept - 1)],
+            (Stopwatch.GetTimestamp() / TicksPerMillisecond << 16) | sequence
+        );
     }
 
     /// <summary>
-    /// Records acknowledgment receipt and updates RTT statistics.
+    /// Records acknowledgment receipt and updates RTT statistics: the first ACK of a send that is still timed, also of
+    /// one that was counted as lost. A send stays timed while it is lost, as that late ACK is the sample that raises
+    /// the RTT and with it the loss timeout: taken out as lost until 2026-12-24, a round trip longer than the loss
+    /// timeout had every packet counted as lost before its ACK came, the estimate stood still, and the reliable data
+    /// of each went again in the next packet, which was counted as lost too.
     /// </summary>
     /// <param name="sequence">The acknowledged packet sequence number.</param>
     public void OnAckReceived(ushort sequence) {
-        if (!_trackedPackets.TryRemove(sequence, out long timestamp))
+        ref var slot = ref _sentAt[sequence & (TrackedKept - 1)];
+        var sent = Volatile.Read(ref slot);
+
+        // Taken back only if the send loop did not give the slot to a newer send in the meantime. An empty slot is
+        // older than any send that is kept, and goes out by its age below
+        if ((ushort) sent != sequence || Interlocked.CompareExchange(ref slot, 0, sent) != sent) {
             return;
+        }
+
+        var elapsedMs = Stopwatch.GetTimestamp() / TicksPerMillisecond - (sent >> 16);
+        if (elapsedMs > MaxTrackedAgeMillis) {
+            return;
+        }
 
         _firstAckReceived = true;
-        
-        long elapsedTicks = Stopwatch.GetTimestamp() - timestamp;
-        long elapsedMs = elapsedTicks * 1000 / Stopwatch.Frequency;
-        
         UpdateAverageRtt(elapsedMs);
-    }
-
-    /// <summary>
-    /// Removes a packet from tracking (e.g., when marked as lost).
-    /// </summary>
-    /// <param name="sequence">The packet sequence number to stop tracking.</param>
-    public void StopTracking(ushort sequence) {
-        _trackedPackets.TryRemove(sequence, out _);
     }
 
     /// <summary>
@@ -128,7 +142,7 @@ internal sealed class RttTracker {
     /// Clears all tracked packets and resets RTT statistics.
     /// </summary>
     public void Reset() {
-        _trackedPackets.Clear();
+        Array.Clear(_sentAt, 0, TrackedKept);
         _firstAckReceived = false;
         AverageRtt = 0;
     }
