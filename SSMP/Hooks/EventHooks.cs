@@ -90,10 +90,6 @@ public static class EventHooks {
     /// Event that is called when tk2dSpriteAnimator.WarpClipToLocalTime is called.
     /// </summary>
     public static event Action<tk2dSpriteAnimator, tk2dSpriteAnimationClip, float>? SpriteAnimatorWarpClipToLocalTime;
-    /// <summary>
-    /// Event that is called when tk2dSpriteAnimator.ProcessEvents is called.
-    /// </summary>
-    public static event Action<tk2dSpriteAnimator, int, int, int>? SpriteAnimatorProcessEvents;
 
     /// <summary>
     /// Event that is called when HeroController.Update is called.
@@ -251,7 +247,6 @@ public static class EventHooks {
             nameof(tk2dSpriteAnimator.WarpClipToLocalTime),
             OnSpriteAnimatorWarpClipToLocalTime
         );
-        Hooks.Add(typeof(tk2dSpriteAnimator), nameof(tk2dSpriteAnimator.ProcessEvents), OnSpriteAnimatorProcessEvents);
 
         Hooks.Add(typeof(HeroController), nameof(HeroController.Update), OnHeroControllerUpdate);
 
@@ -422,18 +417,6 @@ public static class EventHooks {
         SpriteAnimatorWarpClipToLocalTime?.Invoke(self, clip, time);
     }
     
-    private static void OnSpriteAnimatorProcessEvents(
-        Action<tk2dSpriteAnimator, int, int, int> orig,
-        tk2dSpriteAnimator self,
-        int start,
-        int last,
-        int direction
-    ) {
-        orig(self, start, last, direction);
-        
-        SpriteAnimatorProcessEvents?.Invoke(self, start, last, direction);
-    }
-
     private static void OnHeroControllerUpdate(Action<HeroController> orig, HeroController self) {
         // Where the character is as each frame begins, and what moves it from there: its own code here, and each part
         // of the mod's work below (see MoveWatch)

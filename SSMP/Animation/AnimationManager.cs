@@ -28,12 +28,6 @@ namespace SSMP.Animation;
 /// Class that manages all forms of animation from clients.
 /// </summary>
 internal class AnimationManager {
-    /// <summary>
-    /// Whether to log debug messages about animations. For debugging purposes this can be enabled so that all
-    /// animation events are logged.
-    /// </summary>
-    private static bool _debugLogAnimations = false;
-
     #region Clip Tables
 
     /// <summary>
@@ -42,13 +36,6 @@ internal class AnimationManager {
     private static readonly string[] AllowedLoopAnimations = [
         "Airborne", 
         "Wall Slide"
-    ];
-
-    /// <summary>
-    /// Clip names of animations that are handled by the animation controller.
-    /// </summary>
-    private static readonly string[] AnimationControllerClipNames = [
-        // "Airborne"
     ];
 
     /// <summary>
@@ -1008,11 +995,6 @@ internal class AnimationManager {
     /// </summary>
     private bool _stopSendingAnimationUntilSceneChange;
 
-    /// <summary>
-    /// Whether the current dash has ended and we can start a new one.
-    /// </summary>
-    private bool _dashHasEnded = true;
-
     public AnimationManager(
         NetClient netClient,
         PlayerManager playerManager,
@@ -1060,7 +1042,6 @@ internal class AnimationManager {
 
         // Register callbacks for tracking the start of playing animation clips
         EventHooks.SpriteAnimatorWarpClipToLocalTime += Tk2dSpriteAnimatorOnWarpClipToLocalTime;
-        EventHooks.SpriteAnimatorProcessEvents += Tk2dSpriteAnimatorOnProcessEvents;
 
         EventHooks.HeroControllerDie += OnDeath;
 
@@ -1141,8 +1122,6 @@ internal class AnimationManager {
                 return;
             }
 
-            if (_debugLogAnimations) Logger.Info($"Playing animation effect for animation clip: {animationClip}, {animationEffect.GetType()}");
-
             PlayEffect(id, playerObject, animationEffect, crestType, effectInfo);
         }
     }
@@ -1217,10 +1196,7 @@ internal class AnimationManager {
 
         var animationClip = (AnimationClip) clipId;
 
-        if (_debugLogAnimations) Logger.Info($"Received PlayerAnimationUpdate: {animationClip}");
-
         if (SubAnimationEffects.ContainsKey(animationClip)) {
-            if (_debugLogAnimations) Logger.Info($"PlayerAnimationUpdate was sub-effect: {animationClip}");
             return false;
         }
 
@@ -1230,11 +1206,7 @@ internal class AnimationManager {
         PlayerFacts.OnRemoteAnimation(playerObject!, animationClip);
 
         if (!ClipEnumNames.ContainsSecond(animationClip)) {
-            // This happens when we send custom clips, that can't be played by the sprite animator, so for now we
-            // don't log it. This warning might be useful if we seem to be missing animations from the player's
-            // sprite animator.
-
-            if (_debugLogAnimations) Logger.Warn($"Tried to update animation, but there was no entry for clip ID: {clipId}, enum: {animationClip}");
+            // This happens when we send custom clips, that can't be played by the sprite animator
             return false;
         }
 
@@ -1243,8 +1215,6 @@ internal class AnimationManager {
             Logger.Warn($"Clip name was null after lookup in {nameof(ClipEnumNames)}");
             return false;
         }
-
-        if (_debugLogAnimations) Logger.Info($"  clipName: {clipName}");
 
         // Their storm is over as they start another clip, whether or not their figure shows it (see ThreadStorm)
         ThreadStorm.OnCharacterClip(playerObject!, id, clipName);
@@ -1281,8 +1251,6 @@ internal class AnimationManager {
                     overrideGroupClip!
                 );
                 clipInOverrideGroupLib = true;
-                
-                if (_debugLogAnimations) Logger.Info("Found clip in override group's override animation library");
             }
         }
 
@@ -1293,8 +1261,6 @@ internal class AnimationManager {
                     configGroup.Config.heroAnimOverrideLib,
                     configGroupClip!
                 );
-                
-                if (_debugLogAnimations) Logger.Info("Found clip in config group's override animation library");
             }
         }
 
@@ -1307,7 +1273,6 @@ internal class AnimationManager {
         // far in as it is put right at, or as the frame that its player started it from
         var lateBy = alreadyGoing ? float.PositiveInfinity : startTime > 0f ? startTime : frame / clip.fps;
 
-        if (_debugLogAnimations) Logger.Info($"  playing clip: {clipName}");
         if (startTime <= 0f) {
             spriteAnimator.PlayFromFrame(clip, frame);
         } else {
@@ -1729,8 +1694,6 @@ internal class AnimationManager {
     /// <param name="startFrame">The frame that the character starts it from.</param>
     /// <param name="startedAt">How far into it that frame is, in seconds.</param>
     private void OnAnimationEvent(tk2dSpriteAnimationClip clip, int startFrame = 0, float startedAt = 0f) {
-        if (_debugLogAnimations) Logger.Info($"Animation event with name: {clip.name}");
-
         // If we are not connected, there is nothing to send to
         if (!_netClient.IsConnected) {
             return;
@@ -1751,24 +1714,12 @@ internal class AnimationManager {
             _liesAsArriving = false;
         }
 
-        // If this is a clip that should be handled by the animation controller hook, we return
-        if (AnimationControllerClipNames.Contains(clip.name)) {
-            // Update the last clip name
-            _lastAnimationClip = clip.name;
-
-            return;
-        }
-
-        if (_debugLogAnimations) Logger.Info($"  conditions 1: {clip.name.Equals(_lastAnimationClip)}, {clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.Once}, {!AllowedLoopAnimations.Contains(clip.name)}");
-
         // Skip event handling when we already handled this clip, unless it is a clip with wrap mode once
         if (clip.name.Equals(_lastAnimationClip)
             && clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.Once
             && !AllowedLoopAnimations.Contains(clip.name)) {
             return;
         }
-
-        if (_debugLogAnimations) Logger.Info($"  conditions 2: {clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.Loop}, {clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.LoopSection}, {clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.Once}");
 
         // Skip clips that do not have the wrap mode loop, loop-section, once or single. A clip of a single frame is a
         // pose that the hero holds - lying on the ground after a dream sent them out, kneeling, asleep on a bench, the
@@ -1790,18 +1741,6 @@ internal class AnimationManager {
         // TODO: the same issue applied to exiting a building, but that is less trivial to solve
         if (clip.name.Equals("Enter")) {
             _stopSendingAnimationUntilSceneChange = true;
-        }
-
-        // Check special case of downwards dashes that trigger the animation event twice
-        // We only send it once if the current dash has ended
-        if (clip.name.Equals("Dash Down Test1")
-            || clip.name.Equals("Shadow Dash Down Test1")
-            || clip.name.Equals("Shadow Dash Down Sharp Test1")) {
-            if (!_dashHasEnded) {
-                return;
-            }
-
-            _dashHasEnded = false;
         }
 
         if (!ClipEnumNames.ContainsFirst(clip.name)) {
@@ -1829,8 +1768,6 @@ internal class AnimationManager {
                 startedAt
             );
         }
-
-        if (_debugLogAnimations) Logger.Info($"  Sending animation: {animationClip}");
 
         // Update the last clip name, since it changed
         _lastAnimationClip = clip.name;
@@ -2404,55 +2341,7 @@ internal class AnimationManager {
 
         if (index == 0 || frame.triggerEvent || clip.name != _lastAnimationClip ||
             AllowedLoopAnimations.Contains(clip.name)) {
-            if (_debugLogAnimations) Logger.Info($"Clip started in WarpClipToLocalTime: {clip.name} from {index}");
             OnAnimationEvent(clip, index, self.ClipTimeSeconds);
-        }
-    }
-
-    /// <summary>
-    /// Callback method on the tk2dSpriteAnimator#OnProcessEvents method. This method executes
-    /// the animation event for clips, and we want to know when those clips start playing.
-    /// </summary>
-    /// <param name="self">The tk2dSpriteAnimator instance.</param>
-    /// <param name="start">The start of frames to process.</param>
-    /// <param name="last">The last frame to process.</param>
-    /// <param name="direction">The direction in which to process.</param>
-    private void Tk2dSpriteAnimatorOnProcessEvents(
-        tk2dSpriteAnimator self,
-        int start,
-        int last,
-        int direction
-    ) {
-        var localPlayer = HeroController.instance;
-        if (!localPlayer) {
-            return;
-        }
-
-        var spriteAnimator = HeroAnimatorOf(localPlayer);
-        if (self != spriteAnimator) {
-            return;
-        }
-
-        if (start == last) {
-            return;
-        }
-
-        var num = last + direction;
-        var frames = self.CurrentClip.frames;
-
-        var allowedClipNames = new[] { "" };
-
-        for (var i = start + direction; i != num; i += direction) {
-            if (i >= frames.Length || i < 0) {
-                Logger.Warn("tk2dSpriteAnimator ProcessEvents index out of bounds!");
-                continue;
-            }
-
-            if (i != 0 && !frames[i].triggerEvent) {
-                continue;
-            }
-
-            if (_debugLogAnimations) Logger.Info($"OnAnimationEvent from tk2dSpriteAnimatorOnProcessEvents: {self.CurrentClip.name}, conditions: {i}, {frames[i].triggerEvent}");
         }
     }
 
