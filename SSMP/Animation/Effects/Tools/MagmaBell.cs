@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
@@ -88,23 +87,15 @@ internal class MagmaBell : AnimationEffect {
     /// Adds a hook for when the bell is recharged.
     /// </summary>
     /// <param name="onTrigger">The hook to run.</param>
-    public static void HookRecharge(Action onTrigger) {
-        // Create coroutine since we have to wait for the prefab to be set
-        static IEnumerator DoHook(Action onTrigger) {
-            // Wait for prefab to be spawned
-            yield return null;
+    public static void HookRecharge(Action onTrigger) => ShieldBurst.Hook(RechargeOf, onTrigger);
 
-            var prefab = HeroController.instance.spawnedLavaBellRechargeEffect;
-            if (prefab == null) {
-                yield break;
-            }
+    /// <summary>
+    /// Stops what <see cref="HookRecharge"/> had run.
+    /// </summary>
+    public static void UnhookRecharge() => ShieldBurst.Unhook(RechargeOf);
 
-            // Add enable hook
-            var hook = prefab.AddComponent<UnityMessageListener>();
-
-            hook.Enabled += onTrigger;
-        }
-
-        MonoBehaviourUtil.Instance.StartCoroutine(DoHook(onTrigger));
-    }
+    /// <summary>
+    /// The effect of a hero that the game switches on as their bell is recharged.
+    /// </summary>
+    private static GameObject? RechargeOf(HeroController hero) => hero.spawnedLavaBellRechargeEffect;
 }

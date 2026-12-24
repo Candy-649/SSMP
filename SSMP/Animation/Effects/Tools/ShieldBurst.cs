@@ -53,11 +53,12 @@ internal abstract class ShieldBurst : AnimationEffect {
 
     /// <summary>
     /// Has an action run each time the local hero's burst is switched on, from the frame after this, by which the hero
-    /// has made it.
+    /// has made it. The recharge of the bell, which the game switches on the same way, is listened for through this
+    /// too.
     /// </summary>
     /// <param name="burstOf">The burst of a hero.</param>
     /// <param name="onTrigger">The action.</param>
-    protected static void Hook(Func<HeroController, GameObject?> burstOf, Action onTrigger) {
+    internal static void Hook(Func<HeroController, GameObject?> burstOf, Action onTrigger) {
         static IEnumerator DoHook(Func<HeroController, GameObject?> burstOf, Action onTrigger) {
             yield return null;
 
@@ -76,7 +77,7 @@ internal abstract class ShieldBurst : AnimationEffect {
     /// Stops what <see cref="Hook"/> had run.
     /// </summary>
     /// <param name="burstOf">The burst of a hero.</param>
-    protected static void Unhook(Func<HeroController, GameObject?> burstOf) {
+    internal static void Unhook(Func<HeroController, GameObject?> burstOf) {
         var hero = HeroController.SilentInstance;
         if (hero == null || burstOf(hero) is not { } burst) {
             return;

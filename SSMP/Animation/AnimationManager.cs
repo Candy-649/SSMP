@@ -1066,11 +1066,14 @@ internal class AnimationManager {
     public void DeregisterHooks() {
         SceneManager.activeSceneChanged -= OnSceneChange;
 
+        EventHooks.SpriteAnimatorWarpClipToLocalTime -= Tk2dSpriteAnimatorOnWarpClipToLocalTime;
+
         HeroController.OnHeroInstanceSet -= CreateHeroHooks;
         FsmStateActionInjector.UninjectAll();
 
         MagnetiteDice.Unhook();
         DeepPearl.Unhook();
+        MagmaBell.UnhookRecharge();
         ReapHit.Unhook();
 
         EventHooks.HeroControllerDie -= OnDeath;
