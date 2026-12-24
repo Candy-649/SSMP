@@ -48,10 +48,9 @@ internal class ThreadUtil : MonoBehaviour {
             (_actionsToRun, _actionsRunning) = (_actionsRunning, _actionsToRun);
         }
 
-        // What hasn't run when one throws is dropped, as it was with a copy of the list made each frame
         try {
             foreach (var action in _actionsRunning) {
-                action.Invoke();
+                PartSteps.RunOver("run what was queued for the main thread", action);
             }
         } finally {
             _actionsRunning.Clear();
