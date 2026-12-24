@@ -36,31 +36,6 @@ internal static class TextureManager {
     public static MultiStateSprite InputFieldBg;
 
     /// <summary>
-    /// The radio button background sprites.
-    /// </summary>
-    public static MultiStateSprite RadioButtonBg;
-
-    /// <summary>
-    /// The close button background sprites.
-    /// </summary>
-    public static MultiStateSprite CloseButtonBg;
-
-    /// <summary>
-    /// The radio button toggle sprite.
-    /// </summary>
-    public static Sprite RadioButtonToggle = null!;
-
-    /// <summary>
-    /// The checkbox toggle sprite.
-    /// </summary>
-    public static Sprite CheckBoxToggle = null!;
-
-    /// <summary>
-    /// The HKMP logo sprite.
-    /// </summary>
-    public static Sprite HkmpLogo = null!;
-
-    /// <summary>
     /// The network icon sprite.
     /// </summary>
     public static Sprite NetworkIcon = null!;
@@ -222,39 +197,6 @@ internal static class TextureManager {
                 return;
             case "input_field_background_disabled":
                 InputFieldBg.Disabled = sprite;
-                return;
-            case "radio_button_neutral":
-                RadioButtonBg.Neutral = sprite;
-                return;
-            case "radio_button_hover":
-                RadioButtonBg.Hover = sprite;
-                return;
-            case "radio_button_active":
-                RadioButtonBg.Active = sprite;
-                return;
-            case "radio_button_disabled":
-                RadioButtonBg.Disabled = sprite;
-                return;
-            case "radio_button_toggle":
-                RadioButtonToggle = sprite;
-                return;
-            case "check_box_toggle":
-                CheckBoxToggle = sprite;
-                return;
-            case "close_neutral":
-                CloseButtonBg.Neutral = sprite;
-                return;
-            case "close_hover":
-                CloseButtonBg.Hover = sprite;
-                return;
-            case "close_active":
-                CloseButtonBg.Active = sprite;
-                return;
-            case "close_disabled":
-                CloseButtonBg.Disabled = sprite;
-                return;
-            case "hkmp_logo":
-                HkmpLogo = sprite;
                 return;
             case "network_icon":
                 NetworkIcon = sprite;
