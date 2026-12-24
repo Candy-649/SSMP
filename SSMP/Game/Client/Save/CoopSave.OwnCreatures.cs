@@ -818,21 +818,30 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmState, bool> _searches = new();
 
     /// <summary>
+    /// How the names of those actions that roll (SharedDice.RollingActionNames) begin that are no part of a search:
+    /// they make or fling things, which reach beyond the creature and stay told round by round, or they play a sound
+    /// or an animation or walk the creature, which is no search either.
+    /// </summary>
+    private static readonly string[] NoSearchRollStarts = [
+        "Spawn", "Fling", "Create", "Audio", "PlayRandom", "Walk", "WallClinger"
+    ];
+
+    /// <summary>
     /// The kinds of actions of a search (see <see cref="Searches"/>): those that look, reckon, roll or pick, set what
-    /// their state machine keeps, or put or turn something, as the next round puts it anew. The last boss, which tries
-    /// up to 100 places in a frame and flips on which side of the player each is (RandomlyFlipFloat), told every one of
-    /// them where none fitted, 80 kB in a frame, more than a packet holds: it was dropped with all that was in it (two
-    /// test games, 12-24).
+    /// their state machine keeps, or put or turn something, as the next round puts it anew. Those that roll are the
+    /// dice's own list but for what makes, flings, sounds or walks (<see cref="NoSearchRollStarts"/>), so that one the
+    /// dice learn is part of a search too: the last boss, which tries up to 100 places in a frame and flips on which
+    /// side of the player each is (RandomlyFlipFloat, then missing here), told every one of them where none fitted,
+    /// 80 kB in a frame, more than a packet holds: it was dropped with all that was in it (two test games, 12-24).
     /// </summary>
     private static readonly HashSet<string> SearchActionTypes = [
-        ..OwnWayActionTypes, ..OwnValueActionTypes, ..PlayerLookActionTypes, "RandomFloat", "RandomFloatEither",
-        "RandomlyFlipFloat", "RandomInt", "RandomBool", "SendRandomEvent", "SendRandomEventV2", "SendRandomEventV3",
-        "SendRandomEventV4", "GetRandomChild", "GetRandomObject", "FindClosest", "GetColliderRange",
+        ..OwnWayActionTypes, ..OwnValueActionTypes, ..PlayerLookActionTypes,
+        ..Array.FindAll(SharedDice.RollingActionNames, RollsInSearch), "FindClosest", "GetColliderRange",
         "GetSceneDimensions", "GetFsmString", "GameObjectCompare", "StringSwitch", "GetVector2XY", "GetVector3XYZ",
         "SetVector2XY", "SetVector3XYZ", "SetVector2Value", "SetVector3Value", "Vector2Multiply",
         "ConvertAngleToVector2", "DistanceBetweenPoints", "GetDifferenceBetweenFloats", "NextFrameEvent",
         "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
-        "SetPositionToObject2D", "Translate", "TranslateRandom", "FaceObjectV2"
+        "SetPositionToObject2D", "Translate", "FaceObjectV2"
     ];
 
     /// <summary>
@@ -841,8 +850,23 @@ internal partial class CoopSave {
     /// </summary>
     private static readonly HashSet<string> SearchPutTypes = [
         "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
-        "SetPositionToObject2D", "Translate", "TranslateRandom", "FaceObjectV2"
+        "SetPositionToObject2D", "Translate", "TranslateRandom", "FaceObjectV2", "RandomlyFlipScale",
+        "RandomlyFlipYScale", "SetRandomRotation", "Tk2dSpriteSetIdRandom"
     ];
+
+    /// <summary>
+    /// Whether an action that rolls, by the name of its kind, is part of a search (see
+    /// <see cref="NoSearchRollStarts"/>).
+    /// </summary>
+    private static bool RollsInSearch(string name) {
+        foreach (var start in NoSearchRollStarts) {
+            if (name.StartsWith(start, StringComparison.Ordinal)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Watches the creatures that every game runs by itself go from one state to another and die.

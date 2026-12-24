@@ -124,9 +124,10 @@ internal static partial class SharedDice {
 
     /// <summary>
     /// The actions of state machines that roll as they start, by name. Each game hooks them to write the dice down, or
-    /// to take them from what the partner set off.
+    /// to take them from what the partner set off. A creature's search takes those of them that roll or pick within
+    /// its state machine (see CoopSave.SearchActionTypes).
     /// </summary>
-    private static readonly string[] RollingActionNames = [
+    internal static readonly string[] RollingActionNames = [
         "RandomFloat", "RandomFloatV2", "RandomFloatEither", "FloatAddRandom", "RandomInt", "RandomBool",
         "RandomBoolPercent", "RandomVector2", "RandomVector3", "Vector2RandomValue", "RandomlyFlipFloat",
         "RandomlyFlipScale", "RandomlyFlipYScale", "SetRandomRotation", "TranslateRandom", "WaitRandom", "RandomWait",
