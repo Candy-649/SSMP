@@ -262,7 +262,8 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        var shape = GetRoomShape(room, GetLocalAnchor(room, fsm));
+        // The shape that it was kept with, while it is kept: it is asked again in every frame then
+        var shape = FindHeld(fsm, state, eventName)?.Shape ?? GetRoomShape(room, GetLocalAnchor(room, fsm));
         if (DescribeWhatChallengeWaitsFor(fsm, shape) is not { } why) {
             Logger.Info($"Challenge '{eventName}' at '{GetPath(fsm)}' in '{state.Name}' goes on: every player is in the room");
             OnBossFightStarting(room);

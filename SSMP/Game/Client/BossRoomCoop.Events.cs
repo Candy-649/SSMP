@@ -328,7 +328,14 @@ internal partial class BossRoomCoop {
     ) {
         var heroController = HeroController.instance;
         var isLocalThere = heroController != null && shape.Contains(heroController.transform.position);
-        if (Hold(fsm, state, eventName, why, isLocalThere) is { } held) {
+
+        // One that is kept already and now waits for something else, as a challenge that waited for a player in its
+        // room and then for one clear of its gates, is kept as it is, with the new reason in the log: it is asked
+        // again in every frame, and the control that the act took was given back as the player made it. Given back
+        // again at each change, a player who meanwhile lay down or talked had theirs back in the middle of that
+        var wasKept = _heldEvents.TryGetValue(fsm, out var before) && before.StateName == state.Name &&
+                      before.EventName == eventName;
+        if (Hold(fsm, state, eventName, why, isLocalThere) is { } held && !wasKept) {
             held.Shape = shape;
             held.HoldStill(fsm.GameObject);
 

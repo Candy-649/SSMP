@@ -267,12 +267,12 @@ internal partial class CoopSave {
             GamePatcher.RunOnBy(path.Walker, later);
         }
 
-        var off = TimeToMakeUp(path.Teller, path, here.At - there.At);
+        var off = TimeToMakeUp(path.Teller, path, here.At - there.At, out var apart);
         if (path.Off == 0f && Mathf.Abs(off) >= RoundTimeTold) {
             Logger.Info(
-                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' walks {Mathf.Abs(off):F2}s " +
-                (off < 0f ? "ahead of" : "behind") + " the one of the game that runs it, by its last turn, and makes " +
-                "that up as it goes on"
+                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' walks {Mathf.Abs(apart):F2}s " +
+                (off < 0f ? "ahead of" : "behind") + " the one of the game that runs it, by its last turn, and " +
+                MakesUp(apart, off)
             );
         }
 

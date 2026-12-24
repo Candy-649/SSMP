@@ -177,7 +177,10 @@ internal partial class CoopSave {
         }
 
         SendToMembers(new CoopSaveUpdate { Kind = CoopSaveUpdateKind.PrisonCatch, PartCount = 0 });
-        Logger.Info($"Was caught in a cage, so {GetCheckedNames()} are held until the capture");
+        Logger.Info(
+            $"Was caught in the cage of '{_ownCatch.By?.GameObject?.name}' ('{_ownCatch.By?.Name}'), so " +
+            $"{GetCheckedNames()} are held until the capture"
+        );
     }
 
     /// <summary>

@@ -582,6 +582,12 @@ internal static class ToolCopies {
         float clipStartTime,
         float overrideFps
     ) {
+        // Every animator of the game comes by here, and none is asked whose it is while no thing of the local player's
+        // tools is out
+        if (LiveIds.Count == 0) {
+            return;
+        }
+
         var tracked = self.GetComponentInParent<TrackedTool>();
         if (tracked != null) {
             tracked.CountClipStart();

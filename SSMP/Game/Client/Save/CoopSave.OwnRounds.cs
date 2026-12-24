@@ -435,8 +435,18 @@ internal partial class CoopSave {
     /// <param name="machine">The state machine, or what else runs by itself.</param>
     /// <param name="late">How long after the word came it took the step or the turn here, in seconds, or before it,
     /// below 0.</param>
-    private float TimeToMakeUp(ushort player, object machine, float late) {
-        return Mathf.Clamp(TimeApart(player, machine, late), -MoveThroughWait, MoveThroughWait);
+    /// <param name="apart">How far it is behind or ahead in all, for the log.</param>
+    private float TimeToMakeUp(ushort player, object machine, float late, out float apart) {
+        apart = TimeApart(player, machine, late);
+        return Mathf.Clamp(apart, -MoveThroughWait, MoveThroughWait);
+    }
+
+    /// <summary>
+    /// The end of a log line of a creature that is behind or ahead by a time, of which it makes up no more than it
+    /// owes (see <see cref="TimeToMakeUp"/>).
+    /// </summary>
+    private static string MakesUp(float apart, float owed) {
+        return apart == owed ? "makes that up as it goes on" : $"makes {Mathf.Abs(owed):F2}s of that up as it goes on";
     }
 
     /// <summary>
@@ -448,7 +458,7 @@ internal partial class CoopSave {
     /// <param name="late">How long after the word of the step it gets to it, in seconds, or before it, below 0.</param>
     /// <param name="way">How far it is from there to where the scene host's was at the step.</param>
     private void NoteRound(ClientPlayerData player, Fsm fsm, float late, Vector2 way) {
-        var time = TimeToMakeUp(player.Id, fsm, late);
+        var time = TimeToMakeUp(player.Id, fsm, late, out var apart);
 
         // Of one that is moved one way alone by it, the way that it does not move it is another's business
         if (fsm.ActiveState is { } state && WayOf(fsm, state) is { } along) {
@@ -468,8 +478,8 @@ internal partial class CoopSave {
         if (!known && (Mathf.Abs(time) >= RoundTimeTold || way.magnitude >= RoundWayTold)) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' goes round by itself in '{fsm.ActiveStateName}' " +
-                $"of '{fsm.Name}', {Mathf.Abs(time):F2}s {(time < 0f ? "ahead of" : "behind")} the scene host's and " +
-                $"{way.magnitude:F1} away at the same step, and makes that up as it goes on"
+                $"of '{fsm.Name}', {Mathf.Abs(apart):F2}s {(time < 0f ? "ahead of" : "behind")} the scene host's and " +
+                $"{way.magnitude:F1} away at the same step, and {MakesUp(apart, time)}"
             );
         }
 

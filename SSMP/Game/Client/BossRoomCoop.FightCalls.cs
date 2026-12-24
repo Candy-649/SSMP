@@ -56,7 +56,8 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        var shape = GetRoomShape(room, GetLocalAnchor(room, fsm));
+        // The shape that it was kept with, while it is kept: it is asked again in every frame then
+        var shape = FindHeld(fsm, state, eventName)?.Shape ?? GetRoomShape(room, GetLocalAnchor(room, fsm));
         if (!room.Started && !AreAllInRoom(shape)) {
             var held = KeepUntilAllInRoom(fsm, state, eventName, room, shape, "every player is in the room");
 
