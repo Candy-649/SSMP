@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SSMP.Game.Client.Entity;
+using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client.Save;
@@ -83,7 +84,7 @@ internal partial class CoopSave {
                 $"[Newcomers] {member.Username}, who {(cameIn ? "came into the room" : "was in the room already")}, " +
                 "is told how it stands here"
             );
-            TellHowRoomStands(member, cameIn);
+            TellHowRoomStands(member);
         }
     }
 
@@ -91,53 +92,38 @@ internal partial class CoopSave {
     /// Tells a member all that one who comes into the room is told.
     /// </summary>
     /// <param name="member">The member.</param>
-    /// <param name="cameIn">Whether they came into the room while this game was in it.</param>
-    private void TellHowRoomStands(ClientPlayerData member, bool cameIn) {
+    private void TellHowRoomStands(ClientPlayerData member) {
         // Their game has the creatures that every game runs by itself where the room starts them, and let out of
         // their groups as their game picked, before what the creatures here do comes (see CoopSave.RoomPicks)
-        SendOwnRoomTo(member);
+        PartSteps.Run($"tell {member.Username} the creatures of the room", () => SendOwnRoomTo(member));
 
         // The people that the local player talks to are busy in their game too (see CoopSave.NpcTalks)
-        SendNpcTalksTo(member);
+        PartSteps.Run($"tell {member.Username} who is busy in a talk", () => SendNpcTalksTo(member));
 
         // What went off here and stays so until the room loads again (see CoopSave.WorldTriggers)
-        try {
-            SendGoneOffTo(member);
-        } catch (Exception e) {
-            Logger.Warn($"Could not send what went off here to {member.Username}, who came in: {e.Message}");
-        }
+        PartSteps.Run($"tell {member.Username} what went off here", () => SendGoneOffTo(member));
 
         // How often what rolls by the dice of the room rolled here, after what goes off there as they come in, which
         // rolls what it rolled here so
-        SendRoomCountsTo(member);
-        SendPicksByTellTo(member);
+        PartSteps.Run($"tell {member.Username} how often the room's dice rolled", () => SendRoomCountsTo(member));
+        PartSteps.Run($"tell {member.Username} the picks told", () => SendPicksByTellTo(member));
 
         // The rings that the local player holds here (see CoopSave.PullRings), and the plates of doors that are down
         // here (see SendDownDoorPlatesTo). The plates that the local player stands on feel the local player's body in
         // their game (see FigureBody)
-        try {
-            SendRingHoldsTo(member);
-            SendDownDoorPlatesTo(member);
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Could not send the rings and plates held here to {member.Username}, who came in: {e.Message}"
-            );
-        }
+        PartSteps.Run($"tell {member.Username} the rings held here", () => SendRingHoldsTo(member));
+        PartSteps.Run($"tell {member.Username} the door plates down here", () => SendDownDoorPlatesTo(member));
 
         // What the blows of the players left of the things of the room (see CoopSave.StruckThings), which their game
         // loaded whole or from its own save. One who was here already is told what the local player had struck before
-        try {
-            SendStruckThingsTo(member);
-            SendCutGrassTo(member);
-        } catch (Exception e) {
-            Logger.Warn($"Could not send how the things that take blows stand to {member.Username}: {e.Message}");
-        }
+        PartSteps.Run($"tell {member.Username} how the struck things stand", () => SendStruckThingsTo(member));
+        PartSteps.Run($"tell {member.Username} the grass cut here", () => SendCutGrassTo(member));
 
         // Where the lifts of the room are (see CoopSave.Lifts)
-        SendLiftsTo(member);
+        PartSteps.Run($"tell {member.Username} where the lifts are", () => SendLiftsTo(member));
 
         // Whether the beast of the station started awake for a player (see CoopSave.BeastStart)
-        SendBeastStartTo(member);
+        PartSteps.Run($"tell {member.Username} whether the beast started awake", () => SendBeastStartTo(member));
 
         // And the time of the room with the next frame (see CoopSave.RoomTime), rather than in up to the time between
         // two words of it
