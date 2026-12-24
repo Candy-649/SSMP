@@ -797,17 +797,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     public event Action? TimeoutEvent;
 
     /// <summary>
-    /// Action to enqueue a packet for chunked sending.
-    /// </summary>
-    public Action<Packet.Packet>? EnqueueChunkPacketAction { get; set; }
-
-    /// <summary>
-    /// Enqueues a packet to be sent reliably as a chunk to the destination.
-    /// </summary>
-    /// <param name="packet">The packet to send.</param>
-    public void SendChunkPacket(Packet.Packet packet) => EnqueueChunkPacketAction?.Invoke(packet);
-
-    /// <summary>
     /// Construct the update manager with a UDP socket.
     /// </summary>
     protected UpdateManager() {
@@ -2248,95 +2237,6 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     break;
             }
         }
-    }
-
-    /// <summary>
-    /// Set (non-collection) addon data to be networked for the addon with the given ID.
-    /// </summary>
-    /// <param name="addonId">The ID of the addon.</param>
-    /// <param name="packetId">The ID of the packet data.</param>
-    /// <param name="packetIdSize">The size of the packet ID space.</param>
-    /// <param name="packetData">The packet data to send.</param>
-    public void SetAddonData(
-        byte addonId,
-        byte packetId,
-        byte packetIdSize,
-        IPacketData packetData
-    ) {
-        lock (Lock) {
-            Packet.Packet.ValidateSize(packetData);
-            var addonPacketData = GetOrCreateAddonPacketData(addonId, packetIdSize);
-            addonPacketData.PacketData[packetId] = packetData;
-        }
-    }
-
-    /// <summary>
-    /// Set addon data as a collection to be networked for the addon with the given ID.
-    /// </summary>
-    /// <param name="addonId">The ID of the addon.</param>
-    /// <param name="packetId">The ID of the packet data.</param>
-    /// <param name="packetIdSize">The size of the packet ID space.</param>
-    /// <param name="packetData">The packet data to send.</param>
-    /// <typeparam name="TPacketData">The type of the packet data in the collection.</typeparam>
-    /// <exception cref="InvalidOperationException">Thrown if the packet data could not be added.</exception>
-    public void SetAddonDataAsCollection<TPacketData>(
-        byte addonId,
-        byte packetId,
-        byte packetIdSize,
-        TPacketData packetData
-    ) where TPacketData : IPacketData, new() {
-        lock (Lock) {
-            var addonPacketData = GetOrCreateAddonPacketData(addonId, packetIdSize);
-            var isNew = false;
-
-            if (!addonPacketData.PacketData.TryGetValue(packetId, out var existingPacketData)) {
-                existingPacketData = new PacketDataCollection<TPacketData>();
-                addonPacketData.PacketData[packetId] = existingPacketData;
-                isNew = true;
-            }
-
-            if (existingPacketData is not RawPacketDataCollection existingDataCollection) {
-                throw new InvalidOperationException("Could not add addon data with existing non-collection data");
-            }
-
-            var previousCount = existingDataCollection.DataInstances.Count;
-            if (packetData is RawPacketDataCollection packetDataAsCollection) {
-                existingDataCollection.DataInstances.AddRange(packetDataAsCollection.DataInstances);
-            } else {
-                existingDataCollection.DataInstances.Add(packetData);
-            }
-
-            try {
-                Packet.Packet.ValidateSize(existingPacketData);
-            } catch {
-                var addedCount = existingDataCollection.DataInstances.Count - previousCount;
-                if (addedCount > 0) {
-                    existingDataCollection.DataInstances.RemoveRange(previousCount, addedCount);
-                }
-
-                if (isNew) {
-                    addonPacketData.PacketData.Remove(packetId);
-                }
-
-                throw;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Either get or create an AddonPacketData instance for the given addon.
-    /// </summary>
-    /// <param name="addonId">The ID of the addon.</param>
-    /// <param name="packetIdSize">The size of the packet ID space.</param>
-    /// <returns>The addon packet data instance.</returns>
-    private AddonPacketData GetOrCreateAddonPacketData(byte addonId, byte packetIdSize) {
-        if (CurrentUpdatePacket.TryGetSendingAddonPacketData(addonId, out var addonPacketData)) {
-            return addonPacketData;
-        }
-
-        addonPacketData = new AddonPacketData(packetIdSize);
-        CurrentUpdatePacket.SetSendingAddonPacketData(addonId, addonPacketData);
-        return addonPacketData;
     }
 
     /// <summary>

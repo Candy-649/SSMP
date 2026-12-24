@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading;
 using SSMP.Math;
 using SSMP.Util;
 
@@ -39,12 +38,6 @@ internal class Packet : IPacket {
     /// The length of the packet content.
     /// </summary>
     public int Length { get; private set; }
-
-    /// <summary>
-    /// Thread-local length counting packet for zero-allocation size validation.
-    /// </summary>
-    private static readonly ThreadLocal<LengthCountingPacket> LengthCountingPacket =
-        new(() => new LengthCountingPacket());
 
     /// <summary>
     /// Creates a packet with the given byte array of data.
@@ -93,7 +86,7 @@ internal class Packet : IPacket {
         if (_buffer == null) throw new InvalidOperationException("Cannot write to Read-Only Packet");
         if (_buffer.Count > ushort.MaxValue) {
             throw new InvalidOperationException(
-                $"Packet size ({_buffer.Count} bytes) exceeds the {ushort.MaxValue} bytes limit for normal updates, causing truncation. Please use the SendChunkData API instead."
+                $"Packet size ({_buffer.Count} bytes) exceeds the {ushort.MaxValue} bytes limit for normal updates, causing truncation."
             );
         }
 
@@ -113,22 +106,6 @@ internal class Packet : IPacket {
         var copy = new byte[Length];
         Array.Copy(_readableBuffer, _offset, copy, 0, Length);
         return copy;
-    }
-
-    /// <summary>
-    /// Validates that the serialized size of the given packet data does not exceed the 64 KiB (65535 bytes) limit,
-    /// throwing an InvalidOperationException if it does.
-    /// </summary>
-    /// <param name="packetData">The packet data to validate.</param>
-    public static void ValidateSize(IPacketData packetData) {
-        var counter = LengthCountingPacket.Value!;
-        counter.Reset();
-        packetData.WriteData(counter);
-        if (counter.Length > ushort.MaxValue) {
-            throw new InvalidOperationException(
-                $"Addon packet data size ({counter.Length} bytes) exceeds the {ushort.MaxValue} bytes limit for normal updates. Please use the SendChunkData API instead."
-            );
-        }
     }
 
     /// <summary>

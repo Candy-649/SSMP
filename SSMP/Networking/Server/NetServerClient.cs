@@ -89,7 +89,6 @@ internal class NetServerClient : IDisposable {
         ChunkReceiver = new ChunkReceiver(UpdateManager.SetSliceAckData) {
             MaxAllowedChunkSize = Networking.ConnectionManager.MaxPreAuthChunkSize
         };
-        UpdateManager.EnqueueChunkPacketAction = ChunkSender.EnqueuePacket;
         ConnectionManager = new ServerConnectionManager(packetManager, ChunkSender, ChunkReceiver, Id);
     }
 

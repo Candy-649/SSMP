@@ -74,24 +74,6 @@ internal class PacketManager {
 
     #endregion
 
-    #region Addon Packet Registries (Nested Dictionaries)
-
-    // Addon packet handlers are organized as a two-level structure:
-    //  - The outer Dictionary is keyed by addonId (byte).
-    //  - For each addonId, a PacketHandlerRegistry<byte, ...> is used as the inner registry,
-    //    keyed by the addon-specific packetId (byte).
-    // This preserves the (addonId, packetId) addressing model while reusing PacketHandlerRegistry
-    // for handler management within each addon.
-
-    private readonly Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> _clientAddonUpdateRegistries =
-        new();
-
-    private readonly Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>> _serverAddonUpdateRegistries =
-        new();
-
-    #endregion
-
-
     #region Packet Unpacking Helper
 
     /// <summary>
@@ -138,12 +120,6 @@ internal class PacketManager {
             }
 
             _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
-        }
-
-        foreach (var pair in packet.GetAddonPacketData()) {
-            HandleClientAddonPacket(
-                pair.Key, pair.Value.PacketData, _clientAddonUpdateRegistries, "client addon update"
-            );
         }
     }
 
@@ -251,12 +227,6 @@ internal class PacketManager {
         foreach (var (packetId, data) in items) {
             _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler);
         }
-
-        foreach (var pair in packet.GetAddonPacketData()) {
-            HandleServerAddonPacket(
-                id, pair.Key, pair.Value.PacketData, _serverAddonUpdateRegistries, "server addon update"
-            );
-        }
     }
 
     private void RegisterServerUpdatePacketHandler(ServerUpdatePacketId packetId, ServerPacketHandler handler) =>
@@ -306,178 +276,6 @@ internal class PacketManager {
 
     public void DeregisterServerConnectionPacketHandler(ServerConnectionPacketId packetId) =>
         _serverConnectionRegistry.Deregister(packetId);
-
-    #endregion
-
-    #region Client Addon Helpers
-
-    private static void HandleClientAddonPacket(
-        byte addonId,
-        Dictionary<byte, IPacketData> packetDataDict,
-        Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> registryDict,
-        string registryName
-    ) {
-        if (!registryDict.TryGetValue(addonId, out var registry)) {
-            Logger.Warn($"There is no {registryName} handler registry for addon ID {addonId}");
-            return;
-        }
-
-        UnpackPacketDataDict(
-            packetDataDict, (packetId, data) =>
-                registry.Execute(packetId, handler => handler(data))
-        );
-    }
-
-    private static void HandleClientAddonPacketSingle(
-        byte addonId,
-        byte packetId,
-        IPacketData packetData,
-        Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> registryDict,
-        string registryName
-    ) {
-        if (!registryDict.TryGetValue(addonId, out var registry)) {
-            Logger.Warn($"There is no {registryName} handler registry for addon ID {addonId}");
-            return;
-        }
-
-        registry.Execute(packetId, handler => handler(packetData));
-    }
-
-    private static void RegisterClientAddonHandler(
-        byte addonId,
-        byte packetId,
-        ClientPacketHandler handler,
-        Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> registryDict,
-        string nameType
-    ) {
-        if (!registryDict.TryGetValue(addonId, out var registry)) {
-            registry = new PacketHandlerRegistry<byte, ClientPacketHandler>(
-                $"client addon {nameType} (Addon {addonId})", ClientPacketHandlerRegistryDispatcher.Instance
-            );
-            registryDict[addonId] = registry;
-        }
-
-        registry.Register(packetId, handler);
-    }
-
-    private static void DeregisterClientAddonHandler(
-        byte addonId,
-        byte packetId,
-        Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> registryDict
-    ) {
-        if (registryDict.TryGetValue(addonId, out var registry)) {
-            if (!registry.Deregister(packetId)) {
-                throw new InvalidOperationException("Could not remove nonexistent addon packet handler");
-            }
-        } else {
-            throw new InvalidOperationException(
-                "Could not remove nonexistent addon packet handler (Registry not found)"
-            );
-        }
-    }
-
-    #endregion
-
-    #region Server Addon Helpers
-
-    private static void HandleServerAddonPacket(
-        ushort clientId,
-        byte addonId,
-        Dictionary<byte, IPacketData> packetDataDict,
-        Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>> registryDict,
-        string registryName
-    ) {
-        if (!registryDict.TryGetValue(addonId, out var registry)) {
-            Logger.Warn($"There is no {registryName} handler registry for addon ID {addonId}");
-            return;
-        }
-
-        UnpackPacketDataDict(
-            packetDataDict, (packetId, data) =>
-                registry.Execute(packetId, handler => handler(clientId, data))
-        );
-    }
-
-    private static void HandleServerAddonPacketSingle(
-        ushort clientId,
-        byte addonId,
-        byte packetId,
-        IPacketData packetData,
-        Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>> registryDict,
-        string registryName
-    ) {
-        if (!registryDict.TryGetValue(addonId, out var registry)) {
-            Logger.Warn($"There is no {registryName} handler registry for addon ID {addonId}");
-            return;
-        }
-
-        registry.Execute(packetId, handler => handler(clientId, packetData));
-    }
-
-    private static void RegisterServerAddonHandler(
-        byte addonId,
-        byte packetId,
-        ServerPacketHandler handler,
-        Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>> registryDict,
-        string nameType
-    ) {
-        if (!registryDict.TryGetValue(addonId, out var registry)) {
-            registry = new PacketHandlerRegistry<byte, ServerPacketHandler>(
-                $"server addon {nameType} (Addon {addonId})", ServerPacketHandlerRegistryDispatcher.Instance
-            );
-            registryDict[addonId] = registry;
-        }
-
-        registry.Register(packetId, handler);
-    }
-
-    private static void DeregisterServerAddonHandler(
-        byte addonId,
-        byte packetId,
-        Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>> registryDict
-    ) {
-        if (registryDict.TryGetValue(addonId, out var registry)) {
-            if (!registry.Deregister(packetId)) {
-                throw new InvalidOperationException("Could not remove nonexistent addon packet handler");
-            }
-        } else {
-            throw new InvalidOperationException(
-                "Could not remove nonexistent addon packet handler (Registry not found)"
-            );
-        }
-    }
-
-    #endregion
-
-    #region Client Addon Public Methods
-
-    public void RegisterClientAddonUpdatePacketHandler(byte addonId, byte packetId, ClientPacketHandler handler) =>
-        RegisterClientAddonHandler(addonId, packetId, handler, _clientAddonUpdateRegistries, "update");
-
-    public void DeregisterClientAddonUpdatePacketHandler(byte addonId, byte packetId) =>
-        DeregisterClientAddonHandler(addonId, packetId, _clientAddonUpdateRegistries);
-
-    public void ClearClientAddonUpdatePacketHandlers() => _clientAddonUpdateRegistries.Clear();
-
-    public void HandleClientAddonPacketSingle(byte addonId, byte packetId, IPacketData packetData) =>
-        HandleClientAddonPacketSingle(
-            addonId, packetId, packetData, _clientAddonUpdateRegistries, "client addon update"
-        );
-
-    #endregion
-
-    #region Server Addon Public Methods
-
-    public void RegisterServerAddonUpdatePacketHandler(byte addonId, byte packetId, ServerPacketHandler handler) =>
-        RegisterServerAddonHandler(addonId, packetId, handler, _serverAddonUpdateRegistries, "update");
-
-    public void DeregisterServerAddonUpdatePacketHandler(byte addonId, byte packetId) =>
-        DeregisterServerAddonHandler(addonId, packetId, _serverAddonUpdateRegistries);
-
-    public void HandleServerAddonPacketSingle(ushort clientId, byte addonId, byte packetId, IPacketData packetData) =>
-        HandleServerAddonPacketSingle(
-            clientId, addonId, packetId, packetData, _serverAddonUpdateRegistries, "server addon update"
-        );
 
     #endregion
 

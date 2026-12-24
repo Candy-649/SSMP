@@ -108,7 +108,6 @@ internal class NetClient : IDisposable {
         // Create chunk sender/receiver with delegates to the update manager
         _chunkSender = new ChunkSender(UpdateManager.SetSliceData);
         _chunkReceiver = new ChunkReceiver(UpdateManager.SetSliceAckData);
-        UpdateManager.EnqueueChunkPacketAction = _chunkSender.EnqueuePacket;
         _connectionManager = new ClientConnectionManager(_packetManager, _chunkSender, _chunkReceiver);
         EnterPreAuthChunkMode();
 
@@ -254,9 +253,6 @@ internal class NetClient : IDisposable {
                 transportToDisconnect.Disconnect();
             }
         });
-
-        // Clear all client addon packet handlers, because their IDs become invalid
-        _packetManager.ClearClientAddonUpdatePacketHandlers();
 
         // Fire DisconnectEvent on main thread for all disconnects (internal or explicit)
         // This provides a consistent notification for observers to clean up resources
@@ -456,23 +452,19 @@ internal class NetClient : IDisposable {
     /// </summary>
     /// <remarks>
     /// Before the server accepts the connection, the client only allows small chunks
-    /// required for the connection handshake. Addon chunk traffic is disabled because
-    /// addon packet IDs are not valid until authentication succeeds.
+    /// required for the connection handshake.
     /// </remarks>
     private void EnterPreAuthChunkMode() {
         _chunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxPreAuthChunkSize;
-        _connectionManager.AllowAddonChunks = false;
     }
 
     /// <summary>
     /// Configures chunk handling for the post-authentication phase.
     /// </summary>
     /// <remarks>
-    /// After the server accepts the connection, normal chunk limits are restored and
-    /// addon chunk traffic is enabled because addon packet IDs have been assigned.
+    /// After the server accepts the connection, normal chunk limits are restored.
     /// </remarks>
     private void EnterPostAuthChunkMode() {
         _chunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxChunkSize;
-        _connectionManager.AllowAddonChunks = true;
     }
 }

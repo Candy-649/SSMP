@@ -11,10 +11,6 @@ namespace SSMP.Networking.Server;
 /// <summary>
 /// Server-side manager for handling connection-phase traffic for a client.
 /// </summary>
-/// <remarks>
-/// Also handles chunked addon payloads after registration. We deliberately reused the
-/// existing connection-packet chunking path instead of adding a separate bulk-transfer path.
-/// </remarks>
 internal class ServerConnectionManager : ConnectionManager {
     /// <summary>
     /// Server-side chunk sender used to handle sending chunks.
@@ -45,11 +41,6 @@ internal class ServerConnectionManager : ConnectionManager {
     /// Event that is called when the connection times out.
     /// </summary>
     public event Action? ConnectionTimeoutEvent;
-
-    /// <summary>
-    /// Whether post-registration chunked addon payloads are allowed to be dispatched.
-    /// </summary>
-    public bool AllowAddonChunks { get; set; }
 
     public ServerConnectionManager(
         PacketManager packetManager,
@@ -138,7 +129,6 @@ internal class ServerConnectionManager : ConnectionManager {
 
     /// <summary>
     /// Callback method for when a connection-phase chunk is received.
-    /// This covers both handshake packets and the deliberate reuse of connection packets for chunked addon payloads.
     /// </summary>
     /// <param name="packet">The raw packet that contains the data from the chunk.</param>
     private void OnChunkReceived(Packet.Packet packet) {
@@ -148,32 +138,11 @@ internal class ServerConnectionManager : ConnectionManager {
             return;
         }
 
-        var packetData = connectionPacket.GetPacketData();
-        if (packetData.ContainsKey(ServerConnectionPacketId.ClientInfo)) {
-            PacketManager.HandleServerConnectionPacket(_clientId, connectionPacket);
-            return;
-        }
-
-        if (!packetData.TryGetValue(ServerConnectionPacketId.ChunkAddonData, out var chunkAddonDataRaw)) {
+        if (!connectionPacket.GetPacketData().ContainsKey(ServerConnectionPacketId.ClientInfo)) {
             Logger.Debug($"Received unexpected connection chunk packet from client: {_clientId}");
             return;
         }
 
-        if (!AllowAddonChunks) {
-            Logger.Warn($"Rejected pre-registration chunked addon payload from client: {_clientId}");
-            return;
-        }
-
-        var chunkAddonData = (ChunkAddonData) chunkAddonDataRaw;
-        if (!ServerConnectionPacket.AddonPacketInfoDict.TryGetValue(chunkAddonData.AddonId, out var addonPacketInfo)) {
-            Logger.Warn($"Received chunked addon payload for unknown addon ID {chunkAddonData.AddonId}");
-            return;
-        }
-
-        var packetDataInstance = addonPacketInfo.PacketDataInstantiator.Invoke(chunkAddonData.PacketId);
-        packetDataInstance.ReadData(new Packet.Packet(chunkAddonData.Payload));
-        PacketManager.HandleServerAddonPacketSingle(
-            _clientId, chunkAddonData.AddonId, chunkAddonData.PacketId, packetDataInstance
-        );
+        PacketManager.HandleServerConnectionPacket(_clientId, connectionPacket);
     }
 }

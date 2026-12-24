@@ -10,7 +10,6 @@ internal class ServerConnectionPacket : BasePacket<ServerConnectionPacketId> {
     protected override IPacketData InstantiatePacketDataFromId(ServerConnectionPacketId packetId) {
         return packetId switch {
             ServerConnectionPacketId.ClientInfo => new ClientInfo(),
-            ServerConnectionPacketId.ChunkAddonData => new ChunkAddonData(),
             _ => new EmptyData()
         };
     }

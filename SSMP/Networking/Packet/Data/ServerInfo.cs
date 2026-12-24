@@ -33,11 +33,6 @@ internal class ServerInfo : IPacketData {
     public List<NamedVersion> NamedVersions { get; set; } = [];
 
     /// <summary>
-    /// The order in which the addons have been assigned IDs.
-    /// </summary>
-    public byte[] AddonOrder { get; set; } = null!;
-
-    /// <summary>
     /// The server settings for the server. Packaged as a <see cref="Data.ServerSettingsUpdate"/> to allow serialization
     /// to packet data.
     /// </summary>
@@ -53,11 +48,9 @@ internal class ServerInfo : IPacketData {
         packet.Write((byte) ConnectionResult);
 
         if (ConnectionResult == ServerConnectionResult.Accepted) {
-            packet.Write((byte) AddonOrder.Length);
-
-            foreach (var addonOrderByte in AddonOrder) {
-                packet.Write(addonOrderByte);
-            }
+            // Where older builds wrote the order of the IDs of their addons, its length, which is none, kept so that the
+            // rest is where every build reads it
+            packet.Write((byte) 0);
 
             ServerSettingsUpdate.WriteData(packet);
 
@@ -91,12 +84,8 @@ internal class ServerInfo : IPacketData {
         ConnectionResult = (ServerConnectionResult) packet.ReadByte();
 
         if (ConnectionResult == ServerConnectionResult.Accepted) {
-            var addonOrderLength = packet.ReadByte();
-            AddonOrder = new byte[addonOrderLength];
-
-            for (var i = 0; i < addonOrderLength; i++) {
-                AddonOrder[i] = packet.ReadByte();
-            }
+            // The order of the IDs of addons, which is none
+            packet.ReadByte();
 
             ServerSettingsUpdate = new ServerSettingsUpdate();
             ServerSettingsUpdate.ReadData(packet);

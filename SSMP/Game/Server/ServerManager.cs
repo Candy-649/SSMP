@@ -1440,7 +1440,6 @@ internal abstract class ServerManager : IServerManager {
 
         // Finally after all the checks, the client is accepted, and we note that in the server info
         serverInfo.ConnectionResult = ServerConnectionResult.Accepted;
-        serverInfo.AddonOrder = [];
 
         serverInfo.ServerSettingsUpdate = new ServerSettingsUpdate {
             ServerSettings = InternalServerSettings

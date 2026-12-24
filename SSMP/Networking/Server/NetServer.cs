@@ -343,8 +343,7 @@ internal class NetServer {
         var id = client.Id;
 
         foreach (var packet in packets) {
-            // Connection-phase packets are handled via ChunkReceiver, not here.
-            // That includes both ClientInfo and the deliberate reuse of connection packets for chunked addon payloads.
+            // Connection-phase packets, ClientInfo, are handled via ChunkReceiver, not here.
             // All packets here should therefore be ServerUpdatePackets.
             var serverUpdatePacket = new ServerUpdatePacket();
             if (serverUpdatePacket.ReadPacket(packet)) {
@@ -425,7 +424,6 @@ internal class NetServer {
                     client.IsRegistered = true;
                     client.UpdateManager.MarkAccepted();
                     client.ChunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxChunkSize;
-                    client.ConnectionManager.AllowAddonChunks = true;
                     client.ConnectionManager.StopAcceptingConnection();
                 }
             );
