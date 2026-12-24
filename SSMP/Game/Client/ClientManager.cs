@@ -5,8 +5,6 @@ using GlobalEnums;
 using Steamworks;
 using SSMP.Animation;
 using SSMP.Animation.Effects;
-using SSMP.Api.Client;
-using SSMP.Api.Server;
 using SSMP.Fsm;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
@@ -37,7 +35,7 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// Class that manages the client state (similar to ServerManager).
 /// </summary>
-internal class ClientManager : IClientManager {
+internal class ClientManager {
     #region Internal client manager variables and properties
 
     /// <summary>
@@ -331,50 +329,10 @@ internal class ClientManager : IClientManager {
 
     #endregion
 
-    #region IClientManager properties
-
-    /// <inheritdoc />
-    public IPlayerManager PlayerManager => _playerManager;
-
-    /// <inheritdoc />
-    public IMapManager MapManager => _mapManager;
-
-    /// <inheritdoc />
+    /// <summary>
+    /// The settings of the server this game is connected to, as that server sent them.
+    /// </summary>
     public IServerSettings ServerSettings => _serverSettings;
-
-    /// <inheritdoc />
-    public IModSettings ModSettings => _modSettings;
-
-    /// <inheritdoc />
-    public string Username => !_netClient.IsConnected
-        ? throw new Exception("Client is not connected, username is undefined")
-        : _username!;
-
-    /// <inheritdoc />
-    public IReadOnlyCollection<IClientPlayer> Players => _playerData.Values;
-
-    /// <inheritdoc />
-    public event Action? ConnectEvent;
-
-    /// <inheritdoc />
-    public event Action? DisconnectEvent;
-
-    /// <inheritdoc />
-    public event Action<IClientPlayer>? PlayerConnectEvent;
-
-    /// <inheritdoc />
-    public event Action<IClientPlayer>? PlayerDisconnectEvent;
-
-    /// <inheritdoc />
-    public event Action<IClientPlayer>? PlayerEnterSceneEvent;
-
-    /// <inheritdoc />
-    public event Action<IClientPlayer>? PlayerLeaveSceneEvent;
-
-    /// <inheritdoc />
-    public Team Team => _playerManager.LocalPlayerTeam;
-
-    #endregion
 
     public ClientManager(
         NetClient netClient,
@@ -824,7 +782,9 @@ internal class ClientManager : IClientManager {
         );
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Disconnect the local client from the server.
+    /// </summary>
     public void Disconnect() {
         if (_netClient.IsConnected) {
             // Send the server that we are disconnecting
@@ -890,14 +850,6 @@ internal class ClientManager : IClientManager {
         // Deregister the hooks and handlers
         PartSteps.Run("take off the hooks", DeregisterHooks);
         PartSteps.Run("take off the packet handlers", DeregisterPacketHandlers);
-
-        try {
-            DisconnectEvent?.Invoke();
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Exception thrown while invoking Disconnect event:\n{e}"
-            );
-        }
     }
 
     /// <summary>
@@ -1028,14 +980,6 @@ internal class ClientManager : IClientManager {
                 );
             }
         });
-
-        try {
-            ConnectEvent?.Invoke();
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Exception thrown while invoking Connect event:\n{e}"
-            );
-        }
     }
 
     /// <summary>
@@ -1185,14 +1129,6 @@ internal class ClientManager : IClientManager {
         _coopSave.OnPlayerConnect(playerData);
         _bossRoomCoop.TellDebugIsOn();
 
-        try {
-            PlayerConnectEvent?.Invoke(playerData);
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Exception thrown while invoking PlayerConnect event:\n{e}"
-            );
-        }
-
         // Their settings, if they came before this
         if (_settingsBeforeArrival.TryGetValue(playerConnect.Id, out var settings)) {
             _settingsBeforeArrival.Remove(playerConnect.Id);
@@ -1227,9 +1163,7 @@ internal class ClientManager : IClientManager {
         // Destroy map icon
         _mapManager.RemoveEntryForPlayer(id);
 
-        // Store a reference of the player data before removing it to pass to the API event
-        // TODO: out var playerData might be null here, check before passing to event (currently, event parameter has
-        // null-forgiving operator
+        // The player's data before it is removed
         _playerData.TryGetValue(id, out var playerData);
         
         // Tell the animation manager that the player left the scene (because they disconnected)
@@ -1251,14 +1185,6 @@ internal class ClientManager : IClientManager {
         );
         _uiManager.OnPlayerLeft(username);
         _coopSave.OnPlayerDisconnect(id, username);
-
-        try {
-            PlayerDisconnectEvent?.Invoke(playerData!);
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Exception thrown while invoking PlayerDisconnect event:\n{e}"
-            );
-        }
     }
 
     /// <summary>
@@ -1467,14 +1393,6 @@ internal class ClientManager : IClientManager {
         _bossRoomCoop.OnPlayerEnterScene();
         _entityManager.OnPlayerEnterScene();
         _coopSave.OnPlayerEnterScene(playerData, cameIn);
-
-        try {
-            PlayerEnterSceneEvent?.Invoke(playerData);
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Exception thrown while invoking PlayerEnterScene event:\n{e}"
-            );
-        }
     }
 
     /// <summary>
@@ -1515,14 +1433,6 @@ internal class ClientManager : IClientManager {
         _playerManager.RecyclePlayer(id);
 
         playerData.IsInLocalScene = false;
-
-        try {
-            PlayerLeaveSceneEvent?.Invoke(playerData);
-        } catch (Exception e) {
-            Logger.Warn(
-                $"Exception thrown while invoking PlayerLeaveScene event:\n{e}"
-            );
-        }
 
         // Their character goes back among the spare ones, for whoever comes in next; left on their record, a lookup
         // by the character could take that player for them (USER 12-08 "改吧", after the review of c452906)
@@ -2218,23 +2128,6 @@ internal class ClientManager : IClientManager {
         } catch (InvalidOperationException e) {
             Logger.Warn($"Could not send the crest '{crestId}': {e.Message}");
         }
-    }
-
-    #endregion
-
-    #region IClientManager methods
-
-    /// <inheritdoc />
-    public IClientPlayer? GetPlayer(ushort id) {
-        return TryGetPlayer(id, out var player) ? player : null;
-    }
-
-    /// <inheritdoc />
-    public bool TryGetPlayer(ushort id, out IClientPlayer? player) {
-        var found = _playerData.TryGetValue(id, out var playerData);
-        player = playerData;
-
-        return found;
     }
 
     #endregion

@@ -1,5 +1,4 @@
 using System;
-using SSMP.Api.Server;
 
 // ReSharper disable UnusedAutoPropertyAccessor.Global
 // ReSharper disable AutoPropertyCanBeMadeGetOnly.Global
@@ -8,7 +7,7 @@ using SSMP.Api.Server;
 namespace SSMP.Game.Settings;
 
 /// <inheritdoc cref="IServerSettings" />
-public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
+public class ServerSettings : IServerSettings {
     /// <inheritdoc />
     public event Action<string>? ChangeEvent;
 
@@ -356,90 +355,5 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
 
             prop.SetValue(this, prop.GetValue(serverSettings, null), null);
         }
-    }
-
-    /// <inheritdoc />
-    public bool Equals(ServerSettings other) {
-        if (ReferenceEquals(null, other)) {
-            return false;
-        }
-    
-        if (ReferenceEquals(this, other)) {
-            return true;
-        }
-    
-        foreach (var prop in GetType().GetProperties()) {
-            if (!prop.CanRead) {
-                continue;
-            }
-    
-            if (prop.GetValue(this) != prop.GetValue(other)) {
-                return false;
-            }
-        }
-    
-        return true;
-    }
-    
-    /// <inheritdoc />
-    public override bool Equals(object? obj) {
-        if (ReferenceEquals(null, obj)) {
-            return false;
-        }
-    
-        if (ReferenceEquals(this, obj)) {
-            return true;
-        }
-    
-        if (obj.GetType() != GetType()) {
-            return false;
-        }
-    
-        return Equals((ServerSettings) obj);
-    }
-    
-    /// <inheritdoc />
-    public override int GetHashCode() {
-        unchecked {
-            var hashCode = 0;
-            var first = true;
-            foreach (var prop in GetType().GetProperties()) {
-                if (!prop.CanRead) {
-                    continue;
-                }
-                
-                var propHashCode = prop.GetValue(this).GetHashCode();
-    
-                if (first) {
-                    hashCode = propHashCode;
-                    first = false;
-                    continue;
-                }
-    
-                hashCode = (hashCode * 397) ^ propHashCode;
-            }
-    
-            return hashCode;
-        }
-    }
-    
-    /// <summary>
-    /// Indicates whether one <see cref="ServerSettings"/> is equal to another <see cref="ServerSettings"/>.
-    /// </summary>
-    /// <param name="left">The first <see cref="ServerSettings"/> to compare.</param>
-    /// <param name="right">The second <see cref="ServerSettings"/> to compare.</param>
-    /// <returns>true if <paramref name="left"/> is equal to <paramref name="right"/>; false otherwise.</returns>
-    public static bool operator ==(ServerSettings? left, ServerSettings? right) {
-        return Equals(left, right);
-    }
-    
-    /// <summary>
-    /// Indicates whether one <see cref="ServerSettings"/> is not equal to another <see cref="ServerSettings"/>.
-    /// </summary>
-    /// <param name="left">The first <see cref="ServerSettings"/> to compare.</param>
-    /// <param name="right">The second <see cref="ServerSettings"/> to compare.</param>
-    /// <returns>true if <paramref name="left"/> is not equal to <paramref name="right"/>; false otherwise.</returns>
-    public static bool operator !=(ServerSettings? left, ServerSettings? right) {
-        return !Equals(left, right);
     }
 }

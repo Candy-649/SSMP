@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using GlobalEnums;
-using SSMP.Api.Client;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
 using SSMP.Ui.Component;
@@ -18,7 +17,7 @@ namespace SSMP.Ui.Chat;
 /// <summary>
 /// The message box in the bottom left of the screen that shows information related to SSMP.
 /// </summary>
-internal class ChatBox : IChatBox {
+internal class ChatBox {
     /// <summary>
     /// The maximum number of messages being tracked in the chat box.
     /// </summary>
@@ -99,7 +98,9 @@ internal class ChatBox : IChatBox {
     /// The hooks, which stay for as long as the game runs.
     /// </summary>
     private readonly HookSet _hooks = new();
-    /// <inheritdoc />
+    /// <summary>
+    /// Whether the chat is currently open.
+    /// </summary>
     public bool IsOpen { get; private set; }
     /// <summary>
     /// The current scroll offset based on how much the user has scrolled the chat when opened.

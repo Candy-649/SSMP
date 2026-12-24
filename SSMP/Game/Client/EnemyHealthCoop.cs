@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
-using SSMP.Api.Server;
+using SSMP.Game.Settings;
 using SSMP.Game.Client.Save;
 using SSMP.Hooks;
 using SSMP.Util;

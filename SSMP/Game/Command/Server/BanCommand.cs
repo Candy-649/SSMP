@@ -1,12 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
-using SSMP.Api.Command.Server;
 using SSMP.Game.Server;
 using SSMP.Game.Server.Auth;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
-using SSMP.Api.Command;
 
 namespace SSMP.Game.Command.Server;
 

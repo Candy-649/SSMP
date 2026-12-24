@@ -4,7 +4,6 @@ using System.Reflection;
 using SSMP.Animation;
 using SSMP.Animation.Effects;
 using SSMP.Animation.Effects.Tools;
-using SSMP.Api.Client;
 using SSMP.Fsm;
 using SSMP.Game.Client.Skin;
 using SSMP.Game.Settings;
@@ -24,7 +23,7 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// Class that manages player objects, spawning and recycling thereof.
 /// </summary>
-internal class PlayerManager : IPlayerManager {
+internal class PlayerManager {
     /// <summary>
     /// The name of the game object for the player container prefab.
     /// </summary>
@@ -190,18 +189,10 @@ internal class PlayerManager : IPlayerManager {
     /// </summary>
     private readonly Dictionary<ushort, GameObject> _activePlayers;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// The team that our local player is on.
+    /// </summary>
     public Team LocalPlayerTeam { get; private set; } = Team.None;
-
-    /// <summary>
-    /// Event for when the local player's team changes after being received from the server.
-    /// </summary>
-    public event Action<Team>? LocalPlayerTeamChangeEvent;
-
-    /// <summary>
-    /// Event for when any player's team changes after being received from the server.
-    /// </summary>
-    public event Action<IClientPlayer, Team>? PlayerTeamChangeEvent;
 
     public PlayerManager(
         ServerSettings serverSettings,
@@ -1309,9 +1300,6 @@ internal class PlayerManager : IPlayerManager {
             return;
         }
 
-        // Store the old team for invoking the event later
-        var oldTeam = playerData.Team;
-
         // Update the team in the player data
         playerData.Team = team;
 
@@ -1328,10 +1316,6 @@ internal class PlayerManager : IPlayerManager {
         var textMeshObject = nameObject.GetComponent<TextMeshPro>();
 
         ChangeNameColor(textMeshObject, team);
-
-        if (oldTeam != team) {
-            PlayerTeamChangeEvent?.Invoke(playerData, team);
-        }
     }
 
     /// <summary>
@@ -1339,7 +1323,6 @@ internal class PlayerManager : IPlayerManager {
     /// </summary>
     /// <param name="team">The new team of the local player.</param>
     private void UpdateLocalPlayerTeam(Team team) {
-        var oldTeam = LocalPlayerTeam;
         LocalPlayerTeam = team;
 
         var nameObject = HeroController.instance.gameObject.FindGameObjectInChildren(UsernameObjectName);
@@ -1351,10 +1334,6 @@ internal class PlayerManager : IPlayerManager {
 
         var textMeshObject = nameObject.GetComponent<TextMeshPro>();
         ChangeNameColor(textMeshObject, team);
-
-        if (oldTeam != team) {
-            LocalPlayerTeamChangeEvent?.Invoke(team);
-        }
     }
 
     /// <summary>

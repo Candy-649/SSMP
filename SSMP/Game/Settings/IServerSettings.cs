@@ -1,11 +1,11 @@
 using System;
 
-namespace SSMP.Api.Server;
+namespace SSMP.Game.Settings;
 
 /// <summary>
 /// Settings related to gameplay that is shared between server and clients.
 /// </summary>
-public interface IServerSettings {
+internal interface IServerSettings {
     /// <summary>
     /// Event triggered whenever any of the server settings are changed.
     /// </summary>

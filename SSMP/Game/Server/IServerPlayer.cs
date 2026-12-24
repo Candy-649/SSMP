@@ -2,12 +2,12 @@ using SSMP.Game;
 using SSMP.Internals;
 using SSMP.Math;
 
-namespace SSMP.Api.Server;
+namespace SSMP.Game.Server;
 
 /// <summary>
 /// A class containing all the relevant data managed by the server about a player.
 /// </summary>
-public interface IServerPlayer {
+internal interface IServerPlayer {
     /// <summary>
     /// The ID of the player.
     /// </summary>

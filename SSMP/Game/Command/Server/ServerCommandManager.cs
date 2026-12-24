@@ -1,13 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
-using SSMP.Api.Command.Server;
 
 namespace SSMP.Game.Command.Server;
 
 /// <summary>
 /// Class that managed commands for server-side.
 /// </summary>
-internal class ServerCommandManager : CommandManager<IServerCommand>, IServerCommandManager {
+internal class ServerCommandManager : CommandManager<IServerCommand> {
     /// <summary>
     /// Try to process a command given the sender and the message.
     /// </summary>

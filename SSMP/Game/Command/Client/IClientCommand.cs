@@ -1,10 +1,9 @@
-
-namespace SSMP.Api.Command.Client;
+namespace SSMP.Game.Command.Client;
 
 /// <summary>
 /// Interface for client-side commands.
 /// </summary>
-public interface IClientCommand : ICommand {
+internal interface IClientCommand : ICommand {
     /// <summary>
     /// Executes the command with the given arguments.
     /// </summary>

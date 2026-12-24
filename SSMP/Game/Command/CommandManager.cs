@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using SSMP.Api.Command;
 using SSMP.Logging;
 
 namespace SSMP.Game.Command;
@@ -9,7 +8,7 @@ namespace SSMP.Game.Command;
 /// <summary>
 /// Abstract base class for client and server-side command managers.
 /// </summary>
-internal abstract class CommandManager<TCommand> : ICommandManager<TCommand> where TCommand : ICommand {
+internal abstract class CommandManager<TCommand> where TCommand : ICommand {
     /// <summary>
     /// Dictionary mapping command triggers and aliases to their respective commands.
     /// </summary>
@@ -38,7 +37,12 @@ internal abstract class CommandManager<TCommand> : ICommandManager<TCommand> whe
         return argList.ToArray();
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Register a given command with at least its trigger. Aliases may or may not be registered depending on
+    /// whether they are available.
+    /// </summary>
+    /// <param name="command">The command implementation.</param>
+    /// <exception cref="Exception">Thrown if a command with that trigger is already registered.</exception>
     public void RegisterCommand(TCommand command) {
         // Check if the trigger for this command already exists and if so, we return false
         if (Commands.ContainsKey(command.Trigger)) {
@@ -62,7 +66,12 @@ internal abstract class CommandManager<TCommand> : ICommandManager<TCommand> whe
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Deregister a given command with at least its trigger. Aliases will be de-registered if they were registered
+    /// for this command.
+    /// </summary>
+    /// <param name="command">The command implementation.</param>
+    /// <exception cref="Exception">Thrown if the trigger of the command was registered by a different command.</exception>
     public void DeregisterCommand(TCommand command) {
         void DeregisterByName(string commandName, bool shouldThrow) {
             if (!Commands.TryGetValue(commandName, out var registeredCommand)) {

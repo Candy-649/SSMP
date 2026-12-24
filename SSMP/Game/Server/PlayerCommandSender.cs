@@ -1,5 +1,4 @@
-using SSMP.Api.Command;
-using SSMP.Api.Command.Server;
+using SSMP.Game.Command.Server;
 using SSMP.Networking.Server;
 
 namespace SSMP.Game.Server;
@@ -7,14 +6,16 @@ namespace SSMP.Game.Server;
 /// <summary>
 /// Specialization of a command sender that is a connected player.
 /// </summary>
-internal class PlayerCommandSender : IPlayerCommandSender {
+internal class PlayerCommandSender : ICommandSender {
     /// <inheritdoc />
     public bool IsAuthorized { get; }
 
     /// <inheritdoc />
     public CommandSenderType Type => CommandSenderType.Player;
     
-    /// <inheritdoc />
+    /// <summary>
+    /// The ID of the player.
+    /// </summary>
     public ushort Id { get; }
 
     /// <summary>

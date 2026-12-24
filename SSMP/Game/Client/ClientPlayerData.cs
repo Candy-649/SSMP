@@ -1,4 +1,3 @@
-using SSMP.Api.Client;
 using SSMP.Game.Client.Save;
 using SSMP.Internals;
 using SSMP.Util;
@@ -6,12 +5,18 @@ using UnityEngine;
 
 namespace SSMP.Game.Client;
 
-/// <inheritdoc />
-internal class ClientPlayerData : IClientPlayer {
-    /// <inheritdoc />
+/// <summary>
+/// A class containing all the relevant data managed by the client about a player.
+/// </summary>
+internal class ClientPlayerData {
+    /// <summary>
+    /// The ID of the player.
+    /// </summary>
     public required ushort Id { get; init; }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// The username of the player.
+    /// </summary>
     public required string Username { get; init; }
 
     /// <summary>
@@ -24,7 +29,9 @@ internal class ClientPlayerData : IClientPlayer {
     /// </summary>
     public string Room { get; set; } = "";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Whether the player is in our local scene.
+    /// </summary>
     public bool IsInLocalScene { get; set; }
 
     /// <summary>
@@ -83,10 +90,16 @@ internal class ClientPlayerData : IClientPlayer {
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// The Unity game object for the player container. This container contains all player relevant
+    /// game objects, such as the player object, effects, silk skills, animations etc.
+    /// </summary>
     public GameObject? PlayerContainer { get; set; }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// The Unity game object for the player object, or null while the player is not in the local scene: the objects
+    /// are used again for whoever comes in next.
+    /// </summary>
     public GameObject? PlayerObject { get; set; }
 
     /// <summary>
@@ -101,12 +114,18 @@ internal class ClientPlayerData : IClientPlayer {
     /// </summary>
     private PositionSequence? _positionSequence;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// The current team of the player.
+    /// </summary>
     public Team Team { get; set; }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// What the player wears through skin mods, as text with a line for each part, empty for the game's own look.
+    /// </summary>
     public string Skin { get; set; } = "";
 
-    /// <inheritdoc />
+    /// <summary>
+    /// The type of crest the player is using.
+    /// </summary>
     public CrestType CrestType { get; set; }
 }

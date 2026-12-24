@@ -1,11 +1,9 @@
-using SSMP.Api.Command.Client;
-
 namespace SSMP.Game.Command.Client;
 
 /// <summary>
 /// Class that manages commands for client-side.
 /// </summary>
-internal class ClientCommandManager : CommandManager<IClientCommand>, IClientCommandManager {
+internal class ClientCommandManager : CommandManager<IClientCommand> {
     /// <summary>
     /// Try to process a command given the message.
     /// </summary>

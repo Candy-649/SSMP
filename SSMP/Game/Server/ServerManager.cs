@@ -6,10 +6,6 @@ using System.Linq;
 using System.Net;
 using SSMP.Util;
 using SSMP.Animation;
-using SSMP.Api.Command.Server;
-using SSMP.Api.Eventing.ServerEvents;
-using SSMP.Api.Server;
-using SSMP.Eventing.ServerEvents;
 using SSMP.Game.Command.Server;
 using SSMP.Game.Server.Auth;
 using SSMP.Game.Settings;
@@ -30,7 +26,7 @@ namespace SSMP.Game.Server;
 /// Class that manages the server state (similar to ClientManager). For example the current scene of
 /// each player, to prevent sending redundant traffic.
 /// </summary>
-internal abstract class ServerManager : IServerManager {
+internal abstract class ServerManager {
     #region Internal server manager variables and properties
 
     /// <summary>
@@ -152,36 +148,25 @@ internal abstract class ServerManager : IServerManager {
 
     #endregion
 
-    #region IServerManager properties
-
-    /// <inheritdoc />
+    /// <summary>
+    /// A read-only collection of all connected players.
+    /// </summary>
     public IReadOnlyCollection<IServerPlayer> Players => new List<IServerPlayer>(_playerData.Values);
 
-    /// <inheritdoc />
-    public IServerSettings ServerSettings => InternalServerSettings;
-
-    /// <inheritdoc />
+    /// <summary>
+    /// Event that is called when a player connects to the server.
+    /// </summary>
     public event Action<IServerPlayer>? PlayerConnectEvent;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Event that is called when a player disconnects from the server.
+    /// </summary>
     public event Action<IServerPlayer>? PlayerDisconnectEvent;
 
-    /// <inheritdoc />
-    public event Action<IServerPlayer>? PlayerEnterSceneEvent;
-
-    /// <inheritdoc />
-    public event Action<IServerPlayer>? PlayerLeaveSceneEvent;
-
-    /// <inheritdoc />
-    public event Action<IServerPlayer, Team>? PlayerTeamChangedEvent;
-
-    /// <inheritdoc />
-    public event Action<IPlayerChatEvent>? PlayerChatEvent;
-
-    /// <inheritdoc />
+    /// <summary>
+    /// Event that is called when the server shuts down.
+    /// </summary>
     public event Action? ServerShutdownEvent;
-
-    #endregion
 
     /// <summary>
     /// Called once in a stretch in which nothing arrives from a player whose link has carried things, as the link to
@@ -464,12 +449,6 @@ internal abstract class ServerManager : IServerManager {
         playerData.AnimationId = playerEnterScene.AnimationClipId;
 
         OnClientEnterScene(playerData);
-
-        try {
-            PlayerEnterSceneEvent?.Invoke(playerData);
-        } catch (Exception e) {
-            Logger.Error($"Exception thrown while invoking PlayerEnterScene event:\n{e}");
-        }
     }
 
     /// <summary>
@@ -537,18 +516,12 @@ internal abstract class ServerManager : IServerManager {
     /// <param name="id">The ID of the player.</param>
     /// <param name="playerLeaveScene">The leave scene data for the player.</param>
     private void OnClientLeaveScene(ushort id, ServerPlayerLeaveScene playerLeaveScene) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
+        if (!_playerData.ContainsKey(id)) {
             Logger.Warn($"Received LeaveScene data from {id}, but player is not in mapping");
             return;
         }
 
         HandlePlayerLeaveScene(id, false, false, playerLeaveScene.SceneName);
-
-        try {
-            PlayerLeaveSceneEvent?.Invoke(playerData);
-        } catch (Exception e) {
-            Logger.Error($"Exception thrown while invoking PlayerLeaveScene event:\n{e}");
-        }
     }
 
     /// <summary>
@@ -1231,7 +1204,7 @@ internal abstract class ServerManager : IServerManager {
 
         Logger.Info($"Received PlayerTeamUpdate data from ({id}, {playerData.Username}) for team: {team}");
 
-        if (!ServerSettings.TeamsEnabled) {
+        if (!InternalServerSettings.TeamsEnabled) {
             Logger.Info("  Teams are not enabled, won't update team");
 
             reason = "Unable to change team";
@@ -1250,8 +1223,6 @@ internal abstract class ServerManager : IServerManager {
 
         // Tell everyone, the player too
         SendPlayerSettings(playerData, true);
-
-        PlayerTeamChangedEvent?.Invoke(playerData, team);
 
         reason = null;
         return true;
@@ -1575,20 +1546,7 @@ internal abstract class ServerManager : IServerManager {
             return;
         }
 
-        var playerChatEvent = new PlayerChatEvent(playerData, chatMessage.Message);
-
-        try {
-            PlayerChatEvent?.Invoke(playerChatEvent);
-        } catch (Exception e) {
-            Logger.Error($"Exception thrown while invoking PlayerChat event:\n{e}");
-        }
-
-        // If the event has been cancelled, we don't proceed with sending the chat message to other players
-        if (playerChatEvent.Cancelled) {
-            return;
-        }
-
-        var messages = playerChatEvent.Message.Split('\n');
+        var messages = chatMessage.Message.Split('\n');
         foreach (var message in messages) {
             var formattedMsg = $"[{playerData.Username}]: {message}";
 
@@ -1638,92 +1596,7 @@ internal abstract class ServerManager : IServerManager {
 
     #endregion
 
-    #region IServerManager methods
-
-    /// <inheritdoc />
-    public IServerPlayer? GetPlayer(ushort id) {
-        return TryGetPlayer(id, out var player) ? player : null;
-    }
-
-    /// <inheritdoc />
-    public bool TryGetPlayer(ushort id, [MaybeNullWhen(false)] out IServerPlayer player) {
-        var found = _playerData.TryGetValue(id, out var playerData);
-        player = playerData;
-
-        return found;
-    }
-
-    /// <summary>
-    /// Check whether a given string message is valid for sending over the network.
-    /// </summary>
-    /// <param name="message">The string message to check.</param>
-    /// <exception cref="ArgumentException">Thrown if the message is null, exceeds the max length or contains
-    /// invalid characters.</exception>
-    private void CheckValidMessage(string message) {
-        if (message == null) {
-            throw new ArgumentException("Message cannot be null");
-        }
-
-        if (message.Length > ChatMessage.MaxMessageLength) {
-            throw new ArgumentException($"Message length exceeds max length of {ChatMessage.MaxMessageLength}");
-        }
-    }
-
-    /// <inheritdoc />
-    public void SendMessage(ushort id, string message) {
-        CheckValidMessage(message);
-
-        var updateManager = _netServer.GetUpdateManagerForClient(id);
-
-        // Break message up in parts denoted by newline
-        var messages = message.Split('\n');
-        foreach (var line in messages) {
-            updateManager?.AddChatMessage(line);
-        }
-    }
-
-    /// <inheritdoc />
-    public void SendMessage(IServerPlayer player, string message) {
-        if (player == null) {
-            throw new ArgumentException("Player cannot be null");
-        }
-
-        SendMessage(player.Id, message);
-    }
-
-    /// <inheritdoc />
-    public void BroadcastMessage(string message) {
-        CheckValidMessage(message);
-
-        foreach (var player in _playerData.Values) {
-            SendMessage(player.Id, message);
-        }
-    }
-
-    /// <inheritdoc />
-    public void DisconnectPlayer(ushort id, DisconnectReason reason) {
-        if (!_playerData.TryGetValue(id, out _)) {
-            throw new ArgumentException("There is no player connected with the given ID");
-        }
-
-        InternalDisconnectPlayer(id, reason);
-    }
-
-    /// <inheritdoc />
-    public void ApplyServerSettings(ServerSettings serverSettings) {
-        if (serverSettings == null) {
-            throw new ArgumentException("Cannot apply null ServerSettings", nameof(serverSettings));
-        }
-
-        // If these ServerSettings instances are equal in value, we can immediately return
-        if (InternalServerSettings.Equals(serverSettings)) {
-            return;
-        }
-
-        // Set all properties of the given instance and then call the OnUpdate method to network the changes
-        InternalServerSettings.SetAllProperties(serverSettings);
-        OnUpdateServerSettings();
-    }
+    #region Commands
 
     /// <summary>
     /// Expose the set of registered server commands (aliases collapsed) for helpers like HelpCommand.

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using SSMP.Api.Server;
 using SSMP.Game.Server;
 
 namespace SSMP.Util;

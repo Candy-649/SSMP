@@ -1,10 +1,9 @@
-
-namespace SSMP.Api.Command.Server;
+namespace SSMP.Game.Command.Server;
 
 /// <summary>
 /// Interface for server-side commands.
 /// </summary>
-public interface IServerCommand : ICommand {
+internal interface IServerCommand : ICommand {
     /// <summary>
     /// Whether this command can only be executed by an authorized player.
     /// </summary>

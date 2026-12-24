@@ -1,10 +1,9 @@
-
-namespace SSMP.Api.Command.Server;
+namespace SSMP.Game.Command.Server;
 
 /// <summary>
 /// Interface for an entity that can execute commands.
 /// </summary>
-public interface ICommandSender {
+internal interface ICommandSender {
     /// <summary>
     /// Whether this user is authorized, meaning they have high-level permission.
     /// </summary>
@@ -25,7 +24,7 @@ public interface ICommandSender {
 /// <summary>
 /// Enum containing all possible types of command senders.
 /// </summary>
-public enum CommandSenderType {
+internal enum CommandSenderType {
     /// <summary>
     /// Player as sender of a command.
     /// </summary>

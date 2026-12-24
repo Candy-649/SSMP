@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using SSMP.Api.Command;
-using SSMP.Api.Command.Server;
 using SSMP.Game.Server;
 
 namespace SSMP.Game.Command.Server;

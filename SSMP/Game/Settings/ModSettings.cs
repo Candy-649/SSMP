@@ -1,6 +1,5 @@
 using System.IO;
 using Newtonsoft.Json;
-using SSMP.Api.Client;
 using SSMP.Serialization;
 using SSMP.Ui.Menu;
 using SSMP.Util;
@@ -10,13 +9,15 @@ namespace SSMP.Game.Settings;
 /// <summary>
 /// Settings class that stores user preferences.
 /// </summary>
-internal class ModSettings : IModSettings {
+internal class ModSettings {
     /// <summary>
     /// The name of the file containing the mod settings.
     /// </summary>
     private const string ModSettingsFileName = "modsettings.json";
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Event triggered whenever any of the mod settings are changed.
+    /// </summary>
     public event System.Action<string>? ChangedEvent;
     
     /// <summary>
@@ -30,7 +31,9 @@ internal class ModSettings : IModSettings {
     [JsonConverter(typeof(PlayerActionSetConverter))]
     public Keybinds Keybinds { get; } = new();
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// The last used address to join a server.
+    /// </summary>
     public string ConnectAddress {
         get;
         set {
@@ -40,7 +43,9 @@ internal class ModSettings : IModSettings {
         }
     } = "";
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// The last used port to join a server.
+    /// </summary>
     public int ConnectPort {
         get;
         set {
@@ -50,7 +55,9 @@ internal class ModSettings : IModSettings {
         }
     } = -1;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// The last used username to join a server.
+    /// </summary>
     public string Username {
         get;
         set {
@@ -60,7 +67,9 @@ internal class ModSettings : IModSettings {
         }
     } = "";
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Whether to display a UI element for the ping.
+    /// </summary>
     public bool DisplayPing {
         get;
         init {

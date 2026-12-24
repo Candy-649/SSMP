@@ -2,7 +2,6 @@
 using System.Diagnostics;
 using GlobalEnums;
 using GlobalSettings;
-using SSMP.Api.Client;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
@@ -16,7 +15,7 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// A class that manages player locations on the in-game map.
 /// </summary>
-internal class MapManager : IMapManager {
+internal class MapManager {
     /// <summary>
     /// What tells the game's own head on the map that the player stopped walking with the map open, which has it stop
     /// walking (Map Control's Map Idle to Mapwalk Bob).
@@ -565,22 +564,18 @@ internal class MapManager : IMapManager {
         return gameMap;
     }
 
-    /// <inheritdoc />
-    public bool TryGetEntry(ushort id, out IPlayerMapEntry? playerMapEntry) {
-        var found = _mapEntries.TryGetValue(id, out var entry);
-        playerMapEntry = entry;
-
-        return found;
-    }
-
     /// <summary>
     /// An entry for an icon of a player.
     /// </summary>
-    private class PlayerMapEntry : IPlayerMapEntry {
-        /// <inheritdoc />
+    private class PlayerMapEntry {
+        /// <summary>
+        /// Whether the player has an icon.
+        /// </summary>
         public bool HasMapIcon { get; set; }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// The position of the icon.
+        /// </summary>
         public Math_Vector2 Position { get; set; } = Math_Vector2.Zero;
 
         /// <summary>

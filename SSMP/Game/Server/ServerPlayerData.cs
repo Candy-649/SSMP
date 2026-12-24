@@ -1,4 +1,3 @@
-using SSMP.Api.Server;
 using SSMP.Game.Server.Auth;
 using SSMP.Internals;
 using SSMP.Math;

@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using GlobalEnums;
-using SSMP.Api.Client;
 using SSMP.Game.Settings;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
@@ -18,8 +17,10 @@ using Object = UnityEngine.Object;
 
 namespace SSMP.Ui;
 
-/// <inheritdoc />
-internal class UiManager : IUiManager {
+/// <summary>
+/// UI manager that handles all UI related interaction.
+/// </summary>
+internal class UiManager {
     #region Constants
     
     /// <summary>
@@ -178,9 +179,6 @@ internal class UiManager : IUiManager {
     /// </summary>
     public event Action<int>? RejoinSaveMenuOpenedEvent;
 
-    /// <inheritdoc />
-    public event Action? MultiplayerButtonPressed;
-
     #endregion
 
     #region Fields
@@ -301,12 +299,6 @@ internal class UiManager : IUiManager {
     /// </summary>
     public bool IsSelectingHostSave { get; private set; }
 
-    /// <summary>
-    /// The head of the multiplayer menu hook chain.
-    /// Starts as the bare transition; each registered hook wraps it.
-    /// </summary>
-    private Action _multiplayerMenuChain;
-
     #endregion
 
     #region Properties
@@ -328,20 +320,6 @@ internal class UiManager : IUiManager {
     /// </summary>
     public CoopPromptInterface MinigamePrompt => _minigamePromptInterface;
 
-    /// <summary>
-    /// Gets the chat box interface for sending and receiving messages.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">Thrown if UiManager not initialized yet</exception>
-    public IChatBox ChatBox {
-        get {
-            if (InternalChatBox == null) {
-                throw new InvalidOperationException("UiManager is not initialized yet, cannot obtain chat box");
-            }
-
-            return InternalChatBox;
-        }
-    }
-
     #endregion
 
     #region Constructor
@@ -354,13 +332,6 @@ internal class UiManager : IUiManager {
     public UiManager(ModSettings modSettings, NetClient netClient) {
         _modSettings = modSettings;
         _netClient = netClient;
-        _multiplayerMenuChain = () => UM.StartCoroutine(GoToMultiplayerMenu());
-    }
-
-    /// <inheritdoc />
-    public void RegisterMultiplayerMenuHook(Action<Action> hook) {
-        var previous = _multiplayerMenuChain;
-        _multiplayerMenuChain = () => hook(previous);
     }
 
     #endregion
@@ -1199,14 +1170,13 @@ internal class UiManager : IUiManager {
     }
 
     /// <summary>
-    /// Handles the multiplayer menu request by firing the notification event, then invoking the hook chain.
+    /// Handles the multiplayer menu request by going to the multiplayer menu.
     /// </summary>
     private void OnMultiplayerMenuRequested() {
         // A gamepad starts from the top of the menu when it is opened from the main menu. Back from the save selection
         // it stays by the control that went there
         PadNavigation.StartOver();
-        MultiplayerButtonPressed?.Invoke();
-        _multiplayerMenuChain.Invoke();
+        UM.StartCoroutine(GoToMultiplayerMenu());
     }
 
     #endregion

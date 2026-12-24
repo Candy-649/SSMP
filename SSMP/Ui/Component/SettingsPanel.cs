@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using SSMP.Animation.Effects;
-using SSMP.Api.Server;
 using SSMP.Game.Client;
 using SSMP.Game.Client.Skin;
 using SSMP.Game.Settings;
