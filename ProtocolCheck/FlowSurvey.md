@@ -16,6 +16,13 @@ Since 0.5.36 the scene host's game decides the lifts, whatever the save keys are
 where they are on it (`PlayerUpdate.Carrier`), and one who comes in is told where the lifts are with how the rest of the
 room stands (`CoopSave.Newcomers`), rather than asking for it. Section 5 tells how they went before.
 
+Gone since: the boss rooms and the arenas that count as bosses wait by BossRoomCoop's one wait since dcaf9297 (D42), so
+section 2a-2c's `EndRoomWaitFor` is gone (`OpenUnclaimedGates` stays); `GiveUpWaiting` went in 947625d4, when /giveup
+was kept for arenas only; the shared boss dialogue of 2d went in dba83cf (D41: `_sharedDialogues`,
+`HoldsSharedTalkEnd`); the arena start request of section 3 has no 5 s `StartRequestTimeout` since 6dbf9e0 (D123); the
+prison catch of 7c has no `Entity.CatchGivenBack` since the copies went (864bbef): its catch ends at a change of room,
+at control back after the black screen, or at the catching game's 40 s clock.
+
 ---------------------------------------------------------------------------------------------------------------------
 ## 0. Cross-cutting facts every model needs
 
