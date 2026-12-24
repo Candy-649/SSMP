@@ -144,11 +144,6 @@ internal partial class BossRoomCoop {
     private readonly HashSet<Fsm> _scannedFsms = [];
 
     /// <summary>
-    /// The steps of the per-frame update that have thrown, so that each one is only said once.
-    /// </summary>
-    private readonly HashSet<string> _failedUpdateSteps = [];
-
-    /// <summary>
     /// The FSMs of the current scene with triggers that start rooms.
     /// </summary>
     private readonly HashSet<Fsm> _startFsms = [];
@@ -998,11 +993,7 @@ internal partial class BossRoomCoop {
         try {
             step();
         } catch (Exception e) {
-            // Said once rather than every frame: a step that throws usually throws again immediately, and a line a
-            // frame would bury the rest of the log within seconds
-            if (_failedUpdateSteps.Add(what)) {
-                Logger.Error($"'{what}' threw, and the rest of the update went on without it:\n{e}");
-            }
+            PartSteps.Tell($"run the step '{what}' of the boss rooms' update", e);
         }
 
         var end = System.Diagnostics.Stopwatch.GetTimestamp();

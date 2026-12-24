@@ -71,11 +71,6 @@ internal static class HarpoonWatch {
     private static bool _linesSaid;
 
     /// <summary>
-    /// Whether watching threw, after which it stops.
-    /// </summary>
-    private static bool _failed;
-
-    /// <summary>
     /// Whether a bounce off a creature is being watched.
     /// </summary>
     private static bool _bouncing;
@@ -102,15 +97,10 @@ internal static class HarpoonWatch {
     }
 
     private static void OnUpdate() {
-        if (_failed) {
-            return;
-        }
-
         try {
             Watch();
         } catch (Exception e) {
-            _failed = true;
-            Logger.Error($"[Harpoon] Watching the harpoon threw, so it stops:\n{e}");
+            PartSteps.Tell("watch the harpoon", e);
         }
     }
 

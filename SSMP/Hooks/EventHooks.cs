@@ -130,12 +130,6 @@ public static class EventHooks {
     }
 
     /// <summary>
-    /// Which listeners of <see cref="HeroControllerUpdate"/> have thrown, so that one that throws every frame is
-    /// said once rather than sixty times a second.
-    /// </summary>
-    private static readonly HashSet<string> FailedHeroControllerUpdates = [];
-
-    /// <summary>
     /// Event that executes when HeroController.Die is called
     /// The first parameter is nonLethal, the second is frostDeath.
     /// </summary>
@@ -442,9 +436,7 @@ public static class EventHooks {
                 ((Action<HeroController>) listener)(self);
             } catch (Exception e) {
                 var what = $"{listener.Method.DeclaringType?.Name}#{listener.Method.Name}";
-                if (FailedHeroControllerUpdates.Add(what)) {
-                    Logger.Error($"'{what}' threw on a frame, and the rest of the mod went on without it:\n{e}");
-                }
+                PartSteps.Tell($"run '{what}' on a frame", e);
             }
 
             Game.Client.MoveWatch.End(call, part.MoveCause);

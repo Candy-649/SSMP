@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using HutongGames.PlayMaker;
 using SSMP.Hooks;
+using SSMP.Util;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
@@ -40,11 +41,6 @@ internal static class HudWatch {
     private static readonly HookSet Hooks = new();
 
     /// <summary>
-    /// Whether writing down failed once, after which it stops.
-    /// </summary>
-    private static bool _failed;
-
-    /// <summary>
     /// Hooks the way every state machine takes an event.
     /// </summary>
     public static void Initialize() {
@@ -67,7 +63,7 @@ internal static class HudWatch {
         FsmEvent? fsmEvent,
         FsmEventData? eventData
     ) {
-        if (!_failed && fsmEvent?.Name is "IN" or "OUT" or "OUT INSTANT" or "DISABLE" && self.Name == SlideFsmName &&
+        if (fsmEvent?.Name is "IN" or "OUT" or "OUT INSTANT" or "DISABLE" && self.Name == SlideFsmName &&
             self.GameObject != null && self.GameObject.name == HudName) {
             Say(self, fsmEvent.Name);
         }
@@ -87,8 +83,7 @@ internal static class HudWatch {
                 : $"the game's code ({CallersOutsidePlayMaker()})";
             Logger.Info($"[HUD] The health display, in '{hud.ActiveStateName}', is sent '{eventName}' by {from}");
         } catch (Exception e) {
-            _failed = true;
-            Logger.Warn($"Could not write down what the health display was sent: {e}");
+            PartSteps.Tell("write down what the health display was sent", e);
         }
     }
 
