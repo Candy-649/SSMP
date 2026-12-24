@@ -13,9 +13,8 @@ namespace SSMP.Game.Client.Save;
 /// - A thing that counts hits plays the last one that it took and does not wait for another. The hit counted in the
 ///   partner's game, so it counts here too, once the thing waits for hits again: two hits that came a moment apart there
 ///   arrive together here after a lost packet, or the partner's hit comes right after one of this player's own, and a
-///   vine took the first and turned the second away in one game only. It opened in one game and stood in the other (USER
-///   10-29, "两边没有同时破墙，我都进去了，她还在外面打门"). The same as <see cref="LetReplaysPastHitPause"/> does for the
-///   game's own breakable things.
+///   vine took the first and turned the second away in one game only. The same as <see cref="LetReplaysPastHitPause"/>
+///   does for the game's own breakable things.
 /// - A state machine is on its way to the state that theirs took it in (see <see cref="ComesToTake"/>), or a thing that
 ///   caught a player there is (see <see cref="CatchWaits"/>), or one that chases is still coming out (see
 ///   <see cref="ApplyThrownChase"/>).
