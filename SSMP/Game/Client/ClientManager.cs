@@ -319,11 +319,6 @@ internal class ClientManager : IClientManager {
     private ushort? _selfSettingVersion;
 
     /// <summary>
-    /// Whether we have already determined whether we are scene host or not for the entity system.
-    /// </summary>
-    private bool _sceneHostDetermined;
-
-    /// <summary>
     /// Whether this game told its player that the link to the server is being made anew, and not yet that it carries
     /// things again (see <see cref="OnLinkStalled"/>). Only used on the main thread.
     /// </summary>
@@ -1380,10 +1375,6 @@ internal class ClientManager : IClientManager {
             _entityManager.InitializeSceneClient();
         }
 
-        // Whether there were players in the scene or not, we have now determined whether
-        // we are the scene host
-        _sceneHostDetermined = true;
-
         // Who was in the scene already, or came in meanwhile, is told how it stands here now that this is settled
         _coopSave.TellNewcomers();
 
@@ -1391,21 +1382,23 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Tells the player once things arrive after a stretch in which nothing did, and keeps the creatures of a room that
-    /// another game runs from hurting the local player for a moment while they catch up (CoopSave.KeepCreaturesOff).
+    /// Tells the player once things arrive after a stretch in which nothing did, and keeps the creatures that another
+    /// game runs from hurting the local player for a moment while they catch up (CoopSave.KeepCreaturesOff).
     /// </summary>
     /// <param name="gap">How long nothing arrived, in seconds.</param>
     private void OnReceiveResumed(double gap) {
-        // The creatures of a room that another game runs come back at once to where they have got to, and the moves
-        // held up on the way play all together: for a moment they cannot hurt the local player (CoopSave.KeepCreaturesOff)
-        var keptOff = _netClient.IsConnected && _sceneHostDetermined && !_entityManager.IsSceneHost;
+        // The creatures that another game runs come back at once to where they have got to, and the moves held up on
+        // the way play all together: for a moment they cannot hurt the local player (CoopSave.KeepCreaturesOff). In
+        // every game that follows another for at least one creature, whether it is the scene host's or not: a boss
+        // handed to the game of the player it goes after jumps so on the scene host's screen too
+        var keptOff = _netClient.IsConnected && OwnCreatures.FollowsAny();
         if (keptOff) {
             _coopSave.KeepCreaturesOff(gap);
         }
 
         var keptOffText = Lang.Pick(
-            $"for the next {CoopSave.KeptOffAfterGap:0.#} s the creatures cannot hurt you",
-            $"接下来 {CoopSave.KeptOffAfterGap:0.#} 秒里怪伤不到你"
+            $"for the next {CoopSave.KeptOffAfterGap:0.#} s the creatures that jump ahead cannot hurt you",
+            $"接下来 {CoopSave.KeptOffAfterGap:0.#} 秒里闪过来的怪伤不到你"
         );
         if (_linkStallTold) {
             _linkStallTold = false;
@@ -1886,9 +1879,6 @@ internal class ClientManager : IClientManager {
 
         // Customizer dresses the game anew with every room, with the skins that are active then
         SendSkinLook();
-
-        // Reset the status of whether we determined the scene host or not
-        _sceneHostDetermined = false;
 
         // If the old scene is a gameplay scene, we need to notify the server that we left
         if (!SceneUtil.IsNonGameplayScene(oldScene.name) && oldScene.name == _lastScene) {

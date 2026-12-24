@@ -1540,6 +1540,20 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// Whether this game follows the game that runs any creature of the rooms loaded now that is still there and alive
+    /// (see <see cref="FollowsSceneHost"/>).
+    /// </summary>
+    public static bool FollowsAny() {
+        foreach (var creature in Creatures.Keys) {
+            if (creature != null && !IsMarkedDead(creature) && RoleOf(creature) == false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Notes the death of a creature that every game runs by itself, which this game tells or takes once, returning
     /// whether it is the first.
     /// </summary>

@@ -883,8 +883,8 @@ internal partial class CoopSave {
             return;
         }
 
-        // Nor can a creature of a room that another game runs for a moment once things come from the server again
-        // after a gap, where it comes back at once to where it has got to (KeepCreaturesOff)
+        // Nor can a creature that another game runs, for a moment once things come from the server again after a gap,
+        // where it comes back at once to where it has got to (KeepCreaturesOff)
         if (KeepsCreatureHurtOff(go, damageAmount, hazardType)) {
             return;
         }
