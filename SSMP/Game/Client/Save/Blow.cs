@@ -67,7 +67,9 @@ internal sealed class Blow : IDisposable {
     /// <summary>
     /// Whether one that another game told comes as no blow like it reaches the creature here any more, which went into
     /// the lava or flashed away since it was struck there (see CoopHits.Reaches): it wounds the creature all the same,
-    /// and counts for its stun, but does not stun it (see EnemyHealthCoop.OnApplyStunDamage).
+    /// and counts for its stun, but does not stun it (see EnemyHealthCoop.OnApplyStunDamage). So a strike told through
+    /// a tink on a part of it that nothing can strike here sets the part off into nothing (see
+    /// CoopHits.ReplayObjectEvents), as on a thing of the room.
     /// </summary>
     public bool TooLate;
 

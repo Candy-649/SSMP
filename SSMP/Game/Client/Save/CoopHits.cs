@@ -2787,9 +2787,11 @@ internal partial class CoopHits {
         // Nothing strikes a thing while its tinks are off, as a ball of a fight that fell out of sight here a moment
         // before the one there was struck away on the last of its fall: told so all the same, it flew off once more from
         // where it lay, unseen, and was still away as the next volley called it (two test games, 12-22). One on its way
-        // to where theirs was struck waits for it. What struck a creature there strikes it here, whatever the creature
-        // does here as it comes (see ReplayHit)
-        if (OwnCreatures.Owning(told.gameObject) == null && !CanBeStruck(told)) {
+        // to where theirs was struck waits for it. So too a part of a creature that every game runs by itself, as a
+        // blow that reaches nothing of a creature here takes its health and sets off no stun (see Blow.TooLate): a part
+        // of a boss struck there as the boss went into the lava here, or was gone in a flash, is not set off into its
+        // stagger or its block here (ruled 12-24)
+        if (!CanBeStruck(told)) {
             if (MayWait(update) && told.Fsm.ActiveState is { } here && told.Fsm.GetState(fromThere) is { } there &&
                 Entity.Action.FsmReader.StatesAfter(here).Contains(there)) {
                 return false;
