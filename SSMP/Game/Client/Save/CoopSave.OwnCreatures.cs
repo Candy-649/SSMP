@@ -1357,9 +1357,9 @@ internal partial class CoopSave {
                       !(_heldOwnSteps.TryGetValue(self, out var heldFor) && heldFor.In == current!.Name) &&
                       GamePatcher.ReactsToANoise(self, way);
 
-        // Out of a check of a blow that the creature repeats by itself, or of its health, the scene host's step is the
-        // one where it came here before the check and goes the other way: it is taken at once, as one that a held state
-        // machine kept (see UpdateKeptSteps)
+        // Out of a check of a blow that the creature repeats by itself, the scene host's step is the one where it came
+        // here before the check and goes the other way: it is taken at once, as one that a held state machine kept (see
+        // UpdateKeptSteps)
         var otherwise = GoesOtherwiseThere(self, toState.Name);
 
         // What a machine of the room that every game runs to a beat of its own tells it, each game's machine tells its
@@ -5096,22 +5096,21 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state machine at a check of a blow that its creature repeats by itself (see
-    /// <see cref="ChecksRepeat"/>), or of its health (see <see cref="ChecksHealth"/>), goes another way here than the
-    /// scene host's did out of it, whose step came here before the check (see <see cref="KeepOwnStep"/>).
+    /// <see cref="ChecksRepeat"/>) goes another way here than the scene host's did out of it, whose step came here
+    /// before the check (see <see cref="KeepOwnStep"/>).
     /// </summary>
     private bool GoesOtherwiseThere(Fsm fsm, string toState) {
         return fsm.ActiveState is { } check && _keptOwnSteps.TryGetValue(fsm, out var kept) &&
-               kept[0].Step.StateName != toState && (ChecksRepeat(check) || ChecksHealth(check)) &&
+               kept[0].Step.StateName != toState && ChecksRepeat(check) &&
                Array.Exists(check.Transitions, way => way.ToState == kept[0].Step.StateName);
     }
 
     /// <summary>
     /// Whether a state checks whether the health of its creature is under a mark, like that of the next part of its
-    /// fight, which a blow may have it under in one game and not yet in the other. Each game goes by its own there, but
-    /// where the scene host's step out of the state came here already (USER 11-17 "我说白了血条听房主的"): the last boss went
-    /// on to the last part of its fight at 515 health in a game that followed the one in which it had picked another
-    /// move at 575 (two test games, 12-24; so went 4 of 3094 checks in all the fights). Whether it has any left goes
-    /// by the scene host's word (see CoopSave.OwnHealth).
+    /// fight, which a blow may have it under in one game and not yet in the other: a value that each game has for
+    /// itself, by which the games that follow wait for the step of the game that runs the creature (see
+    /// <see cref="ChoosesByOwnValue"/>). Whether it has any left goes by the scene host's word (see
+    /// CoopSave.OwnHealth).
     /// </summary>
     private static bool ChecksHealth(FsmState state) {
         return Array.Exists(
@@ -6666,10 +6665,15 @@ internal partial class CoopSave {
     /// conductor made, under the object of the dead ones, which each game has more or fewer of for a moment as a fly
     /// dies at another moment there, and calls back.
     ///
-    /// Its health, as it reads it to choose a part of its fight by (GetHP): it comes under the mark of the next part at
-    /// another blow in each game, and the giant driller, a blow short of it in one game, chose a move of its first part
-    /// there while the scene host's roared into its second (review of d71f2ce; USER 11-17 "我说白了血条听房主的"). What
-    /// it does as it has none goes by the scene host's word that it has none (see CoopSave.OwnHealth).
+    /// Its health, as it reads it to choose a part of its fight by (GetHP), or checks it against a mark (see
+    /// <see cref="ChecksHealth"/>): it comes under the mark of the next part at another blow in each game, and the
+    /// giant driller, a blow short of it in one game, chose a move of its first part there while the scene host's
+    /// roared into its second (review of d71f2ce; USER 11-17 "我说白了血条听房主的"). So at a check of the mark too,
+    /// also where the creature repeats a blow by itself there: the last boss went on to the last part of its fight at
+    /// 515 health in a game that followed the one in which it had picked another move at 575, as the check took the
+    /// runner's step only where it had come already (two test games, 12-24; so went 4 of 3094 checks in all the
+    /// fights; ruled 12-24). What it does as it has none goes by the scene host's word that it has none (see
+    /// CoopSave.OwnHealth).
     ///
     /// The save of the player of the game (a test of PlayerData, or what GetPlayerData stores), which differs between
     /// players: the last judge, at the first sight of the player, threw its censer in a game whose player had never met
@@ -6704,6 +6708,10 @@ internal partial class CoopSave {
     /// (USER 11-29 "可是巡逻怪看到人了这种在之前不就应该归入看人出招那类里？为什么之前没有由房主判断").
     /// </summary>
     private bool ChoosesByOwnValue(FsmState state) {
+        if (ChecksHealth(state)) {
+            return true;
+        }
+
         if (ChecksRepeat(state)) {
             return false;
         }
