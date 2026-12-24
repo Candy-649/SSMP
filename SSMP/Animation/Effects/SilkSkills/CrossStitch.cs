@@ -219,8 +219,7 @@ internal class CrossStitch : BaseSilkSkill {
         flash = flashObj;
         if (!created) return true;
 
-        // Destroy components/children if created
-        flash.DestroyComponentsInChildren<HeroShamanRuneEffect>();
+        // Destroy children if created
         flash.DestroyGameObjectInChildren("Shaman Flash Glow");
 
         return true;
@@ -234,18 +233,13 @@ internal class CrossStitch : BaseSilkSkill {
     /// <returns>True if the effect was found, otherwise false.</returns>
     private static bool TryGetClashEffect(GameObject playerObject, [MaybeNullWhen(false)] out GameObject clash) {
         // Find or create
-        var clashObj = SkillPart(playerObject, "Parry Clash Effect", out var created);
+        var clashObj = SkillPart(playerObject, "Parry Clash Effect", out _);
         if (clashObj == null) {
             clash = null;
             return false;
         }
 
         clash = clashObj;
-        if (!created) return true;
-
-        // Remove components if created
-        clash.DestroyComponentsInChildren<HeroShamanRuneEffect>();
-
         return true;
     }
 
@@ -293,7 +287,6 @@ internal class CrossStitch : BaseSilkSkill {
         // But for the picture of the player that it is drawn with
         TeammateEffects.FaintEachTime(slash, "Hornet_character");
 
-        slash.DestroyComponentsInChildren<HeroShamanRuneEffect>();
         slash.DestroyGameObjectInChildren("haze2");
 
         slash.FindGameObjectInChildren("Runes")?

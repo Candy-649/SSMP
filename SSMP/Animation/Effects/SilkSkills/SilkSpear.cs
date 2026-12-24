@@ -148,35 +148,12 @@ internal class SilkSpear : BaseSilkSkill {
 
         // Remove components
         spear.DestroyComponent<ToolEquipChecker>();
-        spear.DestroyComponentsInChildren<HeroShamanRuneEffect>();
         spear.DestroyComponentsInChildren<FollowCamera>();
 
         // Remove specific children and their components
         var child = spear.FindGameObjectInChildren("needle_throw_simple");
         if (child) {
             child.DestroyComponent<CaptureAnimationEvent>();
-
-            var bloom1 = child
-                .FindGameObjectInChildren("Rune Effect Activator")?
-                .FindGameObjectInChildren("Shaman Rune")?
-                .FindGameObjectInChildren("Rune Effect")?
-                .FindGameObjectInChildren("Shaman Rune")?
-                .FindGameObjectInChildren("Shaman Rune Camera Bloom");
-
-            var bloom2 = child
-                .FindGameObjectInChildren("Rune Effect Activator")?
-                .FindGameObjectInChildren("Shaman Rune")?
-                .FindGameObjectInChildren("Zap Rune")?
-                .FindGameObjectInChildren("Rune Effect")?
-                .FindGameObjectInChildren("Shaman Rune")?
-                .FindGameObjectInChildren("Shaman Rune Camera Bloom");
-
-            if (bloom1) {
-                Object.Destroy(bloom1);
-            }
-            if (bloom2) {
-                Object.Destroy(bloom2);
-            }
         }
          
         return spear;

@@ -240,7 +240,6 @@ internal class PaleNails : BaseSilkSkill {
             }
 
             // Remove interfering components
-            nail.DestroyComponentsInChildren<HeroShamanRuneEffect>();
             nail.DestroyComponent<EventRegister>();
             nail.DestroyComponent<EventRegister>();
 
@@ -252,12 +251,6 @@ internal class PaleNails : BaseSilkSkill {
             if (shaman) {
                 if (isShaman) {
                     shaman.SetActiveChildren(true);
-
-                    var shamanSpawn = shaman.FindGameObjectInChildren("Shaman Rune Spawn");
-                    shamanSpawn?.DestroyGameObjectInChildren("Shaman Rune Camera Bloom");
-
-                    var shamanFire = shaman.FindGameObjectInChildren("Shaman Rune Fire");
-                    shamanFire?.DestroyGameObjectInChildren("Shaman Rune Camera Bloom");
                 } else {
                     Object.Destroy(shaman);
                 }

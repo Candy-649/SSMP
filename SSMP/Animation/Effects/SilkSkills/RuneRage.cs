@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using HutongGames.PlayMaker.Actions;
+using SSMP.Game.Client;
 using SSMP.Game.Client.Save;
 using SSMP.Internals;
 using SSMP.Util;
@@ -167,7 +168,6 @@ internal class RuneRage : BaseSilkSkill {
         var shaman = EffectUtils.SpawnGlobalPoolObject(localShaman, playerObject.transform, 0.7f);
         if (shaman == null) return;
 
-        shaman.DestroyComponent<HeroShamanRuneEffect>();
         TeammateEffects.Faint(shaman, false);
     }
 
@@ -365,23 +365,13 @@ internal class RuneRage : BaseSilkSkill {
             recycler.resetActions = null;
         }
 
-        // Set shaman effect
-        if (blast.TryGetComponent<HeroShamanRuneEffect>(out var rune)) {
-            var runeObj = rune.rune;
-            Object.DestroyImmediate(rune);
-
-            if (runeObj) {
-                runeObj.SetActive(isShaman);
-
-                // Remove extra bloom object
-                if (isShaman) {
-                    var bloom = runeObj.FindGameObjectInChildren("Shaman Rune Camera Bloom");
-                    if (bloom) {
-                        bloom.SetActive(false);
-                    }
-                }
+        // The rune, by the crest of the player whose blast it is: the game's rune effect, which names it and switched
+        // it by the local player's crest, is taken off every copy (see HeroCopies.Quiet)
+        if (localBlast.TryGetComponent<HeroShamanRuneEffect>(out var rune) && rune.rune != null) {
+            var runeObj = blast.transform.Find(ScenePath.GetUnder(localBlast.transform, rune.rune.transform));
+            if (runeObj != null) {
+                runeObj.gameObject.SetActive(isShaman);
             }
-
         }
 
         // Remove recycle action

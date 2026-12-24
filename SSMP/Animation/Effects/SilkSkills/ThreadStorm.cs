@@ -24,6 +24,11 @@ internal class ThreadStorm : BaseSilkSkill {
     private const string StormPath = "Special Attacks/Sphere Ball";
 
     /// <summary>
+    /// The path of the storm's rune of the shaman's crest under the hero.
+    /// </summary>
+    private const string ShamanRunePath = StormPath + "/Shaman Rune";
+
+    /// <summary>
     /// The clip that the character plays for as long as its storm is out.
     /// </summary>
     private const string StormClip = "AirSphere Attack";
@@ -271,7 +276,6 @@ internal class ThreadStorm : BaseSilkSkill {
 
         // Remove components that could interfere
         threadStorm.DestroyComponent<PlayMakerFSM>();
-        threadStorm.DestroyComponent<HeroShamanRuneEffect>();
         threadStorm.DestroyComponent<ToolEquipChecker>();
         threadStorm.DestroyComponent<EventRegister>();
 
@@ -280,29 +284,23 @@ internal class ThreadStorm : BaseSilkSkill {
             audio.playOnAwake = true;
         }
 
-        // Set up shaman crest effects
+        // Set up shaman crest effects: the particles that the game's rune effect lets out, which is taken off every
+        // copy (see HeroCopies.Quiet) and is read from the hero's own part
         var shamanRune = threadStorm.FindGameObjectInChildren("Shaman Rune");
-        if (shamanRune) {
-            if (shamanRune.TryGetComponent<HeroShamanRuneEffect>(out var runeEffect)) {
-                // Copy particles
-                var preParticles = runeEffect.runeSpawnEffect;
-                if (preParticles != null) {
-                    var postParticles = EffectUtils.SpawnGlobalPoolObject(
-                        preParticles,
-                        shamanRune.transform,
-                        0,
-                        true
-                    );
-                    if (postParticles) {
-                        postParticles.transform.localScale = new Vector3(3.5f, 3.5f, 1);
-                    }
+        var heroRune = HeroCopies.PartOfTheHero(ShamanRunePath);
+        if (shamanRune && heroRune != null && heroRune.TryGetComponent<HeroShamanRuneEffect>(out var runeEffect)) {
+            var preParticles = runeEffect.runeSpawnEffect;
+            if (preParticles != null) {
+                var postParticles = EffectUtils.SpawnGlobalPoolObject(
+                    preParticles,
+                    shamanRune.transform,
+                    0,
+                    true
+                );
+                if (postParticles) {
+                    postParticles.transform.localScale = new Vector3(3.5f, 3.5f, 1);
                 }
-
-                // Remove shaman manager
-                Object.DestroyImmediate(runeEffect);
             }
-
-            shamanRune.DestroyGameObjectInChildren("Shaman Rune Camera Bloom");
         }
 
         threadStorm.SetActive(false);

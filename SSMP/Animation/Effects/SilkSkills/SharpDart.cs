@@ -116,11 +116,6 @@ internal class SharpDart : BaseSilkSkill {
 
         damager.DestroyGameObjectInChildren("Worm Worrier");
 
-        damager.DestroyComponentsInChildren<HeroShamanRuneEffect>();
-
-        damager.FindGameObjectInChildren("Shaman Rune")?
-            .DestroyGameObjectInChildren("Shaman Rune Camera Bloom");
-
         return true;
     }
 

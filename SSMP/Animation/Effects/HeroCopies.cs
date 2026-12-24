@@ -219,7 +219,8 @@ internal static class HeroCopies {
 
     /// <summary>
     /// Keeps a copy that shows what another player does from shaking the local player's screen, rumbling their
-    /// controller and standing their game still for a moment, which are for the player whose it is. The streak of a hit
+    /// controller, standing their game still for a moment and blooming their view, which are for the player whose it
+    /// is, and from showing the rune of the shaman's crest by the local player's crest. The streak of a hit
     /// that took two masks stood the whole game still about 0.08 s, as the hurt player's own streak does in their game,
     /// at each such hit of another player: 21 of 21 in the logs of 12-12, where a hit of one mask stood nothing still
     /// (USER 12-15 "改掉吧").
@@ -248,7 +249,37 @@ internal static class HeroCopies {
         foreach (var shaker in copy.GetComponentsInChildren<CameraShakeOnEnable>(true)) {
             shaker.enabled = false;
         }
+
+        // The rune of the shaman's crest switches itself by the local player's crest, and its bloom is drawn over this
+        // player's whole view; whoever makes the copy switches the rune by the crest of the player whose it is. From
+        // those switched off too: the runes stayed on four copies whose strips skipped them (seen in the review of
+        // 12-22)
+        copy.GetComponentsInChildren(true, Runes);
+        foreach (var rune in Runes) {
+            Object.DestroyImmediate(rune);
+        }
+
+        Runes.Clear();
+        copy.GetComponentsInChildren(true, Parts);
+        foreach (var part in Parts) {
+            if (part != null && part.name == RuneBloomName) {
+                Object.DestroyImmediate(part.gameObject);
+            }
+        }
+
+        Parts.Clear();
     }
+
+    /// <summary>
+    /// The name of the bloom that the rune of the shaman's crest lets out over the view.
+    /// </summary>
+    private const string RuneBloomName = "Shaman Rune Camera Bloom";
+
+    /// <summary>
+    /// The runes and the parts found on a copy, kept from one to the next.
+    /// </summary>
+    private static readonly List<HeroShamanRuneEffect> Runes = [];
+    private static readonly List<Transform> Parts = [];
 
     /// <summary>
     /// Has the animations of a copy go on while nobody sees it. Many of the game's effects stand still off the screen,
@@ -269,7 +300,7 @@ internal static class HeroCopies {
     /// it started (see <see cref="CleanOriginal"/>). A part that the game has taken off the hero for now, as the needle
     /// of a harpoon while it flies, is still found.
     /// </summary>
-    private static Transform? PartOfTheHero(string path) {
+    internal static Transform? PartOfTheHero(string path) {
         var hero = HeroController.SilentInstance;
         if (hero == null) {
             return null;
