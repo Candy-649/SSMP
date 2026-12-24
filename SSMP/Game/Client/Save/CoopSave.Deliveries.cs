@@ -778,13 +778,18 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// What the local player is told when the dialogue left the step that ends a delivery wish while it waited.
+    /// What the local player is told when the dialogue left the step that ends a delivery wish while it waited. The
+    /// wish stays open in this save, whatever the others do: their completion is never copied here (D110), and the
+    /// wish check leaves a wish completed in one save only as it is in each (_differentWishNames). This player ends it
+    /// by talking to the same character again and reading to that step, which goes on at once as the games of members
+    /// who completed it answer yes without asking (IsWishThisSaveAlreadyHas). Until the code tidy of 12-24 the line
+    /// said that the wish would come over here once the others completed it, which nothing does.
     /// </summary>
     private static string GetDeliveryEndLeftMessage() {
         return Lang.Pick(
-            "The dialogue went on without waiting, so the wish isn't completed here. It is once the others " +
-            "complete it.",
-            "对话没有停下来等，所以这个愿望在你这边没有完成；等其他人完成后会同步过来。"
+            "The dialogue went on without waiting, so the wish isn't completed for you yet. Talk to the same " +
+            "character again and read to this point, and it is.",
+            "对话没有停下来等，所以这个愿望在你这边还没完成；再和同一个角色把对话读到这一步就会完成。"
         );
     }
 

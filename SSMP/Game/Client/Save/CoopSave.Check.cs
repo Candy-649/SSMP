@@ -393,9 +393,9 @@ internal partial class CoopSave {
 
             // The games disagree about who is who, which the server hands out: something no player can fix in game
             Chat(Lang.Pick(
-                $"Your game and the game of {player.Username} don't agree on who is who, so they can't keep in step. " +
+                $"Your game and the game of {player.Username} don't agree on who is who, so you can't play together. " +
                 "Both of you should leave and join again.",
-                $"你的游戏和 {player.Username} 的游戏对不上身份，没法同步。两个人都退出重进。"
+                $"你的游戏和 {player.Username} 的游戏对不上身份，没法一起玩。两个人都退出重进。"
             ));
             return;
         }
