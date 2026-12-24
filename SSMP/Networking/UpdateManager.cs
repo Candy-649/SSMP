@@ -698,19 +698,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _transportSender = value;
             if (value == null) return;
 
-            _transportPing = () => value.Ping;
-            _transportPingMs = -1;
-            _transportSessionUp = value is ISessionStateTransport session ? () => session.SessionUp : null;
-            _transportDescribeSession = value is ISessionStateTransport described ? described.DescribeSession : null;
-            _transportRecordSession = value is ISessionStateTransport recorded ? recorded.RecordSession : null;
-            _transportRenewSession = value is ISessionStateTransport renewed ? renewed.RenewSession : null;
-            _transportSessionConnected = value is ISessionStateTransport connected
-                ? () => connected.SessionConnected
-                : null;
-            _requiresSequencing = value.RequiresSequencing;
-            RequiresReliability = value.RequiresReliability;
-            _transportMaxPacketSize = value.MaxPacketSize > 0 ? value.MaxPacketSize : PacketMtu;
-            InitializeManagersIfNeeded();
+            TakeTransport(
+                value, () => value.Ping, value.RequiresSequencing, value.RequiresReliability, value.MaxPacketSize
+            );
         }
     }
 
@@ -723,20 +713,40 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _transportSender = value;
             if (value == null) return;
 
-            _transportPing = () => value.Ping;
-            _transportPingMs = -1;
-            _transportSessionUp = value is ISessionStateTransport session ? () => session.SessionUp : null;
-            _transportDescribeSession = value is ISessionStateTransport described ? described.DescribeSession : null;
-            _transportRecordSession = value is ISessionStateTransport recorded ? recorded.RecordSession : null;
-            _transportRenewSession = value is ISessionStateTransport renewed ? renewed.RenewSession : null;
-            _transportSessionConnected = value is ISessionStateTransport connected
-                ? () => connected.SessionConnected
-                : null;
-            _requiresSequencing = value.RequiresSequencing;
-            RequiresReliability = value.RequiresReliability;
-            _transportMaxPacketSize = value.MaxPacketSize > 0 ? value.MaxPacketSize : PacketMtu;
-            InitializeManagersIfNeeded();
+            TakeTransport(
+                value, () => value.Ping, value.RequiresSequencing, value.RequiresReliability, value.MaxPacketSize
+            );
         }
+    }
+
+    /// <summary>
+    /// Takes what a transport says of itself, the client's or the server's for one client alike.
+    /// </summary>
+    /// <param name="transport">The transport, for the session state it may keep.</param>
+    /// <param name="ping">The ping of the transport.</param>
+    /// <param name="requiresSequencing">Whether the transport requires application-level sequencing.</param>
+    /// <param name="requiresReliability">Whether the transport requires application-level reliability.</param>
+    /// <param name="maxPacketSize">The largest message the transport carries in one piece.</param>
+    private void TakeTransport(
+        object transport,
+        Func<int?> ping,
+        bool requiresSequencing,
+        bool requiresReliability,
+        int maxPacketSize
+    ) {
+        _transportPing = ping;
+        _transportPingMs = -1;
+        _transportSessionUp = transport is ISessionStateTransport session ? () => session.SessionUp : null;
+        _transportDescribeSession = transport is ISessionStateTransport described ? described.DescribeSession : null;
+        _transportRecordSession = transport is ISessionStateTransport recorded ? recorded.RecordSession : null;
+        _transportRenewSession = transport is ISessionStateTransport renewed ? renewed.RenewSession : null;
+        _transportSessionConnected = transport is ISessionStateTransport connected
+            ? () => connected.SessionConnected
+            : null;
+        _requiresSequencing = requiresSequencing;
+        RequiresReliability = requiresReliability;
+        _transportMaxPacketSize = maxPacketSize;
+        InitializeManagersIfNeeded();
     }
 
     /// <summary>
