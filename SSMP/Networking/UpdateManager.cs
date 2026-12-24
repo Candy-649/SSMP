@@ -751,10 +751,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// Lazily initializes managers only when the transport requires them.
-    /// RttTracker is always initialized for ping display, even for Steam.
+    /// The RttTracker is there for every transport, but times sends only for one that requires sequencing.
     /// </summary>
     private void InitializeManagersIfNeeded() {
-        // Always initialize RTT tracker for ping display (all transports)
         _rttTracker ??= new RttTracker();
 
         if (_requiresSequencing) {
@@ -1035,8 +1034,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             Monitor.PulseAll(Lock);
         }
 
-        // Track send time for RTT measurement (all transports)
-        _rttTracker?.OnSendPacket(packetToSend.Sequence);
+        // Timed only where the other side's acks close the round trip (see OnReceivePacket): on a transport that says
+        // its own ping nothing ever took a send out of the tracker again, which then held its full count and made a
+        // list of all of them at every send
+        if (_requiresSequencing) {
+            _rttTracker?.OnSendPacket(packetToSend.Sequence);
+        }
 
         // Transports requiring sequencing: reliability
         if (_requiresSequencing && RequiresReliability) {
