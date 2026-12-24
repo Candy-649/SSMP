@@ -15,8 +15,7 @@ namespace SSMP.Ui;
 /// <summary>
 /// This player's Hornet, sitting on the bottom edge of the multiplayer menu while its settings page is open, the way
 /// she sits on a bench, so that the choices of that page can be seen on her: the outline that a fight lights and the
-/// name over her head. USER 2026-10-20: "可不可以把大黄蜂坐在椅子上的那组动态放到联机设置调整高亮不高亮的地方，虽然没有
-/// 椅子，但是可以坐在窗口左下角，拿窗口的下栏当椅子…最好名字也在".
+/// name over her head. The user, 2026-10-20.
 ///
 /// The menu has no hero: the game loads her as a save starts and lets her go again on the way back. So she is loaded
 /// as the page opens, and let go as it closes or the menu does. A camera of her own, far from anything that the
@@ -66,7 +65,7 @@ internal class SittingPreview : MonoBehaviour {
 
     /// <summary>
     /// How far from the left edge of the menu her middle is, in units of the menu. The player moved her one body
-    /// further left than she was first drawn ("往左一个大黄蜂身位"), so the tip of her needle just passes the edge.
+    /// further left than she was first drawn, so the tip of her needle just passes the edge.
     /// </summary>
     private const float MiddleFromLeft = 57f;
 
@@ -87,7 +86,7 @@ internal class SittingPreview : MonoBehaviour {
 
     /// <summary>
     /// How long she takes to come into sight once she is loaded, in seconds, with her name and outline. She came all at
-    /// once a moment after the page opened (USER 2026-10-22: "大黄蜂出现的有点突然，可以淡入这样子吗").
+    /// once a moment after the page opened (the user, 2026-10-22).
     /// </summary>
     private const float FadeInTime = 0.4f;
 

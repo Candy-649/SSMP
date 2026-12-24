@@ -13,11 +13,11 @@ namespace SSMP.Animation.Effects;
 /// The lash of the down attack of the Witch crest. When its down slash wounds a creature, the game hides the hero, lays
 /// a whip from the creature towards them and pulls them in, and shows them again as they bounce off (the hero's 'Crest
 /// Attacks' FSM, "NewLash Grab" to "NewLash End"). Other players saw the character glide on in its down slash instead
-/// (USER 11-13 "这些动画同步了吗"). The player whose lash it is says where their game laid the whip and which way up it
-/// rolled it. The rest runs here on their character, as the game runs it on the hero (USER 11-13 "这种绑定给某个大黄蜂的
-/// 动作和函数，能不能就本地跑且指向那个大黄蜂"): the whip turns towards the character as it is seen here, and the
-/// character hides for as long as the game hides the hero. Their slash goes on, as it does in the game, which only
-/// takes its damage away (NailSlash.CancelAttack hides a slash only by its bounce config, which this one has none of).
+/// (the user, 11-13). The player whose lash it is says where their game laid the whip and which way up it rolled it.
+/// The rest runs here on their character, as the game runs it on the hero (the user, 11-13): the whip turns towards the
+/// character as it is seen here, and the character hides for as long as the game hides the hero. Their slash goes on,
+/// as it does in the game, which only takes its damage away (NailSlash.CancelAttack hides a slash only by its bounce
+/// config, which this one has none of).
 /// </summary>
 internal class WitchLash : AnimationEffect {
     /// <summary>

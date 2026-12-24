@@ -16,13 +16,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// The scene that a machine of the room plays as a creature catches a player, like that of the boss that takes a player
-/// off the screen (see EntityRegistryEntry.CatchScene). Every game plays it, whoever is caught (USER 12-14 "都切过去看"),
-/// the way every game plays the catch of the boss at the end of the second act, whomever its strands caught (USER 12-14
-/// "为啥不像丝母的丝线抓到人那样做，明明有现成的办法"), and it hurts only the player caught (USER 11-09
-/// "至于扣不扣血看本机先前的判定"). It is as long whatever that player does, so each game plays all of it by itself, and the
-/// creature, which stands aside meanwhile, goes on in each as the scene there lets go: no game waits for that of the
-/// player caught, who may have left by then. Before, the scene played in the game of the player caught alone, which led
-/// the creature through it as through a grab that the player struggles out of.
+/// off the screen (see EntityRegistryEntry.CatchScene). Every game plays it, whoever is caught (the user, 12-14), the
+/// way every game plays the catch of the boss at the end of the second act, whomever its strands caught (the user,
+/// 12-14), and it hurts only the player caught (the user, 11-09). It is as long whatever that player does, so each game
+/// plays all of it by itself, and the creature, which stands aside meanwhile, goes on in each as the scene there lets
+/// go: no game waits for that of the player caught, who may have left by then. Before, the scene played in the game of
+/// the player caught alone, which led the creature through it as through a grab that the player struggles out of.
 ///
 /// In the game of the player caught, the machine plays it as the game has it. In any other, it starts as the creature
 /// goes into the catch there (see <see cref="ShowCatchScene"/>), its effect at the figure of the player caught. While
@@ -178,7 +177,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Has the scene of a catch of another player be this game's player's too, as the part that catches touches them
     /// here as well before it takes the screen: what its first state does to the player is done to them now, and the
-    /// rest of it is theirs as the game has it (USER 12-04 "如果有两个人被抓，就都由游戏自己表演抓，mod不用去干涉这个").
+    /// rest of it is theirs as the game has it (the user, 12-04).
     /// </summary>
     private void CaughtInCatchScene() {
         if (_catchScene is not { } scene || scene.Fsm.ActiveState != scene.Start) {

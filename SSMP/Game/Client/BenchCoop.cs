@@ -70,12 +70,12 @@ internal class BenchCoop {
     private const float SeatOffset = 0.6f;
 
     /// <summary>
-    /// How far apart, in units, the places of more than two players are. Three players two seat offsets apart would
-    /// sit 2.4 units from the outer one to the outer one and, with their sitting art about 1.5 units wide, hang off the
+    /// How far apart, in units, the places of more than two players are. Three players two seat offsets apart would sit
+    /// 2.4 units from the outer one to the outer one and, with their sitting art about 1.5 units wide, hang off the
     /// ends of most benches, whose sprites are about 4 units wide with their transparent margins (the median of the 76
-    /// benches that draw one, measured with FsmScan --tree). The user would rather they squeeze together (2026-10-22:
-    /// "三个人的话挤一挤应该可以"): three this far apart take about 3.3 units, overlapping each other a little more than
-    /// two do. More than three are hard to fit on a bench anyway ("3个人以上就比较难坐了").
+    /// benches that draw one, measured with FsmScan --tree). The user would rather they squeeze together (2026-10-22):
+    /// three this far apart take about 3.3 units, overlapping each other a little more than two do. More than three are
+    /// hard to fit on a bench anyway.
     /// </summary>
     private const float CrowdSeatGap = 0.9f;
 
@@ -395,9 +395,9 @@ internal class BenchCoop {
     /// its seat as the scene starts with them resting there ('Kinemetise'), between the wake-up state of the respawn
     /// and the one of the start, and the one of a bench that tilts. Taken for the game placing them again, it had them
     /// moved to their side once more: the bench of the bell shrine of the coral takes them 0.6 to the left of its
-    /// marker, and after a death the user woke at 26.27 for 25.67, carried there, and was moved on to 25.07, and
-    /// Luminary was put to 27.47 for 26.87, 2.4 apart where they sit 1.2 apart (the user's log of 11-29,
-    /// 15:36:01.267 and 15:36:01.322; USER "这个珊瑚这边的这个椅子，我们重生之后两个人越做越远了是怎么回事").
+    /// marker, and after a death the user woke at 26.27 for 25.67, carried there, and was moved on to 25.07, and the
+    /// partner was put to 27.47 for 26.87, 2.4 apart where they sit 1.2 apart (the user's log of 11-29, 15:36:01.267
+    /// and 15:36:01.322; the user).
     /// </summary>
     private void OnTranslateEnter(Action<Translate> orig, Translate self) {
         var hero = HeroController.instance;
@@ -470,8 +470,7 @@ internal class BenchCoop {
     /// <summary>
     /// Eases the hero to their side of the seat of the bench on the boat, rather than to its middle (see
     /// <see cref="BoatSeatFsmName"/>): after the bench sat each player down on their side, it took both back to the one
-    /// middle of the seat, where they sat on top of each other (USER 12-20 "这个船夫船上的椅子我俩坐上去是重合的，应该分开坐
-    /// 两边才对").
+    /// middle of the seat, where they sat on top of each other (the user, 12-20).
     /// </summary>
     private void OnAnimateXPositionToEnter(Action<AnimateXPositionTo> orig, AnimateXPositionTo self) {
         if (EaseToOwnSide(orig, self)) {
@@ -486,7 +485,7 @@ internal class BenchCoop {
     /// Leaves the hero on their side of the seat of the bench on the boat as the ease to it ends, where it reads its
     /// target once more and puts the hero right on it: with its start alone changed (0.5.34), each player slid to their
     /// side and was back in the middle 0.2 seconds later (the user's log of 12-21, 20:51:25.626 and 20:51:26.359, at
-    /// 290.26 for 289.66; USER "船夫的船我们还是坐得重叠").
+    /// 290.26 for 289.66; the user).
     /// </summary>
     private void OnAnimateXPositionToUpdate(Action<AnimateXPositionTo> orig, AnimateXPositionTo self) {
         if (EaseToOwnSide(orig, self) && self.Finished) {

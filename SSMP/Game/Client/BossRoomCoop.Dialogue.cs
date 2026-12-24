@@ -182,8 +182,7 @@ internal partial class BossRoomCoop {
         // The fight after the talk of a part of a creature is the creature's own (see AddTalkHandOvers). A part is its
         // creature's also once the creature is gone (OwnCreatures.Owning), which has no fight then: the corpse of the
         // second sentinel talks after the knight is gone, and reading the knight threw out of the first line, whose
-        // state never took the player, who ran and jumped through the talk in both games (USER 11-29
-        // "次席庶卫打完的对话为啥我这里还没点上他就演了")
+        // state never took the player, who ran and jumped through the talk in both games (the user, 11-29)
         if (fsm.GameObject is { } talker && Entity.OwnCreatures.Owning(talker) is { } creature &&
             creature != talker && creature != null) {
             foreach (var machine in creature.GetComponents<PlayMakerFSM>()) {
@@ -536,10 +535,9 @@ internal partial class BossRoomCoop {
                     heroController.RelinquishControl();
 
                     // The game ends an interaction by force when the player is interrupted
-                    // (InteractManager.OnHeroInterrupted), like by the roar of the boss that the inspection led to,
-                    // and it brings back the health display that the inspection sent away then. With the interaction
-                    // over since the wait, that display never came back (USER 11-08 "…一旦出现等待对方入场，前一个人
-                    // 的状态栏就一直不会回来了")
+                    // (InteractManager.OnHeroInterrupted), like by the roar of the boss that the inspection led to, and
+                    // it brings back the health display that the inspection sent away then. With the interaction over
+                    // since the wait, that display never came back (the user, 11-08)
                     if (freed.Interaction != null && InteractManager.BlockingInteractable == null) {
                         InteractManager.BlockingInteractable = freed.Interaction;
                         Logger.Info($"The interaction with '{freed.Interaction.name}' holds the player again, as before the wait");
@@ -610,10 +608,10 @@ internal partial class BossRoomCoop {
 
         // A creature that every game runs by itself talks in every game, as a room does (see CoopSave.OwnTalks), and
         // what comes after its talk, like its fight, starts by a way out of a state that ends its dialogue that leads
-        // to no more of the talk (see Talks.Ends), and waits for every player (USER 11-17 "为啥房主读完就开打，不应该都
-        // 读完才开打吗", "所有对话框都各看各的，只在关键节点等对方看完/决策"). A way back to where the creature waits to be
-        // talked to again leads to nothing that comes after the talk, like the map seller's after a no to her spar,
-        // which would hold her stand until every player was through a talk, though nobody fights (see Talks.ComesBack)
+        // to no more of the talk (see Talks.Ends), and waits for every player (the user, 11-17). A way back to where
+        // the creature waits to be talked to again leads to nothing that comes after the talk, like the map seller's
+        // after a no to her spar, which would hold her stand until every player was through a talk, though nobody
+        // fights (see Talks.ComesBack)
         if (info.IsCreature) {
             foreach (var state in states) {
                 if (!state.Actions.Any(action => action.Enabled && action is EndDialogue)) {

@@ -284,10 +284,10 @@ internal partial class BossRoomCoop {
         /// Keeps the creature whose FSM waits where it is while it waits, if its room set it going: the room that
         /// shoots its boss up out of the ground and down into the arena tells it of its fight as it lands, and only the
         /// start of the fight stops it, so held there it went on down out of the world, where the game took it for dead
-        /// and the fight for won before anybody fought it (USER 11-07 "我朋友直接跳击败了…但是我们还没打"). Only a body
-        /// that nothing but its scripts moves is stopped, by its speed alone: one that falls lands by itself, and
-        /// everything of it is still there to hit and be hit while it waits. A creature that the wait of another
-        /// state machine of it keeps still already stays so until both let it go (see <see cref="StillBodies"/>).
+        /// and the fight for won before anybody fought it (the user, 11-07). Only a body that nothing but its scripts
+        /// moves is stopped, by its speed alone: one that falls lands by itself, and everything of it is still there to
+        /// hit and be hit while it waits. A creature that the wait of another state machine of it keeps still already
+        /// stays so until both let it go (see <see cref="StillBodies"/>).
         /// </summary>
         /// <param name="gameObject">The object of the FSM that waits.</param>
         public void HoldStill(GameObject gameObject) {

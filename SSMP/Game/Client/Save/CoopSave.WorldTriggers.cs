@@ -37,7 +37,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// One who comes in later is told of what went off here for good, whatever set it off (see
 /// <see cref="SendGoneOffTo"/>): theirs is as the game has it once it went off, where the game knows such a state, and
 /// goes off again otherwise. Before, a trap that went off while they were still loading the room, or before they came,
-/// waited in their game for good (USER 12-22 "我觉得这个不能容忍呢").
+/// waited in their game for good (the user, 12-22).
 ///
 /// What a trap rolls as it goes off, like where a mine lands, comes from the dice of the room, the same in every game
 /// (see <see cref="RoomRollNameOf"/>).
@@ -145,9 +145,9 @@ internal partial class CoopSave {
 
         // A sickle that swings down at a bench as a player sits on it, or that a plate sets swinging. The bench of one
         // room sets it off by sitting the player down itself, with all that is about them, which has nothing here to
-        // send: the sickle is, and it swings here too at whoever stands there (USER 12-17 "任何一个玩家坐下就算坐下").
-        // A plate that sets one off goes down in every game by itself, by the partner's body, and sets it off there;
-        // whichever comes second finds the sickle swinging already.
+        // send: the sickle is, and it swings here too at whoever stands there (the user, 12-17). A plate that sets one
+        // off goes down in every game by itself, by the partner's body, and sets it off there; whichever comes second
+        // finds the sickle swinging already.
         new(["Hunter Sickle Trap"], "Control", "ACTIVATE", "Pre Delay", ["Idle", "Tink Up", "Tink Down"],
             ["Idle", "Tink Up", "Tink Down"]),
 
@@ -157,11 +157,11 @@ internal partial class CoopSave {
         // so a partner who walks in later is told too, or they never have the conversation that follows.
         new(["Courier Scene"], "Save Courier", "", "Send Event", ["Count Enemies"], ["Idle", "Count Enemies"]),
 
-        // Not a trap either: a flea asleep in the open, which wakes and flies off as a player walks into it, sings
-        // near it or strikes it in sight of it. Only the game of the player who woke it saw that. The other was told
-        // only that it was saved, which its flea reads as it settles back to sleep, as a strike that it cannot see
-        // puts it back, and there it vanished without flying off (USER 11-12 "有个跳蚤，我这边打了一下直接没了，没有那个
-        // 飞走的动画"). The game of a player who walks in afterwards has it gone, as the save says.
+        // Not a trap either: a flea asleep in the open, which wakes and flies off as a player walks into it, sings near
+        // it or strikes it in sight of it. Only the game of the player who woke it saw that. The other was told only
+        // that it was saved, which its flea reads as it settles back to sleep, as a strike that it cannot see puts it
+        // back, and there it vanished without flying off (the user, 11-12). The game of a player who walks in
+        // afterwards has it gone, as the save says.
         new(["Flea Rescue Sleeping"], "Call Out", "RESCUE", "Rescue 1", ["Sleeping", "Range Check", "Check LOS"],
             ["Sleeping", "Range Check", "Check LOS"]),
 
@@ -176,8 +176,7 @@ internal partial class CoopSave {
         // a creature, and the one that a trap drops on a player, which stands there until it is struck to pieces. One
         // who came in while it was struck has none of those blows in their game, so it is told as it breaks. A cage
         // that dropped before they came stands there in their game as well, without them caught in it: before the
-        // plates, which take one that still waits overhead for gone as they are put down (USER 12-23 "同步的东西都要看到的
-        // 就是那个样子")
+        // plates, which take one that still waits overhead for gone as they are put down (the user, 12-23)
         new(["Enemy Break Cage"], "Control", "", "Break", ["Hit"], ["Idle", "Hit Dir", "Hit L", "Hit R", "Hit"]),
         new(["Hunter Trap Cage"], "Control", "", "Break", ["Hit"],
             ["Pause", "Init", "Range Check", "Capture", "Miss", "Idle", "Hit", "Heavy Break"], after: "Activated"),
@@ -325,11 +324,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Sends a member who walked into the room the plates of doors here that are down with nothing on them any more: in
-    /// the member's game, which just loaded the room, such a plate was up, and the door that it opens shut (USER 12-04
-    /// "123去修", D130). A plate of a timed door and one that stays down for good; not a lift's, which is the lift's
-    /// (see OnLiftPlateActivate), nor one that went down here for a member who came in, whose game tells it. Each
-    /// stands on itself there (see FigureBodyParts.PressAlone). A plate that someone still stands on goes down there
-    /// under their body (see FigureBody).
+    /// the member's game, which just loaded the room, such a plate was up, and the door that it opens shut (the user,
+    /// 12-04, D130). A plate of a timed door and one that stays down for good; not a lift's, which is the lift's (see
+    /// OnLiftPlateActivate), nor one that went down here for a member who came in, whose game tells it. Each stands on
+    /// itself there (see FigureBodyParts.PressAlone). A plate that someone still stands on goes down there under their
+    /// body (see FigureBody).
     /// </summary>
     /// <param name="player">The member who walked in.</param>
     private void SendDownDoorPlatesTo(ClientPlayerData player) {
@@ -616,10 +615,10 @@ internal partial class CoopSave {
     /// ever goes off once, so they stay off: the next time the room loads, it is a new copy.
     ///
     /// Unless the local player sits on it as well: on the bench that gives way, the partner sitting down sets it off,
-    /// and the local player could sit down on it too while it is still coming down, or as the partner did. It then
-    /// left them sitting in the air, with nothing to take them off a bench that was gone (USER 11-04 "我卡住了，卡在椅子
-    /// 上了，但是椅子已经碎了，我坐在半空中"). So as it gets to each state that does something to its sitter, it looks
-    /// whether the local player sits on it, and if they do, it does all of it to them.
+    /// and the local player could sit down on it too while it is still coming down, or as the partner did. It then left
+    /// them sitting in the air, with nothing to take them off a bench that was gone (the user, 11-04). So as it gets to
+    /// each state that does something to its sitter, it looks whether the local player sits on it, and if they do, it
+    /// does all of it to them.
     /// </summary>
     /// <returns>How many actions were switched off.</returns>
     private static int KeepTrapOffThePlayer(PlayMakerFSM fsm) {

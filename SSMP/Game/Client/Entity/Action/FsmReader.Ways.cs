@@ -81,17 +81,17 @@ internal static partial class FsmReader {
     }
 
     /// <summary>
-    /// The states of a move of an FSM from its first state (USER 11-17 "先把招式切好，一招一招切好"): that state, and
-    /// every state it leads to that only the move leads into (see the states only through a state above), but for the
-    /// ways in from a state where the FSM rests (see <see cref="Rests"/>), each of which starts a move of its own: a
-    /// state that another move starts at and this one goes on into is this one's too, like the knight's hold of the
-    /// player, which its catch for its blows goes on into after it looked at whether it holds them, and which its
-    /// other catch starts at. The move ends where the FSM rests, or comes to a state that other moves come to as they
-    /// end, like the wait for the next move (review of the user's log: as only the states that its first state alone
-    /// leads to, the knight's catch for its blows was over at the hold, whose way on waited for a step of the scene
-    /// host's that never came, with the player held there). Other states may start moves of their own as these do:
-    /// the move ends at them, and a state that one of them and the move both go on into is the move's too, and so is
-    /// one that the move goes on into which the moves of those others lead into otherwise, where those are given.
+    /// The states of a move of an FSM from its first state (the user, 11-17): that state, and every state it leads to
+    /// that only the move leads into (see the states only through a state above), but for the ways in from a state
+    /// where the FSM rests (see <see cref="Rests"/>), each of which starts a move of its own: a state that another move
+    /// starts at and this one goes on into is this one's too, like the knight's hold of the player, which its catch for
+    /// its blows goes on into after it looked at whether it holds them, and which its other catch starts at. The move
+    /// ends where the FSM rests, or comes to a state that other moves come to as they end, like the wait for the next
+    /// move (review of the user's log: as only the states that its first state alone leads to, the knight's catch for
+    /// its blows was over at the hold, whose way on waited for a step of the scene host's that never came, with the
+    /// player held there). Other states may start moves of their own as these do: the move ends at them, and a state
+    /// that one of them and the move both go on into is the move's too, and so is one that the move goes on into which
+    /// the moves of those others lead into otherwise, where those are given.
     /// </summary>
     /// <param name="fsm">The FSM.</param>
     /// <param name="first">The first state of the move.</param>
@@ -235,8 +235,7 @@ internal static partial class FsmReader {
     /// moment apart. The needles of the boss at the end of the second act fly to where they strike from and back to
     /// their hand over a time by how far it is, and the end of each flight counted as a choice by where they were: the
     /// games that follow the scene host's put them where the scene host's were as its step came, while they were still
-    /// on their way, up to 15.7 away as one flew back to its hand (Luminary's log of 11-22, 20:44:40.198; USER "为啥直接
-    /// 放回去，这个不算一招之内吗").
+    /// on their way, up to 15.7 away as one flew back to its hand (the partner's log of 11-22, 20:44:40.198; the user).
     /// </summary>
     internal static bool ChoosesWhereItGoes(FsmStateAction action) {
         foreach (var field in FieldsOf(action.GetType(), EventFields, IsEventField)) {

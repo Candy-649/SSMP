@@ -18,17 +18,17 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///   or let go as anything leaves: with the local player on one and a partner's body stepping on and off it again, it
 ///   came up under the local player. Each now keeps all that stand on it and lets go once the last of them left. So
 ///   does a range that has a group of creatures out while its player is in it, and the zones by which a room has its
-///   creatures out (USER 12-03 "做这个", to "任何一个玩家走进范围，两边都放出来；所有人都离开了才收回去"): Luminary killed a
-///   group in the coral tower that never came out in the user's game (the logs of 12-01, 22:04:08 to 22:04:30).
+///   creatures out (the user, 12-03): the partner killed a group in the coral tower that never came out in the user's
+///   game (the logs of 12-01, 22:04:08 to 22:04:30).
 /// - A plate that comes up again throws the local hero off it in a short bounce, whatever of the player's tag it comes
 ///   up under, and shakes the pad as it goes down and comes up: neither for the body of another player, whose own game
 ///   does it to them, nor for a plate that went down for a member who was here first (see <see cref="PressAlone"/>).
 /// - Eggs that burst at a touch, three times in ten, and rubble that rolls away at a touch by the dice, each game
-///   rolled by itself for the same touch. A touch of a player now rolls from the room, what was touched, who touched
-///   it and how many times they did, the same in every game (USER 12-20 "就一定要发随机数才可以？"), as one of the things
-///   that roll by the dice of the room (see GamePatcher.RollAsRoom), whose rounds the scene host's game tells. Each
-///   game counted the touches by itself at first: one whose player came in after the partner had run through a heap of
-///   rubble began at the first of them, and threw the pieces another way for as long as both stayed.
+///   rolled by itself for the same touch. A touch of a player now rolls from the room, what was touched, who touched it
+///   and how many times they did, the same in every game (the user, 12-20), as one of the things that roll by the dice
+///   of the room (see GamePatcher.RollAsRoom), whose rounds the scene host's game tells. Each game counted the touches
+///   by itself at first: one whose player came in after the partner had run through a heap of rubble began at the first
+///   of them, and threw the pieces another way for as long as both stayed.
 /// </summary>
 internal static class FigureBodyParts {
     /// <summary>

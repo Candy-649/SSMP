@@ -5,11 +5,10 @@ using SSMP.Networking.Packet.Data;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// A creature asking at a prompt of its own whether to fight, in a checked two-player save: a knight offering to
-/// spar, a guardian offering its challenge. The creature is one for both players - its fight is fought by both of
-/// them - so neither starts it alone (USER 10-10: "骑虫子的骑士两边都选是才开始吧"). Like asking for help in a fight,
-/// both say yes at their own prompt: each talks to the creature in their own game, and a no from either of them, or no
-/// answer in time, is a no for both.
+/// A creature asking at a prompt of its own whether to fight, in a checked two-player save: a knight offering to spar,
+/// a guardian offering its challenge. The creature is one for both players - its fight is fought by both of them - so
+/// neither starts it alone (the user, 10-10). Like asking for help in a fight, both say yes at their own prompt: each
+/// talks to the creature in their own game, and a no from either of them, or no answer in time, is a no for both.
 ///
 /// A prompt is one of these when it belongs to a creature of the room (one that every game runs by itself), whatever
 /// it asks: the census of the game's prompts (10-10) found exactly the four fight offers and the asking for help, which

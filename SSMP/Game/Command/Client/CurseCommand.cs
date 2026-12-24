@@ -5,13 +5,12 @@ namespace SSMP.Game.Command.Client;
 
 /// <summary>
 /// Command that puts the curse back on the local player, or lifts it again, the way the game does both: the cursed
-/// crest is equipped as the room that curses the player equips it, and the crest worn before it as the cure equips
-/// its own, each followed by the hero's update of the cursed silk.
-/// The crest a player wears is their own (2026-11-13), and the fight at the end of the second act ends by the crest of
-/// each game's own player, so two players who want the ending of the cursed one together both need the curse, and one
-/// who had it lifted had no way back (2026-11-24, the user: "有没有什么办法给她存档调回诅咒状态", then "加个聊天命令吧").
-/// It works on a bench, where the game lets crests change, and only in a save that has the crest that lifting the
-/// curse gives, so it never skips the story's own curse or its cure.
+/// crest is equipped as the room that curses the player equips it, and the crest worn before it as the cure equips its
+/// own, each followed by the hero's update of the cursed silk. The crest a player wears is their own (2026-11-13), and
+/// the fight at the end of the second act ends by the crest of each game's own player, so two players who want the
+/// ending of the cursed one together both need the curse, and one who had it lifted had no way back (2026-11-24, the
+/// user). It works on a bench, where the game lets crests change, and only in a save that has the crest that lifting
+/// the curse gives, so it never skips the story's own curse or its cure.
 /// </summary>
 internal class CurseCommand : IClientCommand, ICommandWithDescription {
     /// <summary>

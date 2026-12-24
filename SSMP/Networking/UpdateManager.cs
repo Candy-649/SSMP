@@ -36,8 +36,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// making it anew, once the other side has accepted it (see <see cref="QuietLinkKept"/>). This is where waiting
     /// stops being reasonable, which keeps a host that has frozen from holding the other player there for ever. On
     /// 11-01 nothing came over the relay from the host for 30 s, and Steam had made the link anew less than half a
-    /// second after the joining player's game gave up on it at 30 s and went back to the main menu (USER "改吧"). The
-    /// chat says "a minute" for it (ClientManager.OnLinkStalled).
+    /// second after the joining player's game gave up on it at 30 s and went back to the main menu (the user). The chat
+    /// says "a minute" for it (ClientManager.OnLinkStalled).
     /// </summary>
     private const int ReconnectCeiling = 60000;
 
@@ -45,8 +45,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// How long, in milliseconds, nothing has to have arrived before the transport's link is opened anew, while it
     /// still counts as connected (see <see cref="RenewStalledLink"/>). It was 15 s, which left stretches of 13 to 19 s
     /// (09-21, 09-22, 10-09) to come back by themselves; on 11-08 nothing arrived for 19 s, things arrived again 4 s
-    /// after the link was opened anew at 15 s, and the user chose 10 s (USER 11-08 "10秒呢"). What was on its way over
-    /// the old link is lost; the packets with reliable data among it go again over the new one
+    /// after the link was opened anew at 15 s, and the user chose 10 s (the user, 11-08). What was on its way over the
+    /// old link is lost; the packets with reliable data among it go again over the new one
     /// (<see cref="SendAgainAfterRenewal"/>).
     /// </summary>
     private const int RenewLinkAfter = 10000;
@@ -67,11 +67,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// The share of what the other side sent over the last few seconds that did not arrive (<see cref="LossShare"/>),
-    /// over which the transport's link is opened anew at once (see <see cref="RenewLossyLink"/>). USER 11-21
-    /// "丢包本身就是一段时间的状态了（总是比网络炸了来得更晚，所以丢包超过50%就好直接断线重连了": that evening a third of
-    /// what the joining player's game sent reached the host's for minutes on end, over the relays that Steam took
-    /// after the link was opened anew twice, and what had to go over it waited longer and longer; nothing stopped
-    /// arriving for as long as opening it anew for that waits (<see cref="RenewLinkAfter"/>).
+    /// over which the transport's link is opened anew at once (see <see cref="RenewLossyLink"/>). The user, 11-21: that
+    /// evening a third of what the joining player's game sent reached the host's for minutes on end, over the relays
+    /// that Steam took after the link was opened anew twice, and what had to go over it waited longer and longer;
+    /// nothing stopped arriving for as long as opening it anew for that waits (<see cref="RenewLinkAfter"/>).
     /// </summary>
     private const float RenewLinkLoss = 0.5f;
 
@@ -120,7 +119,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Steam's relay the question waits for the lock of Steam's networking, which Steam's own threads hold for
     /// milliseconds at a time, and for over a second while a link is being made. Asked every frame by every creature
     /// copy, every other player and the ping display, as it used to be, it cost the joining player 2 to 10 ms a frame,
-    /// and froze their game for 0.1 to 0.17 s at a time (USER 10-16 "画面和网络都卡").
+    /// and froze their game for 0.1 to 0.17 s at a time (the user, 10-16).
     /// </summary>
     private volatile int _transportPingMs = -1;
 
@@ -186,18 +185,18 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// How long, in milliseconds, this side sends nothing after it opened the link anew, unless the link counts as
     /// connected again before, which the other side opening the new link makes it (see <see cref="HeldAfterRenewal"/>).
     /// Shorter on the host than in a joining game, so that when both open it anew at once, the host's new link reaches
-    /// the other game while that one still waits. On the host 2 s: where one side alone opened it anew, the other side's
-    /// new link came 0.4 to 1.2 s later (the user's log of 12-05, 19:55:11; Luminary's of 12-01, 20:10:26), and where
-    /// both did at once, 0.04 s apart, each waited for the other, and nothing went either way for 6.5 s, the 5 s that the
-    /// host waited then and the new link (both logs of 12-06, 22:00:27.8; USER 12-08 "改成2秒吧").
+    /// the other game while that one still waits. On the host 2 s: where one side alone opened it anew, the other
+    /// side's new link came 0.4 to 1.2 s later (the user's log of 12-05, 19:55:11; the partner's of 12-01, 20:10:26),
+    /// and where both did at once, 0.04 s apart, each waited for the other, and nothing went either way for 6.5 s, the
+    /// 5 s that the host waited then and the new link (both logs of 12-06, 22:00:27.8; the user, 12-08).
     ///
-    /// USER 11-08 "我真的死机了": the game stood still for 1.8 s, with the sound crackling, as the host's game opened the
-    /// link anew. Steam wrote down the state of the whole game at that moment, which stops it, because a check of its own
-    /// failed ('Assert( !IsLocked() )' in Steam's folder 'dumps'), in the code that makes a direct link. The other side,
-    /// told of the close, opens the link anew by its next send, and this side's next send, 16 ms after the close, made a
-    /// second one: in the other game's log of each time its game stood still on such a close (11-01, 11-04, 11-07), Steam
-    /// took apart the old direct link and made a new one in the same moment. With this side waiting, only the other
-    /// side's new link is made, which this side takes (USER 11-08 "steam尝试直连是正常的").
+    /// The user, 11-08: the game stood still for 1.8 s, with the sound crackling, as the host's game opened the link
+    /// anew. Steam wrote down the state of the whole game at that moment, which stops it, because a check of its own
+    /// failed ('Assert( !IsLocked() )' in Steam's folder 'dumps'), in the code that makes a direct link. The other
+    /// side, told of the close, opens the link anew by its next send, and this side's next send, 16 ms after the close,
+    /// made a second one: in the other game's log of each time its game stood still on such a close (11-01, 11-04,
+    /// 11-07), Steam took apart the old direct link and made a new one in the same moment. With this side waiting, only
+    /// the other side's new link is made, which this side takes (the user, 11-08).
     /// </summary>
     protected abstract int RenewalHoldMs { get; }
 
@@ -486,14 +485,13 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// How long the link may be held up either way before it is said to be, in seconds: nothing has arrived from the
     /// other side for that long, or the other side has said for that long that it had nothing new of what this side
     /// sent (<see cref="NoteSeen"/>), which grows while nothing gets through to the other side although things still
-    /// come from it (USER 11-05, the host never knew that the line to the other player had broken: "只要能及时说出有人
-    /// 卡了"). A way to the other side that is only slow, and still brings it new things late, holds nothing up: counted
-    /// from when the newest of what the other side had went, it told the host every few seconds that the other player
-    /// was stuck while only her own way out was slow and the other player's game was fine (USER 11-14 "我朋友那边一直
-    /// 在重复我好像卡了和我恢复了，但是我这里没有，我没卡", then "换第二个"). On a link that is up the second is hardly
-    /// longer than the first. In the logs of 11-01 to 11-04 the longest wait between two packets in play was 0.75 s,
-    /// on a night that lost a quarter to two fifths of them, and a hit and its answer took 0.79 s at the most there;
-    /// every wait past 1 s was the link held up, for 1 to 19 s.
+    /// come from it (the user, 11-05, the host never knew that the line to the other player had broken). A way to the
+    /// other side that is only slow, and still brings it new things late, holds nothing up: counted from when the
+    /// newest of what the other side had went, it told the host every few seconds that the other player was stuck while
+    /// only her own way out was slow and the other player's game was fine (the user, 11-14). On a link that is up the
+    /// second is hardly longer than the first. In the logs of 11-01 to 11-04 the longest wait between two packets in
+    /// play was 0.75 s, on a night that lost a quarter to two fifths of them, and a hit and its answer took 0.79 s at
+    /// the most there; every wait past 1 s was the link held up, for 1 to 19 s.
     /// </summary>
     private const double HeldUpTold = 1.5;
 
@@ -822,8 +820,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // Above the game's own threads, as the threads that receive are: a send to Steam's relay holds Steam's lock
         // while it runs, and on a busy machine the game's threads kept this one from finishing it for 5 to 62 ms. Past
         // about 50 ms Steam's own thread, kept waiting for the lock, writes down the state of the whole game, which
-        // stops it: nothing arrived for 4 s and the picture stood still for 2 s of them (USER 11-14 "这个断连还是会让
-        // 我卡住一下，整个画面卡住"). The threads that receive, above the game's, were never seen holding the lock long.
+        // stops it: nothing arrived for 4 s and the picture stood still for 2 s of them (the user, 11-14). The threads
+        // that receive, above the game's, were never seen holding the lock long.
         _sendThread = new Thread(SendLoop) {
             IsBackground = true,
             Name = "SSMP Send Loop",
@@ -1606,9 +1604,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// What share of the packets that the other side sent over the last few seconds did not arrive, from 0 to 1, by the
-    /// numbers they carry (USER 11-06 "丢包率可不可以在左上角显示"). Every transport numbers its packets, and the other
-    /// side sends many times a second whether it has anything to say or not, so a number that is skipped is a packet
-    /// that got lost. Nothing while nothing arrives: how long that has been is what the ping display shows then.
+    /// numbers they carry (the user, 11-06). Every transport numbers its packets, and the other side sends many times a
+    /// second whether it has anything to say or not, so a number that is skipped is a packet that got lost. Nothing
+    /// while nothing arrives: how long that has been is what the ping display shows then.
     /// </summary>
     public float LossShare {
         get {
@@ -1888,7 +1886,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Asks the transport for its round trip, which <see cref="AverageRtt"/> gives everyone else from then on. While
     /// the transport knows none, as while Steam makes a link anew, the last one it gave stands: forgotten, the round
     /// trip fell back to one that Steam's relay never measures, 0, and the display showed 0 as things arrived again
-    /// after a long hold-up (USER 11-04 "反而有时候卡久了变成0了").
+    /// after a long hold-up (the user, 11-04).
     /// </summary>
     private void AskTransportPing() {
         try {
@@ -2013,11 +2011,11 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// while still nothing arrives; the other side's next send opens the new link, which this side waits for
     /// (<see cref="RenewalHoldMs"/>). Giving up still comes at <see cref="QuietLinkKept"/>.
     ///
-    /// USER 10-15 "断线去做": nothing from the host reached the joining player for 30 s while what they sent reached the
-    /// host throughout, and Steam called the link connected the whole time; it ended the game, and a new lobby two
-    /// minutes later connected at once. What was still on its way over the old link is lost with it, which the
-    /// numbering of the packets with reliable data makes good: what either side has not taken in goes again, in order
-    /// (see <see cref="ReliableNumbering"/>).
+    /// The user, 10-15: nothing from the host reached the joining player for 30 s while what they sent reached the host
+    /// throughout, and Steam called the link connected the whole time; it ended the game, and a new lobby two minutes
+    /// later connected at once. What was still on its way over the old link is lost with it, which the numbering of the
+    /// packets with reliable data makes good: what either side has not taken in goes again, in order (see
+    /// <see cref="ReliableNumbering"/>).
     /// </summary>
     /// <param name="quietFor">How long nothing has arrived, in milliseconds.</param>
     private void RenewStalledLink(double quietFor) {

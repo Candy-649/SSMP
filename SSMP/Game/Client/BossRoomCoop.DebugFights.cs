@@ -3,46 +3,43 @@ using UnityEngine;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// TEMPORARY debug: the fights that /1 and /2 take the players to (see BossRoomCoop.DebugCommands), found in the
-/// game's rooms by local/scripts/fight_places1129.py of the tools: every encounter (BattleScene), every boss room (the
-/// outermost object named as a boss scene, with what its objects test or mark of the save) and every creature of a
-/// room that marks as it dies that it was beaten, with the switches of the save that they mark as met or won, the door
+/// TEMPORARY debug: the fights that /1 and /2 take the players to (see BossRoomCoop.DebugCommands), found in the game's
+/// rooms by local/scripts/fight_places1129.py of the tools: every encounter (BattleScene), every boss room (the
+/// outermost object named as a boss scene, with what its objects test or mark of the save) and every creature of a room
+/// that marks as it dies that it was beaten, with the switches of the save that they mark as met or won, the door
 /// nearest to them, and where an encounter starts or the camera of a boss room holds, or its own trigger that starts
 /// it. After those, by room, the bosses that show their title as they start in a room of no other fight of the lists,
-/// and the boss of Abyss_Cocoon, whose title is of its own (USER 11-29 "哟，这也能漏，不会还有第二个这样的房间吧，加吧"), so
-/// that the numbers that the lists had keep their fights. A boss room that is a part of the fight of another, of the
-/// same room and the rooms loaded into it, is left out, and the last of the list takes its number (USER 11-29
-/// "38重复了"): the golem's camera and its rest, and the hatch of the conductor of the ward with the husks it calls. So
-/// are two encounters of the game that nobody can fight: one that nothing switches on (Dust_03), and one whose four
-/// waves hold no creature (Under_07c). And a boss that another room has the same fight of, or that only helps the
-/// players there or lies there for nothing (USER 12-01 "boss 35重复了", "45打不了", "这个次席怎么哪都能打"): the flying one
-/// of Greymoor_05, which Greymoor_08 has, the knights of Song_27, Song_25, Song_02 and Hang_07, whose fight is that of
-/// Hang_17b, and the encounter of Bone_18 of its third act, which is the one of its quest. What keeps a fight from its
-/// place in a save that went past it, and how it starts, was read room by room for those that were not fought on 11-29
-/// (USER 11-30 "昨天的log我们没打成的你都改过了吗？"). After the trips of 12-03: the hidden encounter of Bone_01 is come
-/// into from above, through the floor that gives way, as the game lets one in, which uncovers it (USER 12-03
-/// "29打的就不正常，黑的…是不是这是个隐藏房间之类的"; from its side door its cover stayed on); that of Ant_02 starts as
-/// its guard wakes, beside whom the players are put now (USER "34场位置有问题": its point, in the range that starts
-/// it, is far from the guard, who never woke); and that of the third act of Greymoor_04 from its door, whose point
-/// lay in its floor, which put the players under it (USER "44场也是错的"). The boss of Bone_15 goes by three more
-/// switches of the save, as its state machine picks its way in: one that had come in by its invasion once took that
-/// way again, to its place far to the right of the room, fell out of it and died at once at full health in the scene
-/// host's game (USER 12-03 "第5场boss有bug，找不到在哪了"). After the trips of 12-05: the encounter of Under_18 is come
-/// into by its right door, as its upper one lies over the hatch that its fight shuts, which sent the players back up
-/// at once (USER 12-05 "第18场打不了"); and that of Shadow_18 from its door, as its range lies over maggot water all
-/// through, of which the players were kept out (USER 12-03 "41能不能不要给我放蛆水里") onto the roof of the room (USER
-/// 12-05 "41遭遇战给我放到遭遇战房间上面去了"). After the trips of 12-06, the encounter of Bone_Steel_Servant is left out too,
-/// and the last of the list takes its number: the door of its room opens only by a wish, and its fight only after a
-/// talk in it, and none of its creatures came out on its trip (USER 12-06 "15场遭遇战没有怪，这个要么删了吧，那个好像是钢魂特有的").
-/// The fights that game 1.1 added (USER 12-12 "还有那个调试模式能不能把海悲丝的boss和遭遇战也放进去") stand at the end of both lists,
-/// so that the numbers that the lists had keep their fights; each was read in its room, and the ground under its point
-/// found by the colliders there (local/scripts/ground_under.py). The islands have no door but those of the boats, and
-/// the players come in out of the submersible, as in the game: it is there only once a save has it, so the trip gives
-/// it to the save, and without it they would fall into the sea, where the game never ends an entry from below. Its
-/// other door, the one for a fast travel, leaves the screen black without one. After the trips of 12-12, the players
-/// are put over the water of the boss room of Bay_Island_Basement, which has no ground in it, and on the airship before
-/// the first deck of Bay_Armada, which comes up only as a player is there: the ground that was looked for under the
-/// points of both was that far below the room, which killed them (USER 12-12 "第48场不在boss房里").
+/// and the boss of Abyss_Cocoon, whose title is of its own (the user, 11-29), so that the numbers that the lists had
+/// keep their fights. A boss room that is a part of the fight of another, of the same room and the rooms loaded into
+/// it, is left out, and the last of the list takes its number (the user, 11-29): the golem's camera and its rest, and
+/// the hatch of the conductor of the ward with the husks it calls. So are two encounters of the game that nobody can
+/// fight: one that nothing switches on (Dust_03), and one whose four waves hold no creature (Under_07c). And a boss
+/// that another room has the same fight of, or that only helps the players there or lies there for nothing (the user,
+/// 12-01): the flying one of Greymoor_05, which Greymoor_08 has, the knights of Song_27, Song_25, Song_02 and Hang_07,
+/// whose fight is that of Hang_17b, and the encounter of Bone_18 of its third act, which is the one of its quest. What
+/// keeps a fight from its place in a save that went past it, and how it starts, was read room by room for those that
+/// were not fought on 11-29 (the user, 11-30). After the trips of 12-03: the hidden encounter of Bone_01 is come into
+/// from above, through the floor that gives way, as the game lets one in, which uncovers it (the user, 12-03; from its
+/// side door its cover stayed on); that of Ant_02 starts as its guard wakes, beside whom the players are put now (the
+/// user: its point, in the range that starts it, is far from the guard, who never woke); and that of the third act of
+/// Greymoor_04 from its door, whose point lay in its floor, which put the players under it (the user). The boss of
+/// Bone_15 goes by three more switches of the save, as its state machine picks its way in: one that had come in by its
+/// invasion once took that way again, to its place far to the right of the room, fell out of it and died at once at
+/// full health in the scene host's game (the user, 12-03). After the trips of 12-05: the encounter of Under_18 is come
+/// into by its right door, as its upper one lies over the hatch that its fight shuts, which sent the players back up at
+/// once (the user, 12-05); and that of Shadow_18 from its door, as its range lies over maggot water all through, of
+/// which the players were kept out (the user, 12-03) onto the roof of the room (the user, 12-05). After the trips of
+/// 12-06, the encounter of Bone_Steel_Servant is left out too, and the last of the list takes its number: the door of
+/// its room opens only by a wish, and its fight only after a talk in it, and none of its creatures came out on its trip
+/// (the user, 12-06). The fights that game 1.1 added (the user, 12-12) stand at the end of both lists, so that the
+/// numbers that the lists had keep their fights; each was read in its room, and the ground under its point found by the
+/// colliders there (local/scripts/ground_under.py). The islands have no door but those of the boats, and the players
+/// come in out of the submersible, as in the game: it is there only once a save has it, so the trip gives it to the
+/// save, and without it they would fall into the sea, where the game never ends an entry from below. Its other door,
+/// the one for a fast travel, leaves the screen black without one. After the trips of 12-12, the players are put over
+/// the water of the boss room of Bay_Island_Basement, which has no ground in it, and on the airship before the first
+/// deck of Bay_Armada, which comes up only as a player is there: the ground that was looked for under the points of
+/// both was that far below the room, which killed them (the user, 12-12).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -83,16 +80,16 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// A fight to go to: the scene to load and the door of it to come in through, the room that holds the fight (the
     /// scene itself or one that it loads into itself), the path of its object there (the encounter, the outermost
-    /// object of the boss's room, or the creature), the switches of the save that it goes by, which are set to false
-    /// as it is to be met and won anew, and to true with a '+' before them, as it is met for the first time, as
-    /// another one is fought before it, or as what the players come in by is there only with it (the first that is set
-    /// to false and is no meeting tells that the fight is won, see IsDebugFightWon), where the player is
-    /// put, and the point over the ground there. And where a state machine of the scene chooses what of it there is,
-    /// the one that is to choose the fight, and where a hatch of the scene around the fight's room is shut until the
-    /// fight is won, that hatch, whose save is to hold it as shut too (USER 11-30 "还有失敷怨魂也没关门"). And what of that
-    /// scene the game has off for the fight, which this save has on: the husks that come to the ward once its boss is
-    /// dead (USER 12-01 "场上一直出小怪"), and the floor of the room's other fight, in the same place as this one's, of
-    /// which one stayed as the other broke (USER 12-01 "地板不会没掉").
+    /// object of the boss's room, or the creature), the switches of the save that it goes by, which are set to false as
+    /// it is to be met and won anew, and to true with a '+' before them, as it is met for the first time, as another
+    /// one is fought before it, or as what the players come in by is there only with it (the first that is set to false
+    /// and is no meeting tells that the fight is won, see IsDebugFightWon), where the player is put, and the point over
+    /// the ground there. And where a state machine of the scene chooses what of it there is, the one that is to choose
+    /// the fight, and where a hatch of the scene around the fight's room is shut until the fight is won, that hatch,
+    /// whose save is to hold it as shut too (the user, 11-30). And what of that scene the game has off for the fight,
+    /// which this save has on: the husks that come to the ward once its boss is dead (the user, 12-01), and the floor
+    /// of the room's other fight, in the same place as this one's, of which one stayed as the other broke (the user,
+    /// 12-01).
     /// </summary>
     private sealed record DebugFight(
         string Scene,

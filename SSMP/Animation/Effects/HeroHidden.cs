@@ -85,8 +85,7 @@ internal class HeroHidden : ILook {
 
     /// <summary>
     /// Whether the room hides the local hero now and shows nobody in their place, as it does for a film that it plays:
-    /// the names over the heads of all players are out of sight then (see <see cref="HidesNameOf"/>; USER 12-01
-    /// "黑寡妇的梦境里有一段看演示的，把人隐藏结果名字还在（").
+    /// the names over the heads of all players are out of sight then (see <see cref="HidesNameOf"/>; the user, 12-01).
     /// </summary>
     internal static bool RoomHidesLocalHero =>
         _watcher != null && _watcher.IsHiddenByTheRoom && !HeroRoomFigure.ShowsLocalHero;

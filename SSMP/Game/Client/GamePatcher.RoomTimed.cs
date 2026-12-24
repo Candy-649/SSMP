@@ -42,16 +42,16 @@ namespace SSMP.Game.Client;
 ///   ticks every second from when each game loaded the room (TickedPendulum; a TimedTicker in one room, a state machine
 ///   that waits 1 s between ticks in five; census of 12-17: 44 pendulums, each swing 1 s): a pendulum swung at another
 ///   moment in each game, and as each swing goes the other way from the last, could swing the other way. They swing by
-///   the time of the room all along in a session, the way and the beat alike (USER 12-17 "可以同步一下拍子呢，虽然就算同
-///   步了也有半个ping的延迟"). The game's own way to have the pendulums that swung in a row of the same kind follow the
-///   scene host's rounds (see CoopSave.PacedMachines) never reached these: they put away their state machine as they wake.
-///   Two in one room still swing by theirs, out at one tick and in at the next, and swung the other way in one of two
-///   test games than in the other (12-22): their states go by the time of the room (see <see cref="OnRegisterHears"/>).
+///   the time of the room all along in a session, the way and the beat alike (the user, 12-17). The game's own way to
+///   have the pendulums that swung in a row of the same kind follow the scene host's rounds (see
+///   CoopSave.PacedMachines) never reached these: they put away their state machine as they wake. Two in one room still
+///   swing by theirs, out at one tick and in at the next, and swung the other way in one of two test games than in the
+///   other (12-22): their states go by the time of the room (see <see cref="OnRegisterHears"/>).
 /// - The platforms and things that float up and down (FloatingPlatform, FloatingObject), each by the time that its game
 ///   has been running and a place along its sway that the platform rolled for itself as it started: the same platform
-///   was up to 0.6 higher or lower in one game than in another, and a partner on it stood in the air or in it. They sway
-///   by the time of the room in a session, from a place that the dice of the room give (see GamePatcher.RoomDice;
-///   USER 12-17 "同步一下呢").
+///   was up to 0.6 higher or lower in one game than in another, and a partner on it stood in the air or in it. They
+///   sway by the time of the room in a session, from a place that the dice of the room give (see GamePatcher.RoomDice;
+///   the user, 12-17).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

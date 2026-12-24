@@ -203,11 +203,11 @@ internal class EnemyHealthCoop {
     }
 
     /// <summary>
-    /// Divides what a hit does to the stance of a creature by the same health multiplier as its damage (USER 11-07
-    /// "联机需要处理怪物韧性，按照血条一样的处理"). A creature loses its stance once what the hits do to it adds up to a
-    /// number of its own, and players together, who had to strike it as many times more as its health was more, dazed
-    /// it as many times more in the fight than one player alone. Each hit adds less instead, and the number stays the
-    /// game's. Written down with the line of the hit.
+    /// Divides what a hit does to the stance of a creature by the same health multiplier as its damage (the user,
+    /// 11-07). A creature loses its stance once what the hits do to it adds up to a number of its own, and players
+    /// together, who had to strike it as many times more as its health was more, dazed it as many times more in the
+    /// fight than one player alone. Each hit adds less instead, and the number stays the game's. Written down with the
+    /// line of the hit.
     ///
     /// A blow of another player that comes as the creature is out of reach here (see <see cref="Blow.TooLate"/>) is
     /// added to what the hits did to it, as the game adds one while it has the creature not stunned (its state 'Unstun
@@ -246,9 +246,9 @@ internal class EnemyHealthCoop {
 
     /// <summary>
     /// Writes a line to the log of what damage took from a creature in this game: its health before and after, the
-    /// damage as given, what the co-op scaling made of it, and whose it was. USER 2026-10-20: "日志里有log伤害多少吗".
-    /// Each game writes down the damage that it takes from creatures itself: the hits of its own player, those of
-    /// another player that it replays, and those of copies of other players' attacks where they take health.
+    /// damage as given, what the co-op scaling made of it, and whose it was. The user, 2026-10-20. Each game writes
+    /// down the damage that it takes from creatures itself: the hits of its own player, those of another player that it
+    /// replays, and those of copies of other players' attacks where they take health.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="hpBefore">Its health before the damage.</param>

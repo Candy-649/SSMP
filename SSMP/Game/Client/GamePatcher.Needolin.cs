@@ -307,14 +307,14 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Whether remote performers count for a needolin check on the given target. A check within a range counts
-    /// whoever plays in it. Of the checks that hear a song anywhere in the room, every player's counts for an enemy,
-    /// which finds its players by alert ranges that are answered for either player, for a creature or NPC that sings
-    /// along by a <see cref="HeroPerformanceSingReaction"/>, for an NPC's check that sends nothing personal, and for
-    /// the timer of a fight (see <see cref="CountsEveryPerformer"/>): an NPC who sings along to the song of the player
-    /// of the game sings along to the other player's too (USER 10-23: "貌似是不会响应另一个人弹琴了。在远野这个椅子旁边的
-    /// 织姬"). Any other such check hears the player of the game alone: they usually run after the object's own trigger
-    /// zone found that player, as for thread memories, and lead into a scene of the player's own.
+    /// Whether remote performers count for a needolin check on the given target. A check within a range counts whoever
+    /// plays in it. Of the checks that hear a song anywhere in the room, every player's counts for an enemy, which
+    /// finds its players by alert ranges that are answered for either player, for a creature or NPC that sings along by
+    /// a <see cref="HeroPerformanceSingReaction"/>, for an NPC's check that sends nothing personal, and for the timer
+    /// of a fight (see <see cref="CountsEveryPerformer"/>): an NPC who sings along to the song of the player of the
+    /// game sings along to the other player's too (the user, 10-23). Any other such check hears the player of the game
+    /// alone: they usually run after the object's own trigger zone found that player, as for thread memories, and lead
+    /// into a scene of the player's own.
     /// </summary>
     /// <param name="target">The transform being checked.</param>
     /// <param name="ignoreRange">Whether the check ignores range.</param>
@@ -530,12 +530,11 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Notes an event that a needolin check sends as it heard a noise: the reaction from afar of a check whose look of
-    /// this frame turned to the noise, as no song reached its target (see <see cref="_heardNoiseOf"/>).
-    /// A noise is made at the same place in every game, by the copies that show what the player who made it did or by
-    /// the word of their game (see CoopHits.Noises), and every game hears it by the screen of any player (see
-    /// OnNoiseCreated), so each game takes the way on that it sends by itself (see <see cref="ReactsToANoise"/>; USER
-    /// 12-05 "拆吧"). The way that a song sends is the scene host's still, as it goes by where the players who play
-    /// are and who began last.
+    /// this frame turned to the noise, as no song reached its target (see <see cref="_heardNoiseOf"/>). A noise is made
+    /// at the same place in every game, by the copies that show what the player who made it did or by the word of their
+    /// game (see CoopHits.Noises), and every game hears it by the screen of any player (see OnNoiseCreated), so each
+    /// game takes the way on that it sends by itself (see <see cref="ReactsToANoise"/>; the user, 12-05). The way that
+    /// a song sends is the scene host's still, as it goes by where the players who play are and who began last.
     /// </summary>
     private static void NoteNoiseReaction(
         CheckHeroPerformanceRegionBase check,
@@ -610,10 +609,10 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// The creature that every game runs by itself (see OwnCreatures) that a state machine is of, or null. It hears
-    /// the song of every player in every game, and each number of a song of its comes from the dice of that song
-    /// (see SharedDice.RollForSong): a song that began in one game and not in the other, or was cut off there as soon
-    /// as it began, was its own dice in each game (USER 11-14 "有几次进唱歌状态刚进唱歌状态就出来了").
+    /// The creature that every game runs by itself (see OwnCreatures) that a state machine is of, or null. It hears the
+    /// song of every player in every game, and each number of a song of its comes from the dice of that song (see
+    /// SharedDice.RollForSong): a song that began in one game and not in the other, or was cut off there as soon as it
+    /// began, was its own dice in each game (the user, 11-14).
     /// </summary>
     private static GameObject? OwnCreatureOf(HutongGames.PlayMaker.Fsm? fsm) {
         return Entity.OwnCreatures.Count > 0 && fsm?.FsmComponent is { } machine && machine != null &&
@@ -849,11 +848,11 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Lets a clockwork hatchling of the local player sing to the song of another player as it does to its owner's,
-    /// while it is in the inner range of a player who plays (USER 11-06 "想离得近的话我朋友弹琴我的齿轮蜂也能唱歌"). It
-    /// looks at the range only while its flag of a song being played is set, which the game sets as the local player
-    /// starts performing, so the song of another player alone never reached it, though the range counts every player
-    /// (<see cref="OnGetAffectedState"/>). The copies of another player's hatchlings do nothing by themselves and show
-    /// the clip that their thrower's game sends (FlierCopies), the song too.
+    /// while it is in the inner range of a player who plays (the user, 11-06). It looks at the range only while its
+    /// flag of a song being played is set, which the game sets as the local player starts performing, so the song of
+    /// another player alone never reached it, though the range counts every player (<see cref="OnGetAffectedState"/>).
+    /// The copies of another player's hatchlings do nothing by themselves and show the clip that their thrower's game
+    /// sends (FlierCopies), the song too.
     /// </summary>
     private static void OnClockworkHatchlingUpdate(Action<ClockworkHatchling> orig, ClockworkHatchling self) {
         if (!NeedolinCoop.HasRemotePerformers || HatchlingHearsSong.Get(self)) {

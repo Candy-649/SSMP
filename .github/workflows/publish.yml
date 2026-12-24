@@ -5,11 +5,11 @@ name: Publish to npm and GitHub
 # with npm's trusted publishing, has the mainland mirror copy it, and puts the same files on a GitHub Release as a zip
 # with the installer and the updater (installer/upload-github.ps1). npm takes the publish from this workflow of this
 # repository alone (OIDC), so no login, token or 2FA prompt is needed anywhere: the package's settings on npmjs.com
-# name Candy-649 / SSMP / publish.yml as its trusted publisher, with npm publish allowed (USER 10-25: "这个npm login还有
-# 老是要让我打开网页认证好烦啊"). The GitHub release comes with npm rather than after the two players have played the
-# version (USER 10-25: "github和npm这样不能合并吗", then chose that): the updater in every package reads npm alone, so
-# npm reaches every player already, and the test is held for Nexus Mods. A version that npm has already, like one
-# published by hand, is left alone, its GitHub release too, which upload-github.ps1 then makes by hand.
+# name Candy-649 / SSMP / publish.yml as its trusted publisher, with npm publish allowed (the user, 10-25). The GitHub
+# release comes with npm rather than after the two players have played the version (the user's choice of 10-25): the
+# updater in every package reads npm alone, so npm reaches every player already, and the test is held for Nexus Mods.
+# A version that npm has already, like one published by hand, is left alone, its GitHub release too, which
+# upload-github.ps1 then makes by hand.
 
 on:
   push:

@@ -13,14 +13,13 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// The hits that the game deals by itself a moment after a blow of an attack that has them, one after another, to what
 /// the blow struck (HealthManager.DoLagHits, which the attack starts as its blow lands): the drill of one crest grinds
-/// on in what it struck, a slash of another strikes again for 1, a tool's poison bites. They come through no attack,
-/// so the blow went to the others and they did not: on a creature that every game runs by itself, they took health in
-/// the game of the player who struck alone. The boss at the end of the second act still had 13 in the user's game as
-/// it fell in the scene host's, which alone took the 5 that Luminary's drill ground on with after its blows, as the
-/// user's game alone took the 1 after the user's slashes (the logs of 11-24, 19:39:37 to 19:39:45; USER "伤害居然不是
-/// 可靠了吗"). Each one on such a creature goes to the others now as a blow of the player who
-/// struck, as the blow that started them did, and plays there as it played here: a wound, a block, or damage without a
-/// hit (see CoopHitUpdate.ExtraDamage).
+/// on in what it struck, a slash of another strikes again for 1, a tool's poison bites. They come through no attack, so
+/// the blow went to the others and they did not: on a creature that every game runs by itself, they took health in the
+/// game of the player who struck alone. The boss at the end of the second act still had 13 in the user's game as it
+/// fell in the scene host's, which alone took the 5 that the partner's drill ground on with after its blows, as the
+/// user's game alone took the 1 after the user's slashes (the logs of 11-24, 19:39:37 to 19:39:45; the user). Each one
+/// on such a creature goes to the others now as a blow of the player who struck, as the blow that started them did, and
+/// plays there as it played here: a wound, a block, or damage without a hit (see CoopHitUpdate.ExtraDamage).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>

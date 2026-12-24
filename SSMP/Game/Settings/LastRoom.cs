@@ -22,10 +22,9 @@ internal enum LastRoomWay {
 
 /// <summary>
 /// The game that this player joined and lost the connection to, which the multiplayer menu offers to go back to with
-/// one press (USER 12-09 "乙吧", then "改吧" to its place there: Ui.Component.LastRoomPanel), kept across a restart of
-/// the game, as after a crash. It is written as the save of a joined game loads, and goes as soon as that game ends any
-/// other way than by losing the connection: the player leaving it, or the host closing it. The player can forget it
-/// too ("不回了").
+/// one press (the user, 12-09 to its place there: Ui.Component.LastRoomPanel), kept across a restart of the game, as
+/// after a crash. It is written as the save of a joined game loads, and goes as soon as that game ends any other way
+/// than by losing the connection: the player leaving it, or the host closing it. The player can forget it too ("不回了").
 /// </summary>
 internal class LastRoom {
     /// <summary>

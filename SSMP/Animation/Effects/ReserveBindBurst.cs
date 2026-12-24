@@ -6,12 +6,11 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Animation.Effects;
 
 /// <summary>
-/// The burst of a bind with the reserve bind, the bind kept for when the silk runs out: as the bind bursts out, the game
-/// shatters the reserve at the hero, with a flash and a strike of the needle ("Reserve Bind Burst" of the hero's Bind
-/// state machine, three things from the pool at the hero). The other players saw a bind like any other, which now shows
-/// them as well (USER 12-17 "都加"), as copies at the character, without what is for the local player alone: what
-/// shakes the camera and the controller, and the lines that the shatter throws over the whole screen (10-25 "不要周围
-/// 那种射线").
+/// The burst of a bind with the reserve bind, the bind kept for when the silk runs out: as the bind bursts out, the
+/// game shatters the reserve at the hero, with a flash and a strike of the needle ("Reserve Bind Burst" of the hero's
+/// Bind state machine, three things from the pool at the hero). The other players saw a bind like any other, which now
+/// shows them as well (the user, 12-17), as copies at the character, without what is for the local player alone: what
+/// shakes the camera and the controller, and the lines that the shatter throws over the whole screen (10-25).
 /// </summary>
 internal class ReserveBindBurst : AnimationEffect {
     /// <summary>

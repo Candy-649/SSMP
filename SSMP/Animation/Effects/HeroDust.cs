@@ -464,10 +464,10 @@ internal class HeroDust : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Starts dust of running under another player's character, which runs with them until it stops, or keeps it running
-    /// if it runs already. Dust whose ground or kind changed starts anew, as the player's own changed, and so does dust
-    /// whose strands of the silkspeed anklets came or went: the game plays them with the hero's own dust of a sprint
-    /// while the anklets are on (RunEffects.Update, SprintmasterEffects; USER 12-17 "都加").
+    /// Starts dust of running under another player's character, which runs with them until it stops, or keeps it
+    /// running if it runs already. Dust whose ground or kind changed starts anew, as the player's own changed, and so
+    /// does dust whose strands of the silkspeed anklets came or went: the game plays them with the hero's own dust of a
+    /// sprint while the anklets are on (RunEffects.Update, SprintmasterEffects; the user, 12-17).
     /// </summary>
     private static void KeepRun(
         GameObject? prefab,
@@ -588,9 +588,9 @@ internal class HeroDust : AnimationEffect, ILook {
     /// Makes dust from the game's own for the character of another player, switched off, at a place, made as every copy
     /// of what a player does is made (see <see cref="HeroCopies.Make(GameObject, Transform, GameObject)"/>: quiet,
     /// playing unseen and dressed as that character), and without what on it makes sound. The noise that creatures hear
-    /// it makes, as the other player's own dust makes it in their game (USER 12-05 "复制品也是一个大黄蜂"; see
-    /// GamePatcher.OnNoiseCreated). It is made rather than taken from the game's pool, so that nothing goes missing from
-    /// the local hero's own dust; its end, which would put it back in the pool, destroys it. The spark of another
+    /// it makes, as the other player's own dust makes it in their game (the user, 12-05; see
+    /// GamePatcher.OnNoiseCreated). It is made rather than taken from the game's pool, so that nothing goes missing
+    /// from the local hero's own dust; its end, which would put it back in the pool, destroys it. The spark of another
     /// player's harpoon striking a wall (see <see cref="HeroHarpoon"/>) and the streak of a hit on another player (see
     /// <see cref="HeroHit"/>) are made this way too.
     /// </summary>

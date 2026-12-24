@@ -13,10 +13,10 @@ namespace SSMP.Game.Client.Save;
 /// is behind or ahead at the same one, and makes that up as it goes on, as a creature does that a state machine takes
 /// round (see CoopSave.OwnRounds). It never jumps. Nothing told of such a path before: after a blow that knocked it
 /// back or a frame that took long, a crawler was as far behind for good, 3 apart in the middle of two fights (four of
-/// them, two test games of 12-23; USER 12-22 "不看人的步骤不等房主不代表不用房主发来的信息校准啊"). One that rests
-/// on its way rests where that one does: from the same turn on, it walks as long until its next rest. As far behind on
-/// its way, but resting at the same time, a guard of the docks made up its way, rested that much sooner for it, and was
-/// as far ahead after it, up to 3 apart for 18 s (two test games, 12-23).
+/// them, two test games of 12-23; the user, 12-22). One that rests on its way rests where that one does: from the same
+/// turn on, it walks as long until its next rest. As far behind on its way, but resting at the same time, a guard of
+/// the docks made up its way, rested that much sooner for it, and was as far ahead after it, up to 3 apart for 18 s
+/// (two test games, 12-23).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

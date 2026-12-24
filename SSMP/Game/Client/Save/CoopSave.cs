@@ -1088,8 +1088,7 @@ internal partial class CoopSave {
     /// looked up (GetCurrentMarker), so every update would be dropped there as if no save were loaded. One that comes
     /// then waits for the next room instead, in the order it came. A partner who rode right after the local player had
     /// what the passing of time rolled for them reach this game during its own ride, among it whether the seller of
-    /// maps was out, and the two saves stayed apart in it for the rest of the session (USER 10-12, "有不一致，我这里
-    /// ……不用敲环就在，但是我朋友那边需要敲").
+    /// maps was out, and the two saves stayed apart in it for the rest of the session (the user, 10-12).
     /// </summary>
     public void OnCoopSaveUpdate(CoopSaveUpdate update) {
         // Not the ones about joining a host from the menu, which read nothing of the loaded save: a host on a ride who
@@ -1493,7 +1492,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes the players of a session of the loaded co-op save: those it was aligned with if it was joined with just
     /// now, and everyone else on the server. A co-op save isn't bound to its players beyond the session, as the user
-    /// decided on 2026-10-11 ("下次联机重新记"): the next session takes whoever is in it.
+    /// decided on 2026-10-11: the next session takes whoever is in it.
     /// </summary>
     private void StartRoster(CoopSaveMarker marker, int slot) {
         if (_freshMarkerSlot != slot) {
@@ -1559,9 +1558,9 @@ internal partial class CoopSave {
     /// The line of a held player, which says who they wait for. No key stops waiting any more. The players of a session
     /// are whoever is in it this time (2026-10-11), so a held player waits for players who are loading or who come
     /// back, and the key that made the save a normal save was pressed by accident: a host clicked the left stick in
-    /// while their partner loaded into the save, and the partner could not move from then on (2026-10-14, the user:
-    /// "把不等了删掉"). A player who wants to stop waiting pauses and goes to the menu, where a co-op save chosen with
-    /// nobody else on the server becomes a normal save on a second choice.
+    /// while their partner loaded into the save, and the partner could not move from then on (2026-10-14, the user). A
+    /// player who wants to stop waiting pauses and goes to the menu, where a co-op save chosen with nobody else on the
+    /// server becomes a normal save on a second choice.
     /// </summary>
     private void UpdateHoldPrompt() {
         var prompt = _uiManager.CoopPrompt;
@@ -1777,8 +1776,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// What playing a save alone means for when it plays together again, which a player is told as their co-op save is
-    /// made a normal save (USER 12-08 "联机存档同步会同步掉boss或者剧情之类的在解开锁时应该知情"): its world goes by the
-    /// host's then (see CoopSave.HostSync).
+    /// made a normal save (the user, 12-08): its world goes by the host's then (see CoopSave.HostSync).
     /// </summary>
     private static string SoloThenTogether => Lang.Pick(
         "When it plays together again, its world follows the host's: if you join someone, the bosses that you beat " +
@@ -1978,9 +1976,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Chooses the save that played in the last room for the player going back to it, as their own press on it does:
-    /// the one press of "回到房间" stands for this one too (USER 12-09 "乙吧"). A save of the last act
-    /// has its black threads broken first, one press at a time as the game takes them (SaveSlotButton.TryEnterSave). A
-    /// player who leaves the save menu meanwhile, and the game with it, has nothing chosen for them.
+    /// the one press of "回到房间" stands for this one too (the user, 12-09). A save of the last act has its black threads
+    /// broken first, one press at a time as the game takes them (SaveSlotButton.TryEnterSave). A player who leaves the
+    /// save menu meanwhile, and the game with it, has nothing chosen for them.
     /// </summary>
     /// <param name="slot">The save slot that played in the last room.</param>
     private IEnumerator ChooseRejoinSave(int slot) {
@@ -2425,7 +2423,7 @@ internal partial class CoopSave {
     /// the server finds (see CoopTargets.SceneHost), but not on the debug trip out of the room (see
     /// <see cref="SendToRoomMembers"/>). No game knew which player is the scene host, and such a word went to every
     /// member in the room, the others leaving it be: the catch of a player, the strike back at their blow and the steps
-    /// of a move that their game leads (USER 12-10 "之前顶的散装规则不用删吗").
+    /// of a move that their game leads (the user, 12-10).
     /// </summary>
     private void SendToSceneHost(CoopSaveUpdate update) {
         if (IsLeavingOnDebugTrip?.Invoke() == true) {

@@ -8,9 +8,9 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Has a creature answer a wound at the player who dealt it, whichever player it goes after, in every game, as each
-/// plays what a blow sets off (see CoopSave.OwnBlows; USER 10-22: "问题是主机那边也应该朝打它的那个人那里飞啊，凭啥改客机的反应啊"). What a wound
-/// takes a creature to - a turn to the one who struck it, a flight off to a distance from them, a dodge away - aims
-/// at the player it goes after, and one that went after one player answered the other one's blows at the first.
+/// plays what a blow sets off (see CoopSave.OwnBlows; the user, 10-22). What a wound takes a creature to - a turn to
+/// the one who struck it, a flight off to a distance from them, a dodge away - aims at the player it goes after, and
+/// one that went after one player answered the other one's blows at the first.
 ///
 /// Now the creature goes after the player who dealt a wound from the moment the wound plays. One that the wound took
 /// nowhere goes back to whom it went after at once. One that fought no player yet goes on after them, as one does in a
@@ -21,9 +21,9 @@ namespace SSMP.Game.Client;
 ///
 /// One that makes a move at one player - strikes back at their blow, catches them - aims what it does at the one it
 /// makes the move at until the move is through, whoever wounds it meanwhile (see HoldForMove): turned to the other
-/// halfway through, the knight's counter at a blow of the user caught nobody (USER 11-18 "反击好像也没有每次都抓到我").
-/// The wound of another is answered here as any, and what the creature does from the state the wound takes it to out
-/// of the move, like the knight's stun, goes by the one who dealt it.
+/// halfway through, the knight's counter at a blow of the user caught nobody (the user, 11-18). The wound of another is
+/// answered here as any, and what the creature does from the state the wound takes it to out of the move, like the
+/// knight's stun, goes by the one who dealt it.
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -211,8 +211,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// Where the player who dealt the last wound of a creature stood as it landed, before the creature starts its next
     /// move (see <see cref="AnswerWound"/>), or null: what the creature does later out of that wound, and what it tells
-    /// another to do, looks there, as what it did at the wound did (USER 11-29 "被打晕的时候顺带发来打晕boss的那个人那时候的
-    /// 位置，然后根据这个位置晕或者死掉或者被吓到").
+    /// another to do, looks there, as what it did at the wound did (the user, 11-29).
     /// </summary>
     /// <param name="creature">The creature, or one of its parts.</param>
     internal static Vector3? WoundLookOf(GameObject creature) {

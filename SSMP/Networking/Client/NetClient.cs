@@ -334,11 +334,11 @@ internal class NetClient : IDisposable {
             _chunkSender.ProcessReceivedData((SliceAckData) sliceAckData);
         }
 
-        // Then the packet manager handles the rest of the packet data once the server accepted the connection: what came
-        // while the connection was still being made is kept until then, and handled first, in the order it came. The
-        // server sent it for this connection and its packets are acknowledged already, so it is never sent again: it
-        // used to be dropped, as a host's word that they were ready was, sent as this player joined, who then waited
-        // in the waiting room for it forever (USER 10-25)
+        // Then the packet manager handles the rest of the packet data once the server accepted the connection: what
+        // came while the connection was still being made is kept until then, and handled first, in the order it came.
+        // The server sent it for this connection and its packets are acknowledged already, so it is never sent again:
+        // it used to be dropped, as a host's word that they were ready was, sent as this player joined, who then waited
+        // in the waiting room for it forever (the user, 10-25)
         List<ClientUpdatePacket>? cameBefore = null;
         lock (_connectionLock) {
             switch (ConnectionStatus) {

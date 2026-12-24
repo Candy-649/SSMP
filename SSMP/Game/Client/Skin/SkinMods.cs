@@ -116,10 +116,10 @@ internal static class CustomizerPacks {
             }
         }
 
-        // A skin downloaded from Nexus Mods unpacks into a folder named after the file with the mod, the version and the
-        // time after it, which one player keeps and another cuts down to the name: the friend's skin was there, in a
-        // folder of that name with what came after it, and its files differed by two images that the player had
-        // renamed, so neither the files nor the name found it (USER 10-24: "在她那边我穿的就是斗篷换色了")
+        // A skin downloaded from Nexus Mods unpacks into a folder named after the file with the mod, the version and
+        // the time after it, which one player keeps and another cuts down to the name: the friend's skin was there, in
+        // a folder of that name with what came after it, and its files differed by two images that the player had
+        // renamed, so neither the files nor the name found it (the user, 10-24)
         var bare = BareName(wanted.Name);
         foreach (var pack in packs) {
             if (string.Equals(BareName(pack.Name), bare, StringComparison.OrdinalIgnoreCase)) {
@@ -148,8 +148,7 @@ internal static class CustomizerPacks {
         try {
             foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) {
                 // The same skin with one of its images switched off, as the image of the title screen was here, had
-                // another fingerprint, so the game of a player who has it all on didn't know it (USER 10-24: "这次换我这边
-                // 认不出来了")
+                // another fingerprint, so the game of a player who has it all on didn't know it (the user, 10-24)
                 var name = file.EndsWith(".off", StringComparison.OrdinalIgnoreCase) ? file[..^4] : file;
                 if (!name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) {
                     continue;
@@ -542,8 +541,7 @@ internal static class PlayerColorMod {
     /// leaves the colour of the last flash in place when a flash ends, which its own shaders show nothing of at
     /// nothing, but Player Color's shader still tints the hero with it: after the orange flashes of hot coals the
     /// friend's hero stayed yellow, with a pale purple cloak, until the next white flash, which a hit of the needle
-    /// gives as it brings silk (USER 10-24: "被岩块烫过一下之后脸就会一直黄，飞针一下又好了"). White is what the game
-    /// itself leaves once a flash is cancelled.
+    /// gives as it brings silk (the user, 10-24). White is what the game itself leaves once a flash is cancelled.
     /// </summary>
     public static void HookFlashes() {
         if (_flashHooked || Plugin == null) {
@@ -596,13 +594,12 @@ internal static class PlayerColorMod {
 
     /// <summary>
     /// Keeps Player Color from colouring anything in this game while the player's own Hornet wears a skin
-    /// (<see cref="OwnSkin.Worn"/>), whatever colour is chosen in it, connected or not (USER 11-01: "我们都用其他皮肤了就
-    /// 不要启动这个player color，不管选了什么颜色都不应该启动player color"). Player Color colours whatever draws from an
-    /// atlas that it has a mask of: never the art of a skin, which has none, but everything the skin has no art for, as
-    /// the spike balls a player throws, which lost the purple of their poison on the thrower's own screen, while the
-    /// games of the others drew their copies with its shader too. Its colour and its switch stay as they are in its own
-    /// settings, and colour again once Hornet wears the game's own look. Nor does it read its masks while it colours
-    /// nothing (see <see cref="ReadMasksOnlyToColour"/>).
+    /// (<see cref="OwnSkin.Worn"/>), whatever colour is chosen in it, connected or not (the user, 11-01). Player Color
+    /// colours whatever draws from an atlas that it has a mask of: never the art of a skin, which has none, but
+    /// everything the skin has no art for, as the spike balls a player throws, which lost the purple of their poison on
+    /// the thrower's own screen, while the games of the others drew their copies with its shader too. Its colour and
+    /// its switch stay as they are in its own settings, and colour again once Hornet wears the game's own look. Nor
+    /// does it read its masks while it colours nothing (see <see cref="ReadMasksOnlyToColour"/>).
     /// </summary>
     public static void KeepOffUnderSkins() {
         if (_keepOffTried || Plugin is not { } plugin) {
@@ -651,9 +648,9 @@ internal static class PlayerColorMod {
     /// <summary>
     /// Has Player Color read all of its masks as the first room loads, as it may be set to, only if it colours the
     /// player's own Hornet then: its colour is switched on and she wears the game's own look. Else it reads none then,
-    /// and each the first time it colours with it, as it does when set not to read them all (USER 12-06: "player color
-    /// 之前不是就说改成只有在使用换色斗篷的时候才active吗"). It read all 70 of them, some 5 GB of the game's memory, in the
-    /// games of both players of 12-05, in which Hornet wore a skin and it coloured nothing.
+    /// and each the first time it colours with it, as it does when set not to read them all (the user, 12-06). It read
+    /// all 70 of them, some 5 GB of the game's memory, in the games of both players of 12-05, in which Hornet wore a
+    /// skin and it coloured nothing.
     /// </summary>
     private static void ReadMasksOnlyToColour(BaseUnityPlugin plugin) {
         Hooks.Change(

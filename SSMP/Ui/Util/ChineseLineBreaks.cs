@@ -7,9 +7,9 @@ namespace SSMP.Ui.Util;
 /// <summary>
 /// Gives a text the places to break a line that Chinese has, for the text of Unity's own UI (Text). Unity breaks a line
 /// only at a space, or else where a word runs past the edge, and a word that doesn't fit after the last space of a line
-/// goes down to the next line whole. Chinese has no spaces, so a stretch of it that comes after a space, as after a name
-/// written in English, was one word that went down whole, and left the line above it short (USER 10-25:
-/// "文字排版好像有问题", on the note of the outlines, after "来自另一个模组 Player Color，作者").
+/// goes down to the next line whole. Chinese has no spaces, so a stretch of it that comes after a space, as after a
+/// name written in English, was one word that went down whole, and left the line above it short (the user, 10-25, on
+/// the note of the outlines, after).
 ///
 /// Each place where Chinese may break a line gets a space of the smallest size, a pixel high, which Unity breaks a line
 /// at and which takes next to no room: between two Chinese characters, and between a Chinese one and one of another

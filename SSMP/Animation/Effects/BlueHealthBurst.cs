@@ -8,7 +8,7 @@ namespace SSMP.Animation.Effects;
 /// <summary>
 /// The burst of the plasmium phial as the hero goes over into its state: at the frame of its clip that the game waits
 /// for, the hero's whole sprite flashes blue ("Lifeblood State Burst" of the hero's Tool Attacks, flashHealBlue). The
-/// burst itself shows on the character already (see ToolCopyRules); the flash now too (USER 12-17 "都加").
+/// burst itself shows on the character already (see ToolCopyRules); the flash now too (the user, 12-17).
 /// </summary>
 internal class BlueHealthBurst : AnimationEffect {
     /// <summary>

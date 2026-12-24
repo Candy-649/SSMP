@@ -12,7 +12,7 @@ namespace SSMP.Game.Client;
 /// Parts of the room that roll their own dice as they start or move, with no player in it, which every game rolled by
 /// itself, so that the same part did a different thing in each. Each rolls now by dice that every game has alike: those
 /// of its place in the room, the visit of the room, what it rolls, and how many times it rolled that before in the
-/// visit (USER 12-17 "长矛为啥随机延迟不同步，不就是同步个骰子的事？", of the gates "随即延迟。。。同步一下种子"):
+/// visit (the user, 12-17, of the gates):
 /// - What a part switches on a moment after it is switched on itself (ActivateObjectRandomDelay): the spears that each
 ///   wave of a fight in a dream brings up, 0-0.05 s or 0-0.5 s apart, came up at another moment in each game.
 /// - How far a part is turned as it starts (RandomRotationRange): those same spears, by up to 3 degrees, and the many
@@ -21,8 +21,8 @@ namespace SSMP.Game.Client;
 ///   that flip in another, 0-0.3 s.
 /// - Where along its sway a floating platform starts (FloatingPlatform.Start), which sways by the time of the room as
 ///   well (see GamePatcher.RoomTimed).
-/// - Where around its place a mine of a boss's room comes up, each time it does (MegaJellyZap.OnEnable,
-///   up to half a unit each way): the same mine was up to a unit off in another game (USER 12-17 "那就同步骰子").
+/// - Where around its place a mine of a boss's room comes up, each time it does (MegaJellyZap.OnEnable, up to half a
+///   unit each way): the same mine was up to a unit off in another game (the user, 12-17).
 /// - Which of its children a group lets out (ActivateRandomChild.DoActivateRandomChildren): the next worm of a group
 ///   that burrows, how the drillers of a room are laid out, what a barrel looks like (see CoopSave.RoomPicks).
 /// - Which of its children a group is made of as it is switched on (ActivateRandomChildren), outside the maze: the
@@ -31,14 +31,13 @@ namespace SSMP.Game.Client;
 ///   touches of each player counted for themselves.
 ///
 /// How many times a part rolled is counted by each game, and told by the scene host's game with each roll, as the
-/// larvae's rounds are (see GamePatcher.PlainCreatures; USER 11-30 "如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"):
-/// counted by each game alone, a game that came into the room after a part had rolled began at the first round, and
-/// rolled another round than the other games for as long as it stayed (USER 12-18 "这个为啥不每次骰都把第几轮发过去校准，
-/// 这样客机下一轮不就对了嘛", "为什么这里差了就一直岔了"). A player who comes in hears how many times each part rolled
-/// there since the room had loaded. A game counts by how many rolls it is ahead of the words or behind them (see
+/// larvae's rounds are (see GamePatcher.PlainCreatures; the user, 11-30): counted by each game alone, a game that came
+/// into the room after a part had rolled began at the first round, and rolled another round than the other games for as
+/// long as it stayed (the user, 12-18). A player who comes in hears how many times each part rolled there since the
+/// room had loaded. A game counts by how many rolls it is ahead of the words or behind them (see
 /// <see cref="RoomRoll.Ahead"/>): it kept only whether it had rolled since the last word, so that two touches of an egg
-/// within a word's way had the first word put it back to the round after that one, and it rolled another round than
-/// the scene host's at about half of such touches from then on (review of 12-22, counted in a model of it).
+/// within a word's way had the first word put it back to the round after that one, and it rolled another round than the
+/// scene host's at about half of such touches from then on (review of 12-22, counted in a model of it).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

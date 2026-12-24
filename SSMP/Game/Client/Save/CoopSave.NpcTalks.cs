@@ -8,10 +8,10 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// The talks of the players with the people of the room, which make a person busy in every game until they end (see
-/// BusyPeople; USER 12-20 "你最好是可以让npc在对话中不会被打飞，类似于一个繁忙状态，这时候只能进对话不能做别的惊吓之类的动
-/// 作"): the game of each player tells the others in the room as a talk of its player starts and as it ends, and a member
-/// who comes in is told the talks there are. A person who is busy takes no blow and hears no noise; another player may
-/// still talk to them. With three or four players, a person is busy while any of them talks to them.
+/// BusyPeople; the user, 12-20): the game of each player tells the others in the room as a talk of its player starts
+/// and as it ends, and a member who comes in is told the talks there are. A person who is busy takes no blow and hears
+/// no noise; another player may still talk to them. With three or four players, a person is busy while any of them
+/// talks to them.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

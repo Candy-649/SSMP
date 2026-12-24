@@ -114,8 +114,8 @@ internal class MagnetiteDice : ShieldBurst {
 }
 
 /// <summary>
-/// The shell of the deep pearl, which bursts as it takes a mask off a blow (HeroController.UseDeepPearl; USER 12-17
-/// "都加").
+/// The shell of the deep pearl, which bursts as it takes a mask off a blow (HeroController.UseDeepPearl; the user,
+/// 12-17).
 /// </summary>
 internal class DeepPearl : ShieldBurst {
     /// <inheritdoc/>

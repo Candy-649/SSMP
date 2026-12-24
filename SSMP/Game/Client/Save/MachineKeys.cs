@@ -11,9 +11,9 @@ namespace SSMP.Game.Client.Save;
 /// every game that loaded the object, after a '#' ("Control#2"). The game finds a state machine by its name among those
 /// that are switched on, in the order in which they were switched on, so that one of two of a name was found for the
 /// other: a child of the hunters has two called 'Control', and the step of one, taken by its name for the other's,
-/// threw (the user's log of 11-29, 20:28:44.516), and what the two rolled and told was counted as one machine's (USER
-/// 12-09 "那别的共用名字怎么办（，万一12/11丝之歌dlc出了还有别的类似的咋办", "做吧"). What names a state machine of the
-/// room that the code knows by its name alone, like the controller of a kind of fight, names the first of that name.
+/// threw (the user's log of 11-29, 20:28:44.516), and what the two rolled and told was counted as one machine's (the
+/// user, 12-09). What names a state machine of the room that the code knows by its name alone, like the controller of a
+/// kind of fight, names the first of that name.
 /// </summary>
 internal static class MachineKeys {
     /// <summary>

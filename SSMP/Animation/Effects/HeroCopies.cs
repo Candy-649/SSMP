@@ -11,11 +11,11 @@ namespace SSMP.Animation.Effects;
 /// <summary>
 /// The copies that show what other players do: their slashes, strikes, silk skills, binds, tools and the rest are
 /// copies of the local hero's own objects, or of the game's own, as the game has each of those once. A copy drew from
-/// the same sheets of sprites as its original, so it showed in the local player's skin and cloak colour (USER 10-23,
-/// "攻击之类的不可以联机另一边也看得到变化嘛"). Each copy is now dressed as the character of the player it shows,
-/// before anything on it wakes: it draws from that character's own copies of the sheets, which wear what that player
-/// wears, as the character itself does. Before anything wakes, as Player Color decides once for each object, the first
-/// time it is drawn, whether it is the local player's to colour.
+/// the same sheets of sprites as its original, so it showed in the local player's skin and cloak colour (the user,
+/// 10-23). Each copy is now dressed as the character of the player it shows, before anything on it wakes: it draws from
+/// that character's own copies of the sheets, which wear what that player wears, as the character itself does. Before
+/// anything wakes, as Player Color decides once for each object, the first time it is drawn, whether it is the local
+/// player's to colour.
 /// </summary>
 internal static class HeroCopies {
     /// <summary>
@@ -40,9 +40,8 @@ internal static class HeroCopies {
     /// copy of a part of the hero is made from (see <see cref="CleanOriginal"/>). A copy was made from the hero as it
     /// was when the copy was first needed, and is kept on the character and shown again and again, so it showed what
     /// the local player's game had done to the part by then for good: the friend saw none of the user's thread storms
-    /// that her game had first copied while she lay in her cocoon, even standing, and saw those that it had copied while
-    /// she stood (USER 12-05 "灵丝风暴是很明显的一个白圈，但是她那边只有她炸开的，没有环绕在我周围的", "那场两次风暴她都没
-    /// 看到", "就是很正常的风暴，她也没看到", "有没有更干净一点的做法").
+    /// that her game had first copied while she lay in her cocoon, even standing, and saw those that it had copied
+    /// while she stood (the user, 12-05).
     /// </summary>
     private static GameObject? _cleanParts;
 
@@ -220,10 +219,10 @@ internal static class HeroCopies {
     /// <summary>
     /// Keeps a copy that shows what another player does from shaking the local player's screen, rumbling their
     /// controller, standing their game still for a moment and blooming their view, which are for the player whose it
-    /// is, and from showing the rune of the shaman's crest by the local player's crest. The streak of a hit
-    /// that took two masks stood the whole game still about 0.08 s, as the hurt player's own streak does in their game,
-    /// at each such hit of another player: 21 of 21 in the logs of 12-12, where a hit of one mask stood nothing still
-    /// (USER 12-15 "改掉吧").
+    /// is, and from showing the rune of the shaman's crest by the local player's crest. The streak of a hit that took
+    /// two masks stood the whole game still about 0.08 s, as the hurt player's own streak does in their game, at each
+    /// such hit of another player: 21 of 21 in the logs of 12-12, where a hit of one mask stood nothing still (the
+    /// user, 12-15).
     ///
     /// The copy is one that was made and not taken from the game's pool, so nothing goes missing from what the local
     /// player's own game shows next: put back into the pool as it ends, it is destroyed, as the pool does not know it.
@@ -285,8 +284,7 @@ internal static class HeroCopies {
     /// Has the animations of a copy go on while nobody sees it. Many of the game's effects stand still off the screen,
     /// where the hero whose they are never is, but another player's character often is: the copy of one that they set
     /// off there stood still at its start until they came into sight, and played then. Their sawtooth circlet spun as
-    /// they came in without having used it there; their charged slashes stand still the same way (USER 12-22 "我朋友的锯齿环有些时候还是会在进我画面的
-    /// 时候播放呢，哪怕进我画面的时候没用环").
+    /// they came in without having used it there; their charged slashes stand still the same way (the user, 12-22).
     /// </summary>
     /// <param name="copy">The copy, before anything on it wakes.</param>
     public static void PlayUnseen(GameObject copy) {

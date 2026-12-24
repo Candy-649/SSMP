@@ -7,12 +7,12 @@ using UnityEngine;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// The people of the room who are in a talk with a player, who are busy until it ends (USER 12-20 "你最好是可以让npc在对话
-/// 中不会被打飞，类似于一个繁忙状态，这时候只能进对话不能做别的惊吓之类的动作"): no blow of anyone moves them, a player's or a
-/// thing's, in any game, and nothing startles them, a noise or the body of another player. Another player may still start
-/// a talk with them. In a game of one player nobody can strike a person they talk to; with others in the room, the
-/// partner's blow, played in the talker's game, knocked the wounded flea of the caravan out of its talk, whose end, which
-/// gives the talker their controls back, then never came (the user's log of 12-20, 20:32:40.651: "Talk -> In Air").
+/// The people of the room who are in a talk with a player, who are busy until it ends (the user, 12-20): no blow of
+/// anyone moves them, a player's or a thing's, in any game, and nothing startles them, a noise or the body of another
+/// player. Another player may still start a talk with them. In a game of one player nobody can strike a person they
+/// talk to; with others in the room, the partner's blow, played in the talker's game, knocked the wounded flea of the
+/// caravan out of its talk, whose end, which gives the talker their controls back, then never came (the user's log of
+/// 12-20, 20:32:40.651: "Talk -> In Air").
 ///
 /// A person is the object of the character that the talk is with (an NPCControlBase) with everything under it, like the
 /// part that takes their blows, and the object of each state machine that runs the talk; and a part elsewhere that takes

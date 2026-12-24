@@ -539,11 +539,10 @@ internal sealed class ToldValues {
     /// that its state machine left put somewhere, under the name of the variable that holds it (see CoopSave's
     /// PiecesPutBy). Each game holds its own of it in that variable, and the other game puts its own there. The
     /// grasshopper of the clover woods casts rays from a mark that it puts on the player it goes after, and pushes the
-    /// mark out only once they hit nothing: the user's game had its rays hit where those of Luminary's game did not,
-    /// stopped there for the scene host's step, which went on, and teleported onto the mark where it lay, on Luminary,
-    /// beside whom the user stood and was hurt, 8.4 from where it came out in her game (both logs of 12-01,
-    /// 22:13:43.476 and 22:13:44.007; USER 12-03
-    /// "房主直接把结果发过来呢（，就是重投完的结果，然后客机直接执行。别管什么通不通的了", "做吧").
+    /// mark out only once they hit nothing: the user's game had its rays hit where those of the partner's game did not,
+    /// stopped there for the scene host's step, which went on, and teleported onto the mark where it lay, on the
+    /// partner, beside whom the user stood and was hurt, 8.4 from where it came out in her game (both logs of 12-01,
+    /// 22:13:43.476 and 22:13:44.007; the user, 12-03).
     /// </summary>
     private sealed record PlacedAt(Vector3 Position);
 

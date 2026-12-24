@@ -39,7 +39,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// user's log of 11-29); the word that the health came to none waited for the blow (the boss fell a blow early in the
 /// other game, 11-22); the blow that a creature had died of was not played (creatures died up to three times, 11-29);
 /// and a break was told at the end of the frame. A strike that waited for a move was played after the steps that had
-/// come behind it there (USER 12-22 "改吧", of "先说'砍中了'，再说它做了什么").
+/// come behind it there (the user, 12-22).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

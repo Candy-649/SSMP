@@ -12,12 +12,12 @@ namespace SSMP.Game.Client.Save;
 /// room counts in the journal of every player there, as each of their games has it die, but a member in another room
 /// took no kill of it, and nor did one who came in after it died: a creature that is met once, like the flea that a
 /// cage holds, was missing from their journal for good, unless they joined a host who had it, whose kills a joining
-/// save takes as it loads (see CoopHostSync.MergeJournal), and the host never had it (11-27 research; USER "第二条补").
-/// Every kill that a game records now goes to the members in other rooms. One whose journal has no kill of that
-/// creature yet takes one, and one whose entry of it is short of whole takes the rest when the kill gave the whole
-/// entry at once, as the deaths of some creatures and some state machines do. Nothing else is taken: what the others
-/// kill does not add up in a member's own journal, which counts the kills of their own room by itself. It is taken
-/// quietly, without the game's word of a new entry.
+/// save takes as it loads (see CoopHostSync.MergeJournal), and the host never had it (11-27 research; the user). Every
+/// kill that a game records now goes to the members in other rooms. One whose journal has no kill of that creature yet
+/// takes one, and one whose entry of it is short of whole takes the rest when the kill gave the whole entry at once, as
+/// the deaths of some creatures and some state machines do. Nothing else is taken: what the others kill does not add up
+/// in a member's own journal, which counts the kills of their own room by itself. It is taken quietly, without the
+/// game's word of a new entry.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

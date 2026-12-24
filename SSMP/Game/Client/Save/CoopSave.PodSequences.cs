@@ -13,8 +13,7 @@ namespace SSMP.Game.Client.Save;
 /// (BouncePodSequence, in three rooms). The bells are bounce pods, which in a room with the partner are each player's
 /// own: the copy of the partner's attack leaves the one here alone, so that a bell flings only the player who struck it
 /// (CoopHits.PersonalTypes, GamePatcher.IgnoreRemoteHit). So each game heard only its own player's strikes and judged
-/// them by itself, and each player played a tune of their own (USER 10-12, "有个跟随演示的音调敲不同的钟的机制没有同步，
-/// 我俩各敲各的").
+/// them by itself, and each player played a tune of their own (the user, 10-12).
 ///
 /// A strike now counts for the one music box of the room. The game of the player who struck a bell tells the other
 /// games in the room, which ring that bell - the sound and the swing of the bell alone, no fling and no hit effects -

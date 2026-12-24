@@ -18,20 +18,18 @@ namespace SSMP.Game.Client.Entity;
 /// objects take them (see CoopHits.IsRoomObject), and the state that the scene host's game has it in (see
 /// CoopSave.OwnCreatures).
 ///
-/// Begun as a trial of keeping to the game's own creature and sending what is listed, rather than showing a copy of
-/// it whose every state machine the mod has to teach (USER 11-14, "用游戏本身那只，更像是一种白名单",
-/// "先微微试一下"; 11-15 "再也不想干复制品这种蠢事了").
+/// Begun as a trial of keeping to the game's own creature and sending what is listed, rather than showing a copy of it
+/// whose every state machine the mod has to teach (the user, 11-14; 11-15).
 ///
 /// The rocks that a boss's fight lets fall are run so too, though they have no health. Which ones fall is the fight's
 /// own roll, the same in every game, and each one's steps are the scene host's as a creature's are.
 ///
 /// The scene host's game decides every way of a boss that goes by where the players are, and whom it goes after; every
-/// other game plays each move that comes from there itself, with the same dice, rather than deciding it (USER 11-15
-/// "总之以房主那边传过来的招式为单位。尽量需要的随机数就一起过来"). Its parts with state machines of their own, like the
-/// hands of a boss and the blades on them, which leave it as the fight wakes them and aim at the player it goes after,
-/// each roll under their own place in the room as the creature does, go after whom the creature goes after, and take
-/// the steps by which they look at a player from the scene host's game as the creature does (see
-/// CoopSave.OwnCreatures).
+/// other game plays each move that comes from there itself, with the same dice, rather than deciding it (the user,
+/// 11-15). Its parts with state machines of their own, like the hands of a boss and the blades on them, which leave it
+/// as the fight wakes them and aim at the player it goes after, each roll under their own place in the room as the
+/// creature does, go after whom the creature goes after, and take the steps by which they look at a player from the
+/// scene host's game as the creature does (see CoopSave.OwnCreatures).
 /// </summary>
 internal static class OwnCreatures {
     /// <summary>
@@ -99,8 +97,8 @@ internal static class OwnCreatures {
     /// <summary>
     /// The state machines of the creatures that each game runs by itself for its own player from a state on, with that
     /// state (see EntityRegistryEntry.EachGameFrom): the end of a boss that takes the player's character, which each
-    /// game plays on its own player (USER 11-26 "各演各的"; see BossRoomCoop.Endings). Taken by the scene host's steps,
-    /// it went as the scene host's player did in it: bound when they bound, and a game whose player had yet to bind
+    /// game plays on its own player (the user, 11-26; see BossRoomCoop.Endings). Taken by the scene host's steps, it
+    /// went as the scene host's player did in it: bound when they bound, and a game whose player had yet to bind
     /// followed the scene host's on. Once it is in that state, it is one of <see cref="EachGame"/> until the room is
     /// left, as the parry boss's end, which a missed parry takes back into its fight, never comes back to the steps of
     /// the scene host's, and so is every other state machine of the creature and of its parts (see
@@ -151,9 +149,8 @@ internal static class OwnCreatures {
     /// <summary>
     /// The game that runs each creature that was handed from one game to another (see CoopSave.OwnRunners): the game of
     /// the player that it goes after, which decides every step of it that looks at the players and whom it goes after,
-    /// as the scene host's did, until it turns to another player, whose game it hands it to then (USER 12-20 "这只怪就整个
-    /// 交给被追的人", "直到那边说要换目标", "然后再交给新的被追的人"). One never handed over is the scene host's, and so is
-    /// one whose runner left the room.
+    /// as the scene host's did, until it turns to another player, whose game it hands it to then (the user, 12-20). One
+    /// never handed over is the scene host's, and so is one whose runner left the room.
     /// </summary>
     private static readonly Dictionary<GameObject, Runner> Runners = new();
 
@@ -237,8 +234,8 @@ internal static class OwnCreatures {
     /// SeeTargetAsTold). As the step starts, the creature's looks at where that player is, its turn to them, a
     /// distance, an aim, look at the stand-in (see GamePatcher.EnemyTargeting): a judgment by where the players are is
     /// the scene host's game's, and each game has the players a little elsewhere. Set into its stun, the knight turned
-    /// to the player that it went after and sprang off backwards; where Luminary's game had the user on its other side,
-    /// it sprang off the other way (Luminary's log of 11-19, 20:39:14.575; USER "确定这个瘫痪的函数没有什么我们没能接管的看玩家位置的变量？").
+    /// to the player that it went after and sprang off backwards; where the partner's game had the user on its other
+    /// side, it sprang off the other way (the partner's log of 11-19, 20:39:14.575; the user).
     /// </summary>
     public static (GameObject Creature, GameObject There)? TargetThere { get; private set; }
 
@@ -252,9 +249,8 @@ internal static class OwnCreatures {
     /// step it takes had them stand as it took the step, for the parts of the room that the creature sets off as the
     /// step starts, or where the scene host's game had them as such a part went into a look of its own there (see
     /// CoopSave.PartLooks): what such a part lays out round that player as it is set off, like the spears of the
-    /// conductor or the needles of the weaver, goes where that game laid it out (see GamePatcher.EnemyTargeting;
-    /// USER 12-02 "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置", "做吧"). Null while no creature starts
-    /// such a step, or where the step says no place.
+    /// conductor or the needles of the weaver, goes where that game laid it out (see GamePatcher.EnemyTargeting; the
+    /// user, 12-02). Null while no creature starts such a step, or where the step says no place.
     /// </summary>
     public static GameObject? TargetStood { get; private set; }
 
@@ -352,7 +348,7 @@ internal static class OwnCreatures {
     /// that another game took looks as it starts (see <see cref="TargetThere"/>), but whenever that look comes: the
     /// knight's body waits a frame, then turns to the player that the knight went after and falls away from them. Each
     /// game has the players a little elsewhere, and where one stood by the creature, it fell the other way in the other
-    /// game (USER 11-20 "可是我们两边boss向相反的方向弹出去了", "应该和击退那次是差不多的问题").
+    /// game (the user, 11-20).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="place">Where the word of its death says that it looks.</param>
@@ -706,11 +702,10 @@ internal static class OwnCreatures {
     /// Such a machine is a part of the room that makes creatures of that kind (see <see cref="RoomMakers"/>), like the
     /// nest that makes the wasps that it sends out as the room starts, which rolls under the visit of the room, alike
     /// in every game (see CoopSave.RoomVisits). Before, the scene host's game made them alone and told the others, who
-    /// made them at its word (USER 11-30 "如果进的房间还没有定房主，那就两个人都用骰子掷"). A member who comes in later is
-    /// told what made each, as of a summon (see CoopSave.OwnSummons), of which their game makes only what it has not
-    /// made already, as the room started there too; and what it made at that word is the one that the action makes
-    /// under the same name, which it finds so as it comes to make the same one (see MakeSummonAsTold, which doesn't
-    /// count what it made as made by the action).
+    /// made them at its word (the user, 11-30). A member who comes in later is told what made each, as of a summon (see
+    /// CoopSave.OwnSummons), of which their game makes only what it has not made already, as the room started there
+    /// too; and what it made at that word is the one that the action makes under the same name, which it finds so as it
+    /// comes to make the same one (see MakeSummonAsTold, which doesn't count what it made as made by the action).
     ///
     /// Or it is a machine that takes its picks from the player who laid the room out (see <see cref="MakesAlike"/>),
     /// like the controller of a room of the maze, which makes the ghosts that haunt the room at the places that it
@@ -855,8 +850,8 @@ internal static class OwnCreatures {
     /// summon of the creature, under a name made of the creature's place and of the path of the shell under it, the
     /// same in every game, as the name of a summon is (see <see cref="TakeSummon"/>). Before, nothing took it, as the
     /// summons were those that an action makes anew: each game let out its own, which ran by itself and took the blows
-    /// of its own player alone, like the little flyer that the corpse of a shellwood creature lets out as it lands
-    /// (Luminary's log of 11-28, 16:26:36.668; USER "有个被别的虫生出来的小绿虫貌似不同步").
+    /// of its own player alone, like the little flyer that the corpse of a shellwood creature lets out as it lands (the
+    /// partner's log of 11-28, 16:26:36.668; the user).
     /// </summary>
     /// <param name="creature">What the shell let out.</param>
     /// <param name="type">Its kind.</param>
@@ -914,9 +909,9 @@ internal static class OwnCreatures {
     /// </summary>
     private static string PathUnder(GameObject creature, Transform thing) {
         // The creature may be gone as its corpse lets out what it made ahead of time: the hanging shellwood flyer was
-        // as its corpse landed, and the let-out threw there, which left the little flyer switched on where it was
-        // made and the rest of the corpse's state undone, so that it never flew out (the user's Player.log of 11-29;
-        // USER "那个会生小绿虫的怪在我这里不生小绿虫了")
+        // as its corpse landed, and the let-out threw there, which left the little flyer switched on where it was made
+        // and the rest of the corpse's state undone, so that it never flew out (the user's Player.log of 11-29; the
+        // user)
         for (var current = thing; current != null && current.gameObject != creature; current = current.parent) {
             if (Corpses.TryGetValue(current.gameObject, out var of) && of == creature) {
                 var under = ScenePath.GetUnder(current, thing);
@@ -1037,7 +1032,7 @@ internal static class OwnCreatures {
     /// Takes a creature that a creature that every game runs by itself made as it ran, its summon, as one that every
     /// game runs by itself too, under the name that the action that made it gave it, the same in every game (see
     /// SharedDice.NextOwnThrowKey): each game makes its own, which rolls under that name, and whose parts are named
-    /// after it (USER 11-25 "各生各的，不看人的部分投骰子，看人的部分听房主").
+    /// after it (the user, 11-25).
     /// </summary>
     /// <param name="creature">The summon.</param>
     /// <param name="type">Its kind.</param>
@@ -1247,9 +1242,8 @@ internal static class OwnCreatures {
     /// Whether a path names a creature that every game runs by itself, a part or a piece of one, or what is under those
     /// (see <see cref="PathOf"/>), as this game took it, here still or gone. One gone is not looked for by its path in
     /// the scene as it is now, which names the next of its name then: the user's game had taken away the first of two
-    /// of one name, dead, as a blow of Luminary's on it came 0.19 s later, and the second took it, 20 health to 2, and
-    /// kept 20 there (both logs of 12-06, 21:51:25.741; USER 12-08 "修吧" to "名单里有这个名字、但怪已经没了，就直接算'不在这里'，
-    /// 不再去场景里找").
+    /// of one name, dead, as a blow of the partner's on it came 0.19 s later, and the second took it, 20 health to 2,
+    /// and kept 20 there (both logs of 12-06, 21:51:25.741; the user, 12-08).
     /// </summary>
     public static bool NamesOwn(string? scene, string path) {
         if (Creatures.Count == 0) {
@@ -1672,8 +1666,8 @@ internal static class OwnCreatures {
     /// <summary>
     /// The name that a creature, or what hung under one, rolls under, the same in every game (see
     /// SharedDice.RollByName): its place and the number of the visit of its room (see CoopSave.RoomVisits). Of its
-    /// place alone, it rolled the same at every visit of the room, from the first roll on (USER 11-30 "为什么会从同一个数
-    /// 开始掷"). One that dances to a beat rolls under the step of the dance too (see <see cref="BeatOf"/>).
+    /// place alone, it rolled the same at every visit of the room, from the first roll on (the user, 11-30). One that
+    /// dances to a beat rolls under the step of the dance too (see <see cref="BeatOf"/>).
     /// </summary>
     public static string RollName(GameObject creature) {
         return "Own " + VisitOf?.Invoke(creature).ToString(CultureInfo.InvariantCulture) + " " + PlaceOf(creature) +
@@ -1685,8 +1679,7 @@ internal static class OwnCreatures {
     /// has it when a blow of the player's struck it (HealthManager.TakeDamage, by the AwardJournalKill of the
     /// DamageEnemies that struck). A blow of another player is replayed here by a stand-in that is no attack of the
     /// player's, and a death that another game told comes with no blow at all: the creature went into the journal of
-    /// the player who killed it only, where a copy of it had gone into both (USER 11-14 "我打的只算我的，她打的只算她的，
-    /// 感觉还是需要同步，不然的话沿用到一些只能打一次的怪上会有问题").
+    /// the player who killed it only, where a copy of it had gone into both (the user, 11-14).
     /// </summary>
     public static void AwardJournalKill(HealthManager health) {
         health.WillAwardJournalKill = true;

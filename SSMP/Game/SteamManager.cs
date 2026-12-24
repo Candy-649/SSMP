@@ -389,7 +389,7 @@ public static class SteamManager {
     /// <summary>
     /// Leaves the lobby this player is in for another one they just joined or made. A player is in one game's lobby at
     /// a time: accepting the host's invite to their next lobby left the one before open with this player alone in it,
-    /// which friends still saw as a game to join (USER 10-22 "上一个没关掉").
+    /// which friends still saw as a game to join (the user, 10-22).
     /// </summary>
     /// <param name="lobbyId">The lobby they are in now.</param>
     private static void LeaveLobbyFor(CSteamID lobbyId) {
@@ -402,10 +402,10 @@ public static class SteamManager {
     }
 
     /// <summary>
-    /// Fired when Steam shows one of the player's friends online after an invite found none, so that the note saying
-    /// it found none can go: Steam's word on who is online can be behind, and it showed a friend who had been online
-    /// all day as offline, under a note that stayed (USER 10-28: "她那边显示steam好友都不在线的那个提示，但是实际上我
-    /// 在线"). Fired once for each such invite, on the thread that Steam's messages are taken on.
+    /// Fired when Steam shows one of the player's friends online after an invite found none, so that the note saying it
+    /// found none can go: Steam's word on who is online can be behind, and it showed a friend who had been online all
+    /// day as offline, under a note that stayed (the user, 10-28). Fired once for each such invite, on the thread that
+    /// Steam's messages are taken on.
     /// </summary>
     public static event Action? FriendOnlineAfterAllEvent;
 
@@ -443,8 +443,8 @@ public static class SteamManager {
     /// <summary>
     /// Opens Steam's dialog for inviting friends to a lobby, or Steam's friends list instead while Steam shows none of
     /// the player's friends online. Opened with no friend online, the dialog listed no one, under a search box that
-    /// found no one either, and a player recording how to invite the other one could not tell what had gone wrong
-    /// (USER 2026-10-21: "一打开这个界面我都懵了"; they chose to be shown the friends list then).
+    /// found no one either, and a player recording how to invite the other one could not tell what had gone wrong (the
+    /// user, 2026-10-21; they chose to be shown the friends list then).
     /// </summary>
     /// <param name="lobbyId">The lobby to invite friends to.</param>
     /// <returns>Null when the invite dialog opened, or, when the friends list opened instead, what the player is told
@@ -467,7 +467,7 @@ public static class SteamManager {
     /// Why Steam shows none of the player's friends online to be invited, in words for the player, or null while it
     /// shows one in any state but offline. Steam that isn't logged on lists no friends at all, and a player who shows
     /// as offline on it themselves is told so, rather than that their friends are away; what Steam said goes to the
-    /// log, as nothing told which it was when it showed an online friend as offline (USER 10-28).
+    /// log, as nothing told which it was when it showed an online friend as offline (the user, 10-28).
     /// </summary>
     /// <param name="said">What Steam said, for the log.</param>
     private static string? WhyNoFriendToInvite(out string said) {

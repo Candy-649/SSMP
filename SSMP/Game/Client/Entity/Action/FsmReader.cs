@@ -34,7 +34,7 @@ internal static partial class FsmReader {
     /// it. A state with one that is not among these counts as one that does something to this game's player (see
     /// <see cref="DealsWithThePlayerIn"/>), whom no other game waits for the step out of it for: the pirates that jump
     /// in by where the player is came in up to 14.0 apart, and one threw its hook at the ring in one game and at the
-    /// player in the other, where it then hung 12.6 away (both logs of 12-12, 20:31:44 and 20:39:54; USER "其他不一致呢").
+    /// player in the other, where it then hung 12.6 away (both logs of 12-12, 20:31:44 and 20:39:54; the user).
     /// </summary>
     private static readonly HashSet<string> ReadsWithoutActing = [
         "FindChild", "FindNamedChild", "GetChild", "GetParent", "GetRandomChild", "GetOwner", "GetHero",

@@ -9,7 +9,7 @@ namespace SSMP.Animation.Effects;
 /// The taunt with the rings, which the game shows another way while the pollip pouch is worn: the poison's flash in
 /// place of the plain one, the venom about the hero through the taunt and a spurt of poison (the hero's Silk Specials,
 /// "Taunt Antic Rings" and "Taunt Rings", by the pouch). The clip goes with whether the pouch is worn, which the parts
-/// of the taunt go by on the character (see PartsByClips; USER 12-17 "都加").
+/// of the taunt go by on the character (see PartsByClips; the user, 12-17).
 /// </summary>
 internal class TauntRings : AnimationEffect, INotedBeforeClip {
     /// <summary>
@@ -20,7 +20,7 @@ internal class TauntRings : AnimationEffect, INotedBeforeClip {
     /// <inheritdoc/>
     /// <remarks>Whether the pouch is worn holds for the whole taunt, so that it goes with what the player plays too,
     /// and a taunt whose clip change was lost on the way and is put right from that shows the pouch as it is worn now,
-    /// not as at the last taunt that came (USER 12-18 "那为啥这样呢，加个状态很麻烦吗").</remarks>
+    /// not as at the last taunt that came (the user, 12-18).</remarks>
     public override bool HoldsWhileClipPlays => true;
 
     /// <inheritdoc/>

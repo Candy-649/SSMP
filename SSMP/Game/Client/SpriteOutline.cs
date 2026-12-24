@@ -212,10 +212,10 @@ internal abstract class SpriteOutline : MonoBehaviour {
             }
         }
 
-        // The texture is looked at every frame, not only when the material changes: Player Color draws the hero with one
-        // material of its own, whose texture it changes when a frame lies on another atlas, so the copies kept the
-        // atlas they took first and drew pieces of it around her in the flat colour (USER 10-24: her outline showed as
-        // blue shards, "很像之前unity渲染抛出error的时候")
+        // The texture is looked at every frame, not only when the material changes: Player Color draws the hero with
+        // one material of its own, whose texture it changes when a frame lies on another atlas, so the copies kept the
+        // atlas they took first and drew pieces of it around her in the flat colour (the user, 10-24: her outline
+        // showed as blue shards)
         var spriteMaterial = SpriteRenderer != null ? SpriteRenderer.sharedMaterial : null;
         var texture = spriteMaterial != null ? spriteMaterial.mainTexture : null;
         if (spriteMaterial != _spriteMaterial || texture != _texture) {

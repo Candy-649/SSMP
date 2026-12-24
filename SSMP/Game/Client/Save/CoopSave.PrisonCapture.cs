@@ -10,7 +10,7 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// Being caught and taken to the prison, in a checked two-player save: it happens to all players. The user chose this
 /// on 2026-09-24, so that the escape and all that comes after it is something the two of them go through together, and
-/// on 2026-10-14 that they go through the capture together as well ("不能一个人被抓就直接两个人都有被抓的过程吗").
+/// on 2026-10-14 that they go through the capture together as well.
 ///
 /// Only one of them is caught, by the creature in their own game, which leads the catch (see CoopSave.OwnCatches). That
 /// game tells the others how far the catch got (CoopSaveUpdateKind.PrisonCatch): from the moment the creature has them

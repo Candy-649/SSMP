@@ -6,10 +6,10 @@ namespace SSMP.Game.Client.Entity;
 /// <summary>
 /// The health of a boss that its FSMs keep instead of a HealthManager, for its bar (Ui.EnemyHealthBars): the one whose
 /// fight is first against the burning parts of its body, each with health of its own, and then against its core, which
-/// opens once they are all broken (census of every boss the user named, 11-10; USER 11-10 "你的血条要能覆盖这些boss",
-/// "一阶段是打几个着火的地方，二阶段才是boss本体好像"). Each breaks when its health is gone or after a number of blows,
-/// whichever comes first, and its bar shows what is left by the nearer of the two (see <see cref="LeftOf"/>). Every
-/// game reads it from those FSMs, whose parts take the blows of every player there (see OwnCreatures.FsmHealths).
+/// opens once they are all broken (census of every boss the user named, 11-10; the user, 11-10). Each breaks when its
+/// health is gone or after a number of blows, whichever comes first, and its bar shows what is left by the nearer of
+/// the two (see <see cref="LeftOf"/>). Every game reads it from those FSMs, whose parts take the blows of every player
+/// there (see OwnCreatures.FsmHealths).
 /// </summary>
 internal class FsmHealth {
     /// <summary>
@@ -155,9 +155,9 @@ internal class FsmHealth {
     }
 
     /// <summary>
-    /// What is left of a burning part or the core: its health, or less when the blows it counted are nearer to
-    /// breaking it, as the same share of its full health, so that the bar is empty as it breaks. A needle of 5
-    /// damage breaks a burning part at its 12th blow with near half its health left (USER 11-10 "是次数盾吗").
+    /// What is left of a burning part or the core: its health, or less when the blows it counted are nearer to breaking
+    /// it, as the same share of its full health, so that the bar is empty as it breaks. A needle of 5 damage breaks a
+    /// burning part at its 12th blow with near half its health left (the user, 11-10).
     /// </summary>
     /// <param name="fsm">The FSM of the burning part or of the core.</param>
     /// <param name="full">Its health at the start.</param>

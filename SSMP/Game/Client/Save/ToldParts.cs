@@ -18,7 +18,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Parts of a room that a creature tells to go, under the same name in every game. A boss tells the spikes of its room
 /// to come up, a spear to fall, a barb that it threw to fly; the part then rolls by itself where it comes up, how long
 /// it waits and how it turns. Rolled with each game's own dice, the spikes came up in other places for the two players
-/// (FsmScan --hazards, USER 10-13: 先清查，再做对比).
+/// (FsmScan --hazards, the user, 10-13).
 ///
 /// What something that rolls under a name tells - a creature that every game runs by itself (see OwnCreatures), a
 /// machine of the room that was given one - rolls under a name made from its own, the same in every game with no word
@@ -27,8 +27,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// (see SharedDice.PassesNameOn). What hangs under what was told and is off then gets a name after it as well, as it is
 /// switched on rather than told: the flares over the stage of one fight. Until 0.5.35 the flares, and the spiked balls
 /// of another fight, went up where the scene host's game told that its own did, word by word, as only that game had the
-/// creature that sets them off when they were made so (USER 10-13 "要么就房主投骰子，客机只同步骰子骰了啥", 12-22 "改吧", to
-/// each game's going by its own creature's tell with the same dice).
+/// creature that sets them off when they were made so (the user, 10-13, 12-22, to each game's going by its own
+/// creature's tell with the same dice).
 ///
 /// Whom a part looks
 /// at is the player that the creature which set it off goes after (GamePatcher.NoteWhatAnEnemySetsOff). A machine of
@@ -256,9 +256,9 @@ internal static class ToldParts {
 
     /// <summary>
     /// Has the objects of the state machines that were told something roll under names made from a name and where each
-    /// is under what was told, but for those that go round by themselves. Each name is logged, so that the logs
-    /// of two games show whether a part picked under the same name in both (USER 12-05 "你这个日志怎么总是有东西记不下
-    /// 来": the pins that a boss had its machine cast came out otherwise in 5 of 27 casts on 12-03, with no name logged).
+    /// is under what was told, but for those that go round by themselves. Each name is logged, so that the logs of two
+    /// games show whether a part picked under the same name in both (the user, 12-05: the pins that a boss had its
+    /// machine cast came out otherwise in 5 of 27 casts on 12-03, with no name logged).
     /// </summary>
     /// <param name="told">What was told.</param>
     /// <param name="name">The name.</param>

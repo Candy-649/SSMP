@@ -16,7 +16,7 @@ namespace SSMP.Animation.Effects;
 /// spiders that fall from it as it appears. This effect used to switch on the hero's 'Low Health Leak' around the
 /// character for four seconds, a part that the game itself never plays, and to let the spiders of a cocoon fall where
 /// the character stood four seconds later. A partner pulled up within those seconds fought on with both around them
-/// (USER 10-31: "像碎片从她身上飞出来", "可是她后来打小水母的时候身上还有那个特效").
+/// (the user, 10-31).
 /// </summary>
 internal class Death : AnimationEffect {
     /// <inheritdoc/>

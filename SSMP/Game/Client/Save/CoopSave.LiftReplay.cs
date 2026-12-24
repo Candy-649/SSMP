@@ -297,8 +297,7 @@ internal partial class CoopSave {
 
             // A platform lift that has not set itself up yet is put where the member's is once it has. It stands only
             // where the room has it until then, and sets itself up at the end where this game's player is, seconds
-            // after the state came, and there it stayed (USER 11-15: "还有她那边boss战的时候电梯在下面，我这边在上面，这是
-            // 为啥")
+            // after the state came, and there it stayed (the user, 11-15)
             if (lift is FsmLift { IsSetUp: false } waiting) {
                 Logger.Info(
                     $"The lift '{lift.Path}' has not set itself up yet, and goes where {player.Username}'s is " +
@@ -347,7 +346,7 @@ internal partial class CoopSave {
     /// Finds the lift that carries the local player along, for telling the others where on it they are instead of where
     /// in the room: by the time that a place in the room arrives the lift has gone on, and their character trailed it
     /// by that much. This way it goes along with the lift of the game that shows it, and shows every step and jump on
-    /// it (USER 11-01 "对方的角色被定在电梯上的某个位置，可实际上人是能跳的").
+    /// it (the user, 11-01).
     ///
     /// Only while the lift is under way: a lift that stands may stand at another stop in another game, where the place
     /// in the room is right. A player rides it from when they are in or on it until it is no longer the ground below

@@ -13,9 +13,9 @@ namespace SSMP.Animation.Effects;
 ///
 /// A player who carries a delivery has its look on them - the gravy that drips off the meat of a courier's delivery -
 /// which the game makes on the hero as they take the item (HeroController.SetupDeliveryItems) rather than switching on
-/// a part of the hero, so the other players never saw it (USER 11-14 "拿到送餐要用的肉之后身上会有一个肉汁的特效，这个也
-/// 没有同步"). Which deliveries the hero shows is a look of the player, said with every update of theirs while there is
-/// any (see <see cref="ILook"/>), and their character shows the same.
+/// a part of the hero, so the other players never saw it (the user, 11-14). Which deliveries the hero shows is a look
+/// of the player, said with every update of theirs while there is any (see <see cref="ILook"/>), and their character
+/// shows the same.
 /// </summary>
 internal class DeliveryLooks : ILook {
     /// <summary>

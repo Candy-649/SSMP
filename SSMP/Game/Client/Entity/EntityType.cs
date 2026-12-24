@@ -306,9 +306,9 @@ internal enum EntityType {
 
     /// <summary>
     /// A character that a player can spar with, called to its spot by striking a pole. Its entry was in the registry
-    /// from the start, but under a type that was not here, so it was never taken (EntityRegistry.GetValidEntries):
-    /// each game had its own, which fought only its own player, and the rules of spars passed it by - both players say
-    /// yes (CoopSave.Offers), and the spar is lost only when both are down (USER 10-10).
+    /// from the start, but under a type that was not here, so it was never taken (EntityRegistry.GetValidEntries): each
+    /// game had its own, which fought only its own player, and the rules of spars passed it by - both players say yes
+    /// (CoopSave.Offers), and the spar is lost only when both are down (the user, 10-10).
     /// </summary>
     MapperSparNPC,
 

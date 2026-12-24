@@ -11,20 +11,20 @@ namespace SSMP.Game.Client.Entity;
 /// turns, which of its attacks it strikes with, when it turns and when it strikes. The game decides all of it in each
 /// game by itself: whether it turns by a roll and by what the save of that game kept, which attack by another roll,
 /// when it turns by its own player staying near it or striking it, when it strikes by its own player standing in its
-/// reach and by one more roll. Each game had its own creature turn or not, and strike at its own times, the first
-/// kind that came over among them (USER 11-16, of the crab, "先把1做了？我们可以慢慢来"). Rolling under the creature's
-/// name, as its moves do, gives no same answer here: the roll of whether it turns goes by how often each answer came
-/// up of late for every creature of that game, and the save that keeps what came out is each player's own.
+/// reach and by one more roll. Each game had its own creature turn or not, and strike at its own times, the first kind
+/// that came over among them (the user, 11-16, of the crab). Rolling under the creature's name, as its moves do, gives
+/// no same answer here: the roll of whether it turns goes by how often each answer came up of late for every creature
+/// of that game, and the save that keeps what came out is each player's own.
 ///
-/// So the scene host's game decides (USER 10-31 "就按照以前我们怎么做这类掷骰子的方法修"): it sets the creature up as the
-/// game does, turns it as any player stays near it or strikes it, and has it strike whom it goes after as they stand in
-/// its reach (GamePatcher.BlackThread), and each time the members in the room are told. Every other game sets the
-/// creature up the way it was told, by the game's own setup, which takes the answer from the save, and turns it and has
-/// it strike by the game's own steps as it is told to: its song, its darkening and its attack come from its own state
-/// machines and loop, and the strike by the game's own way of queueing one. A creature that turns, or not, by no roll -
-/// one the room has turned from the start, or one that something else turns - is set up so in every game at once;
-/// which attack it strikes with is told all the same. Until it is settled whose game is the scene host's, a creature
-/// that rolls waits to be set up, as either game could turn out to be the one that decides.
+/// So the scene host's game decides (the user, 10-31): it sets the creature up as the game does, turns it as any player
+/// stays near it or strikes it, and has it strike whom it goes after as they stand in its reach
+/// (GamePatcher.BlackThread), and each time the members in the room are told. Every other game sets the creature up the
+/// way it was told, by the game's own setup, which takes the answer from the save, and turns it and has it strike by
+/// the game's own steps as it is told to: its song, its darkening and its attack come from its own state machines and
+/// loop, and the strike by the game's own way of queueing one. A creature that turns, or not, by no roll - one the room
+/// has turned from the start, or one that something else turns - is set up so in every game at once; which attack it
+/// strikes with is told all the same. Until it is settled whose game is the scene host's, a creature that rolls waits
+/// to be set up, as either game could turn out to be the one that decides.
 /// </summary>
 internal static class OwnThreads {
     /// <summary>

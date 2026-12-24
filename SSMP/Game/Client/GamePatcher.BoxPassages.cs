@@ -16,21 +16,20 @@ namespace SSMP.Game.Client;
 /// stand on, so that the box in front of them drops first and the rest follow them across. In a game with two players
 /// it went by either player, or by the player of the game that runs the room alone: a player at one end turned the
 /// order round for the one waiting at the other, who then found the box in front of them gone as the debris poured,
-/// again and again, and couldn't get across at all (USER 10-24, "箱子和石流会掉的越来越同步，最后完全一起落下过不去了").
+/// again and again, and couldn't get across at all (the user, 10-24).
 ///
 /// With two players in the room the order keeps to the side it is set for, and turns as a player is put back at a safe
 /// place after a hazard near the boxes, or stands up there after a rescue, to the side of the boxes that they are put
-/// on (USER 10-25: "只要有人掉血了回到安全点就把机关调到她的位置。这样虽然第一次不一定合理，但是后续都是合理的",
-/// "做吧"), and as both players come to the same end, or the same side of a controller that goes by sides, which
-/// leaves nobody waiting at the other. The side that a player comes to first sets it, as in the game, and a player at
-/// the other end no longer turns it, so whoever finds it set for the other side gets it after one try, and keeps it.
-/// Players wait at a safe place until the order is theirs and only then cross, so the order went by nobody when it
-/// went by the player among the boxes, and when it went by where the players stood it kept to a player who had crossed
-/// already and waited on the far side (USER 10-25, "不存在你说的正在过状态"). With one player in the room, a player at
-/// an end, or on a side, turns it again, as in the game, and so does their being put back, which only ever sets it for
-/// the side they wait on: the partner may have left the room with it set for theirs. Every game hears of every put-back
-/// in the room, so every game's controller, which runs by itself, keeps to the same side, and a game that follows the
-/// scene host's starts a round the way the scene host's started it where it knows that and the two differ (see
+/// on (the user, 10-25), and as both players come to the same end, or the same side of a controller that goes by sides,
+/// which leaves nobody waiting at the other. The side that a player comes to first sets it, as in the game, and a
+/// player at the other end no longer turns it, so whoever finds it set for the other side gets it after one try, and
+/// keeps it. Players wait at a safe place until the order is theirs and only then cross, so the order went by nobody
+/// when it went by the player among the boxes, and when it went by where the players stood it kept to a player who had
+/// crossed already and waited on the far side (the user, 10-25). With one player in the room, a player at an end, or on
+/// a side, turns it again, as in the game, and so does their being put back, which only ever sets it for the side they
+/// wait on: the partner may have left the room with it set for theirs. Every game hears of every put-back in the room,
+/// so every game's controller, which runs by itself, keeps to the same side, and a game that follows the scene host's
+/// starts a round the way the scene host's started it where it knows that and the two differ (see
 /// CoopSave.PacedMachines).
 /// </summary>
 internal partial class GamePatcher {

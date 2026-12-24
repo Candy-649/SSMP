@@ -8,8 +8,8 @@ namespace SSMP.Game.Client.Save;
 /// The summons of the creatures that every game runs by itself: the creatures of a kind that every game runs by itself
 /// that one of them makes as it runs, which every game makes by itself as its own creature does, under the name that
 /// the action that made it gives it, the same in every game (see OwnCreatures.MakesSummon), and runs as its own,
-/// rolling under that name and taking the steps that go by where the players are from the scene host's game (USER
-/// 11-25 "各生各的，不看人的部分投骰子，看人的部分听房主").
+/// rolling under that name and taking the steps that go by where the players are from the scene host's game (the user,
+/// 11-25).
 ///
 /// A game a moment behind the scene host's makes a summon a moment later: the words of the scene host's game of it
 /// that come before wait for it to be made here and to start, and are taken then, as they came (see

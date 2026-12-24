@@ -12,8 +12,7 @@ namespace SSMP.Game.Client;
 /// Says in the log when a boss that this game runs has started no move for a while with a player standing, and what it
 /// does meanwhile: the state each of its FSMs is in, the ranges those states ask and who stands in them, whom it goes
 /// after, and where everyone is. Players saw a boss go without attacking for a long time now and then, and neither log
-/// said what it was doing: no line of it had a time, and none told the states of the boss (USER 2026-10-21:
-/// "有时候会有很长一段时间不出技能").
+/// said what it was doing: no line of it had a time, and none told the states of the boss (the user, 2026-10-21).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

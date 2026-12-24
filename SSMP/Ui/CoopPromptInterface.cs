@@ -26,8 +26,7 @@ internal class CoopPromptInterface {
 
     /// <summary>
     /// How far below the top of the screen a line at the bottom of the screen sits: above the line that is typed into
-    /// the chat, which is at the left. The line that says whom a player watches is there (USER 2026-10-22: "左右键和
-    /// 正在看谁最后在屏幕下方").
+    /// the chat, which is at the left. The line that says whom a player watches is there (the user, 2026-10-22).
     /// </summary>
     public const float BottomLineTopMargin = 1080f - 110f;
 

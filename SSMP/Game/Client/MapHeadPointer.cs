@@ -9,13 +9,11 @@ namespace SSMP.Game.Client;
 /// at the cocoon and the quest markers there (MapMarkerArrow): the head waits at the edge of what is shown, at the
 /// place nearest to where it is, with the game's own arrow pointing the rest of the way. The quick map gets it too,
 /// where the game points at nothing: it shows only the area the local player is in, and a partner in another area was
-/// nowhere on it (USER 10-28: "我们都带罗盘看不到对方的头像了，在地图上"; then "茧和任务图标不在视野里的时候会有一个指向它们的
-/// 图标，用那个"). The quick map shows all that the map's own camera sees, as much of it as the screen holds: the edge the
-/// game keeps its markers within is the frame of the inventory, a good way in from that, and a head right beside the
-/// local player's own got the ring (USER 11-13 "明明她就在我旁边，为什么会有不在画面中的情况下才有的大圆圈"). The camera of
-/// the screen does not see the map at all, which lies far from what it sees, so a head judged by it was off the screen
-/// wherever it was and waited at the left edge (USER 11-14 "我俩在同一个地方显示她在很远的地方", "大地图上头像是好的，小地图上
-/// 头像是坏的").
+/// nowhere on it (the user, 10-28). The quick map shows all that the map's own camera sees, as much of it as the screen
+/// holds: the edge the game keeps its markers within is the frame of the inventory, a good way in from that, and a head
+/// right beside the local player's own got the ring (the user, 11-13). The camera of the screen does not see the map at
+/// all, which lies far from what it sees, so a head judged by it was off the screen wherever it was and waited at the
+/// left edge (the user, 11-14).
 /// </summary>
 internal sealed class MapHeadPointer : MonoBehaviour {
     /// <summary>
@@ -118,7 +116,7 @@ internal sealed class MapHeadPointer : MonoBehaviour {
 
         // The game's ring goes around the place of the marker it was made for, which is drawn around its place; the
         // head is drawn above its place, so the ring goes around the middle of the drawn head instead, and that middle
-        // is what waits at the edge (USER 11-04 "现在的队友头像并不完全在圈的正中央")
+        // is what waits at the edge (the user, 11-04)
         Vector2 middle = head.GetComponent<tk2dSprite>().GetBounds().center;
         pointer._middle = Vector2.Scale(middle, head.transform.localScale);
 

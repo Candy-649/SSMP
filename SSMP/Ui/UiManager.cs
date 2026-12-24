@@ -392,11 +392,11 @@ internal class UiManager {
     }
 
     /// <summary>
-    /// Lets the game go back to the main menu one way at a time (USER 10-22 "啥都点不了"). Two at once, as when the
-    /// mod went back for a lost connection while the quit of the pause menu was pressed too, each load the scene of
-    /// the main menu, the second over the first. The menu manager of the first then stays, with the title that it
-    /// knows gone with the first scene, and the one of the second is thrown away as a spare. The game's own step into
-    /// the main menu threw on that title after it had taken the menu's input away, and nothing could be pressed.
+    /// Lets the game go back to the main menu one way at a time (the user, 10-22). Two at once, as when the mod went
+    /// back for a lost connection while the quit of the pause menu was pressed too, each load the scene of the main
+    /// menu, the second over the first. The menu manager of the first then stays, with the title that it knows gone
+    /// with the first scene, and the one of the second is thrown away as a spare. The game's own step into the main
+    /// menu threw on that title after it had taken the menu's input away, and nothing could be pressed.
     /// </summary>
     private void HookMenuReturn() {
         _hooks.Add(
@@ -540,9 +540,9 @@ internal class UiManager {
     /// <summary>
     /// Leaves the game with the others, and stops hosting it, as the game goes back to the main menu: by every way
     /// there, not by the quit of the pause menu alone. After an ending the game goes back to the main menu by itself,
-    /// and both players sat at the main menu still in one game until the host's game was closed (USER 11-07 "通关一个
-    /// 结局之后会回到主菜单，但是没有断开连接，过了好一会儿才断开"); and a quit of the pause menu that the game turns
-    /// down, while it lets no one save and quit, left the game with the others while the player stayed in theirs.
+    /// and both players sat at the main menu still in one game until the host's game was closed (the user, 11-07); and
+    /// a quit of the pause menu that the game turns down, while it lets no one save and quit, left the game with the
+    /// others while the player stayed in theirs.
     /// </summary>
     private void LeaveTheGame() {
         RequestClientDisconnectEvent?.Invoke();
@@ -820,7 +820,7 @@ internal class UiManager {
     /// Saves and goes back to the main menu at the player's word in the chat (the command /quit), leaving the game with
     /// the others as the quit of the pause menu does, from wherever they are: also where the game holds them and its
     /// pause menu does not open, as in a talk whose end a blow of another player cut off (the user's log of 12-20,
-    /// 20:32:40.651; USER "你需要在聊天框里增加一个/的强退，并且保存存档的功能").
+    /// 20:32:40.651; the user).
     /// </summary>
     /// <returns>Whether a save is loaded to go back from.</returns>
     public bool QuitToMainMenu() {
@@ -840,10 +840,10 @@ internal class UiManager {
     /// The game itself goes back to the menu only from its pause menu, with the world standing still, its menus no
     /// longer taking input, and no room load under way or about to start. This way back comes at any moment, so it
     /// stops the world and the menus the same way first. While the world went on, a hero falling as the other player
-    /// left went through the exit at the foot of the room while the screen faded (USER 10-26 "一直显示加载"): the next
-    /// room began to load behind the menu's own scene, and the menu's way there took away the game manager that was to
-    /// show it. Unity starts nothing after a scene load that waits to be shown, not even the clean-up the menu's way
-    /// waits for, so the menu never came.
+    /// left went through the exit at the foot of the room while the screen faded (the user, 10-26): the next room began
+    /// to load behind the menu's own scene, and the menu's way there took away the game manager that was to show it.
+    /// Unity starts nothing after a scene load that waits to be shown, not even the clean-up the menu's way waits for,
+    /// so the menu never came.
     ///
     /// A room that the game loads ahead, as for a death or a ride, waits to be shown the same way, so those are ended
     /// first, as the game ends them before it changes rooms. The game never saves on its way to the menu while one is

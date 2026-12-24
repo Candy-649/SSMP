@@ -185,8 +185,8 @@ internal partial class ArenaCoop {
     /// <summary>
     /// The scenes whose arena counts as a boss, which both players fight together, so that its win is not given to a
     /// player who wasn't there. These are the arenas where a boss shows its title, which the user decided count as
-    /// bosses on 2026-10-02 ("按首领算"), and the bosses that are fought in an arena. tools/coop_world_items.py keeps
-    /// the same list, which leaves their saved wins out of the ones that two-player saves share.
+    /// bosses on 2026-10-02, and the bosses that are fought in an arena. tools/coop_world_items.py keeps the same list,
+    /// which leaves their saved wins out of the ones that two-player saves share.
     /// </summary>
     internal static readonly HashSet<string> BossArenaScenes = new(StringComparer.OrdinalIgnoreCase) {
         "tut_03", "room_crowcourt_02", "shadow_18", "coral_27", "dust_chef", "bone_steel_servant", "song_04",
@@ -554,10 +554,10 @@ internal partial class ArenaCoop {
 
         if (isRemote || !FollowsHostIn(self)) {
             // The battle only starts once. Players who walk in after it started are locked in by OnTriggerEnter2D, and
-            // so is the local player whose own start of it here comes after the word of another player's, which
-            // started it here for them with the gates open: an arena with no trigger of its own is started by a
-            // machine of the room, as the roar of the start range of Hang_04_boss calls StartBattle, and nobody ever
-            // walks into it (USER 11-29 "第57场我这边只关了左边的门没关右边的")
+            // so is the local player whose own start of it here comes after the word of another player's, which started
+            // it here for them with the gates open: an arena with no trigger of its own is started by a machine of the
+            // room, as the roar of the start range of Hang_04_boss calls StartBattle, and nobody ever walks into it
+            // (the user, 11-29)
             if (state.Started) {
                 if (!isRemote && IsLocalHeroInArena(self)) {
                     LockIn(self, state);
@@ -698,10 +698,9 @@ internal partial class ArenaCoop {
     /// and its death, counted a second later as the game counts that of a big creature, calls the next one a second
     /// time, whose creatures are then counted twice, which makes up for it. A count one too high is set right by what
     /// the waves still hold as its creatures die; one too low by nothing. Called only once, the next wave counted one
-    /// creature fewer than it held, and the battle was won with one of them alive (USER 11-29 "27遭遇战的打赢判定有问题，
-    /// 出胜利慢放的时候场上还有一只怪", 12-03 "第27场还是倒数第二个怪死了就慢放了，你到底修了啥", 12-04 "这个计数不是
-    /// 按照游戏自己的方式算的吗": two big creatures there, the last of their waves, one of which falls through the floor
-    /// it breaks onto a spiked cog). The scene host tells the other players about each wave.
+    /// creature fewer than it held, and the battle was won with one of them alive (the user, 11-29, 12-03, 12-04: two
+    /// big creatures there, the last of their waves, one of which falls through the floor it breaks onto a spiked cog).
+    /// The scene host tells the other players about each wave.
     /// </summary>
     private IEnumerator OnStartWave(Func<BattleScene, int, IEnumerator> orig, BattleScene self, int waveNumber) {
         var state = GetState(self);
@@ -789,7 +788,7 @@ internal partial class ArenaCoop {
     /// Ends a wave, except for a player who follows the scene host, which sends it instead. A machine of a wave that
     /// ends it a while after it was called out, like the spikes that grow before the next creatures come, ends its own
     /// wave alone: in a game where the next one was called out a moment before, it ended that one with all its
-    /// creatures alive, and the one after it came out on top of it (USER 12-01 "又还差一个怪没打完就结算了").
+    /// creatures alive, and the one after it came out on top of it (the user, 12-01).
     /// </summary>
     private void OnWaveEnd(Action<BattleScene> orig, BattleScene self) {
         if (FsmExecutionStack.ExecutingFsm?.GameObject is { } machine && machine != null &&
@@ -1158,8 +1157,8 @@ internal partial class ArenaCoop {
     /// Notes, every <see cref="TouchLookEvery"/> seconds, which enemies of the waves that started can be touched now,
     /// for telling an enemy that nothing can ever reach from one that only is out of reach for a while: one that digs
     /// into the ground cannot be touched while it is down there, and looked at only once the battle had been quiet for
-    /// half a minute, one caught under the ground was taken for one that never comes up. It was put back where its
-    /// wave called it out and shown there in the middle of its digging (USER 10-31 log, 17:36:56 and 17:37:26).
+    /// half a minute, one caught under the ground was taken for one that never comes up. It was put back where its wave
+    /// called it out and shown there in the middle of its digging (the user, 10-31 log, 17:36:56 and 17:37:26).
     /// </summary>
     private void NoteTouchableEnemies(BattleScene battleScene, ArenaState state) {
         var now = Time.unscaledTime;

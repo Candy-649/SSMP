@@ -42,7 +42,7 @@ internal static class TextureManager {
 
     /// <summary>
     /// The Knight's head on the map in the first game, standing still, as that game has it: no mod brings it into
-    /// Silksong, so it comes with this one, for the room rule of the Knight (USER 12-20 "我们包一张进去", see KnightMod).
+    /// Silksong, so it comes with this one, for the room rule of the Knight (the user, 12-20, see KnightMod).
     /// </summary>
     public static Sprite KnightMapHead = null!;
 

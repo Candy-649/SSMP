@@ -11,7 +11,7 @@ namespace SSMP.Game.Client.Entity;
 /// <summary>
 /// The talks with a creature, which every game runs by itself, as its state machine plays them: where it waits for a
 /// player to talk to it, whether more of a talk comes, and where a talk is over. Each player talks to it in their own
-/// game, as to any character (USER 10-10: "凭什么只能由先进房的角色触发啊"; see CoopSave.OwnTalks).
+/// game, as to any character (the user, 10-10; see CoopSave.OwnTalks).
 /// </summary>
 internal static class Talks {
     /// <summary>

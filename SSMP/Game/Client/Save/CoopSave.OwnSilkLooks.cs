@@ -17,14 +17,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// they go on: the handmaiden's as it wakes, as it starts to spin and at each draw of its suck, which takes a silk and
 /// breaks off where there is none. Each game has the silk of its own player only, and the scene host's looked at its
 /// own player's, whomever the handmaiden sucked. The move from such a look acts on one player and goes by what befalls
-/// them, which the game of that player leads (see CoopSave.OwnLedMoves; USER 11-25 "套现有规则": the caught player's
-/// game leads): the scene host's game numbers it as its creature makes the look at another player, with the step into
-/// it, and takes the steps of that player's game in it (see <see cref="StartsOthersSilkLook"/>), and every other game
-/// takes the steps of the scene host's, holding every switch of its own in it, in a look at the scene host's player
-/// too (see <see cref="FollowsSilkLookAsTold"/>). What the move does to the player, like the drain that their silk
-/// shows and the flash of their character, and what it tells the creature's other state machines to do to them, is
-/// kept off the player of every other game (see KeepOut), as their silk is taken in their own game only. With three or
-/// four players, the game of the player looked at leads, and every other one shows it.
+/// them, which the game of that player leads (see CoopSave.OwnLedMoves; the user, 11-25: the caught player's game
+/// leads): the scene host's game numbers it as its creature makes the look at another player, with the step into it,
+/// and takes the steps of that player's game in it (see <see cref="StartsOthersSilkLook"/>), and every other game takes
+/// the steps of the scene host's, holding every switch of its own in it, in a look at the scene host's player too (see
+/// <see cref="FollowsSilkLookAsTold"/>). What the move does to the player, like the drain that their silk shows and the
+/// flash of their character, and what it tells the creature's other state machines to do to them, is kept off the
+/// player of every other game (see KeepOut), as their silk is taken in their own game only. With three or four players,
+/// the game of the player looked at leads, and every other one shows it.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

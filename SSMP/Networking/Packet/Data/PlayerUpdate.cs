@@ -375,10 +375,10 @@ internal enum PlayerUpdateType {
     Animation,
 
     /// <summary>
-    /// What the player's character plays now, said with every update of theirs whether it changed or not. A clip
-    /// change is said once, in an update that is not sent again if it is lost on the way, which left the character
-    /// of another player on the clip before it - running on the spot, or frozen on the end of a slash - until their
-    /// next change (USER 10-16 "直接把动作放在包里传输不可以嘛"). The next update that arrives puts it right.
+    /// What the player's character plays now, said with every update of theirs whether it changed or not. A clip change
+    /// is said once, in an update that is not sent again if it is lost on the way, which left the character of another
+    /// player on the clip before it - running on the spot, or frozen on the end of a slash - until their next change
+    /// (the user, 10-16). The next update that arrives puts it right.
     /// </summary>
     ClipState,
 

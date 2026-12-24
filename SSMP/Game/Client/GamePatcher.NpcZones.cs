@@ -16,7 +16,7 @@ namespace SSMP.Game.Client;
 /// The zones by which an NPC shows itself, hides, wakes, sleeps or waves as a player comes near or goes away. They lie
 /// on a layer that meets the player of their game and never the partner's figure, so each game showed such an NPC by
 /// where its own player was: one that pops up beside whoever comes near, at one of a few places in its room, popped up
-/// beside each player in their own game only, and the two games showed it in different places (USER 10-23). Such a
+/// beside each player in their own game only, and the two games showed it in different places (the user, 10-23). Such a
 /// zone now counts every player, like the alert ranges that are answered for either player: a player coming in is a
 /// player coming in, and the zone is left when the last player in it goes. A zone whose event takes the player of its
 /// game into a scene of their own, holding them, turning them, roaring at them or talking to them unasked, or writes

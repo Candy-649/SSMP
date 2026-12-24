@@ -13,7 +13,7 @@ namespace SSMP.Game.Client.Save;
 /// dies and a thing as the player leaves its room, until a rest or a death of either player clears them all (see
 /// BenchCoop). What one player killed or broke while the partner was in another room was so in one save only, and back
 /// in both games whenever the partner's game ran the room next. So each goes into the saves of the other members too,
-/// wherever they are: they find the room as it was left (USER 12-23 "规则应该是同步的东西都要看到的就是那个样子").
+/// wherever they are: they find the room as it was left (the user, 12-23).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

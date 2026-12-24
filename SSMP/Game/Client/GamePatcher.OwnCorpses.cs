@@ -16,9 +16,9 @@ namespace SSMP.Game.Client;
 ///
 /// The pieces of some corpses fly off it, as fast and to where the game rolls in its code as well
 /// (FlingChildrenOnStart), and one of them can go off where it comes to lie: the cannon of a pirate of the bay did 3 to
-/// 39 apart, 13 of 13 in one evening, and hurt a player out of nothing (both logs of 12-12, 20:24:51.336; USER 12-12
-/// "有没有比如说两边飞的不一样的之类的"). They roll under the name of what they hang under, and bounce under their own
-/// (CoopHits.OnObjectBounce), as a corpse is named with its creature, also one that the game makes later than that (see
+/// 39 apart, 13 of 13 in one evening, and hurt a player out of nothing (both logs of 12-12, 20:24:51.336; the user,
+/// 12-12). They roll under the name of what they hang under, and bounce under their own (CoopHits.OnObjectBounce), as a
+/// corpse is named with its creature, also one that the game makes later than that (see
 /// Entity.OwnCreatures.TakeCorpse).
 /// </summary>
 internal partial class GamePatcher {

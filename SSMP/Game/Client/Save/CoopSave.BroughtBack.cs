@@ -180,8 +180,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Brings back the ships that were shot down, in every game, as the local player stands up after a rescue: those
     /// beyond where they stand, as if they had fallen and been put back there. A player who went down in the sea with a
-    /// ship stood before open water until somebody fell once more (USER 12-14 "如果被救起来船也会回来就好了"). A ship that
-    /// still flies stays as it is, and so do its creatures.
+    /// ship stood before open water until somebody fell once more (the user, 12-14). A ship that still flies stays as
+    /// it is, and so do its creatures.
     /// </summary>
     /// <param name="place">Where the player stood up.</param>
     private void BringSunkShipsBack(Vector2 place) {

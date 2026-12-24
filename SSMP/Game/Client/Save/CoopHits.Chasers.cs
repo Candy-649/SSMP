@@ -20,10 +20,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// (GamePatcher.ChooseThrownTarget, D19), as it starts its chase and each time it asks to rush, and its own alone says
 /// when one that circles notices a player, when one rushes, and when one dies away or bursts: the other games take
 /// those steps on the host's word, with whom it goes after, so that every game shows the same fireball after the same
-/// player, rushing and ending at the same moment (USER 11-14 "按照A吧", D107). One that is far from where the host's
-/// was is put there as it starts its chase or rushes, and otherwise goes on, and bursts or dies away, where it is (USER
-/// 12-01 "着重于演出的，就并不需要卡的这么死…一直闪来闪去观感很差的"). A shot that only flies the way it was sent never
-/// starts a chase, and keeps the aim of what sent it (D20).
+/// player, rushing and ending at the same moment (the user, 11-14, D107). One that is far from where the host's was is
+/// put there as it starts its chase or rushes, and otherwise goes on, and bursts or dies away, where it is (the user,
+/// 12-01). A shot that only flies the way it was sent never starts a chase, and keeps the aim of what sent it (D20).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>

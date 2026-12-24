@@ -15,12 +15,11 @@ namespace SSMP.Game.Client;
 /// does something to the player of its own game, through the game's global "Hero" variable: a shower splashes and
 /// cleans the player standing under it and leaves them dripping, a cage trap puts the player it caught inside it.
 /// Answered for either player, the shower in one game splashed and cleaned that game's player wherever they stood while
-/// the other player showered, and left them dripping once the other one walked out (USER 10-17, the showers of the
-/// citadel's spa, "水滴在我身上，过了很久才没掉"), and a cage that the other player sprang from its plate put that
-/// game's player inside it from anywhere in the room. Such a range answers as in a game with one player, with the
-/// game's own answer: it lies on the layer of the ranges that look for the player, which meets the player of its own
-/// game and never the partner's figure. So it does also while a hit or touch of the partner is replayed; the partner's
-/// game does the same for them.
+/// the other player showered, and left them dripping once the other one walked out (the user, 10-17, the showers of the
+/// citadel's spa), and a cage that the other player sprang from its plate put that game's player inside it from
+/// anywhere in the room. Such a range answers as in a game with one player, with the game's own answer: it lies on the
+/// layer of the ranges that look for the player, which meets the player of its own game and never the partner's figure.
+/// So it does also while a hit or touch of the partner is replayed; the partner's game does the same for them.
 ///
 /// So does every range of a thing that each player has to themselves (see PersonalPlaces.IsThingPart), something that
 /// can be fought or not: it runs in each game for that game's player, like a crystal creature that bursts as a player
@@ -63,9 +62,9 @@ internal partial class GamePatcher {
         }
 
         // Something that each player has to themselves, like a crystal creature that bursts as a player comes near,
-        // answered for either player: the partner coming near burst this game's own as well, which this player then
-        // had to wait for to grow back (USER 10-25, "像黑色晶体一样的虫子也不能共享"). Not the places of the games
-        // that each plays on their own, whose keepers wake for either player like other NPCs
+        // answered for either player: the partner coming near burst this game's own as well, which this player then had
+        // to wait for to grow back (the user, 10-25). Not the places of the games that each plays on their own, whose
+        // keepers wake for either player like other NPCs
         if (note.InPersonalThing ??= PersonalPlaces.IsThingPart(alertRange.gameObject)) {
             note.AboutTheLocalPlayer = true;
             return true;
@@ -125,8 +124,8 @@ internal partial class GamePatcher {
     /// Whether a state machine moves the player of its game or puts something on them, by the global "Hero" variable,
     /// as soon as it has asked a range: the state that asks it does so itself, or the event that it sends as the player
     /// comes into the range or leaves it takes the state machine straight into a state that does. What a state machine
-    /// does to the player at some other time, long after it asked, has nothing to do with whose answer it was given:
-    /// a creature that stops singing once nobody is near any more hears of either player (USER 09-14: one sings on
+    /// does to the player at some other time, long after it asked, has nothing to do with whose answer it was given: a
+    /// creature that stops singing once nobody is near any more hears of either player (the user, 09-14: one sings on
     /// until it is out of the reach of every player). One that keeps a "Hero" of its own found somebody itself, like
     /// the spa's pool by whoever stepped in.
     /// </summary>

@@ -13,10 +13,10 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The extractions of the creatures that every game runs by itself that a player extracts from, like the moss
-/// creatures and the worms of blue blood: the creature gives way to the blow, is drawn to the hero of the player who
-/// struck it and waits there until that hero is done, at which it dies or is hit, or, for some, until that hero is
-/// hurt, at which it lets go (USER 11-25 "你先把能本地化的都本地化了吧").
+/// The extractions of the creatures that every game runs by itself that a player extracts from, like the moss creatures
+/// and the worms of blue blood: the creature gives way to the blow, is drawn to the hero of the player who struck it
+/// and waits there until that hero is done, at which it dies or is hit, or, for some, until that hero is hurt, at which
+/// it lets go (the user, 11-25).
 ///
 /// The game of the player who extracts plays it as the game does, by itself, and leads it (see CoopSave.OwnLedMoves):
 /// in a game that follows the scene host's, it tells the scene host's game its steps, and the scene host's game, which

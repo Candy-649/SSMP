@@ -11,12 +11,12 @@ using UnityEngine.UI;
 namespace SSMP.Ui.Util;
 
 /// <summary>
-/// Moving around the mod's own menus with a gamepad (USER 2026-10-22: "顺手把手柄在联机界面的移动做了吧"). The game's
-/// own menus are driven by its input module, which moves between Unity's selectable objects with the stick and the
-/// pad's buttons, and presses the one that is selected. The mod's buttons, tabs and boxes to tick were images that only
-/// a mouse could click, so the module had nothing to move to: each of them now is such an object too, which the module
-/// moves to and presses like the game's own (see <see cref="MakeSelectable"/>). The mod's lists and panels were made of
-/// Unity's buttons already, and its text boxes are Unity's text boxes.
+/// Moving around the mod's own menus with a gamepad (the user, 2026-10-22). The game's own menus are driven by its
+/// input module, which moves between Unity's selectable objects with the stick and the pad's buttons, and presses the
+/// one that is selected. The mod's buttons, tabs and boxes to tick were images that only a mouse could click, so the
+/// module had nothing to move to: each of them now is such an object too, which the module moves to and presses like
+/// the game's own (see <see cref="MakeSelectable"/>). The mod's lists and panels were made of Unity's buttons already,
+/// and its text boxes are Unity's text boxes.
 ///
 /// Since the mod's controls draw their own looks rather than Unity's, the one that is selected is shown by a frame
 /// around it (see <see cref="PadFocusFrame"/>), and something is always selected while a menu of the mod shows, so that
@@ -172,13 +172,13 @@ internal static class PadNavigation {
     private static bool _keyPressHooked;
 
     /// <summary>
-    /// Keeps the keys of a keyboard from pressing the mod's controls (USER 10-22 "我一打字就已停止等待，断开连接"). The
-    /// game's menus take the jump key and the confirm key of a keyboard as a press of what is selected, and the
-    /// attack and spell keys as going back, and a menu of the mod always has something selected for a gamepad to start
-    /// from (see <see cref="KeepSelection"/>). So typing where the chat did not take the keys could press whatever was
-    /// selected, and the host's waiting room was left as they typed, which closed their game for both players. The
-    /// mod's controls are clicked with the mouse, or pressed with a gamepad, which still works; the game's own menus
-    /// are left as they are.
+    /// Keeps the keys of a keyboard from pressing the mod's controls (the user, 10-22). The game's menus take the jump
+    /// key and the confirm key of a keyboard as a press of what is selected, and the attack and spell keys as going
+    /// back, and a menu of the mod always has something selected for a gamepad to start from (see
+    /// <see cref="KeepSelection"/>). So typing where the chat did not take the keys could press whatever was selected,
+    /// and the host's waiting room was left as they typed, which closed their game for both players. The mod's controls
+    /// are clicked with the mouse, or pressed with a gamepad, which still works; the game's own menus are left as they
+    /// are.
     /// </summary>
     public static void KeepKeysFromPressing() {
         if (_keyPressHooked) {
@@ -252,12 +252,11 @@ internal static class PadNavigation {
 /// <summary>
 /// A frame around the control of the mod's interface that is selected, so that a player with a gamepad sees where they
 /// are. It only shows in the mod's menus, and not around a text box that is being typed into, which shows where it is
-/// with its caret: the chat's box always is while the chat is open (USER 10-22 "聊天框的橙色高光是啥，不是很有必要哎").
-/// It shows while the player moves around with a gamepad, from a press of its buttons or stick until the mouse moves,
-/// as the game itself hides the mouse pointer then and shows it again. It used to show whenever a gamepad was plugged
-/// in, so a player on the mouse saw it too, and only if the gamepad was plugged in after the game started (USER 10-23
-/// "鼠标用的时候也会有高光，能不能改成只有用手柄输入了才有高光"). It is a thin pale line close around the control,
-/// which used to be a thick orange one further out (USER 10-23 "不要这么大个框然后这么黄", option A of four).
+/// with its caret: the chat's box always is while the chat is open (the user, 10-22). It shows while the player moves
+/// around with a gamepad, from a press of its buttons or stick until the mouse moves, as the game itself hides the
+/// mouse pointer then and shows it again. It used to show whenever a gamepad was plugged in, so a player on the mouse
+/// saw it too, and only if the gamepad was plugged in after the game started (the user, 10-23). It is a thin pale line
+/// close around the control, which used to be a thick orange one further out (the user, 10-23, option A of four).
 /// </summary>
 internal class PadFocusFrame : MonoBehaviour {
     /// <summary>

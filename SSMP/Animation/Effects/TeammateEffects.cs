@@ -7,10 +7,10 @@ namespace SSMP.Animation.Effects;
 
 /// <summary>
 /// How strongly this game draws what the tools and the silk skills of the other players let out: explosions, lightning,
-/// glows, smoke and sparks, several of which at once are as bright as a flash over the screen (USER 12-01 "我朋友的电枢球特效
-/// 跟闪光弹一样，能不能出个淡化队友特效功能"). Each player chooses it for their own screen (see
-/// <see cref="ModSettings.TeammateEffects"/>). Not what a player has to see as it is: the others themselves and their
-/// slashes, the things that they threw as those fly, the moves of creatures and the signs that one was hit.
+/// glows, smoke and sparks, several of which at once are as bright as a flash over the screen (the user, 12-01). Each
+/// player chooses it for their own screen (see <see cref="ModSettings.TeammateEffects"/>). Not what a player has to see
+/// as it is: the others themselves and their slashes, the things that they threw as those fly, the moves of creatures
+/// and the signs that one was hit.
 /// </summary>
 internal static class TeammateEffects {
     /// <summary>

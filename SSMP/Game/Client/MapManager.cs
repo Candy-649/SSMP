@@ -368,9 +368,9 @@ internal class MapManager {
     private void OnPositionCompass(GameMap gameMap) {
         // The game's own head walks from when the player starts walking with the quick map open until they stop with it
         // still open. Shutting the map while walking, falling or being hurt on the way never told it they stopped, so
-        // it walked on the next time a map was opened, even the inventory's at a bench (USER 11-04 "有时候看地图那个头像会
-        // 上下浮动", "可是有时候我们坐在椅子上也会上下浮动"). No map opens while the player walks with one, so it is told
-        // they stopped, the way the game tells it when they stop with the map open
+        // it walked on the next time a map was opened, even the inventory's at a bench (the user, 11-04). No map opens
+        // while the player walks with one, so it is told they stopped, the way the game tells it when they stop with
+        // the map open
         EventRegister.SendEvent(MapWalkEndEvent, null);
 
         // Which way the map is shown decides where the heads of partners count as outside it

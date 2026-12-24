@@ -16,12 +16,11 @@ namespace SSMP.Game.Client;
 /// long it holds off a player after it turned, and while a player stands in its range it turns to face them, startles
 /// and runs at them (WalkerV2.Walking, IsInAggro, SetFacing). Each game rolled its walk with its own dice and looked at
 /// the players by itself, so that the creature rested, turned and ran at a player at other times in each game, and was
-/// set where the scene host's was at its next move, as the keeper of the roaches was before 06b0a8e: nine kinds walk
-/// so (USER 11-29 "你这一版0.5.24修的bug，别的怪身上有吗"). Now it rolls under the creature's name, the same in every
-/// game (see Save.SharedDice.RollForWalk), and the scene host's game alone looks at the players (USER 11-16 "总之不看人的
-/// 优先采用两边同种子掷骰子然后轻微矫正的方式，看人的就房主传过来招式"): it tells the members in the room as the creature comes
-/// to have one in its range or no longer does, and as it turns to face one (see <see cref="AggroAsTold"/>,
-/// <see cref="FaceAsTold"/>), which every other game takes (see <see cref="TakeWalkWord"/>).
+/// set where the scene host's was at its next move, as the keeper of the roaches was before 06b0a8e: nine kinds walk so
+/// (the user, 11-29). Now it rolls under the creature's name, the same in every game (see Save.SharedDice.RollForWalk),
+/// and the scene host's game alone looks at the players (the user, 11-16): it tells the members in the room as the
+/// creature comes to have one in its range or no longer does, and as it turns to face one (see
+/// <see cref="AggroAsTold"/>, <see cref="FaceAsTold"/>), which every other game takes (see <see cref="TakeWalkWord"/>).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

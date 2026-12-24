@@ -41,9 +41,8 @@ public partial class SSMPPlugin : BaseUnityPlugin {
         PartSteps.Run("set up the recovery from a stack overflow", StackOverflowRecovery.Apply);
 
         // A film of the game never drops a frame, while its sound plays on by itself from the start: on a computer that
-        // draws the film slower than it runs, the sound gets further and further ahead (USER 11-08 "每次只要一进动画，音频
-        // 就比动画要快很多", "音画不同步太难受了"). The game's own setting to drop the frames a film is late for is on; only the
-        // switch that lets it count was off.
+        // draws the film slower than it runs, the sound gets further and further ahead (the user, 11-08). The game's
+        // own setting to drop the frames a film is late for is on; only the switch that lets it count was off.
         CheatManager.OverrideSkipFrameOnDrop = true;
         Logging.Logger.Info("Films of the game drop the frames they are late for, so that their picture keeps up with their sound");
 

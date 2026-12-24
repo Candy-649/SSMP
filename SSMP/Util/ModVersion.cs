@@ -7,9 +7,9 @@ namespace SSMP.Util;
 /// <summary>
 /// The version of this mod, as npm publishes it, and how two games tell each other theirs as one joins the other.
 ///
-/// Two versions of the mod don't understand each other, and only a Steam lobby said so before (through its data,
-/// see ConnectInterface.OnLobbyJoined): a player who joined with a room code or an address joined a host of another
-/// version as if nothing were wrong, and was stuck there (USER 10-25: a host of a version from before 0.4.130 went into
+/// Two versions of the mod don't understand each other, and only a Steam lobby said so before (through its data, see
+/// ConnectInterface.OnLobbyJoined): a player who joined with a room code or an address joined a host of another version
+/// as if nothing were wrong, and was stuck there (the user, 10-25: a host of a version from before 0.4.130 went into
 /// their save while the player who joined waited in a room for them to be ready). The joining game now sends its
 /// version among the names and versions that go where older builds sent their addons (see <see cref="NamedVersion"/>),
 /// which every version of the mod reads and checks, and a host from before the check answers with the addons that it

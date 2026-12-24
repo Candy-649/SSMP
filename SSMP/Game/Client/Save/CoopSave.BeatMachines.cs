@@ -19,25 +19,23 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The machines of the room that every game runs by itself to a beat of its own, like the controller of the fight with
 /// the two dancers, which tells the dancers where to go at each beat and picks the dance of each part of the fight at
-/// random. It goes by none of the players, so nothing of it is the scene host's to give (USER 11-29 "那凭什么由房主给
-/// 位置", "那不应该只有那几个和玩家有关的听房主的吗"): it rolls under a name that every game gives it (see
-/// SharedDice.RollByName), what it tells a part of the room rolls under a name made from that (see ToldParts.PassOn),
-/// and so do the dancers, under the step that they dance (see <see cref="BeatOf"/>). So is the whole dance of the
-/// dancers each game's own (see <see cref="DancesTo"/>): they wait for no step of the scene host's, and that game tells
-/// none of them, but for what a blow sets off, a death, their health, and where they are as a member comes in. They
-/// waited for the scene host's steps wherever one of them chose its way or was told by the other, up to 1.1 s a time,
-/// while their controller here danced on (USER 12-01 "这个机枢舞者两个舞者在我这里选招一直在变，而且一直在闪现").
+/// random. It goes by none of the players, so nothing of it is the scene host's to give (the user, 11-29): it rolls
+/// under a name that every game gives it (see SharedDice.RollByName), what it tells a part of the room rolls under a
+/// name made from that (see ToldParts.PassOn), and so do the dancers, under the step that they dance (see
+/// <see cref="BeatOf"/>). So is the whole dance of the dancers each game's own (see <see cref="DancesTo"/>): they wait
+/// for no step of the scene host's, and that game tells none of them, but for what a blow sets off, a death, their
+/// health, and where they are as a member comes in. They waited for the scene host's steps wherever one of them chose
+/// its way or was told by the other, up to 1.1 s a time, while their controller here danced on (the user, 12-01).
 ///
-/// The beat of each game is its own, and two beats never fall at the same moment (USER 11-29 "无论如何都不会同一时刻跳").
-/// The beat is put right as a creature's place is, at the next step once the two are apart (USER 11-29 "拍子就简单校准就可以
-/// 了，位置怎么简单校准，拍子就怎么简单校准", "还不如和位置一样一旦错开了就在下一招开头校准一下"): the scene host's game tells each
-/// step that its beat takes the machine to, with how many times its actions had rolled and what it held as it went
-/// there, and a game that follows, which takes the same step a while before or after it comes, has its next beat come
-/// that much later or sooner, a part of a beat at a time (see <see cref="PutBeatRight"/>). It never leaves out a step,
-/// and never waits for one: only where that game went on elsewhere does it go there at its next beat. A dance goes from
-/// a step by the beat to the next break in it, like a stun, which comes at a beat of its own in each game: only the
-/// scene host's steps of the same dance are looked at. What it rolls is counted anew in each part of the fight, as the
-/// break into it may come a beat sooner in one game than in the other.
+/// The beat of each game is its own, and two beats never fall at the same moment (the user, 11-29). The beat is put
+/// right as a creature's place is, at the next step once the two are apart (the user, 11-29): the scene host's game
+/// tells each step that its beat takes the machine to, with how many times its actions had rolled and what it held as
+/// it went there, and a game that follows, which takes the same step a while before or after it comes, has its next
+/// beat come that much later or sooner, a part of a beat at a time (see <see cref="PutBeatRight"/>). It never leaves
+/// out a step, and never waits for one: only where that game went on elsewhere does it go there at its next beat. A
+/// dance goes from a step by the beat to the next break in it, like a stun, which comes at a beat of its own in each
+/// game: only the scene host's steps of the same dance are looked at. What it rolls is counted anew in each part of the
+/// fight, as the break into it may come a beat sooner in one game than in the other.
 ///
 /// Where it chooses what comes next, it goes by the players in one thing: once one of them has played the needolin for
 /// more than a second, the dancers sing along instead of dancing, for as long as the song lasts, up to some seconds.
@@ -49,14 +47,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// from there.
 ///
 /// Before, the other game followed the controller in every state at the scene host's word, with the scene host's dice,
-/// and a blow of a player that stunned a dancer gave the controller of the scene host's game the name of the blow, under
-/// which its picks rolled there, while here they waited for the scene host's dice, which never came: the dancers went to
-/// other places in each game in the third part of the fight, and a dancer was snapped 14 units at its next move (USER
-/// 11-29 "boss 40的第三波有点奇怪，位置瞬移"). And the beat here, a moment behind, cut the first move of a dancer short
-/// in the air (USER "而且出场的时候有一只不在地上"). After that, a game a step or more behind went through the steps that it
-/// missed, one a frame, and one a step ahead waited for a beat: 1.3 s late at the start of a fight, or 0.7 s early at
-/// that of another, the dancers jumped on or stood still (USER 12-01 "绿王子也有问题，有很明显的招式不同步，还有中间莫名其妙
-/// 在我这边停顿").
+/// and a blow of a player that stunned a dancer gave the controller of the scene host's game the name of the blow,
+/// under which its picks rolled there, while here they waited for the scene host's dice, which never came: the dancers
+/// went to other places in each game in the third part of the fight, and a dancer was snapped 14 units at its next move
+/// (the user, 11-29). And the beat here, a moment behind, cut the first move of a dancer short in the air (the user).
+/// After that, a game a step or more behind went through the steps that it missed, one a frame, and one a step ahead
+/// waited for a beat: 1.3 s late at the start of a fight, or 0.7 s early at that of another, the dancers jumped on or
+/// stood still (the user, 12-01).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

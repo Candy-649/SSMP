@@ -17,22 +17,21 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// something with a buzz: its action rolls where it flies to next, and for how long, as it goes, at every step of the
 /// game's physics, which comes as often in every game, rather than as it starts. Each game's creature flew its own way
 /// with the game's own dice, up to its whole range apart. Now each visit of its state rolls from a seed that every game
-/// makes alike (see <see cref="RunOf"/>), so that it flies the same way from where the scene host's step put it (USER
-/// 11-16 "总之不看人的优先采用两边同种子掷骰子然后轻微矫正的方式").
+/// makes alike (see <see cref="RunOf"/>), so that it flies the same way from where the scene host's step put it (the
+/// user, 11-16).
 ///
 /// So does a thing that a creature threw that buzzes, as the bubbles that a brute breathes out drift until they burst:
 /// from its name, as everything it rolls (see ThrownThings), so that each drifts the same way from where it came out in
-/// every game. Its other rolls went by its name already, the buzz by each game's own dice (USER 12-17 "泡泡按照通用的做呗").
-/// What was thrown is put nowhere by another game's word (USER 12-01, see ThrownThings), and its states look at no
-/// player, at which alone a creature is put (see CoopSave.TakeOwnStep).
+/// every game. Its other rolls went by its name already, the buzz by each game's own dice (the user, 12-17). What was
+/// thrown is put nowhere by another game's word (the user, 12-01, see ThrownThings), and its states look at no player,
+/// at which alone a creature is put (see CoopSave.TakeOwnStep).
 ///
 /// One that flies about a place of its own takes no step while nobody comes near it, so nothing put it right again: a
 /// member who came into the room had it begin to fly as they came in, by the first of the same dice, while it had flown
 /// for a while in the others' games, 2 to 3 apart for as long as they stayed, and a game that stood still for a moment
-/// had it as far behind from then on (two test games, 12-23; USER 11-16 "然后轻微矫正的方式", 12-22
-/// "不看人的步骤不等房主不代表不用房主发来的信息校准啊"). A member who comes in is told how it flies there now (see
-/// CoopSave.OwnHovers), and each game makes up the time that it lost, by one more step at every other (see
-/// <see cref="OnHover"/>).
+/// had it as far behind from then on (two test games, 12-23; the user, 11-16, 12-22). A member who comes in is told how
+/// it flies there now (see CoopSave.OwnHovers), and each game makes up the time that it lost, by one more step at every
+/// other (see <see cref="OnHover"/>).
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>

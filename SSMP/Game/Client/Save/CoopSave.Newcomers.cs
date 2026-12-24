@@ -60,7 +60,7 @@ internal partial class CoopSave {
     /// <see cref="IsLeavingOnDebugTrip"/>), in which a member came into the new load of the room first: on the trip
     /// before, the silk boss, won here, was told dead to them, died once more in their game, and as the local player
     /// came in, their game told it dead to them in turn, which made the fight won twice (the user's log of 11-22,
-    /// 20:50:14.756 and 17.140; USER "我们打了第二次，好诡异，丝母在左下角苏醒，然后最后打死了莫名其妙判赢两次（").
+    /// 20:50:14.756 and 17.140; the user).
     /// </summary>
     internal void TellNewcomers() {
         if (OwnCreatures.SceneRole?.Invoke() == null) {

@@ -12,17 +12,16 @@ namespace SSMP.Animation.Effects;
 
 /// <summary>
 /// The needle that the hero throws with the harpoon, the thread behind it, the thread drawn to a ring, and the spark of
-/// a needle that strikes a wall (USER 10-25: "那个飞针的特效，我这边看队友的样子好像简陋一点"). None of these is the
-/// hero's own animation, nor a part that the game only switches on and off where it is (see
-/// <see cref="HeroChildEffects"/>): the game puts the needle where the throw ends and leaves it there while the hero
-/// dashes to it, plays clips of its own on it and starts its thread, and takes the thread to a ring and the spark from
-/// its pool, so the other players saw the hero throw nothing. What the local needle shows and where it is is a look of
-/// the player, said with every update of theirs while it shows (see <see cref="ILook"/>); the start of its thread and
-/// the spark of its striking a wall go with the change of the look that they come with. A thread to a ring is said once,
-/// in the update of the frame it starts in. The other players' games show a copy of the needle on that player's
-/// character at that place, play the same clips on it, start the same threads and raise the same spark, without its
-/// sound, which is for the player whose needle it is. The noise of the spark that creatures hear is made, as in that
-/// player's game (see <see cref="HeroDust.MakeDust"/>).
+/// a needle that strikes a wall (the user, 10-25). None of these is the hero's own animation, nor a part that the game
+/// only switches on and off where it is (see <see cref="HeroChildEffects"/>): the game puts the needle where the throw
+/// ends and leaves it there while the hero dashes to it, plays clips of its own on it and starts its thread, and takes
+/// the thread to a ring and the spark from its pool, so the other players saw the hero throw nothing. What the local
+/// needle shows and where it is is a look of the player, said with every update of theirs while it shows (see
+/// <see cref="ILook"/>); the start of its thread and the spark of its striking a wall go with the change of the look
+/// that they come with. A thread to a ring is said once, in the update of the frame it starts in. The other players'
+/// games show a copy of the needle on that player's character at that place, play the same clips on it, start the same
+/// threads and raise the same spark, without its sound, which is for the player whose needle it is. The noise of the
+/// spark that creatures hear is made, as in that player's game (see <see cref="HeroDust.MakeDust"/>).
 /// </summary>
 internal class HeroHarpoon : AnimationEffect, ILook {
     /// <summary>

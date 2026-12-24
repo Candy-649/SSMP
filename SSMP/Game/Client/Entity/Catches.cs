@@ -49,8 +49,8 @@ internal static class Catches {
     /// Whether what came into a part of the room that catches the player sets it off: only the local player's own body
     /// does, as in a game of one. The strands of one boss take whatever of a few kinds of thing comes into them - they
     /// name no tag - and then ask only whether the player can be hurt, so anything else that came into them caught this
-    /// game's player wherever they stood (USER 11-09 "有几次我绝对没有在丝线的范围内但是被抓了"). Only a part of the room
-    /// whose touch leads to a state that asks it (see <see cref="AsksWhetherThePlayerCanBeCaught"/>).
+    /// game's player wherever they stood (the user, 11-09). Only a part of the room whose touch leads to a state that
+    /// asks it (see <see cref="AsksWhetherThePlayerCanBeCaught"/>).
     /// </summary>
     /// <param name="action">The action that heard the touch.</param>
     /// <param name="other">What came into the part.</param>

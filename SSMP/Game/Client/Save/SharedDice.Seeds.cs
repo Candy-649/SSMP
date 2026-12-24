@@ -9,15 +9,14 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// The tables of seeds that go with the names that things roll under (USER 10-22 "不可以分开掷骰子…一次性把能投的都投了，
-/// 但是同时用同一个种子的骰子兜底"). The game that names a thing for a word to the other games - a round of a machine that
-/// waits for the scene host, a hit on an object of the room, a cluster of Rune Rage - rolls
-/// with its own dice, as it names it, a seed for each of the first uses of each action of the thing that
-/// rolls, and sends them with the name. Every game rolls those uses from those seeds, so what the thing does by the
-/// dice comes from the dice of one game. A use past the table, or of an action that it did not foresee, every game
-/// rolls from the name, as before (see <see cref="RollByName"/>), and so does what was named in every game alike
-/// without a word: what a creature throws (see <see cref="ThrownThings"/>), and what a named thing tells or throws in
-/// turn.
+/// The tables of seeds that go with the names that things roll under (the user, 10-22). The game that names a thing for
+/// a word to the other games - a round of a machine that waits for the scene host, a hit on an object of the room, a
+/// cluster of Rune Rage - rolls with its own dice, as it names it, a seed for each of the first uses of each action of
+/// the thing that rolls, and sends them with the name. Every game rolls those uses from those seeds, so what the thing
+/// does by the dice comes from the dice of one game. A use past the table, or of an action that it did not foresee,
+/// every game rolls from the name, as before (see <see cref="RollByName"/>), and so does what was named in every game
+/// alike without a word: what a creature throws (see <see cref="ThrownThings"/>), and what a named thing tells or
+/// throws in turn.
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>

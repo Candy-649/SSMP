@@ -349,10 +349,10 @@ internal class BindCoop {
     /// <summary>
     /// Keeps a roar from taking hold of the local player while they sit on a bench, which holds them itself. The game
     /// has no creature awake where a player wakes on a bench; here a partner can still be in the fight of that room.
-    /// The end of a roar gives a player control back, whatever else holds them: the user, and the friend a minute
-    /// after them, woke on a bench with a body that passes through the ground until it gets up, were let go of by the
-    /// roar of the boss there, and fell into the ground under the bench (the user's log of 12-21, 21:28:08.785, and
-    /// Luminary's, 21:29:23.353; USER "而且我现在在很奇怪的位置上").
+    /// The end of a roar gives a player control back, whatever else holds them: the user, and the friend a minute after
+    /// them, woke on a bench with a body that passes through the ground until it gets up, were let go of by the roar of
+    /// the boss there, and fell into the ground under the bench (the user's log of 12-21, 21:28:08.785, and the
+    /// partner's, 21:29:23.353; the user).
     /// </summary>
     /// <param name="eventName">The event that the FSM for roars of the local player is told.</param>
     /// <returns>Whether it is the start of a roar that they are not told of.</returns>

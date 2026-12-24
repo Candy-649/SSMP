@@ -10,18 +10,17 @@ namespace SSMP.Game.Client.Entity;
 /// (see CoopSave.OwnTells); what a sign moves of the room goes the same way in the others' games (see
 /// CoopHits.SignWalks).
 ///
-/// The boss of a room hears no sign before every player is in its room: a taunt would have started the fight while
-/// the other player was not there yet, and a taunt held until they were would have started it when nobody taunted
-/// (USER 10-14, "只要两人不到齐，boss就收不到这些消息"; see BossRoomCoop.ShutsOutSign).
+/// The boss of a room hears no sign before every player is in its room: a taunt would have started the fight while the
+/// other player was not there yet, and a taunt held until they were would have started it when nobody taunted (the
+/// user, 10-14; see BossRoomCoop.ShutsOutSign).
 /// </summary>
 internal static class PlayerSigns {
     /// <summary>
     /// The signs of a player that creatures listen for: the harpoon thrown, a taunt, a taunt with the ring, the start
     /// of a bind and a bind done. What else the player's own state machines tell everything - that they were hurt, came
-    /// into a room, opened the map - says how the player is rather than tells anyone something, and is heard as it
-    /// was. A few bosses turn on a player who starts to bind, unless the crest they wear binds another way: any
-    /// player's bind counts, judged by the crest of the player who binds (USER 10-15, "改成有人治疗就改吧"; see
-    /// SharedDice.JudgingActionTypes).
+    /// into a room, opened the map - says how the player is rather than tells anyone something, and is heard as it was.
+    /// A few bosses turn on a player who starts to bind, unless the crest they wear binds another way: any player's
+    /// bind counts, judged by the crest of the player who binds (the user, 10-15; see SharedDice.JudgingActionTypes).
     /// </summary>
     private static readonly HashSet<string> Names =
         ["THROWING HARPOON", "DID TAUNT", "DID TAUNT POSHANKA", "STARTED BIND", "DID BIND"];

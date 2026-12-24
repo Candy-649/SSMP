@@ -9,15 +9,15 @@ namespace SSMP.Animation.Effects;
 /// What a ring that a player hangs on with the harpoon shows of the hold: the ring turns to the side the needle struck
 /// it from, shows the needle in it with a burst, sheds snow where it is snowy, and plays its own clips as the player
 /// takes hold, turns, drops off or is thrown off. The ring's FSM does all that only in the game of the player whose
-/// needle struck it, so the other players saw the ring hang still while the player hung on it (USER 10-25: "那个飞针
-/// 的特效，我这边看队友的样子好像简陋一点"). The ring that the local player's harpoon struck last is watched, and what it
-/// shows is a look of the player, said with every update of theirs while the ring is held (see <see cref="ILook"/>). The
-/// ring is held until its FSM rests again, after the clip of a drop or a throw-off and a cooldown, so the last of what it
-/// shows of the hold goes with the looks while it is held, and a ring whose look ends is left as it shows. The other
-/// games show the same on that ring as a look only: its FSM, its sounds, the shake of the screen and what it tells what
-/// it hangs from stay with the player who holds it (what a ring pulls down, the bend of a pole and the swing of a rope go
-/// by CoopSave.PullRings). A ring that a player holds in their own game shows only their own hold there. Rings that carry
-/// the player along a rail or up and down move in that player's game only, and show nothing of the hold elsewhere.
+/// needle struck it, so the other players saw the ring hang still while the player hung on it (the user, 10-25). The
+/// ring that the local player's harpoon struck last is watched, and what it shows is a look of the player, said with
+/// every update of theirs while the ring is held (see <see cref="ILook"/>). The ring is held until its FSM rests again,
+/// after the clip of a drop or a throw-off and a cooldown, so the last of what it shows of the hold goes with the looks
+/// while it is held, and a ring whose look ends is left as it shows. The other games show the same on that ring as a
+/// look only: its FSM, its sounds, the shake of the screen and what it tells what it hangs from stay with the player
+/// who holds it (what a ring pulls down, the bend of a pole and the swing of a rope go by CoopSave.PullRings). A ring
+/// that a player holds in their own game shows only their own hold there. Rings that carry the player along a rail or
+/// up and down move in that player's game only, and show nothing of the hold elsewhere.
 /// </summary>
 internal class HarpoonRingLook : ILook {
     /// <summary>

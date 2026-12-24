@@ -48,14 +48,13 @@ internal class LobbyConfigPanel : IRootedComponent {
     /// <summary>
     /// The row of the room rule of the Knight: whether, while this player hosts, only players whose game runs
     /// KnightInSilksong may join. Shown only where this game runs it, with pictures of Hornet and the Knight and few
-    /// words (USER 12-19: "我觉得甚至不需要用很多文字来描述，只要可以在玩家的mod里检测到这个mod，就出现一个大黄蜂图标小骑士图标的选项，
-    /// 选项内容是on或者off").
+    /// words (the user, 12-19).
     /// </summary>
     private readonly GameObject _knightRow;
 
     /// <summary>
     /// The picture of Hornet in the row of the Knight: her head on the map, from the game. The Knight's head on the map
-    /// beside it comes with this mod (USER 12-20: "小骑士站着的样子但是大黄蜂是地图头像不是很好看", "我们包一张进去").
+    /// beside it comes with this mod (the user, 12-20).
     /// </summary>
     private readonly Tk2dSpriteImage _hornetIcon;
 
@@ -189,8 +188,8 @@ internal class LobbyConfigPanel : IRootedComponent {
         knightIcon.transform.SetParent(_knightRow.transform, false);
 
         // The picture is drawn in the middle of its place, but the Knight's head sits above the middle of the picture:
-        // the place goes down by that much, so that both heads have their middles in the middle of the row
-        // (USER 12-20 "小骑士咋感觉比大黄蜂靠上一点", "那你修了吗")
+        // the place goes down by that much, so that both heads have their middles in the middle of the row (the user,
+        // 12-20)
         var picture = knightIcon.sprite.rect;
         var scale = Mathf.Min(RowHeight / picture.width, RowHeight / picture.height);
         var headAboveMiddle = (picture.height / 2f - (KnightHeadTopRow + KnightHeadEndRow) / 2f) * scale;

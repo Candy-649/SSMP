@@ -490,19 +490,19 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// What keeps the host's game from taking its save now, or nothing: the menu, a room change or a load, in which
-    /// the objects of the room that taking the save puts into the scene data come and go, and the game writing a save
-    /// of its own from the same data. Not a cutscene, a talk, a death, a player down or the pause menu, which it used
-    /// to wait through too, for a moment that the game could save in, like <see cref="CopySave"/> (USER 10-22: someone
-    /// stuck on the wait for the host's save; "就不能无论什么动画都不等待吗"). A host held on the bench at the start of a
-    /// session can pause, a host who started a new game watches its opening, and a host whose partner dropped plays on
-    /// to the next bench, where they could talk or go down as the partner comes back.
+    /// What keeps the host's game from taking its save now, or nothing: the menu, a room change or a load, in which the
+    /// objects of the room that taking the save puts into the scene data come and go, and the game writing a save of
+    /// its own from the same data. Not a cutscene, a talk, a death, a player down or the pause menu, which it used to
+    /// wait through too, for a moment that the game could save in, like <see cref="CopySave"/> (the user, 10-22:
+    /// someone stuck on the wait for the host's save). A host held on the bench at the start of a session can pause, a
+    /// host who started a new game watches its opening, and a host whose partner dropped plays on to the next bench,
+    /// where they could talk or go down as the partner comes back.
     ///
     /// Nor the start of the last act, until the host wakes in it: the game sets the act up as the save loads, from the
-    /// menu, before any room (GameManager.StartAct3 in RunContinueGame), and the host wakes only once the scene of their
-    /// waking plays out, which the start of the session holds back until everyone has arrived. Waiting for it, the host
-    /// waited for the joining player, who waited for the host's save, for good (USER 10-31: "卡在接收存档了"). A player
-    /// who joins then wakes in the last act as the host does, from the start (their merged save has it queued).
+    /// menu, before any room (GameManager.StartAct3 in RunContinueGame), and the host wakes only once the scene of
+    /// their waking plays out, which the start of the session holds back until everyone has arrived. Waiting for it,
+    /// the host waited for the joining player, who waited for the host's save, for good (the user, 10-31). A player who
+    /// joins then wakes in the last act as the host does, from the start (their merged save has it queued).
     ///
     /// What the host's game writes after the save is taken reaches the joining player at the check of their arrival
     /// if it is a story flag, a wish or an object of the world, and the rest at their next join. That is little: a
@@ -1207,19 +1207,19 @@ internal partial class CoopSave {
     /// spool's 'Animate' First?, 'Bind Orb' Display, 'Tool Icons' Icons Scale In), as they do again in the last act
     /// until its first scene (GameManager.StartAct3 clears the mark, the scene sets it again). The game has a save
     /// without it only there. A save that joins wakes at the host's place and gets neither, and so a new character's
-    /// display stayed without silk and with one mask or none (reported 11-25: "非房主一方血条只显示一个面具，有时完全不显示，
-    /// 灵丝条有时没有显示"), and so did that save's after, as the host's or alone as well, until its player walked back
-    /// into the opening (a player's log of 11-25; USER 11-27 "补吧").
+    /// display stayed without silk and with one mask or none (reported 11-25), and so did that save's after, as the
+    /// host's or alone as well, until its player walked back into the opening (a player's log of 11-25; the user,
+    /// 11-27).
     ///
     /// The rest of the opening, the walk out of its rooms into the first town, is marked as walked as well for a save
     /// that wakes outside those rooms: the end of the tutorial and the scene of the town that the walk ends in ('Set
     /// Tutorial Completed' of Tut_03, 'Churchkeeper Intro Scene' of Bonetown: Set End), which nothing clears again.
     /// Without them the game still had the way of the walk ready for the new character: 'Tutorial Blocker' of Tut_01
     /// closed the shaft down from the town, which a joining character who went down it was stuck on top of, and the
-    /// walk waited in the town (USER 11-27 "还是有bug噢，这个剧情标记，我是开了一个新存档，进我朋友的存档，我回苔藓这边会有bug";
-    /// the host's log: stuck at the top of the shaft of Tut_01, where the host's character fell through). A save that
-    /// wakes in those rooms, or with no place to wake at, which starts it in the first of them, may still be on its
-    /// way through them, as no other place to wake at is set before the walk ends.
+    /// walk waited in the town (the user, 11-27; the host's log: stuck at the top of the shaft of Tut_01, where the
+    /// host's character fell through). A save that wakes in those rooms, or with no place to wake at, which starts it
+    /// in the first of them, may still be on its way through them, as no other place to wake at is set before the walk
+    /// ends.
     /// </summary>
     private static void MarkOpeningPlayed(PlayerData playerData, int slot) {
         _newGameWake ??= GetWakePlace(NewSave(new JObject()));
@@ -1252,14 +1252,14 @@ internal partial class CoopSave {
     private const string OpeningScenePrefix = "Tut_";
 
     /// <summary>
-    /// Starts a new save, aligned with the host's world, with the opening of a new game, as a new game starts (USER
-    /// 10-22: "让加入的人也放一遍动画吧"), where the game would put the player at the place that a loaded save respawns at:
-    /// only one that wakes where a new game starts (<see cref="GetWakePlace"/>), like when both players start new
-    /// games. One that takes the host's place to wake at wakes there, as any save that is loaded does. Such a save
-    /// loads as a saved one does, with all that loading sets up (GameManager.RunContinueGame), which ends here; the
-    /// game itself ends that load with an opening instead for a save that wakes in the last act, in the same way. The
-    /// opening then loads the first room as for a new game (OpeningSequence: OnWillActivateFirstLevel, the entrance of
-    /// a new game), the room that such a save would have woken in.
+    /// Starts a new save, aligned with the host's world, with the opening of a new game, as a new game starts (the
+    /// user, 10-22), where the game would put the player at the place that a loaded save respawns at: only one that
+    /// wakes where a new game starts (<see cref="GetWakePlace"/>), like when both players start new games. One that
+    /// takes the host's place to wake at wakes there, as any save that is loaded does. Such a save loads as a saved one
+    /// does, with all that loading sets up (GameManager.RunContinueGame), which ends here; the game itself ends that
+    /// load with an opening instead for a save that wakes in the last act, in the same way. The opening then loads the
+    /// first room as for a new game (OpeningSequence: OnWillActivateFirstLevel, the entrance of a new game), the room
+    /// that such a save would have woken in.
     /// </summary>
     private void OnReadyForRespawn(
         Action<global::GameManager, bool> orig,

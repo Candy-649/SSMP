@@ -27,16 +27,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// The scene host's game tells the members in the room where it had the player each time such a part goes into such a
 /// look there. A game that follows has its part go into it where the scene host's game had them, if that word came
 /// already; if not, it notes where it has the player itself, holds the part back for up to <see cref="PartLookWait"/>
-/// for the word, and has it go in where it noted, if none comes by then (USER 12-02 "那为什么不能闹钟响的时候再发",
-/// "可以闹钟响了先看人在哪，然后等一会儿，没消息到就自己摆了", "为啥第二阵又按照各自看到的位置摆", "扫吧",
-/// "补吧，但是0.2秒是不是太长了，可以先试试短一点，看看够不够"). Each game gets to the look by itself, and the word and
-/// the look here come about together: the creature here took the step that set the part off a moment after the scene
-/// host's, by about as long as the word takes. A look that the part goes on into as it goes into one as told, in that
-/// run, like the side of a sweep after its direction or an aim tried again in that frame, looks where that one did, as
-/// the scene host's game had the player in one place all that run. The words of the looks of a part are taken in turn:
-/// one that comes for a look that went in here already, in such a run or by itself, is let go of as it comes, and not
-/// taken by the next look (review of 2921724: such a word stayed for a second, for the next look to take; and a look
-/// that the part went on into in the frame of one as told, but by its own update, went in by itself without a word).
+/// for the word, and has it go in where it noted, if none comes by then (the user, 12-02). Each game gets to the look
+/// by itself, and the word and the look here come about together: the creature here took the step that set the part off
+/// a moment after the scene host's, by about as long as the word takes. A look that the part goes on into as it goes
+/// into one as told, in that run, like the side of a sweep after its direction or an aim tried again in that frame,
+/// looks where that one did, as the scene host's game had the player in one place all that run. The words of the looks
+/// of a part are taken in turn: one that comes for a look that went in here already, in such a run or by itself, is let
+/// go of as it comes, and not taken by the next look (review of 2921724: such a word stayed for a second, for the next
+/// look to take; and a look that the part went on into in the frame of one as told, but by its own update, went in by
+/// itself without a word).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -50,7 +49,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// How long a game that follows holds a part back from a look of its own for the word of where the scene host's
-    /// game had the player, in seconds (USER 12-02 "0.2秒是不是太长了，可以先试试短一点").
+    /// game had the player, in seconds (the user, 12-02).
     /// </summary>
     private const float PartLookWait = 0.1f;
 

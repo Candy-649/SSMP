@@ -7,12 +7,11 @@ using Object = UnityEngine.Object;
 namespace SSMP.Animation.Effects.Tools;
 
 /// <summary>
-/// The lure of the linecaster, which the others see where the thrower's is (USER 12-16 "感觉饵可以看得到"). It flies,
-/// floats, is nibbled at and is reeled in by what only the thrower's game has - their reel, their hold on the line,
-/// rolls of its own - so a copy of it does nothing by itself and follows what the thrower's game sends, as the flier
-/// does: where it is and how it moves, its picture, and which of its splashes play. The thrower's hero moves it by its
-/// place as it reels it in, so how fast it moves is measured rather than read from its body (see
-/// <see cref="MotionMeter"/>).
+/// The lure of the linecaster, which the others see where the thrower's is (the user, 12-16). It flies, floats, is
+/// nibbled at and is reeled in by what only the thrower's game has - their reel, their hold on the line, rolls of its
+/// own - so a copy of it does nothing by itself and follows what the thrower's game sends, as the flier does: where it
+/// is and how it moves, its picture, and which of its splashes play. The thrower's hero moves it by its place as it
+/// reels it in, so how fast it moves is measured rather than read from its body (see <see cref="MotionMeter"/>).
 /// </summary>
 internal class LureState : FlierState {
     /// <summary>
@@ -83,14 +82,12 @@ internal class LureState : FlierState {
 }
 
 /// <summary>
-/// What the lure of the linecaster reels in, which the others see. Caught, it is the catcher's alone: the copy shows
-/// it and every move of it, but has no glow, can't be picked up and can't be struck (USER 12-16
-/// "钓上来的东西可不可以搞成另一边看得到但是不能拾取，只能拾取自己的，在另一边也不用亮光了"; the money and the items as
-/// well, "跟鱼一样"). Its state machines go by the thrower's game whole, as it struggles, hops and lands by rolls and is
+/// What the lure of the linecaster reels in, which the others see. Caught, it is the catcher's alone: the copy shows it
+/// and every move of it, but has no glow, can't be picked up and can't be struck (the user, 12-16; the money and the
+/// items as well). Its state machines go by the thrower's game whole, as it struggles, hops and lands by rolls and is
 /// struck and picked up by the thrower; what it drops - rosaries, shell shards, a lava rock - is followed by itself
-/// (see ToolCopyRules.LetOutByTracked). A stone comes out in every game as the game's own as it is caught (USER 12-16
-/// "至于钓上来其他的熔岩块石头之类的不是鱼的就正常放出来"; see <see cref="GoesOwnWay"/>). Where it is goes all the time, as
-/// the thrower reels it in with the lure.
+/// (see ToolCopyRules.LetOutByTracked). A stone comes out in every game as the game's own as it is caught (the user,
+/// 12-16; see <see cref="GoesOwnWay"/>). Where it is goes all the time, as the thrower reels it in with the lure.
 /// </summary>
 internal class ReelbugState : IToolState {
     /// <summary>

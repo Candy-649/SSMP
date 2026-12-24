@@ -16,23 +16,23 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// chain that comes down while someone hangs on its ring and then opens a door or starts a fight (its "Pull Control"
 /// FSM, told by the "Proxy" FSM of the chain), and the ring of a lock that drops and opens a gate once someone has hung
 /// on it for a moment (HarpoonRingSlideLock). The ring tells what it hangs from only of its own game's hero taking hold
-/// of it and letting go, so the partner hung on a ring that stayed up here, and what it opened stayed shut (USER 10-14,
-/// "飞针到之后会下拉的拉环没有同步"). Now each game sends its own player taking hold and letting go, and the other games
-/// hold the ring for them the same way, a moment later: what it hangs from is held while any player holds the ring
-/// here, and let go once the last of them did, like a plate that several players stand on (see FigureBodyParts). What the
-/// ring itself shows of a hold shows to the other players as a look (see HarpoonRingLook); the sounds of the grab are the
-/// holder's alone. Rings that carry a player along a rail or up and down are not these.
+/// of it and letting go, so the partner hung on a ring that stayed up here, and what it opened stayed shut (the user,
+/// 10-14). Now each game sends its own player taking hold and letting go, and the other games hold the ring for them
+/// the same way, a moment later: what it hangs from is held while any player holds the ring here, and let go once the
+/// last of them did, like a plate that several players stand on (see FigureBodyParts). What the ring itself shows of a
+/// hold shows to the other players as a look (see HarpoonRingLook); the sounds of the grab are the holder's alone.
+/// Rings that carry a player along a rail or up and down are not these.
 ///
-/// A pole that bends while its ring is held, and throws whoever holds it off once it bent as far as it goes, bent only in
-/// the holder's game. Its bend is one for all who hold it (USER 10-25: "杆子弯了的话，这是一种进度，挂上去之后肯定要掉下去是一起
-/// 掉下去呀"): it is held like the others, and the hook that sets it bending in one game sets it bending the same way in
-/// the others, so a player who takes hold of it later hangs on the bend that it has, it springs back only once the last
-/// of them let go, and as it bent as far as it goes each game throws its own player off, if they are on it, also one who
-/// was still on the way to its ring. A member who walks in is sent the holds, and where two hooks set it bending from
-/// either side at the same moment, it bends the scene host's way in both. A rope that a ring hangs from swung only for
-/// the pushes of the local hero's hold: their needle hooking the ring, taking hold of it and letting go of it. Those now
-/// push it in every game, the way they pushed it, so that it swings for both ("同理绳子，为啥不是一起晃"); a strike on its
-/// ring pushes it in every game already, as the strike of another player is played on it there.
+/// A pole that bends while its ring is held, and throws whoever holds it off once it bent as far as it goes, bent only
+/// in the holder's game. Its bend is one for all who hold it (the user, 10-25): it is held like the others, and the
+/// hook that sets it bending in one game sets it bending the same way in the others, so a player who takes hold of it
+/// later hangs on the bend that it has, it springs back only once the last of them let go, and as it bent as far as it
+/// goes each game throws its own player off, if they are on it, also one who was still on the way to its ring. A member
+/// who walks in is sent the holds, and where two hooks set it bending from either side at the same moment, it bends the
+/// scene host's way in both. A rope that a ring hangs from swung only for the pushes of the local hero's hold: their
+/// needle hooking the ring, taking hold of it and letting go of it. Those now push it in every game, the way they
+/// pushed it, so that it swings for both; a strike on its ring pushes it in every game already, as the strike of
+/// another player is played on it there.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

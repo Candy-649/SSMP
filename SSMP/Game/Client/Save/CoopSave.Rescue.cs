@@ -32,9 +32,9 @@ internal partial class CoopSave {
     private const int RescueHits = 5;
 
     /// <summary>
-    /// How much silk a cocoon holds: what the game's own gives back as it is broken (HeroController.CocoonBroken).
-    /// The hits that open one pay a silk each to whoever struck (<see cref="OnRescueCocoonHit"/>), and the player in
-    /// it stands up with the rest (USER 11-28 "复活的人给4格吧，比较符合一个茧=9格丝的设定").
+    /// How much silk a cocoon holds: what the game's own gives back as it is broken (HeroController.CocoonBroken). The
+    /// hits that open one pay a silk each to whoever struck (<see cref="OnRescueCocoonHit"/>), and the player in it
+    /// stands up with the rest (the user, 11-28).
     /// </summary>
     private const int CocoonSilk = 9;
 
@@ -321,9 +321,9 @@ internal partial class CoopSave {
 
         /// <summary>
         /// Whether a spar knocked the player out rather than killed them: the hurt that took the last of their health
-        /// is one that does not kill (DamagePropertyFlags.NonLethal), which only the characters who spar deal. They
-        /// lie on the ground in the open, as the game shows a player beaten in a spar, rather than in a cocoon (USER
-        /// 11-28 "和沙克拉还有加蒙德切磋不应该中途会变成茧来着，毕竟设定上人家没有把大黄蜂打死").
+        /// is one that does not kill (DamagePropertyFlags.NonLethal), which only the characters who spar deal. They lie
+        /// on the ground in the open, as the game shows a player beaten in a spar, rather than in a cocoon (the user,
+        /// 11-28).
         /// </summary>
         public bool KnockedOut { get; set; }
 
@@ -724,13 +724,12 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Keeps the body of the local player still while they lie waiting to be pulled up, as the game keeps the body of a
-    /// player it has marked dead still: in every step of physics it takes all speed off it (HeroController.FixedUpdate).
-    /// A player lying down is not marked dead (see <see cref="GoDown"/>), so going down took their speed off once, and
-    /// any speed that reached the body after that stayed on it for the whole wait - and a body lying down passes
-    /// through walls. The user was carried along the floor at about 30 a second and out of the room, with the camera
-    /// after them, and stood up out there when the friend pulled them up (USER 10-29: "我刚刚死的时候视角飘到很远的地方去了",
-    /// "为什么这些推力躺下了还在发作"; the friend's log had the body going right for the whole wait, and stopping as it
-    /// was stood up).
+    /// player it has marked dead still: in every step of physics it takes all speed off it
+    /// (HeroController.FixedUpdate). A player lying down is not marked dead (see <see cref="GoDown"/>), so going down
+    /// took their speed off once, and any speed that reached the body after that stayed on it for the whole wait - and
+    /// a body lying down passes through walls. The user was carried along the floor at about 30 a second and out of the
+    /// room, with the camera after them, and stood up out there when the friend pulled them up (the user, 10-29; the
+    /// friend's log had the body going right for the whole wait, and stopping as it was stood up).
     ///
     /// What moved the body that time is not in the logs, so the log says once what speed was taken off, and once if the
     /// body went away from where it went down all the same, which a speed given after this step or a push that moves
@@ -786,9 +785,8 @@ internal partial class CoopSave {
     /// Keeps the cold from building up on a player in the short while after a rescue, the way the game itself holds it
     /// while a player binds or is put back at a safe place: where it is cold it neither builds nor bites then, and
     /// where it is warm it goes down as before. The two seconds that took no health let it fill up all the same, so a
-    /// player pulled up in freezing water froze again a moment after they ended (USER 10-25 "复活掉冰水里和死了貌似没什么
-    /// 区别", "这两秒锁血也不导致任何积蓄条增加"). The cold and the salt of some waters (<see cref="OnTickSalt"/>) are what
-    /// builds up on a player: maggots and poison are on or off.
+    /// player pulled up in freezing water froze again a moment after they ended (the user, 10-25). The cold and the
+    /// salt of some waters (<see cref="OnTickSalt"/>) are what builds up on a player: maggots and poison are on or off.
     /// </summary>
     /// <param name="orig">The original method.</param>
     /// <param name="self">The hero controller.</param>
@@ -868,7 +866,7 @@ internal partial class CoopSave {
     ) {
         if (PlayerTargetRegistry.IsPlayerDown(self.gameObject)) {
             // How the room's harm reached a player whose hit box is switched off is known for one thing only: a spiked
-            // cog caught them by the collider of the hit box, which was on again while they lay there (USER 10-17;
+            // cog caught them by the collider of the hit box, which was on again while they lay there (the user, 10-17;
             // see CoopSave.SpikedCogs). What switched it on is not known, so the first one of each wait says what it
             // was and whether the collider was on
             if (_hurtsKeptOffLyingPlayer++ == 0) {
@@ -1122,11 +1120,11 @@ internal partial class CoopSave {
         CountCocoonsUpUnderTheLava();
 
         // A death that is not lethal - losing a spar with a character, any death in a memory - is laid down like any
-        // other. A fight is lost only once every player is down (USER 10-10: "比试就按照所有boss战的标准来"), and
-        // until then the room must not hear of it: the character won the spar at the first knock-out and stood there
-        // in its victory pose while the partner was still fighting it. The cocoon a player lies in is this mod's own,
-        // so the cocoon that the game leaves out of such a death is no reason to wait for nothing. Once everyone is
-        // down, each game plays its own death, which brings its player back where the game says, with nothing lost.
+        // other. A fight is lost only once every player is down (the user, 10-10), and until then the room must not
+        // hear of it: the character won the spar at the first knock-out and stood there in its victory pose while the
+        // partner was still fighting it. The cocoon a player lies in is this mod's own, so the cocoon that the game
+        // leaves out of such a death is no reason to wait for nothing. Once everyone is down, each game plays its own
+        // death, which brings its player back where the game says, with nothing lost.
         if (!CanWaitForRescue()) {
             TellNobodyIsComing();
 
@@ -1318,8 +1316,8 @@ internal partial class CoopSave {
     /// names, the latest last: where they stand up when they went down in the air or in water that harms them (see
     /// <see cref="WhereToStandUp"/>). Written every frame they stand on one (<see cref="NoteGroundStoodOn"/>). More
     /// than the latest, which can be gone by then: the floor over a pool fell away under the user as the fight in it
-    /// began, and they stood up at the top of the room, 245 above where they went down, rather than where they came
-    /// in to the fight (the user's log of 12-21, 21:26:53; USER "就算是最近的地面也应该是首领入口那个地方吧").
+    /// began, and they stood up at the top of the room, 245 above where they went down, rather than where they came in
+    /// to the fight (the user's log of 12-21, 21:26:53; the user).
     /// </summary>
     private static readonly List<GroundStoodOn> GroundsStoodOn = [];
 
@@ -1380,14 +1378,13 @@ internal partial class CoopSave {
 
         // A wait has no time limit: it lasts until the player is pulled up, everyone is down, or the player gives up
         // with the key. The three minutes it used to end after were never needed in play, where a player was either
-        // pulled up or went to their bench with the key (the user, 2026-10-22: "基本都能要么被救起来，要么直接K/L3回
-        // 椅子"). The key is listened to here rather than only frame by frame next door, because the update that runs
-        // frame by frame sits behind early returns of its own: a marker that is gone for a moment is enough to stop
-        // it. Going down has already switched the pause menu off, so there would be nothing left to do about it but
-        // kill the game. This loop is the one thing that is certainly still running while the player lies there, so
-        // the way out that must always work is in it.
-        // Seeded with what the key is doing right now rather than with "not held". A player dies in the middle of
-        // doing things, and a key that was already down when they died is not them asking to give up on being saved.
+        // pulled up or went to their bench with the key (the user, 2026-10-22). The key is listened to here rather than
+        // only frame by frame next door, because the update that runs frame by frame sits behind early returns of its
+        // own: a marker that is gone for a moment is enough to stop it. Going down has already switched the pause menu
+        // off, so there would be nothing left to do about it but kill the game. This loop is the one thing that is
+        // certainly still running while the player lies there, so the way out that must always work is in it. Seeded
+        // with what the key is doing right now rather than with "not held". A player dies in the middle of doing
+        // things, and a key that was already down when they died is not them asking to give up on being saved.
         var leaveHeld = _modSettings.Keybinds.CoopLeave.IsPressed;
         var padButtonWasDown = IsPadButtonDown(_modSettings.Keybinds.CoopLeave, out _);
 
@@ -1697,25 +1694,23 @@ internal partial class CoopSave {
     /// Where the first step of the game's own death would leave it (HeroController.Die), without writing it down, since
     /// the player lying here has not died: a room can send the cocoon somewhere of its choosing, and otherwise it goes
     /// to the nearest of the places the room keeps for one. In a room that keeps none the game leaves it where the
-    /// player is, which hung it in the air over a player who went down there; it lies where they stand up instead
-    /// (USER 11-02, 茧悬在空中). The player lies in the room they went down in, as the user had it ("实际上人还在那个位置"):
-    /// a room that sends the cocoon to another room, as the arena of the centipede sends it back to where its ride
-    /// began, sent the one of a player lying there out of the room, so that nobody there had a cocoon to break, and the
-    /// body of the player stood on in the death on the screens of the others (USER 11-29 "我看不到我朋友死哪了，只能看到
-    /// 她一直在要死的样子"); the game's own death still sends its cocoon there. Nor to a place that the gates of an arena
-    /// shut off from where the player stands up: the one place of the arena of the 15th fight of /2 is outside its
-    /// gate, where neither player saw the cocoon nor could reach it (USER 11-29 "第15波的场地死了没有出现茧"). Nor to a
-    /// place off the screen of where they went down: a room of several floors keeps the places of each floor for a
-    /// player who came in on it, which it knows from the way that they went through it, and a player brought into an
-    /// arena by a debug trip never went that way, so that their cocoon lay a floor above the battle (USER 12-01
-    /// "第17个遭遇战会找不到队友的茧"). One in sight of where they stand up is as near as that: over the sea between two
-    /// ships, where a player went down, the place that the ship they leapt from keeps was out of sight, and their
-    /// cocoon, which hangs by a thread from a ship there, hung from nothing over its deck (the user's log of 12-12,
-    /// 20:35:41; USER "联机要不然也吊在丝上？"). Nor is one too far that is nearer to where they went down than where they
-    /// stand up: a player struck down twelve seconds into a glide had the room's place just off the screen, 9 to the
-    /// right and 12 up, and their cocoon lay on the ledge that they had leapt from, 82 to the left and 60 up, where
-    /// neither of the two looked for it (the user's log of 12-21, 20:50:30; USER "不能看距离吗，如果游戏放的位置更近就放游戏给的
-    /// 位置").
+    /// player is, which hung it in the air over a player who went down there; it lies where they stand up instead (the
+    /// user, 11-02). The player lies in the room they went down in, as the user had it: a room that sends the cocoon to
+    /// another room, as the arena of the centipede sends it back to where its ride began, sent the one of a player
+    /// lying there out of the room, so that nobody there had a cocoon to break, and the body of the player stood on in
+    /// the death on the screens of the others (the user, 11-29); the game's own death still sends its cocoon there. Nor
+    /// to a place that the gates of an arena shut off from where the player stands up: the one place of the arena of
+    /// the 15th fight of /2 is outside its gate, where neither player saw the cocoon nor could reach it (the user,
+    /// 11-29). Nor to a place off the screen of where they went down: a room of several floors keeps the places of each
+    /// floor for a player who came in on it, which it knows from the way that they went through it, and a player
+    /// brought into an arena by a debug trip never went that way, so that their cocoon lay a floor above the battle
+    /// (the user, 12-01). One in sight of where they stand up is as near as that: over the sea between two ships, where
+    /// a player went down, the place that the ship they leapt from keeps was out of sight, and their cocoon, which
+    /// hangs by a thread from a ship there, hung from nothing over its deck (the user's log of 12-12, 20:35:41; the
+    /// user). Nor is one too far that is nearer to where they went down than where they stand up: a player struck down
+    /// twelve seconds into a glide had the room's place just off the screen, 9 to the right and 12 up, and their cocoon
+    /// lay on the ledge that they had leapt from, 82 to the left and 60 up, where neither of the two looked for it (the
+    /// user's log of 12-21, 20:50:30; the user).
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     /// <returns>The room, the place in it, and which of the places that the room keeps it is, or empty for none of
@@ -1886,13 +1881,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Stands the local player up where they lie, at once, as a boss dies in their room, at the blow that kills it:
-    /// the fight is over, and nobody waits in a cocoon for it (USER 09-28 "下次遇到这种场景直接让她退出假死", and 11-05
-    /// "如果她躺在茧里我打死boss，她应该立刻被释放出来"). What comes after a boss is for every player, and a game whose
-    /// player still lay there had them miss it: they neither bound the boss nor followed the others into the memory it
-    /// sends them to, and found its room shut when they came back, and an end that takes the character (see
-    /// BossRoomCoop.Endings) took it lying there. Each game stands up its own player, as the boss dies there, of a blow
-    /// or as told (see OnOwnCreatureDie).
+    /// Stands the local player up where they lie, at once, as a boss dies in their room, at the blow that kills it: the
+    /// fight is over, and nobody waits in a cocoon for it (the user, 09-28, and 11-05). What comes after a boss is for
+    /// every player, and a game whose player still lay there had them miss it: they neither bound the boss nor followed
+    /// the others into the memory it sends them to, and found its room shut when they came back, and an end that takes
+    /// the character (see BossRoomCoop.Endings) took it lying there. Each game stands up its own player, as the boss
+    /// dies there, of a blow or as told (see OnOwnCreatureDie).
     /// </summary>
     private void StandUpAsABossDies(HealthManager creature) {
         if (_rescue is { Outcome: RescueOutcome.Waiting } && EnemyHealthBars.IsBoss(creature)) {
@@ -1968,8 +1962,8 @@ internal partial class CoopSave {
     /// stops being shown to them.
     /// </summary>
     /// <param name="onFeet">Whether the player is on their feet again here, rather than on their way to their bench,
-    /// which takes the game a few seconds: they were shown standing in the open where they had died for as long (USER
-    /// 12-12 "我朋友死了之后点回椅子，我这边她人直接在死的原地露出来了").</param>
+    /// which takes the game a few seconds: they were shown standing in the open where they had died for as long (the
+    /// user, 12-12).</param>
     private void EndRescueWait(bool onFeet) {
         // Marked as over on the way out, not just dropped. What is watching the death play out so it can give the
         // screen back holds on to this and asks it whether the wait is still on before it touches anything, and one
@@ -2311,8 +2305,8 @@ internal partial class CoopSave {
         // a hazard (HeroController.HazardRespawnReset): the figure of the player that a hazard puts up, and a hazard
         // that holds on to that figure, go on until the game says that, or says the player died, which the room is not
         // told here. The friend, killed by a shock, went on being shocked for the whole wait, with the screen shaking
-        // (USER 10-29: "她后来死了一直在被电"). Not as the player goes down: a hazard that kills hears of its hit just
-        // before, and starts holding on only in the frame after
+        // (the user, 10-29). Not as the player goes down: a hazard that kills hears of its hit just before, and starts
+        // holding on only in the frame after
         EventRegister.SendEvent(EventRegisterEvents.HazardRespawnReset, null);
     }
 
@@ -2454,9 +2448,9 @@ internal partial class CoopSave {
             hero.AffectedByGravity(true);
 
             // Put back on their feet where they fell, or, for a player who went down in the air or in water, in that
-            // water or where they last stood on the ground (see WhereToStandUp). Lava or spikes are left to the game: the
-            // first seconds after standing up take no health (below), and the game puts a player who meets them back
-            // at its own safe place (USER 10-18, again 11-05: 岩浆尖刺那个判定不是取消了吗，改成2秒无敌了).
+            // water or where they last stood on the ground (see WhereToStandUp). Lava or spikes are left to the game:
+            // the first seconds after standing up take no health (below), and the game puts a player who meets them
+            // back at its own safe place (the user, 10-18, again 11-05).
             //
             // Beside a member, for a death in the chase: a place their game picked, below which the lava is set
             // down if it has come near, while the game's own mark is usually under it by now. Only while the lava
@@ -2472,8 +2466,8 @@ internal partial class CoopSave {
                 hero.transform.position = new Vector3(standAt.x, standAt.y, hero.transform.position.z);
                 // The game's own mark goes there with them, as if they had climbed past one: a burn later on with
                 // nowhere safe beside a member puts them back at that mark, which was where they last passed one, the
-                // bottom of the shaft for a player who died there (USER 10-23, 岩浆还是有问题: a spike high up sent
-                // the friend back to the bottom, with the lava set down there for everyone)
+                // bottom of the shaft for a player who died there (the user, 10-23: a spike high up sent the friend
+                // back to the bottom, with the lava set down there for everyone)
                 var mark = playerData.hazardRespawnLocation;
                 playerData.hazardRespawnLocation = new Vector3(standAt.x, standAt.y, mark.z);
                 HoldLavaForOwnPutBack(standAt);
@@ -2525,10 +2519,9 @@ internal partial class CoopSave {
             hero.ResetInput();
             hero.ResetLook();
 
-            // A third of the maximum, rounded to the nearest: two masks of five to seven, three of eight to ten (USER
-            // 11-28 "改成round(上限/3)，畸芽不变"). A player under the curse stands up with one mask: more back each
-            // time a partner pulled them up made the curse easy to carry (USER 11-07
-            // "…给畸芽特殊的复活机制，比如说只能回一滴血！不然畸芽就太好打了").
+            // A third of the maximum, rounded to the nearest: two masks of five to seven, three of eight to ten (the
+            // user, 11-28). A player under the curse stands up with one mask: more back each time a partner pulled them
+            // up made the curse easy to carry (the user, 11-07).
             //
             // Given the game's own way rather than written into the number, because the number is only half of what
             // health is here. The row of masks in the corner is not drawn from the field - it is redrawn when the
@@ -2548,8 +2541,7 @@ internal partial class CoopSave {
             // made a bind the moment they stood up, and with a bind that nothing interrupts that was all of their
             // health.
             //
-            // A spar pays no silk, neither to the one pulled up nor to the one who pulled them up (USER 11-28
-            // "切磋就不要给丝了，两个人都不给").
+            // A spar pays no silk, neither to the one pulled up nor to the one who pulled them up (the user, 11-28).
             if (!rescue.KnockedOut) {
                 hero.AddSilk(CocoonSilk - RescueHits, true);
             }
@@ -2560,10 +2552,10 @@ internal partial class CoopSave {
             // send the player back to the room's safe place all the same (HeroController.TakeDamage). So a player
             // pulled up over lava fell straight back in, losing two of the few masks a rescue gives, even when they
             // stood up at that safe place: in a boss room it can sit over a floor the boss has broken, which the game
-            // brings back only on its own way back from the lava. For as long as the invulnerability lasts, the
-            // game's own switch for a hit that takes no health is on as well, which nothing in the game uses. Such a
-            // hit then goes all the way the game takes it - the dark, the way back to the safe place, the floors
-            // that come back with it - without the health. (USER 10-18)
+            // brings back only on its own way back from the lava. For as long as the invulnerability lasts, the game's
+            // own switch for a hit that takes no health is on as well, which nothing in the game uses. Such a hit then
+            // goes all the way the game takes it - the dark, the way back to the safe place, the floors that come back
+            // with it - without the health. (the user, 10-18)
             hero.SetTakeNoDamage();
             _rescueHoldsBuildup = true;
             MonoBehaviourUtil.Instance.StartCoroutine(EndRescueInvulnerability(hero));
@@ -2576,11 +2568,11 @@ internal partial class CoopSave {
             // What the game itself runs when the hero is alive again (HeroController.HeroRespawned), but for its word
             // to the room. The death froze the hero part-way through a swing, and nothing else lets go of it: without
             // this a player who was pulled back up walks, looks and swings, and touches nothing. The word, "HERO
-            // RESPAWNED" from the hero's ProxyFSM, goes to the room's listeners only, none of the hero's, which take
-            // it as the hero come back from a death: the map seller and the other duelist say the line of a lost
-            // duel, a memory plays its waking, a platform of a boss goes. The map seller's spar that both won ended on
-            // that line in the game of the player who had been pulled up (USER 11-22 "改", to every player hearing
-            // the line of a won duel once she is beaten).
+            // RESPAWNED" from the hero's ProxyFSM, goes to the room's listeners only, none of the hero's, which take it
+            // as the hero come back from a death: the map seller and the other duelist say the line of a lost duel, a
+            // memory plays its waking, a platform of a boss goes. The map seller's spar that both won ended on that
+            // line in the game of the player who had been pulled up (the user, 11-22, to every player hearing the line
+            // of a won duel once she is beaten).
             playerData.disableSaveQuit = false;
             hero.CancelAttack();
 
@@ -2693,12 +2685,11 @@ internal partial class CoopSave {
     /// ground in this room that is still there, whichever is nearer; and otherwise at the place the game keeps for
     /// putting a player back.
     ///
-    /// No cocoon is left where a player would fall a long way from (USER 11-05, 茧就不要摆在可以直接掉下去这么远的地方).
-    /// Stood up in the air, a player fell the moment they could move: pulled up where a creature had held them, one fell
-    /// into the mist of a maze and woke up back at its start (USER 11-02). Put down where their body would land
-    /// instead, one stood up in the water full of maggots that they had gone down far above (USER 11-05,
-    /// 我人出现就已经在蛆里了). Every water was kept out of from then on, also the pool that a whole fight is fought in,
-    /// which harms nobody (USER 12-21 "这水不伤人为啥不站水里", "还有蛆水也要算伤人").
+    /// No cocoon is left where a player would fall a long way from (the user, 11-05). Stood up in the air, a player
+    /// fell the moment they could move: pulled up where a creature had held them, one fell into the mist of a maze and
+    /// woke up back at its start (the user, 11-02). Put down where their body would land instead, one stood up in the
+    /// water full of maggots that they had gone down far above (the user, 11-05). Every water was kept out of from then
+    /// on, also the pool that a whole fight is fought in, which harms nobody (the user, 12-21).
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     /// <returns>The place, what it is, for the log, and whether it is the place the game keeps for putting a player
@@ -2766,11 +2757,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a water harms a player who swims in it: one with maggots (USER 12-21 "还有蛆水也要算伤人"), that of the void,
-    /// which burns silk, the salt water of the sea, which takes health once its salt has built up, after 12.5 s (8 of
-    /// 100 a second in the game's settings), one where it is cold, and one whose current takes hold of them. Every
-    /// water of the game has the parts for the first three, and they work by the part of the map that the room is in,
-    /// or as the room has it: the pool of the fight in the bay has the salt switched off.
+    /// Whether a water harms a player who swims in it: one with maggots (the user, 12-21), that of the void, which
+    /// burns silk, the salt water of the sea, which takes health once its salt has built up, after 12.5 s (8 of 100 a
+    /// second in the game's settings), one where it is cold, and one whose current takes hold of them. Every water of
+    /// the game has the parts for the first three, and they work by the part of the map that the room is in, or as the
+    /// room has it: the pool of the fight in the bay has the salt switched off.
     /// </summary>
     private static bool Harms(SurfaceWaterRegion water, HeroController hero) {
         return water.GetComponent<MaggotRegion>().IsActive || water.GetComponent<AbyssWater>().IsActive ||
@@ -2816,11 +2807,10 @@ internal partial class CoopSave {
     /// <summary>
     /// The sand of the creatures that drag a player under bites only a player who comes into it (RangeAttackGroup, as
     /// its damage trigger is entered), and the friend, pulled back up where it had dragged her under, stood in it
-    /// unbitten for as long as she liked (USER 11-13 "我朋友又出现了之前那个可以死了被救活之后可以直接站在沙地的虫子堆里的bug",
-    /// once already on 10-04). So for a moment after standing up, every such sand that the hit box of the player is in
-    /// is told of them coming in, the way the physics tells it, until it has them or they are out of it. Its own bite
-    /// drags them under, and the game's own way back puts them at its safe place without the health (USER 10-18,
-    /// 11-05).
+    /// unbitten for as long as she liked (the user, 11-13, once already on 10-04). So for a moment after standing up,
+    /// every such sand that the hit box of the player is in is told of them coming in, the way the physics tells it,
+    /// until it has them or they are out of it. Its own bite drags them under, and the game's own way back puts them at
+    /// its safe place without the health (the user, 10-18, 11-05).
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     private static IEnumerator LetTheSandSeeThePlayer(HeroController hero) {
@@ -2870,11 +2860,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Notes where the local player stands while they stand on the ground out of water, for WhereToStandUp: only with
-    /// the ground right below their middle, which at the edge of a platform is over the drop while the feet still touch,
-    /// and only while their feet touch it, as the game asks it (CheckTouchingGround). A silk skill that lifts the player
-    /// keeps them on the ground by their state for the start of its rise, and a player whom a spar knocked out in it lay
-    /// where it was noted, off the ground (Luminary's log of 11-28, 16:31:44.624, 0.43 above the floor; USER "离地有一定的
-    /// 距离").
+    /// the ground right below their middle, which at the edge of a platform is over the drop while the feet still
+    /// touch, and only while their feet touch it, as the game asks it (CheckTouchingGround). A silk skill that lifts
+    /// the player keeps them on the ground by their state for the start of its rise, and a player whom a spar knocked
+    /// out in it lay where it was noted, off the ground (the partner's log of 11-28, 16:31:44.624, 0.43 above the
+    /// floor; the user).
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     private static void NoteGroundStoodOn(HeroController hero) {
@@ -3183,7 +3173,7 @@ internal partial class CoopSave {
     /// What "Appearance?" picks from is whether the player lying in it went down under the curse. The game reads it
     /// from the save of the game the cocoon is shown in, where only a death that is played out notes it
     /// (HeroController.Die), and a death held for a rescue is not: every cocoon looked the way this game's own player
-    /// last died for good (USER 11-12 "我的茧不是畸芽状态下的那个茧，我朋友倒是畸芽状态下的").
+    /// last died for good (the user, 11-12).
     /// </summary>
     /// <param name="position">Where it lies.</param>
     /// <param name="hungAt">Which of the places that the room keeps for a cocoon that is, or empty for none of
@@ -3238,8 +3228,7 @@ internal partial class CoopSave {
 
         // Game 1.1 asks on the way there whether this save has a cocoon lying in any room ("Still Active?"), and puts
         // the cocoon away if it has none. No save knows of this one, so it went a frame after it was put down in every
-        // game whose own player had left none, and nobody could open it (USER 12-12 "我死了，茧不见了", "47我能看到我自己的
-        // 茧，我朋友看不到我的")
+        // game whose own player had left none, and nobody could open it (the user, 12-12)
         foreach (var transition in appearance.GetState(FirstFrameStateName).Transitions) {
             transition.ToState = AppearanceStateName;
             transition.ToFsmState = appearance.GetState(AppearanceStateName);
@@ -3411,8 +3400,8 @@ internal partial class CoopSave {
     /// the ground (GlobalSettings.Gameplay.GenericPickupPrefab), which shows its prompt as the local player comes up to
     /// them, the game's for a living thing ("抱起"), and walks them up to them as they take it. Of it only what asks to
     /// be taken is kept: nothing of an item is drawn or saved with the room, and the game's taking of an item, with the
-    /// flash and the sound of one, gives way to the pick-up of the clips alone (<see cref="PullUpByHand"/>). Nobody
-    /// is paid silk for it (USER 11-28 "救的人可以用从地上拾起东西的动作，切磋就不要给丝了，两个人都不给").
+    /// flash and the sound of one, gives way to the pick-up of the clips alone (<see cref="PullUpByHand"/>). Nobody is
+    /// paid silk for it (the user, 11-28).
     /// </summary>
     /// <param name="playerId">The member.</param>
     /// <param name="position">Where they lie.</param>

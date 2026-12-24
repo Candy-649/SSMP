@@ -113,9 +113,9 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     /// <summary>
     /// The bosses whose title the room or another part of their body shows instead of the boss itself, by the name of
     /// their object. Two tell an object of their room to fade in a title of its own making, with no title action
-    /// anywhere (see <see cref="TitleUpEvent"/>), and were taken for common creatures (USER 11-07 "…被血条显示那部分当成
-    /// 小怪了"). Of one the body that its head is part of shows the title, and the head is all of it that has health;
-    /// one has a second part to strike, with health of its own (census of every boss the user named, 11-10).
+    /// anywhere (see <see cref="TitleUpEvent"/>), and were taken for common creatures (the user, 11-07). Of one the
+    /// body that its head is part of shows the title, and the head is all of it that has health; one has a second part
+    /// to strike, with health of its own (census of every boss the user named, 11-10).
     /// </summary>
     private static readonly HashSet<string> RoomTitledBosses = new(StringComparer.Ordinal) {
         "Phantom", "Giant Centipede Head", "Giant Centipede Butt", "Conductor Boss", "Bone Beast", "Flower Queen Boss",
@@ -126,8 +126,8 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     /// The bosses that nothing shows a title of, duels that a character offers, by the name of their object; with the
     /// events that an FSM of their own goes on as their fight starts and as it ends with nobody beaten - the player
     /// walked away - and the room where they are a boss when the same name is no boss elsewhere: one fights at the
-    /// player's side in other rooms (census 11-10, USER 11-10 "你的血条要能覆盖这些boss，包括boss特有的底部宽血条规则
-    /// 也要能覆盖这些boss"). Ended so, the duel left its bar on screen, the duelist alive (review of 4c098c7).
+    /// player's side in other rooms (census 11-10, the user, 11-10). Ended so, the duel left its bar on screen, the
+    /// duelist alive (review of 4c098c7).
     /// </summary>
     private static readonly (string Name, string StartEvent, string EndEvent, string? Scene)[] UntitledBosses = [
         ("Mapper Spar NPC", "BATTLE HERO", "MAPPER SPAR END", null),
@@ -145,9 +145,8 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     /// boss (ArenaCoop) - or showed the name of a boss (see <see cref="NoteFightStarted"/>). A boss's bar shows from
     /// then on, full until it is hit, or from the first blow that landed on it, for a player who came in after its name
     /// was shown or a way into a fight that shows none. It showed as the room was entered, before anyone fought, and
-    /// then not until the first blow (USER 11-09 "boss场地就不应该还没开战就显示血条", "开战为什么不能是房间说开战的时
-    /// 候（"). Of the boss rooms, 9 are arenas that start their fight, each showing the boss's name after; nearly all
-    /// others show it as their fight starts (census 11-09).
+    /// then not until the first blow (the user, 11-09). Of the boss rooms, 9 are arenas that start their fight, each
+    /// showing the boss's name after; nearly all others show it as their fight starts (census 11-09).
     /// </summary>
     private static bool _fightStarted;
 
@@ -354,8 +353,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
     /// <summary>
     /// Takes the bar of a creature down for good once its own FSM recorded its kill. A boss that the game finishes by a
     /// scene of its own, rather than by its health running out, never dies by its health, and its bar stayed on screen
-    /// with health left in it until the players left the room (USER 11-04 "那个boss的血条后来一直跟着我们直到出了房间").
-    /// Every game's boss records the kill.
+    /// with health left in it until the players left the room (the user, 11-04). Every game's boss records the kill.
     /// </summary>
     /// <param name="fsm">The FSM that recorded it.</param>
     private void NoteKillRecorded(HutongGames.PlayMaker.Fsm? fsm) {
@@ -614,8 +612,8 @@ internal class EnemyHealthBars(ModSettings modSettings) {
 
     /// <summary>
     /// Stacks the bars of the bosses that are shown from the bottom of the screen up, the lowest number on top, so that
-    /// they read 1, 2 from the top down. With 1 at the bottom and 2 above it, they were read the wrong way round (USER
-    /// 10-08, "上2下1"). A single bar stays at the bottom.
+    /// they read 1, 2 from the top down. With 1 at the bottom and 2 above it, they were read the wrong way round (the
+    /// user, 10-08). A single bar stays at the bottom.
     /// </summary>
     private void PlaceBossBars() {
         for (var i = 0; i < _bossBars.Count; i++) {
@@ -913,7 +911,7 @@ internal class EnemyHealthBars(ModSettings modSettings) {
         /// <summary>
         /// Whether the creature is a boss that fights on with no health left: nothing of it goes on as the game tells
         /// it that it has none, like the two drillers, which die together at a blow once both have none. Its bar stays,
-        /// empty: gone in the middle of the fight, it was taken for a fault (USER 12-01 "两个螺蝇那场boss血条后来莫名其妙没了").
+        /// empty: gone in the middle of the fight, it was taken for a fault (the user, 12-01).
         /// </summary>
         private bool GoesOnSpent() {
             return _goesOnSpent ??= IsBoss && !Array.Exists(
@@ -982,9 +980,9 @@ internal class EnemyHealthBars(ModSettings modSettings) {
                 }
             }
 
-            // A boss that came to the end of its health without dying starts the next part of its fight with the health it
-            // is given for it, full. Taken as more of what it had, a part with less health than an earlier one started
-            // at that share of the earlier one: the fourth part of a fight at less than half (USER 11-08 "…的血条很奇怪")
+            // A boss that came to the end of its health without dying starts the next part of its fight with the health
+            // it is given for it, full. Taken as more of what it had, a part with less health than an earlier one
+            // started at that share of the earlier one: the fourth part of a fight at less than half (the user, 11-08)
             if (_isSpent) {
                 _isSpent = false;
                 if (IsBoss) {
@@ -998,10 +996,10 @@ internal class EnemyHealthBars(ModSettings modSettings) {
 
             // Where a boss starts, which its room can set lower than what the boss was made with as its fight starts:
             // its full health is what it has until the first blow of a player lands on it, and for a player who came in
-            // after that, what it was full at in the game of one who was there. Taken for a hit, the bars of two bosses that are given 190 of the 300 they
-            // are made with showed, part empty, as soon as their room was entered. A second after the bar was made
-            // used to settle it instead, and a boss given 100 of its 1204 later than that showed a sliver before
-            // anyone struck it (USER 11-09 "去掉“推测”，就是拿到1204当成满血了")
+            // after that, what it was full at in the game of one who was there. Taken for a hit, the bars of two bosses
+            // that are given 190 of the 300 they are made with showed, part empty, as soon as their room was entered. A
+            // second after the bar was made used to settle it instead, and a boss given 100 of its 1204 later than that
+            // showed a sliver before anyone struck it (the user, 11-09)
             if (IsBoss && !_isStartSettled && readFullAsTold?.Invoke() is { } told && told > health) {
                 _fullHealth = told;
                 _isStartSettled = true;

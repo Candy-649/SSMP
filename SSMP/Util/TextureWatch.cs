@@ -9,8 +9,8 @@ namespace SSMP.Util;
 /// <summary>
 /// Writes down in the log which textures the game holds more of than before, once it has taken a good deal more memory:
 /// on the evening of 12-01 it had taken 17.3 GB of a computer with 16 as it died for a texture that it found no room
-/// for (USER "第44场我死机了", "占这么多听起来并不正常"). The textures are counted only then, as the room that comes in is
-/// about to be shown, and not at every change of room.
+/// for (the user). The textures are counted only then, as the room that comes in is about to be shown, and not at every
+/// change of room.
 /// </summary>
 internal static class TextureWatch {
     /// <summary>

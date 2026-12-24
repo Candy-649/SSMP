@@ -9,12 +9,12 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// The things that creatures throw, under the same name in every game: a ball that bursts into caltrops, a javelin
-/// that sticks in a wall, a bell that a player can knock away. Each game made its own of what a creature threw, from
-/// the same throw, and after that each went its own way: it burst on that game's own player, scattered with that game's
-/// own dice and was knocked away by that game's own player, and by the copies of the partner's swing as well. So the
+/// The things that creatures throw, under the same name in every game: a ball that bursts into caltrops, a javelin that
+/// sticks in a wall, a bell that a player can knock away. Each game made its own of what a creature threw, from the
+/// same throw, and after that each went its own way: it burst on that game's own player, scattered with that game's own
+/// dice and was knocked away by that game's own player, and by the copies of the partner's swing as well. So the
 /// caltrops lay in other places in the two games, and a player walked over them unharmed in the other's game and was
-/// hurt by ones that the other could not see (USER 10-12).
+/// hurt by ones that the other could not see (the user, 10-12).
 ///
 /// A thing gets its name, its key, as it comes out of the pool, before it is switched on, the same in every game with
 /// no word between them: what a creature that every game runs by itself throws is named after the creature, the action
@@ -36,8 +36,7 @@ namespace SSMP.Game.Client.Save;
 /// A thing thrown before a player came into the room has no twin in that player's game.
 ///
 /// That it happened is shared, not where: put where it was in the game of the player it burst on, the twin jumped there
-/// first, a word on the network late (USER 12-01 "很多不一定要精准到一定要挪到当时房主的角度之类的程度，比如说受击，比如说怪扔出去的东西砸
-/// 到人之类的"; "着重于演出的，就并不需要卡的这么死").
+/// first, a word on the network late (the user, 12-01).
 /// </summary>
 internal static class ThrownThings {
     /// <summary>
@@ -206,11 +205,10 @@ internal static class ThrownThings {
     ///
     /// Not away from this game's player while a part of it holds them in a catch (see <see cref="HoldsLocalPlayer"/>),
     /// whoever touches or strikes it in another game meanwhile: what it does to the player it caught works on them, as
-    /// in the game's own, whomever it went after before (USER 12-05 "螺抓住我，它都不是怪身上的东西了凭啥跟着怪的目标走",
-    /// "而且螺本身并没有追谁这一说吧"). The big drilling shell, turned to the partner's figure by a touch and a strike of
-    /// theirs that came as it drilled this game's player, went and drilled that figure in both games, gone from the
-    /// player it hurt at once (USER 12-05 "那个螺钻到我，按照之前的感觉来说螺似乎没有那么快消失"; the user's log,
-    /// 20:47:41.323, and Luminary's, 20:47:41.819).
+    /// in the game's own, whomever it went after before (the user, 12-05). The big drilling shell, turned to the
+    /// partner's figure by a touch and a strike of theirs that came as it drilled this game's player, went and drilled
+    /// that figure in both games, gone from the player it hurt at once (the user, 12-05; the user's log, 20:47:41.323,
+    /// and the partner's, 20:47:41.819).
     /// </summary>
     /// <param name="mark">The mark of the thing.</param>
     /// <param name="player">The player, or null for no one.</param>
@@ -360,7 +358,7 @@ internal static class ThrownThings {
     /// they are, or null for anything else. The sickles that the white stag calls up round the player keep as far from
     /// them, as they come up, as they found that they were as they started: the stag put them round where the player
     /// was in the scene host's game, and they found that they were otherwise away from where this game had them by then
-    /// (USER 12-01 "第7个boss召唤的轮环和我这边的位置不一样，似乎差的有点大").
+    /// (the user, 12-01).
     /// </summary>
     /// <param name="looker">The object that looks.</param>
     public static GameObject? LookOf(GameObject looker) {

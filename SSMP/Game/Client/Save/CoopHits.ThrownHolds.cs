@@ -17,12 +17,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The things that creatures threw that take the player they touch into themselves, as the spit of the gulls of game
 /// 1.1 does: it shows the player inside it, flies on with them and bursts on them about a second later. Such a catch
-/// goes the way of every catch (D126): the spit takes whoever it touches, in their own game, which tells the others
-/// the state in which it took them, and the one in which it lets them go or bursts (see
-/// <see cref="TellThrownHold"/>), and the spit there goes into the same, at their figure, with what it does to the
-/// player it carries kept off this game's own (see <see cref="ShowThrownHold"/>). Before, it flew on empty there, and
-/// the player in it, whose own game takes their character off the screen as long, was seen nowhere (USER 12-12
-/// "我朋友被痰困住我看不到她").
+/// goes the way of every catch (D126): the spit takes whoever it touches, in their own game, which tells the others the
+/// state in which it took them, and the one in which it lets them go or bursts (see <see cref="TellThrownHold"/>), and
+/// the spit there goes into the same, at their figure, with what it does to the player it carries kept off this game's
+/// own (see <see cref="ShowThrownHold"/>). Before, it flew on empty there, and the player in it, whose own game takes
+/// their character off the screen as long, was seen nowhere (the user, 12-12).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -100,16 +99,16 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Has a thrown thing take another player into itself here, or let go of them, as it did in their game (see
-    /// <see cref="TellThrownHold"/>): it is put where it was from that player there, at their figure, and goes into
-    /// the same state, with whatever any of its states does to the player it carries, asks of them or tells the room
-    /// of them, kept off this game's player until it is back in its pool, as it goes on through its own states with
-    /// them. Left out too is what the state that takes them tests first, as it took them there, and would go by what
-    /// it asked of this game's player last, who may have been swimming then; and what it tells the other state machine
-    /// of the thing itself, by which the thing bursts as the player it carries is hurt, which is this game's player
-    /// here. Where the state that the thing is in here has a way to one that goes on into that state, it goes by that
-    /// one: it takes a thing that lies on the ground or a wall off it again, which would hang in the air with them.
-    /// Not where it carries this game's player, who was taken by it first, nor where it is past that state already, as
-    /// one that burst here before the word came (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了").
+    /// <see cref="TellThrownHold"/>): it is put where it was from that player there, at their figure, and goes into the
+    /// same state, with whatever any of its states does to the player it carries, asks of them or tells the room of
+    /// them, kept off this game's player until it is back in its pool, as it goes on through its own states with them.
+    /// Left out too is what the state that takes them tests first, as it took them there, and would go by what it asked
+    /// of this game's player last, who may have been swimming then; and what it tells the other state machine of the
+    /// thing itself, by which the thing bursts as the player it carries is hurt, which is this game's player here.
+    /// Where the state that the thing is in here has a way to one that goes on into that state, it goes by that one: it
+    /// takes a thing that lies on the ground or a wall off it again, which would hang in the air with them. Not where
+    /// it carries this game's player, who was taken by it first, nor where it is past that state already, as one that
+    /// burst here before the word came (the user, 11-16).
     /// </summary>
     private void ShowThrownHold(CoopHitUpdate update) {
         if (FindPlace(update) is not { } part || !ThrownThings.TryGetMark(part, out var mark) ||

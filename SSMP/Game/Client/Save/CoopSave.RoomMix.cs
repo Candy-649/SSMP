@@ -15,10 +15,9 @@ namespace SSMP.Game.Client.Save;
 /// the room the bench is in. A player who is pulled back up loads nothing, so the rescue put the sound back the way the
 /// room set it as it loaded. That is not always how the room is: an arena that started has moved on to settings and
 /// music of its own, and the cellar whose fight starts at a table loads silent. A player pulled up in the middle of
-/// that fight fought the rest of it with no music at all (USER 10-12, "后来又放音乐了，但是确实有一次没放，好奇怪").
-/// What a mixer is set to cannot be read back, so every setting and every music that the game asks for is written
-/// down here, except what the death itself asks for (its FSM, "Hero Death Anim"), and the rescue puts back what was
-/// written down.
+/// that fight fought the rest of it with no music at all (the user, 10-12). What a mixer is set to cannot be read back,
+/// so every setting and every music that the game asks for is written down here, except what the death itself asks for
+/// (its FSM, "Hero Death Anim"), and the rescue puts back what was written down.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -83,11 +82,11 @@ internal partial class CoopSave {
     private static bool IsAskedByTheDeath() => FsmExecutionStack.ExecutingFsm?.Name == DeathAnimFsmName;
 
     /// <summary>
-    /// Whether what the room asks for now is written down alone: the local player lies in their cocoon, where the
-    /// sound of their death goes on until they are pulled back up, who then gets what was written down meanwhile. A
-    /// boss that came out while one of two players lay there began its music for them too (USER 12-12 "第58场人死了如果
-    /// 这时候boss出来会有音乐（，哪怕人还死着"). Not once nothing holds the wait any more, as a new room came in
-    /// underneath it (see UpdateRescue): that room sets its own sound as it comes in.
+    /// Whether what the room asks for now is written down alone: the local player lies in their cocoon, where the sound
+    /// of their death goes on until they are pulled back up, who then gets what was written down meanwhile. A boss that
+    /// came out while one of two players lay there began its music for them too (the user, 12-12). Not once nothing
+    /// holds the wait any more, as a new room came in underneath it (see UpdateRescue): that room sets its own sound as
+    /// it comes in.
     /// </summary>
     private bool IsHeardOnceUp() =>
         _rescue is { Outcome: RescueOutcome.Waiting } waiting && Time.frameCount - waiting.HeldFrame <= 1 &&

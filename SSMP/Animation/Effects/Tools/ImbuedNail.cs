@@ -267,8 +267,8 @@ internal class ImbuedNail : ILook {
     /// A part of a charged slash that switches on what goes with one element of the needle as the slash starts
     /// (HeroNailImbuementEffect): the embers or the poison on it, and the sound of them. It goes by the needle of the
     /// local hero, so on the copy of the local hero's charged slash that shows another player's, it showed and sounded
-    /// the element of the local player's needle and never that of the player whose slash it was (USER 10-30: "我擦火刀
-    /// 好像听到我朋友挥刀也有火刀的声音了"). On such a copy it goes by the element of that player's needle instead.
+    /// the element of the local player's needle and never that of the player whose slash it was (the user, 10-30). On
+    /// such a copy it goes by the element of that player's needle instead.
     /// </summary>
     public static void OnEffectEnable(Action<HeroNailImbuementEffect> orig, HeroNailImbuementEffect self) {
         var character = HeroCopies.CharacterOf?.Invoke(self.transform);

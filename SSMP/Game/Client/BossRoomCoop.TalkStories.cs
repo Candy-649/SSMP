@@ -16,22 +16,21 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// Story scenes that a player's talk sets off and that play once: a character that wakes when it is handed what it asks
-/// for (USER 11-27 "改吧", after "按照现在的做法，它应该属于有一次性的剧情见面？"). Like the scenes that start as a player
-/// walks into them (see BossRoomCoop.Story), such a scene was there for one player only: it played in the game of the
-/// player who handed it over, and only their save marked it, while what the game makes of that mark later reached the
-/// other saves too, which then said that the character still slept and had gone on all at once.
+/// for (the user, 11-27, after). Like the scenes that start as a player walks into them (see BossRoomCoop.Story), such
+/// a scene was there for one player only: it played in the game of the player who handed it over, and only their save
+/// marked it, while what the game makes of that mark later reached the other saves too, which then said that the
+/// character still slept and had gone on all at once.
 ///
-/// Every player hands over their own share, at their own prompt, and nobody's prompt is answered for them (USER 11-27
-/// "不，你这个“替玩家选否”的思路，我实在有太多阴影了，如果这个东西只有一个，那就每个人都要交自己那份，那就所有人都要有",
-/// then "A"). The character wakes once every player has handed theirs over and every player is next to it, in every
-/// game at once. A player who hands theirs over before that hears what it waits for, and their talk goes on to where
-/// the game ends it, with what they handed over kept in the marker of the save (CoopSave.TalkStoriesPaid), as the
-/// scene may wait for a player who comes another time. Once it may wake, each game takes its player into the talk as
-/// it does when they press to talk, and the character goes on from the step after the handing over; the player who
-/// hands over the last share goes on in their own talk. A game that plays it tells the others in the room, which then
-/// wait only for their own player to be next to it, as each game sees the figures of the others a moment late. Each
-/// game marks the scene in its own save as it plays it, and the mark is a flag of the shared world that a check and a
-/// join keep if either save has it.
+/// Every player hands over their own share, at their own prompt, and nobody's prompt is answered for them (the user,
+/// 11-27, then "A"). The character wakes once every player has handed theirs over and every player is next to it, in
+/// every game at once. A player who hands theirs over before that hears what it waits for, and their talk goes on to
+/// where the game ends it, with what they handed over kept in the marker of the save (CoopSave.TalkStoriesPaid), as the
+/// scene may wait for a player who comes another time. Once it may wake, each game takes its player into the talk as it
+/// does when they press to talk, and the character goes on from the step after the handing over; the player who hands
+/// over the last share goes on in their own talk. A game that plays it tells the others in the room, which then wait
+/// only for their own player to be next to it, as each game sees the figures of the others a moment late. Each game
+/// marks the scene in its own save as it plays it, and the mark is a flag of the shared world that a check and a join
+/// keep if either save has it.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>

@@ -89,7 +89,7 @@ $VersionPattern = '^[a-zA-Z0-9.-]{1,50}$'
 $MaxZipBytes = 100MB
 
 # The list of changes that the changelog is made from, one line each, "* [title](version)" in full-width brackets. It
-# stays out of the packages: the install notes say only how to install and play (USER 11-10 "只留安装吧").
+# stays out of the packages: the install notes say only how to install and play (the user, 11-10).
 $ChangesFile = Join-Path $PSScriptRoot 'CHANGES.txt'
 
 # How long Nexus Mods may take to check an upload before the script gives up waiting

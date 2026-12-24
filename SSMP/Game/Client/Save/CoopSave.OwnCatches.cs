@@ -19,49 +19,46 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// The catches of the creatures that every game runs by itself (see OwnCreatures): a part of the creature's own feels
 /// the player of its game and tells the creature that it caught them for a combo of blows (see Catches.CatchEvents), as
 /// the mites that hide under the cloth catch with their leap. It catches whoever it touches, whomever the creature goes
-/// after, as the dash of the gardener of the shrines hits whoever it runs into (USER 12-04 "我觉得像沙克拉冲刺一样，谁都能
-/// 被打到", "同理其他抓人比如说藏在布下面的小蜘蛛之类的也可以用类似的逻辑"): the game of the player caught plays the catch and
-/// tells every other, which plays it too on the figure of that player while its creature is still in that move and its
-/// own player is not caught, and plays none of it where its own player was caught before the word came (USER 12-04
-/// "如果本地玩家被抓早于消息到达就不管这条"). Two players caught so are each caught in their own game, which the mod leaves
-/// as it is, and the games need not show the same player caught (USER 12-04 "如果有两个人被抓，就都由游戏自己表演抓，mod
-/// 不用去干涉这个，也不需要看到被抓的是一个人"). Before, a creature caught only the player it went after, and went through
-/// any other unfelt: the charge of the lace of the tower ran through the user twice at 22:23:14 and 22:23:27 of 12-03.
+/// after, as the dash of the gardener of the shrines hits whoever it runs into (the user, 12-04): the game of the
+/// player caught plays the catch and tells every other, which plays it too on the figure of that player while its
+/// creature is still in that move and its own player is not caught, and plays none of it where its own player was
+/// caught before the word came (the user, 12-04). Two players caught so are each caught in their own game, which the
+/// mod leaves as it is, and the games need not show the same player caught (the user, 12-04). Before, a creature caught
+/// only the player it went after, and went through any other unfelt: the charge of the lace of the tower ran through
+/// the user twice at 22:23:14 and 22:23:27 of 12-03.
 ///
 /// Whether it caught them only the game of that player can tell: in another game they are a figure that no part of a
 /// creature feels. A leap is one whole move, which that game plays to its end by itself, the combo of blows and the
 /// backing off after it if it caught them, the landing if not, and then goes on from the latest step of the scene
-/// host's (USER 11-16 "扑人不管扑没扑到都是一个完整的动作", "客机应该自己完成连斩，或者扑空", "求你了，让螃蟹自己扑好吗",
-/// "扑完之后跟最新的动作"; see <see cref="PlaysOwnLeap"/>, <see cref="UpdateOwnLeaps"/>). It tells the scene host's game
-/// that it caught them (USER 11-16 "实际上当然是客机自己回复扑到了"; see <see cref="TellOwnCatch"/>), which plays the
-/// catch too while its creature is still in that leap, and not once it landed (USER 11-16 "如果延迟大，房主那边已经没扑
-/// 到了，那就不演扑到了"; see <see cref="TakeOwnCatch"/>): every other game takes it from there as a step of the scene
-/// host's. Before, the catch waited there for a step of the scene host's, as a step that another state machine told
-/// the creature does, and the scene host's game said whether it caught them by where its own creature was as the word
-/// came, a round trip late: the player was held for the blows of a creature that landed and walked off. A game that
-/// plays the catch of another player has the creature go after that player's figure, and keeps off its own player
-/// what it does to the player it caught (see <see cref="KeepOut"/>): the large mite pulls the player it caught up to
-/// its blows, and played as a step of the scene host's, it would pull the player of every game there.
+/// host's (the user, 11-16; see <see cref="PlaysOwnLeap"/>, <see cref="UpdateOwnLeaps"/>). It tells the scene host's
+/// game that it caught them (the user, 11-16; see <see cref="TellOwnCatch"/>), which plays the catch too while its
+/// creature is still in that leap, and not once it landed (the user, 11-16; see <see cref="TakeOwnCatch"/>): every
+/// other game takes it from there as a step of the scene host's. Before, the catch waited there for a step of the scene
+/// host's, as a step that another state machine told the creature does, and the scene host's game said whether it
+/// caught them by where its own creature was as the word came, a round trip late: the player was held for the blows of
+/// a creature that landed and walked off. A game that plays the catch of another player has the creature go after that
+/// player's figure, and keeps off its own player what it does to the player it caught (see <see cref="KeepOut"/>): the
+/// large mite pulls the player it caught up to its blows, and played as a step of the scene host's, it would pull the
+/// player of every game there.
 ///
 /// Nothing of the mod turns, moves or ends a catch while it holds a player, in whichever state machine of the creature
-/// or of a part of it the catch is: the steps and words of other games for every state machine of it wait or go
-/// nowhere until it is through (see <see cref="HoldsAPlayer"/>; USER 12-06 "类似的其他东西排查一下", "总之写成通用规则，
-/// 用蕾丝那套"), and so for a thing that it threw (see CoopHits.ThrownCatches). Before, only the state machine that caught
-/// waited: the scene host's step of the other state machine of the charging stick insect pulled it 0.4 as it drilled
-/// the user, and set off the check of the ground there that cancels its attack, as its catch bounced it up (the user's
-/// log of 12-05, 21:42:31.259 and 31.503).
+/// or of a part of it the catch is: the steps and words of other games for every state machine of it wait or go nowhere
+/// until it is through (see <see cref="HoldsAPlayer"/>; the user, 12-06), and so for a thing that it threw (see
+/// CoopHits.ThrownCatches). Before, only the state machine that caught waited: the scene host's step of the other state
+/// machine of the charging stick insect pulled it 0.4 as it drilled the user, and set off the check of the ground there
+/// that cancels its attack, as its catch bounced it up (the user's log of 12-05, 21:42:31.259 and 31.503).
 ///
-/// A catch that something of the room tells the creature of, in whatever state it is, as the strands of the boss at
-/// the end of the second act tell it, is played so too by the game of the player caught, through the whole move of
-/// the catch, and the scene host's game plays it as well, but over a catch that it plays already: whenever a
-/// player is caught, the catch is played, and only their own game hurts them (USER 11-09 "只要有玩家被抓了就演抓人，至于
-/// 扣不扣血看本机先前的判定"; see <see cref="StartsOwnRoomCatch"/>).
+/// A catch that something of the room tells the creature of, in whatever state it is, as the strands of the boss at the
+/// end of the second act tell it, is played so too by the game of the player caught, through the whole move of the
+/// catch, and the scene host's game plays it as well, but over a catch that it plays already: whenever a player is
+/// caught, the catch is played, and only their own game hurts them (the user, 11-09; see
+/// <see cref="StartsOwnRoomCatch"/>).
 ///
 /// A grab (see <see cref="IsGrabEvent"/>), which a part of the creature, or a state machine of it that each game runs
 /// by itself, tells it of as it feels the player of its game, goes on by what befalls the player held, like a hurt that
-/// lets them drop, which only their own game has: their game leads it, the scene host's game takes its every step
-/// from there, and every other game takes those of the scene host's (see CoopSave.OwnLedMoves; USER 11-25 "套现有规
-/// 则"). It grabs whoever it touches, as any catch of its own. Another player's strike may free the player held (see
+/// lets them drop, which only their own game has: their game leads it, the scene host's game takes its every step from
+/// there, and every other game takes those of the scene host's (see CoopSave.OwnLedMoves; the user, 11-25). It grabs
+/// whoever it touches, as any catch of its own. Another player's strike may free the player held (see
 /// CoopSave.OwnStruckFree). So goes a grab that the creature's state machine feels itself, as it goes into the game's
 /// own grab at what a trigger of its own felt, like the scissors that snap at the player (see
 /// <see cref="IsFeltGrab"/>), and one of a part that grabs the player itself before it tells the creature, like the
@@ -183,7 +180,7 @@ internal partial class CoopSave {
     /// event that an action of the state sends as it feels what touches it, into a state that looks whether the player
     /// can be hurt and then goes on into the one that a catch leads to, as the charge of the lace fights goes into the
     /// combo as it runs into the player. No part told it, so that it was taken for a step as any other: every game
-    /// played it on its own player (USER 12-01 "这个蕾丝真的抓房主抓到我！").
+    /// played it on its own player (the user, 12-01).
     /// </summary>
     private static bool IsFeltCombo(FsmState from, string eventName, FsmState? to) {
         return to != null && Array.Exists(to.Actions, action => action is CanHeroTakeDamage) &&
@@ -575,12 +572,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a creature that something takes out of the middle of a catch die by its health as it did before the catch.
-    /// The boss that takes a player off the screen keeps itself from dying meanwhile, and takes that back as it lets
-    /// go of them. In the game nobody else is there to strike it, but a teammate can stun it as the grab begins, or by
-    /// a blow that comes from their game as it stands aside for the scene of it (see CoopSave.OwnCatchScenes): it
-    /// stayed so, and near the end of its fight it would have stood there with no health left and never died, until it
-    /// grabbed someone again (found by reading; USER 12-14 "还有个boss有处决玩家的动画。。。虽然没打到，但是这个看看会不会有
-    /// 问题").
+    /// The boss that takes a player off the screen keeps itself from dying meanwhile, and takes that back as it lets go
+    /// of them. In the game nobody else is there to strike it, but a teammate can stun it as the grab begins, or by a
+    /// blow that comes from their game as it stands aside for the scene of it (see CoopSave.OwnCatchScenes): it stayed
+    /// so, and near the end of its fight it would have stood there with no health left and never died, until it grabbed
+    /// someone again (found by reading; the user, 12-14).
     /// </summary>
     private void LetDieAsBeforeCatch(Fsm fsm, FsmState toState) {
         if (!fsm.GameObject.TryGetComponent<HealthManager>(out var health)) {
@@ -743,14 +739,14 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Keeps off this game's player what a catch of another player tells another state machine of the creature to do
-    /// to the player caught, in the states of the move that it tells it into, until it goes out of them: the knight's
-    /// that puts the player it let go of back inside its arena, at where it has the player it goes after, put
-    /// Luminary where it had let the user go, 12 units off, as the scene host's step of it came (her log of 11-19,
-    /// 20:39:19.792; USER "还有我朋友有一次角色瞬移了"). Not into a catch of that state machine's own, which keeps itself
-    /// (see <see cref="KeepOut"/>). Every move that the catch tells it into is kept so, as one: the handmaiden's spin
-    /// tells its suck to start and to stop, and only the first of these that came up was kept, which was now the one
-    /// and now the other (see CoopSave.OwnSilkLooks).
+    /// Keeps off this game's player what a catch of another player tells another state machine of the creature to do to
+    /// the player caught, in the states of the move that it tells it into, until it goes out of them: the knight's that
+    /// puts the player it let go of back inside its arena, at where it has the player it goes after, put the partner
+    /// where it had let the user go, 12 units off, as the scene host's step of it came (her log of 11-19, 20:39:19.792;
+    /// the user). Not into a catch of that state machine's own, which keeps itself (see <see cref="KeepOut"/>). Every
+    /// move that the catch tells it into is kept so, as one: the handmaiden's spin tells its suck to start and to stop,
+    /// and only the first of these that came up was kept, which was now the one and now the other (see
+    /// CoopSave.OwnSilkLooks).
     /// </summary>
     private void KeepOutTold(Fsm fsm, FsmState into) {
         if (_keptOut.ContainsKey(fsm) || CatchStateOf(fsm, into) != null ||
@@ -891,8 +887,8 @@ internal partial class CoopSave {
     /// (see <see cref="MoveOf"/>). Past these, the creature is in a move of its own again, whose steps are found among
     /// the scene host's: the showman of the great stage, whose whirl is such a leap, went out of it by a blow, picked
     /// its next move and made that as of the leap, and the whirl in it, for 5 s in all, while the scene host's, which
-    /// the player there struck a little later, was in another (both logs of 12-01, 20:53:27.021 to 31.935; USER
-    /// "第16个boss似乎有骰子不一致"). Any other, like a strike back, goes on until a state that goes by where the players are.
+    /// the player there struck a little later, was in another (both logs of 12-01, 20:53:27.021 to 31.935; the user).
+    /// Any other, like a strike back, goes on until a state that goes by where the players are.
     /// </summary>
     private static bool IsOfLeap(OwnLeap leap, Fsm fsm, FsmState toState) {
         if (leap.Moves == null) {
@@ -954,12 +950,12 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a creature that every game runs by itself holds a player in a catch here now, which nothing of the mod
-    /// turns, moves or ends meanwhile (USER 12-06 "总之写成通用规则，用蕾丝那套"): a state machine of it, or of a part of it, is in
-    /// the move of a catch (see <see cref="InCatchNow"/>). In the scene host's game, any such, of the scene host's
-    /// player or of another's that it plays on their figure (see <see cref="PlayOthersCatch"/>); in a game that follows
-    /// the scene host's, one that plays a move here by itself (see <see cref="PlaysOwnLeap"/>), in which it caught this
-    /// game's player, as every other catch comes there with the steps of the scene host's. One that died in it holds no
-    /// one any more, as the game lets go of the player then, though nothing here saw it through that move.
+    /// turns, moves or ends meanwhile (the user, 12-06): a state machine of it, or of a part of it, is in the move of a
+    /// catch (see <see cref="InCatchNow"/>). In the scene host's game, any such, of the scene host's player or of
+    /// another's that it plays on their figure (see <see cref="PlayOthersCatch"/>); in a game that follows the scene
+    /// host's, one that plays a move here by itself (see <see cref="PlaysOwnLeap"/>), in which it caught this game's
+    /// player, as every other catch comes there with the steps of the scene host's. One that died in it holds no one
+    /// any more, as the game lets go of the player then, though nothing here saw it through that move.
     /// </summary>
     /// <param name="creature">The creature, not a part of it.</param>
     private bool HoldsAPlayer(GameObject creature) {
@@ -1061,13 +1057,13 @@ internal partial class CoopSave {
     /// by itself: a step of the state machine that plays the move, one of a part of the creature, which goes on as the
     /// creature tells it here meanwhile, or one of any state machine of a creature that holds this game's player (see
     /// <see cref="OwnMoveOf"/>). It waits in the creature's line, and every step that comes after it does too (see
-    /// InLine.OwnMove), until the creature is through the move, and goes through them in a frame then, in the order that
-    /// that game made them (see <see cref="GoesOnAfterOwnMove"/>). Taken as it came, the step of the charging stick
-    /// insect's other state machine pulled it 0.4 as it drilled the user, and set off its check of the ground, which
-    /// cancels the attack (the user's log of 12-05, 21:42:31.259; USER 12-06 "总之写成通用规则，用蕾丝那套"). Until 12-22 the
-    /// parts, and the others of a creature that holds the player, kept the latest step alone and took it last: a blade
-    /// jumped past the steps between, also past the one that switches its box off (USER "改吧"). Of a talk the latest
-    /// alone is kept still, as the rest of the talk there would take this game's player into it.
+    /// InLine.OwnMove), until the creature is through the move, and goes through them in a frame then, in the order
+    /// that that game made them (see <see cref="GoesOnAfterOwnMove"/>). Taken as it came, the step of the charging
+    /// stick insect's other state machine pulled it 0.4 as it drilled the user, and set off its check of the ground,
+    /// which cancels the attack (the user's log of 12-05, 21:42:31.259; the user, 12-06). Until 12-22 the parts, and
+    /// the others of a creature that holds the player, kept the latest step alone and took it last: a blade jumped past
+    /// the steps between, also past the one that switches its box off (the user). Of a talk the latest alone is kept
+    /// still, as the rest of the talk there would take this game's player into it.
     /// </summary>
     private bool WaitsForOwnMove(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
         if (!_ownLeaps.TryGetValue(fsm, out var leap)) {
@@ -1076,7 +1072,7 @@ internal partial class CoopSave {
 
         // The steps of the scene host's of the rest of a move after a hurt here go, whatever its creature did in it,
         // and the first one out of it ends that move here: the next move, or what cut the move short there (see
-        // CoopSave.OwnHits; USER 11-22 "然后消失，等主机下一招")
+        // CoopSave.OwnHits; the user, 11-22)
         if (leap.Hit) {
             if (leap.Catch!.Contains(fsm.GetState(update.StateName))) {
                 Logger.Info(
@@ -1102,9 +1098,8 @@ internal partial class CoopSave {
         }
 
         // It caught another player there meanwhile, and nobody here, where it plays that catch, as it is still in the
-        // move (USER 12-04 "每个人那边只要还没有停，或者还没有抓到本地那个玩家就表演抓住了的挥刀"). The whirl of the showman of
-        // the great stage went on here for a second past the player whom it had caught there (the user's log of 12-01,
-        // 20:53:27.706)
+        // move (the user, 12-04). The whirl of the showman of the great stage went on here for a second past the player
+        // whom it had caught there (the user's log of 12-01, 20:53:27.706)
         if (leap is { Moves: not null, Caught: false, Through: false } && update.PartCount == 0 &&
             CatchFirstsOf(fsm).Contains(fsm.GetState(update.StateName)) &&
             ThrownThings.FigureOf?.Invoke(update.Part, player.Id) is { } caught &&
@@ -1155,9 +1150,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Has each creature that every game runs by itself that is through a move that it played here by itself (see
     /// <see cref="PlaysOwnLeap"/>) go on from the steps of the scene host's that came meanwhile, a frame after it is
-    /// through here, outside of the step of its state machine (USER 11-16 "扑完之后跟最新的动作"): from those of a leap in its
-    /// line (see <see cref="GoesOnAfterOwnMove"/>), and from the latest alone after a talk, into which the rest of the
-    /// talk there would take this game's player.
+    /// through here, outside of the step of its state machine (the user, 11-16): from those of a leap in its line (see
+    /// <see cref="GoesOnAfterOwnMove"/>), and from the latest alone after a talk, into which the rest of the talk there
+    /// would take this game's player.
     /// </summary>
     private void UpdateOwnLeaps() {
         if (_ownLeaps.Count == 0) {
@@ -1203,12 +1198,13 @@ internal partial class CoopSave {
     /// the last into a state that it went through in the move here, are of that move there, which it played here (every
     /// step of a grab that this game leads comes back to it from the scene host's game, the user's log of 12-01, from
     /// 22:16:04.805), and go, but for one that is the last of all, which is taken as any step: the steps that it took
-    /// here answer them, however long ago it took them. Once the first of them was older than the steps that it keeps of
-    /// its own to find them by (see OwnStepsKeptFor), the states of the grab, which take hold of this game's player,
-    /// would play on them again (review of e1c2f4c), and an attack of a pilgrim at Luminary, which took 1.2 s, was made
-    /// a second time in her game (her log of 12-03, 21:58:46.281). The boss that takes a player off the screen would
-    /// have come back so to where it caught them, for as long, from where it stands aside (review of cf1ed82c). None are
-    /// looked for where a step of the scene host's took it into the move, and only such a step takes it out of it.
+    /// here answer them, however long ago it took them. Once the first of them was older than the steps that it keeps
+    /// of its own to find them by (see OwnStepsKeptFor), the states of the grab, which take hold of this game's player,
+    /// would play on them again (review of e1c2f4c), and an attack of a pilgrim at the partner, which took 1.2 s, was
+    /// made a second time in her game (her log of 12-03, 21:58:46.281). The boss that takes a player off the screen
+    /// would have come back so to where it caught them, for as long, from where it stands aside (review of cf1ed82c).
+    /// None are looked for where a step of the scene host's took it into the move, and only such a step takes it out of
+    /// it.
     /// </summary>
     private void EndOwnMove(Fsm fsm, OwnLeap leap) {
         _ownLeaps.Remove(fsm);
@@ -1244,12 +1240,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a creature go in this frame, once it is through the move that it played here by itself, through the steps of
     /// the scene host's in its line, in the order that that game made them, whichever of its state machines each is of
-    /// (see <see cref="GoThroughInAFrame"/>; USER 12-16 "就算真的要跳过中间的步骤飞起来好歹也把现在的招在一帧里跳完啊"). Each is
-    /// taken as any step: one that a state machine took here already, at the same rolls, like the scene host's own
-    /// landing, or what the move here told a part to do, leaves it where it is, and the creature is put where the scene
-    /// host's is at its next move (see OnOwnCreature). Not while it still plays such a move, or while the first of them
-    /// waits behind a step that another state machine holds here (see <see cref="HeldFor"/>), and only through those
-    /// before one that waits for another move of the creature (see <see cref="InLine.MoveThrough"/>).
+    /// (see <see cref="GoThroughInAFrame"/>; the user, 12-16). Each is taken as any step: one that a state machine took
+    /// here already, at the same rolls, like the scene host's own landing, or what the move here told a part to do,
+    /// leaves it where it is, and the creature is put where the scene host's is at its next move (see OnOwnCreature).
+    /// Not while it still plays such a move, or while the first of them waits behind a step that another state machine
+    /// holds here (see <see cref="HeldFor"/>), and only through those before one that waits for another move of the
+    /// creature (see <see cref="InLine.MoveThrough"/>).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="line">Its line.</param>
@@ -1281,16 +1277,15 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes steps of the scene host's that came while a creature played a move here by itself one after another in
     /// this frame, as the steps that this game sets a creature onto half a second behind them are taken (see
-    /// UpdateKeptSteps): every state on the way doing what it does, with no sound and no shake, and those of each
-    /// state machine that the scene host's game made in the frame of the last of them as the game has them (see
-    /// PlayLastFramesAsIs; USER 12-02 "你原本的做法会把后续步骤丢掉，这样不好，就换成一帧内把剩余函数做完"), and nothing of
-    /// its own starting on the way, like a leap, but from those (see CatchesUpInAFrame). Set straight onto the latest,
-    /// the lace of the tower went from where her own leap ended into
-    /// the scene host's next dive, past the states that turn her round, stop her rings and aim her dive (the user's log
-    /// of 12-01, 20:35:35.234). Up to one that still waits behind a step that another state machine of the creature
-    /// than the one that played the move holds here, or for another such move, which stays in line with those after it
-    /// (see HeldFor): the steps that that one kept from before the move are taken or let go of in this frame too, at its
-    /// first (see TakeKeptStepsBefore; review of 3c95bf49: they held the rest back out of this frame).
+    /// UpdateKeptSteps): every state on the way doing what it does, with no sound and no shake, and those of each state
+    /// machine that the scene host's game made in the frame of the last of them as the game has them (see
+    /// PlayLastFramesAsIs; the user, 12-02), and nothing of its own starting on the way, like a leap, but from those
+    /// (see CatchesUpInAFrame). Set straight onto the latest, the lace of the tower went from where her own leap ended
+    /// into the scene host's next dive, past the states that turn her round, stop her rings and aim her dive (the
+    /// user's log of 12-01, 20:35:35.234). Up to one that still waits behind a step that another state machine of the
+    /// creature than the one that played the move holds here, or for another such move, which stays in line with those
+    /// after it (see HeldFor): the steps that that one kept from before the move are taken or let go of in this frame
+    /// too, at its first (see TakeKeptStepsBefore; review of 3c95bf49: they held the rest back out of this frame).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="mover">The state machine that played the move.</param>
@@ -1351,19 +1346,18 @@ internal partial class CoopSave {
     /// there and plays it by itself (see <see cref="TellOwnCatch"/>), while its creature here is still in the leap: in
     /// a state that the catch can come from into the state that it went to there, taken at the rolls that the catch
     /// came with (see <see cref="PlayOthersCatch"/>). One that landed already, as the word came late, plays none of it
-    /// (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"), and nor does one in a later leap, which rolled
-    /// since (review: a word held up a second or two by a stall of the network came in the next leap, which was turned
-    /// to that player with the dice set back, and its catch played again where it was over). A grab that takes the
-    /// creature from wherever it is, it plays also where it lies away here again (see <see cref="PlayOthersCatch"/>).
+    /// (the user, 11-16), and nor does one in a later leap, which rolled since (review: a word held up a second or two
+    /// by a stall of the network came in the next leap, which was turned to that player with the dice set back, and its
+    /// catch played again where it was over). A grab that takes the creature from wherever it is, it plays also where
+    /// it lies away here again (see <see cref="PlayOthersCatch"/>).
     ///
     /// Their game may be ahead of this one, by a step that it took by itself, like the knight's strike back at a blow
     /// of their player that it blocked, which this game hears of a moment later: the catch at the start of its flurry
     /// came while the creature here was still in the dash before it. One that is still on its way into the state that
     /// the catch came from, and was not in it at those rolls yet, plays the catch as it gets there, so that the blows
-    /// that only a catch leads to show here too (see <see cref="TakeEarlyWord"/>; USER 11-17 "只要在不一样之前房主收到
-    /// 消息客机抓到人了就可以演最后的横扫"). The rolls are the ones of the state that the catch came from, which the states
-    /// on the way there roll on to (review: a word held for the same rolls as the step before the catch was never held,
-    /// as the strike back rolls its sounds on the way).
+    /// that only a catch leads to show here too (see <see cref="TakeEarlyWord"/>; the user, 11-17). The rolls are the
+    /// ones of the state that the catch came from, which the states on the way there roll on to (review: a word held
+    /// for the same rolls as the step before the catch was never held, as the strike back rolls its sounds on the way).
     /// </summary>
     private void TakeOwnCatch(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;
@@ -1379,8 +1373,7 @@ internal partial class CoopSave {
             return;
         }
 
-        // In a catch here already, as of this game's player, who was caught first, it plays no other (USER 12-04 "如果本地
-        // 玩家被抓早于消息到达就不管这条")
+        // In a catch here already, as of this game's player, who was caught first, it plays no other (the user, 12-04)
         if (way == null) {
             Logger.Info(
                 $"[Own creatures] '{place}' caught {player.Username} from '{update.StateName}' in their game, but is " +
@@ -1394,9 +1387,9 @@ internal partial class CoopSave {
 
         // A catch that the creature goes into from wherever it is, as the boss at the end of the second act into the
         // one that its strands tell it of, is played whenever a player was caught, but over one that it plays already
-        // (USER 11-09 "只要有玩家被抓了就演抓人"), of any of its catches: the lost one of the cocoon, holding the scene
-        // host's player in the vanishing before its cross slash, would have gone into the slash at another player
-        // caught there, whose own way in is the slash itself, and never let go of the scene host's
+        // (the user, 11-09), of any of its catches: the lost one of the cocoon, holding the scene host's player in the
+        // vanishing before its cross slash, would have gone into the slash at another player caught there, whose own
+        // way in is the slash itself, and never let go of the scene host's
         if (fsm.GlobalTransitions.Contains(way)) {
             if (CatchStateOf(fsm, fsm.ActiveState) != null) {
                 Logger.Info(
@@ -1407,8 +1400,8 @@ internal partial class CoopSave {
                 return;
             }
 
-            // One that lies away here again plays none either, as it is through its leap (USER 11-16 "如果延迟大，房主那边
-            // 已经没扑到了，那就不演扑到了"), but for a grab, which it comes out for (see PlayOthersCatch)
+            // One that lies away here again plays none either, as it is through its leap (the user, 11-16), but for a
+            // grab, which it comes out for (see PlayOthersCatch)
             if (update.Sequence == 0 && LiesUntilTold(fsm.ActiveState)) {
                 Logger.Info(
                     $"[Own creatures] '{place}' caught {player.Username} in their game, but is in " +
@@ -1472,8 +1465,8 @@ internal partial class CoopSave {
     /// One that lies away here, or goes on to lie so by itself, as it is through its leap, comes out for a grab first,
     /// as it does for one in a game that follows the scene host's (see WalkInto): the game hides the player held, whose
     /// figure hides in every game (see HeroHidden), and the creature draws them, as a bug of the maggot water has them
-    /// in its mouth. With no grab here, they were nowhere to be seen until it let them go (USER 11-30 "需要处理的反而是被咬
-    /// 住会不会把人物藏起来之类的"; all such bugs look alike, so that it is no matter which one holds them).
+    /// in its mouth. With no grab here, they were nowhere to be seen until it let them go (the user, 11-30; all such
+    /// bugs look alike, so that it is no matter which one holds them).
     /// </summary>
     private void PlayOthersCatch(
         ClientPlayerData player,
@@ -1550,7 +1543,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Has the scene host's game note that it plays none of a grab of another player's (see
     /// <see cref="TakeOwnCatch"/>), whose steps go nowhere here (see CoopSave.OwnLedMoves): their game plays it by
-    /// itself to its end (USER 12-04 "如果有两个人被抓，就都由游戏自己表演抓，mod不用去干涉这个").
+    /// itself to its end (the user, 12-04).
     /// </summary>
     private void MeetOthersGrab(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
         if (update.Sequence > 0) {
@@ -1573,7 +1566,7 @@ internal partial class CoopSave {
     /// of another player's came with: it is in the leap that the catch came from, not in a later one. A catch comes
     /// with the rolls of the state that it came from too, as it was in it there: held against the rolls before it, as
     /// many a leap rolls as it starts, like for its sound, it was of another leap always, and the scene host's game
-    /// played no catch of another player's (8 of 8 in both logs of 12-01; USER "这个二见蕾丝，我这边蕾丝老是冲出去").
+    /// played no catch of another player's (8 of 8 in both logs of 12-01; the user).
     /// </summary>
     private static bool AtRollsOf(Fsm fsm, CoopSaveUpdate catchWord) {
         return SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(fsm.GameObject), catchWord.Amounts);

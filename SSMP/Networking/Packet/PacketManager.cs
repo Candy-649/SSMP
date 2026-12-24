@@ -129,13 +129,12 @@ internal class PacketManager {
     /// the data of the packet. A packet carries each kind in a list of its own, and the lists were taken one after the
     /// other by the IDs of their kinds: the death of a creature, which the blow that ended it told, was taken before
     /// the hits that the same player had made a moment before, which then struck a creature that was out already, and
-    /// its bar went from 51 to nothing in the other game (8 deaths in the user's log of 12-05; USER 12-06 "死亡消息咋还
-    /// 比其他先到", then "都按你推荐的改"); the start of an arena's next wave was taken before the death of the last
-    /// creature of the wave before, which came in the same packet, so that the other game started the wave as that
-    /// creature still lived there, and once more as it died there a moment later, which counted the creatures of the
-    /// wave twice (both logs of 12-12, 20:41:33.312; USER 12-15 "那为啥上次没有改成波次按发出顺序读", "改吧"). What
-    /// different games made has no order between them, and keeps the places of its kinds. The server passes it on in
-    /// that order too (see HandleServerUpdatePacket).
+    /// its bar went from 51 to nothing in the other game (8 deaths in the user's log of 12-05; the user, 12-06); the
+    /// start of an arena's next wave was taken before the death of the last creature of the wave before, which came in
+    /// the same packet, so that the other game started the wave as that creature still lived there, and once more as it
+    /// died there a moment later, which counted the creatures of the wave twice (both logs of 12-12, 20:41:33.312; the
+    /// user, 12-15). What different games made has no order between them, and keeps the places of its kinds. The server
+    /// passes it on in that order too (see HandleServerUpdatePacket).
     /// </summary>
     /// <param name="items">The data of the packet, in the order of the IDs of their kinds.</param>
     /// <param name="senderOf">The player whose game made what happens.</param>

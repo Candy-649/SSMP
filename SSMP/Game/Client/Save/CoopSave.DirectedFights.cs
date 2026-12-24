@@ -19,8 +19,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// The controller is no creature, so each game ran its own, with its own dice, while the creatures did what the scene
 /// host's told them: the player whose game doesn't run the room saw the ring with no joined move after it, and later
-/// the joined move with no ring before it (USER 10-07), and charges crossed the room for them at other times than for
-/// the host.
+/// the joined move with no ring before it (the user, 10-07), and charges crossed the room for them at other times than
+/// for the host.
 ///
 /// A controller whose only work is to put up parts as a creature tells it, like the two of the fight on the stage, isn't
 /// followed: every game's goes by the tell of its own creature, with the same dice (see ToldParts).
@@ -50,14 +50,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// the boss beaten for them and opens the gate as they take it. Followed, it went on as the scene host's player took
 /// theirs.
 ///
-/// A controller that goes on to its next wave as its own count of the dead says, like the one of that same fight,
-/// every game runs by itself in every state (see MachineKind.CountsOwnDead; USER 12-10 "改吧", of "两边各数各的死"):
-/// the count comes out the same in every game, as a death is told to every game, a moment later in one than in
-/// another. The scene host's game tells its states all the same, and a game whose controller is in its fight and has
-/// not gone into the state of a word yet in this fight goes into it as the word comes, so that it is never behind the
-/// scene host's: the own arenas count their dead so too, and one whose count was off by one never let out its next
-/// wave (see ArenaCoop.TakeOwnArenaWord). What it tells its creatures it tells alike in every game, as each game's
-/// wave of an own arena calls its creatures out (see TellsInEveryGame).
+/// A controller that goes on to its next wave as its own count of the dead says, like the one of that same fight, every
+/// game runs by itself in every state (see MachineKind.CountsOwnDead; the user, 12-10): the count comes out the same in
+/// every game, as a death is told to every game, a moment later in one than in another. The scene host's game tells its
+/// states all the same, and a game whose controller is in its fight and has not gone into the state of a word yet in
+/// this fight goes into it as the word comes, so that it is never behind the scene host's: the own arenas count their
+/// dead so too, and one whose count was off by one never let out its next wave (see ArenaCoop.TakeOwnArenaWord). What
+/// it tells its creatures it tells alike in every game, as each game's wave of an own arena calls its creatures out
+/// (see TellsInEveryGame).
 ///
 /// The parts that a state of a controller switches on start their own state machines, which may roll as they start.
 /// One switched on again starts again at once, in the middle of the state, so its rolls go with the dice of the state;
@@ -326,10 +326,10 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Puts the parts of a controller of a fight here that the scene host's word names where the host's stand after
-    /// the state, which the state here also put somewhere, from where it went there: a part that an earlier state left
+    /// Puts the parts of a controller of a fight here that the scene host's word names where the host's stand after the
+    /// state, which the state here also put somewhere, from where it went there: a part that an earlier state left
     /// somewhere, or that a state that this game did not go through would have put somewhere, goes up where the host's
-    /// does all the same (USER 10-13).
+    /// does all the same (the user, 10-13).
     /// </summary>
     private static void PutPartsWhereTheHostsAre(Fsm fsm, CoopSaveUpdate word) {
         if (word.Names.Count == 0 || word.Values.Count < 2 * word.Names.Count ||

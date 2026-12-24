@@ -142,8 +142,8 @@ public static class FsmUtilExt {
     /// one last. Set with nothing of it running, a state that sent itself on as it started switched at once, in the
     /// middle of its own start, which then went on over what the next state had set: the knight's choice of a slash of
     /// wind went into its choice of one after a jump, then named the slash from the ground its next move again, slashed
-    /// from the ground where the scene host's jumped and was set into the jump from there (Luminary's log of 11-19,
-    /// 20:39:34.291 and 20:39:57.491; USER "它的boss在跳起来的时候经常定在空中").
+    /// from the ground where the scene host's jumped and was set into the jump from there (the partner's log of 11-19,
+    /// 20:39:34.291 and 20:39:57.491; the user).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="stateName">The name of the state.</param>

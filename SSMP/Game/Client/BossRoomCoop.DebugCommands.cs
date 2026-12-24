@@ -15,20 +15,19 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// TEMPORARY debug, to go through the fights of the game on a save kept for it and gather what every creature does in
-/// them (USER 11-29 "或者你干脆写的潦草一点，/2直接随机打开并传送一个遭遇战（，我用另一个存档调试（，把所有遭遇战过一遍大概就能把
-/// 所有怪都过完了", "还有boss战也是，/1传送boss战，/2传送遭遇战（确信"). It takes the place of /2 for the one encounter
-/// (ae5ae80), and is to be taken out again once the fights are gone through.
+/// them (the user, 11-29). It takes the place of /2 for the one encounter (ae5ae80), and is to be taken out again once
+/// the fights are gone through.
 ///
-/// /0 with the key turns the commands on for every player of the session (see <see cref="MayDebug"/>), and from then
-/// on no player runs out of silk eaters in it (see KeepDebugSilkEater). /1 takes every player to the next boss fight
-/// (see DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks
-/// random, or to the one of the number given after it. A fight need not be won to go on to the next (USER 11-29
-/// "因为主要收集数据，而不是要打过，所以不要写成必须打败才可以去下一个那样"): the last wave of an encounter is told as it comes. Every
-/// player's game carries it out for its own player: it sets the switches of its save that the fight goes by, like met
-/// and won, back for it, has what the room saves of the fight held as never done and the room choose the fight as it
-/// loads, takes the player in through the door nearest to the fight and puts them where it starts. In a game that went
-/// on such a trip, the win of a boss whose win leads to an ending, or to a long end of its own, takes every player back
-/// to the start of its fight instead of on to it (see SkipsDebugEnd).
+/// /0 with the key turns the commands on for every player of the session (see <see cref="MayDebug"/>), and from then on
+/// no player runs out of silk eaters in it (see KeepDebugSilkEater). /1 takes every player to the next boss fight (see
+/// DebugBosses) and /2 to the next encounter (see DebugEncounters), each list in an order of its own that looks random,
+/// or to the one of the number given after it. A fight need not be won to go on to the next (the user, 11-29): the last
+/// wave of an encounter is told as it comes. Every player's game carries it out for its own player: it sets the
+/// switches of its save that the fight goes by, like met and won, back for it, has what the room saves of the fight
+/// held as never done and the room choose the fight as it loads, takes the player in through the door nearest to the
+/// fight and puts them where it starts. In a game that went on such a trip, the win of a boss whose win leads to an
+/// ending, or to a long end of its own, takes every player back to the start of its fight instead of on to it (see
+/// SkipsDebugEnd).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -62,11 +61,11 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// The endings that follow the win of a boss, whose state machines are the only ones of the game that mark an
     /// ending as reached (SetEndingCompleted): the room of the boss, the objects of it whose state machines play the
-    /// ending, one for each way the fight ends, and the event that the fight sends them as it is won. The ending of
-    /// the silk boss plays at once; the one of the boss of Abyss_Cocoon once a player takes up what the fight leaves
-    /// and jumps, which another player cannot keep them from either. And the end of the boss of Belltown_Shrine, which
-    /// its own state machine plays as it has no health left: it takes the character, has the player bind three times,
-    /// and goes on into a room of memory (USER 12-06 "黑寡妇后面这个敷丝环节能不能去了", "不想进回忆了").
+    /// ending, one for each way the fight ends, and the event that the fight sends them as it is won. The ending of the
+    /// silk boss plays at once; the one of the boss of Abyss_Cocoon once a player takes up what the fight leaves and
+    /// jumps, which another player cannot keep them from either. And the end of the boss of Belltown_Shrine, which its
+    /// own state machine plays as it has no health left: it takes the character, has the player bind three times, and
+    /// goes on into a room of memory (the user, 12-06).
     /// </summary>
     private static readonly (string Scene, string[] Sequences, string StartEvent)[] DebugEnds = [
         ("Cradle_03", ["Death Sequence", "Death Sequence Cursed"], "DEATH START"),
@@ -133,9 +132,9 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// The item that takes back what the cocoon of a death holds from anywhere, of which every player has as many as
-    /// they had, and at least one, while the debug commands are on (USER 11-29 "然后下个版本debug给一下无限噬丝虫"; with one
-    /// alone given back once there were none left, USER 12-01 "调试模式无限噬丝虫忘记加了"): the players die a lot on the
-    /// trips, far from where their cocoon was left.
+    /// they had, and at least one, while the debug commands are on (the user, 11-29; with one alone given back once
+    /// there were none left, the user, 12-01): the players die a lot on the trips, far from where their cocoon was
+    /// left.
     /// </summary>
     private const string DebugSilkEaterName = "Silk Grub";
 
@@ -240,9 +239,9 @@ internal partial class BossRoomCoop {
         (_debugTravelling || _debugPlacing) && SceneManager.GetActiveScene().handle == _debugTravelScene;
 
     /// <summary>
-    /// Whether the local player can use the debug commands: in a session in which any player turned them on (USER 12-01
-    /// "可是都进调试模式了就不能只要有人输过就可以吗"), and who gave /0 the key in any until their game is closed. In a session in
-    /// which none of them was used, nothing of them is on.
+    /// Whether the local player can use the debug commands: in a session in which any player turned them on (the user,
+    /// 12-01), and who gave /0 the key in any until their game is closed. In a session in which none of them was used,
+    /// nothing of them is on.
     /// </summary>
     public bool MayDebug => _debugOn || _debugKeyGiven;
 
@@ -318,8 +317,7 @@ internal partial class BossRoomCoop {
         var index = number is { } given ? given - 1 : _debugNext[command] % DebugFightCount(command);
 
         // Not while this game is still on its way to the last one, which would not carry it out: told to the others
-        // alone, it took them on as the local player stayed where they were (USER 12-05 "这个/2 18，我传到了一个奇怪的地方
-        // 后一直没法通过/2传到其他点…但是我朋友似乎都随着我的指令传了")
+        // alone, it took them on as the local player stayed where they were (the user, 12-05)
         if (_debugTravelling || _debugPlacing) {
             Logger.Info(
                 $"Debug: the local player typed /{command} for fight {index + 1} while still on the way to the last " +
@@ -343,8 +341,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Carries out the debug chat command /3 that the local player typed, in every player's game: shell shards for
-    /// each game's own player (USER 11-29 "然后加一下加甲壳碎片的指令").
+    /// Carries out the debug chat command /3 that the local player typed, in every player's game: shell shards for each
+    /// game's own player (the user, 11-29).
     /// </summary>
     /// <param name="amount">How many to add, or null for as many as a player can carry.</param>
     public void RunDebugShards(int? amount) {
@@ -492,8 +490,8 @@ internal partial class BossRoomCoop {
         UpdateDebugBattle();
         KeepDebugSilkEater();
         if (_debugTravelling) {
-            // Asked for while busy, a trip that ran once the player was free took them back from where they had gone
-            // by then (USER 11-09 chat "怎么又松下来了")
+            // Asked for while busy, a trip that ran once the player was free took them back from where they had gone by
+            // then (the user, 11-09 chat)
             if (SceneManager.GetActiveScene().handle != _debugTravelScene) {
                 Logger.Info("Debug: the local player left the room before going to the fight");
                 UiManager.InternalChatBox.AddMessage(Lang.Pick(
@@ -528,8 +526,7 @@ internal partial class BossRoomCoop {
 
         // Gone on from the room of the fight before they were put at it, as the hatch over the encounter of Under_18
         // sent them back up at once: they are not put at it any more, rather than kept on the way for the rest of the
-        // wait, in which their next trips went without them (USER 12-05 "这个/2 18，我传到了一个奇怪的地方后一直没法通过/2
-        // 传到其他点")
+        // wait, in which their next trips went without them (the user, 12-05)
         var scene = SceneManager.GetActiveScene();
         if (scene.handle != _debugTravelScene && !IsScene(scene.name, fight.Scene)) {
             Logger.Info($"Debug: the local player went on to '{scene.name}' before they were put at the fight");
@@ -732,7 +729,7 @@ internal partial class BossRoomCoop {
     /// switched off, the state machine of it that chooses the fight is made to (that of Bay_01 is in the scene around
     /// its room), and the fight is let through what would keep it off (see <see cref="OpenDebugGates"/>). Made ready
     /// for the trip alone, the room of Bay_Island_Tavern had no boss any more for players who fell out of it and came
-    /// back in by its door (USER 12-12 "打着打着掉到下面去之后进门…上去出来怪不见了").
+    /// back in by its door (the user, 12-12).
     /// <para>
     /// On the trip itself, the save is also to hold what the room saves of the fight as never done, before its objects
     /// read what the save holds of them (in Start): its win, the creatures of its waves that stay dead until a rest, a
@@ -818,11 +815,11 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in. On the
-    /// trip to a fight of such a room, and after it until the fight is won (see <see cref="SetUpDebugFight"/>), the
-    /// loader of that room loads it, and one that it does not load next to loads nothing: by the save, the scene loaded
-    /// another room or none (USER 11-29 "连着有挺多场打不了的": a boss in whose place the mapper was, one that comes with
-    /// its wish, one that comes to the town).
+    /// Hook for the look of a loader of the game at whether it loads its room into the scene that comes in. On the trip
+    /// to a fight of such a room, and after it until the fight is won (see <see cref="SetUpDebugFight"/>), the loader
+    /// of that room loads it, and one that it does not load next to loads nothing: by the save, the scene loaded
+    /// another room or none (the user, 11-29: a boss in whose place the mapper was, one that comes with its wish, one
+    /// that comes to the town).
     /// </summary>
     private bool OnTryTestLoad(Func<SceneAdditiveLoadConditional, bool> orig, SceneAdditiveLoadConditional self) {
         if (_debugFight is not { } fight || IsScene(fight.Scene, fight.Room) ||
@@ -854,10 +851,10 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Has a state machine of the scene that chooses what of it there is choose the fight, as the scene loads for it
-    /// and before the machine starts (USER 11-29 "连着有挺多场打不了的"): the actions of its choosing state
-    /// that send an event by what they find are switched off, and every way on from that state leads to the one for
-    /// the fight. What starts the fight may be in another part of the machine's object, whose saves go as the fight's
-    /// (see <see cref="SetUpDebugFight"/>).
+    /// and before the machine starts (the user, 11-29): the actions of its choosing state that send an event by what
+    /// they find are switched off, and every way on from that state leads to the one for the fight. What starts the
+    /// fight may be in another part of the machine's object, whose saves go as the fight's (see
+    /// <see cref="SetUpDebugFight"/>).
     /// </summary>
     private void DirectDebugRoom(Scene scene, DebugDirector director) {
         if (FindIn(scene, director.Path) is not { } owner ||
@@ -895,15 +892,15 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Lets the fight through what its room would keep it off by in this save, as the room loads for the fight and
-    /// before the room's switches look at the save in their Start (USER 11-29 "把挡着的都当已满足": a creature that comes
-    /// out only while its wish is taken, a boss whose room shuts once its gift is had, a fight of the third act in a
-    /// save of the second, whose room then has the third act's look). Every switch of the game in the room that
-    /// switches the fight's object, one above it or a creature of the fight by the save, a wish or the door the player
-    /// came in by (TestGameObjectActivator, DeactivateIfPlayerdataTrue/False, ActivateIfPlayerdataTrue/False) is
-    /// switched off itself and leaves the fight's side switched on, the other side of it off. A creature of the fight
-    /// is one with health under its object: the crows of the first wave of Room_CrowCourt go off once the switch of
-    /// the court is hit, and the wave waited for one of them for good (USER 11-29 "第54场会卡在第一波怪"). Of the 111
-    /// fights, 22 such switches are on their creatures, none of which the room has off itself. The save stays as it is.
+    /// before the room's switches look at the save in their Start (the user, 11-29: a creature that comes out only
+    /// while its wish is taken, a boss whose room shuts once its gift is had, a fight of the third act in a save of the
+    /// second, whose room then has the third act's look). Every switch of the game in the room that switches the
+    /// fight's object, one above it or a creature of the fight by the save, a wish or the door the player came in by
+    /// (TestGameObjectActivator, DeactivateIfPlayerdataTrue/False, ActivateIfPlayerdataTrue/False) is switched off
+    /// itself and leaves the fight's side switched on, the other side of it off. A creature of the fight is one with
+    /// health under its object: the crows of the first wave of Room_CrowCourt go off once the switch of the court is
+    /// hit, and the wave waited for one of them for good (the user, 11-29). Of the 111 fights, 22 such switches are on
+    /// their creatures, none of which the room has off itself. The save stays as it is.
     /// </summary>
     private static void OpenDebugGates(Scene scene, GameObject thing) {
         var chain = new HashSet<GameObject>();
@@ -976,8 +973,8 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// Hook for how a creature that the third act changes makes itself ready for that as it starts (BlackThreadState),
     /// its look, its health and its attacks of that act, which it does only in a save of the third act. The creatures
-    /// of a fight that a trip opened in the part of a room that is there in the third act alone do so as well (USER
-    /// 12-01 "还有虚空侵蚀在我这里似乎怪没有变颜色？").
+    /// of a fight that a trip opened in the part of a room that is there in the third act alone do so as well (the
+    /// user, 12-01).
     /// </summary>
     private bool OnThreadStart(Func<BlackThreadState, bool> orig, BlackThreadState self) {
         var playerData = PlayerData.instance;
@@ -998,10 +995,9 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// Takes every player back to the start of the fight of a boss whose win leads to an ending or a long end of its
     /// own (see DebugEnds) as it is won, in a game that went on a trip of /1 or /2 in this run, instead of on to it,
-    /// which a player cannot keep the others from (USER 11-08 "…打完会进结局，调试能不能不进结局", "结局太长了"; 11-21; USER
-    /// 11-29 "那你能不能把打败丝母不进结局加回去（，我没办法控制我朋友打不打赢（", "加吧" for the boss of Abyss_Cocoon). Each game wins the fight
-    /// by itself: a game whose word of the win came first takes the others back, and their own wins on the way are
-    /// let go of too.
+    /// which a player cannot keep the others from (the user, 11-08; 11-21; the user, 11-29 for the boss of
+    /// Abyss_Cocoon). Each game wins the fight by itself: a game whose word of the win came first takes the others
+    /// back, and their own wins on the way are let go of too.
     /// </summary>
     /// <returns>Whether the ending is skipped, so that its state machine is not to hear the event.</returns>
     private bool SkipsDebugEnd(HutongGames.PlayMaker.Fsm fsm, string eventName) {
@@ -1084,9 +1080,9 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Puts the hero on the ground beside a creature, <see cref="DebugBesideDistance"/> from the middle of its body
-    /// toward the door they came in by, or short of a wall there (USER 11-29 "32给我送到蚁后跟前了", "34位置也不对",
-    /// "35也不对": a fight of one creature took the players to the door nearest to it, out of its sight, and the door of
-    /// the guard of the ants leads on to their queen).
+    /// toward the door they came in by, or short of a wall there (the user, 11-29: a fight of one creature took the
+    /// players to the door nearest to it, out of its sight, and the door of the guard of the ants leads on to their
+    /// queen).
     /// </summary>
     private static void PlaceBeside(HeroController hero, HealthManager creature) {
         // A body that is off, like that of the guard of Ant_02 as it lies in the ground, has no bounds where it is
@@ -1102,12 +1098,11 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Puts the hero on the ground under a point of the room. Where that ground is under the range that starts the
-    /// fight, as the range spans the point, it is looked for again from the top of the range: the point of a fight,
-    /// the middle of the range, can lie in its floor, under which the game finds the ground, out of the fight and of
-    /// the camera's reach (USER 12-03 "44场也是错的", "56没有怪": 8 and 11 under the floors of the encounters of
-    /// Greymoor_04 and Cog_10_Destroyed). Not where the range lies elsewhere in the room, as the one of the encounter
-    /// of Bone_East_25 far to the left of its point, from whose top the players were put on the roof of the room
-    /// (USER 12-05 "第55场位置不对").
+    /// fight, as the range spans the point, it is looked for again from the top of the range: the point of a fight, the
+    /// middle of the range, can lie in its floor, under which the game finds the ground, out of the fight and of the
+    /// camera's reach (the user, 12-03: 8 and 11 under the floors of the encounters of Greymoor_04 and
+    /// Cog_10_Destroyed). Not where the range lies elsewhere in the room, as the one of the encounter of Bone_East_25
+    /// far to the left of its point, from whose top the players were put on the roof of the room (the user, 12-05).
     /// </summary>
     private static void PlaceOnGround(HeroController hero, Vector2 over, Rect? range = null) {
         var ground = hero.FindGroundPoint(over, true);

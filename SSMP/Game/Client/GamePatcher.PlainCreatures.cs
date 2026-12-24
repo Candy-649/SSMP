@@ -24,14 +24,13 @@ namespace SSMP.Game.Client;
 /// itself.
 ///
 /// The larvae roll anew each time, as the game has them, and so under the round that they are at too: how many times a
-/// player came into their range with nobody else in it, as the scene host's game counts them and tells the members
-/// (USER 11-30 "如果已经定了房主了，房主就发过来那是那个种子的第几轮骰子"; see <see cref="LarvaRange.Round"/>). Counted by each
-/// game, which sees another player step into the range for a moment or not, the rounds would part, and the games would
-/// have other larvae out. They rolled under the visit alone, the same each time in it, until then (ad5f84b; USER 12-01
-/// "为啥幼虫只抽一次(").
+/// player came into their range with nobody else in it, as the scene host's game counts them and tells the members (the
+/// user, 11-30; see <see cref="LarvaRange.Round"/>). Counted by each game, which sees another player step into the
+/// range for a moment or not, the rounds would part, and the games would have other larvae out. They rolled under the
+/// visit alone, the same each time in it, until then (ad5f84b; the user, 12-01).
 ///
-/// For a moment, 662a9ba, they were each game's own with nothing shared, which was never asked of them (USER 12-01
-/// "什么会飞走的成群小飞虫，幼虫，为啥改回单机").
+/// For a moment, 662a9ba, they were each game's own with nothing shared, which was never asked of them (the user,
+/// 12-01).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

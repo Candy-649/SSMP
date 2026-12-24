@@ -69,8 +69,8 @@ internal abstract class AnimationEffect : IAnimationEffect {
 
         // A character that has played nothing yet draws from no sheet of sprites at all, as one just put in the room
         // whose first animation is held back because they lie in their cocoon, and the sprite was looked up in that
-        // missing sheet (USER 10-24 log: hiding the body of a player found in their cocoon threw). The sheet is then
-        // taken from the character's own clips
+        // missing sheet (the user, 10-24 log: hiding the body of a player found in their cocoon threw). The sheet is
+        // then taken from the character's own clips
         var sheet = sprite.Collection != null ? sprite.Collection : SheetWithSprite(animator.Library, HiddenSpriteName);
         if (sheet == null) {
             return;

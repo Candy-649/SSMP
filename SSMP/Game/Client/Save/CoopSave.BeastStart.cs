@@ -12,16 +12,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// How the beast of a bellway station starts as the room loads: awake, or one time in five asleep, by the dice of the
 /// room, alike in every game, as everything of the room rolls (see <see cref="RoomRollNameOf"/>). Each game picked for
-/// itself, so on about one visit in three the players saw it asleep in one game and awake in the other (USER 11-04
-/// "我们坐电梯切换房间的时候有时候看到钟道兽的形态不一致").
+/// itself, so on about one visit in three the players saw it asleep in one game and awake in the other (the user,
+/// 11-04).
 ///
 /// But the beast starts awake without a pick for the player that it carried in, or who came by teleport. The game of
-/// that player tells the others in the room that it is awake, and every game that knows so tells whoever walks in later.
-/// Where it sleeps, as it picked, it wakes as the game wakes it; one that hasn't picked yet starts awake. Before, only
-/// the scene host's game told the others, how its own beast started, and they waited for the word where they picked, for
-/// up to 3 s (USER 11-30 "钟道兽载着人进来有什么特殊的？不都是进房间？"). With three or four players too, the game of
-/// whoever it carried in tells. Only the start: what a player does to the beast later, the way they wake it, each game
-/// has as it comes.
+/// that player tells the others in the room that it is awake, and every game that knows so tells whoever walks in
+/// later. Where it sleeps, as it picked, it wakes as the game wakes it; one that hasn't picked yet starts awake.
+/// Before, only the scene host's game told the others, how its own beast started, and they waited for the word where
+/// they picked, for up to 3 s (the user, 11-30). With three or four players too, the game of whoever it carried in
+/// tells. Only the start: what a player does to the beast later, the way they wake it, each game has as it comes.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

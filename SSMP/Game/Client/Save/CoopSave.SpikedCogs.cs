@@ -10,18 +10,17 @@ namespace SSMP.Game.Client.Save;
 /// The spiked cogs that catch a player who touches them (CogMultiHitter: 290 in the game's rooms, 30 of them the cogs
 /// that run back and forth along their rails). A cog holds the player for a moment, a cog on a rail stopping where it
 /// is, then hurts them, and lets go once the game has put them back at the last safe place. A player whose last health
-/// it took went down instead of being put back, so their cog stood where it was for the whole wait and after it (USER
-/// 10-17, "死在那个轮子上了，然后在死亡视角那个轮子就会一直卡在那里"), and once pulled back up they stood in the cogs where
-/// they fell ("复活掉在齿轮地上不会回到安全区域…而是直接站在齿轮里了"). A cog also caught them again where they lay: being
-/// caught holds a player in the game's wounded pose for up to four seconds, which the hurt that follows ends, and with
-/// that hurt kept off a player lying down (OnTakeDamage), the pose ran out, and its end showed their body standing on
-/// the cog ("而且角色也没有正确消失"). Cogs now go the way of the grinders of the machines (see CoopSave.PacedMachines,
-/// USER 10-06): a cog that holds the local player as they go down lets go of them as it would once they were put back,
-/// they stand up at the last safe place, and no cog catches a player lying down.
+/// it took went down instead of being put back, so their cog stood where it was for the whole wait and after it (the
+/// user, 10-17), and once pulled back up they stood in the cogs where they fell. A cog also caught them again where
+/// they lay: being caught holds a player in the game's wounded pose for up to four seconds, which the hurt that follows
+/// ends, and with that hurt kept off a player lying down (OnTakeDamage), the pose ran out, and its end showed their
+/// body standing on the cog. Cogs now go the way of the grinders of the machines (see CoopSave.PacedMachines, the user,
+/// 10-06): a cog that holds the local player as they go down lets go of them as it would once they were put back, they
+/// stand up at the last safe place, and no cog catches a player lying down.
 ///
 /// A cog on a rail stopped only in the game of the player it caught, and ran on in the others, away from the figure of
-/// that player, which stood caught by nothing. Like a grinder, which stops in both games whoever it catches (USER
-/// 10-06, "两个人不管谁死都让两边都停"), it now stops in every game for as long as it holds a player in theirs.
+/// that player, which stood caught by nothing. Like a grinder, which stops in both games whoever it catches (the user,
+/// 10-06), it now stops in every game for as long as it holds a player in theirs.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

@@ -154,8 +154,8 @@ internal class ModSettings {
     /// Whether this player's own colour - of their name, where they colour it, and of their outlines, of their head on
     /// the map and of their hero in fights - is the colour they chose for their cloak in Player Color, another mod,
     /// rather than <see cref="OwnNameColour"/>, which it stays while they keep the cloak's own colour. Offered only
-    /// where Player Color is installed (USER 10-25: "好想玩联机那个高光跟随player color的颜色呀", then of the name:
-    /// "还有名字颜色没有跟随皮肤"). Kept in the file under the name it had while it was the outlines' alone.
+    /// where Player Color is installed (the user, 10-25, then of the name). Kept in the file under the name it had
+    /// while it was the outlines' alone.
     /// </summary>
     [JsonProperty("OutlineInCloakColour")]
     public bool ColourFromCloak {
@@ -170,7 +170,7 @@ internal class ModSettings {
     /// <summary>
     /// Whether to draw the health bars of creatures that were hurt: above their heads, and along the bottom of the
     /// screen for a boss (see Ui.EnemyHealthBars). Only on this machine, like the name settings. Off unless a player
-    /// switches them on, as the game itself has none (USER 10-13: 血条最好默认关).
+    /// switches them on, as the game itself has none (the user, 10-13).
     /// </summary>
     public bool ShowEnemyHealthBars {
         get;

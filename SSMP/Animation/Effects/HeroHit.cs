@@ -8,13 +8,12 @@ namespace SSMP.Animation.Effects;
 
 /// <summary>
 /// The streak of white light that the game draws across the hero as they are hit, shown on another player's character
-/// at a third of its size (USER 10-25: "对，不要周围那种射线，只要那个受击的一横条，然后缩到1/3"). The game makes it
-/// anew from its pool where the hero is hit, so other players never saw it. Only the streak shows: the lines that fly
-/// out from the hero over the whole screen don't, nor does what the game draws over the dark of the room, its sound, the
-/// shaking of the screen or the stop of the game, which are for the player who was hit (USER 9-23: "无论如何受击效果都不
-/// 应该同步吧啊喂！"). It is drawn as a part of the character, so the dark of the room hides it where it hides them.
-/// A hit is said once, in the update of the frame it happens in, like the flash of a slash goes with its clip change: if
-/// that update is lost, that one streak is lost, as a slash's flash is.
+/// at a third of its size (the user, 10-25). The game makes it anew from its pool where the hero is hit, so other
+/// players never saw it. Only the streak shows: the lines that fly out from the hero over the whole screen don't, nor
+/// does what the game draws over the dark of the room, its sound, the shaking of the screen or the stop of the game,
+/// which are for the player who was hit (the user, 9-23). It is drawn as a part of the character, so the dark of the
+/// room hides it where it hides them. A hit is said once, in the update of the frame it happens in, like the flash of a
+/// slash goes with its clip change: if that update is lost, that one streak is lost, as a slash's flash is.
 /// </summary>
 internal class HeroHit : AnimationEffect {
     /// <summary>

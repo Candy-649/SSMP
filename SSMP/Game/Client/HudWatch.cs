@@ -16,8 +16,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Writes down each time the display of the player's health and silk is told to slide away or come back, and what told
 /// it: a step of a state machine, or the game's own code. Not every way back names the display: the game ends an
 /// interaction by force when the player is interrupted, and that brings the display back too
-/// (InteractManager.OnHeroInterrupted), which is how it comes back at a roar after an inspection (USER 11-08
-/// "我刚刚根本没有血条"). Only written down.
+/// (InteractManager.OnHeroInterrupted), which is how it comes back at a roar after an inspection (the user, 11-08).
+/// Only written down.
 /// </summary>
 internal static class HudWatch {
     /// <summary>

@@ -11,14 +11,13 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// What of a room may feel the body of another player's character (see <see cref="FigureBody"/>): everything that hears
-/// a touch of a player, as it hears the local player's, but for what is kept from the bodies (USER 12-20 "我更希望是那个客
-/// 机的身体可以触发所有东西，除了某些被屏蔽，而不是出一个问题加一部分"). Kept is what acts on the local player's own things -
-/// a door into the next room, a prompt, the camera, the music, a pickup, a respawn point, their saved data - what moves,
-/// holds or stops the local player, and what the mod runs for every player another way: the creatures and what is left
-/// of them, the arenas, the boss rooms, the lifts, the races, the places that each player has to themselves, the zones
-/// that count every player, the traps that the setter's game tells the others of, and the breaks that it follows.
-/// Before, only the mechanisms listed here did, and each one found later was added as it came: the salt spores of the
-/// sea did not burst for a partner who walked up to them.
+/// a touch of a player, as it hears the local player's, but for what is kept from the bodies (the user, 12-20). Kept is
+/// what acts on the local player's own things - a door into the next room, a prompt, the camera, the music, a pickup, a
+/// respawn point, their saved data - what moves, holds or stops the local player, and what the mod runs for every
+/// player another way: the creatures and what is left of them, the arenas, the boss rooms, the lifts, the races, the
+/// places that each player has to themselves, the zones that count every player, the traps that the setter's game tells
+/// the others of, and the breaks that it follows. Before, only the mechanisms listed here did, and each one found later
+/// was added as it came: the salt spores of the sea did not burst for a partner who walked up to them.
 ///
 /// A script that hears the touches of a collider itself is judged by its class: kept if it or a class it comes from is
 /// listed (see <see cref="Kept"/>), of no account if it does nothing to a body (see <see cref="Inert"/>), and a mechanism
@@ -173,7 +172,7 @@ internal static class FigureBodyRules {
         new("Control", ["Dust Trap Spike Plate", "Hunter Trap Plate", "Pirate_Flare_Volley"]),
 
         // The hatch of the submarine, which opens for a player who comes to it, from outside or out of it, and closes
-        // behind them: a partner came out through a hatch that stayed shut (USER 12-22 "我朋友从潜艇出来我看不到门打开")
+        // behind them: a partner came out through a hatch that stayed shut (the user, 12-22)
         new("Control", ["submersible_outer"]),
 
         // Platforms and parts of floors that only dip and come up again, the scaffolds among them: the kind that hears

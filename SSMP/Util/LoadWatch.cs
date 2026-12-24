@@ -11,18 +11,17 @@ namespace SSMP.Util;
 
 /// <summary>
 /// Writes down in the log how long each change of room takes from its start to the moment the game fades the new room
-/// in, and what the time went to, so that a long dark screen can be put down to its cause (USER 10-15: "每次进一个房间都
-/// 黑屏很长时间，我朋友应该没有黑屏这么久"). The game times the parts of its own loading itself
-/// (<see cref="SceneLoad.Phases"/>): waiting until it may fetch the room, clearing memory, fetching it, waiting until
-/// it may wake it, waking its objects, clearing memory again, cleaning up memory, calling Start and loading a boss's
-/// room. The line adds the time after the load until the fade in, the frames drawn meanwhile with the slowest, the
-/// memory cleanups, the memory the computer had free and the game has taken, and the mod's share: its handlers of
-/// Unity's scene events by name, which run inside the load, its per-frame handlers, and its taking of the room's state
-/// from the server. Where the game has taken a good deal more memory, the textures that it holds more of are named (see
-/// <see cref="TextureWatch"/>). The
-/// mod's hooks into the game's own methods, which run as the objects of the room wake up, aren't timed: they are part
-/// of the waking. A change that the game ends without fading the room in, like coming back to life on a bench, ends
-/// when the player character finished coming in; one that ends neither way, like a scene a cutscene loads, is dropped.
+/// in, and what the time went to, so that a long dark screen can be put down to its cause (the user, 10-15). The game
+/// times the parts of its own loading itself (<see cref="SceneLoad.Phases"/>): waiting until it may fetch the room,
+/// clearing memory, fetching it, waiting until it may wake it, waking its objects, clearing memory again, cleaning up
+/// memory, calling Start and loading a boss's room. The line adds the time after the load until the fade in, the frames
+/// drawn meanwhile with the slowest, the memory cleanups, the memory the computer had free and the game has taken, and
+/// the mod's share: its handlers of Unity's scene events by name, which run inside the load, its per-frame handlers,
+/// and its taking of the room's state from the server. Where the game has taken a good deal more memory, the textures
+/// that it holds more of are named (see <see cref="TextureWatch"/>). The mod's hooks into the game's own methods, which
+/// run as the objects of the room wake up, aren't timed: they are part of the waking. A change that the game ends
+/// without fading the room in, like coming back to life on a bench, ends when the player character finished coming in;
+/// one that ends neither way, like a scene a cutscene loads, is dropped.
 /// </summary>
 internal static class LoadWatch {
     /// <summary>

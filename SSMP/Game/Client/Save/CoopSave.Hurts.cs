@@ -9,8 +9,8 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// Writes down every hurt of the local player: what hit them, whether it could be seen, and where. A player was hit by
-/// what looked like thin air coming down from a ledge (USER 10-10, "朋友被空气打到"), and nothing in either log could
-/// say what reached them, because only deaths were written down.
+/// what looked like thin air coming down from a ledge (the user, 10-10), and nothing in either log could say what
+/// reached them, because only deaths were written down.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -81,7 +81,7 @@ internal partial class CoopSave {
     /// (HeroController.DoSpecialDamage): frost, salt, and the first half of a catch that wounds the player over and
     /// over. Such a catch - a big drilling shell, a grabbing claw - takes 1 as it catches ('Roar and Wound States',
     /// 'Multihit', TakeQuickDamage) and 1 more at its end with a hit of the creature. Only that second one came by
-    /// <see cref="NoteHurt"/>, so a catch that took 2 read as taking 1 (USER 12-05, "那个吐超大三角块的小怪真的是1伤？").
+    /// <see cref="NoteHurt"/>, so a catch that took 2 read as taking 1 (the user, 12-05).
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     /// <param name="damageAmount">The damage the game was asked to deal.</param>
@@ -214,9 +214,9 @@ internal partial class CoopSave {
                 $"({sourcePosition.x:0.00}, {sourcePosition.y:0.00})"
             );
 
-            // Which way it faces and goes, and which side of it the player is on: a creature that charged a player
-            // back first (USER 10-10, "飞天怪用屁股撞") shows here as one going towards the player while its x scale
-            // says it faces the other way
+            // Which way it faces and goes, and which side of it the player is on: a creature that charged a player back
+            // first (the user, 10-10) shows here as one going towards the player while its x scale says it faces the
+            // other way
             var body = creature != null ? creature.gameObject : source;
             line.Append($", {DescribeFacing(body, heroPosition)}");
             return line.ToString();

@@ -17,8 +17,8 @@ internal class CoopSaveMarkers {
 }
 
 /// <summary>
-/// A save of the local player that is a co-op save. It is bound to nobody: each session takes whoever plays it
-/// (USER 10-11 "不要给存档限定成员，只限定这个存档是用来联机的").
+/// A save of the local player that is a co-op save. It is bound to nobody: each session takes whoever plays it (the
+/// user, 10-11).
 /// </summary>
 internal class CoopSaveMarker {
     /// <summary>

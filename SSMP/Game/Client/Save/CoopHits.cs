@@ -60,12 +60,11 @@ internal partial class CoopHits {
     /// heal or pay them, or ring or spark against their weapon, where their own game has them. A hit on one is not
     /// sent, and the copy of the partner's attack leaves the one here alone, so each player has their own, and nothing
     /// of the partner's strikes on theirs shows here: how a strike on a pod or a balloon looked was shown in the other
-    /// game from 0.4.96 to 0.4.137, a pod or a flower that bounced there while the one here stayed as it was (USER
-    /// 10-30, "直接去掉样子同步，在任何地方都不要留样子同步但是各用各的了"). The bells of a music box are shared all the
-    /// same (see CoopSave.PodSequences). Every other object of the room takes the partner's hits as replays of them
-    /// (see <see cref="IsRoomObject"/>). The pods and the balloons, with the things of <see cref="PersonalPlaces"/>, are
-    /// what was made each player's own so that playing together is not too hard, which a switch may share again later
-    /// (USER 10-30, "我计划后面加个按键可以一键打开这些为了不要太难而改成各用各的物品的同步").
+    /// game from 0.4.96 to 0.4.137, a pod or a flower that bounced there while the one here stayed as it was (the user,
+    /// 10-30). The bells of a music box are shared all the same (see CoopSave.PodSequences). Every other object of the
+    /// room takes the partner's hits as replays of them (see <see cref="IsRoomObject"/>). The pods and the balloons,
+    /// with the things of <see cref="PersonalPlaces"/>, are what was made each player's own so that playing together is
+    /// not too hard, which a switch may share again later (the user, 10-30).
     /// </summary>
     private static readonly Type[] PersonalTypes = [
         typeof(BounceBalloon),
@@ -806,15 +805,14 @@ internal partial class CoopHits {
 
         // A blow on a creature that every game runs by itself goes here as it went in the game of the player who
         // struck, which says whether the creature blocked it there or kept the nail off itself there, and is not judged
-        // again by what the creature does here as it comes (USER 11-17 "这一刀有没有让怪物掉血本来就要让房主知道的吧", "不
-        // 需要重放啊", "就让客机说有没有被挡住"). One that it took there it takes here as the wound that it was (see
-        // TakeAsWound), one that it kept off so there it takes nothing of here either (see TakeAsImmune), and one that
-        // it blocked there takes no health anywhere and is blocked here as the game does (see TakeAsBlock). A blow of a
-        // player whose game is not the scene host's comes to the others from the scene host's game as that game takes
-        // it (see SendBlow; USER 11-17 "我觉得应该是房主跟其他人说boss的这一招格挡挡到了")
-        // A blow of the partner on a creature that every game runs by itself counts for this player's journal too, as a
-        // blow of the player does (see OwnCreatures.AwardJournalKill), and one by no player as what dealt it counted
-        // there (see CoopHitUpdate.AwardsJournal)
+        // again by what the creature does here as it comes (the user, 11-17). One that it took there it takes here as
+        // the wound that it was (see TakeAsWound), one that it kept off so there it takes nothing of here either (see
+        // TakeAsImmune), and one that it blocked there takes no health anywhere and is blocked here as the game does
+        // (see TakeAsBlock). A blow of a player whose game is not the scene host's comes to the others from the scene
+        // host's game as that game takes it (see SendBlow; the user, 11-17) A blow of the partner on a creature that
+        // every game runs by itself counts for this player's journal too, as a blow of the player does (see
+        // OwnCreatures.AwardJournalKill), and one by no player as what dealt it counted there (see
+        // CoopHitUpdate.AwardsJournal)
         if (component is HealthManager ownHealth && OwnCreatures.OwningHealth(ownHealth) != null &&
             (!update.ByNoPlayer || update.AwardsJournal)) {
             OwnCreatures.AwardJournalKill(ownHealth);
@@ -875,13 +873,12 @@ internal partial class CoopHits {
     /// Passes on to the others in the room a blow of another member's player on a creature that every game runs by
     /// itself, which came to this game as the scene host's (see SendBlow), as this game is through with it, naming
     /// whose it is: it comes to them after the steps that the creature took here before it and before those that it set
-    /// off, as a blow of the scene host's player does. Sent to every game at once, a third player's blow came to a
-    /// game that follows a while before the scene host's step into the hurt, and the creature there, a moment behind,
-    /// could get through the hurt meanwhile to the state of a step from before the blow that it was to get to by
-    /// itself, and take its new state for that step (review of 8c03028; USER 12-09 "不能总是房主来转发吗", "我的意思是照
-    /// 这个改"). Also by a game that does not run the creature now: the game of the player who struck had not heard yet
-    /// that it was handed to another, and the others get it from here all the same, the game that runs it too (see
-    /// CoopSave.OwnRunners).
+    /// off, as a blow of the scene host's player does. Sent to every game at once, a third player's blow came to a game
+    /// that follows a while before the scene host's step into the hurt, and the creature there, a moment behind, could
+    /// get through the hurt meanwhile to the state of a step from before the blow that it was to get to by itself, and
+    /// take its new state for that step (review of 8c03028; the user, 12-09). Also by a game that does not run the
+    /// creature now: the game of the player who struck had not heard yet that it was handed to another, and the others
+    /// get it from here all the same, the game that runs it too (see CoopSave.OwnRunners).
     /// </summary>
     /// <param name="update">The blow.</param>
     /// <param name="place">The place that was kept for it before what it set off here (see
@@ -949,7 +946,7 @@ internal partial class CoopHits {
     /// IL hook for the hit method of an object that takes no other hit for a moment after one (see
     /// <see cref="HitPauseFields"/>), which lets a replayed hit through that moment. The hit counted in the partner's
     /// game, so it counts here too: two hits that came a moment apart there can arrive closer together here, or in one
-    /// frame after a slow one, and the second was turned away (USER 10-26: a lamp struck twice by one throw of the
+    /// frame after a slow one, and the second was turned away (the user, 10-26: a lamp struck twice by one throw of the
     /// needle). A replayed hit still starts that moment here, so a hit of the local player right after it is turned
     /// away, and is then not sent either.
     /// </summary>
@@ -1064,10 +1061,10 @@ internal partial class CoopHits {
     /// critical hits of the wanderer's crest, the rage of the beast's, the combo of the hunter's and the strength a
     /// taunt leaves - and a copy of the partner's swing is a strike of the hero to it. So the partner's swings landed
     /// this player's critical hits here, with their flash and their sound, where the partner had none, and used up a
-    /// critical hit or the strength of a taunt that this player had waiting (USER 10-29: "我朋友用猎手纹章，在我这里打出了
-    /// 漫游者纹章的暴击效果，音效和特效。但是我朋友那边就没有"). While the copy works out its strike they are taken off this
-    /// player and put back right after: nothing else runs in between, as the strike is only kept for later then. What
-    /// the partner's own crest did to their strike shows with the replay of their hit.
+    /// critical hit or the strength of a taunt that this player had waiting (the user, 10-29). While the copy works out
+    /// its strike they are taken off this player and put back right after: nothing else runs in between, as the strike
+    /// is only kept for later then. What the partner's own crest did to their strike shows with the replay of their
+    /// hit.
     /// </summary>
     private static bool OnDoDamage(
         Func<DamageEnemies, GameObject, bool, bool> orig,
@@ -1121,11 +1118,10 @@ internal partial class CoopHits {
     /// plays here whatever this game is taking from another, as a creature's step that hurts the hero at once, and is
     /// told to the others, which stand still for it as they hear it (see <see cref="TellFreeze"/>; review).
     ///
-    /// A blow of the local player's bind with the Witch crest stands every game still too, told like a clash (USER
-    /// 12-07 "把女巫纹章那个缚丝改成所有人都停"). Before, it stood only the binder's game still, half as long (D139). A
-    /// moment that stopped only the creature it acted on and the player whose moment it was (D150, 273a6e7 to
-    /// f097736b) is gone again: USER 12-20 "还有那个格挡只停怪和角色本身的改动回退掉，还是回到都停吧，这个改动问题很多".
-    /// The burst of the local player's trap stands no game still while others play the save (see
+    /// A blow of the local player's bind with the Witch crest stands every game still too, told like a clash (the user,
+    /// 12-07). Before, it stood only the binder's game still, half as long (D139). A moment that stopped only the
+    /// creature it acted on and the player whose moment it was (D150, 273a6e7 to f097736b) is gone again: the user,
+    /// 12-20. The burst of the local player's trap stands no game still while others play the save (see
     /// <see cref="LocalToolMoment"/>).
     /// </summary>
     private void OnFreezeMoment(
@@ -1200,7 +1196,7 @@ internal partial class CoopHits {
     /// ToolCopies.QuietActionPrefixes), and left the creatures of that game that much behind theirs: about 0.08 s at
     /// 20:41:47 of 12-12, when two creatures that blow themselves up as they land came down that much later in the game
     /// of the player of the trap, and the word of their deaths from the scene host's game came first. While others play
-    /// the save it stands no game still (USER 12-15 "改成联机不停").
+    /// the save it stands no game still (the user, 12-15).
     /// </summary>
     private static TrackedTool? LocalToolMoment() {
         return FsmExecutionStack.ExecutingAction is global::FreezeMoment or global::FreezeMomentV2 &&
@@ -1214,20 +1210,19 @@ internal partial class CoopHits {
     /// Whether a moment that the game stands still for, set off here by the blow of another player, stands every game
     /// in the room still, as it stood the game of the player who struck. A moment that one game stood still for alone
     /// left its creatures that much behind those of the others, and they jumped where a step of the scene host's set
-    /// them right (USER 12-04 "一招之内如果拉开差距还是会瞬移"). These are:
+    /// them right (the user, 12-04). These are:
     /// <list type="bullet">
     /// <item>The slow motion of what the blow ended - a battle, a boss, a race - which is everyone's as the end is: it
-    /// played for the player of the last blow alone (USER 12-01 "这个遭遇战没有结算慢放是正常的吗").</item>
+    /// played for the player of the last blow alone (the user, 12-01).</item>
     /// <item>A critical hit, which the replay of the blow plays as there (HealthManager.TakeDamage).</item>
     /// <item>A creature's answer to a blow that it blocked, like the counter of the lace, by the state that the game
     /// takes it to as it blocks (see CoopSave.AnswersABlock).</item>
     /// </list>
-    /// A clash and a parry stood only the game of the player who struck still before: Luminary's game stood still at
+    /// A clash and a parry stood only the game of the player who struck still before: the partner's game stood still at
     /// the knight's parry of the user's blow too, which looked as if she had struck it, and was kept from it (her log
-    /// of 11-19, 20:39:42.224; USER "我朋友背对着boss的刀光但是弹刀到了"). They stand every game still now (USER 12-04
-    /// "我倾向于拼刀和弹反还有暴击可以真的停", "做吧"). A hurt stands only the hurt player's game still, half as long
-    /// while others play the save (see <see cref="HurtMoment"/>). A blow of a bind with the Witch crest stands every
-    /// game still, told like a clash (see <see cref="OnFreezeMoment"/>).
+    /// of 11-19, 20:39:42.224; the user). They stand every game still now (the user, 12-04). A hurt stands only the
+    /// hurt player's game still, half as long while others play the save (see <see cref="HurtMoment"/>). A blow of a
+    /// bind with the Witch crest stands every game still, told like a clash (see <see cref="OnFreezeMoment"/>).
     /// </summary>
     private static bool IsEveryonesMoment(FreezeMomentTypes type) {
         if (type is FreezeMomentTypes.BossDeathStrike or FreezeMomentTypes.BossDeathSlow or
@@ -1353,11 +1348,10 @@ internal partial class CoopHits {
     /// The moment that a hurt of the local player stands the game still for, which the recoil waits out before the
     /// player is thrown back: while others play the save with them, half as long as alone, about 0.1 s. It stands only
     /// the game of the player who was hurt still, and leaves its creatures that much behind those of the others (the
-    /// lace went on its guard 0.22 s later in the user's game than in Luminary's at 22:22:56 of 12-03, 0.13 s of it by
-    /// the user's hurt, of a whole moment). With none at all, a hurt felt much worse (USER 12-04 "尝试一下把挨打停顿关了
-    /// 呢", then 12-05 "这个受击停顿完全取消掉不行，手感会差很多，建议减半"). The recoil gives it nothing to call at its
-    /// end. The times are halved where every moment that goes half as long gets them (see
-    /// <see cref="OnFreezeMomentTimes"/>).
+    /// lace went on its guard 0.22 s later in the user's game than in the partner's at 22:22:56 of 12-03, 0.13 s of it
+    /// by the user's hurt, of a whole moment). With none at all, a hurt felt much worse (the user, 12-04, then 12-05).
+    /// The recoil gives it nothing to call at its end. The times are halved where every moment that goes half as long
+    /// gets them (see <see cref="OnFreezeMomentTimes"/>).
     /// </summary>
     private IEnumerator HurtMoment(
         global::GameManager gm,
@@ -1486,9 +1480,9 @@ internal partial class CoopHits {
             }
 
             // The local player's own hit: one that the game counts as the hero's, or one of the needle that a throw
-            // left in the room, which the game doesn't (USER 10-26: a lamp that the needle struck broke in the game of
-            // the player who threw it only). A creature that every game runs by itself also counts what the local
-            // player threw or set with a tool, as any creature does (see OwnCreatures).
+            // left in the room, which the game doesn't (the user, 10-26: a lamp that the needle struck broke in the
+            // game of the player who threw it only). A creature that every game runs by itself also counts what the
+            // local player threw or set with a tool, as any creature does (see OwnCreatures).
             var own = hit.IsHeroDamage || HeroHarpoon.IsLocalNeedlePart(damager.transform) ||
                       (component is HealthManager ownHealth
                           ? OwnCreatures.OwningHealth(ownHealth) != null
@@ -1532,7 +1526,7 @@ internal partial class CoopHits {
             // the moment after another one without counting it. Only one that counted here goes, or one that moved a
             // state machine on, which says that the thing didn't count it, and the partner's game doesn't either (see
             // LetReplaysPastHitPause). A lantern that swings on every hit sent both hits of one slash, and the other
-            // game counted both and broke it a hit early (USER 11-13, "我打碎了一个，她那边没碎")
+            // game counted both and broke it a hit early (the user, 11-13)
             var breakable = responder as Breakable ?? (responder as HitResponse)?.passHitToBreakable ??
                 (responder as HitRigidbody2D)?.passHitToBreakable;
             var wasBroken = breakable != null && breakable.isBroken;
@@ -1590,15 +1584,14 @@ internal partial class CoopHits {
     /// <summary>
     /// A blow of a player on an object of the room. A creature that every game runs by itself answers it at whoever
     /// struck, in every game, as each plays what the blow sets off (see CoopSave.OwnBlows), as a creature that this
-    /// game runs answers a wound (GamePatcher.AnswerWound). The dancer that the user stunned as it went after Luminary
-    /// looked at her figure in its stun in the user's game, and at the user in hers (the user's log of 11-29,
-    /// 21:26:03.593; USER "被打晕的时候顺带发来打晕boss的那个人那时候的位置，然后根据这个位置晕或者死掉或者被吓到").
+    /// game runs answers a wound (GamePatcher.AnswerWound). The dancer that the user stunned as it went after the
+    /// partner looked at her figure in its stun in the user's game, and at the user in hers (the user's log of 11-29,
+    /// 21:26:03.593; the user).
     ///
     /// As another player's blow comes, what it looks at that player for as it answers, its turn to them above all,
     /// looks on the side of it that they were on in their game (see OwnCreatures.OnTheSideTold): the creatures of two
     /// games stand a little apart, up to a needle's reach, and the player's figure comes a moment later here, so that
-    /// they can stand on its other side here, and it fell the other way (USER 12-01 "但是11-20号那次不一致不是因为boss没有正确的朝着玩家命中它时
-    /// 候的方向倒吗").
+    /// they can stand on its other side here, and it fell the other way (the user, 12-01).
     /// </summary>
     /// <param name="strike">The blow on what it struck.</param>
     /// <param name="struck">The object of the room.</param>
@@ -2149,8 +2142,9 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Which attack of the local player struck and where it was, and where the player stood, for the notes of what went
-    /// between the games. A hit that a thing took from far off shows by these (USER 10-30: a wall counted a hit while
-    /// both players fought on another part of its room, 80 away; a thrown tool of the partner's had flown that far).
+    /// between the games. A hit that a thing took from far off shows by these (the user, 10-30: a wall counted a hit
+    /// while both players fought on another part of its room, 80 away; a thrown tool of the partner's had flown that
+    /// far).
     /// </summary>
     private static string DescribeStriker(Component attack) {
         var hero = HeroController.SilentInstance;
@@ -2373,9 +2367,9 @@ internal partial class CoopHits {
         // the same dice. An event that leads nowhere from where the state machine is does nothing. What the state
         // machine tells itself on the way follows from this over there by itself, but what it judges of the local
         // player on the way, like which side of it they stand on, is judged here: the way it takes is written down as
-        // for a sign (see WalkOwnSign), and the partner's game goes the same way, where it judged its own player. A cart
-        // of the pirates struck from above rolled off to the side that the player of each game stood on (USER 12-20
-        // "这个可以滑动的炮台不是很同步")
+        // for a sign (see WalkOwnSign), and the partner's game goes the same way, where it judged its own player. A
+        // cart of the pirates struck from above rolled off to the side that the player of each game stood on (the user,
+        // 12-20)
         if (ReferenceEquals(self, _toldByTink) && Answers(self, eventName)) {
             var told = _toldByTink;
             _toldByTink = null;
@@ -2499,10 +2493,9 @@ internal partial class CoopHits {
     /// Sends the partner the direction in which the local player struck a tink of the room, for what moves by it to
     /// move the same way in their game (see <see cref="ReplayHitInDirection"/>). A tink is the striker's alone - its
     /// spark and the fling of the player off it - but some things in the world listen for the direction it was struck
-    /// in and move by it: a platform struck along its rails slid off in one game and stood still in the other (USER
-    /// 10-10, "有个打一下会随着轨道滑动过去的方块没有同步"). Only what listens is played there, with the dice this game had,
-    /// not the spark or the fling. A hit response is left be: the partner's game replays the whole hit on it, which
-    /// tells what listens there by itself.
+    /// in and move by it: a platform struck along its rails slid off in one game and stood still in the other (the
+    /// user, 10-10). Only what listens is played there, with the dice this game had, not the spark or the fling. A hit
+    /// response is left be: the partner's game replays the whole hit on it, which tells what listens there by itself.
     /// </summary>
     private void OnSendHitInDirection(
         Action<HitResponseBase, GameObject, HitInstance.HitDirection> orig,
@@ -3015,9 +3008,9 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Puts a thing that rolls by itself once it is set going where it stood in the partner's game as their strike or
-    /// bump set it going, so that it rolls from there here too: each game rolled its own from where it stood there,
-    /// and after a few strikes the carts of the two games stood apart (USER 12-20 "这个可以滑动的炮台不是很同步"). Only
-    /// as it is set going, however near, as a creature is put as it makes a move.
+    /// bump set it going, so that it rolls from there here too: each game rolled its own from where it stood there, and
+    /// after a few strikes the carts of the two games stood apart (the user, 12-20). Only as it is set going, however
+    /// near, as a creature is put as it makes a move.
     /// </summary>
     /// <param name="thing">The thing.</param>
     /// <param name="place">Where it stood there.</param>
@@ -3294,7 +3287,7 @@ internal partial class CoopHits {
     /// strike on a thing of the room, what it struck and what it did there, in the game that struck and in the game
     /// that replayed it. These were written before only once the two games had come out apart for long enough, and a
     /// door that one game counted one strike fewer on, while the saves of both already had it broken, left nothing in
-    /// the log of either (USER 10-30, "日志还是回到每刀劈在什么上面都记比较好").
+    /// the log of either (the user, 10-30).
     /// </summary>
     private static void NoteTraffic(string scene, string path, string text) {
         if (Traffic.Count >= TrafficCapacity) {

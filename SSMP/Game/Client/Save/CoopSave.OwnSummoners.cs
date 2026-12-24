@@ -11,11 +11,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The summoner of the fights with the giant bone flyer, a machine of the room that sends out one of the creatures that
 /// wait under it, picked by a roll, where a cage of the flyer landed or the flyer called them, every game runs by
-/// itself, as the flyer or its cage tells it there (USER 12-10 "改吧", of "两边都有的东西叫怪，各叫各的"): it rolls under a name that
-/// what told it gave it in every game alike (see ToldParts), picks from the creatures under it as from a line (see
-/// CoopSave.OwnPicks), and the creature that it sends out comes out at once in every game, as the summoner there tells
-/// it (see CoopSave.OwnTells). Before, a game that followed held it until the scene host's word of its round came, and
-/// its creature waited for the scene host's step: the step could come before this game's cage landed, which sent the
+/// itself, as the flyer or its cage tells it there (the user, 12-10): it rolls under a name that what told it gave it
+/// in every game alike (see ToldParts), picks from the creatures under it as from a line (see CoopSave.OwnPicks), and
+/// the creature that it sends out comes out at once in every game, as the summoner there tells it (see
+/// CoopSave.OwnTells). Before, a game that followed held it until the scene host's word of its round came, and its
+/// creature waited for the scene host's step: the step could come before this game's cage landed, which sent the
 /// creature out of the summoner here, and the summoner, one creature short, picked another, which waited for good.
 ///
 /// The scene host's word of the step by which a creature is sent out there, and those after it, wait for this game's

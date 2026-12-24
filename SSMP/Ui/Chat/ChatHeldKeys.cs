@@ -10,13 +10,13 @@ namespace SSMP.Ui.Chat;
 
 /// <summary>
 /// The keys of the game while the chat box is open. The keyboard types into the chat and presses no key of the game or
-/// of this mod meanwhile, but for the one that closes the chat; a gamepad can type nothing, so it goes on playing. A key
-/// or button that was held down as the chat opened, on either of them, stays held until the chat closes, though the
-/// hand lets go of it to type (USER 10-25: "像手柄在长按的时候，按y打开聊天框可以自动延续长按", "当然键盘上的长按也是
-/// 一样的"): a player playing the needolin goes on playing, one walking goes on walking. Pressing a held button of the
-/// gamepad again, or the opposite way of a held direction on the gamepad, hands it back to the hand, as closing the chat
-/// does for every key. A key of the keyboard can't be pressed again meanwhile, as every key typed is a letter of the
-/// chat: holding the needle's charge and typing a word with that letter in it would let go of the charge (review).
+/// of this mod meanwhile, but for the one that closes the chat; a gamepad can type nothing, so it goes on playing. A
+/// key or button that was held down as the chat opened, on either of them, stays held until the chat closes, though the
+/// hand lets go of it to type (the user, 10-25): a player playing the needolin goes on playing, one walking goes on
+/// walking. Pressing a held button of the gamepad again, or the opposite way of a held direction on the gamepad, hands
+/// it back to the hand, as closing the chat does for every key. A key of the keyboard can't be pressed again meanwhile,
+/// as every key typed is a letter of the chat: holding the needle's charge and typing a word with that letter in it
+/// would let go of the charge (review).
 ///
 /// The game reads each key of each of its actions every frame, a key of the keyboard and a button of a gamepad each
 /// through a binding of its own (InControl's PlayerAction.UpdateBindings, BindingSource.GetValue), which is where this

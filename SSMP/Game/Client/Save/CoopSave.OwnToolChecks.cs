@@ -16,7 +16,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// thing of that player's sets off: the barnacles of the aqueduct and the shaman of the swamp swallow a bomb, and look
 /// at whether the player has the pouch of poison on, by which the barnacles show the swallow and the burst poisoned or
 /// not. Each game has what its own player has on, and the swallow of a bomb of another player's showed by whether that
-/// game's player had the pouch on (USER 11-26 "改吧").
+/// game's player had the pouch on (the user, 11-26).
 ///
 /// The game of the player whose thing it is, where a state machine that each game runs by itself for its own player
 /// tells the creature of it (see CoopSave.OwnTells), finds what the checks of the move find there, and tells every

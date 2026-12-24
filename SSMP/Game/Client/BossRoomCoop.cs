@@ -747,7 +747,7 @@ internal partial class BossRoomCoop {
     /// bars of the bosses and the outline of the player's own hero go by (see EnemyHealthBars.NoteFightOver): a boss
     /// that plays its own death is never dead to the game, and the one of the two drillers that is left as the other
     /// dies goes underground for good, alive, and each kept the outline lit after the win until the room changed (see
-    /// FightOutline; the user's log of 12-06, 21:44:06 and 22:05:37; USER 12-10 "修"). Not a record that the co-op save
+    /// FightOutline; the user's log of 12-06, 21:44:06 and 22:05:37; the user, 12-10). Not a record that the co-op save
     /// writes as it takes in what a member has, which is of a fight elsewhere, at any time.
     /// </summary>
     private static void NoteDefeat(string name) {
@@ -1015,10 +1015,10 @@ internal partial class BossRoomCoop {
     ///
     /// The whole scene was searched again every 5 s, going through every FSM of the game, switched off or not, those
     /// kept from room to room among them, to find the few that came meanwhile: 54 to 74 ms each time on a computer that
-    /// had slowed down, a stutter every 5 s (USER 10-24 "我感觉卡的很"). The game makes an FSM as its object first
-    /// wakes, or afresh from its template (PlayMakerFSM.Init, from Awake and SetFsmTemplate), and SSMP has it made
-    /// earlier for creatures (Preprocess); nothing else calls either. A thing that comes switched off is looked at
-    /// when it wakes, as it starts nothing before.
+    /// had slowed down, a stutter every 5 s (the user, 10-24). The game makes an FSM as its object first wakes, or
+    /// afresh from its template (PlayMakerFSM.Init, from Awake and SetFsmTemplate), and SSMP has it made earlier for
+    /// creatures (Preprocess); nothing else calls either. A thing that comes switched off is looked at when it wakes,
+    /// as it starts nothing before.
     /// </summary>
     private void ScanScene() {
         if (!_sceneScanned) {
@@ -1477,8 +1477,8 @@ internal partial class BossRoomCoop {
     /// missing, and writes an error, and one with an exception for each action, into the game's log every time it is
     /// read. The game loads them afresh as the object wakes. Read anyway, they left what starts a room unknown for
     /// good, and were read again at each reading of the room: 22 readings of the room of the dancers of the clover,
-    /// each 150 to 340 ms of a frame in the user's game, whose log held 12947 such errors that evening (USER 11-29
-    /// "还有打翠庭双子的时候我特别卡，很奇怪呢").
+    /// each 150 to 340 ms of a frame in the user's game, whose log held 12947 such errors that evening (the user,
+    /// 11-29).
     /// </summary>
     private static bool IsReadable(Fsm fsm) => fsm.States is not { Length: > 0 } states || states[0].IsInitialized;
 
@@ -1580,11 +1580,11 @@ internal partial class BossRoomCoop {
     /// Whether an object is kept under 'Boss Control', where the game keeps the boss of a room and the intro of its
     /// fight in a room without a boss scene. The intro waits for every player like the start of a room: the trigger
     /// that a player walks into for it, when it takes the player's control for the intro (see BindCoop.IsTakeOver),
-    /// starts once every player has been in it, and the intro plays in every game at once. Played as each player
-    /// walked in, the intro of the player who came in later still roared as the boss, set off by the end of the first
-    /// player's intro, came out in their game as in the scene host's, and there were two of it (USER 12-05 "失心蕾丝这个
-    /// 战吼后半截，身后多了一个蕾丝？", "开场等所有人都到齐再一起开始"). The other rooms of the game keep their bosses in
-    /// boss scenes, Ant_19 its boss scene under 'Boss Control', which is left as it was.
+    /// starts once every player has been in it, and the intro plays in every game at once. Played as each player walked
+    /// in, the intro of the player who came in later still roared as the boss, set off by the end of the first player's
+    /// intro, came out in their game as in the scene host's, and there were two of it (the user, 12-05). The other
+    /// rooms of the game keep their bosses in boss scenes, Ant_19 its boss scene under 'Boss Control', which is left as
+    /// it was.
     /// </summary>
     private static bool IsInBossControl(Transform transform) {
         for (var current = transform; current != null; current = current.parent) {

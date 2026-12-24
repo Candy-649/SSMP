@@ -13,9 +13,9 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Writes down in the log how the characters move where nobody steers them, and what moved them ([Moves] lines), so
-/// that a character seen to move by itself can be put down to its cause (USER 11-20 "你打log吧，log一下角色移动和为什么
-/// 移动": standing in the talk before a fight, the player's character went up and down four times in the other
-/// player's game, and neither log said where it had been or what had moved it).
+/// that a character seen to move by itself can be put down to its cause (the user, 11-20: standing in the talk before a
+/// fight, the player's character went up and down four times in the other player's game, and neither log said where it
+/// had been or what had moved it).
 ///
 /// The local character: each stretch of its moves while the player doesn't steer it, as in a talk, a film of the game
 /// or a rest, goes in one line, with how far it went each way and by what: a state machine, named with the state and

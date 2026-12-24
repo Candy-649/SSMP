@@ -16,39 +16,38 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// Machines of a room that run by themselves on a clock of their own, in a checked two-player save: boxes that drop to
-/// be stood on and are ground away, chutes that pour debris, grinders that smash back and forth, vents and columns
-/// that puff steam and exhaust that hurt, bolts of lightning that zap over and over while a player is near, spiked
-/// pendulums, drifting snowflakes, and lava falls, spiking floors and rubble of fights (found by FsmScan --hazards,
-/// USER 10-13). Each game ran its own from the moment it was on, so the two players saw
-/// them at different points of their rounds and stood on boxes that weren't there for the other. A player that a
-/// grinder caught had their own grinders go back to where they began as they were put back at the last safe place,
-/// and only theirs. The user decided (10-06) that both games show these machines the way the scene host's game has
-/// them, and that being caught no longer sends them back.
+/// be stood on and are ground away, chutes that pour debris, grinders that smash back and forth, vents and columns that
+/// puff steam and exhaust that hurt, bolts of lightning that zap over and over while a player is near, spiked
+/// pendulums, drifting snowflakes, and lava falls, spiking floors and rubble of fights (found by FsmScan --hazards, the
+/// user, 10-13). Each game ran its own from the moment it was on, so the two players saw them at different points of
+/// their rounds and stood on boxes that weren't there for the other. A player that a grinder caught had their own
+/// grinders go back to where they began as they were put back at the last safe place, and only theirs. The user decided
+/// (10-06) that both games show these machines the way the scene host's game has them, and that being caught no longer
+/// sends them back.
 ///
 /// Every game runs each of them by itself, and none waits for another game's word, the way the controller of the
-/// dancers runs to its own beat (see CoopSave.BeatMachines; USER 12-10 "为什么不能两边游戏自己跑着，然后让房主同步过来拍子用于
-/// 校准", "这样的好处是没有房主的消息也不会停下", "改吧"). Each round rolls under a name that every game gives it, from the
-/// machine, the visit of the room and the number of the round, so what it rolls, later in the round too, comes out the
-/// same in every game, and so does what the parts it tells roll (USER 10-13). A game counts the rounds with nobody else
-/// in the room too, and goes on from there as someone comes in (USER 12-10 "要数的吧"). The scene host's game tells each
-/// round it starts, with its number, and a game that follows numbers its own rounds after the nearest of the scene
-/// host's and puts its clock right between two rounds where the same round started apart here (see
-/// <see cref="TimeApart"/>): a round that started later than the scene host's has the timers that it waits on until its next round end
-/// sooner, by a quarter of each at most, and one that started sooner has its next round wait that much before it starts
-/// (see <see cref="MachineClock"/>). A round that something else in the room told the machine into is the teller's to
-/// put right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a box that its controller drops, a
-/// grinder that the one it goes with sends on, a floor that the creature of a fight spikes. Where the same round of the
-/// scene host's came already and started in another state, this one starts there. A grinder takes the way of its list
-/// that the number of the round gives, in every game alike (see <see cref="TakeWayOfRound"/>). Before, a game that
-/// followed held each machine at the end of its round until the scene host's word of the next came, and went on by
-/// itself only after 10 s without one.
+/// dancers runs to its own beat (see CoopSave.BeatMachines; the user, 12-10). Each round rolls under a name that every
+/// game gives it, from the machine, the visit of the room and the number of the round, so what it rolls, later in the
+/// round too, comes out the same in every game, and so does what the parts it tells roll (the user, 10-13). A game
+/// counts the rounds with nobody else in the room too, and goes on from there as someone comes in (the user, 12-10).
+/// The scene host's game tells each round it starts, with its number, and a game that follows numbers its own rounds
+/// after the nearest of the scene host's and puts its clock right between two rounds where the same round started apart
+/// here (see <see cref="TimeApart"/>): a round that started later than the scene host's has the timers that it waits on
+/// until its next round end sooner, by a quarter of each at most, and one that started sooner has its next round wait
+/// that much before it starts (see <see cref="MachineClock"/>). A round that something else in the room told the
+/// machine into is the teller's to put right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a
+/// box that its controller drops, a grinder that the one it goes with sends on, a floor that the creature of a fight
+/// spikes. Where the same round of the scene host's came already and started in another state, this one starts there. A
+/// grinder takes the way of its list that the number of the round gives, in every game alike (see
+/// <see cref="TakeWayOfRound"/>). Before, a game that followed held each machine at the end of its round until the
+/// scene host's word of the next came, and went on by itself only after 10 s without one.
 ///
 /// A grinder that catches a player stops, with the grinders that go with it, until the player is put back at the last
 /// safe place, and that only happened in the game of the player it caught. The user decided (10-06) that whoever is
 /// caught, they stop in both games: the other game stops the same grinders where they are, and they go on in both once
 /// the caught player's go on. A player who went down instead of being put back is never put back, so their grinders go
-/// on as they go down, the way enemies go on while a player lies waiting to be stood up (USER 10-06): they can't hurt a
-/// player who lies there.
+/// on as they go down, the way enemies go on while a player lies waiting to be stood up (the user, 10-06): they can't
+/// hurt a player who lies there.
 ///
 /// The machines that send creatures out as a player comes near, or fireballs at the players, are still the scene host's
 /// to pace (see <see cref="MachineKind.WaitsForHost"/>): a game that follows holds each at the end of its round until
@@ -158,8 +157,8 @@ internal partial class CoopSave {
 
         // Vents that puff steam that hurts, over and over from the moment they are on, which for most is as their room
         // loads. A player walked through steam that had stopped for the other, or was scalded where the other saw
-        // nothing (USER 10-13). The short ones start their rounds with the warning itself, and come first since their
-        // name starts like the others'.
+        // nothing (the user, 10-13). The short ones start their rounds with the warning itself, and come first since
+        // their name starts like the others'.
         new(["steam_vent_short"], "Control", ["Antic"]),
         new(["steam_vent"], "Control", ["Antic SFX?"]),
 
@@ -173,10 +172,10 @@ internal partial class CoopSave {
         new(["Understore_Grinder"], "Control", [GrinderNextWayStateName], isGrinder: true),
 
         // Machines of fights that go round by themselves once they are on, and some of them when the creature tells
-        // them to as well (FsmScan --hazards, USER 10-13): the lava falls of one fight, the middle one pouring after a
-        // wait it rolls and the two at the sides in a row of their own; the bolts of another that zap over and over
-        // while a player is near, after a pause they roll; the floors of a third that spike up, and the fields there
-        // that rain rubble. A lava fall's warning goes on into its pour in the same round.
+        // them to as well (FsmScan --hazards, the user, 10-13): the lava falls of one fight, the middle one pouring
+        // after a wait it rolls and the two at the sides in a row of their own; the bolts of another that zap over and
+        // over while a player is near, after a pause they roll; the floors of a third that spike up, and the fields
+        // there that rain rubble. A lava fall's warning goes on into its pour in the same round.
         new(
             ["Lava_Waterfall"], "Control", ["Lava Antic", "Lava 1"], sceneName: "Dock_09",
             againFromStateNames: ["Lava Antic", "Lava Antic2"]
@@ -188,7 +187,7 @@ internal partial class CoopSave {
         // The spear that a fight sets going by itself for one part of the fight, which aims at a player and drops on
         // them over and over until the fight stops it; its round starts as it aims, and it aims again in the same round
         // when the aim comes too close to where the last spear fell. The other spears of the fight go when the creature
-        // tells them to (see ToldParts). The scene client's fight never got that far before (USER 10-27).
+        // tells them to (see ToldParts). The scene client's fight never got that far before (the user, 10-27).
         new(
             ["Ward Boss Spear Auto"], "Control", ["Aim Hero"], sceneName: "Ward_02_boss", wholeNames: true,
             againFromStateNames: ["Retry"]
@@ -206,8 +205,8 @@ internal partial class CoopSave {
 
         // The lanterns of a room that summon a fireball over and over as long as any player is in their range, one
         // fireball a round, at the rate the game gives one lantern however many players there are; the fireball is the
-        // same in every game, named after the round (USER 11-14, D107). Their only dice is the angle it flies out at.
-        // The host's word for the next round can come at any time after the last one, so one here never summons by
+        // same in every game, named after the round (the user, 11-14, D107). Their only dice is the angle it flies out
+        // at. The host's word for the next round can come at any time after the last one, so one here never summons by
         // itself while another game runs the room.
         new(["Wisp Flame Lantern"], "Control", ["Summon Antic"], waitsForHost: true, namesThrows: true),
 
@@ -221,8 +220,8 @@ internal partial class CoopSave {
         new(["Drifting Snowflake"], "Control", ["Spawn"]),
 
         // The sauna of a room with a bench, which drips, puffs steam and thickens its fog after a pause it rolls, over
-        // and over: each game had it at its own time, and the players saw the steam come at different times (USER
-        // 10-25, "同步一下"). It hurts nobody; it only looks the same in both games now.
+        // and over: each game had it at its own time, and the players saw the steam come at different times (the user,
+        // 10-25). It hurts nobody; it only looks the same in both games now.
         new(["Sauna Control"], "FSM", ["Drip Sequence"], sceneName: "Dock_10"),
 
         // The machine of the room before the fight with the conductor of the ward that sends husks out again once the
@@ -248,12 +247,12 @@ internal partial class CoopSave {
         // on to the next wave as they are all back under it, dead, wakes the conductor and holds back the next wave
         // until the conductor tells it that it was struck down to its next part. Every game runs it by itself, and goes
         // on to the next wave as its own count of the dead says, which comes out the same in every game, as a death is
-        // told to every game; the scene host's words of its states take one that is behind on (USER 12-10 "改吧", of
-        // "两边各数各的死"). Before, the other game followed it in every state from the first husk on, and waited for the
-        // scene host's word of each next wave. What it tells the husks and the conductor it tells alike in every game
-        // (see TellsInEveryGame), but for a husk that comes out where a player is. The start, with the title of the
-        // boss, and the end after the conductor bursts, the heart that each player takes in their own game and the
-        // gate that opens for them once they took it, are its own states, which the scene host's game tells nobody.
+        // told to every game; the scene host's words of its states take one that is behind on (the user, 12-10).
+        // Before, the other game followed it in every state from the first husk on, and waited for the scene host's
+        // word of each next wave. What it tells the husks and the conductor it tells alike in every game (see
+        // TellsInEveryGame), but for a husk that comes out where a player is. The start, with the title of the boss,
+        // and the end after the conductor bursts, the heart that each player takes in their own game and the gate that
+        // opens for them once they took it, are its own states, which the scene host's game tells nobody.
         new(
             ["Boss Scene"], "Control", [], sceneName: "Ward_02_boss", wholeNames: true,
             ownStateNames: [
@@ -494,7 +493,7 @@ internal partial class CoopSave {
         // A round with nobody else in the room is none of the scene host's, and what it throws is named after none. One
         // of a machine that every game runs by itself is counted all the same, so that the rounds go on from where they
         // were as someone comes in: a grinder that went through its list by itself while nobody was counting took the
-        // way of a number that had stopped, once out of its order (USER 12-10 "要数的吧")
+        // way of a number that had stopped, once out of its order (the user, 12-10)
         if (!kind.RunsOwnClock && !IsMemberInRoom()) {
             _roundThrows.Remove(fsm);
             return MachineStep.None;
@@ -791,10 +790,10 @@ internal partial class CoopSave {
     /// long ago the latest came against how long a round lasts, or the one after it as well where its own last round
     /// started near the latest of the scene host's; the next of its own where no word of the scene host's came since
     /// its last round. The number that its own last round took is not looked at: a round of its own that the scene
-    /// host's never had, as a player left the range of a machine just as the round came, or as a grinder went on into
-    /// a round before the word that its group stopped came, took the number of the scene host's next, and every round
+    /// host's never had, as a player left the range of a machine just as the round came, or as a grinder went on into a
+    /// round before the word that its group stopped came, took the number of the scene host's next, and every round
     /// after it took one more for good, rolling the dice of the scene host's next round, never put right, a grinder on
-    /// the way after the scene host's (USER 12-10 "那如果客机多放了怎么办呢").
+    /// the way after the scene host's (the user, 12-10).
     /// </summary>
     private static int NextRoundNumber(MachineClock clock) {
         if (clock.LatestHost is not { } latest || latest.CameAt < clock.StartedAt) {
@@ -1134,8 +1133,7 @@ internal partial class CoopSave {
     /// way in the same round. Each way goes on until the grinder hits something, so where it stands comes right by
     /// itself as it goes. Before, a game that followed had its grinder put where the scene host's was and on the scene
     /// host's next way by the scene host's word, only where the word was here as its own round started, and kept its
-    /// grinders 0.05 s behind the scene host's for it (USER 12-10 "绞肉机转到第几个本来就是和第几圈一样的属性，而且节奏一样到底
-    /// 要拉啥。。。拿不到又不会怎么样。。。", "改吧").
+    /// grinders 0.05 s behind the scene host's for it (the user, 12-10).
     /// </summary>
     private static void TakeWayOfRound(FsmState nextWayState, int number) {
         if (GetNextWay(nextWayState) is { array: { } ways } nextWay) {
@@ -1630,10 +1628,10 @@ internal partial class CoopSave {
         }
 
         /// <summary>
-        /// For the controller of a fight, whether every game runs it by itself, from state to state as the game has
-        /// it, and the scene host's words of its states only take one that is behind on into them (see
-        /// CoopSave.DirectedFights): one that goes on to its next wave as its own count of the dead says (USER 12-10
-        /// "改吧", of "两边各数各的死").
+        /// For the controller of a fight, whether every game runs it by itself, from state to state as the game has it,
+        /// and the scene host's words of its states only take one that is behind on into them (see
+        /// CoopSave.DirectedFights): one that goes on to its next wave as its own count of the dead says (the user,
+        /// 12-10).
         /// </summary>
         public bool CountsOwnDead { get; }
 
@@ -1714,14 +1712,14 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The clock of a machine that every game runs by itself (see <see cref="MachineKind.RunsOwnClock"/>): its rounds
-    /// here, numbered as the scene host's game numbers its own, and, in a game that follows the scene host's, the
-    /// scene host's latest rounds as their words came, which its own are put right to. The same round started a while
-    /// later here than the scene host's word of it came, or sooner (see <see cref="TimeApart"/>), by less than half a
-    /// round, the machine makes up for it before its next round (USER 12-10 "两边游戏自己跑着，然后让房主同步过来拍子用于
-    /// 校准", as the beat of the dancers is put right, D116): a round that started later has the timers that the machine
-    /// waits on until its next end sooner, by a quarter of each at most, and one that started sooner has the next wait
-    /// that much in the state that leads into it, as the timer that ended there or the check of the room that sends it
-    /// on leave it. It waits for no word: without one, it goes on as its own clock has it.
+    /// here, numbered as the scene host's game numbers its own, and, in a game that follows the scene host's, the scene
+    /// host's latest rounds as their words came, which its own are put right to. The same round started a while later
+    /// here than the scene host's word of it came, or sooner (see <see cref="TimeApart"/>), by less than half a round,
+    /// the machine makes up for it before its next round (the user, 12-10, as the beat of the dancers is put right,
+    /// D116): a round that started later has the timers that the machine waits on until its next end sooner, by a
+    /// quarter of each at most, and one that started sooner has the next wait that much in the state that leads into
+    /// it, as the timer that ended there or the check of the room that sends it on leave it. It waits for no word:
+    /// without one, it goes on as its own clock has it.
     /// </summary>
     private sealed class MachineClock {
         /// <summary>

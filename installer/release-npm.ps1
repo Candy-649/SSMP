@@ -4,8 +4,8 @@
 # Then it waits until npm, the mirror and GitHub have the version, and says so.
 #
 # This is the first of the two release steps, in place of `npm publish`, sync-mirror.ps1 and upload-github.ps1 by
-# hand (USER 10-25: "这个npm login还有老是要让我打开网页认证好烦啊", then "github和npm这样不能合并吗"). Nexus Mods
-# gets only the versions that the owner picks after playing them (USER 11-01 "其他时候都只要发npm就行"): pack-nexus.ps1
+# hand (the user, 10-25). Nexus Mods gets only the versions that the owner picks after playing them (the user,
+# 11-01): pack-nexus.ps1
 # zips that one, and upload-nexus.ps1 puts the newest zip on the mod page. A tag at an older commit, whose workflow
 # doesn't release on GitHub yet, leaves upload-github.ps1 to be run by hand, as before.
 #

@@ -27,7 +27,7 @@ namespace SSMP.Game.Client.Skin;
 /// about to be dressed, so that a player whose charged slash is drawn in the game's own art shows it on every screen
 /// (see <see cref="AtlasSlashes"/>); and it takes no skin's images where none is switched on but some were switched
 /// off, as choosing the game's own look on the settings page does: CustomizerT2D took the images of every skin then
-/// (USER 10-25: the friend's charged slash showed the stars of a skin that nobody wore).
+/// (the user, 10-25: the friend's charged slash showed the stars of a skin that nobody wore).
 /// </summary>
 internal static class CustomizerT2D {
     /// <summary>
@@ -53,9 +53,9 @@ internal static class CustomizerT2D {
     public static string ModFolder => Path.Combine(Application.dataPath, "Mods", "Customizer");
 
     /// <summary>
-    /// The given skins with those of Hornet's last, each part in the order it had: a whole page that a skin of
-    /// Hornet's has as well as a skin of what else the game draws is hers, as the skin she wears takes in more than
-    /// that page (USER 11-10: "先按照大黄蜂皮肤优先吧"), and the last skin wins it.
+    /// The given skins with those of Hornet's last, each part in the order it had: a whole page that a skin of Hornet's
+    /// has as well as a skin of what else the game draws is hers, as the skin she wears takes in more than that page
+    /// (the user, 11-10), and the last skin wins it.
     /// </summary>
     internal static List<T> HornetsLast<T>(List<T> skins, Func<T, bool> isOfHornet) {
         var others = new List<T>();
@@ -483,8 +483,7 @@ internal static class SkinImages {
 /// than from the sheets that Customizer dresses: the charged slashes of the hunter, reaper, witch, shaman, beast and
 /// architect crests, the witch's follow-up to her down slash and the shaman's blades. Only CustomizerT2D dresses those,
 /// in each game as that game's skins go, and another player's attack is a copy of the local hero's (see HeroCopies), so
-/// each player saw everyone's charged slashes in their own game's art (USER 10-25: "我这边看我朋友那边她蓄力斩是带star n的
-/// 刀光的，我朋友那边看自己是不带的").
+/// each player saw everyone's charged slashes in their own game's art (the user, 10-25).
 ///
 /// Read once from a hero, the one loaded in the menu or the one playing: the sprites that the renderers under its
 /// attacks show and those that their clips show, sampled frame by frame on copies. For each, its shape and where it

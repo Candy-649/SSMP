@@ -795,14 +795,14 @@ internal abstract class ServerManager {
 
     /// <summary>
     /// Takes it that a player died for good in the room they are in (see <see cref="ServerPlayerData.DiedForGood"/>).
-    /// Their game is on its way out of the room, and goes on running it as it was when they died until it leaves.
-    /// Two players who both died came back into the room a moment apart, and the one who came back first was given
-    /// what the game of the other kept running: the boss standing over the players it had killed, in a state that it
-    /// never comes out of, where it stood for the rest of the fight (USER 11-03, 这个幽影直接不会动了，保持在开场姿势).
-    /// So the room goes to a player still on their feet in it, and once nobody in it is, it is over (see
-    /// <see cref="EndRoom"/>): those lying in their cocoons die as well, as nobody is coming for them. That is known
-    /// here as soon as it is in the game of the player who said it, which heard of every member going down and
-    /// standing up from here, so a member whose own word is held up on the way does not leave the room going on.
+    /// Their game is on its way out of the room, and goes on running it as it was when they died until it leaves. Two
+    /// players who both died came back into the room a moment apart, and the one who came back first was given what the
+    /// game of the other kept running: the boss standing over the players it had killed, in a state that it never comes
+    /// out of, where it stood for the rest of the fight (the user, 11-03). So the room goes to a player still on their
+    /// feet in it, and once nobody in it is, it is over (see <see cref="EndRoom"/>): those lying in their cocoons die
+    /// as well, as nobody is coming for them. That is known here as soon as it is in the game of the player who said
+    /// it, which heard of every member going down and standing up from here, so a member whose own word is held up on
+    /// the way does not leave the room going on.
     /// <para>
     /// One who gave up their wait goes to their bench alone. The room goes to one on their feet in it as well, or else
     /// to one who lies in it, whom someone may still come for, and with neither in it, it is over: run on by the game
@@ -1015,8 +1015,8 @@ internal abstract class ServerManager {
     /// <summary>
     /// Tells every other player that the link to a player has been held up for a moment, either way (NetServer
     /// .ClientLinkHeldUpEvent): the host never knew that the line to the other player had broken, as it went on
-    /// carrying what that player sent (USER 11-05, "只要能及时说出有人卡了，或者有人好像卡了就行"). The player held up
-    /// is not told: their own game shows it, by the ping number and what it says once things come again.
+    /// carrying what that player sent (the user, 11-05). The player held up is not told: their own game shows it, by
+    /// the ping number and what it says once things come again.
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="held">How long the link has been held up, in seconds.</param>

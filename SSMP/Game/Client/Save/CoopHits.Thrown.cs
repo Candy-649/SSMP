@@ -291,10 +291,10 @@ internal partial class CoopHits {
     /// <summary>
     /// Tells the twin here of a thing that a creature threw that it hurt the partner's player, as their game told it:
     /// the same event to its state machine, the same that a script of it hears. A rock whose blast hurt them, its time
-    /// up, bursts where it flies on here: the lava rock of a flyer of the docks burst in the air above Luminary in her
-    /// game, and flew on to the ground here (the user's log of 11-29, 20:20:03.601). What it does on it to the player
-    /// it hurt does not happen here (see <see cref="OnThrownTransition"/>). A part of the room takes a hurt in a way of
-    /// its own (see <see cref="ReplayPartHurt"/>).
+    /// up, bursts where it flies on here: the lava rock of a flyer of the docks burst in the air above the partner in
+    /// her game, and flew on to the ground here (the user's log of 11-29, 20:20:03.601). What it does on it to the
+    /// player it hurt does not happen here (see <see cref="OnThrownTransition"/>). A part of the room takes a hurt in a
+    /// way of its own (see <see cref="ReplayPartHurt"/>).
     /// </summary>
     /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
     private bool ReplayHurt(CoopHitUpdate update) {
@@ -336,9 +336,8 @@ internal partial class CoopHits {
     /// One that a creature threw bursts so on the local player alone here, as the figure of another has no hit box, and
     /// that goes to the others, whose twin bursts too, where it is. Told as it hurt the player, as it was before, one
     /// that burst on a player who could not be hurt, as just after a hurt, flew on in the other games. Before that, the
-    /// twin was only put where it hurt them, and flew on, or hung there and fell straight down (USER 11-14
-    /// "它这个弹有时候碰到什么东西会垂直下去", "那其他用类似的投射物的呢"). The game's other projectile scripts look only at the
-    /// ground they land on.
+    /// twin was only put where it hurt them, and flew on, or hung there and fell straight down (the user, 11-14). The
+    /// game's other projectile scripts look only at the ground they land on.
     /// </summary>
     private void OnBulletTouch(Action<EnemyBullet, Collider2D> orig, EnemyBullet self, Collider2D other) {
         if (ThrownThings.Count > 0 && FliesOn(self) && IsBodyTouchOnThrown(self, other, out var thrown)) {

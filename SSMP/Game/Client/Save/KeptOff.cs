@@ -12,7 +12,7 @@ namespace SSMP.Game.Client.Save;
 /// FsmReader.PlayersOwnActionsOf) goes by the figure of that player where it takes where the player is, or puts
 /// something at them (see FsmReader.PointAtFigure), and is switched off otherwise. The conch fly that drills along the
 /// player it caught took where the player was with an action that was switched off, drilled to the corner of the world
-/// and flew back from there, 92 away (Luminary's log of 11-29, 15:18:02.168; USER "这个小螺蝇好像有bug").
+/// and flew back from there, 92 away (the partner's log of 11-29, 15:18:02.168; the user).
 /// </summary>
 internal sealed class KeptOff {
     /// <summary>

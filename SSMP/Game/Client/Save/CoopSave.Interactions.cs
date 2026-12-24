@@ -940,8 +940,8 @@ internal partial class CoopSave {
         // The replay waits for the local copy, and the flags of the partner wait with it, to be written as it plays: a
         // mechanism that comes back to rest looks at them and goes away as one done long ago, without what it does to
         // the world. The toll of a tube that this player had open as the partner paid went away as its prompt closed,
-        // and the tube it unlocks never came (USER 10-29: "它解锁了电梯之后我这边装置没了，但是电梯也没出来"). It is
-        // queued before the prompt closes, because closing it can take the mechanism back to its idle state at once
+        // and the tube it unlocks never came (the user, 10-29). It is queued before the prompt closes, because closing
+        // it can take the mechanism back to its idle state at once
         _pendingReplays[fsm] = (update.StateName, player.Username, new List<CoopSaveUpdate> { update });
         if (!TryClosePrompt(fsm, player.Username)) {
             Logger.Info($"The use of mechanism '{fsm.Name}' by {player.Username} waits for the local copy");

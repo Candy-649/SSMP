@@ -13,12 +13,11 @@ namespace SSMP.Game.Client.Entity;
 /// or bring it back from a death. The scene host's game numbers these and tells the others of each, and every loss goes
 /// with the number that the game which worked it out had heard of then: one from before the health that the creature
 /// was given last there is let go of in every game, and one that comes before the word of the health that it is of
-/// waits for it (USER 12-01 "让游戏自己改，转阶段也核对，转阶段前收到的就丢掉"). Health that a step of a state machine adds or
-/// takes goes the same way in every game, whenever the losses of the other games come, and so does what one full of
-/// lifeblood heals, which goes as a loss the other way round. A member who comes into the room is told the health of
-/// each creature there, and its number. What comes for one that has not started here yet, or for a summon that is not
-/// made here yet, it takes as it has: it takes the health that it starts with, and the third act gives it as much
-/// again, only then (review of 74d457b).
+/// waits for it (the user, 12-01). Health that a step of a state machine adds or takes goes the same way in every game,
+/// whenever the losses of the other games come, and so does what one full of lifeblood heals, which goes as a loss the
+/// other way round. A member who comes into the room is told the health of each creature there, and its number. What
+/// comes for one that has not started here yet, or for a summon that is not made here yet, it takes as it has: it takes
+/// the health that it starts with, and the third act gives it as much again, only then (review of 74d457b).
 /// </summary>
 internal static class OwnLosses {
     /// <summary>
@@ -139,9 +138,9 @@ internal static class OwnLosses {
     }
 
     /// <summary>
-    /// The health that a creature was full at in the game that told the local player of its health as they came into the
-    /// room, or null for none told. Its bar is as full as that says (see Ui.EnemyHealthBars): from what it had as they
-    /// came in, it was full with 790 of 1000 left (USER 12-22 "我朋友进酒馆再出酒馆怪血条又满血了呢").
+    /// The health that a creature was full at in the game that told the local player of its health as they came into
+    /// the room, or null for none told. Its bar is as full as that says (see Ui.EnemyHealthBars): from what it had as
+    /// they came in, it was full with 790 of 1000 left (the user, 12-22).
     /// </summary>
     public static int? FullAsToldTo(HealthManager health) {
         return Keeps.TryGetValue(health, out var kept) ? kept.FullAsTold : null;

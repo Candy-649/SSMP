@@ -16,14 +16,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The strikes that free the player whom a creature that every game runs by itself holds, as another player strikes a
 /// part of it that tells it so, where its entry says with what (EntityRegistryEntry.StruckFree): the maw that hangs its
-/// tendril from the ceiling lets go of the player it pulls up as another player strikes the tendril (USER 11-14 "加",
+/// tendril from the ceiling lets go of the player it pulls up as another player strikes the tendril (the user, 11-14,
 /// asked whether a strike should free the one it holds). In the game itself nobody else is there to strike it. What
 /// feels the strike runs in each game for its own player (see OwnCreatures.RunsInEachGame), and the creature that holds
-/// another player goes only where the game of that player leads it (see CoopSave.OwnLedMoves), which takes no notice
-/// of the strike. So the game of the player who struck tells the game of the player held (see
+/// another player goes only where the game of that player leads it (see CoopSave.OwnLedMoves), which takes no notice of
+/// the strike. So the game of the player who struck tells the game of the player held (see
 /// <see cref="TellStruckFree"/>), which lets them go as the creature lets go of a player who is hurt, and leads that
-/// too (see <see cref="TakeStruckFree"/>). The player held does not free themselves. With three or four players, any
-/// of them but the one held frees them.
+/// too (see <see cref="TakeStruckFree"/>). The player held does not free themselves. With three or four players, any of
+/// them but the one held frees them.
 ///
 /// The striker's game, behind the game of the player held, tells the strike wherever it has the creature hold them,
 /// and that game lets them go at the first state of the hold that the event leads anywhere from, or not at all where
@@ -33,9 +33,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// A grab that the scene host's game takes no part in, as it plays a grab of its own player's already, or as its
 /// creature went on from where the grab came from, goes on in the game of the player held to its end, as any catch
-/// there (see CoopSave.OwnCatches; USER 12-04 "如果有两个人被抓，就都由游戏自己表演抓，mod不用去干涉这个"): no strike of
-/// another game frees them of it, which no other game shows. Before, the scene host's game had their game let them go
-/// at once, where a strike would free them.
+/// there (see CoopSave.OwnCatches; the user, 12-04): no strike of another game frees them of it, which no other game
+/// shows. Before, the scene host's game had their game let them go at once, where a strike would free them.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

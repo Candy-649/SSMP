@@ -16,15 +16,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// A creature that every game runs by itself goes on by itself where it waits for a step of the game that runs it (see
 /// OnOwnCreatureStep) while nothing comes of that game, as the link is held up or as that game stands still. The steps
 /// of that game come late then, all at once, and until they did the creature here stood where it was, or flew on past
-/// where it struck from there, to be put where that one had got to meanwhile (USER 12-21 "但是卡顿就是卡住", "然后闪",
-/// "你这个等不到反而让误差大了"). It takes the way that it picked here, by the rolls that every game has alike and by where
-/// this game has the players, and so on from there, however long nothing comes, so that it is behind by no more than the
-/// first wait. The steps of that game, as they come, are found among those that it took here, which are kept as long as
-/// the link is held up (see <see cref="KeptOwnSteps"/>), by their states alone, as it took them where this game has the
-/// players, after other rolls than there: a boss whose game had stood still for a second rolled whether to leave here,
-/// as the player was far off, and left there without a roll, as they were near it, and the user's game had it leave and
-/// throw its pins twice (two test games, 12-23). From the first that went another way out of a state than here on, it
-/// takes that game's (see <see cref="WentOtherwiseAlone"/>).
+/// where it struck from there, to be put where that one had got to meanwhile (the user, 12-21). It takes the way that
+/// it picked here, by the rolls that every game has alike and by where this game has the players, and so on from there,
+/// however long nothing comes, so that it is behind by no more than the first wait. The steps of that game, as they
+/// come, are found among those that it took here, which are kept as long as the link is held up (see
+/// <see cref="KeptOwnSteps"/>), by their states alone, as it took them where this game has the players, after other
+/// rolls than there: a boss whose game had stood still for a second rolled whether to leave here, as the player was far
+/// off, and left there without a roll, as they were near it, and the user's game had it leave and throw its pins twice
+/// (two test games, 12-23). From the first that went another way out of a state than here on, it takes that game's (see
+/// <see cref="WentOtherwiseAlone"/>).
 ///
 /// Only then, not after a while of waiting: of the 218 waits of more than 0.05 s in both logs of 12-20, 2.4 hours, 28
 /// were for a step that came more than 0.05 s later than steps did in that minute, and this game had picked that step in

@@ -8,10 +8,10 @@ namespace SSMP.Util;
 
 /// <summary>
 /// Keeps the copies of the plugin's files that UPDATE.bat leaves beside them to the newest few. Each update keeps the
-/// files it replaces as "&lt;file&gt;.&lt;version&gt;.bak", so that going back is a rename, and it never took any
-/// away: on 2026-10-20 the user's folder held 153 of them, 580 MB, back to 0.3.1, 76 of them the same BouncyCastle
-/// ("不应该只备份最近十个吗？！"). The co-op saves keep their newest 10 copies, and so do these now: of each file, those of
-/// the 10 newest versions. The game loads none of them, as BepInEx only loads files that end in .dll.
+/// files it replaces as "&lt;file&gt;.&lt;version&gt;.bak", so that going back is a rename, and it never took any away:
+/// on 2026-10-20 the user's folder held 153 of them, 580 MB, back to 0.3.1, 76 of them the same BouncyCastle. The co-op
+/// saves keep their newest 10 copies, and so do these now: of each file, those of the 10 newest versions. The game
+/// loads none of them, as BepInEx only loads files that end in .dll.
 ///
 /// It is done here rather than in the updater because the updater replaces only the plugin's files and never itself,
 /// so a change to it would not reach those who have it already, while the plugin is new with every update.

@@ -8,18 +8,17 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Animation.Effects;
 
 /// <summary>
-/// The parts of the hero that the game shows as part of a move - the needles and threads of a super jump, the flicks
-/// of the harpoon, the puffs of climbing a wall, the flash of a charged slash - shown on the characters of other players
+/// The parts of the hero that the game shows as part of a move - the needles and threads of a super jump, the flicks of
+/// the harpoon, the puffs of climbing a wall, the flash of a charged slash - shown on the characters of other players
 /// by the clips of those characters. Sent apart from the clips, as they were, a part showed out of step with its
 /// character whenever its word got lost or came late: the needles at the sides of a super jump went up and then showed
-/// at its sides again for the rest of the jump (USER 10-31 "那个针是先演了上去的动画结果又闪回了之前的位置").
+/// at its sides again for the rest of the jump (the user, 10-31).
 ///
 /// Nothing of these parts goes over the network now. The clips of a character reach every other player counted, and a
 /// clip that got lost is put right from what its player says their character plays, so each game brings the parts of a
 /// move out and makes them go by those clips, the way the hero's own state machines switch them as they play the clips
-/// (USER 10-31 "超级跳只需要两个消息，蓄力和发射。其他的动画都绑定在这两个消息上"). The parts that go by what only the
-/// player's own game knows, like how much silk they have or how long they held a button, still go by their own words
-/// (see <see cref="HeroChildEffects"/>).
+/// (the user, 10-31). The parts that go by what only the player's own game knows, like how much silk they have or how
+/// long they held a button, still go by their own words (see <see cref="HeroChildEffects"/>).
 /// </summary>
 internal static class PartsByClips {
     /// <summary>
@@ -144,7 +143,7 @@ internal static class PartsByClips {
 
         // The silk of a quick craft, which the game starts over each time, and the silk and the flash of the tools made
         // anew on a bench: the bench switches its silk on as the crafting begins and off as it is over, before the
-        // silk's own clip is (USER 11-07 "坐椅子修工具那个动作有个丝线特效，我看不到我朋友的"), and the flash then
+        // silk's own clip is (the user, 11-07), and the flash then
         new() {
             Path = "Tool Effects/QuickCraft Silk", On = ["Quick Craft Ground", "Quick Craft Air"], Restarts = true,
             CutAt = Hurt
@@ -156,9 +155,9 @@ internal static class PartsByClips {
         new() { Path = "Tool Effects/Craft Flash", On = ["Sit Craft"], AtEnd = true },
 
         // The flash of the taunt with the rings, at the frame of its clip that the game waits for, with the clash of
-        // the rings that the game plays then (USER 11-19 "同时会有一声环撞击的声音，那个声音没同步"). With the pollip pouch
-        // worn the game shows the poison's flash in its place, the venom about the hero through the taunt and a spurt
-        // of poison (see TauntRings; USER 12-17 "都加")
+        // the rings that the game plays then (the user, 11-19). With the pollip pouch worn the game shows the poison's
+        // flash in its place, the venom about the hero through the taunt and a spurt of poison (see TauntRings; the
+        // user, 12-17)
         new() {
             Path = "Effects/Taunt Rings Flash", On = ["Taunt Rings"], AtTrigger = 0, SoundsOf = "Taunt Rings",
             If = character => !TauntRings.IsPoisoned(character)

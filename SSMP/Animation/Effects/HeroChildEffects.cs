@@ -98,7 +98,7 @@ internal class HeroChildEffects : AnimationEffect, ILook {
 
         // What the crests of the beast and of the reaper show around the hero for a while after a bind, which the hero
         // makes as it wakes (see MadeAsItWakes), and the flash of the pearl that blocks a blow as it is ready again
-        // (USER 12-17 "都加")
+        // (the user, 12-17)
         WarriorRagePath,
         ReaperModePath,
         "Charm Effects/bubble_shield_refresh",
@@ -124,7 +124,7 @@ internal class HeroChildEffects : AnimationEffect, ILook {
     /// <summary>
     /// What is left out of the copy of a part, by its path and the names of its children: a glow of the crests that is
     /// larger than the screen, drawn for the hero's own player around them (31 by 39 units of the rage, 35 by 45 of the
-    /// halo, against a view of 29 by 16), as the flash of a heal is (11-16 "我敷丝的时候我朋友那边会有一个很闪的白光").
+    /// halo, against a view of 29 by 16), as the flash of a heal is (11-16).
     /// </summary>
     private static readonly Dictionary<string, string[]> LeftOutOfCopies = new() {
         [WarriorRagePath] = ["Rage Burst Effect (1)"],
@@ -199,7 +199,7 @@ internal class HeroChildEffects : AnimationEffect, ILook {
     /// <summary>
     /// What is added to the place of a part in the look for a glow of a song that fades out now. The game fades it out
     /// by its animation "Disappear" and switches it off only after that, so by its being switched off alone the copy
-    /// went off at once, and late (USER 11-01 "她装上蛛丝弦之后有时候我能看到她有这个道具的弹琴特效有时候看不到", c353ab79).
+    /// went off at once, and late (the user, 11-01, c353ab79).
     /// </summary>
     private const byte FadesOut = 0x80;
 

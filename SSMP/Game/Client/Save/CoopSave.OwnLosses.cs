@@ -77,10 +77,10 @@ internal partial class CoopSave {
             })
         );
         // The game heals a creature to its full health in one place, for a step that heals it so (AddHP) and for one
-        // that sends it the message: a flyer that a boss summons died and was set back to wait in one frame, healed
-        // by a message, which no game took as its health given anew, so the game of Luminary, which took the blow
-        // after the step, held it at -2 for 41 s (both logs of 12-01, 21:19:27). It heals each creature so as it
-        // wakes it up as well, which is no step
+        // that sends it the message: a flyer that a boss summons died and was set back to wait in one frame, healed by
+        // a message, which no game took as its health given anew, so the game of the partner, which took the blow after
+        // the step, held it at -2 for 41 s (both logs of 12-01, 21:19:27). It heals each creature so as it wakes it up
+        // as well, which is no step
         _hooks.Add(
             typeof(HealthManager).GetMethod("OnAwake", HealthFlags),
             new Func<Func<HealthManager, bool>, HealthManager, bool>((orig, self) => {
@@ -162,7 +162,7 @@ internal partial class CoopSave {
     /// Hook for a creature full of lifeblood that heals while no blow reaches it: one that every game runs by itself
     /// heals as it does in the scene host's game, which tells the others (see <see cref="TakeOwnHeal"/>). Each game's
     /// own timer, which every blow that it takes starts anew, let one heal in one game and not in the other where two
-    /// players' blows came about that far apart (USER 12-01 "回血只有回成了，没回成两种吧").
+    /// players' blows came about that far apart (the user, 12-01).
     /// </summary>
     private void OnLifebloodHeals(Action<LifebloodState> orig, LifebloodState self) {
         var health = self.healthManager;

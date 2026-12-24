@@ -11,14 +11,14 @@ namespace SSMP.Animation.Effects;
 /// <summary>
 /// What the tendrils of a bind of the Witch crest show as they wound creatures (WitchBindEffects, on the hero's 'Bind
 /// Effects/Witch Bind'): each heal flashes the hero white and lets out the sparks of a heal ("Witch Pt Heal"). The
-/// character of another player showed none of it (USER 11-13 "2吧", asked whether the copy of the tendrils works the
+/// character of another player showed none of it (the user, 11-13, asked whether the copy of the tendrils works the
 /// heals out by what it touches here, or the player whose bind it is says each one). The player whose bind it is says
 /// each heal as their game makes it, and the character here shows it as the game shows it on the hero. The heal itself
-/// is their game's alone (USER 11-13 "这种绑定给某个大黄蜂的动作和函数，能不能就本地跑且指向那个大黄蜂").
+/// is their game's alone (the user, 11-13).
 ///
-/// So is the white glow that the first wound of each lash lets out, with the stop and the shake of the screen that
-/// come with it: a light larger than the whole view, for the screen of that player, which washed over the screen of
-/// whoever watched as the glow of the end of a bind did (USER 11-16 "不是的，是很大一片闪光，没有只在角色身上").
+/// So is the white glow that the first wound of each lash lets out, with the stop and the shake of the screen that come
+/// with it: a light larger than the whole view, for the screen of that player, which washed over the screen of whoever
+/// watched as the glow of the end of a bind did (the user, 11-16).
 /// </summary>
 internal class WitchHeal : Bind {
     /// <summary>

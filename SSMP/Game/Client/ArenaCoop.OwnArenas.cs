@@ -10,18 +10,17 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// The arenas whose every enemy is a creature that every game runs by itself (see OwnCreatures), with nothing else in
-/// their waves but machines of the battle that do the same in every game (see IsBattleMachine), whose battle every
-/// game runs by itself too: it lets out its waves, counts its own dead, starts its next wave and wins as it does alone
-/// (USER 11-25 "这个是不是理论上可以两边自己出怪，只要骰子是一样的就行", "做吧"). What a wave lets out is the same in
-/// every game, the arena's code rolls no dice, and its next wave goes by how many of the last one died, which comes out
-/// the same in every game, as a death is told to every game, also to one where the creature has not come out yet (see
-/// CoopSave.OnOwnCreature). It comes at the latest as the scene host's game has started it, and so does the win (see
-/// TakeOwnArenaWord). Whoever walks in starts the battle in their own game at once and tells the others, whose
-/// games start it too, with their gates left open until they walk in (USER 11-25 "就本地先演"). A member who comes
-/// into the room while the battle runs follows the scene host's waves, count and win for this battle, and their
-/// creatures are their own all the same. One who walks into an arena that the scene host's game won already, or has no
-/// battle in, does not fight it (see OnStartBattle): in one whose win is not shared, like a boss arena's, they would
-/// have fought it alone.
+/// their waves but machines of the battle that do the same in every game (see IsBattleMachine), whose battle every game
+/// runs by itself too: it lets out its waves, counts its own dead, starts its next wave and wins as it does alone (the
+/// user, 11-25). What a wave lets out is the same in every game, the arena's code rolls no dice, and its next wave goes
+/// by how many of the last one died, which comes out the same in every game, as a death is told to every game, also to
+/// one where the creature has not come out yet (see CoopSave.OnOwnCreature). It comes at the latest as the scene host's
+/// game has started it, and so does the win (see TakeOwnArenaWord). Whoever walks in starts the battle in their own
+/// game at once and tells the others, whose games start it too, with their gates left open until they walk in (the
+/// user, 11-25). A member who comes into the room while the battle runs follows the scene host's waves, count and win
+/// for this battle, and their creatures are their own all the same. One who walks into an arena that the scene host's
+/// game won already, or has no battle in, does not fight it (see OnStartBattle): in one whose win is not shared, like a
+/// boss arena's, they would have fought it alone.
 /// </summary>
 internal partial class ArenaCoop {
     /// <summary>

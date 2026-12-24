@@ -445,8 +445,8 @@ internal static class CoopHostSync {
         /// wakes and that is no bench. The merge takes the place where the host's save wakes (respawnScene,
         /// respawnMarkerName, respawnType), and only getting up from a bench clears atBench, so a player who saved on a
         /// bench and woke where the host's save did at the start of the last act was taken by the game to sit for good:
-        /// the needolin did nothing, and nothing that waits for a player free to move went ahead (USER 10-31, trying
-        /// the dreams: "/1失败了", "而且弹琴键点不了").
+        /// the needolin did nothing, and nothing that waits for a player free to move went ahead (the user, 10-31,
+        /// trying the dreams).
         /// </summary>
         private void LeaveBench() {
             if (Int(_merged, "respawnType") == BenchRespawn || !Bool(_merged, "atBench")) {
@@ -650,8 +650,8 @@ internal static class CoopHostSync {
         }
 
         /// <summary>
-        /// Gives the joining player the reward of each wish that the host completed and they never did, the way they get
-        /// the reward of a boss that the host beat (the user's rule of 2026-10-11, "补").
+        /// Gives the joining player the reward of each wish that the host completed and they never did, the way they
+        /// get the reward of a boss that the host beat (the user's rule of 2026-10-11).
         /// </summary>
         private void GiveRewards() {
             var hostEntries = ByName(NamedList(_host, "QuestCompletionData"));

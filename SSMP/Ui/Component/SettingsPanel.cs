@@ -460,7 +460,7 @@ internal class SettingsPanel : IRootedComponent {
         PlaceInRow(roomTab, HeaderHeight + 1f, NoteHeight - 2f);
 
         // This player's own choices, on a part that scrolls down where it is taller than the page, as the outlines take
-        // a row more where the colour of the cloak can be followed (USER 10-24: "放不下就滚动向下呐")
+        // a row more where the colour of the cloak can be followed (the user, 10-24)
         var ownArea = CreateSection("OwnSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
         _ownSections.Add(ownArea.gameObject);
         _ownContent = CreateScrollingPage(ownArea);
@@ -607,9 +607,8 @@ internal class SettingsPanel : IRootedComponent {
         );
         PlaceInRow(fightOutlineButton, 1f, 28f);
 
-        // A row under them, where Player Color is installed: the outlines may take the colour that it gives the
-        // cloak (USER 10-25: "加一个按钮在高光这里，如果玩家装了player color这个mod，就显示这个按钮"), and the
-        // name with them ("还有名字颜色没有跟随皮肤")
+        // A row under them, where Player Color is installed: the outlines may take the colour that it gives the cloak
+        // (the user, 10-25), and the name with them
         _outlineCloakButton = WaitingRoomPanel.CreateButton(
             mapArea,
             "OutlineCloakButton",
@@ -906,7 +905,7 @@ internal class SettingsPanel : IRootedComponent {
         );
 
         // What this player's Hornet looks like: the skin, the slashes and the colour of the cloak, on one part that
-        // scrolls down where it is taller than the page (USER 10-24: "放不下就滚动向下呐")
+        // scrolls down where it is taller than the page (the user, 10-24)
         var skinArea = CreateSection("SkinSettings", HeaderHeight + NoteHeight + SectionGap, RoomSectionHeight);
         _skinSection = skinArea.gameObject;
         _skinContent = CreateScrollingPage(skinArea);
@@ -1054,8 +1053,8 @@ internal class SettingsPanel : IRootedComponent {
         );
 
         // The skins that change nothing of Hornet herself, as those of her cogflies: each on a row of its own with a
-        // button that switches it, as several can be on at once (USER 11-10: "真要管那肯定是单独列一项换大黄蜂以外的，
-        // 允许可以启用多个"). The rows are made as the skins are found
+        // button that switches it, as several can be on at once (the user, 11-10). The rows are made as the skins are
+        // found
         _otherHeadRow = CreateRow(_skinContent, "OtherSkinHead", RowHeight);
         WaitingRoomPanel.CreateLabel(
             _otherHeadRow,
@@ -1098,7 +1097,7 @@ internal class SettingsPanel : IRootedComponent {
 
         // The colour of the cloak, which Player Color draws: the colours of before, one press each like the colours of
         // the name, then a strip of every hue, a strip of how light, from black to white, and a box that takes the code
-        // of any colour (USER 10-24: "只能在几个里面换太局限了", "或者加个色盘？色带？")
+        // of any colour (the user, 10-24)
         _cloakHeadRow = CreateRow(_skinContent, "CloakHead", RowHeight);
         WaitingRoomPanel.CreateLabel(
             _cloakHeadRow,
@@ -2267,8 +2266,7 @@ internal class SettingsPanel : IRootedComponent {
             : Color.clear;
 
         // Whose the colours are is said on the row, as the row goes by another player's mod: a friend who saw only
-        // "没装全" there asked what it was that was not fully installed (USER 10-23: "斗篷颜色切换识别的是别人的mod，
-        // 最好还是标注一下")
+        // "没装全" there asked what it was that was not fully installed (the user, 10-23)
         _cloakStatusText.text = !PlayerColorMod.IsLoaded
             ? Lang.Pick("Player Color mod isn't installed", "没装 Player Color 模组")
             : !canChoose
@@ -2304,8 +2302,7 @@ internal class SettingsPanel : IRootedComponent {
                 "没放在 BepInEx\\plugins\\PlayerColor 文件夹里。"
             );
         } else if (wearingSkin) {
-            // The author on this note too, which is the one that a player who wears a skin sees (USER 10-25: "某个版本
-            // 开始player color的原作者名字没了")
+            // The author on this note too, which is the one that a player who wears a skin sees (the user, 10-25)
             _cloakNoteText.text = Lang.Pick(
                 "A skin keeps its own colours, and nothing is coloured while it is worn. The colour chosen shows on " +
                 "the game's own look, and is kept for it. The colour is drawn by another mod, Player Color by PDE26jjk.",
@@ -2524,8 +2521,8 @@ internal class SettingsPanel : IRootedComponent {
             _twoPlayersText.text = Lang.Pick($"two players: x{two:0.##}", $"两个人 ×{two:0.##}");
         }
 
-        // What it comes to, and not how it is done: the user (2026-10-20) wanted no more on the page than that,
-        // since every further word is one that someone may dispute ("不需要写做法，阐述的太多万一有人说不对很难纠缠")
+        // What it comes to, and not how it is done: the user (2026-10-20) wanted no more on the page than that, since
+        // every further word is one that someone may dispute
         _roomNoteText.text = EnemyHealthCoop.Describe(settings);
     }
 

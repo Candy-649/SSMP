@@ -7,10 +7,10 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// Deleting a save with the chat command "/delete" and the number of its slot, as the game's save menu counts them from
-/// the top (USER 11-08 "能不能加个删存档的功能，感觉删存档对于我朋友来说太困难了"). The first command tells what the save is
-/// and asks; the same command again within 15 seconds deletes it the way the game's menu does, after a copy of it is
-/// kept among the deleted saves in the config folder, where the game's own delete keeps none. The save being played is
-/// never deleted, and only the local player's own saves are touched. The chat opens in the main menu too.
+/// the top (the user, 11-08). The first command tells what the save is and asks; the same command again within 15
+/// seconds deletes it the way the game's menu does, after a copy of it is kept among the deleted saves in the config
+/// folder, where the game's own delete keeps none. The save being played is never deleted, and only the local player's
+/// own saves are touched. The chat opens in the main menu too.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

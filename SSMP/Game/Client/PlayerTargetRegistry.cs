@@ -85,9 +85,8 @@ internal static class PlayerTargetRegistry {
     /// hero is on; its attacks, its hurt box and its pusher are on layers that the ranges do not see. With every
     /// collider under the hero counted, the tip of a slash counted as the player standing there: a vine that is cut
     /// from one side only called off the strikes of a player who stood against it on the side it is cut from, as the
-    /// slash reached into the room behind it, where a strike counts as one from behind (USER 10-30,
-    /// "我朋友打了那个门两三下，那个门都是不可打的状态"), and a creature took a player who swung near it for one standing in its
-    /// reach.
+    /// slash reached into the room behind it, where a strike counts as one from behind (the user, 10-30), and a
+    /// creature took a player who swung near it for one standing in its reach.
     /// </summary>
     public static Collider2D[] GetPlayerColliders(GameObject player) {
         if (!PlayerCollidersCache.TryGetValue(player, out var colliders)) {
@@ -101,7 +100,7 @@ internal static class PlayerTargetRegistry {
     /// <summary>
     /// Where a player stands, for whatever asks who is in a place: this game's player where their hero is, and another
     /// where they were last heard to be, not where their figure is guessed to have gone on to while nothing is heard
-    /// (USER 12-06 "很简单猜测的位置不能触发机关就可以", 12-22 "改吧").
+    /// (the user, 12-06, 12-22).
     /// </summary>
     /// <param name="player">The hero or the figure of a player, or what holds the figure.</param>
     public static Vector2 GetPlayerPlace(GameObject player) {

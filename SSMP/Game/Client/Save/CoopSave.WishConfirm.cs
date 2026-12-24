@@ -103,7 +103,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Why a no was given: nobody gave it. The question waited on the player's side for a moment when a box could be
     /// shown, and none came in time: the game was paused, they were in dialogue or had another box open, or the game
-    /// held their character the whole time (USER 11-01: "她当时在串念珠，应该是因为这个").
+    /// held their character the whole time (the user, 11-01).
     /// </summary>
     private const ushort NoBecauseCantShow = 5;
 
@@ -150,7 +150,7 @@ internal partial class CoopSave {
     /// <summary>
     /// A donation at a wish board, which every member pays. Unlike a wish, nobody walks up to the board for it: each
     /// member is asked in a box wherever they are, and their answer goes back to the donation that waits at the board
-    /// (CoopSave.WishCopyCheck). The user's rule of 2026-11-01: "捐钱修建可以改成远程弹窗".
+    /// (CoopSave.WishCopyCheck). The user's rule of 2026-11-01.
     /// </summary>
     private const string WishConfirmDonate = "donate";
 
@@ -430,13 +430,12 @@ internal partial class CoopSave {
             return;
         }
 
-        // A member said yes to the same thing at the same prompt first, and their question waits here for a moment
-        // to be shown. This yes is the answer to it, and goes the way theirs goes: through once theirs went through,
-        // with this game running its own yes and paying its own copy, as two yeses about a wish do, and with a no if
-        // theirs didn't go through (USER 11-08, "开房子不能像祈愿一样走两遍一起按是的分支吗，非要整一个后选的人按否吗").
-        // Held instead, each yes refused the other's question for being busy, and both players were told the other
-        // said no (USER 10-17, "她那里我根本没有拒绝却显示拒绝了"). Answered no, it sent this game the way of a player
-        // who declined while the member's went the other (USER 11-08, "好像是钟居开启这件事互等，也是后选的人被判否").
+        // A member said yes to the same thing at the same prompt first, and their question waits here for a moment to
+        // be shown. This yes is the answer to it, and goes the way theirs goes: through once theirs went through, with
+        // this game running its own yes and paying its own copy, as two yeses about a wish do, and with a no if theirs
+        // didn't go through (the user, 11-08). Held instead, each yes refused the other's question for being busy, and
+        // both players were told the other said no (the user, 10-17). Answered no, it sent this game the way of a
+        // player who declined while the member's went the other (the user, 11-08).
         if (TakeWaitingQuestionAsAnswered(ask) is { } agreed) {
             BoxSelectedStateField?.SetValue(self, false);
             _wishConfirm = new HeldConfirm(
@@ -723,12 +722,11 @@ internal partial class CoopSave {
     /// NoticeStoryRemoval), and the wishes take that to the members, with what the dialogue sets, only along with a
     /// wish that the dialogue changed, and a save takes them only with a change of a wish that it still lacks (see
     /// SendTalkChanges and OnWishTurnIn). So a yes there that uses up something the story keeps is asked about like a
-    /// yes about a wish: every player hands it to the character of their own game at their own prompt, paying their
-    /// own copy, and none of them is shown a box about the prompt of another, whose yes would hand their own character
-    /// nothing (USER 11-08, "…要提交畸芽，都选是也没用", "就这样做吧"). A no at their own prompt sent their character
-    /// the other way of the talk: the character handed what it asked for in one game asked for it again in the other,
-    /// and what it offered next in the one was never asked in the other, so no yes could meet any more
-    /// ("我这边显示对方有另一个确认，但是实际上我们都在畸芽这里").
+    /// yes about a wish: every player hands it to the character of their own game at their own prompt, paying their own
+    /// copy, and none of them is shown a box about the prompt of another, whose yes would hand their own character
+    /// nothing (the user, 11-08). A no at their own prompt sent their character the other way of the talk: the
+    /// character handed what it asked for in one game asked for it again in the other, and what it offered next in the
+    /// one was never asked in the other, so no yes could meet any more.
     /// </summary>
     /// <param name="prompt">The prompt, or null.</param>
     private bool IsPromptOfWishTalk(YesNoAction? prompt) {
@@ -1565,8 +1563,7 @@ internal partial class CoopSave {
         }
 
         // Both said yes to the same thing at the same prompt, each before hearing of the other: that is everyone
-        // agreeing, which refusing each other for being busy told both of them was a no (USER 10-17,
-        // "我一点是就跳出来你不同意")
+        // agreeing, which refusing each other for being busy told both of them was a no (the user, 10-17)
         if (_wishConfirm is { } mine && mine.ItemsKey.Length > 0 && mine.ItemsKey == GetItemsKey(update) &&
             mine.IsAsked(player.Id)) {
             MeetCrossedYes(player, update, mine);
@@ -1594,7 +1591,7 @@ internal partial class CoopSave {
         }
 
         // Why it waits goes into the log, and again whenever that changes, so that a box that never came can be told
-        // apart from a question that never arrived (USER 11-01: "她当时在串念珠，应该是因为这个")
+        // apart from a question that never arrived (the user, 11-01)
         if (WhyConfirmCantShowNow() is { } why) {
             _pendingConfirmAsk = new PendingAsk(player.Id, player.Username, update) { Why = why };
             Logger.Info(
@@ -1777,8 +1774,8 @@ internal partial class CoopSave {
     ///
     /// A character asked to help in a fight is the same: this save has asked them already. So is something the story
     /// keeps that a character is handed in dialogue, once this save holds none of it any more, like a save whose
-    /// character was handed it already: nothing is left here to hand over (USER 11-08, "…要提交畸芽，都选是也没用").
-    /// Anywhere else what the story takes for good is asked about every time, as each yes spends it.
+    /// character was handed it already: nothing is left here to hand over (the user, 11-08). Anywhere else what the
+    /// story takes for good is asked about every time, as each yes spends it.
     /// </summary>
     private static bool IsWishThisSaveAlreadyHas(CoopSaveUpdate update) {
         if (update.Records.Count == 0 || update.WishNames.Count == 0) {
@@ -2074,9 +2071,9 @@ internal partial class CoopSave {
     /// Whether a box is in use: it holds its answers from when it is asked to open until its panel has closed, when it
     /// runs one of them, and one whose answers were taken off still closes. What its panel keeps of its opening says
     /// nothing: the game never lets go of it, as the end of that animation lets go of what it keeps of the closing
-    /// instead, and every box counted as in use for good once one had opened, which kept the question whether to
-    /// watch another player's round from ever being asked (the user's log of 11-23, the contest of throwing pins;
-    /// USER "这个飞镖游戏没有观战"), and a question of a member that waits for a free box from being shown.
+    /// instead, and every box counted as in use for good once one had opened, which kept the question whether to watch
+    /// another player's round from ever being asked (the user's log of 11-23, the contest of throwing pins; the user),
+    /// and a question of a member that waits for a free box from being shown.
     /// </summary>
     private static bool IsBoxBusy(object? box) {
         if (box == null) {
@@ -2491,10 +2488,9 @@ internal partial class CoopSave {
             ? HeldEnd.PressNo
             : HeldEnd.Silence;
 
-        // A member standing at their own box is answered too, for the same reason: this game is not going to be
-        // able to reach the same prompt any more. Not on the way into another room, though, which may be the way to
-        // it: the wait ends by its own time if the local player does not get there (USER 10-17, "我这里她还没有到都有
-        // 拒绝的话", the same for a wish).
+        // A member standing at their own box is answered too, for the same reason: this game is not going to be able to
+        // reach the same prompt any more. Not on the way into another room, though, which may be the way to it: the
+        // wait ends by its own time if the local player does not get there (the user, 10-17, the same for a wish).
         if (!keepPartnerQuestion) {
             foreach (var wishWait in _partnerWishWaits.Values) {
                 SendConfirmAnswer(wishWait.PartnerId, wishWait.Key, false, NoBecauseNotAsked);
@@ -2505,9 +2501,9 @@ internal partial class CoopSave {
 
         // A question that never got its turn is answered as well, or the one who asked sits out their whole timeout
         // waiting on something that was dropped here without a word. Not on the way into another room, though: the
-        // question belongs to the dialogue of whoever asked, which goes on whatever room this player walks into, and
-        // it waits for a moment to be shown as before. Answered no at every door, a player walking through rooms told
-        // the one who asked no over and over without ever seeing the question (USER 10-17, "我这里她还没有到都有拒绝的话").
+        // question belongs to the dialogue of whoever asked, which goes on whatever room this player walks into, and it
+        // waits for a moment to be shown as before. Answered no at every door, a player walking through rooms told the
+        // one who asked no over and over without ever seeing the question (the user, 10-17).
         if (!keepPartnerQuestion && _pendingConfirmAsk is { } queued) {
             _pendingConfirmAsk = null;
             SendConfirmAnswer(queued.PartnerId, queued.Update.Key, false, NoBecauseNotAsked);

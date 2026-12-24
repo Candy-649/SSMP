@@ -36,12 +36,11 @@ namespace SSMP.Game.Client.Save;
 /// A shuffle is another thing: its dice don't go into what is done, but into a list that it shuffles as the list
 /// stands, and each game came to its list by itself. The same dice put two lists that stood in other orders into other
 /// orders, and what a controller picks from such a list in turn came out otherwise in each game for good once one game
-/// had shuffled the list once more than the other (USER 10-13: 骰子先供给给一个列表，还要再客机那边后处理的就不行). So
-/// what goes with a shuffle is not its dice but the order it came to, thing by thing, each known by where it is in the
-/// scene or by its value. The other game puts the same things of its own list in that order and shuffles nothing (USER
-/// 10-13: 为什么不直接同步列表的结果), and goes on from the dice as the shuffle left them, for what is rolled after it
-/// in the same moment. A list that doesn't hold the same things over there is shuffled there by itself, with a line in
-/// the log.
+/// had shuffled the list once more than the other (the user, 10-13). So what goes with a shuffle is not its dice but
+/// the order it came to, thing by thing, each known by where it is in the scene or by its value. The other game puts
+/// the same things of its own list in that order and shuffles nothing (the user, 10-13), and goes on from the dice as
+/// the shuffle left them, for what is rolled after it in the same moment. A list that doesn't hold the same things over
+/// there is shuffled there by itself, with a line in the log.
 ///
 /// It covers only what happens at once, in the same call, and the dice are lent for the one thing and handed back.
 ///
@@ -201,10 +200,9 @@ internal static partial class SharedDice {
     /// The actions of state machines that check something that only the player of their own game has: the crest they
     /// wear, a tool they have on them. What the partner set off is about the partner, and only their game knows these
     /// of them: a creature that turns on a player who binds, unless they wear a crest that binds another way, judged a
-    /// bind of the partner by the crest of the player of the game that runs it (USER 10-15, "改成有人治疗就改吧"). So
-    /// what the check came to in the game that set the thing off goes with its dice, and the other game takes that
-    /// rather than ask its own player, as the player who throws the dice decides what they roll (see
-    /// <see cref="OnJudge"/>).
+    /// bind of the partner by the crest of the player of the game that runs it (the user, 10-15). So what the check
+    /// came to in the game that set the thing off goes with its dice, and the other game takes that rather than ask its
+    /// own player, as the player who throws the dice decides what they roll (see <see cref="OnJudge"/>).
     /// </summary>
     private static readonly Type[] JudgingActionTypes = [typeof(CheckIfCrestEquipped), typeof(CheckIfToolEquipped)];
 
@@ -511,8 +509,7 @@ internal static partial class SharedDice {
     /// state machines that its states run (RunFSM), which take no steps of their own and are counted under the names of
     /// their own states, and the number of what it told (see <see cref="TellRoller"/>). Null for one that has not
     /// started: one made from a template holds a stand-in of its own until then, whose states have no actions. Every
-    /// count of an object is so one state machine's, which the steps of that one alone set and match (USER 12-09
-    /// "到底为啥有一部分被放到房主的状态，其他东西就也要抄房主的", "感觉这部分做的乱乱的（", "也行，你可以先做").
+    /// count of an object is so one state machine's, which the steps of that one alone set and match (the user, 12-09).
     /// </summary>
     private static HashSet<int>? OwnRollersOf(HutongGames.PlayMaker.Fsm fsm) {
         if (!fsm.Started || fsm.FsmComponent is not { } machine) {
@@ -664,11 +661,11 @@ internal static partial class SharedDice {
     /// <summary>
     /// Has a state machine whose object rolls under a name go on from roll counts of another game for what is its own
     /// (see <see cref="OwnRollersOf"/>), as it is put to a step of that game, or gets to one by itself after other
-    /// rolls of its own: the rest of its object goes on from what it rolled and told here, which the steps of the
-    /// state machines whose it is set. The scene host's voice of a roach came from its pick to bark, and set the rolls
-    /// of the creature where they were after that pick, so that the pick here, a moment behind, rolled the next number
-    /// and the roach ran on, to be pulled back 11.9 units a second later (the user's log of 11-28, 16:43:32.258;
-    /// Luminary's, 16:43:32.144).
+    /// rolls of its own: the rest of its object goes on from what it rolled and told here, which the steps of the state
+    /// machines whose it is set. The scene host's voice of a roach came from its pick to bark, and set the rolls of the
+    /// creature where they were after that pick, so that the pick here, a moment behind, rolled the next number and the
+    /// roach ran on, to be pulled back 11.9 units a second later (the user's log of 11-28, 16:43:32.258; the partner's,
+    /// 16:43:32.144).
     /// </summary>
     public static void SetRollCountsOf(GameObject gameObject, HutongGames.PlayMaker.Fsm fsm, List<int> counts) {
         if (OwnRollersOf(fsm) is not { } own) {
@@ -857,12 +854,10 @@ internal static partial class SharedDice {
     /// <summary>
     /// Rolls a number of a song of a creature that every game runs by itself from the dice of that song: from the
     /// creature's name, which song it is and which number of the song, the same in every game that heard the same
-    /// songs. A song begins as the creature hears a player play in its range while it has none going (USER 11-15,
-    /// "这个小螃蟹只要可以接收到有大黄蜂在范围内弹琴就可以立刻开始第几次唱歌的投骰子"), and when it stops to sing,
-    /// how long it sings and how long it rests after all come from the dice of that song ("你必须要保证什么时候停下
-    /// 来唱歌，唱多久，甚至两次唱歌之间的cd都要用这次唱歌的随机数设好"). Which song it is goes with each step of the
-    /// scene host's creature, and a creature that is put to that step goes on from there ("就靠房主那边同一个动作的回声
-    /// 校准就行了"; see CoopSave.OwnCreatures).
+    /// songs. A song begins as the creature hears a player play in its range while it has none going (the user, 11-15),
+    /// and when it stops to sing, how long it sings and how long it rests after all come from the dice of that song.
+    /// Which song it is goes with each step of the scene host's creature, and a creature that is put to that step goes
+    /// on from there (see CoopSave.OwnCreatures).
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="number">Which number of the song is rolled.</param>
@@ -1027,11 +1022,11 @@ internal static partial class SharedDice {
     /// Whether a state machine has an action that aims at whom its object goes after (see
     /// ActionRegistry.TargetedFsmActionTypes): where it looks at a player, it looks at that one. Not one of these kinds
     /// that looks at nothing but the creature that every game runs by itself that it is of (see
-    /// Entity.Action.FsmReader.LooksOnlyAtItsCreature) and chooses no way by it: the two spires of coral that
-    /// the brawler of the coral has come up beside it as it slams down read where they hang on it themselves, and came
-    /// up at the scene host's step, where the brawler was then: in a game a moment behind it was still in the air, and
-    /// they stood there, 3.2 to 8.0 above the ground, at four of its six slams (Luminary's log of 11-29, 19:45:45.211;
-    /// USER 12-01 "还有珊瑚精英怪砸地长出来的珊瑚在我朋友那边长在空中").
+    /// Entity.Action.FsmReader.LooksOnlyAtItsCreature) and chooses no way by it: the two spires of coral that the
+    /// brawler of the coral has come up beside it as it slams down read where they hang on it themselves, and came up
+    /// at the scene host's step, where the brawler was then: in a game a moment behind it was still in the air, and
+    /// they stood there, 3.2 to 8.0 above the ground, at four of its six slams (the partner's log of 11-29,
+    /// 19:45:45.211; the user, 12-01).
     /// </summary>
     public static bool Aims(PlayMakerFSM machine) {
         return Find(machine).Aims;

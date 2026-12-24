@@ -65,7 +65,7 @@ internal class ChatBox {
 
     /// <summary>
     /// The color of a chat line that no player typed, what the mod or the server says: the gold of the color code
-    /// &amp;6 (USER 11-09 "聊天框里的系统消息改成金色"). A color that a part of the line names shows over it.
+    /// &amp;6 (the user, 11-09). A color that a part of the line names shows over it.
     /// </summary>
     private static readonly Color SaidColor = new Color32(0xFF, 0xAA, 0x00, 0xFF);
 

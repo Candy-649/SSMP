@@ -19,8 +19,7 @@ namespace SSMP.Game.Client.Save;
 ///
 /// A creature that is put to a step of another game goes on from what the picks of that game kept, and picks by itself
 /// as before, from the same roll. A wait for the scene host's pick, tried first, held the knight in its pick of a move
-/// for a round trip after a blow here, which takes it there from where it stands (USER 11-22
-/// "感觉不需要一刀切直接完全听房主？因为这种其实没有那么会乱？", "我觉得可以，多发一个校准没有问题").
+/// for a round trip after a blow here, which takes it there from where it stands (the user, 11-22).
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>

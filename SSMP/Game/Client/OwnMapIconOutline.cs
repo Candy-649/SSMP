@@ -12,8 +12,8 @@ namespace SSMP.Game.Client;
 /// the map is someone else's.
 ///
 /// One ring in the player's own name colour, drawn from copies of the head (<see cref="SpriteOutline"/>), below the
-/// head. A dark ring used to lie around it; the player wanted none (USER 2026-10-20: "无论是大黄蜂的描边还是头像的描边
-/// 都不要加黑色外圈"). The head's own soft glow is in the ring too, which makes it soft at its edge.
+/// head. A dark ring used to lie around it; the player wanted none (the user, 2026-10-20). The head's own soft glow is
+/// in the ring too, which makes it soft at its edge.
 /// </summary>
 internal class OwnMapIconOutline : SpriteOutline {
     /// <summary>

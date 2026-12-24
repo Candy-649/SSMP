@@ -209,9 +209,9 @@ internal partial class GamePatcher {
         // A piece of the world that looks at a strike of this game's player asks about that player alone, as in a game
         // with one player. A vine that is cut from one side only calls a strike off while somebody stands in the room
         // behind it, and the partner standing anywhere in that room called off every strike of the player in front of
-        // it, who could cut it only once the partner came up to it (USER 10-30, "我不在门附近我朋友的攻击就没有用"). What
-        // the range says here goes to the partner with the strike, and their replay goes by it. The end of a passage of
-        // dropping boxes keeps to the way that it is set for (see TryAnswerBoxPassageEnd), whoever asks.
+        // it, who could cut it only once the partner came up to it (the user, 10-30). What the range says here goes to
+        // the partner with the strike, and their replay goes by it. The end of a passage of dropping boxes keeps to the
+        // way that it is set for (see TryAnswerBoxPassageEnd), whoever asks.
         if (Save.Blow.IsLocalPlayers && !BelongsToAnEnemy(self) && !IsBoxPassageEnd(self)) {
             return orig(self);
         }
@@ -283,19 +283,17 @@ internal partial class GamePatcher {
             return IsValidTargetForAlertRange(self, thrown.Target);
         }
 
-        // A range with nothing that can be fought above it is not asking which of two players something should
-        // chase. It is a piece of the world - a barrel holding a trapped creature, a gate, a platform - asking
-        // whether anybody is standing there, and either player is an answer to that. Sent down the path below it
-        // was told "nobody" instead, every time and on both machines, because nothing ever approves a target for
-        // something that is not an enemy. That is silent: the swing lands, the state machine asks whether anyone
-        // is near enough to be worth opening for, hears no, and slides back to where it started leaving no mark.
-        // A range at an end of a passage of dropping boxes goes by the side that its order is set for (see
-        // TryAnswerBoxPassageEnd)
-        // A range of the world that a creature asks about is asked about the player it goes after, as its own ranges
-        // are (see KeptTarget). A boss asks such a range whether the player it goes after hides from it above or
-        // beside its arena, and while the partner stood anywhere up there it went to look for a hiding player and
-        // charged through the arena from wall to wall, past the player who fought it on the floor (USER 11-15:
-        // "我朋友不小心出去一下房间里只有我一个就突然好了。我朋友回来又发疯了朝一个地方冲")
+        // A range with nothing that can be fought above it is not asking which of two players something should chase.
+        // It is a piece of the world - a barrel holding a trapped creature, a gate, a platform - asking whether anybody
+        // is standing there, and either player is an answer to that. Sent down the path below it was told "nobody"
+        // instead, every time and on both machines, because nothing ever approves a target for something that is not an
+        // enemy. That is silent: the swing lands, the state machine asks whether anyone is near enough to be worth
+        // opening for, hears no, and slides back to where it started leaving no mark. A range at an end of a passage of
+        // dropping boxes goes by the side that its order is set for (see TryAnswerBoxPassageEnd) A range of the world
+        // that a creature asks about is asked about the player it goes after, as its own ranges are (see KeptTarget). A
+        // boss asks such a range whether the player it goes after hides from it above or beside its arena, and while
+        // the partner stood anywhere up there it went to look for a hiding player and charged through the arena from
+        // wall to wall, past the player who fought it on the floor (the user, 11-15)
         if (!BelongsToAnEnemy(self)) {
             if (_askingCreature is { } creature &&
                 (KeptTarget(creature) ?? GetApprovedEnemyTarget(creature)) is { } target) {
@@ -508,10 +506,10 @@ internal partial class GamePatcher {
         NoteRangeAnswer(turns, false);
         NoteSightAsked(alertRanges);
 
-        // The one rule for every creature (see KeptTarget): its sight looks for the player it keeps going after alone, and
-        // loses sight of them without turning to the other player. It turned at once before, and back again as soon as
-        // the first came back into sight, several times a second while both stood at the edge of what it sees (USER
-        // 10-23: "这个遭遇战的虫子真的有换目标吗？！")
+        // The one rule for every creature (see KeptTarget): its sight looks for the player it keeps going after alone,
+        // and loses sight of them without turning to the other player. It turned at once before, and back again as soon
+        // as the first came back into sight, several times a second while both stood at the edge of what it sees (the
+        // user, 10-23)
         if (owner != null && KeptTarget(owner) is { } kept) {
             foreach (var alertRange in alertRanges) {
                 if (alertRange != null && IsValidTargetForAlertRange(alertRange, kept)) {
@@ -636,10 +634,10 @@ internal partial class GamePatcher {
             return false;
         }
 
-        // Every collider of the range, as the game hears its own player in any of them that is switched on. A range
-        // can keep a shape that is switched off beside the one it reaches with: the attack range of the bombers keeps
-        // a switched-off polygon ahead of its box, and the first collider alone was that polygon, so a bomber that
-        // went after the partner never had them in reach and never threw (USER 10-24 "不扔炸弹")
+        // Every collider of the range, as the game hears its own player in any of them that is switched on. A range can
+        // keep a shape that is switched off beside the one it reaches with: the attack range of the bombers keeps a
+        // switched-off polygon ahead of its box, and the first collider alone was that polygon, so a bomber that went
+        // after the partner never had them in reach and never threw (the user, 10-24)
         if (!RangeColliderCache.TryGetValue(range, out var cached)) {
             cached = new CachedCollider(range.GetComponents<Collider2D>());
             RangeColliderCache.Add(range, cached);
@@ -714,7 +712,7 @@ internal partial class GamePatcher {
         // can be a slanted polygon whose box takes in far more than the range does: the hiding place that a boss of a
         // town keeps watch on runs round its arena, above and beside the floor, and its box is the whole arena. Taken
         // by the box, both players were always hiding from it, so it never stopped by them and charged from wall to
-        // wall (USER 11-15: "他卡住了，卡在最左边", "他一直在往最右边跑")
+        // wall (the user, 11-15)
         for (var i = 0; i < playerInfo.ColliderBounds.Length; i++) {
             var playerBounds = playerInfo.ColliderBounds[i];
             if (playerBounds.extents is { x: 0f, y: 0f }) {

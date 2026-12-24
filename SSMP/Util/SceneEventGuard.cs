@@ -13,12 +13,11 @@ namespace SSMP.Util;
 /// ends only its own run: it is written to the log, and the handlers after it run as ever, as with
 /// <see cref="TimedEvent"/>. Unity calls them all in one go and stops at the first that throws, which left every
 /// handler after it out of that change of room, the game's and other mods' as well as the mod's, with nothing of it in
-/// the log that a player's game keeps, as Unity's own messages are not written there. A creature that could not be
-/// made as one player's game came into its room first left out the handler that tells the server that the player left
-/// the room they came from, and the other player, still in that room, saw them stand in its door, walking on the spot,
-/// until they came back (USER 10-23: "我会看到她先离开然后又在门口原地踏步"). The time each handler takes goes to
-/// <see cref="LoadWatch"/>. Another mod's hook on Unity's methods that call the handlers, put in place before this
-/// one, is passed over; none is known.
+/// the log that a player's game keeps, as Unity's own messages are not written there. A creature that could not be made
+/// as one player's game came into its room first left out the handler that tells the server that the player left the
+/// room they came from, and the other player, still in that room, saw them stand in its door, walking on the spot,
+/// until they came back (the user, 10-23). The time each handler takes goes to <see cref="LoadWatch"/>. Another mod's
+/// hook on Unity's methods that call the handlers, put in place before this one, is passed over; none is known.
 /// </summary>
 internal static class SceneEventGuard {
     /// <summary>

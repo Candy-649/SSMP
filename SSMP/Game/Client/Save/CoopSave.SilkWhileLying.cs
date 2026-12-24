@@ -16,8 +16,7 @@ namespace SSMP.Game.Client.Save;
 /// (MaggotRegion.TakeSilk, MaggotRegion.HeroInMaggotRegion). The water of acid and of the void burns a silk each time
 /// its sizzle comes round (SilkAcidRegion, HeroSilkAcid). In a game of one player a death ends it, taking them back to
 /// a bench. A player lying down is neither marked dead nor taken out of the water (see GoDown), so it all went on
-/// taking their silk while they waited (USER 11-07 "中蛆形态还有个问题，死了丝还会继续掉（", "我的本意是中蛆状态死亡的时候也不
-/// 掉丝", and for the water that burns silk "该改吧").
+/// taking their silk while they waited (the user, 11-07, and for the water that burns silk).
 ///
 /// So none of it touches a player while they lie there, asked each time rather than once as they go down, since maggot
 /// water starts taking silk while they lie in it too, as the charm wears out. A player pulled up has it go on as

@@ -19,21 +19,20 @@ namespace SSMP.Game.Client.Save;
 /// The parts of the room that a creature that every game runs by itself picks by where a player is and tells, like the
 /// spike floor that the boss at the end of the second act lifts, the one nearest the player it goes after. Each game
 /// picked by where it has that player, a little behind where they are in another game, and would lift another floor
-/// where the player stood between two. What looks at a player is the scene host's move (USER 11-16 "看人的就房主传过来
-/// 招式"; USER 11-17 "我现在很怀疑你丝线和手之类的怎么写的（"): the scene host's game picks the part and tells it, and
-/// tells the others which part it told, with how many things its state machine had told before, so that the part
-/// rolls under the same name there (see SharedDice.NextTellName). A game that follows it goes into the state that
-/// picks as the scene host's step comes, right before which part comes (see CoopSave.OnOwnCreatureStep), tells none
-/// of the parts it picks so itself, and tells the one that the scene host's game picked as it is told (review: it
-/// went into the second pick of a move by itself, before or after the word came, and what it told until the word
-/// came was named by one less).
+/// where the player stood between two. What looks at a player is the scene host's move (the user, 11-16; the user,
+/// 11-17): the scene host's game picks the part and tells it, and tells the others which part it told, with how many
+/// things its state machine had told before, so that the part rolls under the same name there (see
+/// SharedDice.NextTellName). A game that follows it goes into the state that picks as the scene host's step comes,
+/// right before which part comes (see CoopSave.OnOwnCreatureStep), tells none of the parts it picks so itself, and
+/// tells the one that the scene host's game picked as it is told (review: it went into the second pick of a move by
+/// itself, before or after the word came, and what it told until the word came was named by one less).
 ///
 /// A child of an object of the room that a creature picks at random and then tells something, like the wasp that the
 /// hive takes out of those that lie in it to send it out, or goes to, like the place of the maze where the ghost cut
-/// down comes back (see <see cref="ChildPicksIn"/>), every game picks by itself, by the same dice from all the
-/// children of the object in the order of their numbers, as from a line (see <see cref="PickFromLine"/>; USER 12-08
-/// "试试吧，改一下", of picking such a child by the same dice in every game, as the barbs of D152). So does the summoner of
-/// the fights with the giant bone flyer, which every game runs by itself (see CoopSave.OwnSummoners).
+/// down comes back (see <see cref="ChildPicksIn"/>), every game picks by itself, by the same dice from all the children
+/// of the object in the order of their numbers, as from a line (see <see cref="PickFromLine"/>; the user, 12-08, of
+/// picking such a child by the same dice in every game, as the barbs of D152). So does the summoner of the fights with
+/// the giant bone flyer, which every game runs by itself (see CoopSave.OwnSummoners).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -346,14 +345,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Picks one of the children of a line, which leave it and come back, by a roll, alike in every game wherever the
-    /// same children are in it (USER 12-08 "维护一张全部刺的列表，刺分成空闲和不空闲…在一招里面循环抽出足够数量的刺，最大程度
-    /// 保证刺都一致", "也行"; "试试吧，改一下"): it rolls among all the children of the line, out of it or in it, in the
-    /// order of their numbers (see <see cref="LineMembers"/>), and rolls again while the one it came to is out, so that
-    /// each child in it is as likely as the game has it. The rolls come from the dice of this pick, which every game
-    /// rolls alike (see SharedDice.RollByName: the creature, the action and how many times it rolled before, which the
-    /// steps of the scene host's set), and not from dice of a move (USER "以第几招加招式编号为种子…下一招就用下一个种子"): a
-    /// child in it here and out there parts the pick that comes to it, and no other pick. Says the pick, where it is in
-    /// the whole line and those that the rolls came to that were out, in every game.
+    /// same children are in it (the user, 12-08): it rolls among all the children of the line, out of it or in it, in
+    /// the order of their numbers (see <see cref="LineMembers"/>), and rolls again while the one it came to is out, so
+    /// that each child in it is as likely as the game has it. The rolls come from the dice of this pick, which every
+    /// game rolls alike (see SharedDice.RollByName: the creature, the action and how many times it rolled before, which
+    /// the steps of the scene host's set), and not from dice of a move (the user): a child in it here and out there
+    /// parts the pick that comes to it, and no other pick. Says the pick, where it is in the whole line and those that
+    /// the rolls came to that were out, in every game.
     /// </summary>
     /// <param name="picker">What picks it, for the log.</param>
     /// <param name="line">The line.</param>
@@ -462,10 +460,9 @@ internal partial class CoopSave {
     /// Notes a child that an action put under another parent (see GamePatcher.LineMoved): one that left a line (see
     /// <see cref="Lines"/>), and says one that came back to one, where it is in the line and how long after it left, in
     /// every game: when the barbs came back, by which a roll that comes to one takes it or rolls again, was not in the
-    /// log (USER 12-07 "加日志，查不到就加日志"). One that puts itself out of an object makes that a line, which has
-    /// that one among all its children, picked from here before or not: of the five corpses that a boss throws, the
-    /// one thrown first in one game had left before the first pick in the other, whose picks went by four from then on
-    /// (two test games, 12-23).
+    /// log (the user, 12-07). One that puts itself out of an object makes that a line, which has that one among all its
+    /// children, picked from here before or not: of the five corpses that a boss throws, the one thrown first in one
+    /// game had left before the first pick in the other, whose picks went by four from then on (two test games, 12-23).
     /// </summary>
     /// <param name="moved">The child.</param>
     /// <param name="before">Its parent before.</param>

@@ -12,15 +12,14 @@ namespace SSMP.Game.Client;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The ferryman's boat in a room of the bay. Each game sails it for its own player alone: it slides in from the left with
-/// them as they arrive by it, and off to the left as they leave, while the boat of the other games lies still or slides
-/// for a player of their own. So a player on it is told by where they are on the boat, wherever it is (see
+/// The ferryman's boat in a room of the bay. Each game sails it for its own player alone: it slides in from the left
+/// with them as they arrive by it, and off to the left as they leave, while the boat of the other games lies still or
+/// slides for a player of their own. So a player on it is told by where they are on the boat, wherever it is (see
 /// <see cref="PlayerUpdate.Carrier"/>), and their character is shown there on the boat as it is here. Told by where
 /// they were in the room, one who left slid off a boat that lay still, and one who arrived slid onto it from 6 away
-/// (USER 12-22 "船滑动的时候队友能看见我平移出去了", "能不能用相对位置的办法给队友那边我的影子绑定在船这个物体上"). How high they are
-/// goes by the boat as well, whose sea hurries or stands still in the game of a player who just came in, if it had no
-/// time of a room from the others yet, until it is where the others' is (see GamePatcher.RoomTimed), up to 0.7 off for
-/// some seconds.
+/// (the user, 12-22). How high they are goes by the boat as well, whose sea hurries or stands still in the game of a
+/// player who just came in, if it had no time of a room from the others yet, until it is where the others' is (see
+/// GamePatcher.RoomTimed), up to 0.7 off for some seconds.
 /// </summary>
 internal static class TravelBoat {
     /// <summary>

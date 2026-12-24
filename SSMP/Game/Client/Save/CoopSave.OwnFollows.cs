@@ -12,29 +12,28 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The way of a creature that every game runs by itself through a move in which it keeps after a player where they
-/// are, at a distance from them or right at them (see GamePatcher.MovesAfterAPlayer). The move and whom it goes after
-/// are the scene host's game's (USER 11-28 "因为这种怪招式也瞄人，也要等房主说出什么招，往哪打"): that game tells the members
-/// in the room where its creature is, how fast it goes and whom it goes after a few times a second. In every game the
-/// actions that move the creature after the player go on as the game has them, after that player as that game shows
-/// them, and what the state aims at a player, like which way it faces, aims at whom that game's goes after. A game that
-/// does not run the room compares its creature with where that game's was as each word comes, guessing nothing: the
-/// move began here as the word of its step came, as late as this word is, so both tell of the same moment of it. It
-/// puts it there only when it is farther from it than <see cref="OwnCreatureNear"/> (USER 12-20 "保留位置校准，差的多的直接
-/// 校准", "然后就不要猜了"). Not by what was held up on the way, which is later than the word of its step was: as the link
-/// was back after 0.6 s, a flyer 0.1 from where that game had it was put back 6.9 to where it had been, and on from
-/// there by each word after (two test games, 12-21). Before, every other game moved it by the scene host's motion of
-/// it, gone on from the word at its speed and pulled toward it: there it went after where the player was a whole ping
-/// before, as the scene host's went after the figure of that player, and the player chased saw it answer them a ping
-/// late. A knockback here plays out first, as there (see <see cref="OwnFollowAfterKnock"/>), and so does a stand still
-/// of the whole game (see <see cref="_stoodStillAt"/>).
+/// The way of a creature that every game runs by itself through a move in which it keeps after a player where they are,
+/// at a distance from them or right at them (see GamePatcher.MovesAfterAPlayer). The move and whom it goes after are
+/// the scene host's game's (the user, 11-28): that game tells the members in the room where its creature is, how fast
+/// it goes and whom it goes after a few times a second. In every game the actions that move the creature after the
+/// player go on as the game has them, after that player as that game shows them, and what the state aims at a player,
+/// like which way it faces, aims at whom that game's goes after. A game that does not run the room compares its
+/// creature with where that game's was as each word comes, guessing nothing: the move began here as the word of its
+/// step came, as late as this word is, so both tell of the same moment of it. It puts it there only when it is farther
+/// from it than <see cref="OwnCreatureNear"/> (the user, 12-20). Not by what was held up on the way, which is later
+/// than the word of its step was: as the link was back after 0.6 s, a flyer 0.1 from where that game had it was put
+/// back 6.9 to where it had been, and on from there by each word after (two test games, 12-21). Before, every other
+/// game moved it by the scene host's motion of it, gone on from the word at its speed and pulled toward it: there it
+/// went after where the player was a whole ping before, as the scene host's went after the figure of that player, and
+/// the player chased saw it answer them a ping late. A knockback here plays out first, as there (see
+/// <see cref="OwnFollowAfterKnock"/>), and so does a stand still of the whole game (see <see cref="_stoodStillAt"/>).
 ///
 /// Handed over in the middle of such a move, as it turned to another player (see CoopSave.OwnRunners), the creature
 /// goes after them at once in the game of that player, which tells where it is there, and in every other game from that
 /// word on, put there by it, however near: the move begins again at another player with it, and a creature that moves
 /// is put where that of the game that runs it is (D119). Turned as each game came to know of it, 0.1 s apart, it flew
 /// off to one side of the player it had turned to in one game and to the other in the other, once from 0.3 to 4.4 apart
-/// (two test games, 12-21; USER "这种拉开太容易两边飞了").
+/// (two test games, 12-21; the user).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -59,9 +58,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// How long after its knockback here ends a creature is still not put where the scene host's is, besides the time
-    /// there and back between the two games (see <see cref="OwnFollow.RoundTrip"/>): the word of where it is there tells
-    /// of the knockback only that long after the blow, and put where that one was, its knockback was undone (USER 11-18
-    /// "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移").
+    /// there and back between the two games (see <see cref="OwnFollow.RoundTrip"/>): the word of where it is there
+    /// tells of the knockback only that long after the blow, and put where that one was, its knockback was undone (the
+    /// user, 11-18).
     /// </summary>
     private const float OwnFollowAfterKnock = 0.1f;
 

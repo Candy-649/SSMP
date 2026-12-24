@@ -10,7 +10,7 @@ namespace SSMP.Animation.Effects.Tools;
 /// curve whose middle and end follow the lure, and taut while it is in the water, a thread that the tool state machine
 /// of the hero turns towards the lure and stretches to it every frame. The copies of both on the character are switched
 /// on and off as the thrower's are (see HeroChildEffects), and this aims them at the thrower's lure here the way the
-/// game aims its own (USER 12-17 "都加").
+/// game aims its own (the user, 12-17).
 /// </summary>
 internal class LinecasterLine : MonoBehaviour {
     /// <summary>

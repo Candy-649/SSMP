@@ -8,9 +8,8 @@ namespace SSMP.Ui.Component;
 
 /// <summary>
 /// The room that this player lost the connection to, which the multiplayer menu shows in the place of its tabs as it
-/// opens, while the room can be gone back to: whose room it was and whether it is open now, as far as that can be
-/// told, with a button that goes back into it and one that forgets it. USER 12-09:
-/// "感觉应该在联机界面里面（，比如说点进界面显示仍然在那个房间之类的", "改吧".
+/// opens, while the room can be gone back to: whose room it was and whether it is open now, as far as that can be told,
+/// with a button that goes back into it and one that forgets it. The user, 12-09.
 /// </summary>
 internal class LastRoomPanel : IRootedComponent {
     /// <summary>The root GameObject for this panel.</summary>

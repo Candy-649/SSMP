@@ -7,9 +7,9 @@ namespace SSMP.Util;
 
 /// <summary>
 /// KnightInSilksong, the mod that lets a player play the Knight beside Hornet: whether this game runs it, how a joining
-/// game tells the host that it does, and the rule of a room that only games that run it may join (USER 12-19: "打开就代
-/// 表以我为房主的时候，加入房间的玩家必须加载这个mod才可以加入，这样就可以做后面的同步了"). A player's Knight is not shown to the
-/// others yet: such a room, whose players all run the mod, is what that will stand on.
+/// game tells the host that it does, and the rule of a room that only games that run it may join (the user, 12-19). A
+/// player's Knight is not shown to the others yet: such a room, whose players all run the mod, is what that will stand
+/// on.
 /// </summary>
 internal static class KnightMod {
     /// <summary>

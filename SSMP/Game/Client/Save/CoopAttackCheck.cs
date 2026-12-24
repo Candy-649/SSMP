@@ -18,11 +18,11 @@ namespace SSMP.Game.Client.Save;
 
 /// <summary>
 /// Compares, between the games of the players in the same room, when and where the things that can hurt a player come
-/// up (USER 10-13, "先清查，再做对比"). A difference of a moment, like a burst that showed in one game where the partner
-/// stood unharmed in the other, is over before anyone can see it, and the state of the room that
-/// <see cref="CoopStateCheck"/> compares is the same again after it. So each game writes down every thing that can
-/// hurt a player as it comes up, sends what it wrote down to the members in the room every second, and writes to the
-/// log what came up in one game only, or in another place in each. Nothing of the game is changed.
+/// up (the user, 10-13). A difference of a moment, like a burst that showed in one game where the partner stood
+/// unharmed in the other, is over before anyone can see it, and the state of the room that <see cref="CoopStateCheck"/>
+/// compares is the same again after it. So each game writes down every thing that can hurt a player as it comes up,
+/// sends what it wrote down to the members in the room every second, and writes to the log what came up in one game
+/// only, or in another place in each. Nothing of the game is changed.
 ///
 /// A thing that can hurt a player is a DamageHero, which the game keeps a list of (DamageHero._damageHeroes); it comes
 /// up when it, its object and its collider are all switched on, after being off for more than a moment. Each thing has

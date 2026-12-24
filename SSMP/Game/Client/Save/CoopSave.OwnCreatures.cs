@@ -27,39 +27,32 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// same step, a moment before or after, takes it from the same rolls, the way the game goes there from the state it is
 /// in, so that what the game does on the way is done too. Set straight into its song from a walk, it skipped the step
 /// that stops the walk first, which the scene host's had no need of, as it had begun the song standing, and crawled on
-/// as it sang (USER 11-14 "边唱边移动"; USER 11-15 "唱歌这步就应该带着停下脚步，而不是去问房主走没走"). It hears every player's
-/// song in every game, and each number of a song comes from the dice of that song (see SharedDice.RollForSong): which
-/// song it is goes with each step, and one that takes the step goes on from that song. A member who comes into the
-/// room is told where each one is and what it does, or that it is dead, which theirs then is too. One that dies in any
-/// game dies in the others as well, whatever killed it there: a blow that killed it in one game took less in another
-/// that took the blows of both players in another order (see EnemyHealthCoop).
+/// as it sang (the user, 11-14; the user, 11-15). It hears every player's song in every game, and each number of a song
+/// comes from the dice of that song (see SharedDice.RollForSong): which song it is goes with each step, and one that
+/// takes the step goes on from that song. A member who comes into the room is told where each one is and what it does,
+/// or that it is dead, which theirs then is too. One that dies in any game dies in the others as well, whatever killed
+/// it there: a blow that killed it in one game took less in another that took the blows of both players in another
+/// order (see EnemyHealthCoop).
 ///
 /// What a creature does and what it loses is the same in every game, but not to the unit where it does it, as two games
 /// are never at the same moment. It is put where the scene host's was as it makes a move, however near it is (see
-/// <see cref="StaysWhereItIs"/>), so that what is wrong of where it is never grows (USER 12-04 "不要超过3格才拉呢，每次看人
-/// 的动作都校准，差的不多也校准"): what it looks at the players for goes as there (see <see cref="SeeTargetAsTold"/>). Put
-/// there only where it was more than 3 away (12-01), it drifted a little at each move and was set back by 3 and more
-/// at once. What happens to it plays where it is as the word comes, turned as there: a blow, a block that it strikes
-/// back from, a hurt of a player that ends its run, its death (USER 12-01 "很多不一定要精准到一定要挪到当时房主的角度之类的
-/// 程度，比如说受击，比如说怪扔出去的东西砸到人之类的", "就像沙克拉冲刺撞到人为止，我当时说其他人那边都只需要在收到的时候让沙克拉表演停，不需要挪
-/// 到真的撞到人的位置", "怪物血量什么的可靠传递，其他的，着重于演出的，就并不需要卡的这么死，网络是很脆弱的，延迟的波动也是很大的，一直闪来闪去观感
-/// 很差的").
+/// <see cref="StaysWhereItIs"/>), so that what is wrong of where it is never grows (the user, 12-04): what it looks at
+/// the players for goes as there (see <see cref="SeeTargetAsTold"/>). Put there only where it was more than 3 away
+/// (12-01), it drifted a little at each move and was set back by 3 and more at once. What happens to it plays where it
+/// is as the word comes, turned as there: a blow, a block that it strikes back from, a hurt of a player that ends its
+/// run, its death (the user, 12-01).
 ///
 /// A step that goes by where the players are - whether one stands in a range, where the one it goes after is, how far -
-/// is the scene host's to take, and so is a step that another state machine told it, which decided by them too, but
-/// for those of a leap at the player of the game, which that game plays to its end by itself (see
-/// CoopSave.OwnCatches), and those of a talk, which each game plays to its end at its player's pace (see
-/// CoopSave.OwnTalks). In the other games the creature waits for it there: each of them has the players a moment late
-/// and a little elsewhere, and a boss chose other moves in each game. A look that matters for one blow alone is each
-/// game's own: where a run at the player ends (see <see cref="EndsRun"/>), and whether a blow that the creature repeats
-/// by itself goes on or ends (see <see cref="ChecksRepeat"/>). A state that moves the creature after a player all along
-/// is wholly the scene host's (see <see cref="KeepsAfterAPlayer"/>; USER 11-30 "虽然看人，但是只影响那一下，主机的“继续砸/
-/// 收招”过来如果错位也可以矫正的就没有很大的问题，这种就不要等房主挑了，这和沙克拉的冲人一致，其他冲人的怪也可以沿用。但是像
-/// 飞行小怪那样整个过程持续根据玩家位置移动的，位移很容易累加的还是全听房主。包括倒地，眩晕之类的根据当时那个玩家位置倒的也还
-/// 是让房主传过来"). Whom it goes after comes with each step, and a member who comes in takes its health too. All else
-/// of a move each game plays itself, with the same dice: what it rolls goes by the rolls that came with the step, so
-/// nothing waits for a number (USER 11-15 "总之以房主那边传过来的招式为单位。尽量需要的随机数就一起过来，应该不会出现中途等房主
-/// 一个随机数的情况吧").
+/// is the scene host's to take, and so is a step that another state machine told it, which decided by them too, but for
+/// those of a leap at the player of the game, which that game plays to its end by itself (see CoopSave.OwnCatches), and
+/// those of a talk, which each game plays to its end at its player's pace (see CoopSave.OwnTalks). In the other games
+/// the creature waits for it there: each of them has the players a moment late and a little elsewhere, and a boss chose
+/// other moves in each game. A look that matters for one blow alone is each game's own: where a run at the player ends
+/// (see <see cref="EndsRun"/>), and whether a blow that the creature repeats by itself goes on or ends (see
+/// <see cref="ChecksRepeat"/>). A state that moves the creature after a player all along is wholly the scene host's
+/// (see <see cref="KeepsAfterAPlayer"/>; the user, 11-30). Whom it goes after comes with each step, and a member who
+/// comes in takes its health too. All else of a move each game plays itself, with the same dice: what it rolls goes by
+/// the rolls that came with the step, so nothing waits for a number (the user, 11-15).
 ///
 /// A part of such a creature with state machines of its own that looks at a player, like a hand of the boss at the end
 /// of the second act, which aims its blades where the player it goes after stands, takes its steps as the creature
@@ -70,14 +63,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 internal partial class CoopSave {
     /// <summary>
     /// How long a state machine of a creature that every game runs by itself keeps a step that it took, in seconds, to
-    /// tell whether it took a step of the scene host's creature before the word of it came; the step that it is at stays
-    /// kept as long as it is there, and those of a leap that it plays by itself through that leap (see
-    /// <see cref="KeptOwnSteps"/>). Its last 8 steps were kept, however old, and one
-    /// step of the scene host's not found among them dropped them all: the muckman of the swamp, under the water, went
-    /// through 13 states in 0.03 s as it looked for where to come up, and the word of the step that began the look, which
-    /// came 0.4 s after it took it, was taken for one that it had yet to take. It was pulled back under the water, 26.9,
-    /// from where it was about to come up, twice (Luminary's log of 12-03, 21:56:59.000 and 21:56:59.098; USER 12-05
-    /// "1秒就差不多了吧").
+    /// tell whether it took a step of the scene host's creature before the word of it came; the step that it is at
+    /// stays kept as long as it is there, and those of a leap that it plays by itself through that leap (see
+    /// <see cref="KeptOwnSteps"/>). Its last 8 steps were kept, however old, and one step of the scene host's not found
+    /// among them dropped them all: the muckman of the swamp, under the water, went through 13 states in 0.03 s as it
+    /// looked for where to come up, and the word of the step that began the look, which came 0.4 s after it took it,
+    /// was taken for one that it had yet to take. It was pulled back under the water, 26.9, from where it was about to
+    /// come up, twice (the partner's log of 12-03, 21:56:59.000 and 21:56:59.098; the user, 12-05).
     /// </summary>
     internal const float OwnStepsKeptFor = 1f;
 
@@ -269,10 +261,10 @@ internal partial class CoopSave {
     /// <summary>
     /// The actions by which a state goes by where the players are: those that look at where the player whom the
     /// creature goes after is, how far, whether it passed them, whether a player stands in one of its ranges, or
-    /// whether this game's player has come into place, and those that look at whether a player sees the creature or
-    /// at how many things are in a zone that a player comes into, like a creature that waits to be seen, or until no
-    /// player is near to come out again: each game's player sees it and comes near at other moments (USER 11-24 "可以
-    /// 把更多的怪本地化吗"). Facing one leaves where it goes as it is, and a song a creature hears in every game (see
+    /// whether this game's player has come into place, and those that look at whether a player sees the creature or at
+    /// how many things are in a zone that a player comes into, like a creature that waits to be seen, or until no
+    /// player is near to come out again: each game's player sees it and comes near at other moments (the user, 11-24).
+    /// Facing one leaves where it goes as it is, and a song a creature hears in every game (see
     /// SharedDice.RollForSong).
     /// </summary>
     private static readonly HashSet<string> PlayerWayActionTypes = new(
@@ -623,17 +615,16 @@ internal partial class CoopSave {
     private readonly Dictionary<(ushort Player, string Place, string Fsm), (string State, float At)> _stepsCame = new();
 
     /// <summary>
-    /// How long after a step of the scene host's came here, in seconds of real time, a state machine of a creature
-    /// that every game runs by itself that gets to it by itself may still be on its way to it: later than that, the
-    /// creature is set onto the scene host's latest (see <see cref="UpdateKeptSteps"/>). A move that the game plays
-    /// by itself ends within moments, and one that has not by then waits in a state for what does not come here, like
-    /// a place that it never gets to (review of 06e0bad), and a game that stopped for a moment is that much behind
-    /// from then on (USER 11-23 "迟了1秒就直接跳到房主传过来最新的状态"). For as long may one be on its way to where the scene
-    /// host's was as it took the step (see <see cref="StillOnItsWay"/>). It was a second until 12-07 (USER "1秒太长了"):
-    /// of the steps that the creatures got to by themselves in the logs of 12-06, nine in ten took 0.15 s at most and 99
-    /// in a hundred 0.6 s, and half a second sets the user's game onto the scene host's about once more a minute.
-    /// What another game told of a thing that cannot take it yet waits here as long at the most (see
-    /// CoopHits.WaitTime): one number for both.
+    /// How long after a step of the scene host's came here, in seconds of real time, a state machine of a creature that
+    /// every game runs by itself that gets to it by itself may still be on its way to it: later than that, the creature
+    /// is set onto the scene host's latest (see <see cref="UpdateKeptSteps"/>). A move that the game plays by itself
+    /// ends within moments, and one that has not by then waits in a state for what does not come here, like a place
+    /// that it never gets to (review of 06e0bad), and a game that stopped for a moment is that much behind from then on
+    /// (the user, 11-23). For as long may one be on its way to where the scene host's was as it took the step (see
+    /// <see cref="StillOnItsWay"/>). It was a second until 12-07 (the user): of the steps that the creatures got to by
+    /// themselves in the logs of 12-06, nine in ten took 0.15 s at most and 99 in a hundred 0.6 s, and half a second
+    /// sets the user's game onto the scene host's about once more a minute. What another game told of a thing that
+    /// cannot take it yet waits here as long at the most (see CoopHits.WaitTime): one number for both.
     /// </summary>
     internal const float MoveThroughWait = 0.5f;
 
@@ -653,14 +644,13 @@ internal partial class CoopSave {
     /// <summary>
     /// While this game sets a creature through steps of the scene host's in one go, those that play as the game has
     /// them (see <see cref="EnterQuietOnTheWay"/>): the words of each state machine of the creature and of its parts
-    /// that that game made in the frame of the last of them, and apart from them those of its picks in the frame of
-    /// its last pick (see <see cref="PlayLastFramesAsIs"/>), or in the frame of the step that they are taken before
-    /// (see <see cref="TakeKeptStepsBefore"/>), and before its death those that it made in the frame of the death (see
-    /// <see cref="TakeStepsBeforeDeath"/>). What that game did in one frame it did at once, as these play here at
-    /// once: until 12-15 the last step alone played so, and the pirate that leaps at a player and blows itself up as it
+    /// that that game made in the frame of the last of them, and apart from them those of its picks in the frame of its
+    /// last pick (see <see cref="PlayLastFramesAsIs"/>), or in the frame of the step that they are taken before (see
+    /// <see cref="TakeKeptStepsBefore"/>), and before its death those that it made in the frame of the death (see
+    /// <see cref="TakeStepsBeforeDeath"/>). What that game did in one frame it did at once, as these play here at once:
+    /// until 12-15 the last step alone played so, and the pirate that leaps at a player and blows itself up as it
     /// lands, set through its landing, its blast and its death, blew up with no sound and no shake, as its blast was a
-    /// step before its death in the same frame there (found reading; USER 12-15 "为什么强推时爆炸算路上的步骤", "我觉得只要是
-    /// 追赶同一帧的就应该照样演").
+    /// step before its death in the same frame there (found reading; the user, 12-15).
     /// </summary>
     private readonly HashSet<CoopSaveUpdate> _stepsAsIs = new();
 
@@ -984,14 +974,14 @@ internal partial class CoopSave {
         }
 
         // A state machine that a state of the creature's runs as a part of that state (RunFSM), like the one with which
-        // a grab hurts and holds the player it grabbed, or the one with which a centipede digs under the ground to where
-        // it comes out, goes as the game has it in every game, as what that state does: its steps are none of the
+        // a grab hurts and holds the player it grabbed, or the one with which a centipede digs under the ground to
+        // where it comes out, goes as the game has it in every game, as what that state does: its steps are none of the
         // creature's, and its states none of the state machine that runs it, of which only the state that runs it and
         // what it tells that state are steps. Taken as steps of the creature, they ended at once the grab that the game
         // of the player grabbed leads, which then took the old steps of the scene host's over it and grabbed again, and
         // the scene host's game, told them as steps of the grab, could take none, refused the second and held the grab
-        // for good: the creature went on away from the player it held in the air for 6.5 s, until it died (Luminary's
-        // log of 11-28, 16:38:57.610; USER "罪途这个会抓人的小怪有问题，抓人就给人带走了而且不放，然后在另一边显示也有问题")
+        // for good: the creature went on away from the player it held in the air for 6.5 s, until it died (the
+        // partner's log of 11-28, 16:38:57.610; the user)
         if (self.Host != null) {
             orig(self, toState);
             return;
@@ -999,11 +989,11 @@ internal partial class CoopSave {
 
         // A corpse that a creature let go of as it died, and what is under it, like the part that a player talks to it
         // by, goes in every game as the game has it from then on: where it lands, which way it turns and on which side
-        // it is talked to are each game's own, and no game tells another of its steps or takes theirs (USER 12-05 "死哪都
-        // 行啊，让游戏自己看怎么死呗"). Which way it falls goes with the creature's death (see DeathLookHere). Told by the
-        // scene host's game, the step in which the corpse of the boss of the tower turns as it lands asked its gone boss
-        // what it switches, threw every frame, and left the corpse lying in the pose of its flight, never to be talked to
-        // (Luminary's log of 12-03, 22:23:35.543)
+        // it is talked to are each game's own, and no game tells another of its steps or takes theirs (the user,
+        // 12-05). Which way it falls goes with the creature's death (see DeathLookHere). Told by the scene host's game,
+        // the step in which the corpse of the boss of the tower turns as it lands asked its gone boss what it switches,
+        // threw every frame, and left the corpse lying in the pose of its flight, never to be talked to (the partner's
+        // log of 12-03, 22:23:35.543)
         if (OwnCreatures.IsOfCorpse(machine.gameObject)) {
             orig(self, toState);
             return;
@@ -1028,8 +1018,8 @@ internal partial class CoopSave {
         // The pirate that calls jellies laughs at a player who died in a state that takes no time and leads back to its
         // choice of a move, which sends it there again: it went round a thousand times within the frame, until the
         // engine stopped its state machine, which the game does with one player too. The scene host's game told the
-        // others each step of it, 2000 in a frame of 0.3 s (the user's log of 12-12, 20:27:04.075; USER "老毛病也修修
-        // 吧"). Every other creature stays where it goes to as the player is dead, and so does this one
+        // others each step of it, 2000 in a frame of 0.3 s (the user's log of 12-12, 20:27:04.075; the user). Every
+        // other creature stays where it goes to as the player is dead, and so does this one
         if (self.LastTransition is { EventName: PlayerDeadEvent } dead && dead.ToState == toState.Name &&
             self.ActiveState is { } before) {
             toState.Transitions = Array.FindAll(toState.Transitions, way => way.ToState != before.Name);
@@ -1166,8 +1156,7 @@ internal partial class CoopSave {
 
                     // What the states that it is set past switched there, for a member who has just come in (see
                     // CoopSave.OwnSwitches). A creature that this game runs already has what it switches as its own
-                    // states switched it, on a way into a step as well (USER 12-06 "改吧", of "一帧过渡里'抄房主开关'那套
-                    // 删掉，开关全交给游戏自己的状态去开关")
+                    // states switched it, on a way into a step as well (the user, 12-06)
                     if (_wayInStep.PartCount == OwnToldPart) {
                         keptOn = PutSwitches(self, _switchesThere, hostsStep);
                     }
@@ -1295,33 +1284,33 @@ internal partial class CoopSave {
         // which it picks by where a player is, after which the scene host's game tells which part it picked (see
         // CoopSave.OwnPicks), and one into a state that puts something where the player it goes after is, like the mark
         // that it aims at, which goes where the scene host's game had the player as it starts the step here (see
-        // PlacesByPlayer). So is the first one after it was handed to another game, by a way of its own, into a state in
-        // which it keeps after a player (see WaitsForStart). The switch that the game was to make is let go of, as the
-        // game tries it again at once until it is made. A leap at this game's player is this game's to play, to its end
-        // (see CoopSave.OwnCatches), and so is a talk, at the end of which it waits for the scene host's to come as far,
-        // and so is a step before the fight into a state whose steps of the scene host's this game lets go of, which
-        // nothing comes to wait for (see CoopSave.OwnTalks). So is what a strike of this game's player sets off as it is
-        // made, as in a game of one: a wound, a block or a tink, a touch of it that a state machine of the creature
-        // feels itself, and what they tell the other state machines of the creature at once, though not where a state
-        // that it went into chooses its way on by where the players are or by a count, which stays the scene host's. The
-        // scene host's game is told of the strike as it was taken here, and its creature answers it as the game does,
-        // which every other game takes as a step of the scene host's (USER 11-17 "如果这个会有反馈，我这边应该先演，然后通知
-        // 房主，让房主那边的也触发这个弹开", "本地化就是为了让自己的怪是活的，可以触发各种反应"; a blade of the boss at the end of
-        // the second act that the player tinked did nothing, as it went by where the players are, until the scene host's
-        // step came). So is what something outside the creature tells it here, like a part of the room that this game's
-        // player came into, which the scene host's game is told of and plays too (see CoopSave.OwnTells)
+        // PlacesByPlayer). So is the first one after it was handed to another game, by a way of its own, into a state
+        // in which it keeps after a player (see WaitsForStart). The switch that the game was to make is let go of, as
+        // the game tries it again at once until it is made. A leap at this game's player is this game's to play, to its
+        // end (see CoopSave.OwnCatches), and so is a talk, at the end of which it waits for the scene host's to come as
+        // far, and so is a step before the fight into a state whose steps of the scene host's this game lets go of,
+        // which nothing comes to wait for (see CoopSave.OwnTalks). So is what a strike of this game's player sets off
+        // as it is made, as in a game of one: a wound, a block or a tink, a touch of it that a state machine of the
+        // creature feels itself, and what they tell the other state machines of the creature at once, though not where
+        // a state that it went into chooses its way on by where the players are or by a count, which stays the scene
+        // host's. The scene host's game is told of the strike as it was taken here, and its creature answers it as the
+        // game does, which every other game takes as a step of the scene host's (the user, 11-17; a blade of the boss
+        // at the end of the second act that the player tinked did nothing, as it went by where the players are, until
+        // the scene host's step came). So is what something outside the creature tells it here, like a part of the room
+        // that this game's player came into, which the scene host's game is told of and plays too (see
+        // CoopSave.OwnTells)
         //
         // Nor is anything of a creature that dances to a machine of the room that every game runs to a beat of its own:
         // each game's goes by that game's dance (see CoopSave.BeatMachines)
         //
         // Nor is what another creature that every game runs by itself, or another state machine of its own or of a part
         // of it, tells it alike in every game, which every game plays at once by itself, as its teller tells it at the
-        // same step there, and no game tells another of (see TellsInEveryGame; USER 12-08 "试试吧，改一下"), but for one out
-        // of a state that goes by where the players are or by a count, or that it is held in for a step of the scene
-        // host's, which may have left that state there already by its own choice (review of the tells of every game: a
-        // summon told to fall back as it chased here would have stayed in the strike that the scene host's chose first
-        // there), and one into a state that puts something where the player it goes after is, which goes where the
-        // scene host's game had them still
+        // same step there, and no game tells another of (see TellsInEveryGame; the user, 12-08), but for one out of a
+        // state that goes by where the players are or by a count, or that it is held in for a step of the scene host's,
+        // which may have left that state there already by its own choice (review of the tells of every game: a summon
+        // told to fall back as it chased here would have stayed in the strike that the scene host's chose first there),
+        // and one into a state that puts something where the player it goes after is, which goes where the scene host's
+        // game had them still
         var dances = DancesTo(creature) != null;
         var teller = Fsm.EventData?.SentByFsm;
         var toldInEveryGame = teller != null && teller != self && self.LastTransition is { } toldWay &&
@@ -1350,10 +1339,10 @@ internal partial class CoopSave {
         // takes by itself: the noise is made at the same place in every game, by the copies that show the moves of the
         // player who made it or by the word of their game (see CoopHits.Noises), and every game hears it by the screen
         // of any player (see GamePatcher.ReactsToANoise). The way that a song sends stays the scene host's, as it goes
-        // by where the players who play are and who began last (USER 12-05 "拆吧"). On 12-03 the friend struck the
-        // caged roach of Dust_11, and her game held it at its waking step for 11.4 s, waiting for the scene host's,
-        // which never came. Where the scene host's creature left the state in which it hears before the word of the
-        // noise came there, its next step, which this one took no step for, sets this one onto it (review of the split)
+        // by where the players who play are and who began last (the user, 12-05). On 12-03 the friend struck the caged
+        // roach of Dust_11, and her game held it at its waking step for 11.4 s, waiting for the scene host's, which
+        // never came. Where the scene host's creature left the state in which it hears before the word of the noise
+        // came there, its next step, which this one took no step for, sets this one onto it (review of the split)
         var byNoise = waitedFor && !endsRun && !byItself && way != null &&
                       !(_heldOwnSteps.TryGetValue(self, out var heldFor) && heldFor.In == current!.Name) &&
                       GamePatcher.ReactsToANoise(self, way);
@@ -1369,9 +1358,9 @@ internal partial class CoopSave {
 
         // Its wave calls it out here, as each game's wave does its own: it comes out at once, in every game as that
         // game's wave calls it. It waited for the scene host's step, which had mostly come already and was let go of,
-        // as the creature was not out here yet (see ComesOutAsThere): the sentry that drops in hung at the top, seen
-        // by nobody, until the scene host's had long landed (USER 11-29 "比较大一只的二伤精英怪是从天而降的，我看不到
-        // 降下来的过程，直接到地上了": 37 of the 395 calls of that log waited longer than 0.2 s, up to 2 s)
+        // as the creature was not out here yet (see ComesOutAsThere): the sentry that drops in hung at the top, seen by
+        // nobody, until the scene host's had long landed (the user, 11-29: 37 of the 395 calls of that log waited
+        // longer than 0.2 s, up to 2 s)
         var byWave = ArenaCoop.IsCallingWaveOut &&
                      self.LastTransition is { EventName: ArenaCoop.WaveStartEvent } called &&
                      called.ToState == toState.Name;
@@ -1691,21 +1680,21 @@ internal partial class CoopSave {
         steps.Add(step);
 
         // A step of the scene host's that it was to get to by itself, which it gets to now (see KeepOwnStep): that step
-        // answers this one and the steps before it, which a later step of the scene host's to the same state is not
-        // to be taken for (see TakeOwnStep; review of 26d9231). It looks at the player that it goes after where that
-        // game had them, as at a step that it takes as it comes (see SeeTargetAsTold), and at a step that looks at the
+        // answers this one and the steps before it, which a later step of the scene host's to the same state is not to
+        // be taken for (see TakeOwnStep; review of 26d9231). It looks at the player that it goes after where that game
+        // had them, as at a step that it takes as it comes (see SeeTargetAsTold), and at a step that looks at the
         // players it starts facing as there (see LooksAtPlayersAt): the fat fly, at whose feet the player stood, turned
-        // to one side of itself in each game and rolled off that way, and was put back 11.1 at its next move (the user's
-        // log of 11-29, 20:15:36.375; USER 11-25 "看人的部分听房主")
+        // to one side of itself in each game and rolled off that way, and was put back 11.1 at its next move (the
+        // user's log of 11-29, 20:15:36.375; the user, 11-25)
         var kept = ReachKeptStep(self, toState.Name);
         if (kept != null) {
             steps.Clear();
             ReachRound(self, kept, body.position);
 
             // Got there after other rolls and tells of its own than the scene host's had there, it goes on from theirs
-            // (USER 12-09 "这个骰子是要和我下一招的骰子对的"): taken by its state alone, the hunter of the bone town
-            // here called its spikes as its eighth call, which was the seventh there, and they came up elsewhere (the
-            // user's log of 12-06, 21:31:03.930)
+            // (the user, 12-09): taken by its state alone, the hunter of the bone town here called its spikes as its
+            // eighth call, which was the seventh there, and they came up elsewhere (the user's log of 12-06,
+            // 21:31:03.930)
             if (!SharedDice.SameRollsOf(self, step.Counts, kept.Amounts)) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' gets to '{toState.Name}' of '{self.Name}' " +
@@ -1860,8 +1849,7 @@ internal partial class CoopSave {
         // What the machine of the room that every game runs to its own beat tells it out of a blow, like the fall of a
         // stunned dancer, and what another creature tells it out of a blow on that one, like the surprise of the other
         // dancer, look where the one who struck stood as the blow landed, in every game where it plays at once (see
-        // GamePatcher.WoundLookOf; USER 11-29 "被打晕的时候顺带发来打晕boss的那个人那时候的位置，然后根据这个位置晕或者死掉或者被
-        // 吓到")
+        // GamePatcher.WoundLookOf; the user, 11-29)
         var lookAt = byBeat ? GamePatcher.WoundLookOf(creature)
             : (setOffHere || toldInEveryGame || dances) && teller?.GameObject is { } tellerObject &&
               OwnCreatures.Owning(tellerObject) is { } telling && telling != creature
@@ -2099,19 +2087,18 @@ internal partial class CoopSave {
     /// A search that a state machine of a creature that every game runs by itself goes round in within one frame in the
     /// scene host's game, from its third round on (see StartsSilentRounds), and on in the frames after where it waits
     /// for one between its tries (see <see cref="GoesRoundSilently"/>): each state goes as the game has it, and nothing
-    /// of it is kept, told or written down. The members in the room are told its first round as it goes, and
-    /// the step out of the search stands for the rest, with as many rolls as it rolled and what every state of its
-    /// rounds worked with, as it last did; the second round, told as it went, is taken out of the packet again as the
-    /// third begins, as long as it has not gone out. Told round by round and taken out again, each step with what all
-    /// the rounds before had worked with, which piled up from round to round, a search slowed down as it went on: the
-    /// grasshopper fly of the seventh wave of the arena of the clover woods, which tries up to 990 places in a frame
-    /// before it waits for the next, went round some 990 times in each of two frames of Luminary's game, which took 2.6
-    /// s each, its last rounds up to 4 ms each (her log of 12-06, 21:46:49.720 to 52.338 and 21:46:58.080 to
-    /// 47:00.616). The packets that went out meanwhile took its twin in the user's game through 291 steps of rounds
-    /// that were then taken back, 39 of them through its splash, and the dragonflies of the fight, which flew on in
-    /// the user's game as hers stood still, were out of step with hers for the rest of it (USER 12-07 "甲去做", of
-    /// "遇到这种一帧里反复试的，模组只处理第一圈和最后一圈，中间的既不记日志也不打包"; the last round is not told step by step:
-    /// the step out of the search stands for it, as it does for the rounds before it).
+    /// of it is kept, told or written down. The members in the room are told its first round as it goes, and the step
+    /// out of the search stands for the rest, with as many rolls as it rolled and what every state of its rounds worked
+    /// with, as it last did; the second round, told as it went, is taken out of the packet again as the third begins,
+    /// as long as it has not gone out. Told round by round and taken out again, each step with what all the rounds
+    /// before had worked with, which piled up from round to round, a search slowed down as it went on: the grasshopper
+    /// fly of the seventh wave of the arena of the clover woods, which tries up to 990 places in a frame before it
+    /// waits for the next, went round some 990 times in each of two frames of the partner's game, which took 2.6 s
+    /// each, its last rounds up to 4 ms each (her log of 12-06, 21:46:49.720 to 52.338 and 21:46:58.080 to 47:00.616).
+    /// The packets that went out meanwhile took its twin in the user's game through 291 steps of rounds that were then
+    /// taken back, 39 of them through its splash, and the dragonflies of the fight, which flew on in the user's game as
+    /// hers stood still, were out of step with hers for the rest of it (the user, 12-07; the last round is not told
+    /// step by step: the step out of the search stands for it, as it does for the rounds before it).
     ///
     /// So does one that tries once more in each frame until a place fits, from its second round on (see
     /// <see cref="TriesBefore"/>). A creature that lurks in the water comes out beside the player it goes after, and
@@ -2173,23 +2160,23 @@ internal partial class CoopSave {
     /// two players cross on their way, it may die here of one of theirs that it lived through there, and their game has
     /// it die of this player's as that comes.
     ///
-    /// One whose own state machines play its death, like a boss, that has no health left here by what another game told,
-    /// in a game that follows the scene host's, plays it as that game does, at the word of it, like its stuns and falls
-    /// (USER 11-30 "包括倒地，眩晕之类的根据当时那个玩家位置倒的也还是让房主传过来"): the steps that it took there before are still
-    /// on their way here, and would take it out of its death again. The map seller, beaten in the scene host's game,
-    /// where she fell and came back by herself, was told dead there by a member's game that took the blow late after a
-    /// stall of the network, and fell once more (the user's log of 11-21, 21:41:49). One that looks at its health by
-    /// itself goes by the scene host's word that its health came to none (review of a0d1558: no game told it where a
-    /// member's blow emptied it, and in theirs the boss at the end of the second act went on in its phase for good).
+    /// One whose own state machines play its death, like a boss, that has no health left here by what another game
+    /// told, in a game that follows the scene host's, plays it as that game does, at the word of it, like its stuns and
+    /// falls (the user, 11-30): the steps that it took there before are still on their way here, and would take it out
+    /// of its death again. The map seller, beaten in the scene host's game, where she fell and came back by herself,
+    /// was told dead there by a member's game that took the blow late after a stall of the network, and fell once more
+    /// (the user's log of 11-21, 21:41:49). One that looks at its health by itself goes by the scene host's word that
+    /// its health came to none (review of a0d1558: no game told it where a member's blow emptied it, and in theirs the
+    /// boss at the end of the second act went on in its phase for good).
     ///
     /// The word of the death alone has it die in the other games: what the game hands its state machines as it has it
-    /// die (see DeathEvents), it hands them there too, as it dies there, and no step of it is told (USER 11-30
-    /// "房主为啥还要发死亡步骤"). What they went on to within it is told after the word of a death that they play, and
-    /// not at all of one for good. Told as they were taken, before the word of the death, they put the creature into
-    /// its death there ahead of it: it was played twice, 35 of the 226 times of the user's log of 11-29, and a mosquito
-    /// of the swamp, which that state marks dead, was dead already as the word of its death came: it left no corpse
-    /// that blows up, and its wave still counted it, so that no wave after it started by itself in the user's game, and
-    /// the trap that swings in one of them never did (both logs of 11-29, 20:21:18).
+    /// die (see DeathEvents), it hands them there too, as it dies there, and no step of it is told (the user, 11-30).
+    /// What they went on to within it is told after the word of a death that they play, and not at all of one for good.
+    /// Told as they were taken, before the word of the death, they put the creature into its death there ahead of it:
+    /// it was played twice, 35 of the 226 times of the user's log of 11-29, and a mosquito of the swamp, which that
+    /// state marks dead, was dead already as the word of its death came: it left no corpse that blows up, and its wave
+    /// still counted it, so that no wave after it started by itself in the user's game, and the trap that swings in one
+    /// of them never did (both logs of 11-29, 20:21:18).
     /// </summary>
     private void OnOwnCreatureDie(
         Action<HealthManager, float?, AttackTypes, NailElements, GameObject, bool, float, bool, bool> orig,
@@ -2337,17 +2324,16 @@ internal partial class CoopSave {
 
         // Whether its state machines play this death, as the game hands it to them (ZERO HP) for one with a death of
         // its own, which one of them may mark as dead at once: the boss of the shrine of the bell town goes into its
-        // death at that word and marks itself dead there, and its end then plays on, with the strike of the player
-        // that ends it (USER 11-29 "21黑寡妇打完我看不到我朋友了，她可能是进击杀动画了，但是如果是这样为啥我没进")
+        // death at that word and marks itself dead there, and its end then plays on, with the strike of the player that
+        // ends it (the user, 11-29)
         var playsItsDeath = self.hasSpecialDeath && !overrideSpecialDeath;
 
         // The word of the death goes as the game marks the creature dead, before which the game tells nothing of the
         // death, and right after which it tells the arena of the creature's wave, which starts the next wave at once
         // where the creature was the last of its wave. Told once the game was done with the death, the start of that
-        // wave went to the others before the death, and the other game started the wave while that creature still
-        // lived there, and again as it died there a moment later (both logs of 12-12, 20:41:33.312; USER 12-15 "那为啥
-        // 游戏可以先开波再确定怪物死了", "改吧"). One whose state machines play its death is not marked dead (see below),
-        // and is told once the game is done with it
+        // wave went to the others before the death, and the other game started the wave while that creature still lived
+        // there, and again as it died there a moment later (both logs of 12-12, 20:41:33.312; the user, 12-15). One
+        // whose state machines play its death is not marked dead (see below), and is told once the game is done with it
         CoopSaveUpdate? told = null;
         var telling = tells && !othersToTell;
         if (telling) {
@@ -2376,14 +2362,13 @@ internal partial class CoopSave {
             StandUpAsABossDies(self);
         }
 
-        // One whose state machines play its death, like a boss, is never marked dead, and dies again at each blow
-        // that finds it with no health: it is told once, where they play it as the game tells them that it has none.
-        // One whose state machines go on by their own look at its health, like the boss at the end of the second act
+        // One whose state machines play its death, like a boss, is never marked dead, and dies again at each blow that
+        // finds it with no health: it is told once, where they play it as the game tells them that it has none. One
+        // whose state machines go on by their own look at its health, like the boss at the end of the second act
         // through its phases, comes to no health at the end of each phase, which is no death: every game takes every
         // blow, and its own look plays its phases and its death, as the scene host's game tells that it has none (see
-        // CoopSave.OwnHealth; USER 11-17 "转阶段后的报数之类的会有问题吗": the end of its first phase would go to the
-        // others as its death, and their game would play a death of it that did nothing but let go of the blows that
-        // it still had to take)
+        // CoopSave.OwnHealth; the user, 11-17: the end of its first phase would go to the others as its death, and
+        // their game would play a death of it that did nothing but let go of the blows that it still had to take)
         if (tells && !self.isDead && self.hasSpecialDeath && self.hp <= 0 && !HearsNoHealth(self)) {
             TellOwnEmptied(self);
             return null;
@@ -2492,8 +2477,8 @@ internal partial class CoopSave {
     /// or death: the player it goes after, or, while it goes after no one in particular, this game's own, at whom the
     /// game's actions aim then. Told as no one, it went after no one in particular in the other games too, where it
     /// aimed at each game's own player: the bone flyers of the arena that came out in the last wave charged at the user
-    /// in the user's game and at Luminary in Luminary's, which ran the room; one flew on into another in the user's game
-    /// and was put back 5.1 to where Luminary's had stopped (USER 11-29 "那个飞虫刚出场表演撞的时候就闪现过了").
+    /// in the user's game and at the partner in the partner's, which ran the room; one flew on into another in the
+    /// user's game and was put back 5.1 to where the partner's had stopped (the user, 11-29).
     /// </summary>
     /// <param name="creature">The creature.</param>
     private static GameObject? AimedAtHere(GameObject creature) {
@@ -2513,11 +2498,10 @@ internal partial class CoopSave {
     /// another where their game had them beside it, on that side of it (see CoopHits.HitRoomObject). One that no blow
     /// of a player kills looks at the player it goes after, as the game has its death look. The game's own death of a
     /// creature looks at the player that it goes after, who in a game of one is the one who strikes: the stick insect
-    /// of a boss's fight, which a blow of the user's killed in Luminary's game as it flew over them, looked there to
+    /// of a boss's fight, which a blow of the user's killed in the partner's game as it flew over them, looked there to
     /// where the user stood a hair to its left and flung its body to the right, while the word told the user's game
-    /// that the player it went after stood 3.6 to its right, where it had flown on to by then, and the body flew off the
-    /// other way there, 15.7 apart (both logs of 12-01, 21:34:00.085 and 21:34:00.617; USER 12-03 "死了就是死了啊，谁打的，
-    /// 它就往哪边死啊", "修吧").
+    /// that the player it went after stood 3.6 to its right, where it had flown on to by then, and the body flew off
+    /// the other way there, 15.7 apart (both logs of 12-01, 21:34:00.085 and 21:34:00.617; the user, 12-03).
     /// </summary>
     /// <param name="creature">The creature, or a part of one with health of its own.</param>
     private static (ushort Player, Vector3 Place) DeathLookHere(GameObject creature) {
@@ -2539,15 +2523,15 @@ internal partial class CoopSave {
     /// <summary>
     /// The word of a step that a creature that every game runs by itself took here, with how fast it went and fell,
     /// what the state that it leaves worked with, what its picks at random kept of their past picks (see
-    /// SharedDice.WritePastPicks) and where its walk is (see GamePatcher.WriteWalk), which a game that
-    /// waits for the step takes it with: a boss reckons the speed of its jump from where the player it goes after
-    /// stands, which each game has a little elsewhere, and jumped as far as its own game had it, to be moved where the
-    /// scene host's landed as it landed (USER 11-15, of that fight, "只有一步闪了一下，其他时候都很丝滑"). So does where the
-    /// player that it goes after was beside it, which the start of the step turns to and measures by in every game
-    /// (see SeeTargetAsTold). The variables named in <paramref name="setOnIt"/> go with what the state worked with, and
-    /// so do the times that the state of the step checks as it starts (see <see cref="TimesOf"/>). A step that the
-    /// others wait for goes with where the state put the pieces of the creature that it let go into the room, which a
-    /// game that stopped short in the state for it never put there (see <see cref="PiecesPutBy"/>).
+    /// SharedDice.WritePastPicks) and where its walk is (see GamePatcher.WriteWalk), which a game that waits for the
+    /// step takes it with: a boss reckons the speed of its jump from where the player it goes after stands, which each
+    /// game has a little elsewhere, and jumped as far as its own game had it, to be moved where the scene host's landed
+    /// as it landed (the user, 11-15, of that fight). So does where the player that it goes after was beside it, which
+    /// the start of the step turns to and measures by in every game (see SeeTargetAsTold). The variables named in
+    /// <paramref name="setOnIt"/> go with what the state worked with, and so do the times that the state of the step
+    /// checks as it starts (see <see cref="TimesOf"/>). A step that the others wait for goes with where the state put
+    /// the pieces of the creature that it let go into the room, which a game that stopped short in the state for it
+    /// never put there (see <see cref="PiecesPutBy"/>).
     /// </summary>
     /// <param name="machine">The state machine that takes the step.</param>
     /// <param name="step">The step.</param>
@@ -2670,11 +2654,10 @@ internal partial class CoopSave {
     /// objects that the looks at the players of the state before found there (see <see cref="FoundByLooksIn"/>), but
     /// for those that it finds anew in this one. The boss that slams down floor by floor goes for the one nearest the
     /// player between two slams: each game went for the one of its own, and slammed down up to 19 from where it did
-    /// there (both logs of 12-01, 21:01:45 to 21:01:52; USER "还有就是闪现了很多次"). A look for one blow alone waits for no
-    /// word (USER 11-30 "虽然看人，但是只影响那一下，主机的“继续砸/收招”过来如果错位也可以矫正的…这种就不要等房主挑了"), and is
-    /// put right by it. What it does now that aims at a player, or keeps after one, goes after the one of the step from
-    /// here on, not from the next step or word of where it is there (see CoopSave.OwnFollows): a jelly that turns at
-    /// the player all through its wind-up went on turning at the one before to the end of it.
+    /// there (both logs of 12-01, 21:01:45 to 21:01:52; the user). A look for one blow alone waits for no word (the
+    /// user, 11-30), and is put right by it. What it does now that aims at a player, or keeps after one, goes after the
+    /// one of the step from here on, not from the next step or word of where it is there (see CoopSave.OwnFollows): a
+    /// jelly that turns at the player all through its wind-up went on turning at the one before to the end of it.
     /// </summary>
     /// <param name="fsm">The state machine, in the state of the step.</param>
     /// <param name="step">The step, which holds what the state before worked with there.</param>
@@ -2757,14 +2740,14 @@ internal partial class CoopSave {
     private static readonly Dictionary<Type, FieldInfo?> PutObjectFields = new();
 
     /// <summary>
-    /// The names of the variables of a state machine that hold a piece of its creature that it let go into the room
-    /// and that the state puts somewhere, like the mark that a grasshopper of the clover woods casts its rays from and
+    /// The names of the variables of a state machine that hold a piece of its creature that it let go into the room and
+    /// that the state puts somewhere, like the mark that a grasshopper of the clover woods casts its rays from and
     /// pushes out once they hit nothing (see ToldValues' PlacedAt). A step that the others wait for goes with where it
     /// stands, and the game that takes the step puts its own there, whatever its own state found: the user's game had
-    /// its rays hit where those of Luminary's game did not, stopped short of the push for the scene host's step, which
-    /// went on, and the grasshopper came out on the mark where it lay, 8.4 from where it came out there (both logs of
-    /// 12-01, 22:13:43.476 and 22:13:44.007; USER 12-03 "房主直接把结果发过来呢（，就是重投完的结果，然后客机直接执行。别管什么通不通的了").
-    /// Not the creature itself, whose place goes with each step, nor what hangs under it, which goes with it.
+    /// its rays hit where those of the partner's game did not, stopped short of the push for the scene host's step,
+    /// which went on, and the grasshopper came out on the mark where it lay, 8.4 from where it came out there (both
+    /// logs of 12-01, 22:13:43.476 and 22:13:44.007; the user, 12-03). Not the creature itself, whose place goes with
+    /// each step, nor what hangs under it, which goes with it.
     /// </summary>
     /// <param name="state">The state that the step leaves.</param>
     /// <param name="creature">The creature.</param>
@@ -2854,14 +2837,14 @@ internal partial class CoopSave {
             }
         }
 
-        // A dead one is taken away there, but for one whose end each game plays by itself, which dies there too, as
-        // it died here, so that their game plays the end on its player as well (USER 11-26 "各演各的"; see
+        // A dead one is taken away there, but for one whose end each game plays by itself, which dies there too, as it
+        // died here, so that their game plays the end on its player as well (the user, 11-26; see
         // OwnCreatures.EachGameFrom): the widow, who marks herself dead as her end begins, was taken away there, and
         // the member who came in neither bound her nor went into the memory that her end sends them to (review of
         // b18af06..c5de11d). So does one that is dead in a death that it comes back from, like a bug of the maggot
-        // water that bursts and falls back into its pool: taken away there, it never came back in that game, which
-        // had one fewer of them than the others. One that died in another game while it is not out here, which dies here
-        // as it comes out (see UpdateDeathsOwed), is dead (review of the birds that are handed to who has them out: one
+        // water that bursts and falls back into its pool: taken away there, it never came back in that game, which had
+        // one fewer of them than the others. One that died in another game while it is not out here, which dies here as
+        // it comes out (see UpdateDeathsOwed), is dead (review of the birds that are handed to who has them out: one
         // that the member had killed before they died and came back was handed to them alive)
         foreach (var pair in OwnCreatures.All) {
             var creature = pair.Key;
@@ -2920,8 +2903,8 @@ internal partial class CoopSave {
             // another machine may switch off what the talk needs: her fight machine, still at the start of her stay
             // away there, went through it on its way home, which switched off her prompt and her look at the player,
             // and the states of her coming back that switch them on again lie beyond where the way ends. Told first,
-            // her talk machine was left so, and the member could not talk to her (Luminary's log of 11-28,
-            // 16:12:52.180; her chat "我不能duihua")
+            // her talk machine was left so, and the member could not talk to her (the partner's log of 11-28,
+            // 16:12:52.180)
             foreach (var machine in creature.GetComponents<PlayMakerFSM>().OrderBy(WaitsForTalkHere)) {
                 if (!OwnCreatures.RunsInEachGame(machine)) {
                     TellOwnState(player, machine, health);
@@ -3049,7 +3032,7 @@ internal partial class CoopSave {
     /// <see cref="ToldValues.KeptBy"/>), whether it is shown here, and the creature's health. Not of one that is in
     /// none, as the game never ran it: the word of one that has not even an empty name of a state could not be written,
     /// and all that went with it was lost, so that the user, who came into a room of eight such guards, was told
-    /// nothing of any creature there (Luminary's log of 11-29, 19:55:46.956).
+    /// nothing of any creature there (the partner's log of 11-29, 19:55:46.956).
     /// </summary>
     private void TellOwnState(ClientPlayerData player, PlayMakerFSM machine, HealthManager? health) {
         var fsm = machine.Fsm;
@@ -3241,10 +3224,10 @@ internal partial class CoopSave {
 
         // One that is not out here yet dies here as it comes out (see UpdateDeathsOwed): let go of, it came out alive
         // later and fought on in this game alone, as a member came in after it died there, or as the wave that lets it
-        // out started there a moment before it did here (11-24 review; USER 11-25 "做吧"). So does one whose cage has
-        // the local player, which the game keeps from harm until the capture takes them away, and whose death in the
-        // game lets go of them only by halves, as it never comes then: they were left hidden, floating and unable to
-        // save, as the partner killed it in their game, where it had caught nobody (review of 59f478f)
+        // out started there a moment before it did here (11-24 review; the user, 11-25). So does one whose cage has the
+        // local player, which the game keeps from harm until the capture takes them away, and whose death in the game
+        // lets go of them only by halves, as it never comes then: they were left hidden, floating and unable to save,
+        // as the partner killed it in their game, where it had caught nobody (review of 59f478f)
         if (update.PartCount is 1 or 2 && hasHealth && !health.isDead && DeathWaits(creature)) {
             if (_deathsOwed.TryAdd(creature, (player, update))) {
                 ForgetWordsForComingOut(creature);
@@ -3324,12 +3307,12 @@ internal partial class CoopSave {
                 OwnCreatures.AwardJournalKill(health);
             }
 
-            // What it did there before its death, it does before it here, and one that its own state killed there
-            // dies of it here too, as there: the pirate that leaps at a player and blows itself up as it lands, 0.1 s
-            // behind here, died of the word with no blast 8 of the 12 times that it blew up in the scene host's game
-            // (both logs of 12-12, as at 20:39:43.263), and held for its blast up to half a second from then on, its
-            // death let the start of the next wave of its fight, which came after it, go before it (found reading;
-            // USER 12-15 "听起来这9种都会出问题", "补步骤可以，但是我希望是一个明确的，哪些步骤要演")
+            // What it did there before its death, it does before it here, and one that its own state killed there dies
+            // of it here too, as there: the pirate that leaps at a player and blows itself up as it lands, 0.1 s behind
+            // here, died of the word with no blast 8 of the 12 times that it blew up in the scene host's game (both
+            // logs of 12-12, as at 20:39:43.263), and held for its blast up to half a second from then on, its death
+            // let the start of the next wave of its fight, which came after it, go before it (found reading; the user,
+            // 12-15)
             TakeStepsBeforeDeath(creature, player, update.Frame);
             if (health.isDead) {
                 Logger.Info(
@@ -3340,10 +3323,9 @@ internal partial class CoopSave {
 
             // Where it is here, turned as there, and it falls the way that it fell there (see below), also one whose
             // state machines play its death, like the boss that falls, talks and leaps away after the fight: that the
-            // two games' went apart was that each fell its own way (USER 11-20 "感觉有位置不一致，比如说boss死的位置不一致", "可是我们两边boss向相
-            // 反的方向弹出去了"; USER 12-01 "但是11-20号那次不一致不是因为boss没有正确的朝着玩家命中它时候的方向倒吗"). One out of sight here, like a driller
-            // under the ground, dies where it died there, as its corpse comes out where it is, and one that lies dead,
-            // for a member who came in, where it lies
+            // two games' went apart was that each fell its own way (the user, 11-20; the user, 12-01). One out of sight
+            // here, like a driller under the ground, dies where it died there, as its corpse comes out where it is, and
+            // one that lies dead, for a member who came in, where it lies
             var dying = OwnCreatures.BodyOf(creature);
             var diedAt = new Vector3(update.Values[0], update.Values[1], dying.position.z);
             var isPut = lay || IsUnseen(creature);
@@ -3441,24 +3423,23 @@ internal partial class CoopSave {
         }
 
         // One that comes while steps of the scene host's before it wait for the creature here to play its move through
-        // waits behind them, as it came, whatever takes it then: a step, what a step did there, a hurt of a player,
-        // a catch, a strike back or a pick (see KeepsForAfterMove; review of 06e0bad: a hurt that came was looked at
-        // in the move before here, and let go of), and whichever state machine of the creature or of a part of it it
-        // is of, as one of them tells another what to do there, in the order that they took their steps. The silk
-        // boss, still turning here in the state machine of its moves, which kept the step there into its next attack
-        // for after the turn, took the step there of the state machine of its attacks into its cast of the web at
-        // once, which the other had told it there as it went into that attack: the turn here then ended into its
-        // rest, whose look took the place of the cast, and the boss waited in its lift for a moment of the cast that
-        // never came, until it was set on 10 s later (the user's log of 11-23, 20:07:35.097 to 20:07:45.433; USER
-        // "这个丝母闪来闪去"). Not one for a state machine that waits for the answer to a blow of this game's
-        // player, which is looked at as it comes against what the blow set off here (see AwaitsLocalBlow): the word
-        // that the scene host's game is through with the blow, which goes at once, went past the steps there from
-        // before the blow, which waited behind the move, and these were then taken over what the blow set off here,
-        // and its answer played that again from its start (review of 1397e10). Nor the word that another player struck
-        // it free of the local player, which is of the move that it plays here (see CoopSave.OwnStruckFree). The word
-        // that its health came to none waits for no move, but behind a blow of another player that waits here, which
-        // may have been the one that took the last of it, as does everything that that game told after such a blow (see
-        // CoopSave.OwnBlows)
+        // waits behind them, as it came, whatever takes it then: a step, what a step did there, a hurt of a player, a
+        // catch, a strike back or a pick (see KeepsForAfterMove; review of 06e0bad: a hurt that came was looked at in
+        // the move before here, and let go of), and whichever state machine of the creature or of a part of it it is
+        // of, as one of them tells another what to do there, in the order that they took their steps. The silk boss,
+        // still turning here in the state machine of its moves, which kept the step there into its next attack for
+        // after the turn, took the step there of the state machine of its attacks into its cast of the web at once,
+        // which the other had told it there as it went into that attack: the turn here then ended into its rest, whose
+        // look took the place of the cast, and the boss waited in its lift for a moment of the cast that never came,
+        // until it was set on 10 s later (the user's log of 11-23, 20:07:35.097 to 20:07:45.433; the user). Not one for
+        // a state machine that waits for the answer to a blow of this game's player, which is looked at as it comes
+        // against what the blow set off here (see AwaitsLocalBlow): the word that the scene host's game is through with
+        // the blow, which goes at once, went past the steps there from before the blow, which waited behind the move,
+        // and these were then taken over what the blow set off here, and its answer played that again from its start
+        // (review of 1397e10). Nor the word that another player struck it free of the local player, which is of the
+        // move that it plays here (see CoopSave.OwnStruckFree). The word that its health came to none waits for no
+        // move, but behind a blow of another player that waits here, which may have been the one that took the last of
+        // it, as does everything that that game told after such a blow (see CoopSave.OwnBlows)
         if (!_takingStepsAfterMove && update.PartCount is not (OwnStrikeDonePart or OwnStruckFreePart) &&
             LineOf(creature) is { } waitsIn && (update.PartCount == OwnEmptiedPart
                 ? WaitsBehindBlow(waitsIn, player, update.Order)
@@ -3534,9 +3515,9 @@ internal partial class CoopSave {
         // A step of the scene host's in or before the end of a talk, before the fight here, which the creature here
         // goes through by itself as this game's player talks to it, but for one to where it waits to be talked to,
         // which it goes to as well when it is neither there nor in a talk here, or one while this game plays a leap at
-        // its own player or a talk by itself (see CoopSave.OwnTalks, CoopSave.OwnCatches)
-        // One with no state machine of that name here: two words of the user's game found none as Luminary came into
-        // a room, between those of its stick insects, and threw (her log of 11-29, 14:26:35.681)
+        // its own player or a talk by itself (see CoopSave.OwnTalks, CoopSave.OwnCatches) One with no state machine of
+        // that name here: two words of the user's game found none as the partner came into a room, between those of its
+        // stick insects, and threw (her log of 11-29, 14:26:35.681)
         if (MachineOfStep(creature, update) is not { } stepMachine) {
             Logger.Info(
                 $"[Own creatures] {player.Username}'s game told of '{update.StateName}' of '{update.FsmName}' of " +
@@ -3606,10 +3587,10 @@ internal partial class CoopSave {
         }
 
         // One into a state that the creature here is past for good, like its coming out, which a game that called its
-        // wave out a moment sooner has it through already, is let go of, and the creature goes on from where it is
-        // (USER 12-01 "我出场了凭啥房主可以再放回去": the ones of the last two waves came out twice, one of them put 13.0
-        // back to where it came in, as the steps here that would have answered the scene host's had gone out of its
-        // last ones, at the blows of this game's player)
+        // wave out a moment sooner has it through already, is let go of, and the creature goes on from where it is (the
+        // user, 12-01: the ones of the last two waves came out twice, one of them put 13.0 back to where it came in, as
+        // the steps here that would have answered the scene host's had gone out of its last ones, at the blows of this
+        // game's player)
         if (!toTalk && !wentOtherwise && update.PartCount != OwnToldPart && IsPast(fsm, update)) {
             TakeWhomItGoesAfter(player, creature, update);
             Logger.Info(
@@ -3624,10 +3605,10 @@ internal partial class CoopSave {
         // steps are found, and the wait for the answer goes on. The one here had held still at the blow before a step
         // that waits for that game's, which there it went through, and the same blow took both on from there. Taken,
         // that step put it back before what the blow had set off here, and what came after it was found to be played
-        // already: the great gull of the tavern, which Luminary's blow had stunned to fly off, was put back into its
+        // already: the great gull of the tavern, which the partner's blow had stunned to fly off, was put back into its
         // fight in her game, which ran it from then on for both, and as its stun had put it out of reach, no needle
-        // reached it any more (both logs of 12-22, 22:47:42.404; USER "我突然打不到这个boss了"). Where the answer never
-        // comes to it, the last one let go of is taken (see TakeStepLetGo)
+        // reached it any more (both logs of 12-22, 22:47:42.404; the user). Where the answer never comes to it, the
+        // last one let go of is taken (see TakeStepLetGo)
         var strikeThere = (uint) update.Sequence;
         if (isAtOwnBlow && !HasOwnStep(fsm, update) && FirstOwnStepAt(fsm, strikeThere) is { } yetToCome) {
             if (!_awaitedBlows.ContainsKey(fsm)) {
@@ -3649,10 +3630,9 @@ internal partial class CoopSave {
         // which the answer finds the one that the blow set off, as the blow turns the creature there into that way as
         // well. One into a state from which no blow turns it into that way is its way there, which the blow, coming
         // later, leaves as it is: it is taken at once, and the wait ends, as what the blow set off here was behind the
-        // scene host's creature (USER 11-22 "这个等反应连晕倒起来都能扣下吗，这个优先级怎么看都不对吧", "那如果在这期间出
-        // 招了，是不是你出招也会扣下"). The map seller that the user struck in her stun at 16:42:26.849, woken there by
-        // Luminary's blow, lay in it here until 27.846, as her waking came at 27.038 and her next move after it, which
-        // struck Luminary there at 27.268 (the user's log and Luminary's of 11-22)
+        // scene host's creature (the user, 11-22). The map seller that the user struck in her stun at 16:42:26.849,
+        // woken there by the partner's blow, lay in it here until 27.846, as her waking came at 27.038 and her next
+        // move after it, which struck the partner there at 27.268 (the user's log and the partner's of 11-22)
         if (update.PartCount != OwnToldPart && AwaitsLocalBlow(fsm) && !HasOwnStep(fsm, update)) {
             var (_, strike, into) = _awaitedBlows[fsm];
             if (CanTurnInto(fsm, update.StateName, into) || WasTurnedFromAnywhere(fsm, strike)) {
@@ -3679,10 +3659,10 @@ internal partial class CoopSave {
         // (see above), into a state that the blow did not take it into here, as it was in another state there as the
         // blow came: the creature played its own answer here already, which the next steps of the answer there find
         // among the steps that it took here, and this one is let go of. Walked to, it took the creature back out of the
-        // way that the blow set off here: a called gull that Luminary's blow had sent back to wait for its call, which
-        // the scene host's answer took through 'Dmg Response' on its way there, was called in again for it, and flew in
-        // her game alone for 25 s, as the steps that came after it there were found among those that it took here
-        // (Luminary's log of 12-20, 20:56:35.762; USER "就在刚刚，我朋友那边有我看不到的怪")
+        // way that the blow set off here: a called gull that the partner's blow had sent back to wait for its call,
+        // which the scene host's answer took through 'Dmg Response' on its way there, was called in again for it, and
+        // flew in her game alone for 25 s, as the steps that came after it there were found among those that it took
+        // here (the partner's log of 12-20, 20:56:35.762; the user)
         if (answersOwnBlowOtherwise) {
             TakeWhomItGoesAfter(player, creature, update);
             Logger.Info(
@@ -3731,8 +3711,8 @@ internal partial class CoopSave {
 
         // A thing that flies by itself, which a touch there took into a state that nothing takes it to here any more,
         // touched something else here already: the step is let go of, with the steps of the scene host's that it kept
-        // to get to by itself, which it gets to no more either (USER 12-08 "如果不在，无论是碰到墙还是碰到我了都没有任何
-        // 关系"; see IsFlyingThing). One that can still get there, by its own way or another, takes it as before
+        // to get to by itself, which it gets to no more either (the user, 12-08; see IsFlyingThing). One that can still
+        // get there, by its own way or another, takes it as before
         if (found == null && !keeps && touch != 0 && IsFlyingThing(creature) &&
             !GetsTo(fsm, fsm.ActiveState, update.StateName)) {
             _keptOwnSteps.Remove(fsm);
@@ -3798,8 +3778,7 @@ internal partial class CoopSave {
             // CoopSave.OwnAlone). What the scene host's game rolled and told on its way there between the blow here and
             // the blow there, this one never does, as the blow stopped it before, and what this one rolled before a
             // blow that came later here, that one never does: it goes on from as many as there, and so do the steps
-            // that it took since, so that what comes after rolls the same in every game (USER 11-17 "然后后面得泥石流，
-            // 战吼，都是统一的")
+            // that it took since, so that what comes after rolls the same in every game (the user, 11-17)
             var apart = took.OwnWay || took.Alone ? SharedDice.CountsApart(fsm, update.Amounts, took.Counts) : [];
             if (apart.Count > 0) {
                 SharedDice.NameOwn(creature);
@@ -3834,13 +3813,12 @@ internal partial class CoopSave {
 
             // Where it stood as it took the step is its own: a creature is put where the scene host's is only as it
             // makes a move, which a step that the others wait for tells, and goes on from there by itself, as fast as
-            // there, through its knockbacks, flights and landings (USER 11-18 "不如位置校准只在出招时做", "因为出招的时候
-            // 必定携带位置信息"). A member who has just come in is put where it is there, wherever their own is (review),
-            // by where it is here now, as the word tells where it is there now: it took the step before the state
-            // moved it. The silk boss, which its sleep puts down below the room, was put as far again down and to the
-            // left, 21.4, and rose there as its fight began once that game ran the room (the user's log of 11-22,
-            // 20:44:54.061; USER "我是说我们后来又打了一次丝母，点开战之后丝母在左下角出现"), and a member who came in
-            // on it after was put twice as far (42.8, Luminary's log, 20:47:06.595)
+            // there, through its knockbacks, flights and landings (the user, 11-18). A member who has just come in is
+            // put where it is there, wherever their own is (review), by where it is here now, as the word tells where
+            // it is there now: it took the step before the state moved it. The silk boss, which its sleep puts down
+            // below the room, was put as far again down and to the left, 21.4, and rose there as its fight began once
+            // that game ran the room (the user's log of 11-22, 20:44:54.061; the user), and a member who came in on it
+            // after was put twice as far (42.8, the partner's log, 20:47:06.595)
             var off = there - (update.PartCount == OwnToldPart ? transform.position : took.Place);
             off.z = 0f;
 
@@ -3908,8 +3886,8 @@ internal partial class CoopSave {
             // were on its other side there: it turns round, and goes the other way with it. A step of the scene host's
             // that it takes as it comes may take it on at once through states that do nothing, before the words of
             // those come, the choice of whom its next move goes after among them: the boss with the whirl, which went
-            // after Luminary here for that moment, whirled off away from the user, and was 16 from where it was in her
-            // game as it caught them (the user's log of 11-29, 21:08:52.617)
+            // after the partner here for that moment, whirled off away from the user, and was 16 from where it was in
+            // her game as it caught them (the user's log of 11-29, 21:08:52.617)
             if (newest && update.PartCount != OwnToldPart && update.Part != ThrownThings.NoPlayer &&
                 took.Side * update.Values[OwnBesideValue] < 0f && MovesAt(fsm, update) &&
                 TurnsToThePlayerOnce(fsm.ActiveState)) {
@@ -3930,10 +3908,10 @@ internal partial class CoopSave {
                 // player it goes after, was turned back to the facing it had before, which the word tells, and turned
                 // again at the next step that came (review). The speed that the state gave it the way it faced turns
                 // with it: turned alone, a flying pilgrim charged on backwards the way it had set off here, 7.5 to the
-                // right, as Luminary's charged 7.3 to the left, and died 18.9 from where it died there (the user's log
-                // of 12-01, 21:23:25.720). Not for a member who has just come in, whose was put turned as there a
-                // moment before: a crawler put at the end of its ground turned round at once, and turned back from
-                // that it crawled on backwards, its rays behind it, off its ledge (two test games, 12-24)
+                // right, as the partner's charged 7.3 to the left, and died 18.9 from where it died there (the user's
+                // log of 12-01, 21:23:25.720). Not for a member who has just come in, whose was put turned as there a
+                // moment before: a crawler put at the end of its ground turned round at once, and turned back from that
+                // it crawled on backwards, its rays behind it, off its ledge (two test games, 12-24)
                 TurnAsThere();
             }
 
@@ -3953,10 +3931,10 @@ internal partial class CoopSave {
         }
 
         // A step that it gets to by itself from where it is, a moment behind, as fast and as far as there, does not
-        // move it there before it does (USER 11-18 "不如位置校准只在出招时做"): put there as the step came, a stunned
-        // knight was put down where the scene host's had landed while it was still in the air here (the user's log,
-        // 20:42:05.971, 3.1 away). A member who has just come in is put where it is there, wherever their own is. The
-        // step is kept until it gets there (see KeepOwnStep)
+        // move it there before it does (the user, 11-18): put there as the step came, a stunned knight was put down
+        // where the scene host's had landed while it was still in the air here (the user's log, 20:42:05.971, 3.1
+        // away). A member who has just come in is put where it is there, wherever their own is. The step is kept until
+        // it gets there (see KeepOwnStep)
         if (keeps) {
             Logger.Info(
                 $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
@@ -4016,10 +3994,10 @@ internal partial class CoopSave {
         var playedOn = update.PartCount == OwnToldPart ? [] : PlayOnInAFrame(fsm, update.StateName);
 
         // A member who has just come in finds it in the state that it is in there already: it stays in it, rather than
-        // go out of it and back by a way round. The automatons of the understore, asleep, each went through the push
-        // of a blow and back ('Hit Right' of 'Recoil Bounce', which sets it going at 5 to the right), as Luminary's
-        // game was told for the user, who had come in, and slid 65 to 190 away until their wave called them out
-        // (the user's log of 12-01, 22:19:59.402)
+        // go out of it and back by a way round. The automatons of the understore, asleep, each went through the push of
+        // a blow and back ('Hit Right' of 'Recoil Bounce', which sets it going at 5 to the right), as the partner's
+        // game was told for the user, who had come in, and slid 65 to 190 away until their wave called them out (the
+        // user's log of 12-01, 22:19:59.402)
         var inItAlready = update.PartCount == OwnToldPart && fsm.ActiveStateName == update.StateName;
         var way = inItAlready ? null : WayInto(fsm, update.StateName);
 
@@ -4301,7 +4279,7 @@ internal partial class CoopSave {
 
         // The rolls and tells of its own state machine alone, the rest of the creature's going on from here as the
         // steps of their own state machines set them, but for a member who has just come in, whose creature takes all
-        // that no other word sets too (USER 12-09 "到底为啥有一部分被放到房主的状态，其他东西就也要抄房主的")
+        // that no other word sets too (the user, 12-09)
         if (update.PartCount == OwnToldPart) {
             SharedDice.SetRollCountsAtJoin(creature, fsm, update.Amounts);
         } else {
@@ -4334,7 +4312,7 @@ internal partial class CoopSave {
         transform.localScale = scale;
 
         // Its fall too, which a state that the way here left out may have switched off: the knight's choice of a slash
-        // of wind in the air did, and the jump that it was then set into never came down (Luminary's log of 11-19,
+        // of wind in the air did, and the jump that it was then set into never came down (the partner's log of 11-19,
         // 20:39:34.777)
         GoOnAsThere(transform, update, OwnSpeedValue);
         ClimbOnFromPut(creature);
@@ -4356,8 +4334,8 @@ internal partial class CoopSave {
     /// What the facing checks of a state see, for the log: whom each watches, which it took as the state started, where
     /// they are and where the creature is, and which way it faces; empty for a state with none. The user's game would
     /// have let the shield of the boss of the tenth fight down and waited 6.5 s for the scene host's, where it stood
-    /// up, and nothing in the log said whom it watched or where (the user's log of 12-06, 21:36:52.957; USER 12-07
-    /// "加日志，查不到就加日志").
+    /// up, and nothing in the log said whom it watched or where (the user's log of 12-06, 21:36:52.957; the user,
+    /// 12-07).
     /// </summary>
     private static string FacingChecksOf(FsmState? state) {
         if (state == null) {
@@ -4387,7 +4365,7 @@ internal partial class CoopSave {
     /// scene host's was there (see <see cref="PutAtSceneHostsStep"/>), the one turn of a creature by the mod that said
     /// nothing. The shield of the boss of the tenth fight went down in the user's game while both players stood on the
     /// side that the boss faced there, so it had turned the other way, and nothing in the log said what turned it (the
-    /// user's log of 12-06, 21:36:52.957; USER 12-07 "加日志，查不到就加日志", "接着找吧").
+    /// user's log of 12-06, 21:36:52.957; the user, 12-07).
     /// </summary>
     private static void NoteTurnAsThere(GameObject creature, Fsm fsm, CoopSaveUpdate update, float facing) {
         if (Mathf.Sign(facing) == Mathf.Sign(update.Values[2])) {
@@ -4402,13 +4380,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a step of a creature that every game runs by itself looks at the players, which alone turns the creature
-    /// the way the scene host's faced as it took the step (USER 12-08 "是只有看人的步子要摆朝向"): its state has a look at
-    /// them (see <see cref="HasLookAtPlayers"/>), or the state that it came from had, like the wind-up of the flying
-    /// pilgrim that turns it to the player before the charge, which goes the way it faces. The way it faces at any other
-    /// step is its own: a small crawler, a little further along its walk here, had turned round at the end of its ground
-    /// before it set off on its next walk, which the scene host's did a moment later; that walk's step turned it back,
-    /// it walked on backwards, set off the other way on the walk after, and was up to 11.9 from the scene host's within
-    /// 20 s, never put back, as it makes no move (Luminary's log of 12-06, 21:01:57.750).
+    /// the way the scene host's faced as it took the step (the user, 12-08): its state has a look at them (see
+    /// <see cref="HasLookAtPlayers"/>), or the state that it came from had, like the wind-up of the flying pilgrim that
+    /// turns it to the player before the charge, which goes the way it faces. The way it faces at any other step is its
+    /// own: a small crawler, a little further along its walk here, had turned round at the end of its ground before it
+    /// set off on its next walk, which the scene host's did a moment later; that walk's step turned it back, it walked
+    /// on backwards, set off the other way on the walk after, and was up to 11.9 from the scene host's within 20 s,
+    /// never put back, as it makes no move (the partner's log of 12-06, 21:01:57.750).
     /// </summary>
     private bool LooksAtPlayersAt(FsmState? from, FsmState to) {
         return HasLookAtPlayers(to) || from != null && HasLookAtPlayers(from);
@@ -4449,9 +4427,8 @@ internal partial class CoopSave {
     /// itself, as the game has it, which it does here a moment before or after the scene host's. Turned as that one
     /// was, which had turned at the top of its wall there, it went on the way that it had set off, up the wall
     /// backwards, its rays looking down the wall behind it, past the top and into the air, and was put back 3.4 at its
-    /// next step (the little blade spider, the user's log of 11-29, 14:43:33.569; USER "这个小蜘蛛感觉有问题",
-    /// "小蜘蛛你就让它自己按照游戏本身的设定到墙头转身呢"). Not that of a member who has just come in, which sets off
-    /// anew from where it is put (see <see cref="CrawlOnFromPut"/>).
+    /// next step (the little blade spider, the user's log of 11-29, 14:43:33.569; the user). Not that of a member who
+    /// has just come in, which sets off anew from where it is put (see <see cref="CrawlOnFromPut"/>).
     /// </summary>
     private static bool TurnsByItself(GameObject creature, CoopSaveUpdate update) {
         if (update.PartCount == OwnToldPart || !creature.TryGetComponent<Crawler>(out var crawler)) {
@@ -4467,11 +4444,11 @@ internal partial class CoopSave {
     /// <summary>
     /// Has a creature that climbs round its ground (Climber) set off anew from where a step put it, the way the game
     /// stops and starts its climb (StopClimber, StartClimber): which way round it goes and where it heads it takes from
-    /// how the put turned it, as it starts (Climber.Setup), and a turn at a corner that it was in ends. Put as the scene
-    /// host's was while it kept its own way round, a tar slug went round its block the other way, and at the next
+    /// how the put turned it, as it starts (Climber.Setup), and a turn at a corner that it was in ends. Put as the
+    /// scene host's was while it kept its own way round, a tar slug went round its block the other way, and at the next
     /// corner took the turn of an inner corner, whose clip says nothing at its end, which that turn waits for: it never
     /// ended, and the slug slid on straight past the end of its block into the air, put back every 1.6 s (the user's
-    /// log of 12-05, 21:24:45 to 21:25:44; USER 12-06 "爬墙的焦油虫为什么会在拐角卡", then "都按你推荐的改").
+    /// log of 12-05, 21:24:45 to 21:25:44; the user, 12-06).
     /// </summary>
     private static void ClimbOnFromPut(GameObject creature) {
         if (!creature.TryGetComponent<Climber>(out var climber) || !climber.isActiveAndEnabled) {
@@ -4508,12 +4485,12 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Takes a state machine into a step of the scene host's creature that no way out of its state leads to, the way
-    /// the game goes there: through the states between, each of which does what it does as it is entered and is left
-    /// by the way that leads on, so that what they do on the way is done here too. A boss that a member found in the
+    /// the game goes there: through the states between, each of which does what it does as it is entered and is left by
+    /// the way that leads on, so that what they do on the way is done here too. A boss that a member found in the
     /// room's hiding place as they came in was set straight into its move, and the states that show it in the room, on
-    /// its way into the fight in the scene host's game, never ran here (USER 11-15 "我刚进房主世界的时候，这个怪是透明的，
-    /// 我看不到但是可以撞我"). Of the part of the state machine that the step goes round in, the first state that it would
-    /// go to is the step itself, and where no way leads on it is set to the step.
+    /// its way into the fight in the scene host's game, never ran here (the user, 11-15). Of the part of the state
+    /// machine that the step goes round in, the first state that it would go to is the step itself, and where no way
+    /// leads on it is set to the step.
     ///
     /// Where a creature lies away until it is told on (see <see cref="LiesUntilTold"/>), a round of it ends and the next
     /// one begins: from there, and from where it goes on to lie by itself, it goes through the states of its next round
@@ -4521,19 +4498,19 @@ internal partial class CoopSave {
     /// pool, set straight into its fall as the round goes by way of the pool, hung in the air there, out of touch
     /// (review of 2b56b7d). Into a catch, which takes it from wherever it is, it comes out first as well.
     ///
-    /// A creature that has not got up yet (see <see cref="WayUp"/>) gets up as the game has it, in this frame (USER
-    /// 12-03 "房主说现在出A，那就直接一帧里从休息按照游戏逻辑起身做A得了"): the part that the step goes round in is taken without the state that it
-    /// rests in, so that it goes through the rest, where what the rest does as it is entered may get it up, but for its
-    /// looks at where the players are, and on through the states that get it up, every one doing what it does as it is
-    /// entered, with no sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where they come into
-    /// that part, never through a move before it. That it gets up is the scene host's, and the way that it gets up by
-    /// is never by where this game has the players: by its range here, a great reed that a boss calls in with a target
-    /// of its own would have woken and roared, where the scene host's got up by its target (review of 8217605). Where a
-    /// state of its start or its rest does not send it on here by itself, it goes by the shortest way to the step of
-    /// those that the state does not take by what it finds itself (see <see cref="GetsUpBy"/>), by its wake rather than
-    /// by the target that such a reed is given, or a mark of the save of a later round. Set straight from its rest into
-    /// the step, such a reed kept the box that it rests on, which getting up takes away, and its stomps slid along the
-    /// floor instead of landing, put back by up to 38.4 (the user's log of 12-01, 21:25:47.026).
+    /// A creature that has not got up yet (see <see cref="WayUp"/>) gets up as the game has it, in this frame (the
+    /// user, 12-03): the part that the step goes round in is taken without the state that it rests in, so that it goes
+    /// through the rest, where what the rest does as it is entered may get it up, but for its looks at where the
+    /// players are, and on through the states that get it up, every one doing what it does as it is entered, with no
+    /// sound and no shake (see <see cref="EnterQuietOnTheWay"/>), into the step where they come into that part, never
+    /// through a move before it. That it gets up is the scene host's, and the way that it gets up by is never by where
+    /// this game has the players: by its range here, a great reed that a boss calls in with a target of its own would
+    /// have woken and roared, where the scene host's got up by its target (review of 8217605). Where a state of its
+    /// start or its rest does not send it on here by itself, it goes by the shortest way to the step of those that the
+    /// state does not take by what it finds itself (see <see cref="GetsUpBy"/>), by its wake rather than by the target
+    /// that such a reed is given, or a mark of the save of a later round. Set straight from its rest into the step,
+    /// such a reed kept the box that it rests on, which getting up takes away, and its stomps slid along the floor
+    /// instead of landing, put back by up to 38.4 (the user's log of 12-01, 21:25:47.026).
     /// </summary>
     private void WalkInto(Fsm fsm, CoopSaveUpdate update) {
         var step = update.StateName;
@@ -4626,14 +4603,13 @@ internal partial class CoopSave {
     /// Whether a creature may be got up by a way out of a state that it starts with or rests in, on a way into a step
     /// (see WalkInto): not by one that the state takes by what it finds itself, but for a look at where the players
     /// are, like a target of its own or a mark of the save, which it took as it was entered there if it found it, and
-    /// never by one whose action is off (USER 12-03 "改吧", of "不走它自己按存档、按指定目标才会走的路"). Asleep in its
-    /// cave the first time, the boss of the falling rocks takes the ways of its later rounds by marks of the save, and
-    /// the shortest way from its sleep to its fight, a step shorter than its waking, went by one of those, which marks
-    /// a character of the town as killed by it for a player who has not been to the citadel yet (USER "这俩都不在一个
-    /// 地方发生为啥会被你算进去"). A test of the save is no look at where the players are, though it is of the player
-    /// of the game (see LooksAtWhatPlayerHas): taken for one, the ways of those rounds stayed, and the boss went by the
-    /// old shortest way still, and the mother of the moss, met for the first time, came back as one met before, out of
-    /// sight up high, past the start of its fight (review of 4464d3a).
+    /// never by one whose action is off (the user, 12-03). Asleep in its cave the first time, the boss of the falling
+    /// rocks takes the ways of its later rounds by marks of the save, and the shortest way from its sleep to its fight,
+    /// a step shorter than its waking, went by one of those, which marks a character of the town as killed by it for a
+    /// player who has not been to the citadel yet (the user). A test of the save is no look at where the players are,
+    /// though it is of the player of the game (see LooksAtWhatPlayerHas): taken for one, the ways of those rounds
+    /// stayed, and the boss went by the old shortest way still, and the mother of the moss, met for the first time,
+    /// came back as one met before, out of sight up high, past the start of its fight (review of 4464d3a).
     /// </summary>
     private static bool GetsUpBy(FsmState state, FsmTransition way) {
         return !Array.Exists(
@@ -4678,9 +4654,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Goes on in this frame through what is left here of a way that the scene host's creature did not go, before the
     /// state machine is put where the scene host's is and set into a step of the scene host's that no way out of its
-    /// state leads to (USER 12-02 "如果非要一招内瞬移到另一个位置，你原本的做法会把后续步骤丢掉，这样不好，就换成一帧内把剩余
-    /// 函数做完，然后再拉到那个位置"): from state to state as each finishes, into states that it gets to only through the
-    /// state that it is in, every one doing what it does as it is entered, with no sound and no shake (see
+    /// state leads to (the user, 12-02): from state to state as each finishes, into states that it gets to only through
+    /// the state that it is in, every one doing what it does as it is entered, with no sound and no shake (see
     /// <see cref="EnterQuietOnTheWay"/>), until it comes to one whose way on waits for the scene host's step, or that
     /// finishes into no such state, or from which a way leads into the step, and not into the end of such a way that
     /// would leave the creature away (see <see cref="LeaveOutGoingAway"/>). Set straight past them, the lace of the
@@ -5047,12 +5022,11 @@ internal partial class CoopSave {
     /// nothing else that each game has for itself (see <see cref="OwnValuesOf"/>), and by where the player it goes
     /// after is only as it starts, by how far they are or on which side, if at all. Each game checks it for itself: the
     /// check matters for the next blow alone, and the scene host's step sets right a creature that went the other way
-    /// here, or is taken rather than that way where it came before (USER 11-30 "虽然看人，但是只影响那一下，主机的“继续砸/
-    /// 收招”过来如果错位也可以矫正的就没有很大的问题，这种就不要等房主挑了"). The great bone flyer slams the ground up to
-    /// three times, and ends at the third or as the player is more than 10 from it: at the third landing it waited for
-    /// the scene host's step, 0.2 to 0.5 s behind, as that game had stood still for a moment at each hurt there, and
-    /// was put back 5.3 to 7.7 (the user's log of 11-29, 21:04:52.436, 21:05:02.2 and 21:05:14.1; USER "还有兽蝇boss闪现
-    /// 的问题很大"). Found once for each state.
+    /// here, or is taken rather than that way where it came before (the user, 11-30). The great bone flyer slams the
+    /// ground up to three times, and ends at the third or as the player is more than 10 from it: at the third landing
+    /// it waited for the scene host's step, 0.2 to 0.5 s behind, as that game had stood still for a moment at each hurt
+    /// there, and was put back 5.3 to 7.7 (the user's log of 11-29, 21:04:52.436, 21:05:02.2 and 21:05:14.1; the user).
+    /// Found once for each state.
     /// </summary>
     private bool ChecksRepeat(FsmState state) {
         if (_checksRepeat.TryGetValue(state, out var checks)) {
@@ -5321,9 +5295,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state moves its creature after a player all along (see GamePatcher.MovesAfterAPlayer): where it is
     /// there adds up over the state by where each game has the player, and so the state is wholly the scene host's,
-    /// which tells where its creature is (see CoopSave.OwnFollows) and takes every way out of it, the end of a while
-    /// or of an animation too (USER 11-30 "像飞行小怪那样整个过程持续根据玩家位置移动的，位移很容易累加的还是全听房主"), but
-    /// for the check of a blow that the creature repeats by itself (see <see cref="ChecksRepeat"/>).
+    /// which tells where its creature is (see CoopSave.OwnFollows) and takes every way out of it, the end of a while or
+    /// of an animation too (the user, 11-30), but for the check of a blow that the creature repeats by itself (see
+    /// <see cref="ChecksRepeat"/>).
     /// </summary>
     private static bool KeepsAfterAPlayer(FsmState state) {
         return Array.Exists(state.Actions, action => action.Enabled && GamePatcher.MovesAfterAPlayer(action));
@@ -5332,13 +5306,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether an action looks at where the players are: one of the kinds that do (see
     /// <see cref="PlayerWayActionTypes"/>) that decides where its state goes by what it reads, or looks at anything
-    /// else than its creature (see Entity.Action.FsmReader.LooksOnlyAtItsCreature). A needle of the boss at the
-    /// end of the second act, which reads where it is itself as it flies to where it strikes from, waited there for the
-    /// scene host's step and was put where the scene host's was, after it had stopped there or while it was still on
-    /// its way, up to 2.3 away, and so as it flew back to its hand, up to 11.7 away (the user's log of 11-22; USER
-    /// "我这边针都摆好了为什么还会动发射位置", "为啥针飞到位置停好之后房主还要挪"). Where it strikes from is where its
-    /// hand aimed, which the hand did as the scene host's. So does one of the kinds that look at a player only now and
-    /// then, where it does (see <see cref="LooksAtPlayersAtTimes"/>).
+    /// else than its creature (see Entity.Action.FsmReader.LooksOnlyAtItsCreature). A needle of the boss at the end of
+    /// the second act, which reads where it is itself as it flies to where it strikes from, waited there for the scene
+    /// host's step and was put where the scene host's was, after it had stopped there or while it was still on its way,
+    /// up to 2.3 away, and so as it flew back to its hand, up to 11.7 away (the user's log of 11-22; the user). Where
+    /// it strikes from is where its hand aimed, which the hand did as the scene host's. So does one of the kinds that
+    /// look at a player only now and then, where it does (see <see cref="LooksAtPlayersAtTimes"/>).
     /// </summary>
     private static bool LooksAtPlayers(FsmStateAction action) {
         return PlayerWayActionTypes.Contains(action.GetType().Name) &&
@@ -5356,12 +5329,12 @@ internal partial class CoopSave {
     /// the player that the state acts on, like the hold of a knight that keeps a caught player within its room as it
     /// lets them go, which reads where they are and puts them back within it. A creature that digs under the ground
     /// bursts out where the player is along it, which each game has a little elsewhere: it would come out in another
-    /// place in each game until the scene host's next step put it where the scene host's came out (11-16 survey; USER
-    /// 11-24 "可以把更多的怪本地化吗"). So does one that finds an object by where that player is, like the platform
-    /// nearest them that the small bone hunter comes up out of, which the step tells (see Entity.ToldValues): each
-    /// game would find its own, by where it has the player, and the hunter would come up out of another platform where
-    /// the player stands between two, until the scene host's next step put it where the scene host's was. One that
-    /// only keeps an object, like a player in a variable, works out nothing to tell.
+    /// place in each game until the scene host's next step put it where the scene host's came out (11-16 survey; the
+    /// user, 11-24). So does one that finds an object by where that player is, like the platform nearest them that the
+    /// small bone hunter comes up out of, which the step tells (see Entity.ToldValues): each game would find its own,
+    /// by where it has the player, and the hunter would come up out of another platform where the player stands between
+    /// two, until the scene host's next step put it where the scene host's was. One that only keeps an object, like a
+    /// player in a variable, works out nothing to tell.
     /// </summary>
     private static bool LooksAtPlayersAtTimes(FsmStateAction action) {
         return Entity.Action.ActionRegistry.TargetedWherePlayerActionTypes.Contains(action.GetType().Name) &&
@@ -5377,13 +5350,13 @@ internal partial class CoopSave {
     /// itself: each game would put it where it has that player, a little elsewhere in each, and the creature would come
     /// at another place in each game until the scene host's next step put it where the scene host's was. Its step in is
     /// the scene host's, whose first look at the player looks where the scene host's game had them (see
-    /// OwnCreatures.TargetThere): what looks at the players goes by the scene host's game (USER 11-25 "看人的部分听房主";
-    /// "客机就不应该挑招"). So does one that reads once, as it starts, where that player is, and puts something by that,
-    /// at once or over a while, like the strings that fall on them, the cross of slashes, the place that a digger comes
-    /// up at: where this game got to the state before the word of it came, a string fell 5.0 from where it fell there
-    /// (both logs of 11-29, 20:53:50.567). Not in a state that does something to the player, like a catch that puts a
-    /// stand-in of the caught player where they are, which is about the player caught (see
-    /// GamePatcher.LooksAtAPlayerByMake), found once for each state.
+    /// OwnCreatures.TargetThere): what looks at the players goes by the scene host's game (the user, 11-25). So does
+    /// one that reads once, as it starts, where that player is, and puts something by that, at once or over a while,
+    /// like the strings that fall on them, the cross of slashes, the place that a digger comes up at: where this game
+    /// got to the state before the word of it came, a string fell 5.0 from where it fell there (both logs of 11-29,
+    /// 20:53:50.567). Not in a state that does something to the player, like a catch that puts a stand-in of the caught
+    /// player where they are, which is about the player caught (see GamePatcher.LooksAtAPlayerByMake), found once for
+    /// each state.
     /// </summary>
     private bool PlacesByPlayer(FsmState state) {
         if (!_placesByPlayer.TryGetValue(state, out var places)) {
@@ -5450,17 +5423,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a state machine of a creature that every game runs by itself ends a run at the player it goes after
-    /// by a way out of its state, as the creature runs past them or comes near enough to them (see
-    /// <see cref="RunEndOf"/>, <see cref="RunsPastSpeed"/>). Each game takes it by itself, against the same player,
-    /// whom the scene host's game chose: where the creature stops is where it gets past them, which comes out a little
-    /// elsewhere only where that player moves within a moment, and what it does next goes by the scene host's again,
-    /// like whether it turns round to them. Waiting for the scene host's step, it ran on past them until the step came,
-    /// and was put back where the scene host's had stopped: the big pilgrim that charges ran on 0.26 s in the user's
-    /// game after it had passed Luminary's figure by two, as her game stood still for a moment at the hurt that it gave
-    /// her there, and was put back 2.9 (the user's log of 11-29, 14:48:54.689 and 14:48:54.947; USER "有个比较大只的，会冲
-    /// 的朝圣者怪好像有点问题？我这里它会瞬移", "就这么看吧"; USER 11-30 "这和沙克拉的冲人一致，其他冲人的怪也可以沿用"). Not
-    /// in a state that moves it after a player all along (see <see cref="KeepsAfterAPlayer"/>).
+    /// Whether a state machine of a creature that every game runs by itself ends a run at the player it goes after by a
+    /// way out of its state, as the creature runs past them or comes near enough to them (see <see cref="RunEndOf"/>,
+    /// <see cref="RunsPastSpeed"/>). Each game takes it by itself, against the same player, whom the scene host's game
+    /// chose: where the creature stops is where it gets past them, which comes out a little elsewhere only where that
+    /// player moves within a moment, and what it does next goes by the scene host's again, like whether it turns round
+    /// to them. Waiting for the scene host's step, it ran on past them until the step came, and was put back where the
+    /// scene host's had stopped: the big pilgrim that charges ran on 0.26 s in the user's game after it had passed the
+    /// partner's figure by two, as her game stood still for a moment at the hurt that it gave her there, and was put
+    /// back 2.9 (the user's log of 11-29, 14:48:54.689 and 14:48:54.947; the user; the user, 11-30). Not in a state
+    /// that moves it after a player all along (see <see cref="KeepsAfterAPlayer"/>).
     /// </summary>
     /// <param name="fsm">The state machine, in the state that the way goes out of.</param>
     /// <param name="eventName">The event of the way.</param>
@@ -5496,7 +5468,7 @@ internal partial class CoopSave {
     /// the event goes to leads on to one state alone, as the stop after a run does: a state with several ways on picks
     /// the next move, which stays the scene host's, and so does one whose looks at the player lead elsewhere, for such
     /// a switch (see <see cref="PicksByPlayers"/>). Waiting for the scene host's step, the swoop went on until it came,
-    /// and was put back by up to 9.9, 12 times in Luminary's log of 11-29 (20:05:14.069 and after).
+    /// and was put back by up to 9.9, 12 times in the partner's log of 11-29 (20:05:14.069 and after).
     ///
     /// A look made once, by which the state picks its way on, is a pick like any other, which stays the scene host's
     /// too: whether a creature has passed the player as it turns to charge again or stops. Found once for each state
@@ -5621,25 +5593,25 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a state that goes by where the players are (see GoesByPlayers) goes on by an event by what its creature
-    /// does itself, which each game takes by itself, as its own creature does it (USER 11-29 "分开吧，说实话如果再做两件
-    /// 事，本就应该解耦"): every action of the state that sends the event is one of the kinds that test a number or a
-    /// switch, where the creature is against a mark, what a wall or the ground does to it, or the end of a while (see
-    /// <see cref="OwnWayActionTypes"/>), or sends it as it runs its course, given no player (see IsPlayerLook) and
-    /// testing no value that may hold what a look at a player found, a roll or a value that each game has for itself
-    /// (see ValuesNotOfItsOwn). The conch flyers of the coral patrol between two points of their own, turning as they
-    /// come within a unit of one, as they look out for a player to strike at: waiting for the scene host's step to
-    /// turn, they flew on past their point and were put back where the scene host's turned, 2 to 7 away, 50 times in
-    /// the user's log of 11-29, and the skater of the ponds where it bumps into a wall, 3.9. A blow that takes the same
-    /// way is told apart as it is made (see CoopHits), like that which breaks a stalactite as it falls. What the state
-    /// picks by where the players are, at random or by such a value, stays the scene host's, and so does a way that
-    /// something else tells it, or that it takes as all its actions are through (see IsWaitedFor), and every way out of
-    /// a state that moves the creature after a player all along (see KeepsAfterAPlayer). So does what such a pick left:
-    /// a way by a test made once, after a look at the players, a test of what one found, of its health or of a value
-    /// that something else gives each game (see LookedOrGivenValuesOf) that may have sent the state on elsewhere, or as
-    /// the state finishes, where such a one was made once. A creature that did not evade the player near it recovers
-    /// so, and the foreman of the docks, in a game that still had the lava coming where the scene host's had it gone,
-    /// would go into its combo by where it stood. Found once for each state and event, but anew each time that the
-    /// state machine is in the state, as it may be given something only as it goes there.
+    /// does itself, which each game takes by itself, as its own creature does it (the user, 11-29): every action of the
+    /// state that sends the event is one of the kinds that test a number or a switch, where the creature is against a
+    /// mark, what a wall or the ground does to it, or the end of a while (see <see cref="OwnWayActionTypes"/>), or
+    /// sends it as it runs its course, given no player (see IsPlayerLook) and testing no value that may hold what a
+    /// look at a player found, a roll or a value that each game has for itself (see ValuesNotOfItsOwn). The conch
+    /// flyers of the coral patrol between two points of their own, turning as they come within a unit of one, as they
+    /// look out for a player to strike at: waiting for the scene host's step to turn, they flew on past their point and
+    /// were put back where the scene host's turned, 2 to 7 away, 50 times in the user's log of 11-29, and the skater of
+    /// the ponds where it bumps into a wall, 3.9. A blow that takes the same way is told apart as it is made (see
+    /// CoopHits), like that which breaks a stalactite as it falls. What the state picks by where the players are, at
+    /// random or by such a value, stays the scene host's, and so does a way that something else tells it, or that it
+    /// takes as all its actions are through (see IsWaitedFor), and every way out of a state that moves the creature
+    /// after a player all along (see KeepsAfterAPlayer). So does what such a pick left: a way by a test made once,
+    /// after a look at the players, a test of what one found, of its health or of a value that something else gives
+    /// each game (see LookedOrGivenValuesOf) that may have sent the state on elsewhere, or as the state finishes, where
+    /// such a one was made once. A creature that did not evade the player near it recovers so, and the foreman of the
+    /// docks, in a game that still had the lava coming where the scene host's had it gone, would go into its combo by
+    /// where it stood. Found once for each state and event, but anew each time that the state machine is in the state,
+    /// as it may be given something only as it goes there.
     /// </summary>
     private bool GoesOnByItself(FsmState state, string eventName) {
         if (KeepsAfterAPlayer(state)) {
@@ -6051,15 +6023,14 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself makes moves of it: one with a state that
     /// goes by where the players are, whose steps tell where the creature is as it makes a move, the only ones that may
-    /// put it where the scene host's is (USER 11-18 "不如位置校准只在出招时做", "因为出招的时候必定携带位置信息"). One that makes
-    /// none, like the count of the knight's stun, took a step of the scene host's at each blow, which put the creature
-    /// where the scene host's was as it counted the blow there, a moment on in its move and before the knockback of a
-    /// blow of this game's player there (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部
-    /// 分位移"; the user's log: 33 of the 67 puts of a unit or more were the count's). Nor does one that only watches
-    /// the players for the moves of another, like how long a player stands above a roach, whose own state machine reads
-    /// it as it makes its moves (see <see cref="OnlyWatches"/>): it went in and out as a player came over and left, and
-    /// put the roach where the scene host's was each time, in the middle of its moves, once 29.1 away (Luminary's log
-    /// of 11-28, 16:39:43.675).
+    /// put it where the scene host's is (the user, 11-18). One that makes none, like the count of the knight's stun,
+    /// took a step of the scene host's at each blow, which put the creature where the scene host's was as it counted
+    /// the blow there, a moment on in its move and before the knockback of a blow of this game's player there (the
+    /// user, 11-18; the user's log: 33 of the 67 puts of a unit or more were the count's). Nor does one that only
+    /// watches the players for the moves of another, like how long a player stands above a roach, whose own state
+    /// machine reads it as it makes its moves (see <see cref="OnlyWatches"/>): it went in and out as a player came over
+    /// and left, and put the roach where the scene host's was each time, in the middle of its moves, once 29.1 away
+    /// (the partner's log of 11-28, 16:39:43.675).
     /// </summary>
     private bool MakesMoves(Fsm fsm) {
         if (!_makesMoves.TryGetValue(fsm, out var makes)) {
@@ -6076,16 +6047,16 @@ internal partial class CoopSave {
     /// that do what they do to another object (see <see cref="ActsOnAnotherObject"/>), which moves nothing of it: the
     /// shield of the guard with the spear and shield, which its own state machine holds up while the guard faces the
     /// player it goes after, put the guard where the scene host's was each time it turned to or from them, in the
-    /// middle of its moves, up to 3.7 away (the user's log of 11-29, 14:39:15.766; USER "还有这个士兵。。。感觉有点问题").
-    /// The silk sucker's suck, which puts its threads and their glow on the player it sucks, put it 0.7 to 3.1 away
-    /// every quarter of a second while it sucked (the user's log of 11-29, 14:48:05.851 on). The roach keeper's guard
-    /// against nails from below, up as the player it goes after comes under it, put it 1.0 away (the user's log of
-    /// 11-28, 16:43:59.927). And the shots of a mosquito, which the state that fires it off tells it before it does,
-    /// set it going as it went before that, and so stopped it (from the game's files, 12-01). So did what throws seekers
-    /// at a player who stays over the head of a boss, which the head's own state machine tells to stop as its charge
-    /// starts: the head lost the speed that it draws back with first in the game that followed, 16 of its charges of one
-    /// kind ended 9 further on there and 7 of 8 of the other kind 7 further, and it was at the wall 0.4 to 0.9 s sooner,
-    /// and so were the rocks that it brings down (both logs of 12-21).
+    /// middle of its moves, up to 3.7 away (the user's log of 11-29, 14:39:15.766; the user). The silk sucker's suck,
+    /// which puts its threads and their glow on the player it sucks, put it 0.7 to 3.1 away every quarter of a second
+    /// while it sucked (the user's log of 11-29, 14:48:05.851 on). The roach keeper's guard against nails from below,
+    /// up as the player it goes after comes under it, put it 1.0 away (the user's log of 11-28, 16:43:59.927). And the
+    /// shots of a mosquito, which the state that fires it off tells it before it does, set it going as it went before
+    /// that, and so stopped it (from the game's files, 12-01). So did what throws seekers at a player who stays over
+    /// the head of a boss, which the head's own state machine tells to stop as its charge starts: the head lost the
+    /// speed that it draws back with first in the game that followed, 16 of its charges of one kind ended 9 further on
+    /// there and 7 of 8 of the other kind 7 further, and it was at the wall 0.4 to 0.9 s sooner, and so were the rocks
+    /// that it brings down (both logs of 12-21).
     /// </summary>
     private static bool OnlyWatches(Fsm fsm) {
         return fsm.States.All(
@@ -6105,7 +6076,7 @@ internal partial class CoopSave {
     /// itself, at the player whom the creature goes after in every game. Its steps were the scene host's before and put
     /// the flyer where that one was at each turn and each change of how it flew, also in the middle of a move that it
     /// played here by itself: three times within one slash, 1.0, 1.6 and 2.8 away, as its clip of flying began there
-    /// (Luminary's log of 12-12, 20:27:53.955 on; USER "我朋友说怪经常顿住然后乱闪").
+    /// (the partner's log of 12-12, 20:27:53.955 on; the user).
     /// </summary>
     private bool OnlyShows(Fsm fsm) {
         if (!_onlyShows.TryGetValue(fsm, out var shows)) {
@@ -6152,11 +6123,9 @@ internal partial class CoopSave {
     /// it counts too, as the knockback of the blow starts, which moves the creature only over the next moment: as it
     /// was there as it took such a step is as it was before the knockback. The game of the player who struck had the
     /// blow and its knockback a moment before the step came, and so had every other game, which that player's game told
-    /// of the blow at once: each goes on from such a step as its creature goes (USER 11-19 "击退本身已经不把怪拉回去了。晕倒凭
-    /// 什么在还没击退的时候就把位置发过来？").
-    /// So does a thing that makes no moves, at a step that another creature told it to take, which had put it in place
-    /// for it there (see <see cref="IsThrown"/>), and whatever a member who has just come in finds, which their room put
-    /// where it starts.
+    /// of the blow at once: each goes on from such a step as its creature goes (the user, 11-19). So does a thing that
+    /// makes no moves, at a step that another creature told it to take, which had put it in place for it there (see
+    /// <see cref="IsThrown"/>), and whatever a member who has just come in finds, which their room put where it starts.
     /// </summary>
     private bool MovesAt(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount == OwnToldPart || MakesMoves(fsm) && update.PartCount != OwnStruckPart ||
@@ -6176,11 +6145,11 @@ internal partial class CoopSave {
     /// one did (see <see cref="MovesAt"/>) where it is here: a step that a blow of the scene host's player set off
     /// there or that strikes back at a blow, but of one out of sight here (see <see cref="IsUnseen"/>), and one whose
     /// move puts it at a place of its own (see <see cref="KeepsItsPlace"/>). Any other is put where that one was,
-    /// however near: one within 3 of it kept its place before, drifted a little at each move and was set back by 3
-    /// and more at once (USER 12-04 "不要超过3格才拉呢，每次看人的动作都校准，差的不多也校准"). The knight that a slash of the
-    /// user's stunned in its run-up had run on past the user in Luminary's game, faced the other way there and was
-    /// thrown off the other way into its stun (Luminary's log of 11-19, 20:39:14.575; USER "第一次瘫痪，我是向右飞针的，但是我朋友那边boss是向
-    /// 左弹开虚弱的"): it faces as there now, and looks at the player beside it as there.
+    /// however near: one within 3 of it kept its place before, drifted a little at each move and was set back by 3 and
+    /// more at once (the user, 12-04). The knight that a slash of the user's stunned in its run-up had run on past the
+    /// user in the partner's game, faced the other way there and was thrown off the other way into its stun (the
+    /// partner's log of 11-19, 20:39:14.575; the user): it faces as there now, and looks at the player beside it as
+    /// there.
     /// </summary>
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
@@ -6221,10 +6190,10 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a creature in a fight starts a move with a step of the scene host's that it takes by itself, as it
     /// picked that move at random by the same dice as there: it is put level with the scene host's there, like at a
-    /// move that looks where the players are, which waits for that game's (USER 12-22 "不看人的步骤不等房主不代表不用房主发来的
-    /// 信息校准啊"). What goes round by itself outside a fight is made level as it goes on (see CoopSave.OwnRounds). A
-    /// hunter that was stunned in the air came down 4.7 from where it did there, and leapt, dived and called its spikes
-    /// up there for 3.3 s (two test games, 12-23).
+    /// move that looks where the players are, which waits for that game's (the user, 12-22). What goes round by itself
+    /// outside a fight is made level as it goes on (see CoopSave.OwnRounds). A hunter that was stunned in the air came
+    /// down 4.7 from where it did there, and leapt, dived and called its spikes up there for 3.3 s (two test games,
+    /// 12-23).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="left">The state that it leaves with the step.</param>
@@ -6236,16 +6205,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature here, put at a place where another game has it, would touch the local player there with a part
-    /// of it that hurts them (see Catches.WouldTouchTheLocalPlayer): it is not put there, and goes on from where it is,
-    /// at the start of a move (see <see cref="StaysAtPut"/>), in one after a player (see CoopSave.OwnFollows), at what
-    /// something outside told it (see <see cref="StaysNear"/>) and where it is moved on by as much as it is late (see
-    /// CoopSave.OwnCatchUp). Of the hurts of the user's game of 12-05 that came after a creature was put half a unit and
-    /// more, four came from its body within 0.06 s, after a put of up to 4.6 (19:36:40.668) (USER 12-06: "那个出招挪动，
-    /// 导致偏一点点被打到，改成如果挪动位置会碰到大黄蜂就不挪呢", "挪位置去做吧"; of a creature after the partner that is put
-    /// more than 3 units off, onto a player who stands by, 12-22: "可以"). Not asked where a member who has just come in
-    /// is told where it is, in a catch or another move that a player's game leads, which plays where that player is,
-    /// nor of a thing that flies by itself and goes off where it hit a player (see <see cref="IsFlyingThing"/>).
+    /// Whether a creature here, put at a place where another game has it, would touch the local player there with a
+    /// part of it that hurts them (see Catches.WouldTouchTheLocalPlayer): it is not put there, and goes on from where
+    /// it is, at the start of a move (see <see cref="StaysAtPut"/>), in one after a player (see CoopSave.OwnFollows),
+    /// at what something outside told it (see <see cref="StaysNear"/>) and where it is moved on by as much as it is
+    /// late (see CoopSave.OwnCatchUp). Of the hurts of the user's game of 12-05 that came after a creature was put half
+    /// a unit and more, four came from its body within 0.06 s, after a put of up to 4.6 (19:36:40.668) (the user,
+    /// 12-06; of a creature after the partner that is put more than 3 units off, onto a player who stands by, 12-22).
+    /// Not asked where a member who has just come in is told where it is, in a catch or another move that a player's
+    /// game leads, which plays where that player is, nor of a thing that flies by itself and goes off where it hit a
+    /// player (see <see cref="IsFlyingThing"/>).
     /// </summary>
     private static bool WouldTouchAt(GameObject creature, Vector2 place) {
         var by = place - (Vector2) OwnCreatures.BodyOf(creature).position;
@@ -6263,10 +6232,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a creature that every game runs by itself is near enough to where that of another game was, as something
-    /// outside told it of something there, to be told the same where it is here (see <see cref="OwnCreatureNear"/>;
-    /// USER 12-01 "着重于演出的，就并不需要卡的这么死"), or would touch the local player there (see
-    /// <see cref="WouldTouchAt"/>). Not one out of sight here (see <see cref="IsUnseen"/>). What is wrong of where it is
-    /// does not grow: it is put where the scene host's was as it makes its next move (see <see cref="StaysWhereItIs"/>).
+    /// outside told it of something there, to be told the same where it is here (see <see cref="OwnCreatureNear"/>; the
+    /// user, 12-01), or would touch the local player there (see <see cref="WouldTouchAt"/>). Not one out of sight here
+    /// (see <see cref="IsUnseen"/>). What is wrong of where it is does not grow: it is put where the scene host's was
+    /// as it makes its next move (see <see cref="StaysWhereItIs"/>).
     /// </summary>
     private static bool StaysNear(GameObject creature, CoopSaveUpdate update) {
         var place = new Vector2(update.Values[0], update.Values[1]);
@@ -6301,8 +6270,8 @@ internal partial class CoopSave {
     /// is or where it is itself (see <see cref="FindsAPlace"/>). The move takes it there from where it is here, as from
     /// where it was there: put where the scene host's was as the step came, a blade of the boss at the end of the
     /// second act, a moment behind, still on its way back to its hand here as its next strike came, jumped to where it
-    /// was there, up to 9.7 away, and flew from there to where it strikes from, which its hand had set as there
-    /// (Luminary's log of 11-22, 20:48:39.133; USER 11-23 "那指刃不就是只是要正常走下一招飞过去吗", "为啥要瞬移过去").
+    /// was there, up to 9.7 away, and flew from there to where it strikes from, which its hand had set as there (the
+    /// partner's log of 11-22, 20:48:39.133; the user, 11-23).
     /// </summary>
     private bool PutsItselfOnItsWay(Fsm fsm, string stateName) {
         if (!_putsItself.TryGetValue((fsm, stateName), out var puts)) {
@@ -6557,7 +6526,7 @@ internal partial class CoopSave {
     /// where it does not, which it keeps until it does, or until they are past that here (see
     /// <see cref="UpdateKeptSteps"/>). Taken as it came, such a step was ahead of the creature: the brawler of the
     /// coral, 0.7 s behind, was told there to break the spikes in its way as it still drew itself up for its jump here,
-    /// and to stop it again as it had just left the ground, and broke none of them in the jump (Luminary's log of
+    /// and to stop it again as it had just left the ground, and broke none of them in the jump (the partner's log of
     /// 11-29, 19:46:30.845 to 19:46:32.212). So were 74 steps of that evening more than 0.05 s ahead of what told them.
     /// So is what another creature told it there, by a step that it keeps or that has just come, which that one tells
     /// it here too (see <see cref="ToldKey"/>).
@@ -6669,12 +6638,11 @@ internal partial class CoopSave {
     /// Its health, as it reads it to choose a part of its fight by (GetHP), or checks it against a mark (see
     /// <see cref="ChecksHealth"/>): it comes under the mark of the next part at another blow in each game, and the
     /// giant driller, a blow short of it in one game, chose a move of its first part there while the scene host's
-    /// roared into its second (review of d71f2ce; USER 11-17 "我说白了血条听房主的"). So at a check of the mark too,
-    /// also where the creature repeats a blow by itself there: the last boss went on to the last part of its fight at
-    /// 515 health in a game that followed the one in which it had picked another move at 575, as the check took the
-    /// runner's step only where it had come already (two test games, 12-24; so went 4 of 3094 checks in all the
-    /// fights; ruled 12-24). What it does as it has none goes by the scene host's word that it has none (see
-    /// CoopSave.OwnHealth).
+    /// roared into its second (review of d71f2ce; the user, 11-17). So at a check of the mark too, also where the
+    /// creature repeats a blow by itself there: the last boss went on to the last part of its fight at 515 health in a
+    /// game that followed the one in which it had picked another move at 575, as the check took the runner's step only
+    /// where it had come already (two test games, 12-24; so went 4 of 3094 checks in all the fights; ruled 12-24). What
+    /// it does as it has none goes by the scene host's word that it has none (see CoopSave.OwnHealth).
     ///
     /// The save of the player of the game (a test of PlayerData, or what GetPlayerData stores), which differs between
     /// players: the last judge, at the first sight of the player, threw its censer in a game whose player had never met
@@ -6705,8 +6673,8 @@ internal partial class CoopSave {
     /// A value that it reads off a state machine of its own creature that watches the players (see
     /// <see cref="WatchedValueStoredBy"/>), like how long a player has stood above a roach, by which the roach chooses
     /// whether it barks up at them and then leaps up or runs off: the watcher goes in and out at the scene host's
-    /// steps, but counts by the frames of each game, a moment behind there, and each game chose by its own count
-    /// (USER 11-29 "可是巡逻怪看到人了这种在之前不就应该归入看人出招那类里？为什么之前没有由房主判断").
+    /// steps, but counts by the frames of each game, a moment behind there, and each game chose by its own count (the
+    /// user, 11-29).
     /// </summary>
     private bool ChoosesByOwnValue(FsmState state) {
         if (ChecksHealth(state)) {
@@ -6880,15 +6848,14 @@ internal partial class CoopSave {
     /// Holds a creature that every game runs by itself still as a state machine of it waits for the scene host's step
     /// in a check, which the game goes on from as it comes to it, with nothing of it running that would move the
     /// creature: the body went on as fast as the state before had it, out of the dash of the phantom of the organ 9.8
-    /// in a quarter of a second, and was put back by the scene host's step (the user's log of 12-01, 21:17:12.605;
-    /// USER "还有幽影也有会冲出去的bug？"). The next step starts as fast as the creature went (see
-    /// <see cref="GoOnFromCheck"/>). A state that moves it, like one that goes after a player, goes on with that. So is
-    /// one held at the end of a state, which is through, as it waits for the game that it was handed to to start it (see
-    /// <see cref="WaitsForStart"/>), but in a knockback: where it ends is where the scene host's goes on from. Not by a
-    /// state machine that never moves the creature, while the one that does goes on: the last boss of the second act,
-    /// whose attacks are a state machine of their own that waited there for its hands, stood where it was for 3.9 s of
-    /// its other one's moves, and dashed 18 in the game that ran it and 1 in the other (two test games, 12-23).
-    /// Whether it holds it.
+    /// in a quarter of a second, and was put back by the scene host's step (the user's log of 12-01, 21:17:12.605; the
+    /// user). The next step starts as fast as the creature went (see <see cref="GoOnFromCheck"/>). A state that moves
+    /// it, like one that goes after a player, goes on with that. So is one held at the end of a state, which is
+    /// through, as it waits for the game that it was handed to to start it (see <see cref="WaitsForStart"/>), but in a
+    /// knockback: where it ends is where the scene host's goes on from. Not by a state machine that never moves the
+    /// creature, while the one that does goes on: the last boss of the second act, whose attacks are a state machine of
+    /// their own that waited there for its hands, stood where it was for 3.9 s of its other one's moves, and dashed 18
+    /// in the game that ran it and 1 in the other (two test games, 12-23). Whether it holds it.
     /// </summary>
     /// <param name="fsm">The state machine, in the state that it waits in.</param>
     /// <param name="through">Whether that state is through.</param>
@@ -7044,10 +7011,9 @@ internal partial class CoopSave {
     /// <see cref="LocalBlowAnswerWait"/> where neither comes, after which the newest of them is taken (see
     /// <see cref="UpdateAwaitedBlows"/>), or a later one as it comes. Such a step is let go of where a blow there can
     /// turn the creature from its state into what the blow set off here (see <see cref="CanTurnInto"/>), as that is
-    /// this game's to play (USER 11-17 "本地化就是为了让自己的怪是活的"): the boss at the end of the second act, killed
-    /// by the user's blow here, rose and roared once more, moved 14 units, and two of its blades set off to strike, by
-    /// steps of its fight that Luminary's game took in the 0.36 s before it had the blow (the user's log of 11-21,
-    /// 21:52:36.194 to 36.656).
+    /// this game's to play (the user, 11-17): the boss at the end of the second act, killed by the user's blow here,
+    /// rose and roared once more, moved 14 units, and two of its blades set off to strike, by steps of its fight that
+    /// the partner's game took in the 0.36 s before it had the blow (the user's log of 11-21, 21:52:36.194 to 36.656).
     /// </summary>
     private bool AwaitsLocalBlow(Fsm fsm) {
         if (!_awaitedBlows.TryGetValue(fsm, out var awaited)) {
@@ -7185,17 +7151,16 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells the game of another player that this one, the scene host's, is through with a blow or touch of theirs on a
     /// creature that every game runs by itself, or on a part of it, after the steps that it set off here, if any (see
-    /// <see cref="OwnStrikeDonePart"/>). A blow that came after the creature had left what it set off in
-    /// the game of the player who struck, like a stun that a blow of this game's player had ended, set off nothing
-    /// here, and that game waited for an answer for a second, its creature held in the stun: the map seller that the
-    /// user struck at 16:42:26.849, which Luminary's blow had woken at 26.899 there, rose only at 27.850 in the user's
-    /// game and leapt 14 units, and the boss at the end of the second act, struck at 16:32:00.807, lay there until
-    /// 01.807, while its hands struck from both sides by Luminary's steps (the user's log of 11-22; USER
-    /// "第一次晕的时候针出了从两边射的招式", "那为啥不告诉我醒了啊", "可是为什么怪本身会多晕一秒"). What is left of a creature
-    /// that is gone, like the ball that a bomber lets go of as it dies, takes strikes for as long as it is there, and
-    /// has no creature that would wait. Told on every way that this game gets through a strike, not only where it
-    /// played it: where the part was switched off or could not be struck here, or the replay threw, the other game
-    /// waited a second for it and then put its creature back into a step from before the blow (see CoopHits.Take;
+    /// <see cref="OwnStrikeDonePart"/>). A blow that came after the creature had left what it set off in the game of
+    /// the player who struck, like a stun that a blow of this game's player had ended, set off nothing here, and that
+    /// game waited for an answer for a second, its creature held in the stun: the map seller that the user struck at
+    /// 16:42:26.849, which the partner's blow had woken at 26.899 there, rose only at 27.850 in the user's game and
+    /// leapt 14 units, and the boss at the end of the second act, struck at 16:32:00.807, lay there until 01.807, while
+    /// its hands struck from both sides by the partner's steps (the user's log of 11-22; the user). What is left of a
+    /// creature that is gone, like the ball that a bomber lets go of as it dies, takes strikes for as long as it is
+    /// there, and has no creature that would wait. Told on every way that this game gets through a strike, not only
+    /// where it played it: where the part was switched off or could not be struck here, or the replay threw, the other
+    /// game waited a second for it and then put its creature back into a step from before the blow (see CoopHits.Take;
     /// ruled 12-24).
     /// </summary>
     /// <param name="struck">What the blow or touch reached, of a creature that this game runs, or ran as the strike
@@ -7428,18 +7393,17 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Keeps a step of the scene host's that a state machine does not get to by itself while it is still on its way
-    /// to steps of the scene host's before it that it gets to by itself (see <see cref="KeepOwnStep"/>), in a line
-    /// with every step after it of the creature's state machines and of its parts, as they came (see
-    /// <see cref="InLine"/>), until it is through its move here (see <see cref="UpdateStepsInLine"/>), or is set onto
-    /// them half a second after the first of the steps before it came (see <see cref="UpdateKeptSteps"/>), and every
-    /// blow of another player on its creature too (see <see cref="LinesUp"/>). Taken as it came, after the steps before
-    /// it, all at once, the map seller, still in the air in her stomp here a moment behind, was put down where the
-    /// scene host's had landed, 6.7 away, and set into her next move (Luminary's log of 11-22, 20:39:03.332; USER
-    /// 11-23 " 都说了多少遍了让客机一招演完，怎么还会有沙克拉被直接拉到地上的道理？"). So does one that is still on its way to where the scene host's
-    /// was (see <see cref="StillOnItsWay"/>). Not one on a way of its own from a blow or a hurt here, nor one that
-    /// does not get to the first of the steps before it by itself any more, whose steps are taken as they came at
-    /// once (see <see cref="TakeKeptSteps"/>). Whether it keeps the step.
+    /// Keeps a step of the scene host's that a state machine does not get to by itself while it is still on its way to
+    /// steps of the scene host's before it that it gets to by itself (see <see cref="KeepOwnStep"/>), in a line with
+    /// every step after it of the creature's state machines and of its parts, as they came (see <see cref="InLine"/>),
+    /// until it is through its move here (see <see cref="UpdateStepsInLine"/>), or is set onto them half a second after
+    /// the first of the steps before it came (see <see cref="UpdateKeptSteps"/>), and every blow of another player on
+    /// its creature too (see <see cref="LinesUp"/>). Taken as it came, after the steps before it, all at once, the map
+    /// seller, still in the air in her stomp here a moment behind, was put down where the scene host's had landed, 6.7
+    /// away, and set into her next move (the partner's log of 11-22, 20:39:03.332; the user, 11-23). So does one that
+    /// is still on its way to where the scene host's was (see <see cref="StillOnItsWay"/>). Not one on a way of its own
+    /// from a blow or a hurt here, nor one that does not get to the first of the steps before it by itself any more,
+    /// whose steps are taken as they came at once (see <see cref="TakeKeptSteps"/>). Whether it keeps the step.
     /// </summary>
     private bool KeepsForAfterMove(ClientPlayerData player, Fsm fsm, CoopSaveUpdate update) {
         if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart || _ownWays.Contains(fsm)) {
@@ -7509,25 +7473,23 @@ internal partial class CoopSave {
     /// Has a step of the scene host's of a state machine of a creature that every game runs by itself, which it did not
     /// take here already, wait in the creature's line unlooked at (see <see cref="InLine"/>): behind the steps of that
     /// game's there that came before it, or, before every one there or with none, behind a step of that game's that
-    /// came before it of another state machine of the creature, or of a part of it, that that one still holds here
-    /// (see <see cref="HeldBefore"/>). The steps of a creature go in the order that the scene host's game took them,
-    /// whichever of its state machines took each (USER 12-09 "房主那边每一步传过来校对，就像房主那边的轨迹"), and one is
-    /// looked at, whether the state machine gets to it by itself or is put there, once what the steps before it tell
-    /// it is told (USER 12-16 "就不能看一眼然后发现能到就不要觉得翅膀自己走不到了吗", "你能不能改到位啊"). Looked at as it
-    /// came, a step was looked at before what told it: the second state machine of a pirate on wings, which the first
-    /// tells to beat them as it rises from its slam, was not to be told so any more, as the first played its slam at
-    /// the local player here by itself, its steps out of the slam held for the end of it; it was put at once, its clip
-    /// of the flight in place of that of the slam, by the end of which the first rises from it, and the pirate lay in
-    /// the slam on the ground for 2.4 to 5.4 s, hurt whoever touched it there, and was then put up to 10.6 away
-    /// (Luminary's log of 12-12, 20:26:30, 20:27:53 and 20:28:19.203). And put ahead of the creature here, a step took
+    /// came before it of another state machine of the creature, or of a part of it, that that one still holds here (see
+    /// <see cref="HeldBefore"/>). The steps of a creature go in the order that the scene host's game took them,
+    /// whichever of its state machines took each (the user, 12-09), and one is looked at, whether the state machine
+    /// gets to it by itself or is put there, once what the steps before it tell it is told (the user, 12-16). Looked at
+    /// as it came, a step was looked at before what told it: the second state machine of a pirate on wings, which the
+    /// first tells to beat them as it rises from its slam, was not to be told so any more, as the first played its slam
+    /// at the local player here by itself, its steps out of the slam held for the end of it; it was put at once, its
+    /// clip of the flight in place of that of the slam, by the end of which the first rises from it, and the pirate lay
+    /// in the slam on the ground for 2.4 to 5.4 s, hurt whoever touched it there, and was then put up to 10.6 away (the
+    /// partner's log of 12-12, 20:26:30, 20:27:53 and 20:28:19.203). And put ahead of the creature here, a step took
     /// the counts of the rolls of its object there with it, which the steps that were yet to come here counted once
     /// more: the hunter of the bone town called its spikes up elsewhere than there (the user's log of 12-06,
     /// 21:31:03.894). A step at a blow waits only behind a step that another state machine is on its way to (see
     /// HeldBefore), not behind a move played here by itself nor the steps in line behind one (review of 3c95bf49: it
-    /// joined those, and its state machine took the blow seconds late). Not
-    /// while this game takes steps in one go, nor a step for a member who has just come in, nor one of a state machine
-    /// on a way of its own or in a move that another player's game leads, which goes by the scene host's steps alone.
-    /// Whether it waits.
+    /// joined those, and its state machine took the blow seconds late). Not while this game takes steps in one go, nor
+    /// a step for a member who has just come in, nor one of a state machine on a way of its own or in a move that
+    /// another player's game leads, which goes by the scene host's steps alone. Whether it waits.
     /// </summary>
     private bool WaitsInLine(ClientPlayerData player, GameObject creature, Fsm fsm, CoopSaveUpdate update) {
         if (_takingKeptSteps || _settingOntoLatest || update.PartCount == OwnToldPart || _ownWays.Contains(fsm) ||
@@ -7809,10 +7771,10 @@ internal partial class CoopSave {
     /// speed, and has not been in the state for as long as that one was. It plays that through before it takes the
     /// step, which cut its way short and put it there: of the 208 times that a creature was put more than 3 away in the
     /// logs of 11-29, 72 were out of a state that it had not been in for as long, as with a boss's jump of 0.4 s, to
-    /// the end of which it was put as it began, 7.4 away (the user's log, 20:58:48.355; USER 11-23 "都说了多少遍了让客机一招演完").
-    /// Not one that waits for the step, nor one out of sight here, nor one that catches a player with it (see
-    /// <see cref="IsOfACatch"/>), nor one that keeps after a player, which goes after the player in each game and is put
-    /// where the scene host's is when far from it (see CoopSave.OwnFollows).
+    /// the end of which it was put as it began, 7.4 away (the user's log, 20:58:48.355; the user, 11-23). Not one that
+    /// waits for the step, nor one out of sight here, nor one that catches a player with it (see
+    /// <see cref="IsOfACatch"/>), nor one that keeps after a player, which goes after the player in each game and is
+    /// put where the scene host's is when far from it (see CoopSave.OwnFollows).
     /// </summary>
     private bool StillOnItsWay(Fsm fsm, CoopSaveUpdate step) {
         if (step.PartCount != 0 || fsm.ActiveState is not { } state || state.Name != step.LeftThere ||
@@ -7838,20 +7800,19 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Sets each creature that every game runs by itself, one of whose state machines has not got by itself to the
-    /// first of the steps of the scene host's that it kept within <see cref="MoveThroughWait"/> of when that step
-    /// came, onto the scene host's latest: that state machine onto those steps, and then in the same go every step of
-    /// the creature that waited in line behind them (see <see cref="InLine"/>), as they came, none of them kept to be
-    /// got to by itself again nor waiting for a move (USER 11-23 "删掉等人吧，还是最简单的两道，一招演完立刻演下一招，和迟了1秒
-    /// 就直接跳到房主传过来最新的状态"; USER 12-16 "就算真的要跳过中间的步骤飞起来好歹也把现在的招在一帧里跳完啊"), up to one
-    /// that still waits behind a step that another state machine of the creature holds here (see
-    /// <see cref="TakeOutOfLine"/>), with no noise on the way to those of each state machine that the scene host's game
-    /// made in the frame of the last of them (see <see cref="_stepsAsIs"/>). The silk boss waited 4.5 s in its lift for
-    /// a moment of a look that never came, with the steps there that it was to get to by itself kept, before a step
-    /// came that it does not get to by itself, and 4.7 s more as that step and those after it, taken at the second of
-    /// the move, waited once more behind the steps kept (the user's log of 11-23, 20:07:35.161 to 20:07:45.367). Not
-    /// one that plays a move here by itself (see <see cref="PlaysOwnMove"/>), which goes on from the latest of the
-    /// steps that come meanwhile once it is through: taken, the steps that it kept took the place of that one, as they
-    /// came before it, and it went on from an older one (review of c0764ad).
+    /// first of the steps of the scene host's that it kept within <see cref="MoveThroughWait"/> of when that step came,
+    /// onto the scene host's latest: that state machine onto those steps, and then in the same go every step of the
+    /// creature that waited in line behind them (see <see cref="InLine"/>), as they came, none of them kept to be got
+    /// to by itself again nor waiting for a move (the user, 11-23; the user, 12-16), up to one that still waits behind
+    /// a step that another state machine of the creature holds here (see <see cref="TakeOutOfLine"/>), with no noise on
+    /// the way to those of each state machine that the scene host's game made in the frame of the last of them (see
+    /// <see cref="_stepsAsIs"/>). The silk boss waited 4.5 s in its lift for a moment of a look that never came, with
+    /// the steps there that it was to get to by itself kept, before a step came that it does not get to by itself, and
+    /// 4.7 s more as that step and those after it, taken at the second of the move, waited once more behind the steps
+    /// kept (the user's log of 11-23, 20:07:35.161 to 20:07:45.367). Not one that plays a move here by itself (see
+    /// <see cref="PlaysOwnMove"/>), which goes on from the latest of the steps that come meanwhile once it is through:
+    /// taken, the steps that it kept took the place of that one, as they came before it, and it went on from an older
+    /// one (review of c0764ad).
     /// </summary>
     private void UpdateKeptSteps() {
         if (_keptOwnSteps.Count == 0) {
@@ -7893,8 +7854,8 @@ internal partial class CoopSave {
             // by itself: the scene host's skater turned at the end of its skim, which the skater here, still skimming,
             // would get to by itself through a bump at a wall; at the end of its skim it waited for the scene host's
             // step out for a second, in 30 of the 45 times in four minutes that it was set onto the scene host's latest
-            // (Luminary's log of 11-28, 16:26:40.200). Or another state machine of the creature told it to go there now
-            // (see ToldOnTheWay). It takes the step, before those that wait for a move of the creature (review of
+            // (the partner's log of 11-28, 16:26:40.200). Or another state machine of the creature told it to go there
+            // now (see ToldOnTheWay). It takes the step, before those that wait for a move of the creature (review of
             // 510bb37: it went behind them, and was taken after them), as the game has it, and gets to the rest of them
             // by itself as before, where it does
             if (holds || cutShort || toldNoMore) {
@@ -8056,16 +8017,16 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Lets a state machine go to a state as the game has it, but while this game sets state machines through steps
-    /// of the scene host's one after another in a frame, those that they kept to get to by themselves (see
+    /// Lets a state machine go to a state as the game has it, but while this game sets state machines through steps of
+    /// the scene host's one after another in a frame, those that they kept to get to by themselves (see
     /// <see cref="TakeKeptSteps"/>) and those up to the latest, half a second behind it (see
     /// <see cref="UpdateKeptSteps"/>): a state on the way, which the next step takes it out of at once, plays no sound
     /// once and shakes no camera (see <see cref="NoisesOnTheWay"/>), as the sounds of all of them would come at once
-    /// and their shakes pile up (USER 11-23 "那就把声音和震屏关了"), and starts no roar that ends with it (see
-    /// <see cref="RoarsInStateAlone"/>). The steps of each state machine that the scene host's
-    /// game made in the frame of the last of them, or of the death that they come before, play as the game has them,
-    /// as they played there at once (see <see cref="_stepsAsIs"/>), from the way into them on, or from where it gets to
-    /// their state by itself (see <see cref="_atStepAsIs"/>), and so do a word of what a step did there among them (see
+    /// and their shakes pile up (the user, 11-23), and starts no roar that ends with it (see
+    /// <see cref="RoarsInStateAlone"/>). The steps of each state machine that the scene host's game made in the frame
+    /// of the last of them, or of the death that they come before, play as the game has them, as they played there at
+    /// once (see <see cref="_stepsAsIs"/>), from the way into them on, or from where it gets to their state by itself
+    /// (see <see cref="_atStepAsIs"/>), and so do a word of what a step did there among them (see
     /// <see cref="TakeWhatStepDid"/>), a move that this game plays by itself, the steps after which wait for its end
     /// (see <see cref="PlaysOwnMove"/>), a step that a state machine kept and waits for now, or that a blow there cut
     /// its state short for (see <see cref="UpdateKeptSteps"/>), and what such a state sets off in other state machines
@@ -8127,16 +8088,15 @@ internal partial class CoopSave {
     /// Has the steps of the scene host's in the line of each creature (see <see cref="InLine"/>) be taken, as they
     /// came, a frame after nothing before the first of them is held here any more, outside of the step of a state
     /// machine: the state machine that plays its move through first got by itself to the last of the steps before them
-    /// (USER 11-23 "一招演完立刻演下一招"), or is no longer on its way to where the scene host's was as it took the
-    /// first of them (see <see cref="StillOnItsWay"/>), and no other state machine of the creature, or of a part of
-    /// it, still holds a step of that game's from before it (see <see cref="HeldFor"/>), as it got there. A blow of
-    /// another player at the head of the line is taken as soon as its thing can take it (see
-    /// <see cref="TakeStrikesAtHead"/>). One that went on a way of its own from a blow or a hurt here meanwhile, or
-    /// that does not get to the first of those by itself any more, takes them now as well, after those, as before (see
-    /// <see cref="TakeKeptSteps"/>), and one that does not get to those in time is set onto them and these (see
-    /// <see cref="UpdateKeptSteps"/>). Where one of them is a step that a state machine of the creature gets to by
-    /// itself again, or one that waits behind a step held here again, the rest wait once more (see
-    /// <see cref="TakeLine"/>).
+    /// (the user, 11-23), or is no longer on its way to where the scene host's was as it took the first of them (see
+    /// <see cref="StillOnItsWay"/>), and no other state machine of the creature, or of a part of it, still holds a step
+    /// of that game's from before it (see <see cref="HeldFor"/>), as it got there. A blow of another player at the head
+    /// of the line is taken as soon as its thing can take it (see <see cref="TakeStrikesAtHead"/>). One that went on a
+    /// way of its own from a blow or a hurt here meanwhile, or that does not get to the first of those by itself any
+    /// more, takes them now as well, after those, as before (see <see cref="TakeKeptSteps"/>), and one that does not
+    /// get to those in time is set onto them and these (see <see cref="UpdateKeptSteps"/>). Where one of them is a step
+    /// that a state machine of the creature gets to by itself again, or one that waits behind a step held here again,
+    /// the rest wait once more (see <see cref="TakeLine"/>).
     /// </summary>
     private void UpdateStepsInLine() {
         if (_stepsInLine.Count == 0) {
@@ -8304,22 +8264,21 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a step of the scene host's, which none that this game took by itself answers (see TakeOwnStep), goes into
-    /// a state that the state machine here is past on its way, as the two games went on from the same state by two of
-    /// its ways (USER 12-06 "改吧", of "房主那一步如果在本机这一招已经走过的地方（顺着这一招往下走能走到本机现在的位置），
-    /// 就丢掉，不往回拉"): the state that the scene host's left for the step, which its step before went to there (see
-    /// NoteStay), leads straight into the state of the step, and into another one, that of the first step here that no
-    /// step of that game answered yet, and from the state of the step, its way on by what the states do themselves
-    /// leads to the state that it is in here (see <see cref="WayOnLeadsTo"/>). The way on alone let go of steps that
-    /// the state machine here was behind on (review of d961962): the next swing of a part, which tells only the steps
-    /// that the others wait for, back in the stand that the swing ends in here, and the next stab of the boss with the
-    /// shield, still at the end of its stab here after its catch, as the stab leads on there. Not one that a way out of
-    /// the state here leads into, which is its next step, as a walk that the scene host's took out of the stand that
-    /// the walk ends in (see <see cref="WayInto"/>), nor one for a member who has just come in, whose creature is put
-    /// into the step from where the room started it. Nor one out of a state that picks a move at random, which starts
-    /// the move picked there, all of it yet to come here: the showman of the stage picked to whirl there with 352
-    /// health, at a blow of this game's player that was yet to be taken off, and roared here with 349, under the 350
-    /// of its second part, so that each game played a move of its own for 2.5 s (two test games, 12-24).
+    /// Whether a step of the scene host's, which none that this game took by itself answers (see TakeOwnStep), goes
+    /// into a state that the state machine here is past on its way, as the two games went on from the same state by two
+    /// of its ways (the user, 12-06): the state that the scene host's left for the step, which its step before went to
+    /// there (see NoteStay), leads straight into the state of the step, and into another one, that of the first step
+    /// here that no step of that game answered yet, and from the state of the step, its way on by what the states do
+    /// themselves leads to the state that it is in here (see <see cref="WayOnLeadsTo"/>). The way on alone let go of
+    /// steps that the state machine here was behind on (review of d961962): the next swing of a part, which tells only
+    /// the steps that the others wait for, back in the stand that the swing ends in here, and the next stab of the boss
+    /// with the shield, still at the end of its stab here after its catch, as the stab leads on there. Not one that a
+    /// way out of the state here leads into, which is its next step, as a walk that the scene host's took out of the
+    /// stand that the walk ends in (see <see cref="WayInto"/>), nor one for a member who has just come in, whose
+    /// creature is put into the step from where the room started it. Nor one out of a state that picks a move at
+    /// random, which starts the move picked there, all of it yet to come here: the showman of the stage picked to whirl
+    /// there with 352 health, at a blow of this game's player that was yet to be taken off, and roared here with 349,
+    /// under the 350 of its second part, so that each game played a move of its own for 2.5 s (two test games, 12-24).
     /// </summary>
     private bool PassedOnItsWay(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount != OwnToldPart && update.LeftThere is { } left && fsm.ActiveState is { } at &&
@@ -8441,8 +8400,7 @@ internal partial class CoopSave {
 
         // One that it took on a way of its own from a blow came at another moment of its way here, after other rolls
         // than there, and so did those that it took since it went on by itself (see CoopSave.OwnAlone): it is the first
-        // of the same state (USER 11-17 "房主那边如果自己还没打到，客机打到了就演，自己已经
-        // 打到了那就已经演了", "房主传过来同理")
+        // of the same state (the user, 11-17)
         return index >= 0
             ? index
             : steps.FindIndex(step => (step.OwnWay || step.Alone) && step.State == update.StateName);

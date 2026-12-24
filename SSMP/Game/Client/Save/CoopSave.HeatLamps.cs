@@ -10,8 +10,8 @@ namespace SSMP.Game.Client.Save;
 /// game brings a broken one back only when its room loads again. In a checked two-player save both games keep a lamp as
 /// one, since the hits of either player count in both (see CoopHits), and the room loading again for one of the players
 /// brings the lamps back for both: when the partner leaves the room, or comes into it, the lamps here come back too
-/// (USER 10-26, "维持游戏本来的规则吧，就做同步，然后一个人出房间就能复原两个人的"). The lamp of a player who left and
-/// came back was whole again in their game, while the one of the player who stayed was still broken.
+/// (the user, 10-26). The lamp of a player who left and came back was whole again in their game, while the one of the
+/// player who stayed was still broken.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

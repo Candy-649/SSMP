@@ -18,16 +18,15 @@ namespace SSMP.Animation.Effects.Tools;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// Keeps each thrown tool with the player who threw it. The partner's tools are shown here as copies that only look
-/// the part: the thrower's game does the hits, and sends what the copy can't work out by itself. For that, a copy has
-/// to stay out of this game in every other way too - it must not freeze or shake this player's screen, count against
-/// this player's own tools or spend them, read this player's equipment, write this player's data, or spawn anything
-/// that hits as this player's own. The noise that creatures hear it makes here, as the thrower's own makes it in their
-/// game (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). And in the game, only the player who threw a tool
-/// can set it off with an attack; here that holds both ways, for the partner's copies and the attacks of this player,
-/// and for this player's own tools and the copies of the partner's attacks. What every game has as its own, though, is
-/// no copy that only shows: this game has it as its own, and this player takes it as theirs (see
-/// ToolCopyRules.GetEveryGamesOwn).
+/// Keeps each thrown tool with the player who threw it. The partner's tools are shown here as copies that only look the
+/// part: the thrower's game does the hits, and sends what the copy can't work out by itself. For that, a copy has to
+/// stay out of this game in every other way too - it must not freeze or shake this player's screen, count against this
+/// player's own tools or spend them, read this player's equipment, write this player's data, or spawn anything that
+/// hits as this player's own. The noise that creatures hear it makes here, as the thrower's own makes it in their game
+/// (the user, 12-05; see GamePatcher.OnNoiseCreated). And in the game, only the player who threw a tool can set it off
+/// with an attack; here that holds both ways, for the partner's copies and the attacks of this player, and for this
+/// player's own tools and the copies of the partner's attacks. What every game has as its own, though, is no copy that
+/// only shows: this game has it as its own, and this player takes it as theirs (see ToolCopyRules.GetEveryGamesOwn).
 /// </summary>
 internal static class ToolCopies {
     /// <summary>
@@ -620,9 +619,8 @@ internal static class ToolCopies {
         }
 
         // What the thing is drawn with on the screen of the one who threw it, as its copy is said on the other screen:
-        // the one poisoned spike ball of an evening stayed red there rather than turning purple (USER 11-01, of the
-        // partner's recording: "确实就那一个带毒，但是确实没有紫色的贴图"). Not for a thing whose state goes all the
-        // time (see ThrownTool.SaysPictures)
+        // the one poisoned spike ball of an evening stayed red there rather than turning purple (the user, 11-01, of
+        // the partner's recording). Not for a thing whose state goes all the time (see ThrownTool.SaysPictures)
         var pictures = ThrownTool.SaysPictures(tracked.PrefabName);
         Logger.Info(
             $"[Tools] This player's '{tracked.PrefabName}' ({id}) is out, poisoned: " +
@@ -1829,9 +1827,9 @@ internal static class ToolCopies {
 
     /// <summary>
     /// Breaks a thing of the local player that hurt another player in their game, where its copy broke as it did, by
-    /// the game's own event that breaks it from whatever state it is in: the change of state goes to every other copy as
-    /// any other that only this game knows of (USER 12-08 "扎到人就在所有人那边碎吧"). One already in the state that the
-    /// event takes it to is left as it is, as a thing can hurt two players at once.
+    /// the game's own event that breaks it from whatever state it is in: the change of state goes to every other copy
+    /// as any other that only this game knows of (the user, 12-08). One already in the state that the event takes it to
+    /// is left as it is, as a thing can hurt two players at once.
     /// </summary>
     /// <param name="id">The number of the thing.</param>
     public static void BreakHurting(byte id) {

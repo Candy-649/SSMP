@@ -14,28 +14,25 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The talks of the creatures that every game runs by itself (see OwnCreatures), like the one that a knight holds with
 /// the player who wakes it before its fight. Each player talks to it in their own game, at their own pace, and the
-/// creature goes on from the steps of the scene host's once it is over (USER 11-16 "把这个boss本地化了吧",
-/// "改成本地状态机就不一定要烦恼这些了").
+/// creature goes on from the steps of the scene host's once it is over (the user, 11-16).
 ///
 /// In a game that follows the scene host's, the creature runs all that comes before its fight by itself, as in a game
 /// of one: what it does before the talk, like its sleep and the bow of a noise that woke it, the talk that this game's
 /// player starts with it (see <see cref="StartsLocalTalk"/>), and the talk to its end, each line as this game's player
 /// reads it. Nothing of a talk is told to another game, and every step of the scene host's in or before the end of the
-/// talk is let go of (see <see cref="LetsGoOfSceneHostsTalk"/>): a player who has yet to talk to it is waited for
-/// (USER 11-21 "就两遍分别对话，然后如果有人没对话就等就行了", "客机自己跑对话"). A talk that one game's player started
-/// was told to the scene host's game, which took its creature into the talk too and put its player into it, and every
-/// other game took it from there, putting its player into a talk they never started: the one whose walk to the
-/// creature ended later read it free (USER 11-20 "对话开始时有概率不被游戏锁住"). Once the fight is on here, nothing of
-/// a talk is looked at (see <see cref="BeforeFight"/>; USER 11-21 "这个开战前对话，只允许在开战前检查").
+/// talk is let go of (see <see cref="LetsGoOfSceneHostsTalk"/>): a player who has yet to talk to it is waited for (the
+/// user, 11-21). A talk that one game's player started was told to the scene host's game, which took its creature into
+/// the talk too and put its player into it, and every other game took it from there, putting its player into a talk
+/// they never started: the one whose walk to the creature ended later read it free (the user, 11-20). Once the fight is
+/// on here, nothing of a talk is looked at (see <see cref="BeforeFight"/>; the user, 11-21).
 ///
 /// The talk is over as the creature leaves the state that ended its dialogue with no more of the talk to come (see
 /// Talks.Ends). That step waits in every game until every player is through their own talk, as the fight after the talk
-/// of a room does (BossRoomCoop.TryHoldFightGate; USER 11-17 "为啥房主读完就开打，不应该都读完才开打吗"); then the creature
-/// here waits for the scene host's step out of the talk, or goes on from it if it came while the talk went on (see
-/// <see cref="WaitsAfterOwnTalk"/>), as for a leap at this game's player (see CoopSave.OwnCatches), and its fight is
-/// on. A player who comes in after the fight started joins it, on a way into the step of the scene host's that runs
-/// none of the lines of the talk (see OnOwnCreatureStep). Each game shows its own lines alone (USER 11-16
-/// "为啥我这里没有对话框").
+/// of a room does (BossRoomCoop.TryHoldFightGate; the user, 11-17); then the creature here waits for the scene host's
+/// step out of the talk, or goes on from it if it came while the talk went on (see <see cref="WaitsAfterOwnTalk"/>), as
+/// for a leap at this game's player (see CoopSave.OwnCatches), and its fight is on. A player who comes in after the
+/// fight started joins it, on a way into the step of the scene host's that runs none of the lines of the talk (see
+/// OnOwnCreatureStep). Each game shows its own lines alone (the user, 11-16).
 ///
 /// The talk of the map seller comes again after each of her spars, in a state machine of hers that is no part of her
 /// fight, so that every state of it lies before the end of a talk: none of its steps waits for one of the scene

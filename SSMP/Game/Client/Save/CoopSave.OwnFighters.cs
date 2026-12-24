@@ -14,22 +14,21 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The creatures that fight the room's creatures beside the players, as the allies of some fights do, which every
-/// game runs by itself (see EntityRegistryEntry.FightsCreatures). Which creature one goes for is the scene host's
-/// game's pick, and so is what it does by where that creature is, as what a creature does by where a player is, but
-/// for the end of its run at it, as of a run at a player (see EndsRun; USER 11-27 "这么定行", of the pick following the
-/// scene host's as the look at a player does). Each game's would pick the creature nearest it there, and choose its
-/// charge, jump or slash by how far that one is: a creature a little elsewhere in each game, or one that waits for a
-/// step of the scene host's there, would have it pick another and choose another move (USER "两边的NPC会因为怪的位置有微
-/// 小的不同而用不一样的招吗"). The state that picks it goes by the players (see GoesByPlayers), and every step tells the
-/// creature that it fights there (see ToldValues.FoughtCreature): the games that follow wait there for the scene host's
-/// step and fight that one. What it does by where that creature is already went so, as the actions of the kinds that
-/// look at a player look at anything else than the creature itself (see LooksAtPlayers). Whether that creature is still
-/// there is each game's own look, which needs no wait in a move: its death goes to every game, as any death does, and
-/// the next pick is the scene host's again. One of them picks it by a part that it lets go of and goes after, which
-/// stands where that creature is all along (see StandsForFought). Its blows land in each game on that game's creatures.
-/// It comes out in every game where it is out in another, and so does a creature of another kind whose entry says so
-/// (see ComesOutAsThere).
+/// The creatures that fight the room's creatures beside the players, as the allies of some fights do, which every game
+/// runs by itself (see EntityRegistryEntry.FightsCreatures). Which creature one goes for is the scene host's game's
+/// pick, and so is what it does by where that creature is, as what a creature does by where a player is, but for the
+/// end of its run at it, as of a run at a player (see EndsRun; the user, 11-27, of the pick following the scene host's
+/// as the look at a player does). Each game's would pick the creature nearest it there, and choose its charge, jump or
+/// slash by how far that one is: a creature a little elsewhere in each game, or one that waits for a step of the scene
+/// host's there, would have it pick another and choose another move (the user). The state that picks it goes by the
+/// players (see GoesByPlayers), and every step tells the creature that it fights there (see ToldValues.FoughtCreature):
+/// the games that follow wait there for the scene host's step and fight that one. What it does by where that creature
+/// is already went so, as the actions of the kinds that look at a player look at anything else than the creature itself
+/// (see LooksAtPlayers). Whether that creature is still there is each game's own look, which needs no wait in a move:
+/// its death goes to every game, as any death does, and the next pick is the scene host's again. One of them picks it
+/// by a part that it lets go of and goes after, which stands where that creature is all along (see StandsForFought).
+/// Its blows land in each game on that game's creatures. It comes out in every game where it is out in another, and so
+/// does a creature of another kind whose entry says so (see ComesOutAsThere).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -168,20 +167,18 @@ internal partial class CoopSave {
     /// something else of the room at a moment of its own in each game, or by itself as a player comes near (see
     /// <see cref="HasNotRun"/>). Let go of, they left it without what the scene host's game had picked for it since,
     /// like where it flies in, and it waited for that at the pick in its entrance, until the next of them: the sentry
-    /// that drops in hung unseen until the scene host's had landed (USER 11-29 "我看不到降下来的过程，直接到地上了"),
-    /// and the pilgrim in a sack came out 0.2 s after the scene host's, whose attack had begun, lay in wait for the
-    /// first step of it, and went the other way at the one that it got, 11.6 apart (Luminary's log of 11-29,
-    /// 20:07:32.838). Its wave lets it out as other things do, and nothing waits for the wave itself: the words for one
-    /// of a wave waited for its wave here, and held one that jumps in by itself as a player comes near unseen where the
-    /// room starts it for the 25 s that it fought in the scene host's game (both logs of 12-12, from 20:31:35.968; USER
-    /// 12-15 "以这只怪为单位，它的其他步骤需要在出生后才能执行"). And so do the words for one that the room just let out
-    /// here, whose state machines start in the next frame and would start over what the word set them to, like the
-    /// creatures of a part of the room that comes out at the scene host's word (see CoopSave.RoomPicks), before the
-    /// words of what they do there. And so does the
-    /// word of the step by which the summoner of the fights with the giant bone flyer sent out one of its creatures
-    /// there, and those after it, until this game's summoner sends it out, or for <see cref="SummonWait"/> at most (see
-    /// CoopSave.OwnSummoners): taken at once, it sent the creature out of the summoner here, which then picked another
-    /// of those left under it.
+    /// that drops in hung unseen until the scene host's had landed (the user, 11-29), and the pilgrim in a sack came
+    /// out 0.2 s after the scene host's, whose attack had begun, lay in wait for the first step of it, and went the
+    /// other way at the one that it got, 11.6 apart (the partner's log of 11-29, 20:07:32.838). Its wave lets it out as
+    /// other things do, and nothing waits for the wave itself: the words for one of a wave waited for its wave here,
+    /// and held one that jumps in by itself as a player comes near unseen where the room starts it for the 25 s that it
+    /// fought in the scene host's game (both logs of 12-12, from 20:31:35.968; the user, 12-15). And so do the words
+    /// for one that the room just let out here, whose state machines start in the next frame and would start over what
+    /// the word set them to, like the creatures of a part of the room that comes out at the scene host's word (see
+    /// CoopSave.RoomPicks), before the words of what they do there. And so does the word of the step by which the
+    /// summoner of the fights with the giant bone flyer sent out one of its creatures there, and those after it, until
+    /// this game's summoner sends it out, or for <see cref="SummonWait"/> at most (see CoopSave.OwnSummoners): taken at
+    /// once, it sent the creature out of the summoner here, which then picked another of those left under it.
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         // A part is of its creature also once the creature is gone (see OwnCreatures.Owning), and the gone creature,

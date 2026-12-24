@@ -132,9 +132,9 @@ internal static class OwnSkin {
     /// Whether a sheet of sprites is one that Hornet herself is drawn from: her own, or one of the moves of her crests,
     /// which the game draws whole, Hornet and the slash together, on sheets of their own. These are what the figure of
     /// another player counts as its body (SheetRole.Body). A skin with art for any of them is a skin of hers and is
-    /// worn alone of those: Customizer takes each sheet from the first skin that has it. A skin that redraws the slashes
-    /// of some crests alone was left out of the choice when only her own sheet counted, and switched on beside another
-    /// skin it put Hornet back in the game's own look in those moves (USER 10-24: "它会在出刀光的时候把角色换回初始大黄蜂").
+    /// worn alone of those: Customizer takes each sheet from the first skin that has it. A skin that redraws the
+    /// slashes of some crests alone was left out of the choice when only her own sheet counted, and switched on beside
+    /// another skin it put Hornet back in the game's own look in those moves (the user, 10-24).
     /// </summary>
     /// <param name="sheet">The name of the sheet, as Customizer names its folder.</param>
     private static bool IsHornetSheet(string sheet) {
@@ -188,7 +188,7 @@ internal static class OwnSkin {
     /// <summary>
     /// The skins on this computer that change nothing of Hornet herself, in Customizer's order: what she throws and
     /// sets off, as her cogflies, and whatever else the game draws. Any of them can be on beside her skin and beside
-    /// each other (USER 11-10: "真要管那肯定是单独列一项换大黄蜂以外的，允许可以启用多个").
+    /// each other (the user, 11-10).
     /// </summary>
     public static List<SkinPack> Others() {
         var others = new List<SkinPack>();

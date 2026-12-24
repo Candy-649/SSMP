@@ -19,30 +19,28 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// of them (see CoopSave.OwnCatches), like the struggle of the player held in a maw, which that player presses, and
 /// the chewing that goes on until their health is low. No other game can play such a move by itself.
 ///
-/// The game of that player plays it by itself, as the game does, and in a game that follows the scene host's, that is
-/// a move of its own to its end, whose every step, the one out of it too, it tells the scene host's game, with the
-/// number that it gave the move and the number of the step in it (see <see cref="TellLedStep"/>). The scene host's
-/// game, playing that player's move, takes these steps in their order and no step of its own creature's (see
+/// The game of that player plays it by itself, as the game does, and in a game that follows the scene host's, that is a
+/// move of its own to its end, whose every step, the one out of it too, it tells the scene host's game, with the number
+/// that it gave the move and the number of the step in it (see <see cref="TellLedStep"/>). The scene host's game,
+/// playing that player's move, takes these steps in their order and no step of its own creature's (see
 /// <see cref="TakeLedStep"/>), and every other game takes the steps of the scene host's as they come: nothing of a
-/// game's own takes the creature on in a move that another game leads, like a hurt of its own player, a look at its
-/// own player's health or the end of a wait, until the word of the game that leads it does, or its death (see
-/// <see cref="HoldsInLedMove"/>; USER 11-25 "套现有规则": the caught player's game leads). The scene host's game takes
-/// up one move at a time: one of another player's that comes while the creature is in a move already goes nowhere, and
-/// its steps neither (see <see cref="MeetLedMove"/>). A move whose player left the room ends in every game, and so
-/// does one that a game followed as it followed the scene host's, once it is the scene host (see
-/// <see cref="EndLedMove"/>). With three or four players, each move is the game of its own player's, and every other
-/// game shows it.
+/// game's own takes the creature on in a move that another game leads, like a hurt of its own player, a look at its own
+/// player's health or the end of a wait, until the word of the game that leads it does, or its death (see
+/// <see cref="HoldsInLedMove"/>; the user, 11-25: the caught player's game leads). The scene host's game takes up one
+/// move at a time: one of another player's that comes while the creature is in a move already goes nowhere, and its
+/// steps neither (see <see cref="MeetLedMove"/>). A move whose player left the room ends in every game, and so does one
+/// that a game followed as it followed the scene host's, once it is the scene host (see <see cref="EndLedMove"/>). With
+/// three or four players, each move is the game of its own player's, and every other game shows it.
 ///
-/// What the move lets out goes with it (USER 12-07 "改吧", of "抓人那一招里放出来的东西，跟怪本体一样归被抓的人那边：你这
-/// 边自己瞄、自己走，再告诉她"): another state machine of the creature that the one in the move tells into a state, like the
-/// spear that the handmaiden fires at the end of its suck, or the suck itself, goes on from there to the end of its own
-/// move by itself in the game that leads, which tells each step of it as a step of the move (see
-/// <see cref="GoesWithLedMove"/>), and follows the move in the scene host's game (see <see cref="ToldInLedMove"/>),
-/// which takes those steps with what the states stored in the game that leads, as its own looks at the players are
-/// kept off there (see <see cref="TakeStoredAsTold"/>), and tells every other game each of them, which goes on there as
-/// any part does by the scene host's steps. The game that leads waited for the scene host's step out of the look of the
-/// spear, which that game never told, as the look was kept off there: the spear hung in the air until the room was left
-/// (the user's log of 12-06, 22:29:37.574).
+/// What the move lets out goes with it (the user, 12-07): another state machine of the creature that the one in the
+/// move tells into a state, like the spear that the handmaiden fires at the end of its suck, or the suck itself, goes
+/// on from there to the end of its own move by itself in the game that leads, which tells each step of it as a step of
+/// the move (see <see cref="GoesWithLedMove"/>), and follows the move in the scene host's game (see
+/// <see cref="ToldInLedMove"/>), which takes those steps with what the states stored in the game that leads, as its own
+/// looks at the players are kept off there (see <see cref="TakeStoredAsTold"/>), and tells every other game each of
+/// them, which goes on there as any part does by the scene host's steps. The game that leads waited for the scene
+/// host's step out of the look of the spear, which that game never told, as the look was kept off there: the spear hung
+/// in the air until the room was left (the user's log of 12-06, 22:29:37.574).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -457,7 +455,7 @@ internal partial class CoopSave {
     /// as it runs (see <see cref="TakeLedStep"/>). Where that state goes on by itself at once, it waits for the step
     /// that comes with, as anywhere in the move: it went on, and each of the steps that came after had it go through
     /// those states again, so that a struggle of the player in a maw was played there three times (both logs of 11-29,
-    /// 20:22:19.367 in Luminary's).
+    /// 20:22:19.367 in the partner's).
     /// </summary>
     private void TakeLedStepHere(Fsm fsm, string into) {
         _ledStep = (fsm, into);

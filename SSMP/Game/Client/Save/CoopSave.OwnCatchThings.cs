@@ -12,11 +12,11 @@ namespace SSMP.Game.Client.Save;
 /// What a creature that every game runs by itself switches on of the room for a catch of a player is that player's. The
 /// slashes that one boss plays on the player its strands caught hurt "the player" as they start, with no touch: in the
 /// game that only follows the catch, where the boss switches them on too, that is the player there, who was not caught
-/// (USER 11-08 "每次我被抓她都被抓了", "…然后扣三血", 11-09 "我们两个都有一次被丝母抓人打掉2血", "总之本机自己认吧，没被丝线碰
-/// 就不扣血"). Switched on for a catch of another player, what the state machines of the object do to this game's player is
-/// kept off them until the object is switched on again or off, and goes by the figure of the player caught where it can
-/// (see <see cref="KeptOff"/>): the stand-in of the player whom those slashes cut turns the way that player faces. Not
-/// a part of the creature itself, whose own catch keeps itself (see <see cref="KeepOut"/>), nor another creature.
+/// (the user, 11-08, 11-09). Switched on for a catch of another player, what the state machines of the object do to
+/// this game's player is kept off them until the object is switched on again or off, and goes by the figure of the
+/// player caught where it can (see <see cref="KeptOff"/>): the stand-in of the player whom those slashes cut turns the
+/// way that player faces. Not a part of the creature itself, whose own catch keeps itself (see <see cref="KeepOut"/>),
+/// nor another creature.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

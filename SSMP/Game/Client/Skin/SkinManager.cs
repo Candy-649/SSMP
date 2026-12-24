@@ -197,7 +197,7 @@ internal class SkinManager {
     /// The names of the sheets of sprites of what the player's own hero throws and sets off with its tools, as its
     /// cogflies, which are made apart from it and which the games of other players show copies of in what the player
     /// wears too (see ThrownTool): a skin of the cogflies alone changes how the player's cogflies look to the others
-    /// (USER 11-10: "一个人如果active了，能不能让其他人也能看到"). Read once there is a hero.
+    /// (the user, 11-10). Read once there is a hero.
     /// </summary>
     private HashSet<string> ThingSheets() {
         if (_thingSheets != null) {
@@ -692,8 +692,8 @@ internal class SkinManager {
         figure.Slashes = slashArt;
 
         // No colour on a character in a skin of Hornet, also where that skin isn't found here and the character shows
-        // the game's own look in its place: in the game of its player the skin keeps every colour off (USER 10-24:
-        // "在她那边我穿的就是斗篷换色了"; USER 11-01: "我们都用其他皮肤了就不要启动这个player color")
+        // the game's own look in its place: in the game of its player the skin keeps every colour off (the user, 10-24;
+        // the user, 11-01)
         var shownColour = look.PlayerColor;
         var colorShader = shownColour != null ? PlayerColorMod.Shader : null;
 

@@ -44,11 +44,10 @@ internal class PingInterface {
     /// How long the link has to have been held up, in milliseconds, before the display shows that time instead of the
     /// round trip, when it is longer: how long nothing has arrived, or how long the oldest packet with reliable data
     /// that the other side has not said it took in has waited. The other side sends many times a second and says with
-    /// each packet what it took in, so either that long is a hold-up of the link. Steam measures the round trip by
-    /// what comes back and evens it out, so its number grew only seconds after the link was held up (USER 11-01
-    /// "我都已经聊天框打不出字了，左上角的延迟还要好几秒后数字才变大"). Counting only the time in which nothing arrived,
-    /// it did not grow at all while some things still came, late, or while only what this side sent was held up (USER
-    /// 11-04 "左上角的延迟数字还是不会网络卡了马上变大").
+    /// each packet what it took in, so either that long is a hold-up of the link. Steam measures the round trip by what
+    /// comes back and evens it out, so its number grew only seconds after the link was held up (the user, 11-01).
+    /// Counting only the time in which nothing arrived, it did not grow at all while some things still came, late, or
+    /// while only what this side sent was held up (the user, 11-04).
     /// </summary>
     private const int QuietShownFrom = 500;
 
@@ -81,9 +80,8 @@ internal class PingInterface {
 
     /// <summary>
     /// For the player who hosts, the largest share of what one of the clients sends to their server that does not
-    /// arrive, or null while no server of this game runs (USER 11-06 "主机要不然不显示，或者显示丢包率最高的", "不需要带
-    /// 名字"). Their own game is linked to its own server and loses nothing; another player's game shows what it loses
-    /// of what comes from the server.
+    /// arrive, or null while no server of this game runs (the user, 11-06). Their own game is linked to its own server
+    /// and loses nothing; another player's game shows what it loses of what comes from the server.
     /// </summary>
     public Func<float?>? HostedLoss { get; set; }
 

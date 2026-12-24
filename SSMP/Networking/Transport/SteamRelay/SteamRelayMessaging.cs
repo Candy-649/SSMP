@@ -464,8 +464,8 @@ internal static class SteamRelayMessaging {
     /// them, before it is closed: long enough for Steam to get it across, and to send it again if it was lost, at the
     /// round trips the two players have. Steam drops what it has not sent yet over a session that is closed, and the
     /// host's server closed its players' sessions a few milliseconds after telling them that it was closing, so they
-    /// never heard it (USER 10-22 "离开并没有正常断开连接"). The other player's game went on sending, which opened the
-    /// session again, and the host's next game took it in as a player who had just come.
+    /// never heard it (the user, 10-22). The other player's game went on sending, which opened the session again, and
+    /// the host's next game took it in as a player who had just come.
     /// </summary>
     private const int GoodbyeMs = 2000;
 

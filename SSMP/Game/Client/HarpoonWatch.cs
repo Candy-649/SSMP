@@ -15,12 +15,11 @@ namespace SSMP.Game.Client;
 /// such creature near them where it was against them, where it flies back to and where it was as the room loaded. For a
 /// bounce: where it started, how far that was off where the creature lives, how high it took the player and how fast.
 ///
-/// USER 10-25: the flies of the snowy peaks were out of reach of the harpoon many times over, and nothing said where
-/// they had been ("所以你根本不知道那三只的位置嘛"); and then "勾上个怪的时候就已经有点低了，基本上攀升不到那个高度":
-/// the bounce off one fly left the player too low for the next. The harpoon flies level ahead of the player, along three
-/// lines that start at the 'Ray Origin' variables of the hero's "Harpoon Dash" and reach 10.5, and hooks the first
-/// creature on one of them; a hooked creature with a HarpoonHook puts the player 1.5 above it and bounces them up as off a
-/// down attack (the FSM's "Hook Bounce"). Only written down, nothing changed.
+/// The user, 10-25: the flies of the snowy peaks were out of reach of the harpoon many times over, and nothing said
+/// where they had been: the bounce off one fly left the player too low for the next. The harpoon flies level ahead of
+/// the player, along three lines that start at the 'Ray Origin' variables of the hero's "Harpoon Dash" and reach 10.5,
+/// and hooks the first creature on one of them; a hooked creature with a HarpoonHook puts the player 1.5 above it and
+/// bounces them up as off a down attack (the FSM's "Hook Bounce"). Only written down, nothing changed.
 /// </summary>
 internal static class HarpoonWatch {
     /// <summary>

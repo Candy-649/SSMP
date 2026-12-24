@@ -811,7 +811,7 @@ internal class ClientManager {
 
         // The lobby this connection was made through, not whichever is current: accepting an invite to the host's next
         // lobby makes that one current before the connection before is let go of, and leaving the current one left the
-        // player out of the lobby they had just joined, still in the one before (USER 10-22)
+        // player out of the lobby they had just joined, still in the one before (the user, 10-22)
         PartSteps.Run("leave the lobby of the connection", () => SteamManager.LeaveLobby(_connectionLobby));
         _connectionLobby = CSteamID.Nil;
         _hostSteamId = 0;
@@ -984,8 +984,8 @@ internal class ClientManager {
 
     /// <summary>
     /// Keeps the game that this player joined as the last room, with the save slot that loads in it, which the
-    /// multiplayer menu offers to go back to once the connection to it is lost (USER 12-09 "乙吧"). Written now, so
-    /// that it is there after a crash of this game as well.
+    /// multiplayer menu offers to go back to once the connection to it is lost (the user, 12-09). Written now, so that
+    /// it is there after a crash of this game as well.
     /// </summary>
     private void KeepLastRoom() {
         var room = _uiManager.ConnectInterface.JoinWay!;
@@ -1280,7 +1280,7 @@ internal class ClientManager {
     /// Tells the player that the link to the server is being made anew, once nothing has come over it for a while
     /// (UpdateManager.LinkStalled). The game waits for it up to a minute in all (UpdateManager.ReconnectCeiling) before
     /// it goes back to the main menu; it used to give up after 30 s, less than half a second before Steam had made the
-    /// link anew (USER 11-01 "改吧"). The player hears again once things arrive (<see cref="OnReceiveResumed"/>).
+    /// link anew (the user, 11-01). The player hears again once things arrive (<see cref="OnReceiveResumed"/>).
     /// </summary>
     private void OnLinkStalled() {
         // What arrived since the send loop told of the stretch ended it, and was told of before this ran
@@ -1317,8 +1317,8 @@ internal class ClientManager {
     /// <summary>
     /// Forgets that the player of the game that hosts was told that the link to another player is being made anew
     /// (<see cref="OnPlayerLinkStalled"/>), as things come from them again, so that the next time is told too. That
-    /// they are back is said once, with how long they were stuck ("X 恢复了", ServerManager.OnClientLinkFreed): a
-    /// second line, "X 重新连上了", said the same again (USER 11-08 "2按你说的改").
+    /// they are back is said once, with how long they were stuck ("X 恢复了", ServerManager.OnClientLinkFreed): a second
+    /// line, "X 重新连上了", said the same again (the user, 11-08).
     /// </summary>
     /// <param name="id">The ID of the other player.</param>
     private void OnPlayerLinkBack(ushort id) {
@@ -1434,8 +1434,8 @@ internal class ClientManager {
 
         playerData.IsInLocalScene = false;
 
-        // Their character goes back among the spare ones, for whoever comes in next; left on their record, a lookup
-        // by the character could take that player for them (USER 12-08 "改吧", after the review of c452906)
+        // Their character goes back among the spare ones, for whoever comes in next; left on their record, a lookup by
+        // the character could take that player for them (the user, 12-08, after the review of c452906)
         playerData.PlayerObject = null;
     }
 
@@ -1770,14 +1770,13 @@ internal class ClientManager {
         if (_lastPositionStopwatch.ElapsedMilliseconds > updateRate) {
             var carrier = FindCarrierUnder(self, out var newPosition);
 
-            // If the position changed since last check, or was last sent a while ago: a position goes in an update
-            // that is not sent again if it goes missing, nor taken by a game that has not yet seen the player come
-            // into its room, so a player who then stayed where they were was shown where they had been for as long
-            // as they stayed. One who woke on a bench after a death was moved to their side of it as they came into
-            // the room, and sat in its middle for the other player (USER 10-23: "她坐在椅子中间", "还坐在我的座位上").
-            // On what carries them along it is sent each time, changed or not, as it is for one who walks: standing
-            // still on it, they had one word of getting on it, and with that lost, a carriage at 25 units a second went
-            // on 6 without them until the next
+            // If the position changed since last check, or was last sent a while ago: a position goes in an update that
+            // is not sent again if it goes missing, nor taken by a game that has not yet seen the player come into its
+            // room, so a player who then stayed where they were was shown where they had been for as long as they
+            // stayed. One who woke on a bench after a death was moved to their side of it as they came into the room,
+            // and sat in its middle for the other player (the user, 10-23). On what carries them along it is sent each
+            // time, changed or not, as it is for one who walks: standing still on it, they had one word of getting on
+            // it, and with that lost, a carriage at 25 units a second went on 6 without them until the next
             if (carrier != null || newPosition != _lastPosition ||
                 _lastPositionStopwatch.ElapsedMilliseconds > StillPositionEvery) {
                 // Update the last position, since it changed
@@ -1975,13 +1974,12 @@ internal class ClientManager {
 
     /// <summary>
     /// A member left the lobby this player is in. When that is the host of the game joined through it, their game is
-    /// gone, which their server says in a message of its own as it closes - a message that once never came, while
-    /// this game went on as if connected (USER 10-22 "离开并没有正常断开连接"). Steam says so whichever way their game
-    /// went, a crash among them.
+    /// gone, which their server says in a message of its own as it closes - a message that once never came, while this
+    /// game went on as if connected (the user, 10-22). Steam says so whichever way their game went, a crash among them.
     ///
     /// Not believed on its own, though: Steam once said the host left while her game went on sending and taking
-    /// everything as before, and she never left the lobby (USER 10-25 "明明刚才还有看到我朋友在动，下一秒就断开连接了").
-    /// A game that is gone stops sending, so the game they hosted is over once nothing more comes from it.
+    /// everything as before, and she never left the lobby (the user, 10-25). A game that is gone stops sending, so the
+    /// game they hosted is over once nothing more comes from it.
     /// </summary>
     /// <param name="lobby">The lobby.</param>
     /// <param name="member">The member who left.</param>

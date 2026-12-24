@@ -13,9 +13,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// Arenas that count as bosses (<see cref="ArenaCoop.BossArenaScenes"/>). Such an arena is a boss room in how it waits:
 /// its fight only starts once every player stands in it, and until then it keeps a player who is in it, behind its
-/// gates if it has any, and nothing of it can be hurt (USER 10-02 "按首领算", 12-22 "改吧", to its waiting like a boss room; it
-/// had a wait of its own until then, which the player in it could walk out of). What starts the fight differs from
-/// arena to arena: a boss that wakes when a player comes near or hits it, a trigger of the room, or something the player
+/// gates if it has any, and nothing of it can be hurt (the user, 10-02, 12-22, to its waiting like a boss room; it had
+/// a wait of its own until then, which the player in it could walk out of). What starts the fight differs from arena to
+/// arena: a boss that wakes when a player comes near or hits it, a trigger of the room, or something the player
 /// strikes, which are events (see <see cref="ArenaStarts"/>) and are kept like those of a boss room
 /// (<see cref="TryHoldEventStart"/>); or the arena's own trigger, which is code of the game's and no state machine, so
 /// its battle is started again once every player is there (<see cref="HoldsBattle"/>). Where a talk comes before the

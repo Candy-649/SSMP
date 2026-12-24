@@ -5,18 +5,18 @@ using SSMP.Networking.Packet.Data;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// The things of the room that break, like sticks, poles, hanging signs and spools of silk: one breaks in every game
-/// in the room as soon as it breaks in one. Each game counts the hits of every player on such a thing (see ReplayHit),
-/// but not every break is a hit that goes between the games: the harpoon dash breaks what it runs through, some break
-/// at a touch of the player, and the attacks of creatures and traps break them in each game by themselves. A tall pole
-/// broke in the game of the player who dashed through it and stood in the other's (the user's log of 11-28,
-/// 16:40:01), and so did two sticks of the shell wood (16:28:39). Nor do the counts always agree: a sign whose silk one
-/// player's save had taken already took a hit fewer to break in that game (Luminary's log of 11-28, 16:40:36.874). The
-/// game where one breaks tells the members in the room, whose games break it too if it still stands.
-/// A saved one goes the same way. Left to the save, one that a rest brings back, as the spools of silk are, stood in the
-/// other game for good, since the save tells nobody of those, and any other was shown broken up to half a second later,
-/// without its break. The members in other rooms, and one whose room was still loading as it broke, have a saved one
-/// from the save (see CoopSave.PartnerBreaks).
+/// The things of the room that break, like sticks, poles, hanging signs and spools of silk: one breaks in every game in
+/// the room as soon as it breaks in one. Each game counts the hits of every player on such a thing (see ReplayHit), but
+/// not every break is a hit that goes between the games: the harpoon dash breaks what it runs through, some break at a
+/// touch of the player, and the attacks of creatures and traps break them in each game by themselves. A tall pole broke
+/// in the game of the player who dashed through it and stood in the other's (the user's log of 11-28, 16:40:01), and so
+/// did two sticks of the shell wood (16:28:39). Nor do the counts always agree: a sign whose silk one player's save had
+/// taken already took a hit fewer to break in that game (the partner's log of 11-28, 16:40:36.874). The game where one
+/// breaks tells the members in the room, whose games break it too if it still stands. A saved one goes the same way.
+/// Left to the save, one that a rest brings back, as the spools of silk are, stood in the other game for good, since
+/// the save tells nobody of those, and any other was shown broken up to half a second later, without its break. The
+/// members in other rooms, and one whose room was still loading as it broke, have a saved one from the save (see
+/// CoopSave.PartnerBreaks).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>

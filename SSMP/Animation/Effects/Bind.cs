@@ -56,9 +56,8 @@ internal class Bind : DamageAnimationEffect {
         }
 
         // Every bind in the air goes on to this clip after "BindCharge Ground" began it with its effect, a bind under
-        // the curse plays it alone: the Bind FSM goes from "Do Bind" straight to "Cursed Bind Start" (USER 11-12
-        // "那个我朋友在畸芽状态下尝试敷丝的时候会有一个特效，那个特效也没同步", "只要敷丝的时候得到畸芽状态就可以了"), and the
-        // second bind of the multibinder in the air begins with it (see PlayAirBindAgain)
+        // the curse plays it alone: the Bind FSM goes from "Do Bind" straight to "Cursed Bind Start" (the user, 11-12),
+        // and the second bind of the multibinder in the air begins with it (see PlayAirBindAgain)
         if (BindState == State.Air) {
             if (crestType == CrestType.Cursed) {
                 PlayCursedFail(playerObject);
@@ -173,14 +172,13 @@ internal class Bind : DamageAnimationEffect {
     }
 
     /// <summary>
-    /// Plays the silk of a bind in the air again where it does not show: the second bind of the multibinder begins
-    /// with "BindCharge Air" alone. The Bind FSM goes from the burst of the first bind ('Bind Loop?', 'Loop Bind
-    /// Start') through 'Check Grounded', whose sound it plays again, to 'Bind Air', which shows the silk again from its
-    /// first frame as it plays the clip. The silk of the first bind shows already, as "BindCharge Ground" began it,
-    /// and the curse plays its own (see <see cref="Play"/>). The binds of the other crests that the multibinder makes two
-    /// of play the plain silk; those of the Beast and Witch crests are one bind, and the Shaman crest's has its own way.
-    /// The second silk of a partner's multibinder in the air never showed (USER 12-05 "我朋友多重敷丝器敷丝似乎我看不到丝线
-    /// 特效").
+    /// Plays the silk of a bind in the air again where it does not show: the second bind of the multibinder begins with
+    /// "BindCharge Air" alone. The Bind FSM goes from the burst of the first bind ('Bind Loop?', 'Loop Bind Start')
+    /// through 'Check Grounded', whose sound it plays again, to 'Bind Air', which shows the silk again from its first
+    /// frame as it plays the clip. The silk of the first bind shows already, as "BindCharge Ground" began it, and the
+    /// curse plays its own (see <see cref="Play"/>). The binds of the other crests that the multibinder makes two of
+    /// play the plain silk; those of the Beast and Witch crests are one bind, and the Shaman crest's has its own way.
+    /// The second silk of a partner's multibinder in the air never showed (the user, 12-05).
     /// </summary>
     private void PlayAirBindAgain(GameObject playerObject, Flags flags) {
         var bindEffects = BindEffectsOf(playerObject);
@@ -297,7 +295,7 @@ internal class Bind : DamageAnimationEffect {
     /// <summary>
     /// Plays the Witch Crest silk bind animation. The game's "Witch" state plays the long silk for the multibinder
     /// alone and the quick silk for the injector band alone ("Witch Multibind", "Witch Quickbind"); with neither or
-    /// both, the silk plays as it starts. A partner with either showed the plain silk (USER 11-13 "这些动画同步了吗").
+    /// both, the silk plays as it starts. A partner with either showed the plain silk (the user, 11-13).
     /// </summary>
     private void PlayWitchAnimationAntic(GameObject bindEffects, Flags flags) {
         Logger.Debug("Playing Witch Crest bind antic");
@@ -419,7 +417,7 @@ internal class Bind : DamageAnimationEffect {
     /// keeps it as its "Skip Heal" (states "Maggoted?" and "Witch Tentancles!") and takes the maggots off then, and
     /// sets it back to false as the next bind begins. Read off the player as the bind began, as it was, it reached the
     /// other game only with a bind on the ground, whose start alone told the end, so the maggots of a player who bound
-    /// in the air or with the beast crest's rage went without a sign (USER 11-07 "我好像看不到我朋友把蛆甩掉的特效").
+    /// in the air or with the beast crest's rage went without a sign (the user, 11-07).
     /// </summary>
     private bool ShookOffMaggots() {
         return GetOrFindBindFsm().FsmVariables.FindFsmBool("Skip Heal") is { Value: true };

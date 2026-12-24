@@ -9,10 +9,10 @@ namespace SSMP.Game.Client.Skin;
 /// <summary>
 /// One copy of each picture that a skin mod dressed a sheet of sprites of the game with, kept and given to the sheet
 /// each time the game loads it anew, before the skin mods see the room, so that none of them reads that picture again
-/// (USER 12-06: "按乙做吧，做法尽量对所有换皮mod通用"). Customizer read the picture of a sheet from the skin's file again each time the
-/// game loaded the sheet anew, and the copies of before stayed: each of three visits of one boss room in the user's
-/// game of 12-05 took 192 MB more, the two pictures of the boss's sheet, and the pictures of the skin grew from 1.8 GB
-/// at the first room to some 5.5 GB by the end of the day.
+/// (the user, 12-06). Customizer read the picture of a sheet from the skin's file again each time the game loaded the
+/// sheet anew, and the copies of before stayed: each of three visits of one boss room in the user's game of 12-05 took
+/// 192 MB more, the two pictures of the boss's sheet, and the pictures of the skin grew from 1.8 GB at the first room
+/// to some 5.5 GB by the end of the day.
 ///
 /// It goes by the game's sheets, not by any skin mod. A picture without a name that a mod puts on an atlas of one of
 /// the game's sheets, which showed the game's own texture as a scene came, while the game and the mods see the scene,

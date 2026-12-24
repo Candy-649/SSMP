@@ -19,11 +19,10 @@ namespace SSMP.Game.Client;
 /// where its walk is goes with each step of the scene host's creature, which a creature that is put to the step takes
 /// (see <see cref="PutWalk"/>): a member who comes in has theirs walk on where the scene host's walks, rather than set
 /// off afresh, and both walk alike from there, set straight at the steps that come. Where it walks by a player, it does
-/// so by the scene host's game (USER 11-16 "总之不看人的优先采用两边同种子掷骰子然后轻微矫正的方式，看人的就房主传过来招式"):
-/// it turns to one it sees behind it there alone, which tells the others its walk as it turns (see
-/// <see cref="TurnToFace"/>), and walks on in every game while the scene host's sees one in its range and its sight,
-/// which that game tells as it comes to see one and no longer does (see <see cref="SeesToWalkOn"/>,
-/// <see cref="SightAsItWalks"/>).
+/// so by the scene host's game (the user, 11-16): it turns to one it sees behind it there alone, which tells the others
+/// its walk as it turns (see <see cref="TurnToFace"/>), and walks on in every game while the scene host's sees one in
+/// its range and its sight, which that game tells as it comes to see one and no longer does (see
+/// <see cref="SeesToWalkOn"/>, <see cref="SightAsItWalks"/>).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -267,13 +266,12 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Begins the turn of a Walker to face a player that it saw behind it, as the game does (Walker.BeginTurning), and
-    /// tells the members in the room where the walk of a creature that every game runs by itself is as the turn
-    /// begins in the scene host's game, this one: no other game turns it by itself (see <see cref="SeesToFace"/>), and
-    /// one that did not have it went on walking away from the player that the scene host's turned to, 17 units by the
-    /// scene host's next step, where it was set (the user's log of 11-28, 16:44:08.735, the keeper of the roaches,
-    /// which walked to x 232.3 as Luminary's turned at 223.6; USER "这个怪会凭空闪现"). A turn that the game does not
-    /// begin, with no ground below the creature, tells nothing: the creature tries it again at every frame (review of
-    /// 06b0a8e).
+    /// tells the members in the room where the walk of a creature that every game runs by itself is as the turn begins
+    /// in the scene host's game, this one: no other game turns it by itself (see <see cref="SeesToFace"/>), and one
+    /// that did not have it went on walking away from the player that the scene host's turned to, 17 units by the scene
+    /// host's next step, where it was set (the user's log of 11-28, 16:44:08.735, the keeper of the roaches, which
+    /// walked to x 232.3 as the partner's turned at 223.6; the user). A turn that the game does not begin, with no
+    /// ground below the creature, tells nothing: the creature tries it again at every frame (review of 06b0a8e).
     /// </summary>
     private static void TurnToFace(Walker walker, int facing) {
         var was = (walker.state, walker.currentFacing);

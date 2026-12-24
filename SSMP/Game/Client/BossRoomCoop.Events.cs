@@ -353,8 +353,7 @@ internal partial class BossRoomCoop {
     /// Whether an FSM of a boss room hears no sign of a player in a state (see Entity.PlayerSigns), because not every
     /// player is in the room yet: one of the fight's own - one that begins it, or that an event starts it from - while
     /// it waits for the fight. A sign is not held back for later like an event that starts a fight, which would start
-    /// it once everybody is there from a taunt that came before: it never reaches the boss (USER 10-14, "我觉得先过两人
-    /// 到齐这一关再考虑有没有挑衅").
+    /// it once everybody is there from a taunt that came before: it never reaches the boss (the user, 10-14).
     /// </summary>
     /// <param name="fsm">The FSM.</param>
     /// <param name="stateName">The state it is in.</param>
@@ -1074,12 +1073,11 @@ internal partial class BossRoomCoop {
                     }
 
                     // Nor does the test of whether the game runs in its editor say anything in the game itself. Taken
-                    // for a step of the state's own, the event it would say there made the state in which a boss
-                    // waits for the lift's own FSM to wake it one that starts the fight by itself, so the event was
-                    // never held for the other player: the fight that the walk out of the lift starts, once it was
-                    // fought before, began with that player in another room
-                    // (USER 11-09 "而且一开始我朋友上去了就直接开打了？明明我下去了"), and the one that the arrival film starts,
-                    // the first time, as the first player's film ended (USER 11-07 "我朋友说上去刚开始不知道为什么动不了")
+                    // for a step of the state's own, the event it would say there made the state in which a boss waits
+                    // for the lift's own FSM to wake it one that starts the fight by itself, so the event was never
+                    // held for the other player: the fight that the walk out of the lift starts, once it was fought
+                    // before, began with that player in another room (the user, 11-09), and the one that the arrival
+                    // film starts, the first time, as the first player's film ended (the user, 11-07)
                     var actionName = action.GetType().Name;
                     if (actionName == "CheckIsInEditor") {
                         continue;
@@ -1159,7 +1157,7 @@ internal partial class BossRoomCoop {
         /// Finds the states that are no part of the fight and from which the FSM goes into it by steps that happen by
         /// themselves, though not through a state where the fight begins: a boss that waits again where it waited after
         /// a player died to it goes from there at the players as soon as it notices one, with no title and no gate to
-        /// close (USER 11-15 "我朋友刚进存档就被打死了，但是那时候我还没到……那个boss前等待似乎没有正常生效").
+        /// close (the user, 11-15).
         /// </summary>
         private void UpdateEntryStates() {
             _entryStates = StatesLeadingTo(_fightReachableStates);

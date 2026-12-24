@@ -24,19 +24,18 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// who used it tells them.
 ///
 /// Most rooms keep the start of their fight in step between the games by themselves, as it closes gates or shows the
-/// title of the boss (see BossRoomCoop.Events). One room's challenge does neither: its spot tells an object of the room,
-/// which plays the intro - the camera, the passage that falls in behind the players, the cocoon - and tells the boss to
-/// rise. That played out in the game of the player who challenged alone. A challenge there now waits until every player
-/// is in the room and past the passage, and the game that makes it tells the others what its spot told the intro, so
-/// that the intro plays in every game. It takes every player in the room as it takes the one who challenged, wherever
-/// they stand: control is taken from them as the challenge is made, the spot makes the challenge of each of them too,
-/// cry, turn and pose, as if they had challenged themselves (USER 12-05 "能不能就像游戏一样发点了挑战"), the intro turns
-/// them to the boss and has them stand as for the fight, and the boss gives control back to all as the fight begins,
-/// as in a game of one (USER 12-04 "那就乙
-/// 吧", asked whether everyone should be held through the intro like the one who challenged, "那如果有人离得很远，只是也在这个
-/// 房间怎么办" answered: the room is a screen wide or so, and nobody stands in the passage). Before, the others were left
-/// free through the intro, what it did to the figure was kept off them, and only the one who challenged stood still for
-/// the roar of the boss.
+/// title of the boss (see BossRoomCoop.Events). One room's challenge does neither: its spot tells an object of the
+/// room, which plays the intro - the camera, the passage that falls in behind the players, the cocoon - and tells the
+/// boss to rise. That played out in the game of the player who challenged alone. A challenge there now waits until
+/// every player is in the room and past the passage, and the game that makes it tells the others what its spot told the
+/// intro, so that the intro plays in every game. It takes every player in the room as it takes the one who challenged,
+/// wherever they stand: control is taken from them as the challenge is made, the spot makes the challenge of each of
+/// them too, cry, turn and pose, as if they had challenged themselves (the user, 12-05), the intro turns them to the
+/// boss and has them stand as for the fight, and the boss gives control back to all as the fight begins, as in a game
+/// of one (the user, 12-04, asked whether everyone should be held through the intro like the one who challenged
+/// answered: the room is a screen wide or so, and nobody stands in the passage). Before, the others were left free
+/// through the intro, what it did to the figure was kept off them, and only the one who challenged stood still for the
+/// roar of the boss.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -506,12 +505,11 @@ internal partial class BossRoomCoop {
     /// them, lets out their cry, turns them to the boss and has them strike the challenge's pose, as it did to the
     /// player who challenged, so that every player stands as if they had challenged themselves. What the spot tells its
     /// receiver is kept from it (see <see cref="KeepsChallengeTell"/>), as the receiver here was told what theirs told.
-    /// Taken without it, the local player stood as they were until the intro turned them to the boss at its roar (USER
-    /// 12-05 "丝母你给我开场定住了但是没摆姿势啊，一直到丝母战吼才摆，能不能就像游戏一样发点了挑战"). One in the air lands
-    /// first, as a challenge is made on the ground, and one who heals ends the heal first, which the spot's pose would
-    /// throw away, however long it takes until the intro turns them to the boss itself (see
-    /// <see cref="HoldForChallengeIntro"/>; USER 12-06 chose that over a limit of 3 s, which a longer heal ran into); a
-    /// spot that is off here already, or that the local player challenges in, is left as it is.
+    /// Taken without it, the local player stood as they were until the intro turned them to the boss at its roar (the
+    /// user, 12-05). One in the air lands first, as a challenge is made on the ground, and one who heals ends the heal
+    /// first, which the spot's pose would throw away, however long it takes until the intro turns them to the boss
+    /// itself (see <see cref="HoldForChallengeIntro"/>; the user, 12-06 chose that over a limit of 3 s, which a longer
+    /// heal ran into); a spot that is off here already, or that the local player challenges in, is left as it is.
     /// </summary>
     private void MakeChallengeHereToo() {
         if (_challengeToMakeHere is not { } path) {

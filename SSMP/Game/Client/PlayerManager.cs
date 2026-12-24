@@ -36,11 +36,11 @@ internal class PlayerManager {
 
     /// <summary>
     /// The physics layer of the character of another player: Ignore Raycast, which no check of the game looks at and
-    /// which meets only two layers that the game leaves empty. On the default layer, where Unity puts a new object,
-    /// the character was seen by the game's check of what a creature touches as it comes into a state after a touch
-    /// on another layer, which looks at the default layer by a slip of the game: a ball that bounced off the roof took
-    /// the head of the character of another player under it for the floor, and turned back up in mid-air in that game
-    /// alone (USER 12-06). On the player's own layer, the character set off the doors and prompts of the player of this
+    /// which meets only two layers that the game leaves empty. On the default layer, where Unity puts a new object, the
+    /// character was seen by the game's check of what a creature touches as it comes into a state after a touch on
+    /// another layer, which looks at the default layer by a slip of the game: a ball that bounced off the roof took the
+    /// head of the character of another player under it for the floor, and turned back up in mid-air in that game alone
+    /// (the user, 12-06). On the player's own layer, the character set off the doors and prompts of the player of this
     /// game (upstream cdb70a1). What the mod asks of the character's box, how far it is from something and whether it
     /// holds a point, goes by no layer.
     /// </summary>
@@ -1626,8 +1626,7 @@ internal class PlayerManager {
 
         // Only after the text, which puts a transform of its own kind in place of the object's: game 1.1 keeps the
         // transform that it finds as this comes on, and one kept from before the text was gone, so that this kept
-        // nothing the right way round and each player's own name was mirrored as they faced right (USER 12-12 "我朋友的
-        // 名字是反的")
+        // nothing the right way round and each player's own name was mirrored as they faced right (the user, 12-12)
         nameObject.AddComponent<KeepWorldScalePositive>();
 
         nameObject.transform.SetParent(playerContainer.transform);

@@ -14,7 +14,7 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// The body of the character of another player, by which the room's mechanisms feel that player in every game as they
-/// feel the player's own hero (D137: USER 12-06 "下次做，等怪物同步搞完做", built on USER 12-20 "先做这个").
+/// feel the player's own hero (D137: the user, 12-06, built on the user, 12-20).
 ///
 /// The character itself is on a layer that nothing in the game looks at (see <see cref="PlayerManager.PlayerObjectLayer"/>),
 /// so a plate, a wire or a floor that gives way went off only in the game of the player who stood on it, and the mod

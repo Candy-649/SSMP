@@ -18,17 +18,16 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// A creature that every game runs by itself, behind the scene host's, catches up where it only stands or winds up for
-/// a move (USER 12-04 "做吧", to "停顿按原方案，对面下一步一到就接上；蓄力最多截一半；会在某一帧触发事件的那些先不截"). A game
-/// that stood still for a moment, or took a step of the scene host's late, was that much behind from then on: every
-/// later step of the scene host's that it gets to by itself came before it got there (see KeepOwnStep), each move
-/// started late, and it was put where the scene host's was as the next began. In the logs of 12-03 the boss of the
-/// tower was 0.2 to 1 s behind for up to 6 s, mostly after hurts of the user, and crawlers of the coral 0.75 to 1 s
-/// behind for two minutes, as nothing set them right; of the stretches of a second or more behind, the stands in them
-/// would have caught up 13 of 120 alone, and with half of each wind-up 37. Where the state that it is in now ends by itself
-/// into such a step, it ends sooner, the way the game ends it: in a stand, one named so (see <see cref="StandWords"/>)
-/// whose timer ends it and where the creature stands, at once; in a wind-up, named so (see <see cref="WindUpWord"/>),
-/// once half of it played. One whose clip sets something off at a frame plays as it is. Nothing else of what the
-/// creature does is cut: it goes on by itself, and gets to the step as to any other.
+/// a move (the user, 12-04). A game that stood still for a moment, or took a step of the scene host's late, was that
+/// much behind from then on: every later step of the scene host's that it gets to by itself came before it got there
+/// (see KeepOwnStep), each move started late, and it was put where the scene host's was as the next began. In the logs
+/// of 12-03 the boss of the tower was 0.2 to 1 s behind for up to 6 s, mostly after hurts of the user, and crawlers of
+/// the coral 0.75 to 1 s behind for two minutes, as nothing set them right; of the stretches of a second or more
+/// behind, the stands in them would have caught up 13 of 120 alone, and with half of each wind-up 37. Where the state
+/// that it is in now ends by itself into such a step, it ends sooner, the way the game ends it: in a stand, one named
+/// so (see <see cref="StandWords"/>) whose timer ends it and where the creature stands, at once; in a wind-up, named so
+/// (see <see cref="WindUpWord"/>), once half of it played. One whose clip sets something off at a frame plays as it is.
+/// Nothing else of what the creature does is cut: it goes on by itself, and gets to the step as to any other.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -37,7 +36,7 @@ internal partial class CoopSave {
     /// creature stood in 1889 and moved in 331, flyers hovering and the slides that end a stomp (see
     /// <see cref="StandsStill"/>). A bat that hangs from the roof waits in 'Roost' for a while that it rolls, and then
     /// wobbles: kept in it as it came into the room, it waited from when this game's room loaded, and wobbled a second
-    /// after the scene host's for good (12-05 log, USER 12-06 "蝙蝠为什么晚一秒", then "都按你推荐的改").
+    /// after the scene host's for good (12-05 log, the user, 12-06).
     /// </summary>
     private static readonly HashSet<string> StandWords = [
         "idle", "pause", "wait", "recover", "lurking", "under", "underground", "roost"
@@ -50,8 +49,8 @@ internal partial class CoopSave {
     private const string WindUpWord = "antic";
 
     /// <summary>
-    /// How much of a wind-up a creature behind the scene host's plays at least before it ends it (USER 12-04
-    /// "蓄力最多截一半"): the player in a game behind still sees the move coming.
+    /// How much of a wind-up a creature behind the scene host's plays at least before it ends it (the user, 12-04): the
+    /// player in a game behind still sees the move coming.
     /// </summary>
     private const float WindUpPlayed = 0.5f;
 
@@ -146,21 +145,21 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a state machine of a creature that every game runs by itself, just set onto the scene host's latest step
-    /// (see <see cref="RunOnFromLatest"/>), go on in the state of that step as far as it would
-    /// have got since the step came here: what the state counts by its own clock runs on by that long, its timers, the
-    /// countdowns that it keeps by the second and what it moves by a tween or an ease, the creature moves on by its own
-    /// speed (see <see cref="MoveOn"/>), and the clips of the state play on, last (see <see cref="RunClipsOn"/>): one
-    /// that sets something off at a frame sets it off once on the way, as for a member who has just come in (see
-    /// <see cref="GoOnInStateAsThere"/>) and in a round's make-up (see MakeUp). Set onto the start of the step that long after
-    /// the step came, it stayed that much behind the scene host's, and was set onto the next one as late again, over
-    /// and over: the dragonflies of a fight in the user's game, ten times in 40 s after a stall of Luminary's game (the
-    /// user's log of 12-06, 21:46:53.793 to 21:47:31.540). Not by the time on the way here, which every step takes
-    /// alike (USER 12-07 "我觉得不需要加在路上的时间，因为延迟本来就是存在的，加上容易跑多吧"), nor where the scene host's game
-    /// moves it all along (see KeepsAfterAPlayer, CoopSave.OwnFollows), nor in one that it did not enter anew as it was set onto
-    /// the latest, as it was there already, maybe for a while (review of 188c2fb); and nothing else of the creature or
-    /// of the room (USER 12-07 "哪只怪晚了就动哪只怪，不需要快进所有东西"). Moved on by its speed and its fall without the
-    /// ease that ends its jump, a gull that jumped down from its hammock fell on through the floor for as long again,
-    /// and was put back 6.4 (12-21, a test of two games).
+    /// (see <see cref="RunOnFromLatest"/>), go on in the state of that step as far as it would have got since the step
+    /// came here: what the state counts by its own clock runs on by that long, its timers, the countdowns that it keeps
+    /// by the second and what it moves by a tween or an ease, the creature moves on by its own speed (see
+    /// <see cref="MoveOn"/>), and the clips of the state play on, last (see <see cref="RunClipsOn"/>): one that sets
+    /// something off at a frame sets it off once on the way, as for a member who has just come in (see
+    /// <see cref="GoOnInStateAsThere"/>) and in a round's make-up (see MakeUp). Set onto the start of the step that
+    /// long after the step came, it stayed that much behind the scene host's, and was set onto the next one as late
+    /// again, over and over: the dragonflies of a fight in the user's game, ten times in 40 s after a stall of the
+    /// partner's game (the user's log of 12-06, 21:46:53.793 to 21:47:31.540). Not by the time on the way here, which
+    /// every step takes alike (the user, 12-07), nor where the scene host's game moves it all along (see
+    /// KeepsAfterAPlayer, CoopSave.OwnFollows), nor in one that it did not enter anew as it was set onto the latest, as
+    /// it was there already, maybe for a while (review of 188c2fb); and nothing else of the creature or of the room
+    /// (the user, 12-07). Moved on by its speed and its fall without the ease that ends its jump, a gull that jumped
+    /// down from its hammock fell on through the floor for as long again, and was put back 6.4 (12-21, a test of two
+    /// games).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="latest">The latest step of the scene host's of the state machine.</param>
@@ -179,10 +178,9 @@ internal partial class CoopSave {
         var ran = new List<string>();
         RunTimersOn(state, since, false, ran);
 
-        // What no tween or ease moves moves on by its own speed (USER 12-07 "做吧", to "只靠速度移动的：按速度往前推一段"),
-        // the ways that the steps gave it one: both where it goes on as the scene host's did then (see GoesOnAsThere),
-        // as every state machine of it moved that one since, otherwise those that they changed its speed in, as this
-        // one does
+        // What no tween or ease moves moves on by its own speed (the user, 12-07), the ways that the steps gave it one:
+        // both where it goes on as the scene host's did then (see GoesOnAsThere), as every state machine of it moved
+        // that one since, otherwise those that they changed its speed in, as this one does
         if (speed is { } before && !moves &&
             OwnCreatures.BodyOf(fsm.GameObject).TryGetComponent<Rigidbody2D>(out var body)) {
             var asThere = GoesOnAsThere(fsm, latest);
@@ -503,15 +501,15 @@ internal partial class CoopSave {
     /// <summary>
     /// Moves a creature on by its own speed as far as it would have got in a while, by the steps of the physics: in the
     /// air by its speed and its fall, on the ground by its speed along it, up to what it runs into, and no further than
-    /// the ground under it goes, as a walker turns at the edge (USER 12-07: where it runs into a wall or lands it is
-    /// not exact, and is put right as its next move starts). What speeds it up or slows it down does so at each of the
-    /// steps: moved on as fast as it was, one that turned round at the end of its round went on past the end for as
+    /// the ground under it goes, as a walker turns at the edge (the user, 12-07: where it runs into a wall or lands it
+    /// is not exact, and is put right as its next move starts). What speeds it up or slows it down does so at each of
+    /// the steps: moved on as fast as it was, one that turned round at the end of its round went on past the end for as
     /// long, and turned as late as before. Only the ways given: the gulls that go to and fro over the mansion have a
     /// state machine for that and another that moves them up and down, half a second late; set onto the scene host's
     /// latest, that one moved them on by 3 along their round as well, every 1.4 s, until they were up to 23.5 from
-    /// where they were in the scene host's game (the user's log of 12-21, 20:36:04 to 20:43:57; USER "还有在不追人状态下的怪
-    /// 误差很大呢"). Nothing where it hardly moves, nor where it would touch the local
-    /// player then, as for a put (see <see cref="StaysAtPut"/>). A note of how far it moved, or null.
+    /// where they were in the scene host's game (the user's log of 12-21, 20:36:04 to 20:43:57; the user). Nothing
+    /// where it hardly moves, nor where it would touch the local player then, as for a put (see
+    /// <see cref="StaysAtPut"/>). A note of how far it moved, or null.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="body">Its body.</param>

@@ -14,11 +14,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// A creature whose state machine reads of the player what is known of every player (see PlayerFacts): whether they
 /// swim, and whether they carry the white flower, as the tendrils of the abyss do, which rise at a player who walks up
-/// to them, or swims past further off, and keep down as one swims close by or carries the flower. The game that runs
-/// it reads these of one player near it at a time, and asks its ranges and its checks of the needolin about that same
-/// player (see <see cref="ReadPlayerOf"/>; USER 11-26 "为啥不能读两个人的，像处理弹琴一样，比如说有人靠近，就读那个人的，如
-/// 果两个人都靠近，就只要有人有就显示那个状态，如果状态冲突就谁先触发显示谁的"); such a part of the room that each game runs
-/// alone is run by every game, from what its own game knows of every player (USER 11-30, see
+/// to them, or swims past further off, and keep down as one swims close by or carries the flower. The game that runs it
+/// reads these of one player near it at a time, and asks its ranges and its checks of the needolin about that same
+/// player (see <see cref="ReadPlayerOf"/>; the user, 11-26); such a part of the room that each game runs alone is run
+/// by every game, from what its own game knows of every player (the user, 11-30, see
 /// EntityRegistryEntry.EachGameAlone). Before, it read them of the player of the game that ran it, wherever they were,
 /// and its ranges of either player: a tendril rose at the other player as the player of the game that ran it swam far
 /// off, and kept down as the other player walked up to it while that player swam.

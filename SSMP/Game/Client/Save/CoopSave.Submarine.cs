@@ -14,8 +14,8 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The submarine takes everyone who is in it along to the place that one of them picks on its map (USER 12-22
-/// "能不能做成一个人选目的地把所有人在潜艇上的都运过去"). Before, each player went where they picked themselves, alone.
+/// The submarine takes everyone who is in it along to the place that one of them picks on its map (the user, 12-22).
+/// Before, each player went where they picked themselves, alone.
 ///
 /// The game of the player who picked tells the others in the submarine where it goes as its hatch closes for the way.
 /// Each of theirs puts its own player at the wheel then, by the steps of the game that talking to it takes, with the

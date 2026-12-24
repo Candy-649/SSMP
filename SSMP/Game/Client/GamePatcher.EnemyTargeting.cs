@@ -252,12 +252,12 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Whether a creature or a thing may be turned to a player, asked wherever one is turned (<see cref="TurnTo"/>,
-    /// AnswerWound, GoAfterForMove, ThrownThings.TurnTo): not to one whom nothing goes after now, who
-    /// lies down or is in a film (PlayerTargetRegistry.IsKeptOff); it goes on after whom it went after (USER 12-02 "应该
-    /// 在转目标的时候拦截住，如果那个目标是倒地的人"). The answer to a wound wrote whom a creature goes after by itself: a
-    /// crystal that came out of Luminary as she was hurt hit the beastfly of fight 18 while she lay there, and in her
-    /// game it went after her for the rest of its slams, while the user's game, where nothing goes after a player who
-    /// lies down, kept it after the user; its third slam came down 19.1 away (both logs of 12-01, 21:01:44.873).
+    /// AnswerWound, GoAfterForMove, ThrownThings.TurnTo): not to one whom nothing goes after now, who lies down or is
+    /// in a film (PlayerTargetRegistry.IsKeptOff); it goes on after whom it went after (the user, 12-02). The answer to
+    /// a wound wrote whom a creature goes after by itself: a crystal that came out of the partner as she was hurt hit
+    /// the beastfly of fight 18 while she lay there, and in her game it went after her for the rest of its slams, while
+    /// the user's game, where nothing goes after a player who lies down, kept it after the user; its third slam came
+    /// down 19.1 away (both logs of 12-01, 21:01:44.873).
     /// </summary>
     /// <param name="turned">The creature or thing.</param>
     /// <param name="player">The player.</param>
@@ -397,11 +397,10 @@ internal partial class GamePatcher {
     /// Has the machines of a wave of an arena that are no creature's, like the one that opens its trapdoor on the side
     /// that is away from the player, go by one of the players who stand here as the wave starts, each having equal
     /// chances, wherever they look at a player: the same one in every game, rolled under the wave, whom each game looks
-    /// at by itself (USER 11-30 "如果房主那边选目标，那么活版门直接本地计算也是可以的"). Each game went by its own player: the
-    /// trapdoor opened on one side in the scene host's game and on the other in the user's, and the creature came out
-    /// there and was put back 17.1 (the user's log of 11-29, 20:12:01; USER "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显
-    /// 不一样"); gone by the scene host's alone, it would have opened by that one player every time ("你这样不就等于追着房
-    /// 主炸").
+    /// at by itself (the user, 11-30). Each game went by its own player: the trapdoor opened on one side in the scene
+    /// host's game and on the other in the user's, and the creature came out there and was put back 17.1 (the user's
+    /// log of 11-29, 20:12:01; the user); gone by the scene host's alone, it would have opened by that one player every
+    /// time.
     /// </summary>
     /// <param name="wave">The wave.</param>
     public static void AimMachinesOfWave(BattleWave wave) {
@@ -541,8 +540,8 @@ internal partial class GamePatcher {
     /// Has a state machine that moves its creature after a player all along, in the scene host's game, look whom the
     /// creature goes after by the one rule for every creature (see <see cref="LookAsItAims"/>), and go after them with
     /// what it does now. Pointed only as the state started, it went on after the one before to the end of the state: a
-    /// slasher of the ward turned to the user 0.5 s into its chase and flew on after Luminary for 4.0 s, whom its
-    /// attack, which asks about the one it goes after, did not see beside it (Luminary's log of 11-29, 20:36:11.432
+    /// slasher of the ward turned to the user 0.5 s into its chase and flew on after the partner for 4.0 s, whom its
+    /// attack, which asks about the one it goes after, did not see beside it (the partner's log of 11-29, 20:36:11.432
     /// and 20:36:14.899; 35 times in the two logs of that day, 17 of them for more than 0.3 s).
     /// </summary>
     /// <param name="machine">The state machine.</param>
@@ -693,8 +692,8 @@ internal partial class GamePatcher {
     /// Has the creatures that every game runs by itself which went after a player who went down, or, while that is this
     /// game's player, after no one in particular (see CoopSave.AimedAtHere), go after whoever still stands nearest to
     /// each of them, in every game as it comes to know of it, also with what they aim at in the midst of a state. Let
-    /// go of in the one game, as one that went after the figure of Luminary, and not in hers, where it went after no
-    /// one in particular, the boss with the splinters struck at the user in the user's game, and on at Luminary, who
+    /// go of in the one game, as one that went after the figure of the partner, and not in hers, where it went after no
+    /// one in particular, the boss with the splinters struck at the user in the user's game, and on at the partner, who
     /// lay there, in hers, 9.8 apart (both logs of 11-29, 21:21:02.8).
     /// </summary>
     /// <param name="player">The player who went down.</param>
@@ -998,13 +997,12 @@ internal partial class GamePatcher {
     /// <summary>
     /// The stand-in for the player that a creature goes after, where another game had them stand as it took the step
     /// that the creature starts here now (see Entity.OwnCreatures.TargetStood), for an action of a part of the room
-    /// that the creature sets off as it starts it (see <see cref="NoteWhatAnEnemySetsOff"/>), which looks once at
-    /// where the player is: what that part lays out round the player goes where it went there, as the creature's own
-    /// looks do (see <see cref="LooksThere"/>). The spears of the conductor went round where each game had the player,
-    /// a little apart, and the wall spikes of the queen of the flowers and the bells that the widow throws as well
-    /// (USER 12-02 "只把当时做决定的时候用的玩家步骤发过来之类的", "玩家位置", "做吧"). So does a part that goes into
-    /// a look of its own, like the needles of the weaver, where the scene host's game had the player as it went into it
-    /// there (see CoopSave.PartLooks).
+    /// that the creature sets off as it starts it (see <see cref="NoteWhatAnEnemySetsOff"/>), which looks once at where
+    /// the player is: what that part lays out round the player goes where it went there, as the creature's own looks do
+    /// (see <see cref="LooksThere"/>). The spears of the conductor went round where each game had the player, a little
+    /// apart, and the wall spikes of the queen of the flowers and the bells that the widow throws as well (the user,
+    /// 12-02). So does a part that goes into a look of its own, like the needles of the weaver, where the scene host's
+    /// game had the player as it went into it there (see CoopSave.PartLooks).
     /// </summary>
     /// <param name="action">The action, which starts now.</param>
     private static GameObject? LooksWhereStood(FsmStateAction action) {
@@ -1643,9 +1641,9 @@ internal partial class GamePatcher {
 
         // An action that puts something where a player is: the marker that a creature aims its throw at, put on the
         // player it goes after rather than on the player of the game that runs it, as the spear of the thrower went at
-        // that player whoever it faced (USER 10-24 "扔枪的双人boss"). What it moves is not where it looks, and is never
-        // pointed at a player. Nor is anything in a state that does something to the player, like a catch that puts the
-        // caught player and a stand-in of them together, which is about the player caught, not the one gone after
+        // that player whoever it faced (the user, 10-24). What it moves is not where it looks, and is never pointed at
+        // a player. Nor is anything in a state that does something to the player, like a catch that puts the caught
+        // player and a stand-in of them together, which is about the player caught, not the one gone after
         if (action is SetPositionToObject or SetPositionToObject2D or SetPositionToObject2DV2 &&
             (field.Name.Equals("gameObject", StringComparison.Ordinal) ||
              action.State != null && FsmReader.DealsWithThePlayerIn(action.State))) {
@@ -1818,7 +1816,7 @@ internal partial class GamePatcher {
     /// from where they are now when it is next asked for. A hand that a boss lets go of into the room, with its blades,
     /// stayed the boss's, and the blades, which go after whom their hand aims at, went after the boss's target in the
     /// game that runs it and after the local player in the other: the needles of a boss came at the player of the game
-    /// that did not run it alone, wherever the boss was (USER 11-09 "拿个丝针是不是只瞄本机（…就好像从来没有瞄我朋友").
+    /// that did not run it alone, wherever the boss was (the user, 11-09).
     /// </summary>
     /// <param name="moved">The object that was put under another parent.</param>
     private static void ForgetTargetOwnersUnder(GameObject moved) {

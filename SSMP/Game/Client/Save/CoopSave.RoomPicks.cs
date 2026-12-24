@@ -23,8 +23,8 @@ namespace SSMP.Game.Client.Save;
 /// pick of one that holds such a creature, and a member who comes in which are out of every such group, before what the
 /// creatures here do (see <see cref="SendRoomPicksTo"/>): a game a moment behind, whose worm is still digging away, has
 /// the next one out then, before the steps of it. Until 12-22 the scene host's game alone picked and the others waited
-/// for the word (USER 11-26 "做吧", as the pick is made as each game loads the room, before any word of the scene host's
-/// comes; the number of the visit, which every game knows by then, came four days later; USER 12-22 "可以", to each game
+/// for the word (the user, 11-26, as the pick is made as each game loads the room, before any word of the scene host's
+/// comes; the number of the visit, which every game knows by then, came four days later; the user, 12-22, to each game
 /// picking by the same dice with nothing to wait for). With three or four players, each member is told so.
 ///
 /// A member who comes in is told so too of the part of the room that an ally stands in and the one that is there
@@ -38,9 +38,9 @@ namespace SSMP.Game.Client.Save;
 /// comes in.
 ///
 /// And a member who comes in is told which of the piles of rosaries of a room are out (ActivateRandomObjectsPersistent,
-/// rosary_nest_piles: 4-6 of 13 in one room, 2 of 4 in another), of which each game had out others: it picks them
-/// at random as the room loads, and keeps the pick in its save until its player rests at a bench. The game of the
-/// member has them out as told and keeps that in its save (USER 12-17 "这个也同步").
+/// rosary_nest_piles: 4-6 of 13 in one room, 2 of 4 in another), of which each game had out others: it picks them at
+/// random as the room loads, and keeps the pick in its save until its player rests at a bench. The game of the member
+/// has them out as told and keeps that in its save (the user, 12-17).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

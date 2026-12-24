@@ -112,11 +112,11 @@ internal static class FontManager {
     private const string EmojiFontFile = "seguiemj.ttf";
 
     /// <summary>
-    /// The fonts of Windows that the chat falls back on, in this order, for whatever neither its own face nor the
-    /// emoji font can draw: the face in each file, and what it is there for. Kaomoji are made of the letters of many
-    /// scripts - ಠ_ಠ, ༼ つ ◕_◕ ༽つ, ᕦ(ò_óˇ)ᕤ, (๑•̀ㅂ•́)و✧ - and with only those two to draw
-    /// from, the chat showed a square for each letter of them (USER 10-12, "聊天框打颜文字的时候会有方块"). A file
-    /// that a Windows lacks is left out; one is asked only for what everything before it could not draw.
+    /// The fonts of Windows that the chat falls back on, in this order, for whatever neither its own face nor the emoji
+    /// font can draw: the face in each file, and what it is there for. Kaomoji are made of the letters of many scripts
+    /// - ಠ_ಠ, ༼ つ ◕_◕ ༽つ, ᕦ(ò_óˇ)ᕤ, (๑•̀ㅂ•́)و✧ - and with only those two to draw from, the chat showed a square for
+    /// each letter of them (the user, 10-12). A file that a Windows lacks is left out; one is asked only for what
+    /// everything before it could not draw.
     /// </summary>
     private static readonly (string File, int Face)[] ScriptFonts = [
         // Latin, Greek and Cyrillic beyond the plain ones, Arabic, Hebrew, the phonetic letters, accents, and the

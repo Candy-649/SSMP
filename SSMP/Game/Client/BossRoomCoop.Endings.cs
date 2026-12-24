@@ -15,10 +15,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The end of a boss that takes the player's character over to play itself out, as one does with a parry and a last
 /// blow. Each game's boss plays its end on that game's own player's character, so each player plays it with their own
-/// (USER 11-26 "各演各的，把本机外的别的人藏起来"): while such an end has the local player's character, the other players'
-/// characters and their attacks are hidden here, those of a player who comes in meanwhile too, and nothing is drawn in
-/// their look (see <see cref="HeldLook.LocalEnding"/>); they show again once the local player has control again, or the
-/// room changes. Nobody is told: each game hides the others by itself.
+/// (the user, 11-26): while such an end has the local player's character, the other players' characters and their
+/// attacks are hidden here, those of a player who comes in meanwhile too, and nothing is drawn in their look (see
+/// <see cref="HeldLook.LocalEnding"/>); they show again once the local player has control again, or the room changes.
+/// Nobody is told: each game hides the others by itself.
 ///
 /// An end is an action of a creature's FSM that takes the character's control once the creature has no health left, or
 /// a machine of the room that plays the creature's end as the character goes into it (see <see cref="RoomEndings"/>).

@@ -14,9 +14,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// ending played for whoever talked to its host first, and the flag of its end, which reaches every save, took the
 /// ending and its reward away from the others. Now the talk with the host that leads into the ending waits until every
 /// player read to its end, as a wish does, and the end of the festival after the reward until every player took their
-/// own (USER 11-17 "我觉得和主持人对话可以像祈愿一样等人，然后领苍白油后换地方可以改成每个人都拿了再换"). Whoever gets
-/// there first can move about meanwhile, and is told that the others are waited for.
-/// So does a fight that a talk with a character leads into, whose arena another player's game would start around
+/// own (the user, 11-17). Whoever gets there first can move about meanwhile, and is told that the others are waited
+/// for. So does a fight that a talk with a character leads into, whose arena another player's game would start around
 /// whoever still reads: each player goes through the talk and what comes of it by themselves.
 /// </summary>
 internal partial class BossRoomCoop {

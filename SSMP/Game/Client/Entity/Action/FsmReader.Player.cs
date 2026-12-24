@@ -117,7 +117,7 @@ internal static partial class FsmReader {
     /// that do something to them, the ones in which the creature holds them (see <see cref="HoldStatesOf"/>), and the
     /// ones entered from all those alone. Counted only as far as the states entered from them alone, a loop in a hold
     /// was left out, and what a tendril played in it - the shaking, the grunts of the player, the music muffled and put
-    /// back - the other player saw and heard too (USER 11-07). A loop is counted inside a hold alone: counted from
+    /// back - the other player saw and heard too (the user, 11-07). A loop is counted inside a hold alone: counted from
     /// every state that does something to the player, it took in the whole fight of a creature that does something to
     /// the player as it wakes.
     /// </summary>
@@ -451,8 +451,8 @@ internal static partial class FsmReader {
     /// player faces, or takes where the player is, or the angle and the distance of one of its things to them, by the
     /// name of their type: the field that names the player, and the field that names the thing that goes there or
     /// turns, if any. The silk sucker turns and stretches its threads to the player whose silk it sucks by the angle
-    /// and the distance: switched off in the game of another player than the one sucked, they reached nobody there,
-    /// and Luminary saw it suck the air (her log of 11-29, 14:48:05.374; USER "我朋友说它那边这个怪在吸空气").
+    /// and the distance: switched off in the game of another player than the one sucked, they reached nobody there, and
+    /// the partner saw it suck the air (her log of 11-29, 14:48:05.374; the user).
     /// </summary>
     private static readonly Dictionary<string, (string Player, string? Thing)> PlayerReferences = new() {
         ["SetPositionToObject"] = ("targetObject", "gameObject"),
@@ -467,14 +467,13 @@ internal static partial class FsmReader {
 
     /// <summary>
     /// Points an action at another figure instead of this game's player character, when with it a creature puts one of
-    /// its own things at the player - the creature itself, the stand-in of the player that it carries, a point it
-    /// flies to - turns one the way the player faces, or takes where the player is for its own things to go by: the
-    /// stand-in of a player it caught slides to the height it took. Nothing of the camera's is pointed elsewhere: the
-    /// camera follows this game's player, whatever the creature does. Nor is one that puts the player somewhere: what a
-    /// catch plays for the partner is the game's stand-in of the player, not the partner's figure, which goes only by
-    /// where the partner's own game puts them. Put where a catch put the player, the figure was left there for good,
-    /// 7.5 away from the partner, and the creature went after that spot (USER 11-09 "一直挪7格，这也太草台班子了",
-    /// "虽然但是，演被抓似乎不需要挪人", "因为那是游戏的替换大黄蜂 而不是本来的大黄蜂（").
+    /// its own things at the player - the creature itself, the stand-in of the player that it carries, a point it flies
+    /// to - turns one the way the player faces, or takes where the player is for its own things to go by: the stand-in
+    /// of a player it caught slides to the height it took. Nothing of the camera's is pointed elsewhere: the camera
+    /// follows this game's player, whatever the creature does. Nor is one that puts the player somewhere: what a catch
+    /// plays for the partner is the game's stand-in of the player, not the partner's figure, which goes only by where
+    /// the partner's own game puts them. Put where a catch put the player, the figure was left there for good, 7.5 away
+    /// from the partner, and the creature went after that spot (the user, 11-09).
     /// </summary>
     /// <param name="action">The action.</param>
     /// <param name="figure">The figure.</param>

@@ -260,7 +260,7 @@ internal static class EntityRegistry {
     /// An object whose name has more words than the entry's, and that has no health of its own or above it, is
     /// something named after the creature rather than the creature: a boss's strands, a fight's floor bumps, a trap
     /// named after what it catches, a crowd or a dig effect. It is not that entry's, and runs in each game as the
-    /// room's own (D95, USER 11-08 "可以都改"). An entry whose creature has no health by nature keeps such names
+    /// room's own (D95, the user, 11-08). An entry whose creature has no health by nature keeps such names
     /// (<see cref="EntityRegistryEntry.WithoutHealth"/>), and so does a name an entry keeps
     /// (<see cref="EntityRegistryEntry.KeptNames"/>). A part under a creature has the creature's health above it, and
     /// stays.
@@ -278,8 +278,8 @@ internal static class EntityRegistry {
         PlayMakerFSM[]? fsms = null;
 
         // The name is asked of the game once rather than for each entry. Each asking goes into the engine and makes a
-        // new string, and a room change asked it of every object of the room for every entry; the mod's part of a
-        // room change took up to 1.7 s on a slow computer (USER 10-16 "我原版可没有这么长的黑屏时间")
+        // new string, and a room change asked it of every object of the room for every entry; the mod's part of a room
+        // change took up to 1.7 s on a slow computer (the user, 10-16)
         var name = gameObject.name;
 
         // Whether the object has health of its own or above it, asked of the game only once a name has more words
@@ -445,17 +445,15 @@ internal class EntityRegistryEntry {
     public bool WithoutHealth { get; set; }
 
     /// <summary>
-    /// Whether the creature is a part of the room rather than something to fight, with no health of its own, which
-    /// each game runs by itself, with nothing told of it: what it does follows from what each game knows of every
-    /// player (see GamePatcher.ReadPlayerOf), its rolls go by the room's visit (see
-    /// OwnCreatures.RoomRollName), and the hurt that it does is each game's own (USER 11-30 "触须最好本地化了，各自游戏判断
-    /// 所有玩家的位置就行了，这个触须和怪完全不一样，它更像场景物体，也没有血条"). So are the needles, rocks, boulders and
-    /// stalactites that a machine of the room picks at random and lets out, which every game lets out by its own
-    /// machine, with the rolls of what it tells alike, under a name made from its tell (see ToldParts): the one that
-    /// the machine of one game picks may be another of the same look in another, as they come back at other moments.
-    /// Taken as creatures, each game played the other's pick too (11-29), or held its own for the scene host's step,
-    /// which then came from where its machine had last put another (USER 12-02 "你不觉得就算挑错了，交给游戏自己拿针释放针也是更好的吗",
-    /// "是居然没有核对这一招已经掉过了的问题").
+    /// Whether the creature is a part of the room rather than something to fight, with no health of its own, which each
+    /// game runs by itself, with nothing told of it: what it does follows from what each game knows of every player
+    /// (see GamePatcher.ReadPlayerOf), its rolls go by the room's visit (see OwnCreatures.RoomRollName), and the hurt
+    /// that it does is each game's own (the user, 11-30). So are the needles, rocks, boulders and stalactites that a
+    /// machine of the room picks at random and lets out, which every game lets out by its own machine, with the rolls
+    /// of what it tells alike, under a name made from its tell (see ToldParts): the one that the machine of one game
+    /// picks may be another of the same look in another, as they come back at other moments. Taken as creatures, each
+    /// game played the other's pick too (11-29), or held its own for the scene host's step, which then came from where
+    /// its machine had last put another (the user, 12-02).
     /// </summary>
     [JsonProperty("each_game_alone")]
     public bool EachGameAlone { get; set; }
@@ -463,18 +461,18 @@ internal class EntityRegistryEntry {
     /// <summary>
     /// Whether the creature fights the room's creatures beside the players, as the allies of some fights do: which
     /// creature it goes for, and what it does by where that creature is, are the scene host's game's, as what a
-    /// creature does by where a player is (see CoopSave.OwnFighters; USER 11-27 "这么定行").
+    /// creature does by where a player is (see CoopSave.OwnFighters; the user, 11-27).
     /// </summary>
     [JsonProperty("fights_creatures")]
     public bool FightsCreatures { get; set; }
 
     /// <summary>
-    /// Whether the creature comes out in every game where it is out in another, as one that fights the room's
-    /// creatures does (see CoopSave.OwnFighters): what lets it out reads each player's own save or waits for each
-    /// player's own touch, like the cage of the flea that fights the players once they break it, which every game
-    /// breaks as the hits of both players count in each, but which a member who comes in after it broke still has
-    /// whole, their flag of having let it out unset: its flea would fight the others where that member could not see
-    /// it (11-27 research, USER "不对啊，现在笼子是一起破的吧").
+    /// Whether the creature comes out in every game where it is out in another, as one that fights the room's creatures
+    /// does (see CoopSave.OwnFighters): what lets it out reads each player's own save or waits for each player's own
+    /// touch, like the cage of the flea that fights the players once they break it, which every game breaks as the hits
+    /// of both players count in each, but which a member who comes in after it broke still has whole, their flag of
+    /// having let it out unset: its flea would fight the others where that member could not see it (11-27 research, the
+    /// user).
     /// </summary>
     [JsonProperty("comes_out_as_there")]
     public bool ComesOutAsThere { get; set; }
@@ -535,7 +533,7 @@ internal class EntityRegistryEntry {
     /// <summary>
     /// Events that a part of the creature tells it as a player strikes the part, each with the event that frees the
     /// player the creature holds then, which its FSM takes wherever it holds a player and lets them go on a hurt of
-    /// theirs: the tendril of a vine pulling one player up lets go of them as the other strikes it (USER 11-14 "加",
+    /// theirs: the tendril of a vine pulling one player up lets go of them as the other strikes it (the user, 11-14,
     /// asked whether a strike should free the one it holds). The player held does not free themselves; in the game
     /// itself nobody else is there to strike it (CoopSave.OwnStruckFree).
     /// </summary>
@@ -543,23 +541,22 @@ internal class EntityRegistryEntry {
     public Dictionary<string, string>? StruckFree { get; set; }
 
     /// <summary>
-    /// FSMs of the creature that each game runs by itself, with none of their steps told and none taken.
-    /// Some only show the hits the creature takes, like the shaking and the sparks of a nest, which is what the
-    /// components of most creatures do: each game shows the hits of its own player as they land, and those of the
-    /// other players as their games send them.
-    /// And some watch for the player to grab, like the grab box of a creature that pounces on the player whole and
-    /// carries them off (Detect Grab): each game's notices its own player, who is grabbed at once rather than a round
-    /// trip later, and the game of the player it caught leads what the creature does with them (CoopSave.OwnCatches).
-    /// And some listen for a sign that only the player's own game gives - the harpoon thrown, a taunt, a bind - and
-    /// tell the creature what to make of it from where that player is: to leap out of the harpoon's way, to turn on the
-    /// one who taunted it, an ally to get up when the player binds beside it (see PlayerSigns).
-    /// And some keep the nail off the creature by where the player stands, like the guard of the keeper of the roaches
+    /// FSMs of the creature that each game runs by itself, with none of their steps told and none taken. Some only show
+    /// the hits the creature takes, like the shaking and the sparks of a nest, which is what the components of most
+    /// creatures do: each game shows the hits of its own player as they land, and those of the other players as their
+    /// games send them. And some watch for the player to grab, like the grab box of a creature that pounces on the
+    /// player whole and carries them off (Detect Grab): each game's notices its own player, who is grabbed at once
+    /// rather than a round trip later, and the game of the player it caught leads what the creature does with them
+    /// (CoopSave.OwnCatches). And some listen for a sign that only the player's own game gives - the harpoon thrown, a
+    /// taunt, a bind - and tell the creature what to make of it from where that player is: to leap out of the harpoon's
+    /// way, to turn on the one who taunted it, an ally to get up when the player binds beside it (see PlayerSigns). And
+    /// some keep the nail off the creature by where the player stands, like the guard of the keeper of the roaches
     /// against blows from below: each game's keeps off the blows of its own player, at whom it looks rather than at the
-    /// player the creature goes after (GamePatcher.LooksAtOwnPlayer).
-    /// And one pulls in what comes into its reach, the players' bombs among it, as the shaman of the swamp sucks: each
-    /// game's pulls what that game has there. Taken by the scene host's steps, it waited here in its pull for a minute,
-    /// as something came into its reach in the user's game that did not in Luminary's, and pulled in nothing more (the
-    /// user's log of 11-29, 20:22:21.267), and the scene host's told each of its pulls, one a frame.
+    /// player the creature goes after (GamePatcher.LooksAtOwnPlayer). And one pulls in what comes into its reach, the
+    /// players' bombs among it, as the shaman of the swamp sucks: each game's pulls what that game has there. Taken by
+    /// the scene host's steps, it waited here in its pull for a minute, as something came into its reach in the user's
+    /// game that did not in the partner's, and pulled in nothing more (the user's log of 11-29, 20:22:21.267), and the
+    /// scene host's told each of its pulls, one a frame.
     /// </summary>
     [JsonProperty("each_game_fsms")]
     public List<string>? EachGameFsms { get; set; }

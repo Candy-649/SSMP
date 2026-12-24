@@ -31,7 +31,7 @@ internal class BindBurst : Bind {
     /// <remarks>
     /// The burst is a moment, but one that the player stands still for, and what it shows is on them: played a few
     /// frames late, it shows where they are. Its clip change lost on the way, the end of the bind never showed in the
-    /// other game (USER 11-03, 刚刚我朋友敷丝我没有看到敷丝结束那一小段动画).
+    /// other game (the user, 11-03).
     /// </remarks>
     public override bool HoldsWhileClipPlays => true;
 
@@ -189,8 +189,8 @@ internal class BindBurst : Bind {
 
     /// <summary>
     /// Plays the Witch Crest tentancles animation, in the version that the game's "Witch Tentancles!" picks by the
-    /// multibinder and the injector band. A partner with either showed the plain one (USER 11-13 "这些动画同步了吗").
-    /// Yes it's called Tentancles internally. Thanks TC.
+    /// multibinder and the injector band. A partner with either showed the plain one (the user, 11-13). Yes it's called
+    /// Tentancles internally. Thanks TC.
     /// </summary>
     private void PlayWitchEnd(GameObject bindEffects, Flags flags) {
         // Get bind effect
@@ -256,12 +256,11 @@ internal class BindBurst : Bind {
     /// Plays the end of a bind of any crest but the Witch crest's, as the game's "Heal" and "Bind Burst" play it on the
     /// hero: the player flashes white and lets out the sparks of a heal, and unless the bind shook their maggots off
     /// instead of healing them ("Skip Heal"), the burst of the heal comes out on them. The flash of the character never
-    /// showed (USER 11-13, with the heals of the Witch crest's tendrils, see <see cref="WitchHeal"/>).
+    /// showed (the user, 11-13, with the heals of the Witch crest's tendrils, see <see cref="WitchHeal"/>).
     ///
     /// The white glow that the game lets out with it ("White Flash R") is the healing player's own, with the shake of
     /// their screen: a soft light larger than the whole view, laid over it around them. Let out on the character, it
-    /// washed over the screen of the player who watched (USER 11-16 "我敷丝的时候我朋友那边会有一个很闪的白光（",
-    /// "不是的，是很大一片闪光，没有只在角色身上").
+    /// washed over the screen of the player who watched (the user, 11-16).
     /// </summary>
     private void PlayNormalEnd(GameObject playerObject, CrestType crestType, GameObject bindEffects, Flags flags) {
         playerObject.GetComponent<SpriteFlash>().flashFocusHeal();

@@ -10,10 +10,10 @@ namespace SSMP.Animation.Effects;
 ///
 /// A maggoted hero has maggots dripping off them and a tint that comes and goes, which the game makes anew on the hero
 /// as they become maggoted (HeroController.SetIsMaggoted) rather than switching on a part of the hero, so the other
-/// players never saw it: one could not tell whether the other had to go and wash it off (USER 11-06, "我看不到我朋友有没有
-/// 中蛆，就是中蛆状态身上会有掉下来蛆的特效"). It is a look of the player, said with every update of theirs while they are
-/// maggoted (see <see cref="ILook"/>), and their character drips and is tinted the same way. What the screen of the
-/// maggoted player shows and the sound it hears stay theirs.
+/// players never saw it: one could not tell whether the other had to go and wash it off (the user, 11-06). It is a look
+/// of the player, said with every update of theirs while they are maggoted (see <see cref="ILook"/>), and their
+/// character drips and is tinted the same way. What the screen of the maggoted player shows and the sound it hears stay
+/// theirs.
 /// </summary>
 internal class Maggoted : ILook {
     /// <summary>

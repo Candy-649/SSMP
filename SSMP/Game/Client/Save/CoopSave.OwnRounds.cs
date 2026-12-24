@@ -20,13 +20,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// game's took it and where it was then: one that is behind goes half as fast again until it is as far, one that is
 /// ahead half as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never slides
 /// while it stands, and never jumps but from one ground to another (see <see cref="PutOnItsGround"/>), and none of this
-/// goes for one in a fight that its moves at players put right (see <see cref="IsLevelByItsMoves"/>) (USER 12-22
-/// "不看人的步骤不等房主不代表不用房主发来的信息校准啊"), but for what blows in the middle of its way put it apart by (see
-/// <see cref="CompareStruck"/>). Nothing did before: a game that came into the room a moment later, or stood still as
-/// its player was hurt, had its creatures as much behind from then on, up to the half second after which they are set
-/// onto the latest step (see <see cref="MoveThroughWait"/>), which is 3 for a gull: more than ten seconds after a
-/// creature was last put right, 56 in a hundred of its steps came 0.1 s late and more, and 3 in a hundred in the first
-/// second (the user's log of 12-21; USER 12-22 "半秒这海鸥都不知道飞到哪去了").
+/// goes for one in a fight that its moves at players put right (see <see cref="IsLevelByItsMoves"/>) (the user, 12-22),
+/// but for what blows in the middle of its way put it apart by (see <see cref="CompareStruck"/>). Nothing did before: a
+/// game that came into the room a moment later, or stood still as its player was hurt, had its creatures as much behind
+/// from then on, up to the half second after which they are set onto the latest step (see
+/// <see cref="MoveThroughWait"/>), which is 3 for a gull: more than ten seconds after a creature was last put right, 56
+/// in a hundred of its steps came 0.1 s late and more, and 3 in a hundred in the first second (the user's log of 12-21;
+/// the user, 12-22).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -494,7 +494,7 @@ internal partial class CoopSave {
     /// its way it never did, and one that makes no move at a player is put level by nothing else. The same blows threw
     /// a small crab off its ledge in one game and only up to the edge in the other, and it went to and fro on the floor
     /// there and on the ledge here for as long as it lived, for 14 s and up to 15 apart, in two of three fights (two
-    /// test games, 12-23; USER 12-20 "保留位置校准，差的多的直接校准").
+    /// test games, 12-23; the user, 12-20).
     /// </summary>
     /// <param name="player">The player whose game told where it is there.</param>
     /// <param name="creature">The creature.</param>
@@ -550,13 +550,12 @@ internal partial class CoopSave {
     /// each blow and makes no move at a player, which would put it level, and each game has the blows a moment earlier
     /// or later, or waits at one for the word of what comes after it, so it gets another way between two of them in
     /// each. It makes the way up as it next moves by itself, and not in the knockback, which each game plays from where
-    /// it has it (USER 11-18 "检查位置越频繁，就越是会因为正好客机在做反击或者正好客机攻击到怪而重置部分位移"): so it goes by the
-    /// step that the blow set off, which each took as the blow struck, and by none after it, which the scene host's
-    /// took before its knockback, and the one here after it at a blow of this game's player. Under the blows of two
-    /// players the guard was 7 from where it was in the other game after 4 s, came to the end of its floor there and
-    /// stopped, and was 22 away as it charged on in the other game; the bats were 3 to 5 away at half of the blows, 12
-    /// at the most; a pilgrim and a roller on their walk stood still for the word of what comes next at each blow of
-    /// the one player, and were 3 behind (two test games, 12-23).
+    /// it has it (the user, 11-18): so it goes by the step that the blow set off, which each took as the blow struck,
+    /// and by none after it, which the scene host's took before its knockback, and the one here after it at a blow of
+    /// this game's player. Under the blows of two players the guard was 7 from where it was in the other game after 4
+    /// s, came to the end of its floor there and stopped, and was 22 away as it charged on in the other game; the bats
+    /// were 3 to 5 away at half of the blows, 12 at the most; a pilgrim and a roller on their walk stood still for the
+    /// word of what comes next at each blow of the one player, and were 3 behind (two test games, 12-23).
     /// </summary>
     /// <param name="player">The player whose game told the step.</param>
     /// <param name="fsm">The state machine of the step.</param>

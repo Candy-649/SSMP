@@ -10,11 +10,11 @@ namespace SSMP.Animation.Effects;
 /// round after the first, and 'Bind Ground' or 'Bind Air' gives it that way. The Seafarer crest's own silk: 'Seafarer
 /// Silk?' turns it by whether the rounds left are even, so that it faces the other way every second round. Each round
 /// goes through 'Bind Ground' or 'Bind Air', where both silks face the way of the round, and the player whose bind it
-/// is tells it from there; the other players turn the copies of the silks on that player's character the same way.
-/// The copies faced one way for good: the Seafarer crest's silk turned every second round only for the player who bound
-/// (USER 12-18 "每段都是同一个朝向到底哪里差别小了！"), and the plain silk faced the way the game had turned it only half
-/// the time. The first clip of a bind goes out before 'Bind Start' has turned the silk, and the round that follows on
-/// the ground plays it on without its going out again, so the way could not come with the clips.
+/// is tells it from there; the other players turn the copies of the silks on that player's character the same way. The
+/// copies faced one way for good: the Seafarer crest's silk turned every second round only for the player who bound
+/// (the user, 12-18), and the plain silk faced the way the game had turned it only half the time. The first clip of a
+/// bind goes out before 'Bind Start' has turned the silk, and the round that follows on the ground plays it on without
+/// its going out again, so the way could not come with the clips.
 /// </summary>
 internal class BindSilkTurn : Bind {
     /// <summary>

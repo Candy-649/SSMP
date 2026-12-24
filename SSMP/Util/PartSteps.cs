@@ -8,8 +8,7 @@ namespace SSMP.Util;
 /// Runs the parts of what is set up or taken down, or of what runs over and over, one after another, each on its own: a
 /// part that throws is told in the log, and the parts after it run all the same. Without it, one part that threw left
 /// every part after it undone: the effects of the teammates' moves threw as the mod started, and nothing after them was
-/// set up, so that nobody could connect (USER 12-18 "更何况是启动mod这么敏感的阶段，肯定不能一抛出错误就炸啊", "要try catch
-/// 是很正常的啊").
+/// set up, so that nobody could connect (the user, 12-18).
 /// </summary>
 internal static class PartSteps {
     /// <summary>

@@ -13,7 +13,7 @@ namespace SSMP.Game.Client.Save;
 /// it rolls each time, from 45 seconds to 280, which starts over in every room a player comes into while it is still;
 /// never in dreams, on the peaks, in the fields of clover or on the surface. Each game rolled its own waits, so two
 /// players in one room never shook together: the screen of one shook and faded while the other's stood still, and the
-/// other's did a minute later (USER 10-31 "时不时演出一段褪色动画加震动").
+/// other's did a minute later (the user, 10-31).
 ///
 /// Now it goes by the scene host's game, the way the machines of a room that send creatures out go by the host's
 /// rounds (see CoopSave.PacedMachines): the host's game shakes when its own wait is over and tells the members in the

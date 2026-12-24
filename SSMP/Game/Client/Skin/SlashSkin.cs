@@ -27,8 +27,8 @@ namespace SSMP.Game.Client.Skin;
 /// of crafting tools and of the needle's other skills, a flash as a move starts, the burst of a strike. Its versions,
 /// the clips of the same library that draw nothing but the kinds of picture that it draws most of, are an effect's as
 /// well. Read from the game's own clips and sheets, which a skin draws its art over, sprite for sprite. Those named so
-/// alone left out the silk of a bind and the rest, which then kept the game's own look under a skin's slashes (USER
-/// 10-24, "那个刀光有一部分没有覆盖…比如说敷丝之类的").
+/// alone left out the silk of a bind and the rest, which then kept the game's own look under a skin's slashes (the
+/// user, 10-24).
 /// </summary>
 internal static class SlashPictures {
     /// <summary>
@@ -529,9 +529,9 @@ internal readonly record struct SlashSprite(int Id, Vector2[] Uvs);
 
 /// <summary>
 /// The skin that the player's own slashes are drawn from, chosen on the settings page apart from the skin that Hornet
-/// wears: her body from one skin and her slashes from another, or from the game's own art (USER 10-24, of a skin that
-/// redraws the slashes alone and full skins that redraw them in their own colours: "可以尝试一下"). It is put together
-/// as the game runs and never written anywhere: each player draws it from their own copy of the skin.
+/// wears: her body from one skin and her slashes from another, or from the game's own art (the user, 10-24, of a skin
+/// that redraws the slashes alone and full skins that redraw them in their own colours). It is put together as the game
+/// runs and never written anywhere: each player draws it from their own copy of the skin.
 ///
 /// Each slash sprite of the local hero's sheets draws with a material of its own: from the game's own atlas, or from
 /// the chosen skin's slash sprites of that atlas cut out and put together (see <see cref="SlashAtlas"/>), at their new

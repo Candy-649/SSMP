@@ -1293,9 +1293,8 @@ internal class AnimationManager {
     /// The clip that the other players are told that the local player's character plays as they come into a room: the
     /// one that it plays, or the pose on the ground where the game lays them down as they come in, as they wake there
     /// out of a dream. The game does so as it fades the screen in on them, a second and more after they came in, and
-    /// another player, whose screen was lit all along, saw them stand there until then and lie down only to get up
-    /// (USER 12-01 "又出现了那个从梦境出来本来应该趴着，结果我看我朋友是站着。然后我朋友点了起身她才躺回地面慢慢站起来的bug"). What their
-    /// character plays behind the black screen until then stays with them.
+    /// another player, whose screen was lit all along, saw them stand there until then and lie down only to get up (the
+    /// user, 12-01). What their character plays behind the black screen until then stays with them.
     /// </summary>
     /// <param name="gate">The gate by which they come in.</param>
     public AnimationClip ClipOfArrival(string? gate) {
@@ -1727,8 +1726,8 @@ internal class AnimationManager {
         // Skip clips that do not have the wrap mode loop, loop-section, once or single. A clip of a single frame is a
         // pose that the hero holds - lying on the ground after a dream sent them out, kneeling, asleep on a bench, the
         // pull of the harpoon - and it was skipped too: the other players saw the player stand where they lay, until
-        // the getting up began (USER 10-31 "她还没有动作的时候站着，但是实际上出梦境是躺着的"). Of the clips that go
-        // over the network these five are the only ones of a single frame, and none ping-pongs or picks frames at random
+        // the getting up began (the user, 10-31). Of the clips that go over the network these five are the only ones of
+        // a single frame, and none ping-pongs or picks frames at random
         if (clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.Loop &&
             clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.LoopSection &&
             clip.wrapMode != tk2dSpriteAnimationClip.WrapMode.Once &&
@@ -1805,7 +1804,7 @@ internal class AnimationManager {
         // The stab that the Wanderer crest may follow the bounce of its dash attack with: its slash is said as the game
         // starts it, which is a moment into the clip of the stab, the second of its triggers. The bounce and the stab
         // went to nobody, as clips the list did not have, and nothing of the stab showed on the character (the user's
-        // log of 12-03, 21:44:45.394; USER 12-05 "第7个去修")
+        // log of 12-03, 21:44:45.394; the user, 12-05)
         FsmStateActionInjector.Inject(
             hc.sprintFSM.GetState("RecoilStab Attack"),
             _ => SendSubAnimation(AnimationClip.WandererRecoilStabSlash, SlashBase.GetSlashEffectInfo()),
@@ -2336,9 +2335,8 @@ internal class AnimationManager {
         // its first, or one further in, as the run that a dash goes on into starts at its third
         // (HeroAnimationController.AnimationCompleteDelegate). A clip other than the last one sent is sent from
         // wherever it starts, with that frame. Left out, the other players' figure stayed on the last frame of the clip
-        // before it, a running pose as the player ran on (USER 11-04
-        // "队友在移动，匀速移动，一看就是在跑步，但是我这边看她定在某个跑步动作上"). The same clip started again is sent
-        // again only from its first frame or one with an event.
+        // before it, a running pose as the player ran on (the user, 11-04). The same clip started again is sent again
+        // only from its first frame or one with an event.
         var index = (int) self.clipTime % clip.frames.Length;
         var frame = clip.frames[index];
 

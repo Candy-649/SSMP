@@ -19,9 +19,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// there. Each game now has a wall come down, once its own player has got into its range by the wall's own check
 /// (Trigger2dEvent), only while every player of the room is past it: in its range or beyond it, on the way the run
 /// goes. One who went back behind it, to wait or to help, or who lies behind it in a cocoon, holds it up, and one who
-/// came into the room ahead of it already is past it. The place to come back to is kept as it comes down (USER 12-17
-/// "其实可以改成两个人一起过了才塌，这样体验感会更好", then "做" of each game looking by itself whether every player has got
-/// past, the place kept as it comes down).
+/// came into the room ahead of it already is past it. The place to come back to is kept as it comes down (the user,
+/// 12-17 of each game looking by itself whether every player has got past, the place kept as it comes down).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

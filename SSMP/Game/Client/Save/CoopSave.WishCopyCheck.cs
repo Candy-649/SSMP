@@ -11,15 +11,14 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// Asking the other members at the moment that wishes are turned in or donated to at a board, which takes a full copy
 /// from each of them and rewards each. Whether the partner had theirs used to be read from amounts that their game
-/// pushed whenever they changed. One push that never arrived, like one that came while the local game was riding between
-/// rooms, which drops what arrives meanwhile, then kept a partner who had plenty "short" until their amount changed
-/// again. So nothing about the partner's bag is kept any more: each member is asked in a box, wherever they are, and
-/// what they carry comes with their yes, as their game looks at it then.
-/// A donation waits at the board for their answers (the user's rule of 2026-11-01: "捐钱修建可以改成远程弹窗"), and so does the
-/// opening of a board that has wishes ready to turn in, which needed every member close by before (USER 12-21 "一个交付祈愿
-/// 为啥一定要等我朋友靠近我才能交", then "那个交付祈愿改掉吧，改成远程弹窗").
-/// A character's own turn-in needs no question of its own, because the partner says yes at their own prompt, and
-/// their game answers no at once, with what it has, when its own copy is short (see CoopSave.WishConfirm).
+/// pushed whenever they changed. One push that never arrived, like one that came while the local game was riding
+/// between rooms, which drops what arrives meanwhile, then kept a partner who had plenty "short" until their amount
+/// changed again. So nothing about the partner's bag is kept any more: each member is asked in a box, wherever they
+/// are, and what they carry comes with their yes, as their game looks at it then. A donation waits at the board for
+/// their answers (the user's rule of 2026-11-01), and so does the opening of a board that has wishes ready to turn in,
+/// which needed every member close by before (the user, 12-21). A character's own turn-in needs no question of its own,
+/// because the partner says yes at their own prompt, and their game answers no at once, with what it has, when its own
+/// copy is short (see CoopSave.WishConfirm).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

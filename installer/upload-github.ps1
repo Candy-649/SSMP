@@ -25,9 +25,9 @@
 #      exists without its zip. A draft left by a failed run is picked up and finished by the next run.
 #
 # Releasing is public. .github/workflows/publish.yml runs this right after it publishes the version on npm, on the
-# stage it published, with the token GitHub gives that run (USER 10-25 chose to have the GitHub release come with npm
-# rather than after the two players have played the version). The repository's owner runs it by hand to finish a
-# release that the workflow did not make: a version published on npm by hand, or a run that failed after npm.
+# stage it published, with the token GitHub gives that run (the user chose on 10-25 to have the GitHub release come
+# with npm rather than after the two players have played the version). The repository's owner runs it by hand to
+# finish a release that the workflow did not make: a version published on npm by hand, or a run that failed after npm.
 #
 # Console output is English for the same reason install.ps1's is: Windows PowerShell 5.1 reads a UTF-8 file without
 # a BOM as ANSI and turns anything else into mojibake. The Chinese release notes are read from a UTF-8 file at run
@@ -432,7 +432,7 @@ function New-ReleaseZip($stage) {
 # --- The notes ----------------------------------------------------------------------------------------------------
 
 # The titles of the changes marked with this version, e.g. "* [title](0.4.99)" in full-width brackets, from the list
-# of changes beside this script, which stays out of the packages (USER 11-10 "只留安装吧")
+# of changes beside this script, which stays out of the packages (the user, 11-10)
 function Get-ChangelogLines([string] $version) {
     $text = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'CHANGES.txt'), [System.Text.Encoding]::UTF8)
     $header = '^\* \u3010(?<title>.+?)\u3011\uFF08(?<note>[^\uFF09]*)\uFF09\s*$'

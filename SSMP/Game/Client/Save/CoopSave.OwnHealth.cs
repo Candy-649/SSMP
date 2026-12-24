@@ -13,19 +13,17 @@ namespace SSMP.Game.Client.Save;
 /// When a creature that every game runs by itself, and that looks at its health by itself, has none. Its health goes
 /// the same way in every game (see CoopHits.Losses), by each player's blows at once in their own game and as they come
 /// in the others, so that it may come to none at another blow in each. When it has none goes by the scene host's game
-/// (USER 11-17 "我说白了血条听房主的", "房主说血条归零了"): the boss at the end of
-/// the second act turns to the next part of its fight, or dies, at the next blow after its health came to none, and
-/// the scene host's game tells the others when it came to none there. A game that follows it looks at the health of
-/// its creature as some until it is told so, and then the next blow, of any player, turns it in the game that it comes
-/// to first (USER 11-17 "本地先打到就本地先演", "房主那边如果自己还没打到，客机打到了就演，自己已经打到了那就已经演了",
-/// "房主传过来同理"): the scene host's game turns it at the blow as it comes, or has turned it already, and the others
-/// find the turn among the steps they took (see CoopSave.TakeOwnStep), and what comes after it, the same in every
-/// game, until the next move that goes by the players, which is the scene host's again ("然后后面得泥石流，战吼，都是统一
-/// 的，到下一招分叉路再听房主的"). The word comes behind the blow that emptied it there, which plays here as there, as one
-/// before its health came to none (see CoopSave.TakeOwnEmptied): the word of the user's blow that emptied the boss came
-/// to Luminary's game before the blow, which then played there as the next blow after it, and the boss fell there 1.6 s
-/// before the user's next blow felled it in the user's game, its blades held in the air all the while and put 30 units
-/// away as the scene host's step came (Luminary's log of 11-22, 20:50:12.180 to 13.780; USER "为啥会差很多", "但是不应该差很多").
+/// (the user, 11-17): the boss at the end of the second act turns to the next part of its fight, or dies, at the next
+/// blow after its health came to none, and the scene host's game tells the others when it came to none there. A game
+/// that follows it looks at the health of its creature as some until it is told so, and then the next blow, of any
+/// player, turns it in the game that it comes to first (the user, 11-17): the scene host's game turns it at the blow as
+/// it comes, or has turned it already, and the others find the turn among the steps they took (see
+/// CoopSave.TakeOwnStep), and what comes after it, the same in every game, until the next move that goes by the
+/// players, which is the scene host's again. The word comes behind the blow that emptied it there, which plays here as
+/// there, as one before its health came to none (see CoopSave.TakeOwnEmptied): the word of the user's blow that emptied
+/// the boss came to the partner's game before the blow, which then played there as the next blow after it, and the boss
+/// fell there 1.6 s before the user's next blow felled it in the user's game, its blades held in the air all the while
+/// and put 30 units away as the scene host's step came (the partner's log of 11-22, 20:50:12.180 to 13.780; the user).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -122,8 +120,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether the health of a creature that every game runs by itself came to none in the scene host's game, as it
-    /// told this game, and was given no more here since: its bar shows none then, as the scene host's does (USER
-    /// 11-24 "丝母假死在我这里血条没有到0", "死了就死了不行吗").
+    /// told this game, and was given no more here since: its bar shows none then, as the scene host's does (the user,
+    /// 11-24).
     /// </summary>
     private bool HasNoHealthAsTold(HealthManager health) {
         return _emptiedWords.TryGetValue(health, out var hadThen) && health.hp <= Mathf.Max(hadThen, 1);

@@ -22,7 +22,7 @@ public class BepInExLogger : BaseLogger {
     /// <summary>
     /// The time of day as a line is written, to the thousandth of a second, which goes at the start of every line. The
     /// game's own log puts none there, and how long one thing came after another could be read only off the few lines
-    /// that carried a time of their own: not how long a boss went without attacking (USER 2026-10-21: "为啥不打时间戳啊").
+    /// that carried a time of their own: not how long a boss went without attacking (the user, 2026-10-21).
     /// </summary>
     private static string Stamp() => DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
     

@@ -265,8 +265,8 @@ internal partial class CoopHits {
         };
 
         // One that the room left, like the dust of a barnacle, is a hurt by no player, whose ticks the scene host's
-        // game alone deals, for every game, and a game that follows deals none of its own (see TakeByNoPlayer; USER
-        // 12-16 "要么就都以房主那边为准")
+        // game alone deals, for every game, and a game that follows deals none of its own (see TakeByNoPlayer; the
+        // user, 12-16)
         if (!OwnTags.TryGetValue(taker, out var tags) || !tags.TryGetValue(self, out var isOwn)) {
             switch (TakesByNoPlayer(creature)) {
                 case true:

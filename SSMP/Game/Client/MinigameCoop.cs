@@ -24,8 +24,7 @@ namespace SSMP.Game.Client;
 /// Each player plays them in their own game (see <see cref="PersonalPlaces"/>): every game runs its own round for its
 /// own player, and the score, the saving and how hard it gets are all as when playing alone. Two of the festival's
 /// games were played with the same fleas, which the scene host's game ran, until the user had every game played this
-/// way (2026-10-22: "全都改成一起开始但是各玩各的，并且玩的时候看不到对方，先结束的人可以选择观战另一个人玩的").
-/// The players start a round together, as each of them says yes to the character who runs the game
+/// way (2026-10-22). The players start a round together, as each of them says yes to the character who runs the game
 /// (CoopSave.FleaGames).
 ///
 /// While the local player plays a round they see nobody else, nor anyone else's attacks, and a player who plays a round

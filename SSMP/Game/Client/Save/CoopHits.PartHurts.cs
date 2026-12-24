@@ -17,15 +17,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// coral spikes breaks away for a moment, a row of spikes that a wire brought up goes down, a floor of a fight that
 /// spiked up takes its spikes in, a barb that a hunter threw breaks, a snowflake breaks, a spiked ball of a fight
 /// breaks. Only the game of the player hurt heard it, as the figure of another player is hurt by nothing, so the part
-/// went on as it was in the others' games and could hurt their players there: a barb that hurt Luminary broke in her
+/// went on as it was in the others' games and could hurt their players there: a barb that hurt the partner broke in her
 /// game, and blew its spikes out two seconds later in the user's (both logs of 12-01, 20:41:49). The game of the player
 /// hurt tells the others which part it was and the state that its machine went on from, and a twin of it whose machine
 /// answers the hurt where it is here is told of it the same way, at once, and answers it as the game has it answer
-/// there: a barb that still lies breaks small, one that blows its spikes out already breaks (USER 12-03 "按2做呗",
-/// to "谁被扎，谁那边告诉别人'房间里哪个东西扎到我了、它当时在什么状态'；别人那边同一个东西如果还在那个状态，就照样收到'扎到人了'，
-/// 自己演后面的反应"). It is one rule for all of them, as for the things that creatures throw (see ReplayHurt): the
-/// clumps of coral had a row of their own in the traps that a player sets off before (2596e15), and the other kinds sit
-/// in the fights, which that table leaves alone.
+/// there: a barb that still lies breaks small, one that blows its spikes out already breaks (the user, 12-03). It is
+/// one rule for all of them, as for the things that creatures throw (see ReplayHurt): the clumps of coral had a row of
+/// their own in the traps that a player sets off before (2596e15), and the other kinds sit in the fights, which that
+/// table leaves alone.
 ///
 /// Only the state machine that the game tells is told again. What else heeds the hurt is about the player it hurt, like
 /// the chutes of the understore that push them out (DamageHero.OnDamagedHero), and so are the tendrils of the zaps,
@@ -182,13 +181,14 @@ internal partial class CoopHits {
     /// <summary>
     /// Whether a state machine of the room that the hurt or the tink of another player tells, which theirs answered
     /// from a state there, does not answer it where it is here, but comes to that state by itself, as each state on the
-    /// way is done, and is not past it: it is a moment behind there, and the replay waits for it, half a second at most (see
-    /// <see cref="WaitTime"/>). A barb that hurt Luminary as it landed in her game was still flying in the user's,
-    /// thrown a moment later, which no hurt takes on, and it never broke there: it came back to its line seconds after
-    /// hers, and from the next throw on the boss threw other barbs in the two games (both logs of 12-05, 19:39:12.033);
-    /// a tink of hers on a barb went the same way (the user's log of 12-01, 20:41:29.922; USER 12-07 "改啊"). One that comes to that state only after it answered the same there, as the floor of a fight
-    /// that the local player's hurt took down here, which is on its way up, does not wait: it took it already. A catch
-    /// of a thrown thing waits the same way (see CatchWaits).
+    /// way is done, and is not past it: it is a moment behind there, and the replay waits for it, half a second at most
+    /// (see <see cref="WaitTime"/>). A barb that hurt the partner as it landed in her game was still flying in the
+    /// user's, thrown a moment later, which no hurt takes on, and it never broke there: it came back to its line
+    /// seconds after hers, and from the next throw on the boss threw other barbs in the two games (both logs of 12-05,
+    /// 19:39:12.033); a tink of hers on a barb went the same way (the user's log of 12-01, 20:41:29.922; the user,
+    /// 12-07). One that comes to that state only after it answered the same there, as the floor of a fight that the
+    /// local player's hurt took down here, which is on its way up, does not wait: it took it already. A catch of a
+    /// thrown thing waits the same way (see CatchWaits).
     /// </summary>
     /// <param name="machine">The state machine.</param>
     /// <param name="fromThere">The state that theirs answered from.</param>

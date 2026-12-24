@@ -21,31 +21,27 @@ namespace SSMP.Game.Client;
 /// of a fight (census of the game 1.1.33404, 12-17: 95 of them, 13 that look at players, all in the sea). Each game
 /// rolled when they pick and what by its own dice, and the lightning that strikes by a player looked at its own player
 /// alone: each player was struck at in their own game, at other times and places than the other saw them struck at, and
-/// never in the other's (USER 12-17 "天上的雷击是同步的吗", then "管一下啊！可以像怪物一样索敌，然后每次重新索，把频率放快一点").
+/// never in the other's (the user, 12-17).
 ///
 /// With another player in the room:
 /// - One that looks at players - it strikes within a reach of the player it strikes by, or while a player is in a range
 ///   of its own - picks in the scene host's game alone, which tells the members in the room which children it switched
 ///   on (see <see cref="EndPick"/>); every other game picks none by itself and switches those on as the word comes (see
-///   <see cref="TakeTimedPick"/>), as a creature's move that looks at a player is the scene host's (USER 11-16 "看人的就
-///   房主传过来招式").
+///   <see cref="TakeTimedPick"/>), as a creature's move that looks at a player is the scene host's (the user, 11-16).
 /// - One that strikes by a player among more places than one, the lightning of the ground, keeps there a clock for each
 ///   player standing in the room, which comes after a gap rolled as the game rolls one (2 to 6 s), the first after its
 ///   first wait too (5 s), as the game has it for a player who comes into the room (see <see cref="UntilNextClock"/>).
 ///   As a player's clock comes while they are in its range, it strikes by them, at a place within its reach of them
 ///   that it picks as the game does, and their clock begins again, and so does that of every other player standing in
 ///   what that strike hurts (see <see cref="BeginClocksAgain"/>): players apart are each struck by as often as alone,
-///   and players together by each of their clocks but those that a strike where they stood began again (USER 12-17
-///   "那我们搞一个神奇的逻辑吧！房主那边在每个玩家身上放一个2-6秒的计数器，一个计数器到了就按照这个玩家的位置打雷，然后把周围一部分
-///   玩家（尺寸或许可以是一次雷击范围）的计数器重置，如果同时有多个计数器响了就在一个地方的下一个雷，不在这里的也下一个雷这样", then,
-///   asked whether what a strike hurts or its whole reach of where it struck begins them again, "居然这么温和吗，这个雷，team
-///   cherry还是太良心了，我不想这么温和，按照2做吧"). One that strikes at one place alone strikes by any player it may
-///   strike at, after the game's own gaps.
+///   and players together by each of their clocks but those that a strike where they stood began again (the user,
+///   12-17, then, asked whether what a strike hurts or its whole reach of where it struck begins them again). One that
+///   strikes at one place alone strikes by any player it may strike at, after the game's own gaps.
 /// - One that looks at nobody picks in every game by itself, by the time of the room and by dice that every game has
-///   alike (USER 11-16 "不看人的优先采用两边同种子掷骰子"): its ticks fall where the gaps rolled under its name, from the
-///   start of a window of the time of the room, put them, and each tick picks by dice of its own, so that every game
-///   picks the same at the same time, whenever it loaded the room (see <see cref="NextTick"/>).
-/// With nobody else in the room it picks as the game has it.
+///   alike (the user, 11-16): its ticks fall where the gaps rolled under its name, from the start of a window of the
+///   time of the room, put them, and each tick picks by dice of its own, so that every game picks the same at the same
+///   time, whenever it loaded the room (see <see cref="NextTick"/>). With nobody else in the room it picks as the game
+///   has it.
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

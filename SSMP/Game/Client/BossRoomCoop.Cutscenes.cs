@@ -11,15 +11,14 @@ namespace SSMP.Game.Client;
 /// <summary>
 /// Films of the game, which a room plays for each player in their own game, like the one some rooms play as a player
 /// comes in. A player in one can do nothing yet, however near the boss their character stands, so they are not in the
-/// room yet (see HaveAllArrivedAt): the boss's intro waits for every player (USER 09-15). The boss of a room whose
+/// room yet (see HaveAllArrivedAt): the boss's intro waits for every player (the user, 09-15). The boss of a room whose
 /// arrival film starts its fight waited for nobody: the first player's film ended, the fight began, and the other
-/// player came out of theirs a second later with the boss already at them (USER 11-07 "我朋友说上去刚开始不知道为什么动不了"). So each
-/// game tells the others as its player goes into a film and comes out of it.
-/// A player still arriving in a room is in one the same way, though the game plays none: the game's own way in, like
-/// the walk out of a lift, keeps them from acting until it ends. Told as nothing, they counted as in the room from the
-/// moment their character showed in the lift, and a boss whose fight was on went after them there before they could
-/// move (USER 11-09 "后来我上去也是，人还在电梯里呢，已经被打了"). Nothing goes after a player in a film or still arriving,
-/// as nothing could in their own game.
+/// player came out of theirs a second later with the boss already at them (the user, 11-07). So each game tells the
+/// others as its player goes into a film and comes out of it. A player still arriving in a room is in one the same way,
+/// though the game plays none: the game's own way in, like the walk out of a lift, keeps them from acting until it
+/// ends. Told as nothing, they counted as in the room from the moment their character showed in the lift, and a boss
+/// whose fight was on went after them there before they could move (the user, 11-09). Nothing goes after a player in a
+/// film or still arriving, as nothing could in their own game.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>

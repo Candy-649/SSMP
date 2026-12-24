@@ -12,8 +12,7 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Has a creature that picks its moves at random now and then turn from the player it goes after to another one, as it
-/// starts a move (USER 10-15: "怪物的锁敌其实可以带一点随机性？不然实战基本上就是怼着一个人打，两个人都站在怪面前才会调整
-/// 锁敌。").
+/// starts a move (the user, 10-15).
 ///
 /// Before this a creature turned only to a player who stood in one of its ranges while the one it went after did
 /// not, or who stood a fifth nearer, and a creature with no ranges went after the scene host's player alone: it fought
@@ -23,12 +22,11 @@ namespace SSMP.Game.Client;
 /// reset by a turn - and while it fights the player it goes after, nothing between two moves turns it to the nearer
 /// one.
 ///
-/// Since 10-24 this is the one rule for every creature (USER: "我不知道你再说哪个，那个遭遇战所有的虫子都会飞，你就不能统一
-/// 一下吗，这换目标都改了多少版了，就不能所有怪都统一成一版吗"): it applied to creatures that pick their moves at random,
-/// while their ranges, the sight of a flyer and the walking of a walker each kept a rule of their own, so a flyer turned
-/// back and forth between two players several times a second. A creature goes after the nearest player it notices,
-/// keeps going after them for <see cref="TurnHoldTime"/> whatever else, and after that while they are within its
-/// reach and it notices them (see KeepsTarget), rolling whether to turn to another as it starts a move, or, for one
+/// Since 10-24 this is the one rule for every creature (the user): it applied to creatures that pick their moves at
+/// random, while their ranges, the sight of a flyer and the walking of a walker each kept a rule of their own, so a
+/// flyer turned back and forth between two players several times a second. A creature goes after the nearest player it
+/// notices, keeps going after them for <see cref="TurnHoldTime"/> whatever else, and after that while they are within
+/// its reach and it notices them (see KeepsTarget), rolling whether to turn to another as it starts a move, or, for one
 /// that picks no moves, as it looks for players (see RollBetweenTimes).
 /// </summary>
 internal partial class GamePatcher {
@@ -789,9 +787,8 @@ internal partial class GamePatcher {
     /// sign. Its ranges ask about the player it keeps alone (see <see cref="KeptTarget"/>), and that player stays kept
     /// while within its reach, which is the whole of a boss's arena, so a boss whose moves wait for a range stood idle
     /// beside one player until a roll at one of its moves turned it, seconds later; most of all after a death, which
-    /// turns it to the player still standing (USER 10-24: "这个boss出招会有一段时间的停滞，尤其是有人死了的时候";
-    /// the friend's log: 'Slash Range' said nobody was there while she stood in it, 3 s after she was stood up).
-    /// Cheap to ask, before the range looks for anyone.
+    /// turns it to the player still standing (the user, 10-24; the friend's log: 'Slash Range' said nobody was there
+    /// while she stood in it, 3 s after she was stood up). Cheap to ask, before the range looks for anyone.
     /// </summary>
     /// <param name="owner">The creature.</param>
     private static bool MayTurnToOneInside(GameObject owner) {
@@ -971,17 +968,16 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// The moves that creatures make at one player - a strike back at their blow, a catch of them - each with the
-    /// creature, the player, the state machine of the move and its states (see CoopSave.MoveOf). The creature
-    /// goes after that player until its state machine goes into a state outside those (see <see cref="FollowMoves"/>):
+    /// creature, the player, the state machine of the move and its states (see CoopSave.MoveOf). The creature goes
+    /// after that player until its state machine goes into a state outside those (see <see cref="FollowMoves"/>):
     /// whoever asks whom it goes after meanwhile is told that player (see <see cref="GetApprovedEnemyTarget"/>,
     /// GetFsmActionTarget), whatever would turn it, like the wound of another player (see <see cref="AnswerWound"/>),
     /// and a step of the scene host's that goes after another is let be (see <see cref="TakeSceneHostsTarget"/>). A
     /// wound that takes it out of the move is answered at the striker, as the move is through before what the state it
     /// goes to does, like the knight's stun (review). The knight's counter at a blow of the user went after the friend
     /// halfway through: the scene host's knight answered a blow of the friend at her, its next steps took the user's
-    /// knight after her too, and its blows, which then caught only whom it went after, touched the user many times
-    /// and caught nobody (USER 11-18 "反击好像也没有每次都抓到我"; the logs of both, 20:41:23 and 20:41:46 in the user's
-    /// game).
+    /// knight after her too, and its blows, which then caught only whom it went after, touched the user many times and
+    /// caught nobody (the user, 11-18; the logs of both, 20:41:23 and 20:41:46 in the user's game).
     /// </summary>
     private static readonly List<MoveAtPlayer> MovesAtPlayers = [];
 

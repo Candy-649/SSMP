@@ -11,15 +11,15 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Watching the round of another player, and being watched. A player whose round is over while other players in the
-/// room still play one is asked once, in the game's own box, whether to watch (USER 2026-10-22: "直接画一个窗口是否观战，
-/// 就用游戏素材的提交物品那个"). Watching holds their hero still and hides it, puts their camera where the camera of
-/// the player who plays is, and shows them that round as its player sees it (see <see cref="MinigameMirror"/>).
+/// room still play one is asked once, in the game's own box, whether to watch (the user, 2026-10-22). Watching holds
+/// their hero still and hides it, puts their camera where the camera of the player who plays is, and shows them that
+/// round as its player sees it (see <see cref="MinigameMirror"/>).
 ///
-/// With more players than two (USER 2026-10-22, "那如果有很多人的话，这个观战是观战哪个", then "改吧" to this): left
-/// and right go from one player who still plays to the next, in the order of their IDs, and once the round of the
-/// watched player is over, the next one who still plays is watched. Watching ends when nobody plays any more, or when
-/// the player presses jump. The line that says whom they watch is at the bottom of the screen, as the user asked. The
-/// game of a player who plays sends the picture only while somebody watches.
+/// With more players than two (the user, 2026-10-22 to this): left and right go from one player who still plays to the
+/// next, in the order of their IDs, and once the round of the watched player is over, the next one who still plays is
+/// watched. Watching ends when nobody plays any more, or when the player presses jump. The line that says whom they
+/// watch is at the bottom of the screen, as the user asked. The game of a player who plays sends the picture only while
+/// somebody watches.
 /// </summary>
 internal partial class MinigameCoop {
     /// <summary>

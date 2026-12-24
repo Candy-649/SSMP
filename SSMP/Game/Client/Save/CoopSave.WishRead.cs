@@ -32,7 +32,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// This used to be left to the sync of the wish log, which copied the accept of whoever got there first into the other
 /// game in the middle of their own dialogue. A dialogue that looks at the wish to tell a first hearing from a later one
 /// then took the way of a later one for them and skipped what only the first hearing does: the second listener after
-/// the two dancers wasn't let out of the room (USER 10-08).
+/// the two dancers wasn't let out of the room (the user, 10-08).
 ///
 /// The step of dialogue that ends a delivery wish waits the same way (CoopSave.Deliveries), but for as long as it
 /// takes: it can't go on without ending the wish, so it waits until every member still there has read to it too. A
@@ -504,8 +504,7 @@ internal partial class CoopSave {
             return;
         }
 
-        // The end of a delivery wish waits for as long as it takes. The user's words: "按照祈愿完成来写不就是两个都在和
-        // 同一个角色对话的时候算完成吗" (USER 11-15).
+        // The end of a delivery wish waits for as long as it takes. The user's words (the user, 11-15).
         if (held.IsEnd) {
             return;
         }

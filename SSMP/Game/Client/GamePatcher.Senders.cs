@@ -18,28 +18,23 @@ namespace SSMP.Game.Client;
 /// Things with no health that watch for players with ranges of their own and send creatures out of a pool at the place
 /// of the one they find: the spawner that sends creatures up out of the maggot water beside a player. In a game with
 /// one player it sends them at that player as often as its FSM goes round. The game that ran it sent them at its own
-/// player alone, wherever the others stood, and one who stood alone elsewhere hardly saw any (USER 11-05 "那个会从蛆水里面
-/// 跳出来咬人的虫，我这边好像比我朋友那边少很多").
+/// player alone, wherever the others stood, and one who stood alone elsewhere hardly saw any (the user, 11-05).
 ///
 /// Every game runs it by itself and sends at its own player, as often as at one alone, however many players there are
-/// (USER 11-05 "最好是主机那边的放虫点所有人都咬，只在人的范围重合的时候掷骰子咬人", "因为你的方案总是不考虑人多的情况", "我们可以按照频
-/// 率出虫而不是按照数量出虫"; USER 11-30 "就本机自己判断位置也不会有很大的失误，房主就给校准"). What it sends are creatures that
-/// every game runs by itself: one leaps at once in the game that sends it, and that it was told to, where it comes out
-/// and how it leaps go to the others, as whatever something outside such a creature tells it does (see
-/// CoopSave.OwnTells), so that the same creature leaps there in every game. Whom one bites is whom it touches (USER
-/// 11-30 "这个虫子实际上咬到谁就算谁在观感上更好一点").
+/// (the user, 11-05; the user, 11-30). What it sends are creatures that every game runs by itself: one leaps at once in
+/// the game that sends it, and that it was told to, where it comes out and how it leaps go to the others, as whatever
+/// something outside such a creature tells it does (see CoopSave.OwnTells), so that the same creature leaps there in
+/// every game. Whom one bites is whom it touches (the user, 11-30).
 ///
 /// At players whose places are so near that the stretches where it sends at each of them overlap, up to its reach on
 /// either side of a player, each of their games sends the same creatures by itself, as often as at one alone: they go
 /// by rounds of the time of the room, each at one of these players, and what each game rolls for a round, whose it is,
-/// which creature of the pool goes and how it leaps, it rolls as the others do (USER 11-30 "出虫范围重合为什么不能两边投
-/// 出来一样的骰子", "那为啥还要照着另一边出"; see <see cref="StartRound"/>). Each sends at the player where it has them,
-/// which is as late as everything else of that player there ("就算你从房主那边过来是半个ping前的人物和虫子，直接用房主那边过来的
-/// 人物位置也是半个ping", "而且就算有误差错的也只是某几只虫"). Before, the game of the first of them sent at all of them.
+/// which creature of the pool goes and how it leaps, it rolls as the others do (the user, 11-30; see
+/// <see cref="StartRound"/>). Each sends at the player where it has them, which is as late as everything else of that
+/// player there. Before, the game of the first of them sent at all of them.
 ///
 /// The creatures at each player come out of a share of the pool of that player's (see <see cref="PicksForSender"/>),
-/// which holds as many for each of four players as the room gives it for one ("假设一片蛆水的虫免费不限量", see
-/// <see cref="GrowSenderPools"/>).
+/// which holds as many for each of four players as the room gives it for one (see <see cref="GrowSenderPools"/>).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>

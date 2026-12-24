@@ -34,10 +34,9 @@ internal static class ToolCopyRules {
     /// of their prefab: what those tools shoot, set down or leave behind, and the effects they make around the hero;
     /// and what the hero spawns with a tool on as they are hurt, the crystal that forms where they were hurt; and what
     /// the hero's tools throw themselves rather than the hero: the three pins, the tacks and the long pin; and the lure
-    /// of the linecaster, which the others see (USER 12-16 "感觉饵可以看得到"). Not the
-    /// white glow of a big moment ("White Flash R"), which a tool lets out as it fires: it is a light larger than the
-    /// whole view, for the screen of the player who used it, and washed over the screen of whoever watched (USER 11-16
-    /// "不是的，是很大一片闪光，没有只在角色身上", of the one of a bind).
+    /// of the linecaster, which the others see (the user, 12-16). Not the white glow of a big moment ("White Flash R"),
+    /// which a tool lets out as it fires: it is a light larger than the whole view, for the screen of the player who
+    /// used it, and washed over the screen of whoever watched (the user, 11-16, of the one of a bind).
     /// </summary>
     public static readonly HashSet<string> HeroToolSpawns = [
         "WebShot Bullet",
@@ -72,10 +71,8 @@ internal static class ToolCopyRules {
     /// The things that a followed thing of a tool lets out, by the name of their prefab, which are followed too: what
     /// the lure of the linecaster reels in, and what that comes out as or drops as it is struck - the rosaries, the
     /// shell shards and the lava rock. What is caught is the catcher's: the others see it but can't pick it up, and see
-    /// no glow on it (USER 12-16 "钓上来的东西可不可以搞成另一边看得到但是不能拾取，只能拾取自己的，在另一边也不用亮光了";
-    /// the money and the items too: "跟鱼一样"). The stones and the lava rock come out in every game as the game has
-    /// them ("至于钓上来其他的熔岩块石头之类的不是鱼的就正常放出来"): see <see cref="ReelbugState.GoesOwnWay"/> and
-    /// <see cref="AsInTheGame"/>.
+    /// no glow on it (the user, 12-16; the money and the items too). The stones and the lava rock come out in every
+    /// game as the game has them: see <see cref="ReelbugState.GoesOwnWay"/> and <see cref="AsInTheGame"/>.
     /// </summary>
     public static readonly HashSet<string> LetOutByTracked = [
         "Reelbug Enemy",
@@ -135,7 +132,7 @@ internal static class ToolCopyRules {
     /// that are copied, by the name of their prefab: the wisps that the lantern sends at the enemies near the hero, and
     /// the silk bundles that a blow of the reaper crest in its state flings out of an enemy (HealthManager.TakeDamage;
     /// only for a blow of the hero's own, as one replayed for another player makes no silk, see CoopHits). The others
-    /// see the bundles (USER 12-17 "都加"), each a bundle of their own game's, which any player can take (see
+    /// see the bundles (the user, 12-17), each a bundle of their own game's, which any player can take (see
     /// <see cref="EveryGamesOwn"/>).
     /// </summary>
     public static readonly HashSet<string> WornSpawns = [
@@ -303,10 +300,10 @@ internal static class ToolCopyRules {
     }
 
     /// <summary>
-    /// The things that break in every game as soon as one hurts a player, by the name of their prefab: the state machine
-    /// and the event that the game breaks them with from whatever state they are in. A tack stays on the ground until
-    /// it is spent, so with PvP on one that broke only on the screen of the one it hurt would stay on the others', and
-    /// one that never broke would hurt whoever stepped on it again and again (USER 12-08 "扎到人就在所有人那边碎吧").
+    /// The things that break in every game as soon as one hurts a player, by the name of their prefab: the state
+    /// machine and the event that the game breaks them with from whatever state they are in. A tack stays on the ground
+    /// until it is spent, so with PvP on one that broke only on the screen of the one it hurt would stay on the
+    /// others', and one that never broke would hurt whoever stepped on it again and again (the user, 12-08).
     /// </summary>
     private static readonly Dictionary<string, (string Fsm, string Event)> BreakOnHurt = new() {
         ["Tool Tack"] = ("Control", "BREAK HERO PROJECTILE")
@@ -325,15 +322,13 @@ internal static class ToolCopyRules {
     /// The things that every game has as its own, by the name of their prefab, with how one is taken and made to go.
     /// The thrower's game tells of one as it comes out, with the dice that it rolls with in every game, the thrower's
     /// own as well; every other game makes its own of it there, which is the game's own thing rather than a copy that
-    /// only shows: it is drawn as it is, runs whole by itself, and does to the player of that game what it does, as
-    /// the game has its own player take it. Each player takes it in their own game, with their hero or their own
-    /// attack, and has it at once; their game tells every other, whose own of it then goes as the game makes it go,
-    /// and so does every other game's once the thrower's is gone (the first word that comes has it, as the first touch
-    /// does: USER 12-08 "听第一个收到的"). Two who take the same one before the word of the other came both have it.
-    /// The silk bundles of the reaper crest go to whoever touches or strikes one first, with its silk, and wait to be
-    /// taken for as long in every game; one whose silk is full takes it and gains nothing, as the reaper does in the
-    /// game (USER 12-18 "我觉得收割者纹章的丝团如果可以被队友捡到会更有意思", "按1"; then "就不能这个丝团就是真的丝团吗",
-    /// "丝团统一用一个骰子投到点消失的随机数呢", "写吧").
+    /// only shows: it is drawn as it is, runs whole by itself, and does to the player of that game what it does, as the
+    /// game has its own player take it. Each player takes it in their own game, with their hero or their own attack,
+    /// and has it at once; their game tells every other, whose own of it then goes as the game makes it go, and so does
+    /// every other game's once the thrower's is gone (the first word that comes has it, as the first touch does: the
+    /// user, 12-08). Two who take the same one before the word of the other came both have it. The silk bundles of the
+    /// reaper crest go to whoever touches or strikes one first, with its silk, and wait to be taken for as long in
+    /// every game; one whose silk is full takes it and gains nothing, as the reaper does in the game (the user, 12-18).
     /// </summary>
     private static readonly Dictionary<string, TakeRule> EveryGamesOwn = new() {
         [ReaperBundleName] = new TakeRule("Control", "Collectable", "COLLECT", "REAP", "Clear Effects")

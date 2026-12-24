@@ -15,11 +15,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// Which game runs each creature that every game runs by itself: the game of the player that it goes after, which
 /// decides every step of it that looks at the players, whom it goes after and where it goes by where they are, as the
 /// scene host's game did for every creature, and tells the others its steps, which take them as they took the scene
-/// host's (USER 12-20 "这只怪就整个交给被追的人", "直到那边说要换目标", "然后再交给新的被追的人"). As one went after a
-/// player in a game that did not run it, it went after where that game showed them, half a ping late, and the game of
-/// the player chased took every step of it half a ping late in turn: what it did by itself meanwhile, like a move that
-/// came out there first, was taken back as the step came, and it was put back where the other had it (USER 12-20 "就是有
-/// 很多怪重复做动作...招式都出来了又瞬移回去...").
+/// host's (the user, 12-20). As one went after a player in a game that did not run it, it went after where that game
+/// showed them, half a ping late, and the game of the player chased took every step of it half a ping late in turn:
+/// what it did by itself meanwhile, like a move that came out there first, was taken back as the step came, and it was
+/// put back where the other had it (the user, 12-20).
 ///
 /// The game that runs a creature hands it to the game of another player once it goes after them, by whatever turned it,
 /// a look for the nearest player, a roll at the start of a move or the wound of their blow (see
@@ -34,15 +33,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// One that goes after another player from a step on that takes it into a state in which it keeps after them is handed
 /// over before the step (see <see cref="HandsOverBefore"/>), which the game that it is handed to takes, and every other
 /// game waits for that game to start it as it goes into its next move after a player, and for no other move (see
-/// <see cref="WaitsForStart"/>; USER 12-21 "不能不允许这种时候换招吗", "跑的那一方第一次给开始之后，后面的招是不是不等跑的人发号
-/// 施令也可以"). Handed over a frame after the step, it had started that move here already, a round trip before the word
-/// of that game came, and there after the player that it had turned from, until it was handed over: a flyer that keeps
-/// its distance flew off to one side of them in one game and to the other in the other, and was put back 2.0 to 3.9
-/// half a second later, at 4 of the 29 handovers of two test games (12-21; "这种拉开太容易两边飞了"). Any other step, like
-/// the start of a strike, it still takes here, at the player that it turned to, and is handed over after: handed over as
-/// it came to where it strikes from, a flyer flew on for the round trip until the word of its strike came, and was put
-/// back 1.7 (12-21). The game that it is handed to takes every step of that game's that came before the word first, also
-/// those that still wait here behind a move that ends (see <see cref="TakeStepsBeforeRunning"/>).
+/// <see cref="WaitsForStart"/>; the user, 12-21). Handed over a frame after the step, it had started that move here
+/// already, a round trip before the word of that game came, and there after the player that it had turned from, until
+/// it was handed over: a flyer that keeps its distance flew off to one side of them in one game and to the other in the
+/// other, and was put back 2.0 to 3.9 half a second later, at 4 of the 29 handovers of two test games (12-21). Any
+/// other step, like the start of a strike, it still takes here, at the player that it turned to, and is handed over
+/// after: handed over as it came to where it strikes from, a flyer flew on for the round trip until the word of its
+/// strike came, and was put back 1.7 (12-21). The game that it is handed to takes every step of that game's that came
+/// before the word first, also those that still wait here behind a move that ends (see
+/// <see cref="TakeStepsBeforeRunning"/>).
 ///
 /// A game that has a creature out, which waits there for a step of the game that runs it, asks that one for it, which
 /// hands it over where it does not have it out itself (see <see cref="AskForIt"/>): the game of a player who goes into
@@ -52,15 +51,14 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// A creature that goes after no one stays with the game that ran it last. One that was never handed over is the scene
 /// host's, and so is one whose runner left the room or the game (see <see cref="GiveBackRunsOf"/>). A boss is handed
-/// over like any creature (USER 12-22 "那首领也可以追谁谁跑呀，这个不冲突呀"); until 0.5.35 it stayed with the scene host's
-/// game, whoever it went after. What of its fight is no creature, like the controller that calls its moves (see
-/// CoopSave.DirectedFights) and the start of the fight, stays with that game, and tells the boss there and in every
-/// other game. Only a member in the room whose game is told the creatures here is handed one (see
-/// SendOwnCreaturesTo): a game that has them where the room starts them would run them from there. A member who comes
-/// in is told by each game which creatures it runs (see <see cref="TellRunsTo"/>). With three or four players, each
-/// creature is run by the game of the one it goes after, and every other game follows that one; two handovers of one
-/// creature with the same number, made by two games at once, go by the one to the player with the higher number, in
-/// every game alike.
+/// over like any creature (the user, 12-22); until 0.5.35 it stayed with the scene host's game, whoever it went after.
+/// What of its fight is no creature, like the controller that calls its moves (see CoopSave.DirectedFights) and the
+/// start of the fight, stays with that game, and tells the boss there and in every other game. Only a member in the
+/// room whose game is told the creatures here is handed one (see SendOwnCreaturesTo): a game that has them where the
+/// room starts them would run them from there. A member who comes in is told by each game which creatures it runs (see
+/// <see cref="TellRunsTo"/>). With three or four players, each creature is run by the game of the one it goes after,
+/// and every other game follows that one; two handovers of one creature with the same number, made by two games at
+/// once, go by the one to the player with the higher number, in every game alike.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

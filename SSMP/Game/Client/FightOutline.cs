@@ -14,37 +14,34 @@ namespace SSMP.Game.Client;
 /// of it they find their own Hornet at a glance. Every player's hero is the same Hornet, and in a fight the two are
 /// close together among flashes and creatures. Outside of a fight the hero is drawn as the game draws it.
 ///
-/// The rule is the user's (2026-10-20): "只有两个人在同一个屏幕里的时候，如果有人打怪了，那么亮". It is lit while another
-/// player's figure is on this player's screen and a fight is on: a player hit a creature in the room, this player or
-/// another as this game hears of it. Each game goes by its own screen. Neither alone lights it: another player
-/// fighting far off in a large room is no reason for this player's hero to light up, and neither is the other player
-/// standing by while nobody fights. Only this player's own hero is outlined, in the colour of their own name, and only
-/// on this machine (the rule of the name: the one that stands out is you). A player can turn it off on the settings
-/// page (ModSettings.OutlineOwnHeroInFights).
+/// The rule is the user's (2026-10-20). It is lit while another player's figure is on this player's screen and a fight
+/// is on: a player hit a creature in the room, this player or another as this game hears of it. Each game goes by its
+/// own screen. Neither alone lights it: another player fighting far off in a large room is no reason for this player's
+/// hero to light up, and neither is the other player standing by while nobody fights. Only this player's own hero is
+/// outlined, in the colour of their own name, and only on this machine (the rule of the name: the one that stands out
+/// is you). A player can turn it off on the settings page (ModSettings.OutlineOwnHeroInFights).
 ///
 /// A creature counts as hit as an attack of a player reaches it here, a block too, and as damage of a player lands on
 /// it however it comes: a blow of this player's, a tool's too, and one of another player's as their game tells of it
 /// (CoopHits.CreatureHitEvent). The other player's tools had shown here only as copies, which touch the creature where
-/// this game has it, if at all, and their hits started no fight ("道具命中怪没有成功唤出高亮").
+/// this game has it, if at all, and their hits started no fight.
 ///
-/// The fight is over as the creatures that were hit are all dead or gone, or the room changes. A boss keeps it going for
-/// as long as it lives, told apart the way its bar of health is (EnemyHealthBars.IsBoss), until its fight is over as
-/// its bar goes away (EnemyHealthBars.FightOver): its duel ended with nobody beaten - the map seller, who lives on
-/// after a spar, kept it lit until the players left the room (USER 11-22 "战斗结束身上高光不会掉") - or the game wrote
-/// the record of the defeat of a boss - a boss that plays its own death is never dead to the game, and the one of the
-/// two drillers that is left as the other dies goes underground for good, alive: each kept it lit after the win until
-/// the room changed (the user's log of 12-06, 21:44:06 and 22:05:37; USER 12-10 "修"). Every other creature stops
-/// keeping it going once <see cref="QuietTime"/> seconds went by in which no player's attack reached a creature and no
-/// creature's attack hurt this player (USER 11-06 "那个高光改回小怪或者精英怪5秒没有攻击或者被攻击就按掉"): with deaths
-/// alone, a creature of the room that a player hit once and left alive kept it lit after the boss of the fight was
-/// beaten. How another player is hurt is not known here, so only this player's hurts count, and that player's game
-/// counts theirs.
+/// The fight is over as the creatures that were hit are all dead or gone, or the room changes. A boss keeps it going
+/// for as long as it lives, told apart the way its bar of health is (EnemyHealthBars.IsBoss), until its fight is over
+/// as its bar goes away (EnemyHealthBars.FightOver): its duel ended with nobody beaten - the map seller, who lives on
+/// after a spar, kept it lit until the players left the room (the user, 11-22) - or the game wrote the record of the
+/// defeat of a boss - a boss that plays its own death is never dead to the game, and the one of the two drillers that
+/// is left as the other dies goes underground for good, alive: each kept it lit after the win until the room changed
+/// (the user's log of 12-06, 21:44:06 and 22:05:37; the user, 12-10). Every other creature stops keeping it going once
+/// <see cref="QuietTime"/> seconds went by in which no player's attack reached a creature and no creature's attack hurt
+/// this player (the user, 11-06): with deaths alone, a creature of the room that a player hit once and left alive kept
+/// it lit after the boss of the fight was beaten. How another player is hurt is not known here, so only this player's
+/// hurts count, and that player's game counts theirs.
 ///
-/// At first it went on for 8 seconds after any last hit, which the user found too long ("感觉8秒后有点久了") and chose
-/// that it ends as the creatures die ("打死就灭"). A time without a hit put it out in the middle of boss fights, while
-/// the boss was out of reach and as a player got back up after a death ("被打死了复活之后高亮会消失，但是其实一直在boss战
-/// 里", "中间boss没死高亮也消失了一会儿"), which bosses have been kept out of since; the time went for every creature
-/// (USER 11-05 "删掉 5 秒，打死才灭") and came back for those that are no boss, counting attacks either way.
+/// At first it went on for 8 seconds after any last hit, which the user found too long and chose that it ends as the
+/// creatures die. A time without a hit put it out in the middle of boss fights, while the boss was out of reach and as
+/// a player got back up after a death, which bosses have been kept out of since; the time went for every creature (the
+/// user, 11-05) and came back for those that are no boss, counting attacks either way.
 /// </summary>
 internal class FightOutline {
     /// <summary>

@@ -19,12 +19,12 @@ namespace SSMP.Game.Client.Save;
 /// chase: one lava for all of them, which keeps coming whatever happens to any of them. The game's own lava only knows
 /// its own player, so each game had one of its own that chased only its own player, and the players never raced the
 /// same thing. Now it chases whichever of them is lowest, the game that runs the room says where it is, and the other
-/// games follow. A burn that a player lives through puts them back beside another player, and a death has them stand
-/// up beside a player on their feet a few seconds later, without a cocoon. Where the lava is nearer to that place than
-/// the game sets it below a player it puts back, it goes down that far below the place, for everyone, and either way
-/// it stands still, neither rising nor going back, until a second after they can move (USER 10-23: "所以正确逻辑是
-/// 复活在我身边并且把岩浆降下去，而不是非要我比岩浆高6格"). Only when no other player can take them - down
-/// themselves, or not on any ground since the lava started - does a burn put them back the game's own way.
+/// games follow. A burn that a player lives through puts them back beside another player, and a death has them stand up
+/// beside a player on their feet a few seconds later, without a cocoon. Where the lava is nearer to that place than the
+/// game sets it below a player it puts back, it goes down that far below the place, for everyone, and either way it
+/// stands still, neither rising nor going back, until a second after they can move (the user, 10-23). Only when no
+/// other player can take them - down themselves, or not on any ground since the lava started - does a burn put them
+/// back the game's own way.
 ///
 /// The water that rises after the players in the rooms of a sinking ship and up an island in a storm goes by the same
 /// rule (see RisingWater): it is raised by a state machine alike, whose states have other names, which moves it each
@@ -141,10 +141,9 @@ internal partial class CoopSave {
     /// <summary>
     /// How long the lava stands still once a player who was put back beside another, or stood up beside one, can move
     /// again, in seconds: the pause the game gives a single player after a burn (its Restart Pause). From the moment
-    /// they are put there until then it neither rises nor goes back (USER 10-21 chose this over putting them back only
-    /// far above it). In the race it follows the lowest player at 4 a second within 6 of them, and a player put back
-    /// cannot move for about 1.3 s, so it came over their feet before they could (USER 10-21: 岩浆离我朋友的安全点
-    /// 非常近，她根本没有时间跳起来).
+    /// they are put there until then it neither rises nor goes back (the user, 10-21 chose this over putting them back
+    /// only far above it). In the race it follows the lowest player at 4 a second within 6 of them, and a player put
+    /// back cannot move for about 1.3 s, so it came over their feet before they could (the user, 10-21).
     /// </summary>
     private const float PutBackHoldAfterMoving = 1f;
 
@@ -1051,8 +1050,7 @@ internal partial class CoopSave {
     /// sets it below a player it puts back after a burn, to that height, and tells the other games in the room, which
     /// set theirs down the same way. That is how the game gives one player another go, and how one of several players
     /// gets theirs beside the others: a player on their feet in the chase is seldom far above the lava, which rises the
-    /// faster the further below them it is (USER 10-23: "问题是那就应该岩浆降下去啊，我怎么可能一直比岩浆高6格，岩浆
-    /// 本来就是离得越远越快的").
+    /// faster the further below them it is (the user, 10-23).
     /// </summary>
     private void SetLavaDownBelow(LavaChase chase, Vector2 place) {
         var from = GetLavaY(chase);
@@ -1337,12 +1335,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The safest place beside a member who is on their feet in the room: of the places such members last stood
-    /// safely that can still be stood on, the highest of those stood on a moment ago, or else the newest. A
-    /// player who climbs is in the air for longer than a moment as often as not, and a burn while the only member on
-    /// their feet was went the game's own way, back down to a mark of the room, with the lava set down for everyone
-    /// (USER 10-23: "岩浆赛跑开始的第一次掉进岩浆之后紧接着就是掉进岩浆第二次"). It is a place on the ground, which is
-    /// what the game needs to put a player back on.
+    /// The safest place beside a member who is on their feet in the room: of the places such members last stood safely
+    /// that can still be stood on, the highest of those stood on a moment ago, or else the newest. A player who climbs
+    /// is in the air for longer than a moment as often as not, and a burn while the only member on their feet was went
+    /// the game's own way, back down to a mark of the room, with the lava set down for everyone (the user, 10-23). It
+    /// is a place on the ground, which is what the game needs to put a player back on.
     /// </summary>
     private bool TryGetMemberSafeSpot(LavaChase chase, out Vector2 spot, out string name, out float age) {
         spot = default;
@@ -1569,10 +1566,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Where the local player last stood safely since the lava started, if it can still be stood on (see
-    /// <see cref="IsStillSafe"/>): a moment ago, or however long ago when that may do. How near the lava is to it
-    /// does not matter, as the lava is set down below it (USER 10-23: "所以正确逻辑是复活在我身边并且把岩浆降下去，
-    /// 而不是非要我比岩浆高6格"): waiting for a place well above the lava, and for one stood on a moment ago, kept a
-    /// member who died lying there until the player on their feet went down as well (the friend, 10-23: "根本没刷起来").
+    /// <see cref="IsStillSafe"/>): a moment ago, or however long ago when that may do. How near the lava is to it does
+    /// not matter, as the lava is set down below it (the user, 10-23): waiting for a place well above the lava, and for
+    /// one stood on a moment ago, kept a member who died lying there until the player on their feet went down as well
+    /// (the friend, 10-23).
     /// </summary>
     /// <param name="chase">The lava.</param>
     /// <param name="old">Whether a place stood on longer ago than a moment does.</param>
@@ -1677,11 +1674,11 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Stands the local player up where they lie, at once, when the fight of an arena in the room of a lava that chases
-    /// is won while they lie in their cocoon there, as a cocoon that is broken does (USER 10-22: "第2秒看起来已经晚了（，
-    /// 可不可以这一次立刻把人复活，不要等3秒了，就像茧被打一样立刻给人家放地上"). The win is what starts the lava of such a
-    /// room: two seconds later it shakes, and two more and it rises over where the fight was, where nobody can come
-    /// back for a cocoon. Each game stands up its own player, as for a boss that fell (EndFightOfFallenBoss), and
-    /// counts the members who lie in theirs there as standing (see <see cref="StandUpCocoonsIn"/>).
+    /// is won while they lie in their cocoon there, as a cocoon that is broken does (the user, 10-22). The win is what
+    /// starts the lava of such a room: two seconds later it shakes, and two more and it rises over where the fight was,
+    /// where nobody can come back for a cocoon. Each game stands up its own player, as for a boss that fell
+    /// (EndFightOfFallenBoss), and counts the members who lie in theirs there as standing (see
+    /// <see cref="StandUpCocoonsIn"/>).
     /// </summary>
     /// <param name="scene">The room of the arena.</param>
     public void OnArenaWon(string scene) {
@@ -1691,9 +1688,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Stands the local player up where they lie, at once, when the lava of their room starts while they lie in their
     /// cocoon there, as a cocoon that is broken does: nobody can come back for a cocoon that the lava is over a moment
-    /// later (USER 10-22, as for <see cref="OnArenaWon"/>, and "还有另一个岩浆赛跑也是？那个岩浆赛跑应该是打掉石头上两个
-    /// 爆炸点，石头掉下去岩浆就开始涨上来"). A lava that a falling rock starts starts as the rock lands, which is the first
-    /// that the lava hears of it. One that the win of a fight starts stood them up at the win.
+    /// later (the user, 10-22, as for <see cref="OnArenaWon"/>). A lava that a falling rock starts starts as the rock
+    /// lands, which is the first that the lava hears of it. One that the win of a fight starts stood them up at the
+    /// win.
     /// </summary>
     /// <param name="chase">The lava, which chases.</param>
     private void StandUpBeforeTheLava(LavaChase chase) {

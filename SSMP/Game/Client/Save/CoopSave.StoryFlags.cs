@@ -261,7 +261,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Writes down, a moment after a room of a two-player save came in, each FSM of it that tests a story flag, what
     /// those flags are here and the state it is in: what the room made of the flags as the player came in. A flag that
-    /// came from the partner only after that is not looked at again by such a room until it is entered again (USER
+    /// came from the partner only after that is not looked at again by such a room until it is entered again (the user,
     /// 10-21: a monster's slams heard in the room next to where the partner had killed it, cause not found).
     /// </summary>
     private void OnStorySceneChanged(UnityEngine.SceneManagement.Scene scene) {

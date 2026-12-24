@@ -18,23 +18,22 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// that hurt nobody. Only the game of the player hurt has the hurt, as in another game they are a figure that nothing
 /// hurts. That game plays it at once, as a game of one does, and tells the scene host's game, which plays it too where
 /// its own creature is and tells every other game, which plays it so as well: that the creature hurt a player is
-/// shared, not where (USER 11-22 "可以同步撞到了的状态，但是不同步撞到哪了，因为本地先演有可能多个人被撞倒，而在本地几乎都
-/// 是自己先被撞到", "只要收到撞到了，就在当前位置停下出拳，然后消失，等主机下一招"), but for a thing that flies by itself, like a
-/// rock, which goes off where it hurt the player (USER 12-08 "挪到那个位置炸"), as a catch is played whenever a player is
-/// caught (USER 11-22 "这个机制其实在丝母的丝线抓人里用过差不多的"; see CoopSave.OwnCatches). Before, no other game heard
-/// of it, and one whose player the scene host's creature charged past was put where that one punched, up to 12 units
-/// off, to throw its ring back there (the user's log of 11-21, 21:30:21.510).
+/// shared, not where (the user, 11-22), but for a thing that flies by itself, like a rock, which goes off where it hurt
+/// the player (the user, 12-08), as a catch is played whenever a player is caught (the user, 11-22; see
+/// CoopSave.OwnCatches). Before, no other game heard of it, and one whose player the scene host's creature charged past
+/// was put where that one punched, up to 12 units off, to throw its ring back there (the user's log of 11-21,
+/// 21:30:21.510).
 ///
 /// A creature that is still in the state that the hurt took theirs from, at the same rolls, takes the same way where it
 /// is, and one still on its way there, a moment behind, as it gets there (see <see cref="TakeOwnHit"/>,
-/// <see cref="TakeEarlyWord"/>). One that went on from there otherwise, as the word came a moment late, is given
-/// the marks that the way sets for later, by which the map seller leaves without her ring, while it has yet to look at
-/// them; one past that plays what it plays (USER 11-22 "仍然可能客机说撞到了，结果主机已经扔环了（，让主机扔吧"). In a game
-/// that follows the scene host's, the rest of the move is that game's own, to its end, as a leap at its player is (see
-/// <see cref="StartOwnHit"/>): the steps of the scene host's of it are let go of, as its creature may have gone on
-/// otherwise there, and the creature goes on from the first one out of the move, the next move or what cut the move
-/// short there. A throw that the scene host's creature plays as the word came too late is not followed in such a game,
-/// which would take its creature off to where that one was, in sight (USER 11-22 "如果要用平滑移动那就算了").
+/// <see cref="TakeEarlyWord"/>). One that went on from there otherwise, as the word came a moment late, is given the
+/// marks that the way sets for later, by which the map seller leaves without her ring, while it has yet to look at
+/// them; one past that plays what it plays (the user, 11-22). In a game that follows the scene host's, the rest of the
+/// move is that game's own, to its end, as a leap at its player is (see <see cref="StartOwnHit"/>): the steps of the
+/// scene host's of it are let go of, as its creature may have gone on otherwise there, and the creature goes on from
+/// the first one out of the move, the next move or what cut the move short there. A throw that the scene host's
+/// creature plays as the word came too late is not followed in such a game, which would take its creature off to where
+/// that one was, in sight (the user, 11-22).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -133,13 +132,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Takes the word of another game that a creature that every game runs by itself hurt a player there (see
     /// <see cref="TellOwnHit"/>): in the scene host's game the word of a game that follows it, which it tells every
-    /// other game in its turn as it takes the way, and in every other game the scene host's word (USER 11-22 "只要收到撞到
-    /// 了，就在当前位置停下出拳"). A creature that is in the state that the hurt took theirs from, at the same rolls, takes
-    /// the same way where it is, a thing that flies by itself where it was there (see CoopSave.IsFlyingThing), and one
-    /// still on its way there, a moment behind, as it gets there. One that went on from there otherwise is given the
-    /// marks that the way sets for later, while it has yet to look at them, and one
-    /// past that, or in another move, plays what it plays. One that plays the rest of a move after a hurt here, of its
-    /// own player or at an earlier word, goes on with that.
+    /// other game in its turn as it takes the way, and in every other game the scene host's word (the user, 11-22). A
+    /// creature that is in the state that the hurt took theirs from, at the same rolls, takes the same way where it is,
+    /// a thing that flies by itself where it was there (see CoopSave.IsFlyingThing), and one still on its way there, a
+    /// moment behind, as it gets there. One that went on from there otherwise is given the marks that the way sets for
+    /// later, while it has yet to look at them, and one past that, or in another move, plays what it plays. One that
+    /// plays the rest of a move after a hurt here, of its own player or at an earlier word, goes on with that.
     /// </summary>
     private void TakeOwnHit(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var sceneHost = OwnCreatures.RunsHere(creature);
@@ -155,8 +153,7 @@ internal partial class CoopSave {
             return;
         }
 
-        // Nor while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; USER 12-06 "总之写成
-        // 通用规则，用蕾丝那套")
+        // Nor while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; the user, 12-06)
         if (HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
             Logger.Info($"[Own creatures] {told}, and holds a player in a catch here, which goes on");
             return;
@@ -167,8 +164,8 @@ internal partial class CoopSave {
         var atRolls = SharedDice.SameRollsOf(fsm, SharedDice.RollCounts(creature), update.Amounts);
         var way = fsm.ActiveState.Transitions.FirstOrDefault(each => each.EventName == by && each.ToState == into);
         if (fsm.ActiveState == from && way != null && atRolls) {
-            // A thing that flies by itself, like a rock, goes off where it hurt the player there (USER 12-08 "如果这块石头还
-            // 在就挪到那个位置炸就行了"); a creature that makes moves plays it where it is (see CoopSave.IsFlyingThing)
+            // A thing that flies by itself, like a rock, goes off where it hurt the player there (the user, 12-08); a
+            // creature that makes moves plays it where it is (see CoopSave.IsFlyingThing)
             var away = Vector2.Distance(
                 OwnCreatures.BodyOf(creature).position, new Vector2(update.Values[0], update.Values[1])
             );

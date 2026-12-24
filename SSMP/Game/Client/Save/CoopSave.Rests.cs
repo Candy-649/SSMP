@@ -12,12 +12,12 @@ namespace SSMP.Game.Client.Save;
 /// Where the things of a room that a strike sends one way or the other come to rest, in a checked two-player save: the
 /// platforms that slide along their rails (HitSlidePlatform), and the dial that levers turn a way through a room with
 /// (DialDoorBridge, one in the game). Each game moves its own for a hit of either player (see CoopHits) and saves where
-/// its own came to rest. A platform struck while the partner was in another room stood where it had been in the partner's
-/// save, and two hits a moment apart, each refused by the other game's platform while it was still sliding, left the two
-/// games' platforms at different ends (USER 10-10, "有个打一下会随着轨道滑动过去的方块没有同步"). They walked into a room
-/// whose dial stood the other way, and from then on every lever turned both dials and kept them apart (USER 10-17,
-/// "应该是我进房间之前她转了一次，然后我们的状态就不一样了"). So each time one comes to rest, the game that runs the room
-/// says where, and with the partner in another room the game it moved in says so, for the partner's save.
+/// its own came to rest. A platform struck while the partner was in another room stood where it had been in the
+/// partner's save, and two hits a moment apart, each refused by the other game's platform while it was still sliding,
+/// left the two games' platforms at different ends (the user, 10-10). They walked into a room whose dial stood the
+/// other way, and from then on every lever turned both dials and kept them apart (the user, 10-17). So each time one
+/// comes to rest, the game that runs the room says where, and with the partner in another room the game it moved in
+/// says so, for the partner's save.
 ///
 /// The changes of the world leave dials out: they only go from not set to set, and the partner's game locked a loaded
 /// dial to save as turned whichever way it then stood. In co-op saves, a dial turned in either is still turned in both,

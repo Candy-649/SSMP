@@ -720,9 +720,9 @@ internal class ConnectInterface {
     private bool _isMatchmakingFeedbackActive;
 
     /// <summary>
-    /// Whether the message shown is the one saying why Steam had no friend to invite, which stays until a player
-    /// joins the room or Steam shows a friend online after all: it said the partner was offline while they were in
-    /// the room (USER 10-28: "她那边显示steam好友都不在线的那个提示，但是实际上我在线").
+    /// Whether the message shown is the one saying why Steam had no friend to invite, which stays until a player joins
+    /// the room or Steam shows a friend online after all: it said the partner was offline while they were in the room
+    /// (the user, 10-28).
     /// </summary>
     private bool _isNoInviteNoteShown;
 
@@ -1185,9 +1185,8 @@ internal class ConnectInterface {
 
     /// <summary>
     /// The name and version of the mod, as npm names its package, at the bottom right of the menu's frame, in the strip
-    /// along its bottom, so that a player can say which one they have (USER 10-25: "版本字段在联机界面显示吧，可以显示在
-    /// 右下角之类的，标注silksong-coop-mod@0.4.132之类的"; it was at the bottom right of the screen, then: "我版本号让你
-    /// 放在联机界面的那个UI里面（，不是放在整个屏幕的右下角！").
+    /// along its bottom, so that a player can say which one they have (the user, 10-25; it was at the bottom right of
+    /// the screen, then).
     /// </summary>
     /// <param name="frame">The frame of the menu, with which it shows and hides; what is put on it later is drawn over
     /// it.</param>
@@ -1738,9 +1737,9 @@ internal class ConnectInterface {
 
     /// <summary>
     /// Goes back into the game that this player lost the connection to, the way they came into it before: the button
-    /// "回到房间" of the last room (USER 12-09 "乙吧", then "改吧" to its place in this menu), whose one press stands for
-    /// every step of a join. Its waiting room says ready for them (<see cref="ShowJoinWaitingRoom"/>), and its save
-    /// menu chooses the save that played there (<see cref="TakeRejoinSlot"/>).
+    /// "回到房间" of the last room (the user, 12-09 to its place in this menu), whose one press stands for every step of a
+    /// join. Its waiting room says ready for them (<see cref="ShowJoinWaitingRoom"/>), and its save menu chooses the
+    /// save that played there (<see cref="TakeRejoinSlot"/>).
     /// </summary>
     /// <param name="room">The last room.</param>
     public void Rejoin(LastRoom room) {
@@ -1942,7 +1941,7 @@ internal class ConnectInterface {
     public void OnPlayerJoined(string username) {
         // Past the room, choosing a save or playing, so ready for whoever joins now, who waits in a room of their own
         // for everyone in it to be ready: they waited for this player forever, as one who joined again after dropping
-        // out did (USER 10-25: "如果有三个玩家，两个玩家先点准备，进游戏了，第三个玩家就会卡住吗？")
+        // out did (the user, 10-25)
         if (!_waitingRoomActive) {
             WaitingRoomReadyToggled?.Invoke(true);
             return;

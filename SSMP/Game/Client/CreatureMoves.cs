@@ -17,8 +17,7 @@ namespace SSMP.Game.Client;
 /// The [Creatures] lines of the log: every state that a state machine of a creature goes through in this game, one line
 /// as it leaves the state, with how long it was in it, where the creature (or the part of it with the state machine)
 /// was as it came into it and as it left, how far it went each way meanwhile, what took it on, its health and whom it
-/// goes after (USER 11-25 "所有怪，日志里面记录位置移动，出招之类的，日志量会很大"). The lines of two games side by side show
-/// where a creature went otherwise.
+/// goes after (the user, 11-25). The lines of two games side by side show where a creature went otherwise.
 /// </summary>
 internal static class CreatureMoves {
     /// <summary>
@@ -151,8 +150,8 @@ internal static class CreatureMoves {
 
     /// <summary>
     /// How fast the body of a state machine went as it came into its state and as it leaves it, for the log, if it has
-    /// a body that physics moves (USER 12-05 "你这个日志怎么总是有东西记不下来": how fast a drifting lily pad went as it
-    /// set off, which decided where it turned, was not logged).
+    /// a body that physics moves (the user, 12-05: how fast a drifting lily pad went as it set off, which decided where
+    /// it turned, was not logged).
     /// </summary>
     private static string SpeedOf(Track track) {
         if (track.Rigidbody == null) {
@@ -180,7 +179,7 @@ internal static class CreatureMoves {
         var name = OwnCreatures.Has(body) || OwnCreatures.IsPart(body)
             ? OwnCreatures.PlaceOf(body)
             : $"{OwnCreatures.PlaceOf(own)}/{body.name}";
-        // The creature may be gone, like the one whose corpse goes on after it, which threw here (Luminary's log of
+        // The creature may be gone, like the one whose corpse goes on after it, which threw here (the partner's log of
         // 11-29, 14:31:36.983)
         return new Track(body, name, own, own != null ? own.GetComponent<HealthManager>() : null);
     }

@@ -13,8 +13,7 @@ namespace SSMP.Game.Client.Save;
 /// are. The game lets them go when time passes (GameManager.TimePasses) and only then: their leaving is a flag of the
 /// world, which every member shares, while what lets it happen is each player's own. Shared from whichever game let
 /// time pass first, a character went from a member who had not had it yet, with whatever of theirs that member had not
-/// bought or heard yet (USER 10-30: the craftsman left after the partner bought from it, "我现在少一个她的商品，买不了
-/// 了", and "联机应该看所有人的状态而不是房主的状态").
+/// bought or heard yet (the user, 10-30: the craftsman left after the partner bought from it).
 ///
 /// Such a character now leaves only once every member has had it: until then the flag of the leaving stays off in
 /// every game, and the first time that passes after the last of them had it lets them go for everyone. Each game sends
@@ -66,11 +65,10 @@ internal partial class CoopSave {
     private readonly HashSet<ushort> _departureReadinessSentTo = [];
 
     /// <summary>
-    /// The characters that had already left when the saves were last checked, in any of them: their leaving is done
-    /// and stays, however many members had not had what lets it. Players may have walked through what the leaving
-    /// left behind and taken it (USER 10-30: "可是这个剧情机械师已经走了，我们都捡到它的遗物了，它还能回来吗"), and a
-    /// character back from it would stand next to what of theirs the players hold. Only a leaving that comes while the
-    /// members play together is held back.
+    /// The characters that had already left when the saves were last checked, in any of them: their leaving is done and
+    /// stays, however many members had not had what lets it. Players may have walked through what the leaving left
+    /// behind and taken it (the user, 10-30), and a character back from it would stand next to what of theirs the
+    /// players hold. Only a leaving that comes while the members play together is held back.
     /// </summary>
     private readonly HashSet<string> _departuresDone = new(StringComparer.Ordinal);
 

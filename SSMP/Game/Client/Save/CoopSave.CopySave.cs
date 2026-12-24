@@ -10,8 +10,7 @@ namespace SSMP.Game.Client.Save;
 /// Copying a save to an empty save slot, with the chat command "/copy": the save that the local player is in, which the
 /// game saves first, as it does when the player quits to the menu, so that the copy holds everything up to the command;
 /// or, with the number of a slot as the game's save menu counts them from the top, the save of that slot, also from the
-/// title menu, where the chat opens too (USER 11-08 "但是copy要进存档，可以改一下吗"). A slot that holds a save is never
-/// written over.
+/// title menu, where the chat opens too (the user, 11-08). A slot that holds a save is never written over.
 ///
 /// The copy is a normal save, even the copy of a two-player save: a co-op save is only a mark on its slot, and the copy
 /// is a new slot without one, so it stays a normal save until someone joins a game with it open or it joins someone's

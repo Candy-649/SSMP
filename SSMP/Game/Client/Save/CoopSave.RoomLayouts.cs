@@ -233,8 +233,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Runs as a door of a room of the maze is done with a player going through it, before it takes them anywhere. A
     /// door that a player went through earlier, while the room has had someone in it since, takes this player where it
-    /// took that one, rather than where this player's own count of doors would send them (USER 10-13: two players who
-    /// go through the same door come out in the same room). Otherwise where it takes this player is told to the
+    /// took that one, rather than where this player's own count of doors would send them (the user, 10-13: two players
+    /// who go through the same door come out in the same room). Otherwise where it takes this player is told to the
     /// members that the room has, for when they go through it after them.
     /// </summary>
     private void AfterMazeDoor(TransitionPoint door, MazeController controller) {
@@ -529,7 +529,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Forgets the layout of each room of the maze that nobody is in or on the way into any more, so that whoever comes
-    /// in next lays it out anew (USER 10-13, "只要房间空了就当断了").
+    /// in next lays it out anew (the user, 10-13).
     /// </summary>
     private void ForgetEmptyLayouts() {
         foreach (var scene in _layouts.Keys.ToList()) {

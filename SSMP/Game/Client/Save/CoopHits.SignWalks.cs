@@ -18,8 +18,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// What the room's own objects make of a sign of a player: a character who turns round to a taunt and greets it, flees
 /// from it or comes out for it, a resting guard that a taunt wakes, the post that a taunt with the ring calls someone
 /// with, a basket that a player sprints into and knocks over, and what that sets off in turn, like a room of sleepers
-/// that wakes. The objects of the room hear only the signs of their own game's player, so each of these happened in
-/// the game of the player who gave the sign and nowhere else (USER 10-15, "第三条要做").
+/// that wakes. The objects of the room hear only the signs of their own game's player, so each of these happened in the
+/// game of the player who gave the sign and nowhere else (the user, 10-15).
 ///
 /// Now the state machines of the room that a sign of the local player moves in the same breath as it is given are
 /// written down as they go, each from the state it waited in through every state it went to, and the others' games
@@ -35,7 +35,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 internal partial class CoopHits {
     /// <summary>
     /// The events of the local player's own state machines that tell straight what the player bumps into, which the
-    /// room takes like a sign: the sprint that runs into something (USER 10-15, "冲刺撞击").
+    /// room takes like a sign: the sprint that runs into something (the user, 10-15).
     /// </summary>
     private static readonly HashSet<string> BumpSigns = ["SPRINT BONKED"];
 
@@ -89,11 +89,11 @@ internal partial class CoopHits {
     /// <summary>
     /// The figure of the partner who gave the sign that a state machine goes the way of here (see
     /// <see cref="WalkSignHere"/>), for what it judges of a player on the way - which way they face, where they stand,
-    /// how far off - which it judges of that partner, as their game judged it of them (USER 12-21 "看扔飞针的那个人的位置").
-    /// Judged of the player of this game, the pirates of the bay that leap out of the way of the Clawline looked at
-    /// the player here, who had not thrown it: two of them that stood behind her, waiting for their wave, found that she
-    /// did not face them, and the game's check of that tells it to the player it checked, which ended her hook in the
-    /// middle without giving her the control back (Luminary's log of 12-20, 21:59:41.44, and its re-enactment).
+    /// how far off - which it judges of that partner, as their game judged it of them (the user, 12-21). Judged of the
+    /// player of this game, the pirates of the bay that leap out of the way of the Clawline looked at the player here,
+    /// who had not thrown it: two of them that stood behind her, waiting for their wave, found that she did not face
+    /// them, and the game's check of that tells it to the player it checked, which ended her hook in the middle without
+    /// giving her the control back (the partner's log of 12-20, 21:59:41.44, and its re-enactment).
     /// </summary>
     /// <param name="fsm">The state machine of the action that judges.</param>
     /// <param name="giver">The figure of the partner who gave the sign.</param>

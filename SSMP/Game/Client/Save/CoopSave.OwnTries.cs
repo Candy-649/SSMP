@@ -15,11 +15,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// The tries that each player makes in their own game at a moment of the fight with a creature that every game runs by
 /// itself, one success of which is everyone's (see EntityRegistryEntry.Tries): the parry at the prompt in the last
 /// clash with the boss of the organ, which each game plays with its own player's character, and at which the boss
-/// falls, or else takes the character back into its fight with a blow (USER 11-26 "一人成功就都算赢"). As each game
-/// played it before, the scene host's game went the way that its own player's try went, and every other game was
-/// taken that way at its step: a miss of the scene host's player took the boss back into its fight in every game,
-/// though the player of another had made their parry there, and a parry of theirs fell, to be taken back by that
-/// step.
+/// falls, or else takes the character back into its fight with a blow (the user, 11-26). As each game played it before,
+/// the scene host's game went the way that its own player's try went, and every other game was taken that way at its
+/// step: a miss of the scene host's player took the boss back into its fight in every game, though the player of
+/// another had made their parry there, and a parry of theirs fell, to be taken back by that step.
 ///
 /// The game of a player who succeeds goes on into the success at once and tells every other game in the room, each of
 /// which goes on into it as its creature comes to the try, whether its own player missed by then or not (see

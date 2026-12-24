@@ -8,10 +8,10 @@ namespace SSMP.Ui.Component;
 
 /// <summary>
 /// A strip that a value is chosen on, as the colour of the cloak is on the settings page. The mouse presses or drags
-/// along it, as on any of Unity's sliders. The stick of a gamepad, or the keys that move, held left or right while it is
-/// selected slide its marker along smoothly, faster the further the stick is pushed. Unity's own slider moved a step at
-/// each move of the game's menus, which come at the pace at which they repeat a direction held, and showed as jolts
-/// (USER 10-24: "斗篷换色颜色条手柄滚动一卡一卡"). Up and down move to what is over and under it.
+/// along it, as on any of Unity's sliders. The stick of a gamepad, or the keys that move, held left or right while it
+/// is selected slide its marker along smoothly, faster the further the stick is pushed. Unity's own slider moved a step
+/// at each move of the game's menus, which come at the pace at which they repeat a direction held, and showed as jolts
+/// (the user, 10-24). Up and down move to what is over and under it.
 /// </summary>
 internal sealed class ColourStrip : Slider {
     /// <summary>

@@ -17,8 +17,7 @@ internal class DebugFightCommand : IClientCommand, ICommandWithDescription {
     /// <summary>
     /// The SHA-256 of the key that has to follow the first /0 of a run of the game, in lowercase hex. The code is
     /// public and so are the versions that carried these commands before: until then every command does nothing and
-    /// says nothing, so nobody else takes the players anywhere (USER 11-09 "看起来下次/0还得带一串密钥才行"; a simpler
-    /// key, USER 11-21 "密钥换个简单点的吧").
+    /// says nothing, so nobody else takes the players anywhere (the user, 11-09; a simpler key, the user, 11-21).
     /// </summary>
     private const string KeyHash = "57f87ef6d90c2cfacd36767db1db1735cd832aa266c9543195bf71b8e6d681da";
 

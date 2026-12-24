@@ -378,11 +378,11 @@ internal enum NumberingFlags : byte {
 /// Such a transport still loses what it had not delivered when its link is opened anew
 /// (UpdateManager.RenewStalledLink): on 10-17 the link went quiet for 21 s and was opened anew, and about 30 kB of
 /// reliable data that the host had sent in that time never arrived, the death of the host's player among it, which
-/// never showed on the other player's screen (USER "三令五申死掉要走可靠通道了", "你该修的是走可靠通道那一整批，
-/// 断线重连该怎么办"). So each side numbers the packets it sends with reliable data, keeps them until the other side
-/// says it took them in, sends them again when they may be lost, and takes in what arrives in the order it was sent,
-/// each one once (UpdateManager.TakeInOrder). Every packet says how far the numbering of its sender went, so that a
-/// side that lost the last ones before nothing more with reliable data came still asks for them.
+/// never showed on the other player's screen (the user). So each side numbers the packets it sends with reliable data,
+/// keeps them until the other side says it took them in, sends them again when they may be lost, and takes in what
+/// arrives in the order it was sent, each one once (UpdateManager.TakeInOrder). Every packet says how far the numbering
+/// of its sender went, so that a side that lost the last ones before nothing more with reliable data came still asks
+/// for them.
 /// </summary>
 internal static class ReliableNumbering {
     /// <summary>

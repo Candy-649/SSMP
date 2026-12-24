@@ -462,11 +462,11 @@ internal static class SteamRelayRecorder {
     /// Adds a second to the summary of a link, and writes the summary down once it covers <see cref="SummaryEvery"/>
     /// seconds, whether anything went wrong or not, with how long this side takes to reach the relay it goes through.
     ///
-    /// USER 10-16 "不能记录她包到香港的到达率之类的吗，总得知道丢哪了吧": the seconds of a link were only written down
-    /// around a silence, so how much arrived on an ordinary evening, which way it was lost and whether it was worse
-    /// than other days could not be told. Steam says only how much arrived at each end, not on each part of the way;
-    /// each side's own time to its relay, written down by both games, is what says which part of the way changed.
-    /// Only the passes of the timer touch the sums, one pass at a time.
+    /// The user, 10-16: the seconds of a link were only written down around a silence, so how much arrived on an
+    /// ordinary evening, which way it was lost and whether it was worse than other days could not be told. Steam says
+    /// only how much arrived at each end, not on each part of the way; each side's own time to its relay, written down
+    /// by both games, is what says which part of the way changed. Only the passes of the timer touch the sums, one pass
+    /// at a time.
     /// </summary>
     private static void SumUp(ulong steamId, Peer peer, in Sample sample) {
         var sums = peer.Sums;

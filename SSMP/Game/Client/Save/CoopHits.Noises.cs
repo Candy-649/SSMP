@@ -15,12 +15,12 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// The noises of the local player's own moves that no copy on their figure makes in the other games: the hero's state
 /// machines make a noise as the player sprints into a wall, hits the ceiling hard, uses a silk skill or a tool, and the
-/// spark of a strike on a wall makes one. The figure of the player in the other games runs none of these, so a
-/// creature by the figure heard nothing there while it woke in the player's own game (USER 12-05 "乙"). The game where
-/// such a noise is made tells the members in the room, whose games make it as far from the figure of that player as it
-/// was from the hero, and nothing more: a noise is heard by the creatures alone, so nothing of it reaches the local
-/// player's own hero there (USER 12-05 "注意区分两个大黄蜂，作用不要误传到另一个大黄蜂那边"). What a copy on the figure
-/// makes by itself, like the dust of a hard landing, a tool or a charged slash, it makes there already (D132).
+/// spark of a strike on a wall makes one. The figure of the player in the other games runs none of these, so a creature
+/// by the figure heard nothing there while it woke in the player's own game (the user, 12-05). The game where such a
+/// noise is made tells the members in the room, whose games make it as far from the figure of that player as it was
+/// from the hero, and nothing more: a noise is heard by the creatures alone, so nothing of it reaches the local
+/// player's own hero there (the user, 12-05). What a copy on the figure makes by itself, like the dust of a hard
+/// landing, a tool or a charged slash, it makes there already (D132).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>

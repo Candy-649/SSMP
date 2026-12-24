@@ -33,8 +33,8 @@ namespace SSMP.Animation.Effects;
 /// A figure can also come with something made during play rather than with the room, like the glob that a spitting
 /// flyer traps the hero in, which plays the trapped hero on a figure of its own. Such a figure has no place in the room
 /// that the other game could find it at, so the other players were shown neither the player nor the figure: only their
-/// name (USER 10-16 "被困住的时候我看不到对方人，只能看到名字"). Its copy is made from any figure of the same thing in
-/// the other game, and goes where the figure is from the player's character there (see <see cref="LooseKeyOf"/>).
+/// name (the user, 10-16). Its copy is made from any figure of the same thing in the other game, and goes where the
+/// figure is from the player's character there (see <see cref="LooseKeyOf"/>).
 /// </summary>
 internal class HeroRoomFigure : ILook {
     /// <summary>

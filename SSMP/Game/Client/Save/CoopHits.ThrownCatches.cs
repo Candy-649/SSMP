@@ -16,15 +16,14 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// The catches of the things that creatures threw, as the drilling shell catches the player that it touches for a
-/// combo of blows, which go the way of every catch (D126; USER 12-06 "类似的其他东西排查一下", "总之写成通用规则，用蕾丝那
-/// 套"): it catches whoever it touches, in their own game, which plays the catch to its end and keeps the thing on them
-/// whoever touches or strikes it elsewhere (see ThrownThings.TurnTo). That game tells the others (see
-/// <see cref="TellThrownCatch"/>), which play the catch on the figure of that player, the thing on the figure, with
-/// what it does to the player it caught kept off their own, unless their own player was caught by it first (see
-/// <see cref="ShowThrownCatch"/>). Before, the others played none of it: the shell that drilled the user flew on in
-/// the friend's game, kept out of its catch on the replay of the user's touch, as the catch works on the player there
-/// (her log of 12-05, 20:47:41.903).
+/// The catches of the things that creatures threw, as the drilling shell catches the player that it touches for a combo
+/// of blows, which go the way of every catch (D126; the user, 12-06): it catches whoever it touches, in their own game,
+/// which plays the catch to its end and keeps the thing on them whoever touches or strikes it elsewhere (see
+/// ThrownThings.TurnTo). That game tells the others (see <see cref="TellThrownCatch"/>), which play the catch on the
+/// figure of that player, the thing on the figure, with what it does to the player it caught kept off their own, unless
+/// their own player was caught by it first (see <see cref="ShowThrownCatch"/>). Before, the others played none of it:
+/// the shell that drilled the user flew on in the friend's game, kept out of its catch on the replay of the user's
+/// touch, as the catch works on the player there (her log of 12-05, 20:47:41.903).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -113,16 +112,15 @@ internal partial class CoopHits {
     /// their figure here: the twin goes after the figure, is put where the thing was from that player there and goes on
     /// by the way of the catch, with what the states of the catch do to the player caught kept off this game's player
     /// until it is through them (see CoopSave.PlayersOwnIn, KeptOff). Not where it holds this game's player, who was
-    /// caught by it first (USER 12-04 "如果本地玩家被抓早于消息到达就不管这条"), nor where it plays that catch already, nor
-    /// where it is through already: it is not in the state that theirs caught the player from, and the part that
-    /// caught them there catches no one here (see <see cref="CanCatch"/>), as the thing burst here already or flew
-    /// off: its catch would bring it back unseen, and it would burst a second time
-    /// (USER 11-16 "如果延迟大，房主那边已经没扑到了，那就不演扑到了"). One that is a moment behind there, on its way to that
-    /// state, is not through: the catch waits for it (see <see cref="CatchWaits"/>). Before, whether it was through
-    /// went by that part alone, which catches no one either in a thing not out yet: a sickle that caught Luminary was
-    /// still being summoned in the user's game, and flew on there (the user's log of 12-06, 21:22:11.766); a tornado
-    /// that came out a moment late there was in the state of hers, but its part did not touch yet (21:53:09.227; USER
-    /// 12-07 "那还没开始和已经结束怎么分开（", "改吧").
+    /// caught by it first (the user, 12-04), nor where it plays that catch already, nor where it is through already: it
+    /// is not in the state that theirs caught the player from, and the part that caught them there catches no one here
+    /// (see <see cref="CanCatch"/>), as the thing burst here already or flew off: its catch would bring it back unseen,
+    /// and it would burst a second time (the user, 11-16). One that is a moment behind there, on its way to that state,
+    /// is not through: the catch waits for it (see <see cref="CatchWaits"/>). Before, whether it was through went by
+    /// that part alone, which catches no one either in a thing not out yet: a sickle that caught the partner was still
+    /// being summoned in the user's game, and flew on there (the user's log of 12-06, 21:22:11.766); a tornado that
+    /// came out a moment late there was in the state of hers, but its part did not touch yet (21:53:09.227; the user,
+    /// 12-07).
     /// </summary>
     /// <returns>Whether this game is through with it: false where the thing cannot take it yet.</returns>
     private bool ShowThrownCatch(CoopHitUpdate update) {

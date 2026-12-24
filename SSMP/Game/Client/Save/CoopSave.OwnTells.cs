@@ -22,45 +22,45 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// player of this game came into, like the ground under the bats that wakes them, the player's own harpoon, another
 /// creature or an alarm of the room. The game that is told plays it at once, as a game of one does, and a game that
 /// follows the scene host's tells that game of it, whose creature is told the same, with what told it set on it there,
-/// as if its own part of the room told it now, and which every other game takes as a step of the scene host's (USER
-/// 11-25 "就本地先演，本地的怪本来就是活的"). Before, a game that follows the scene host's held such a step for the scene
-/// host's, which never came where only its own player had come into the part of the room: no part of a room feels the
-/// figure of a partner. What tells it may have set it somewhere and set the way it goes first: a part of a room that a
-/// player of the ward sets off by taking what lies there puts the husk that lies in wait at the hole it leaps out of,
-/// and sets the way of its leap, before it tells it to leap, which only the game of that player has: a creature far
-/// from where it was in the game that was told, or out of sight, is put there first (see StaysNear).
+/// as if its own part of the room told it now, and which every other game takes as a step of the scene host's (the
+/// user, 11-25). Before, a game that follows the scene host's held such a step for the scene host's, which never came
+/// where only its own player had come into the part of the room: no part of a room feels the figure of a partner. What
+/// tells it may have set it somewhere and set the way it goes first: a part of a room that a player of the ward sets
+/// off by taking what lies there puts the husk that lies in wait at the hole it leaps out of, and sets the way of its
+/// leap, before it tells it to leap, which only the game of that player has: a creature far from where it was in the
+/// game that was told, or out of sight, is put there first (see StaysNear).
 ///
 /// What another creature that every game runs by itself tells it, like the boss that sends out its pack, and what its
 /// own state machines and parts tell one another, every game plays by itself at once, and no game waits for the scene
 /// host's step of it or tells that game of it: the teller of every game tells it at the same step, and picks whom it
-/// tells by the same dice (see <see cref="TellsInEveryGame"/>, CoopSave.OwnPicks; USER 12-08 "boss召唤出来和其他场景机关
-/// 导致的不太一样吧", "试试吧，改一下"). Not where the state of the teller goes by where the players are or by a value that
-/// each game has for itself, where what it tells may differ in each game: what the creature itself, its maker or a
-/// summon of it tells it so stays the scene host's step, taken once what tells it is as far here (see ToldOnTheWay),
-/// and what another creature tells it so goes as from outside.
+/// tells by the same dice (see <see cref="TellsInEveryGame"/>, CoopSave.OwnPicks; the user, 12-08). Not where the state
+/// of the teller goes by where the players are or by a value that each game has for itself, where what it tells may
+/// differ in each game: what the creature itself, its maker or a summon of it tells it so stays the scene host's step,
+/// taken once what tells it is as far here (see ToldOnTheWay), and what another creature tells it so goes as from
+/// outside.
 ///
-/// What tells it from outside in every game comes to the scene host's game both by itself and at the word of each
-/// other game, and is played there once: whichever comes first (see <see cref="TellTakenAlready"/>). Not what a state
-/// machine of that game's player tells it, like that their harpoon took it, nor what a state machine of its own that
-/// each game runs by itself does, like the one that sees the harpoon of that game's player coming, which each game
-/// tells it of its own player: one of two players a moment after another's went nowhere (review of 4aae450; see
+/// What tells it from outside in every game comes to the scene host's game both by itself and at the word of each other
+/// game, and is played there once: whichever comes first (see <see cref="TellTakenAlready"/>). Not what a state machine
+/// of that game's player tells it, like that their harpoon took it, nor what a state machine of its own that each game
+/// runs by itself does, like the one that sees the harpoon of that game's player coming, which each game tells it of
+/// its own player: one of two players a moment after another's went nowhere (review of 4aae450; see
 /// <see cref="ToldByLocalPlayer"/>). Such a tell is answered at that player in every game, as a blow of theirs is (see
 /// GamePatcher.AnswerWound): the flying bomb of the under rooms dies to a harpoon in the direction that the player
 /// faces, and in the scene host's game, which read its own player's facing, the one that the harpoon of another killed
-/// flew the other way and burst 24.9 from there (USER 11-30 "有个遭遇战会放一个炸弹的齿轮怪两边出的位置明显不一样").
+/// flew the other way and burst 24.9 from there (the user, 11-30).
 ///
 /// A machine of the room that picks at random which creature it tells picks in each game by itself, another than in the
 /// next one, as the creatures that lie there differ: what it tells is the scene host's step too (see
 /// <see cref="PicksWhomItTells"/>). Taken as told, the rocks and boulders that some fights let fall fell twice over in
 /// every game, those that this game picked and those that the scene host's did (46 of the 56 that fell so in the game
-/// that followed on 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的"). Those rocks and boulders, and the needles
-/// and stalactites that such machines let out, are no creatures now, but parts of the room that each game runs alone,
-/// which every game lets out by its own machine (see EntityRegistryEntry.EachGameAlone; USER 12-02).
+/// that followed on 11-29; the user, 11-30). Those rocks and boulders, and the needles and stalactites that such
+/// machines let out, are no creatures now, but parts of the room that each game runs alone, which every game lets out
+/// by its own machine (see EntityRegistryEntry.EachGameAlone; the user, 12-02).
 ///
 /// Nor is a blow of that game's player told so, though a state machine of theirs makes it, as their harpoon does in a
 /// step of its own: it goes to the others as the strike that it is, which they replay. Told besides, each blow of a
 /// harpoon put the scene host's creature where it was in the game of the player who struck, up to 12.0 away, and
-/// counted twice in its stun (103 such blows of 11-29; USER 11-30 "其他的不一致也找一下？我感觉还蛮多的").
+/// counted twice in its stun (103 such blows of 11-29; the user, 11-30).
 ///
 /// So goes a touch of this game's player that a state machine of the creature feels itself, as what it watches feels
 /// them come in (see <see cref="FeltByLocalPlayer"/>).
@@ -94,7 +94,7 @@ internal partial class CoopSave {
     /// that a thing that is no player touched the creature into there, like the ground that it fell on (see
     /// <see cref="TouchedByAThing"/>): every other game's creature touches it by itself, and a thing that flies by
     /// itself lets the step go where nothing takes it into that state any more, as it touched something else here
-    /// already (USER 12-08 "无论是碰到墙还是碰到我了都没有任何关系"; see <see cref="IsFlyingThing"/>).
+    /// already (the user, 12-08; see <see cref="IsFlyingThing"/>).
     /// </summary>
     private const ulong ThingTouchKey = 1;
 
@@ -103,8 +103,7 @@ internal partial class CoopSave {
     /// that a player touched the creature into there, the scene host's player or, at the word of their game, another
     /// player, whichever touch that game had first (see <see cref="TakeOwnTell"/>): every other game takes it as it
     /// comes, a thing that flies by itself put where it was there (see <see cref="IsFlyingThing"/>), which lets it go
-    /// where nothing takes it into that state any more, as it touched something else here already (USER 12-08 "我这边收到
-    /// 如果这块石头还在就挪到那个位置炸就行了，如果不在，无论是碰到墙还是碰到我了都没有任何关系", "房主直接处理，转发第一个就可以了").
+    /// where nothing takes it into that state any more, as it touched something else here already (the user, 12-08).
     /// </summary>
     private const ulong PlayerTouchKey = 2;
 
@@ -180,19 +179,19 @@ internal partial class CoopSave {
     /// state that goes neither by where the players are nor by a value that each game has for itself (see
     /// GoesByPlayers, ChoosesByOwnValue). The teller of every game comes to that state as the steps of the scene host's
     /// take it there, and picks whom it tells by the same dice (see CoopSave.OwnPicks): every game plays the tell by
-    /// itself at once, and no game waits for the scene host's step of it or tells that game of it (USER 12-08 "boss召唤出来
-    /// 和其他场景机关导致的不太一样吧", "试试吧，改一下"). Not one that each game runs by itself for its own player (see
-    /// OwnCreatures.RunsInEachGame), whose tell is of that player alone. Before, what the creature itself, its maker or
-    /// a summon of it told it waited for the scene host's step, and what another creature told it went to the scene
-    /// host's game as a tell from outside (see <see cref="ToldFromOutside"/>). The state is the one that sent the tell,
-    /// which a tell sent with a wait carries (Fsm.EventData.SentByState): the one that the teller is in as the tell
-    /// comes may be another in each game (review of the tells of every game). So does the summoner of the fights with
-    /// the giant bone flyer, which every game runs by itself as the flyer or its cage tells it (see
-    /// CoopSave.OwnSummoners), and the controller of a fight that counts its own dead, which every game runs by itself
-    /// too (see MachineKind.CountsOwnDead), as each game's wave of an own arena calls its creatures out: the husks that
-    /// it sends out leave it, and the dead come back to it, as it counts them in each game. Held for the scene host's
-    /// step, a husk left it here a trip later than the controller here sent it out, and a count half a second after
-    /// that, as the controller of the ward fight makes, could take the wave on early (review of 78abd6ef).
+    /// itself at once, and no game waits for the scene host's step of it or tells that game of it (the user, 12-08).
+    /// Not one that each game runs by itself for its own player (see OwnCreatures.RunsInEachGame), whose tell is of
+    /// that player alone. Before, what the creature itself, its maker or a summon of it told it waited for the scene
+    /// host's step, and what another creature told it went to the scene host's game as a tell from outside (see
+    /// <see cref="ToldFromOutside"/>). The state is the one that sent the tell, which a tell sent with a wait carries
+    /// (Fsm.EventData.SentByState): the one that the teller is in as the tell comes may be another in each game (review
+    /// of the tells of every game). So does the summoner of the fights with the giant bone flyer, which every game runs
+    /// by itself as the flyer or its cage tells it (see CoopSave.OwnSummoners), and the controller of a fight that
+    /// counts its own dead, which every game runs by itself too (see MachineKind.CountsOwnDead), as each game's wave of
+    /// an own arena calls its creatures out: the husks that it sends out leave it, and the dead come back to it, as it
+    /// counts them in each game. Held for the scene host's step, a husk left it here a trip later than the controller
+    /// here sent it out, and a count half a second after that, as the controller of the ward fight makes, could take
+    /// the wave on early (review of 78abd6ef).
     /// </summary>
     private bool TellsInEveryGame(Fsm teller) {
         return IsOwnSummoner(teller) || teller.GameObject is { } tellerObject && tellerObject != null &&
@@ -261,19 +260,19 @@ internal partial class CoopSave {
     /// action of the state it is in, which this game's player came into, they or a strike of theirs, like a creature
     /// lying dormant that sets off as they come to it. No other game feels them there: the figure of a player in
     /// another game touches nothing that waits for one. It plays here at once, and the scene host's game is told, as of
-    /// what something outside the creature tells it here (USER 11-25 "就本地先演，本地的怪本来就是活的"), or, for a
-    /// strike, as of the touch it was (see CoopHits.OnLocalAttackTouch), which every other game replays, and which the
-    /// state machine there feels as it does here: as what a strike sets off as it is made, which this game waits for
-    /// the scene host's answer to (see AwaitsLocalBlow). Before, it went its own way here, which the scene host's game
-    /// never heard of, and was put back onto the steps of the scene host's a moment later, or waited for good for a
-    /// step of the scene host's where its state goes by where the players are. Not a player leaving what it watches,
-    /// which says nothing of the others, nor a way into a state that their leaving takes it out of again, which each
-    /// player is in or out of by themselves: told the way in and never the way out, the fog that walks with whoever
-    /// is in it went on in the scene host's game, and in every game that follows it, after this game's player walked
-    /// out, but for one that the state leaves again at once by a test of its own (see <see cref="GoesOnAtOnce"/>),
-    /// whose leaving takes it nowhere. Nor a way into a state that does something to the player itself, as each game's
-    /// strand of the silk boss catches its own player and tells the boss so; nor the start of a boss fight, which
-    /// waits for every player in its own way (see BossRoomCoop).
+    /// what something outside the creature tells it here (the user, 11-25), or, for a strike, as of the touch it was
+    /// (see CoopHits.OnLocalAttackTouch), which every other game replays, and which the state machine there feels as it
+    /// does here: as what a strike sets off as it is made, which this game waits for the scene host's answer to (see
+    /// AwaitsLocalBlow). Before, it went its own way here, which the scene host's game never heard of, and was put back
+    /// onto the steps of the scene host's a moment later, or waited for good for a step of the scene host's where its
+    /// state goes by where the players are. Not a player leaving what it watches, which says nothing of the others, nor
+    /// a way into a state that their leaving takes it out of again, which each player is in or out of by themselves:
+    /// told the way in and never the way out, the fog that walks with whoever is in it went on in the scene host's
+    /// game, and in every game that follows it, after this game's player walked out, but for one that the state leaves
+    /// again at once by a test of its own (see <see cref="GoesOnAtOnce"/>), whose leaving takes it nowhere. Nor a way
+    /// into a state that does something to the player itself, as each game's strand of the silk boss catches its own
+    /// player and tells the boss so; nor the start of a boss fight, which waits for every player in its own way (see
+    /// BossRoomCoop).
     ///
     /// So goes a touch that the state machine feels through a component of its own object, whose tell no state
     /// machine sends, on a layer that only this game's player is on (see <see cref="FeelsOnPlayerLayer"/>), as this
@@ -310,13 +309,13 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine of a creature that every game runs by itself goes to a state as a thing that is no
     /// player touches what it watches itself, like the ground that a falling creature lands on or the wall that a
-    /// charge runs into: each game's creature touches it by itself, and waits for no word of it (USER 12-08 "无论是碰到墙
-    /// 还是碰到我了都没有任何关系"; see <see cref="ThingTouchKey"/>). Every action of the state that it leaves that can
-    /// send the event feels something come in or stay (see <see cref="SentByTouchAlone"/>). What such an action of its
-    /// own object felt last is no part of this game's player, no strike of a player and no copy of another player's
-    /// strike; one that hears of it through a component feels it on a layer that no player is on. Before, a creature in
-    /// a state that goes by where the players are held such a step here for the scene host's, and one whose step of
-    /// the scene host's came first went into it where it was, short of the ground or the wall.
+    /// charge runs into: each game's creature touches it by itself, and waits for no word of it (the user, 12-08; see
+    /// <see cref="ThingTouchKey"/>). Every action of the state that it leaves that can send the event feels something
+    /// come in or stay (see <see cref="SentByTouchAlone"/>). What such an action of its own object felt last is no part
+    /// of this game's player, no strike of a player and no copy of another player's strike; one that hears of it
+    /// through a component feels it on a layer that no player is on. Before, a creature in a state that goes by where
+    /// the players are held such a step here for the scene host's, and one whose step of the scene host's came first
+    /// went into it where it was, short of the ground or the wall.
     /// </summary>
     private static bool TouchedByAThing(Fsm fsm, FsmState toState) {
         var sender = Fsm.EventData?.SentByFsm;
@@ -402,12 +401,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature that every game runs by itself is a thing that flies by itself, like a rock or a spit (USER
-    /// 12-08 "这些落石本来就在游戏里自己飞"): it has no health to be fought with, none of its state machines makes its
-    /// moves by where the players are (see MakesMoves), and it is no part of another. A touch or a hurt of a player of
-    /// another game puts it where it was there (USER 12-08 "挪到那个位置炸"), as it goes off there. A creature plays a
-    /// hurt of a player of another game where it is (USER 11-22 "只要收到撞到了，就在当前位置停下出拳"; see
-    /// CoopSave.OwnHits), as does a crawler that walks on after it hurt someone.
+    /// Whether a creature that every game runs by itself is a thing that flies by itself, like a rock or a spit (the
+    /// user, 12-08): it has no health to be fought with, none of its state machines makes its moves by where the
+    /// players are (see MakesMoves), and it is no part of another. A touch or a hurt of a player of another game puts
+    /// it where it was there (the user, 12-08), as it goes off there. A creature plays a hurt of a player of another
+    /// game where it is (the user, 11-22; see CoopSave.OwnHits), as does a crawler that walks on after it hurt someone.
     /// </summary>
     private bool IsFlyingThing(GameObject creature) {
         return !creature.TryGetComponent<HealthManager>(out _) && MakesNoMoves(creature);
@@ -666,12 +664,11 @@ internal partial class CoopSave {
     /// set on it there (see PutAtSceneHostsStep), and is told the same, as if what told it there told it here now, and
     /// goes on as the game has it, which every other game takes as a step of the scene host's: what that game's player
     /// did, it answers at them. The first touch of a player that comes goes so, and one after it finds the creature in
-    /// a state that it takes nowhere (USER 12-08 "如果同时有两个人说这块石头砸到我了，听第一个收到的"). Not where it took the
-    /// same tell a moment before, but for one of that game's player (see
-    /// <see cref="ToldByLocalPlayer"/>), or a touch that the state machine felt there, which are of that game's player
-    /// alone: two players who came into the dormant creature one after the other, the second one's touch went nowhere
-    /// (review of fab59c0). Nor where it holds a player or plays a move that another player's game leads, which goes on
-    /// to its end.
+    /// a state that it takes nowhere (the user, 12-08). Not where it took the same tell a moment before, but for one of
+    /// that game's player (see <see cref="ToldByLocalPlayer"/>), or a touch that the state machine felt there, which
+    /// are of that game's player alone: two players who came into the dormant creature one after the other, the second
+    /// one's touch went nowhere (review of fab59c0). Nor where it holds a player or plays a move that another player's
+    /// game leads, which goes on to its end.
     /// </summary>
     private void TakeOwnTell(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;

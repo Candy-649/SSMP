@@ -15,8 +15,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The strike backs of the creatures that every game runs by itself (see OwnCreatures) at a blow that they blocked,
 /// like the knight's at a blow on its guard. The game of the player who struck answers at once, as a game of one does,
-/// and the scene host's game follows it (USER 11-17 "客机先照旧反击，房主跟着反击吧", "就让客机说有没有被挡住，有没有
-/// 触发弹反").
+/// and the scene host's game follows it (the user, 11-17).
 ///
 /// In a game that follows the scene host's, the blow of its player that the creature blocks takes it into the strike
 /// back there and then, where the block leads it by itself into a move that catches: the creature goes after that
@@ -28,9 +27,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// The blow itself is told as blocked (CoopHitUpdate.Blocked) and takes no health anywhere: the scene host's creature
 /// blocks it as the game does, and the scene host's game tells the others that it blocked it, whose creature blocks it
-/// so too (USER 11-17 "我觉得应该是房主跟其他人说boss的这一招格挡挡到了"; see CoopHits). Before, each game judged the blow
-/// again by what its own creature was doing as it came: one whose creature had let go of its guard in the scene host's
-/// game took it as a wound, while the striker's game played a strike back that the scene host's never did.
+/// so too (the user, 11-17; see CoopHits). Before, each game judged the blow again by what its own creature was doing
+/// as it came: one whose creature had let go of its guard in the scene host's game took it as a wound, while the
+/// striker's game played a strike back that the scene host's never did.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -115,17 +114,16 @@ internal partial class CoopSave {
     /// game (see <see cref="TellOwnStrikeBack"/>). In the scene host's game, the creature goes into it too, after that
     /// player, at the rolls that theirs struck back at, where it is (see StaysWhereItIs), from wherever it is in its
     /// moves: on the guard that theirs struck back from, or past it, as it let go of it in the moment that the word
-    /// took (USER 11-17 "房主跟着反击吧").
-    /// One that struck back here already at those rolls goes on with that, and one that rolled since it was past that
-    /// guard is long past it and plays none of it. Every other game takes it from there as a step of the scene host's.
+    /// took (the user, 11-17). One that struck back here already at those rolls goes on with that, and one that rolled
+    /// since it was past that guard is long past it and plays none of it. Every other game takes it from there as a
+    /// step of the scene host's.
     /// </summary>
     private void TakeOwnStrikeBack(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         var place = update.ObjectPath;
         var into = update.Names[0];
         var fsm = MachineKeys.FindOn(creature, update.FsmName)!.Fsm;
 
-        // Not while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; USER 12-06 "总之写成
-        // 通用规则，用蕾丝那套")
+        // Not while it holds a player in a catch here, which goes on to its end (see HoldsAPlayer; the user, 12-06)
         if (HoldsAPlayer(OwnCreatures.Owning(creature) ?? creature)) {
             Logger.Info(
                 $"[Own creatures] '{place}' struck back at a blow of {player.Username} in their game, from " +

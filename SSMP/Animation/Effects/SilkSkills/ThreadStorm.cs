@@ -14,8 +14,8 @@ namespace SSMP.Animation.Effects.SilkSkills;
 /// The storm is out while the character plays the storm, as the player's own storm is: it comes out with that clip and
 /// goes as the character starts any other, the clip of its end or what cut it short. It went by a time of its own
 /// before, 0.65 s after the last word that the player kept it going, and outlived the storm in the player's own game:
-/// still drawing creatures to its edge there, it held a creature that the player's own game saw go on (USER 12-04
-/// "而且如果我真的在灵丝风暴，我这边的蕾丝也应该停住啊"). It keeps drawing creatures to its edge while it is out (USER 10-06).
+/// still drawing creatures to its edge there, it held a creature that the player's own game saw go on (the user,
+/// 12-04). It keeps drawing creatures to its edge while it is out (the user, 10-06).
 /// </summary>
 internal class ThreadStorm : BaseSilkSkill {
     /// <summary>
@@ -42,7 +42,7 @@ internal class ThreadStorm : BaseSilkSkill {
     /// <inheritdoc/>
     /// <remarks>
     /// The storm stays round the player for as long as they storm. Its clip change lost on the way, it never showed in
-    /// the other game, which put only the clip right (USER 11-03, 我朋友说有几次我灵丝风暴，她没看到我的丝).
+    /// the other game, which put only the clip right (the user, 11-03).
     /// </remarks>
     public override bool HoldsWhileClipPlays => true;
 
@@ -98,8 +98,8 @@ internal class ThreadStorm : BaseSilkSkill {
     /// <summary>
     /// What the storm on a character shows, for the log: whether its ball is switched on and was drawn, which frame of
     /// which clip it plays, how large and how see-through it is, and the same of its threads. The log said that the
-    /// storm came out each time where the friend saw none of it (USER 12-05 "灵丝风暴是很明显的一个白圈，但是她那边只有她
-    /// 炸开的，没有环绕在我周围的", "那场两次风暴她都没看到"), and nothing in it told a storm drawn from one that was not.
+    /// storm came out each time where the friend saw none of it (the user, 12-05), and nothing in it told a storm drawn
+    /// from one that was not.
     /// </summary>
     /// <param name="storm">The storm object.</param>
     private static string DescribeStorm(GameObject storm) {

@@ -241,12 +241,11 @@ internal class ThrownTool : BaseAttackTool {
     }
 
     /// <summary>
-    /// The masks that the copy of a thing hurts the local player by with PvP on, where the teams have it so, by the name
-    /// of its prefab: the straight pin, the three pins, the long pin and the tacks, by their settings, as their own
-    /// copies did before ToolCopies followed them (b3f1f76; USER 12-07 "如果要维护pvp的话这很显然得在开pvp的时候留着").
-    /// Null for every other thing, which never hurt a player. A tack that hurt breaks in every game (see
-    /// <see cref="BreakAsItHurt"/>); a pin flies on, as it hurts only while it flies: one that sticks switches its box
-    /// off.
+    /// The masks that the copy of a thing hurts the local player by with PvP on, where the teams have it so, by the
+    /// name of its prefab: the straight pin, the three pins, the long pin and the tacks, by their settings, as their
+    /// own copies did before ToolCopies followed them (b3f1f76; the user, 12-07). Null for every other thing, which
+    /// never hurt a player. A tack that hurt breaks in every game (see <see cref="BreakAsItHurt"/>); a pin flies on, as
+    /// it hurts only while it flies: one that sticks switches its box off.
     /// </summary>
     /// <param name="prefabName">The name of the prefab of the thing.</param>
     private byte? PvpDamageOf(string prefabName) => prefabName switch {
@@ -259,9 +258,8 @@ internal class ThrownTool : BaseAttackTool {
 
     /// <summary>
     /// Breaks the copy of a thing that just hurt the local player, and tells the thrower's game, which breaks theirs
-    /// and so every other copy (USER 12-08 "扎到人就在所有人那边碎吧"; see ToolCopyRules.GetBreakOnHurt). The copy is no
-    /// longer the thrower's to change: it breaks and goes by itself, and what their game sends of it after this would
-    /// only break it again.
+    /// and so every other copy (the user, 12-08; see ToolCopyRules.GetBreakOnHurt). The copy is no longer the thrower's
+    /// to change: it breaks and goes by itself, and what their game sends of it after this would only break it again.
     /// </summary>
     /// <param name="copy">The copy.</param>
     /// <param name="key">The character of the thrower and the number the thrower gave the thing.</param>
@@ -289,9 +287,9 @@ internal class ThrownTool : BaseAttackTool {
     }
 
     /// <summary>
-    /// Tells every game that the local player took this game's own of a thing of another player that every game has
-    /// as its own, for theirs to go, the thrower's as well (see ToolCopies.TakenElsewhere; USER 12-18 "按1", "写吧").
-    /// It is theirs from here: what the thrower's game says of it after this no longer reaches it.
+    /// Tells every game that the local player took this game's own of a thing of another player that every game has as
+    /// its own, for theirs to go, the thrower's as well (see ToolCopies.TakenElsewhere; the user, 12-18). It is theirs
+    /// from here: what the thrower's game says of it after this no longer reaches it.
     /// </summary>
     /// <param name="copy">The marker of this game's own of the thing.</param>
     /// <param name="how">How the local player took it, for the log: by a touch or a strike.</param>
@@ -406,9 +404,8 @@ internal class ThrownTool : BaseAttackTool {
 
     /// <summary>
     /// Says again what the pictures of a copy, or of the local player's own thing, are drawn from, a moment after it
-    /// came out, if it is still there. The spike ball looked wrong only some of the times it was thrown (USER 10-31:
-    /// "刺团并不是每次都花的，而是某几次花"), so a throw that looks wrong is told apart from the others by what it was
-    /// drawn with.
+    /// came out, if it is still there. The spike ball looked wrong only some of the times it was thrown (the user,
+    /// 10-31), so a throw that looks wrong is told apart from the others by what it was drawn with.
     /// </summary>
     /// <param name="copy">The copy, or the local player's thing.</param>
     /// <param name="what">What it is, as the log names it.</param>
@@ -432,7 +429,7 @@ internal class ThrownTool : BaseAttackTool {
 
     /// <summary>
     /// Says where a thing that a tool of the local player let out is and what it does, if it is still there long after
-    /// the game takes it back (USER 12-01 "我朋友说她的工具的刺还炸一半剩下的留屏幕上了").
+    /// the game takes it back (the user, 12-01).
     /// </summary>
     /// <param name="thing">The thing.</param>
     /// <param name="name">The name of its prefab.</param>
@@ -463,7 +460,7 @@ internal class ThrownTool : BaseAttackTool {
     /// <summary>
     /// What each picture of a copy of a partner's thing is drawn from: the frame, its sheet, and the texture and shader
     /// of its material. A picture drawn from the wrong sheet or texture is a broken look, and nothing else can tell
-    /// afterwards which it was (USER 10-31: "这个渲染问题实际上是道具刺团上出现的").
+    /// afterwards which it was (the user, 10-31).
     /// </summary>
     internal static string DescribePictures(GameObject copy) {
         var parts = new List<string>();
@@ -521,9 +518,9 @@ internal class ThrownTool : BaseAttackTool {
     private static readonly int HueShiftId = Shader.PropertyToID("_HueShift");
 
     /// <summary>
-    /// The switches of a material's shader that are on, and the turn of hue it draws with: a poisoned spike ball and its
-    /// splinters draw with a copy of their material, named "(using keywords)", with the switch of the turn of hue on,
-    /// and the one throw that looked wrong is told apart by them (USER 10-31: "只有一发出了问题，不是每一发都出了问题").
+    /// The switches of a material's shader that are on, and the turn of hue it draws with: a poisoned spike ball and
+    /// its splinters draw with a copy of their material, named "(using keywords)", with the switch of the turn of hue
+    /// on, and the one throw that looked wrong is told apart by them (the user, 10-31).
     /// </summary>
     private static string Switches(Material material) {
         var keywords = material.shaderKeywords;
@@ -761,9 +758,9 @@ internal class ThrownTool : BaseAttackTool {
 
     /// <summary>
     /// Shows on the copy of a rod of the voltvessels what the game shows as a needle strikes the thrower's ("Strike" of
-    /// its "Nail Strike", which sends its "Control" to <see cref="RodStruckState"/>): the thunk of it, and the spark of the
-    /// strike at it, turned as the striker faces, without the flash of the striker's screen and the shake (USER 12-17
-    /// "都加"). The copy's own "Nail Strike" never runs: it is struck by nothing here.
+    /// its "Nail Strike", which sends its "Control" to <see cref="RodStruckState"/>): the thunk of it, and the spark of
+    /// the strike at it, turned as the striker faces, without the flash of the striker's screen and the shake (the
+    /// user, 12-17). The copy's own "Nail Strike" never runs: it is struck by nothing here.
     /// </summary>
     private static void ShowRodStruck(RemoteToolCopy copy) {
         var thunk = copy.gameObject.FindGameObjectInChildren("Thunk Sprite");

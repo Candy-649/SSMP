@@ -11,14 +11,13 @@ namespace SSMP.Game.Client.Save;
 /// The wishes that a shop of wishes picks anew to offer, like the deliveries of the couriers. The game picks them at
 /// random, from those it may give again, when the shop opens with fewer than two of them left, keeps them in the save,
 /// and offers them until one of them is handed in, which uses them up (DeliveryQuestItem.Consume). Each game picked its
-/// own, and the players were offered different ones (USER 11-15 "这个钟道镇送货员这里我和我朋友看到的货物不一样").
-/// Now every change to them goes to the other players, whose saves take it: what the game whose player opens the shop
-/// picks, and their using up in the game whose player hands one in. A change counts one more than the last one that its
-/// game knew of and has a key of its own, and a game takes one only if it counts more than the last one it took, or as
-/// many under a larger key: of two changes made at the same moment, each before the other's came, every game keeps the
-/// same one, and a change that the network brings after a newer one is passed over. A member who comes into the save
-/// took the host's picks as their save loaded (coop-host-sync.json), and once the round finished, each game tells them
-/// the last change that it knows.
+/// own, and the players were offered different ones (the user, 11-15). Now every change to them goes to the other
+/// players, whose saves take it: what the game whose player opens the shop picks, and their using up in the game whose
+/// player hands one in. A change counts one more than the last one that its game knew of and has a key of its own, and
+/// a game takes one only if it counts more than the last one it took, or as many under a larger key: of two changes
+/// made at the same moment, each before the other's came, every game keeps the same one, and a change that the network
+/// brings after a newer one is passed over. A member who comes into the save took the host's picks as their save loaded
+/// (coop-host-sync.json), and once the round finished, each game tells them the last change that it knows.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>

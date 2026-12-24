@@ -3,7 +3,7 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Game.Client.Save;
 
 /// <summary>
-/// The farm where a character grows grubs for the players, which follows the host (USER 12-06 "蛆和蛆的npc按房主那边来").
+/// The farm where a character grows grubs for the players, which follows the host (the user, 12-06).
 ///
 /// The game lets a grub grow there for every half hour that passes: as time passes (GameManager.TimePasses) it adds the
 /// play time since it last passed to the farm's clock, and each 1800 s of it lets the next grub of the farm grow, from

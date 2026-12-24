@@ -14,8 +14,7 @@ namespace SSMP.Game.Client.Save;
 /// DeliveryQuestItem), and which breaks on the way. Every member carries the item of a delivery that they accepted,
 /// since the members get what the dialogue gave (see CoopSave.WishTalk).
 ///
-/// Handing the item in and completing the wish are two things. The user's words: "交肉本来就是祈愿的一部分，最后一个交的
-/// 不一定是肉，也有可能是别的", "所以要把交肉和祈愿完成分开" (USER 11-14).
+/// Handing the item in and completing the wish are two things. The user's words (the user, 11-14).
 ///
 /// Whoever hands the item in first hands it in for every member. The moment it leaves their inventory, like the meat
 /// among the ingredients of the cook's servant, each member's save crosses off what was handed in and loses its own
@@ -29,14 +28,13 @@ namespace SSMP.Game.Client.Save;
 /// member talks to the character in their own game and sees their own lines and show, whoever reads to the step first
 /// stands there, and once the last member's dialogue reaches it, all go on and every game ends the wish itself and
 /// gives its own reward. With more players it waits for every member. There is no time limit: the wish is completed
-/// when they all talk to the same character (USER 11-15, "按照祈愿完成来写不就是两个都在和同一个角色对话的时候算完成吗").
-/// A member who leaves the game isn't waited for. Their save keeps the wish open, as one that the saves differ in
-/// when they are checked again, for them to end in their own game with their own reward.
+/// when they all talk to the same character (the user, 11-15). A member who leaves the game isn't waited for. Their
+/// save keeps the wish open, as one that the saves differ in when they are checked again, for them to end in their own
+/// game with their own reward.
 ///
 /// The lines of the player who turned a delivery in used to be copied to the members, which took their control and
-/// brought them over only once the show was over (USER 11-14, "她在我交食材的时候就动不了了，但是一直到动画结束才传送
-/// 过来，但是实际上应该我交了肉就传送过来", "对话框共享，这是什么古早设计", "我记得很早之前就说把这个设计移除了"). Nothing
-/// of the dialogue of a delivery is copied any more.
+/// brought them over only once the show was over (the user, 11-14). Nothing of the dialogue of a delivery is copied any
+/// more.
 ///
 /// A delivery that breaks for one player still counts for all while a member carries theirs, and fails once no member
 /// carries it anymore. The player whose item broke doesn't get the delivery back as accepted, because its character
@@ -132,9 +130,8 @@ internal partial class CoopSave {
     /// The wishes that the local player completed during this session, with the packed state of each wish right after
     /// and when. A completion of the partner's that comes for one of them while it is still so, within the time that a
     /// dialogue of the partner's going on meanwhile can take to come (see WishTogetherTime), was made at the same time:
-    /// each player paid and was rewarded by their own turn-in. Taken for a wish that the save had completed long before,
-    /// both players heard that the other had turned in a wish that they had long completed (USER 10-30,
-    /// "我们一起完成的时候会显示xxx完成的这个祈愿你早就完成了").
+    /// each player paid and was rewarded by their own turn-in. Taken for a wish that the save had completed long
+    /// before, both players heard that the other had turned in a wish that they had long completed (the user, 10-30).
     /// </summary>
     private readonly Dictionary<string, (int Packed, float Time)> _wishesCompletedHere = new(StringComparer.Ordinal);
 

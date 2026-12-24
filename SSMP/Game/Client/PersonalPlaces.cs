@@ -20,9 +20,8 @@ namespace SSMP.Game.Client;
 ///
 /// The things of <see cref="Things"/> and the pods and balloons (see CoopHits.PersonalTypes) are what was made each
 /// player's own so that playing together is not too hard, and nothing of what the partner does to theirs shows here
-/// (USER 10-30, "直接去掉样子同步，在任何地方都不要留样子同步但是各用各的了"). A switch may share them all again later
-/// (USER 10-30, "我计划后面加个按键可以一键打开这些为了不要太难而改成各用各的物品的同步"). A round of a place shows to a
-/// player who watches it instead of playing (see <see cref="MinigameMirror"/>).
+/// (the user, 10-30). A switch may share them all again later (the user, 10-30). A round of a place shows to a player
+/// who watches it instead of playing (see <see cref="MinigameMirror"/>).
 /// </summary>
 internal static class PersonalPlaces {
     /// <summary>
@@ -34,8 +33,7 @@ internal static class PersonalPlaces {
         ["Caravan_States", "Flea Festival", "Flea Game - Bouncing"],
 
         // The festival's games of keeping fleas up and of dodging them. Played with the same fleas, whose game the
-        // scene host ran, until each player got a round of their own (2026-10-22, the user: "全都改成一起开始但是各玩
-        // 各的")
+        // scene host ran, until each player got a round of their own (2026-10-22, the user)
         ["Caravan_States", "Flea Festival", "Flea Game - Juggling"],
         ["Caravan_States", "Flea Festival", "Flea Game - Dodging"],
 
@@ -64,16 +62,16 @@ internal static class PersonalPlaces {
     /// <summary>
     /// The things that each player has to themselves wherever a room has them, or only in the rooms of
     /// <see cref="ThingRooms"/>, by how their names start, each with what is under it: the floors that crumble under a
-    /// player, or under their attack, and come back a moment later, the flies that a player bounces off and kills, which
-    /// come back a moment later too, the crystal creatures that burst as a player comes near and grow back, and the
-    /// floating ice crystals that a player bounces off and shatters, which form again. Other small flies are shared like
-    /// any creature. Both games used to break them together, so a floor that the partner stood on was gone under this
-    /// player as well, who then had to wait for it to come back - or, where lava
-    /// rises behind them, fell in - and a fly that the partner bounced off was gone for this player too, where lava
-    /// rises behind them until one of them was put back (USER 10-23, "本来时间就很赶了还要等"). The partner's body sets
-    /// none of them off here, nor does the partner coming near them (see GamePatcher.IsAboutTheLocalPlayer), so a
-    /// floor stays whole here under a partner who is seen to fall through it. Floors that stay broken are still
-    /// shared, since the save keeps them (see CoopSave.WorldTriggerKinds).
+    /// player, or under their attack, and come back a moment later, the flies that a player bounces off and kills,
+    /// which come back a moment later too, the crystal creatures that burst as a player comes near and grow back, and
+    /// the floating ice crystals that a player bounces off and shatters, which form again. Other small flies are shared
+    /// like any creature. Both games used to break them together, so a floor that the partner stood on was gone under
+    /// this player as well, who then had to wait for it to come back - or, where lava rises behind them, fell in - and
+    /// a fly that the partner bounced off was gone for this player too, where lava rises behind them until one of them
+    /// was put back (the user, 10-23). The partner's body sets none of them off here, nor does the partner coming near
+    /// them (see GamePatcher.IsAboutTheLocalPlayer), so a floor stays whole here under a partner who is seen to fall
+    /// through it. Floors that stay broken are still shared, since the save keeps them (see
+    /// CoopSave.WorldTriggerKinds).
     /// </summary>
     private static readonly string[] Things = [
         "moss_crumble_plat",
@@ -85,19 +83,18 @@ internal static class PersonalPlaces {
         "memory_ground_plat",
 
         // The flies of the lava race (see ThingRooms), and the drifting flies of the snowy peaks, of 4 health, which
-        // fly back in about 3 s after they die (USER 10-24, "雪山那里那种小飞虫也不要共享了"). The partner's killing
-        // theirs shows nothing here (USER 10-25, the look of it shown on this game's own was taken out: "删掉吧")
+        // fly back in about 3 s after they die (the user, 10-24). The partner's killing theirs shows nothing here (the
+        // user, 10-25, the look of it shown on this game's own was taken out)
         "Bone Goomba Bounce Fly",
         "Peaks Drifter",
 
         // The crystal creatures of the peaks, which burst into spikes as a player comes near or strikes them and grow
-        // back a few seconds later (USER 10-25, "像黑色晶体一样的虫子也不能共享"). The partner's bursting theirs shows
-        // nothing here
+        // back a few seconds later (the user, 10-25). The partner's bursting theirs shows nothing here
         "Crystal Drifter",
 
         // The ice crystals that float on the icy water of the peaks, which a player can't stand on but strikes from
-        // above to bounce off, and which form again a few seconds after they shatter (USER 10-26, "那个冰水上的冰块共享，
-        // 改成不要共享", "一种可以下劈但是无法站立的场景物体"). A strike of the partner shattered them here too
+        // above to bounce off, and which form again a few seconds after they shatter (the user, 10-26). A strike of the
+        // partner shattered them here too
         "Float Crystal"
     ];
 
@@ -110,9 +107,9 @@ internal static class PersonalPlaces {
     /// <summary>
     /// The one room that some of <see cref="Things"/> are things in, by how their names start; anywhere else they are
     /// shared like any creature. The flies of the lava race, where lava rises behind the players, are each player's own
-    /// there alone: the same flies in another room, where they come back on their own 2.5 s after they die and have
-    /// no lava behind them, are shared, like all the other small flies but the 4-health flies of the snowy peaks
-    /// (USER 10-25, "不是所有的都要不同步，有很多不属于4血小飞虫的小飞虫还是要同步的").
+    /// there alone: the same flies in another room, where they come back on their own 2.5 s after they die and have no
+    /// lava behind them, are shared, like all the other small flies but the 4-health flies of the snowy peaks (the
+    /// user, 10-25).
     /// </summary>
     private static readonly Dictionary<string, string> ThingRooms = new() {
         ["Bone Goomba Bounce Fly"] = "Abyss_09"
