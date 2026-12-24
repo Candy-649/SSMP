@@ -249,9 +249,10 @@ internal partial class CoopHits {
     public static bool TakesAnothersBlow { get; set; }
 
     /// <summary>
-    /// What this game does once it is through with replaying a blow or touch of another player on an object of the
-    /// room, whatever it set off here, with the object, that player and the number of the strike in their game (see
-    /// CoopSave.TellStrikeDone); for one that the scene host's game passed on, the player who struck it (see
+    /// What this game does once it is through with a blow or touch of another player on a creature that every game
+    /// runs by itself that it runs, or ran as the blow began here, whatever it set off here and whichever way it got
+    /// through (see <see cref="Take"/>), with what was struck, that player and the number of the strike in their game
+    /// (see CoopSave.TellStrikeDone); for one that the scene host's game passed on, the player who struck it (see
     /// PassOnBlow).
     /// </summary>
     public static Action<GameObject, ushort, uint>? ReplayedStrike { get; set; }
@@ -867,7 +868,6 @@ internal partial class CoopHits {
             update, "hit", response.response != IHitResponder.Response.None || answered, DescribeMoves(component)
         );
 
-        ReplayedStrike?.Invoke(component.gameObject, update.PlayerId, update.Strike);
         return true;
     }
 
@@ -2798,7 +2798,6 @@ internal partial class CoopHits {
             }
 
             NotReplayed(update, "events", $"nothing can strike it in '{told.ActiveStateName}' here");
-            ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
             return true;
         }
 
@@ -2836,7 +2835,6 @@ internal partial class CoopHits {
         }
 
         NoteReplayed(update, "events", answered, decided > 0 ? $"{decided} way(s) decided as there" : null);
-        ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
         return true;
     }
 
@@ -3257,7 +3255,6 @@ internal partial class CoopHits {
         }
 
         NoteReplayed(update, "touch", answered, DescribeMoves(receiver));
-        ReplayedStrike?.Invoke(target, update.PlayerId, update.Strike);
         return true;
     }
 

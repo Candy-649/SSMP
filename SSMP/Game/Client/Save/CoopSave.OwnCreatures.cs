@@ -733,8 +733,9 @@ internal partial class CoopSave {
     /// How long, in seconds, the steps of the scene host's of a state machine that a blow of this game's player set off
     /// on a way of its own are taken for steps from before the blow there, at the most (see
     /// <see cref="AwaitsLocalBlow"/>): the scene host's game has the blow a round trip later, and answers it with a
-    /// step of its own, unless the blow sets nothing off there, and then tells that it is through with it (see
-    /// TellStrikeDone). This is for a word that never comes, and none can come while the link is held up, which is not
+    /// step of its own, unless the blow sets nothing off there, and then tells that it is through with it, however it
+    /// got through (see TellStrikeDone). This is for a word that never comes, as from a game that had nothing here of
+    /// what was struck, and none can come while the link is held up, which is not
     /// counted: the boss of the stage, killed by the user as the link broke for 11.7 s, was set back by the steps from
     /// before, which came in a lump as it was back, into the whirlwind that it was killed in, 25.1 away, and flew and
     /// died once more (the user's log of 11-29, 21:09:50.822).
@@ -7192,13 +7193,17 @@ internal partial class CoopSave {
     /// 01.807, while its hands struck from both sides by Luminary's steps (the user's log of 11-22; USER
     /// "第一次晕的时候针出了从两边射的招式", "那为啥不告诉我醒了啊", "可是为什么怪本身会多晕一秒"). What is left of a creature
     /// that is gone, like the ball that a bomber lets go of as it dies, takes strikes for as long as it is there, and
-    /// has no creature that would wait.
+    /// has no creature that would wait. Told on every way that this game gets through a strike, not only where it
+    /// played it: where the part was switched off or could not be struck here, or the replay threw, the other game
+    /// waited a second for it and then put its creature back into a step from before the blow (see CoopHits.Take;
+    /// ruled 12-24).
     /// </summary>
-    /// <param name="struck">What the blow or touch reached.</param>
+    /// <param name="struck">What the blow or touch reached, of a creature that this game runs, or ran as the strike
+    /// began here.</param>
     /// <param name="striker">The player who struck.</param>
     /// <param name="strike">The number of the strike in the game of that player.</param>
     private void TellStrikeDone(GameObject struck, ushort striker, uint strike) {
-        if (!OwnCreatures.RunsHere(struck) || OwnCreatures.Owning(struck) is not { } creature || creature == null) {
+        if (OwnCreatures.Owning(struck) is not { } creature || creature == null) {
             return;
         }
 

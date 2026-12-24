@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Linq;
+using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 
@@ -128,11 +129,30 @@ internal partial class CoopHits {
     /// Takes what another game told, unless its thing cannot take it yet. A strike on a creature that every game runs
     /// by itself that came to this game as the game that runs it (see SendBlow) goes on to the others once this game is
     /// through with it, taken or with nothing here to take it, before what it set off here (see PassOnBlow).
+    ///
+    /// Once this game is through with a blow or touch of another player on a creature that it runs, or ran as the blow
+    /// began here, it tells that player so (see <see cref="ReplayedStrike"/>), whichever way it got through: played,
+    /// left unplayed as the part is switched off or cannot be struck here, unreadable, or thrown in its replay. That
+    /// game waits for the word: told only after a blow played to its end, it waited a second where any other way came,
+    /// and then put the creature back into a step from before the blow. A game that ran the creature as the blow began
+    /// and handed it on in it tells it too, as no other game takes the blow as the one that runs the creature; one that
+    /// had handed it on before the blow came leaves the word to the game that it passes the blow on to, which runs it.
+    /// A thing that is not here at all names no creature here, and no word goes.
     /// </summary>
     /// <returns>Whether this game is through with it: false for what waits.</returns>
     private bool Take(CoopHitUpdate update) {
+        var struck = OwnCreatures.Count > 0 &&
+                     update.Kind is CoopHitKind.Object or CoopHitKind.ObjectEvents or CoopHitKind.ObjectTouch
+            ? FindPlace(update)
+            : null;
+        var ranIt = struck != null && OwnCreatures.RunsHere(struck);
         if (!update.ForRunner) {
-            return Play(update);
+            if (!Play(update)) {
+                return false;
+            }
+
+            TellDone(update, struck, ranIt);
+            return true;
         }
 
         using var kept = _netClient.UpdateManager.KeepPlace();
@@ -140,8 +160,19 @@ internal partial class CoopHits {
             return false;
         }
 
+        TellDone(update, struck, ranIt);
         PassOnBlow(update, kept);
         return true;
+    }
+
+    /// <summary>
+    /// Tells the player who struck that this game is through with their strike on a creature that it runs, or ran as
+    /// the strike began here (see <see cref="Take"/>).
+    /// </summary>
+    private static void TellDone(CoopHitUpdate update, GameObject? struck, bool ranIt) {
+        if (struck != null && (ranIt || OwnCreatures.RunsHere(struck))) {
+            ReplayedStrike?.Invoke(struck, update.PlayerId, update.Strike);
+        }
     }
 
     /// <summary>
