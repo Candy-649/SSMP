@@ -602,33 +602,21 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a state machine of a creature that goes round by itself make up a frame's share of what it is behind or ahead,
-    /// and gives what is left of it: what its state counts by its own clock runs on by it (see <see cref="RunOnBy"/>), so
-    /// do its tweens and the clip that ends it, what speeds the creature up runs as many steps of the physics more or
-    /// fewer, it falls as much faster or slower, so that a jump goes the same way, and it moves on by as much more or less
-    /// at its speed, and that much of the way to where it should be. A clip never runs back: a state that ends by one
-    /// takes its time.
+    /// and gives what is left of it: what its state counts by its own clock and its tweens run on by it (see
+    /// <see cref="RunTimersOn"/>), and so do its clips, last (see <see cref="RunClipsOn"/>), what speeds the creature up
+    /// runs as many steps of the physics more or fewer, it falls as much faster or slower, so that a jump goes the same
+    /// way, and it moves on by as much more or less at its speed, and that much of the way to where it should be. A clip
+    /// never runs back: a state with one that ends it or sets something off at a frame takes its time.
     /// </summary>
     private RoundOff MakeUp(Fsm fsm, FsmState state, RoundOff off) {
         var most = MakeUpShare * Time.deltaTime;
         var by = Mathf.Clamp(off.Time, -most, most);
-        var clips = state.Actions
-            .Where(action => action.Enabled && !action.Finished && ClipDoneEvent(action) != null)
-            .Select(ClipOf).Where(animator => ClipProgress(animator) != null).Distinct().ToList();
-        if (by < 0f && clips.Count > 0) {
+        if (by < 0f && HasClipsThatTell(state)) {
             by = 0f;
         }
 
         if (by != 0f) {
-            foreach (var action in state.Actions) {
-                if (action.Enabled && !action.Finished && !RunOnBy(action, by) &&
-                    action is iTweenFsmAction { itweenEvents: { } events } && TweenTime != null) {
-                    foreach (var tween in events.GetComponents<iTween>()) {
-                        if (by > 0f || tween.isRunning) {
-                            TweenTime.SetValue(tween, (float) TweenTime.GetValue(tween) + by);
-                        }
-                    }
-                }
-            }
+            RunTimersOn(state, by, true, null);
 
             // The steps that it took and that no step of the scene host's answered yet it would have taken as much sooner
             if (_ownSteps.TryGetValue(fsm, out var steps)) {
@@ -641,12 +629,7 @@ internal partial class CoopSave {
         var left = MakeUpWay(fsm, state, off with { Time = off.Time - by }, by, most);
 
         // The clips last, as one that ends takes the state machine out of the state
-        foreach (var animator in clips) {
-            if (by > 0f && fsm.ActiveState == state) {
-                PlayClipOn(animator!, by);
-            }
-        }
-
+        RunClipsOn(fsm, state, by, null);
         return left;
     }
 
