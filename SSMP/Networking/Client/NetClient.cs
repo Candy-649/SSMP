@@ -242,21 +242,20 @@ internal class NetClient : INetClient {
             _cameBeforeAccepted.Clear();
         }
 
-        try {
-            UpdateManager.StopUpdates();
-            UpdateManager.TimeoutEvent -= OnConnectTimedOut;
-            UpdateManager.TimeoutEvent -= OnUpdateTimedOut;
-            _chunkSender.Stop();
-            _chunkReceiver.Reset();
-            EnterPreAuthChunkMode();
+        // Each part on its own, so that one that throws does not leave the transport open (see PartSteps)
+        PartSteps.Run("stop the updates", UpdateManager.StopUpdates);
+        UpdateManager.TimeoutEvent -= OnConnectTimedOut;
+        UpdateManager.TimeoutEvent -= OnUpdateTimedOut;
+        PartSteps.Run("stop the chunk sender", _chunkSender.Stop);
+        PartSteps.Run("reset the chunk receiver", _chunkReceiver.Reset);
+        PartSteps.Run("go back to the chunks before authorization", EnterPreAuthChunkMode);
 
+        PartSteps.Run("close the transport", () => {
             if (transportToDisconnect != null) {
                 transportToDisconnect.DataReceivedEvent -= OnReceiveData;
                 transportToDisconnect.Disconnect();
             }
-        } catch (Exception e) {
-            Logger.Error($"Error in NetClient.InternalDisconnect: {e}");
-        }
+        });
 
         // Clear all client addon packet handlers, because their IDs become invalid
         _packetManager.ClearClientAddonUpdatePacketHandlers();

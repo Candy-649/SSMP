@@ -855,7 +855,8 @@ internal class ClientManager : IClientManager {
     }
 
     /// <summary>
-    /// Internal logic for disconnecting from the server.
+    /// Internal logic for disconnecting from the server. Each part is taken down on its own, so that one that throws
+    /// does not leave the hooks on or the packet handlers registered (see <see cref="PartSteps"/>).
     /// </summary>
     private void InternalDisconnect() {
         Logger.Info("Disconnecting from server");
@@ -864,29 +865,31 @@ internal class ClientManager : IClientManager {
         _sentCrestId = null;
         _sentCrestType = null;
 
-        _netClient.Disconnect();
-        _coopSave.OnLocalDisconnect();
+        PartSteps.Run("disconnect the net client", _netClient.Disconnect);
+        PartSteps.Run("let go of the two-player save", _coopSave.OnLocalDisconnect);
 
         // The lobby this connection was made through, not whichever is current: accepting an invite to the host's next
         // lobby makes that one current before the connection before is let go of, and leaving the current one left the
         // player out of the lobby they had just joined, still in the one before (USER 10-22)
-        SteamManager.LeaveLobby(_connectionLobby);
+        PartSteps.Run("leave the lobby of the connection", () => SteamManager.LeaveLobby(_connectionLobby));
         _connectionLobby = CSteamID.Nil;
         _hostSteamId = 0;
 
         // Only a game whose connection was lost is gone back to: the player who left it, or whose host closed it, has
         // nothing to go back to
-        if (_inLastRoom && !_connectionLost) {
-            Logger.Info("The game of the last room was left or closed, so it is no longer the last room");
-            _modSettings.LastRoom = null;
-            _modSettings.Save();
-        }
+        PartSteps.Run("forget the last room", () => {
+            if (_inLastRoom && !_connectionLost) {
+                Logger.Info("The game of the last room was left or closed, so it is no longer the last room");
+                _modSettings.LastRoom = null;
+                _modSettings.Save();
+            }
+        });
 
         _inLastRoom = false;
         _connectionLost = false;
 
         // Let the player manager know we disconnected
-        _playerManager.OnDisconnect();
+        PartSteps.Run("take down the players", _playerManager.OnDisconnect);
 
         // Clear the player data dictionary
         Logger.Info($"Clearing {_playerData.Count} player(s) from store");
@@ -894,18 +897,20 @@ internal class ClientManager : IClientManager {
         _linkStallTold = false;
         _playerLinkStallsTold.Clear();
 
-        _uiManager.OnClientDisconnect();
+        PartSteps.Run("take down the connection's interface", _uiManager.OnClientDisconnect);
 
-        _addonManager.ClearNetworkedAddonIds();
+        PartSteps.Run("forget the addon IDs", _addonManager.ClearNetworkedAddonIds);
 
         // Check whether the game is in the pause menu and reset timescale to 0 in that case
-        if (UIManager.instance.uiState.Equals(UIState.PAUSED)) {
-            PauseManager.SetTimeScale(0);
-        }
+        PartSteps.Run("stop the time in the pause menu", () => {
+            if (UIManager.instance.uiState.Equals(UIState.PAUSED)) {
+                PauseManager.SetTimeScale(0);
+            }
+        });
 
         // Deregister the hooks and handlers
-        DeregisterHooks();
-        DeregisterPacketHandlers();
+        PartSteps.Run("take off the hooks", DeregisterHooks);
+        PartSteps.Run("take off the packet handlers", DeregisterPacketHandlers);
 
         try {
             DisconnectEvent?.Invoke();
@@ -1008,81 +1013,91 @@ internal class ClientManager : IClientManager {
         _selfSettingVersion = null;
 
         // Update the locally stored server settings
-        _serverSettings.SetAllProperties(serverInfo.ServerSettingsUpdate.ServerSettings);
-        Logger.Info($"Enemy health on this server: {EnemyHealthCoop.Describe(_serverSettings)}");
+        PartSteps.Run("take the server settings", () => {
+            _serverSettings.SetAllProperties(serverInfo.ServerSettingsUpdate.ServerSettings);
+            Logger.Info($"Enemy health on this server: {EnemyHealthCoop.Describe(_serverSettings)}");
+        });
 
         // Register hooks and packet handlers before we load into the game
-        RegisterHooks();
-        RegisterPacketHandlers();
+        PartSteps.Run("put on the hooks", RegisterHooks);
+        PartSteps.Run("register the packet handlers", RegisterPacketHandlers);
 
         // Relay the addon order from the server info to the addon manager
-        _addonManager.UpdateNetworkedAddonOrder(serverInfo.AddonOrder);
+        PartSteps.Run("take the addon order", () => _addonManager.UpdateNetworkedAddonOrder(serverInfo.AddonOrder));
 
         // Each connection starts without one: kept from a join that ended before both were ready, it made the host's
         // next room a joining player's room, whose save menu went back by disconnecting the host
         _openSaveAfterReady = null;
 
-        if (!_autoConnect) {
-            // Held back until both players say they are ready in the waiting room. Joining used to open this at
-            // once, which dropped one player into the save menu while the other was still waiting for them - the
-            // lopsidedness that made the whole flow so hard to follow.
-            _openSaveAfterReady = () => _uiManager.OpenSaveSlotSelection(saveSelected => {
-                    // If this callback executes, but we have not selected a save (by pressing the back button on
-                    // the save selection screen, we need to disconnect from the server again, because we are not
-                    // entering the world
-                    if (saveSelected) {
-                        SendCrest();
-                        KeepLastRoom();
-                        return;
-                    }
+        PartSteps.Run("hold the save menu until all are ready", () => {
+            if (!_autoConnect) {
+                // Held back until both players say they are ready in the waiting room. Joining used to open this at
+                // once, which dropped one player into the save menu while the other was still waiting for them - the
+                // lopsidedness that made the whole flow so hard to follow.
+                _openSaveAfterReady = () => _uiManager.OpenSaveSlotSelection(saveSelected => {
+                        // If this callback executes, but we have not selected a save (by pressing the back button on
+                        // the save selection screen, we need to disconnect from the server again, because we are not
+                        // entering the world
+                        if (saveSelected) {
+                            SendCrest();
+                            KeepLastRoom();
+                            return;
+                        }
 
-                    Disconnect();
-                }
-            );
-        } else {
-            SendCrest();
-        }
+                        Disconnect();
+                    }
+                );
+            } else {
+                SendCrest();
+            }
+        });
 
         // Fill the player data dictionary with the info from the packet
-        foreach (var playerInfo in serverInfo.PlayerInfos) {
-            _playerData[playerInfo.Id] = new ClientPlayerData {
-                Id = playerInfo.Id,
-                Username = playerInfo.Username,
-                Team = playerInfo.Team,
-                Skin = playerInfo.Skin,
-                CrestType = playerInfo.CrestType,
-                SaveKey = playerInfo.SaveKey,
-                Room = playerInfo.Room
-            };
-        }
+        PartSteps.Run("list the players", () => {
+            foreach (var playerInfo in serverInfo.PlayerInfos) {
+                _playerData[playerInfo.Id] = new ClientPlayerData {
+                    Id = playerInfo.Id,
+                    Username = playerInfo.Username,
+                    Team = playerInfo.Team,
+                    Skin = playerInfo.Skin,
+                    CrestType = playerInfo.CrestType,
+                    SaveKey = playerInfo.SaveKey,
+                    Room = playerInfo.Room
+                };
+            }
+        });
 
         // What the players who were here already wear, and what this game can't show of it; then what this player
         // wears, for them
-        _playerManager.OnSkinsKnown();
-        SendSkinLook();
+        PartSteps.Run("show what the players wear", _playerManager.OnSkinsKnown);
+        PartSteps.Run("send what this player wears", SendSkinLook);
 
         // Only now, because the waiting room has to list the players who were here before this client arrived, and
         // those only exist in the dictionary once the loop above has run
-        if (_openSaveAfterReady != null) {
-            var names = new List<string>();
-            foreach (var player in _playerData.Values) {
-                names.Add(player.Username);
-            }
+        PartSteps.Run("show the waiting room", () => {
+            if (_openSaveAfterReady != null) {
+                var names = new List<string>();
+                foreach (var player in _playerData.Values) {
+                    names.Add(player.Username);
+                }
 
-            _uiManager.ShowJoinWaitingRoom(names);
-        }
+                _uiManager.ShowJoinWaitingRoom(names);
+            }
+        });
 
         // A two-player save that waits in the menu loads if its partner was on the server already
-        _coopSave.OnLocalConnect();
+        PartSteps.Run("let the two-player save know of the connection", _coopSave.OnLocalConnect);
 
         // Add the username to the player if we are in-game already
-        if (HeroController.instance && HeroController.instance.gameObject) {
-            _playerManager.AddNameToPlayer(
-                HeroController.instance.gameObject,
-                _username!,
-                _playerManager.LocalPlayerTeam
-            );
-        }
+        PartSteps.Run("put the name on this player", () => {
+            if (HeroController.instance && HeroController.instance.gameObject) {
+                _playerManager.AddNameToPlayer(
+                    HeroController.instance.gameObject,
+                    _username!,
+                    _playerManager.LocalPlayerTeam
+                );
+            }
+        });
 
         try {
             ConnectEvent?.Invoke();
