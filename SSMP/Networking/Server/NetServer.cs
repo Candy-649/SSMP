@@ -12,6 +12,7 @@ using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
 using SSMP.Networking.Packet.Update;
 using SSMP.Networking.Transport.Common;
+using SSMP.Util;
 
 namespace SSMP.Networking.Server;
 
@@ -199,53 +200,70 @@ internal class NetServer : INetServer {
             while (_receivedQueue.TryDequeue(out var receivedData)) {
                 if (token.IsCancellationRequested) break;
 
-                var transportClient = receivedData.TransportClient;
-
-                // Which connection these bytes belong to comes from the queue itself and decides which reassembly
-                // buffer they are added to, so it has to be settled before a single byte is parsed
-                // Looked through rather than queried, as this is every message: the values of the dictionary are a copy
-                // of them each time, made with all its locks taken, and the query added a closure
-                NetServerClient? client = null;
-                foreach (var pair in _clientsById) {
-                    if (pair.Value.TransportClient == transportClient) {
-                        client = pair.Value;
-                        break;
-                    }
+                // The one fallback for all that is done with what came over the network, at the point every message
+                // passes: this thread takes in the messages of every player, and a throw that ended it left them all
+                // to time out, with no way back until the server was started anew. The message that threw is dropped,
+                // and the next is taken in as usual
+                try {
+                    TakeInReceivedData(receivedData);
+                } catch (Exception e) {
+                    PartSteps.Tell($"take in a message from {receivedData.TransportClient.ToDisplayString()}", e);
                 }
-
-                if (client == null) {
-                    // Extract throttle key for throttling
-                    var throttleKey = transportClient.EndPoint;
-
-                    if (throttleKey != null && _throttledClients.TryGetValue(throttleKey, out var clientStopwatch)) {
-                        if (clientStopwatch.ElapsedMilliseconds < ThrottleTime) {
-                            // Reset stopwatch and ignore packets so the client times out
-                            clientStopwatch.Restart();
-                            continue;
-                        }
-
-                        // Stopwatch exceeds max throttle time so we remove the client from the dict
-                        _throttledClients.TryRemove(throttleKey, out _);
-                    }
-
-                    Logger.Info(
-                        $"Received packet from unknown client: {transportClient.ToDisplayString()}, creating new client"
-                    );
-
-                    // We didn't find a client with the given identifier, so we assume it is a new client
-                    // that wants to connect
-                    client = CreateNewClient(transportClient);
-                }
-
-                var packets = PacketManager.HandleReceivedData(
-                    receivedData.Buffer,
-                    receivedData.NumReceived,
-                    _piecesByClient.GetOrAdd(transportClient, _ => new PacketPieces())
-                );
-
-                HandleClientPackets(client, packets);
             }
         }
+    }
+
+    /// <summary>
+    /// Takes in one message from the queue: finds the client it came from, or makes one for a new connection, puts its
+    /// pieces together into packets and handles them.
+    /// </summary>
+    /// <param name="receivedData">The message, with the transport client it came from.</param>
+    private void TakeInReceivedData(ReceivedData receivedData) {
+        var transportClient = receivedData.TransportClient;
+
+        // Which connection these bytes belong to comes from the queue itself and decides which reassembly
+        // buffer they are added to, so it has to be settled before a single byte is parsed
+        // Looked through rather than queried, as this is every message: the values of the dictionary are a copy
+        // of them each time, made with all its locks taken, and the query added a closure
+        NetServerClient? client = null;
+        foreach (var pair in _clientsById) {
+            if (pair.Value.TransportClient == transportClient) {
+                client = pair.Value;
+                break;
+            }
+        }
+
+        if (client == null) {
+            // Extract throttle key for throttling
+            var throttleKey = transportClient.EndPoint;
+
+            if (throttleKey != null && _throttledClients.TryGetValue(throttleKey, out var clientStopwatch)) {
+                if (clientStopwatch.ElapsedMilliseconds < ThrottleTime) {
+                    // Reset stopwatch and ignore packets so the client times out
+                    clientStopwatch.Restart();
+                    return;
+                }
+
+                // Stopwatch exceeds max throttle time so we remove the client from the dict
+                _throttledClients.TryRemove(throttleKey, out _);
+            }
+
+            Logger.Info(
+                $"Received packet from unknown client: {transportClient.ToDisplayString()}, creating new client"
+            );
+
+            // We didn't find a client with the given identifier, so we assume it is a new client
+            // that wants to connect
+            client = CreateNewClient(transportClient);
+        }
+
+        var packets = PacketManager.HandleReceivedData(
+            receivedData.Buffer,
+            receivedData.NumReceived,
+            _piecesByClient.GetOrAdd(transportClient, _ => new PacketPieces())
+        );
+
+        HandleClientPackets(client, packets);
     }
 
     /// <summary>
