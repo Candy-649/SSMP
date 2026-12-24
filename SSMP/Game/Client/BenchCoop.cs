@@ -317,7 +317,7 @@ internal class BenchCoop {
             try {
                 // Not one that never started: it has nothing set yet, and an FSM it would read is not found
                 if (item.started && !item.dontSave && item.GetIsSemiPersistent() && item.GetCurrentValue()) {
-                    item.dontSave = true;
+                    Save.CoopSave.LeaveOutOfSave(item);
                 }
             } catch (Exception e) {
                 Logger.Warn($"Could not leave '{item.name}' reset in the save:\n{e}");
@@ -330,7 +330,7 @@ internal class BenchCoop {
                  )) {
             try {
                 if (item.started && !item.dontSave && item.GetIsSemiPersistent() && Save.CoopSave.IsStruck(item)) {
-                    item.dontSave = true;
+                    Save.CoopSave.LeaveOutOfSave(item);
                 }
             } catch (Exception e) {
                 Logger.Warn($"Could not leave '{item.name}' reset in the save:\n{e}");

@@ -288,7 +288,7 @@ internal partial class CoopSave {
     /// <summary>
     /// Has an item save nothing any more (see <see cref="IsResetInSave"/>).
     /// </summary>
-    private static void LeaveOutOfSave(Component? item) {
+    internal static void LeaveOutOfSave(Component? item) {
         if (item is PersistentBoolItem set) {
             set.dontSave = true;
         } else if (item is PersistentIntItem number) {
