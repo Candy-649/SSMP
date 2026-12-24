@@ -167,7 +167,7 @@ internal partial class CoopSave {
     /// <param name="speed">How fast the creature was going as this game began to, or null where it goes on from the
     /// step of another of its state machines.</param>
     private void RunOnFrom(Fsm fsm, CoopSaveUpdate latest, float setAt, Vector2? speed) {
-        var since = Time.unscaledTime - latest.CameAt;
+        var since = AgeOf(latest);
         var creature = OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject;
         if (since <= 0f || !CameInto(fsm, latest, setAt) || fsm.ActiveState is not { } state ||
             KeepsAfterAPlayer(state) || _followingHost.ContainsKey(creature) ||
@@ -229,7 +229,7 @@ internal partial class CoopSave {
             return;
         }
 
-        var there = update.Values[OwnStateTimeValue] + Time.unscaledTime - update.CameAt;
+        var there = update.Values[OwnStateTimeValue] + AgeOf(update);
         var longer = there - state.StateTime;
         var runs = !GoingOn(state).Any(action => MovesFromStart(action) && !IsOverBy(action, there));
         var ran = runs ? RunTimersOn(state, longer) : [];

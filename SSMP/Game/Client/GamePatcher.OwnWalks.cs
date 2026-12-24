@@ -323,7 +323,7 @@ internal partial class GamePatcher {
         }
 
         if (walks) {
-            PutWalk(reader, creature, false);
+            PutWalk(reader, creature, null);
         }
     }
 
@@ -405,10 +405,11 @@ internal partial class GamePatcher {
     /// </summary>
     /// <param name="reader">Where the walk is there.</param>
     /// <param name="creature">The creature.</param>
-    /// <param name="cameIn">Whether the local player has just come into the room.</param>
-    internal static void PutWalk(BinaryReader reader, GameObject creature, bool cameIn) {
+    /// <param name="cameInWordAge">Where the local player has just come into the room, how old the word is, in seconds
+    /// (see CoopSave.AgeOf); null otherwise.</param>
+    internal static void PutWalk(BinaryReader reader, GameObject creature, float? cameInWordAge) {
         if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
-            PutWalkV2(reader, walkerV2, creature, cameIn);
+            PutWalkV2(reader, walkerV2, creature, cameInWordAge);
             return;
         }
 

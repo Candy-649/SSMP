@@ -3856,7 +3856,7 @@ internal partial class CoopSave {
                 SharedDice.PutPastPicks(reader, fsm);
                 SharedDice.SetBounces(creature, reader.ReadInt32());
                 ReadSwitches(reader);
-                GamePatcher.PutWalk(reader, creature, true);
+                GamePatcher.PutWalk(reader, creature, AgeOf(update));
                 GoOnInStateAsThere(fsm, update);
             }
 
@@ -4251,7 +4251,7 @@ internal partial class CoopSave {
         if (MovesAt(fsm, update)) {
             // The walk first: the game's own steps of it turn the creature and set it going, which the rest then puts
             // as it was there
-            GamePatcher.PutWalk(reader, creature, update.PartCount == OwnToldPart);
+            GamePatcher.PutWalk(reader, creature, update.PartCount == OwnToldPart ? AgeOf(update) : null);
             if (TurnsByItself(creature, update)) {
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' crawls on here, turned otherwise than the " +

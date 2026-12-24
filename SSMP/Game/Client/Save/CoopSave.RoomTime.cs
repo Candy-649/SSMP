@@ -75,6 +75,17 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// How old a word of a creature that every game runs by itself is, in seconds: the time since it came here, and not
+    /// the time on the way, which every word of it takes alike (ruled 12-07, D149). By it a creature goes on as far as it
+    /// would have since the word came: the dice of its flight about a place of its own, the timers of its state and the
+    /// walk or rest of its walk. Not the lifts, the rising lava, the carriage and the time of the room, which go by
+    /// <see cref="WordAge"/> as well.
+    /// </summary>
+    private static float AgeOf(CoopSaveUpdate update) {
+        return Time.unscaledTime - update.CameAt;
+    }
+
+    /// <summary>
     /// Takes the scene host's word of the time of the room.
     /// </summary>
     /// <param name="player">The player the update came from.</param>

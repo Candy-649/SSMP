@@ -1,4 +1,3 @@
-using System.Linq;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -14,8 +13,8 @@ namespace SSMP.Game.Client.Save;
 internal partial class CoopSave {
     /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells a member who has just come in how it
-    /// flies about here: in <see cref="CoopSaveUpdate.Values"/>, how long this game's word takes to the server and back,
-    /// and what the actions of its state go by, and in <see cref="CoopSaveUpdate.Amounts"/> their dice.
+    /// flies about here: in <see cref="CoopSaveUpdate.Values"/> what the actions of its state go by, and in
+    /// <see cref="CoopSaveUpdate.Amounts"/> their dice.
     /// </summary>
     private const ushort OwnHoverPart = 32;
 
@@ -36,14 +35,15 @@ internal partial class CoopSave {
             PartCount = OwnHoverPart,
             FsmName = MachineKeys.Of(machine),
             StateName = machine.Fsm.ActiveStateName,
-            Values = [_netClient.UpdateManager.AverageRtt, ..hovers.Fields],
+            Values = hovers.Fields,
             Amounts = hovers.Dice
         });
     }
 
     /// <summary>
     /// Has a creature that a member who has just come in finds fly about as in the game that tells of it (see
-    /// <see cref="TellHovers"/>).
+    /// <see cref="TellHovers"/>), as far on as it would have got since the word came here (see <see cref="AgeOf"/>), as
+    /// the timers of the state that it is in (see GoOnInStateAsThere).
     /// </summary>
     private void TakeHovers(ClientPlayerData player, GameObject creature, CoopSaveUpdate update) {
         if (MachineKeys.FindOn(creature, update.FsmName) is not { } machine ||
@@ -51,10 +51,7 @@ internal partial class CoopSave {
             return;
         }
 
-        SharedDice.PutHovers(
-            machine.Fsm, update.Values.Skip(1).ToList(), update.Amounts,
-            WordAge(update.Values[0]) + Time.unscaledTime - update.CameAt
-        );
+        SharedDice.PutHovers(machine.Fsm, update.Values, update.Amounts, AgeOf(update));
         Logger.Info(
             $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' flies about in '{update.StateName}' as in " +
             $"{player.Username}'s game, which this member has just come into"

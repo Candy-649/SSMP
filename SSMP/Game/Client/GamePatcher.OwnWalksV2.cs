@@ -387,11 +387,11 @@ internal partial class GamePatcher {
     /// who has just come in sets out as there first (see <see cref="SetOutAsThere"/>). The side of the player that the
     /// step carries is left, as only the words of the walk tell it (see <see cref="FacingsTold"/>).
     /// </summary>
-    private static void PutWalkV2(BinaryReader reader, WalkerV2 walker, GameObject creature, bool cameIn) {
+    private static void PutWalkV2(BinaryReader reader, WalkerV2 walker, GameObject creature, float? cameInWordAge) {
         reader.ReadSByte();
         var walks = reader.ReadInt32();
-        if (cameIn) {
-            SetOutAsThere(walker, reader.ReadByte(), reader.ReadSByte(), reader.ReadSingle());
+        if (cameInWordAge is { } age) {
+            SetOutAsThere(walker, reader.ReadByte(), reader.ReadSByte(), reader.ReadSingle(), age);
         }
 
         GoOnFromWalk(creature, walks);
@@ -400,11 +400,19 @@ internal partial class GamePatcher {
     /// <summary>
     /// Has the walk of a WalkerV2, in the game of a member who has just come in, go on as in the game that tells of it:
     /// it sets out anew the way it walks there, or comes to rest at once, for as long as that one walks or rests yet, by
-    /// the game's own steps of the walk. Put where that one was and turned as it, but walking on as the room had started
-    /// it, it turned back and went backwards along its ground, or stood there stepping on the spot (review of
+    /// the game's own steps of the walk, less how old the word is, as the timers of its state and its flight about a
+    /// place of its own go on by that too (see CoopSave.AgeOf): a word that waited until the creature came out here had
+    /// it rest as much later than the room. Put where that one was and turned as it, but walking on as the room had
+    /// started it, it turned back and went backwards along its ground, or stood there stepping on the spot (review of
     /// 7882e6e6).
     /// </summary>
-    private static void SetOutAsThere(WalkerV2 walker, byte does, float direction, float left) {
+    /// <param name="walker">The WalkerV2.</param>
+    /// <param name="does">What it does there.</param>
+    /// <param name="direction">Which way it walks there.</param>
+    /// <param name="left">How long it walks or rests yet there, as the word was written, 0 for one that never rests,
+    /// below 0 where that is not known.</param>
+    /// <param name="age">How old the word is, in seconds.</param>
+    private static void SetOutAsThere(WalkerV2 walker, byte does, float direction, float left, float age) {
         walker.StopWalking();
         if (does == StandsStill) {
             return;
@@ -421,7 +429,7 @@ internal partial class GamePatcher {
         }
 
         if (left >= 0f) {
-            walk.Told.Enqueue(left);
+            walk.Told.Enqueue(left > 0f ? Mathf.Max(RestsAtOnce, left - age) : left);
         }
 
         walker.StartWalking();
