@@ -89,7 +89,7 @@ internal class FlierState : IToolState {
 
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        writer.Write(animator != null && animator.CurrentClip != null ? animator.CurrentClip.name : "");
+        thing.GetComponent<TrackedTool>().PlayOf(animator).Write(writer);
         writer.Write(body == null || body.enabled);
         writer.Write(shown);
         writer.Write(emitting);
@@ -113,15 +113,13 @@ internal class FlierState : IToolState {
     /// <inheritdoc/>
     public void Apply(GameObject copy, byte[] state) {
         using var reader = new BinaryReader(new MemoryStream(state));
-        var clip = reader.ReadString();
+        var play = ClipPlay.Read(reader);
         var bodyShown = reader.ReadBoolean();
         var shown = reader.ReadUInt16();
         var emitting = reader.ReadUInt16();
 
-        if (copy.TryGetComponent<tk2dSpriteAnimator>(out var animator) && clip.Length > 0 &&
-            (animator.CurrentClip == null || animator.CurrentClip.name != clip) &&
-            animator.GetClipByName(clip) != null) {
-            animator.Play(clip);
+        if (copy.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
+            copy.GetComponent<RemoteToolCopy>().Play(animator, play);
         }
 
         if (copy.TryGetComponent<Renderer>(out var body)) {

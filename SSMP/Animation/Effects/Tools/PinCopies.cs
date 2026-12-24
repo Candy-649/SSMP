@@ -54,7 +54,6 @@ internal class PinState : IToolState {
     public byte[] Write(GameObject thing) {
         var pin = thing.GetComponent<ToolPin>();
         var body = pin.rigidBody;
-        var clip = pin.animator.CurrentClip;
 
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
@@ -69,7 +68,7 @@ internal class PinState : IToolState {
         writer.Write(pin.boxCollider.enabled);
         writer.Write(pin.reboundBox != null && pin.reboundBox.activeSelf);
         writer.Write(pin.faceAngle != null && pin.faceAngle.enabled);
-        writer.Write(clip != null ? clip.name : "");
+        thing.GetComponent<TrackedTool>().PlayOf(pin.animator).Write(writer);
         writer.Write(thing.transform.localScale.x);
         writer.Flush();
         return stream.ToArray();
@@ -87,7 +86,7 @@ internal class PinState : IToolState {
         var flies = reader.ReadBoolean();
         var reboundBox = reader.ReadBoolean();
         var facesAngle = reader.ReadBoolean();
-        var clip = reader.ReadString();
+        var play = ClipPlay.Read(reader);
         var scaleX = reader.ReadSingle();
 
         // The thrower's pin broke on the same frame, which came first
@@ -122,9 +121,7 @@ internal class PinState : IToolState {
 
         var scale = copy.transform.localScale;
         copy.transform.localScale = new Vector3(scaleX, scale.y, scale.z);
-        if (clip.Length > 0 && (pin.animator.CurrentClip == null || pin.animator.CurrentClip.name != clip)) {
-            pin.animator.Play(clip);
-        }
+        copy.GetComponent<RemoteToolCopy>().Play(pin.animator, play);
 
         if (turned || sticks) {
             var place = copy.transform.position;

@@ -296,6 +296,7 @@ internal static class ToolCopies {
 
         _installed = true;
 
+        EventHooks.SpriteAnimatorPlay += OnClipStart;
         Hooks.Add(
             typeof(HeroController).GetMethod("ThrowTool", InstanceFlags, null, [typeof(bool)], null),
             new Action<Action<HeroController, bool>, HeroController, bool>(OnThrowTool)
@@ -568,6 +569,22 @@ internal static class ToolCopies {
             if (fsm.FsmName == rule.Fsm && fsm.Fsm != null) {
                 Takers[fsm.Fsm] = (by, rule);
             }
+        }
+    }
+
+    /// <summary>
+    /// Called after a clip started playing (<see cref="EventHooks.SpriteAnimatorPlay"/>): counts it for the thing of the
+    /// local player's tools whose animator played it, for the next state of the thing that goes to the partner.
+    /// </summary>
+    private static void OnClipStart(
+        tk2dSpriteAnimator self,
+        tk2dSpriteAnimationClip clip,
+        float clipStartTime,
+        float overrideFps
+    ) {
+        var tracked = self.GetComponentInParent<TrackedTool>();
+        if (tracked != null) {
+            tracked.CountClipStart();
         }
     }
 
@@ -2228,10 +2245,31 @@ internal class RemoteToolCopy : MonoBehaviour {
     public List<Fsm> Fsms { get; } = [];
 
     /// <summary>
+    /// The count of the last clip of the thrower's thing that the copy started, or -1 before the first (see
+    /// <see cref="TrackedTool.ClipStarts"/>).
+    /// </summary>
+    private int _clipStarted = -1;
+
+    /// <summary>
     /// Called when the copy is gone.
     /// </summary>
     [NonSerialized]
     public Action<RemoteToolCopy>? Destroyed;
+
+    /// <summary>
+    /// Starts on an animator of the copy what the thrower's thing plays, from where it is in it, once for each clip
+    /// that the thing started.
+    /// </summary>
+    /// <param name="animator">The animator of the copy.</param>
+    /// <param name="play">What the thrower's thing plays.</param>
+    public void Play(tk2dSpriteAnimator animator, ClipPlay play) {
+        if (play.Count == _clipStarted) {
+            return;
+        }
+
+        _clipStarted = play.Count;
+        play.PlayOn(animator);
+    }
 
     private void OnDestroy() {
         ToolCopies.ForgetCopy(this);

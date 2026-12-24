@@ -41,6 +41,12 @@ internal class TrackedTool : MonoBehaviour {
     public DamageEnemies[] Damagers { get; private set; } = [];
 
     /// <summary>
+    /// How many clips the animators of the thing started so far, counted round, so that the partner's copy starts each
+    /// of them once however often its state is said (see <see cref="ClipPlay"/>).
+    /// </summary>
+    public byte ClipStarts { get; private set; }
+
+    /// <summary>
     /// Whether the partner has been told of the thing yet. Until then what happens to it waits, as the copy that it is
     /// about does not exist yet.
     /// </summary>
@@ -109,6 +115,21 @@ internal class TrackedTool : MonoBehaviour {
         _streamTimer = ToolCopyRules.GetStreamInterval(prefabName);
         _held.Clear();
         _changes.Clear();
+    }
+
+    /// <summary>
+    /// Counts a clip that an animator of the thing started.
+    /// </summary>
+    public void CountClipStart() {
+        ClipStarts++;
+    }
+
+    /// <summary>
+    /// What an animator of the thing plays now, for the partner's copy.
+    /// </summary>
+    /// <param name="animator">The animator, or null for none.</param>
+    public ClipPlay PlayOf(tk2dSpriteAnimator? animator) {
+        return ClipPlay.Of(animator, ClipStarts);
     }
 
     /// <summary>

@@ -65,7 +65,7 @@ internal class PelletState : IToolState {
             var animator = AnimatorField?.GetValue(pellet) as tk2dSpriteAnimator;
             writer.Write(renderer != null && !renderer.enabled);
             writer.Write(BreakOnLandField?.GetValue(pellet) is true);
-            writer.Write(animator != null && animator.CurrentClip != null ? animator.CurrentClip.name : "");
+            thing.GetComponent<TrackedTool>().PlayOf(animator).Write(writer);
         }
 
         writer.Flush();
@@ -81,7 +81,7 @@ internal class PelletState : IToolState {
 
         var shattered = reader.ReadBoolean();
         var breakOnLand = reader.ReadBoolean();
-        var clip = reader.ReadString();
+        var play = ClipPlay.Read(reader);
 
         if (!copy.TryGetComponent<SimpleProjectile>(out var pellet) || HasHitField?.GetValue(pellet) is not false ||
             DidHitMethod == null) {
@@ -119,9 +119,8 @@ internal class PelletState : IToolState {
             body.linearVelocity = velocity;
         }
 
-        if (AnimatorField?.GetValue(pellet) is tk2dSpriteAnimator animator && clip.Length > 0 &&
-            animator.GetClipByName(clip) != null) {
-            animator.Play(clip);
+        if (AnimatorField?.GetValue(pellet) is tk2dSpriteAnimator animator) {
+            copy.GetComponent<RemoteToolCopy>().Play(animator, play);
         }
     }
 
