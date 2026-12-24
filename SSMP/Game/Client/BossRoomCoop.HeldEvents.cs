@@ -12,19 +12,20 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
 /// The events that are kept from a state machine until every player is there for what they start: the start of a room
-/// by its trigger, an event that starts the fight of a boss room, the fight or step of the story after a talk, and the
-/// water that rises after the players. Each of them says by itself what it waits for (see <see cref="IsHeldBack"/>),
-/// which is asked as the event comes and again in every frame while it is kept; once none of them holds it back, it is
-/// sent again.
+/// by its trigger, an event that starts the fight of a boss room, a challenge at a spot, a call of a fight, the fight
+/// or step of the story after a talk, and the water that rises after the players. Each of them says by itself what it
+/// waits for (see <see cref="IsHeldBack"/>), which is asked as the event comes and again in every frame while it is
+/// kept; once none of them holds it back, it is sent again.
 ///
 /// A state machine has one event kept at most, whoever wants it kept. One that both the talk of its room and everyone
 /// being in the room hold back, as the event that starts the boss of a shrine, which another player passes on while
 /// this one still reads outside the room, waits for the talk first and then for the room, in one wait: the player stays
 /// free and the creature still from the first to the last of it.
 ///
-/// A story scene is kept in a way of its own, as it starts only for a player who stands at it (see HeldStory); a
-/// challenge, a call of a fight and a sign of a player are refused rather than kept (USER 10-14 "只要两人不到齐，boss就收不
-/// 到这些消息").
+/// A story scene is kept in a way of its own, as it starts only for a player who stands at it (see HeldStory); a sign
+/// of a player is refused rather than kept (D42, ruled 10-14). An act of the player's own that would start a fight, the
+/// interact button, a strike, a hook, a turn to leave or a challenge, is kept like any start (code tidy 12-24): a
+/// challenge and a call of a fight were refused too until then, and had to be made again.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -40,12 +41,20 @@ internal partial class BossRoomCoop {
     private static readonly Dictionary<Rigidbody2D, (Vector2 Velocity, int Holds)> StillBodies = new();
 
     /// <summary>
+    /// The state machine that an event that was kept is sent to again right now (see <see cref="ReleaseHeldEvents"/>),
+    /// or null. What goes with the event as it goes on, as telling the other players, was done as it was let go.
+    /// </summary>
+    private Fsm? _resentKept;
+
+    /// <summary>
     /// Whether an event waits for other players, by what keeps one until they are there: the talk before it, the
-    /// trigger of its room, everyone being in the room, or the water. It is kept then (see <see cref="Hold"/>).
+    /// trigger of its room, everyone being in the room, the water, or for a challenge or a call of a fight, everyone
+    /// being in the room. It is kept then (see <see cref="Hold"/>).
     /// </summary>
     private bool IsHeldBack(Fsm fsm, FsmState state, string eventName) {
         return TryHoldFightGate(fsm, state, eventName) || TryHoldStart(fsm, state, eventName) ||
-               TryHoldEventStart(fsm, state, eventName) || TryHoldWater(fsm, state, eventName);
+               TryHoldEventStart(fsm, state, eventName) || TryHoldWater(fsm, state, eventName) ||
+               TryHoldChallenge(fsm, state, eventName) || TryHoldFightCall(fsm, state, eventName);
     }
 
     /// <summary>
@@ -119,7 +128,12 @@ internal partial class BossRoomCoop {
             }
 
             EndHold(fsm, held);
-            fsm.Event(held.EventName);
+            _resentKept = fsm;
+            try {
+                fsm.Event(held.EventName);
+            } finally {
+                _resentKept = null;
+            }
         }
     }
 
@@ -250,6 +264,12 @@ internal partial class BossRoomCoop {
         /// When the players hear next that the local player waits, in unscaled seconds.
         /// </summary>
         public float NextNoticeTime;
+
+        /// <summary>
+        /// The switch of a state machine of the local hero's by which what sent the event has them stand through the
+        /// intro that it starts, which is let go of while the event is kept (see TryHoldFightCall), or null.
+        /// </summary>
+        public FsmBool? HeroHoldSwitch;
 
         /// <summary>
         /// The body of the creature that waits, kept still while it waits (see <see cref="HoldStill"/>), or null.

@@ -5,7 +5,6 @@ using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Networking.Packet.Data;
-using SSMP.Ui;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -83,11 +82,6 @@ internal partial class BossRoomCoop {
     private const float ChallengeGateMargin = 3f;
 
     /// <summary>
-    /// How often, in seconds, the local player is told at most that their challenge waits for the other players.
-    /// </summary>
-    private const float ChallengeNoticeInterval = 5f;
-
-    /// <summary>
     /// What separates what a challenge told the receiver of its spot, in the word that tells the other players.
     /// </summary>
     private const char ChallengeTellSeparator = '\n';
@@ -153,11 +147,6 @@ internal partial class BossRoomCoop {
     /// The gates that the intro of the challenge at each spot shuts.
     /// </summary>
     private readonly Dictionary<Fsm, List<Collider2D>> _challengeGates = new();
-
-    /// <summary>
-    /// When the local player may be told again that their challenge waits for the other players, in unscaled time.
-    /// </summary>
-    private float _nextChallengeNoticeTime;
 
     /// <summary>
     /// Tells the other players in the scene when the local player used a challenge spot, which its challenge shows by
@@ -257,53 +246,44 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Holds back a challenge at a spot that is told to every game (see TellsEveryGame) until every player is in its
-    /// room and none of them in or behind a gate that its intro shuts: the interact button or a taunt there before then
-    /// only says that the local player waits. Like a sign of a player (USER 10-14), it is not kept for later. The
-    /// interaction that the button began ends by itself and gives control back, as nothing took the event
-    /// (PlayMakerNPC.OnStartDialogue), and the taunt sends nothing but the challenge.
+    /// room and none of them in or behind a gate that its intro shuts. The interact button or a taunt there before then
+    /// is kept until then, as any start of a fight is (see BossRoomCoop.HeldEvents): the one who challenged may move in
+    /// the room but not leave it, and the challenge goes on by itself as the last one comes in. The interaction that
+    /// the button began ends by itself and gives control back, as nothing took the event
+    /// (PlayMakerNPC.OnStartDialogue), and the taunt sends nothing but the challenge. Before, a challenge made too
+    /// early was refused like a sign of a player, with a word that the player waits, and had to be made again (code
+    /// tidy 12-24).
     /// </summary>
     /// <returns>Whether the challenge is held back.</returns>
     private bool TryHoldChallenge(Fsm fsm, FsmState state, string eventName) {
         if (fsm.Name != ChallengeFsmName || eventName is not (InteractEventName or SpecialChallengeEventName) ||
-            _challengesMadeHere.Contains(fsm) ||
+            _challengesMadeHere.Contains(fsm) || _resentKept == fsm ||
             !CanTakeEvent(fsm, state, eventName) || GetBossRoom(fsm) is not { } room || !TellsEveryGame(fsm, room)) {
             return false;
         }
 
-        if (DescribeWhoKeepsChallengeWaiting(fsm, room) is not { } reason) {
+        var shape = GetRoomShape(room, GetLocalAnchor(room, fsm));
+        if (DescribeWhatChallengeWaitsFor(fsm, shape) is not { } why) {
             Logger.Info($"Challenge '{eventName}' at '{GetPath(fsm)}' in '{state.Name}' goes on: every player is in the room");
             OnBossFightStarting(room);
             return false;
         }
 
-        Logger.Info($"Holding back challenge '{eventName}' at '{GetPath(fsm)}' in '{state.Name}': {reason}");
-        NotifyChallengeWaits();
+        KeepUntilAllInRoom(fsm, state, eventName, room, shape, why);
         return true;
     }
 
     /// <summary>
-    /// Tells the local player that their challenge waits for the other players, and those that someone waits for them,
-    /// once in a while (see <see cref="ChallengeNoticeInterval"/>).
-    /// </summary>
-    private void NotifyChallengeWaits() {
-        if (Time.unscaledTime < _nextChallengeNoticeTime) {
-            return;
-        }
-
-        _nextChallengeNoticeTime = Time.unscaledTime + ChallengeNoticeInterval;
-        UiManager.InternalChatBox.AddMessage(WaitingMessage);
-        Send(BossRoomUpdateKind.Waiting, "", "", "", "", "", to: CoopTargets.Everyone);
-    }
-
-    /// <summary>
-    /// Says what keeps a challenge at a spot from starting the fight, or null when nothing does: a player who is not in
-    /// the spot's room - in another scene, out of it, or the partner of a two-player save who is not on the server - or
-    /// one who stands in, behind or right by a gate that the intro of the challenge shuts, like the passage that falls
+    /// Says what a challenge at a spot waits for before it starts the fight, or null when it waits for nothing: every
+    /// player in the spot's room - not in another scene, not out of it, and the partner of a two-player save on the
+    /// server - and every player clear of the gates that the intro of the challenge shuts, like the passage that falls
     /// in behind the players, which counts as inside the room's camera locks.
     /// </summary>
-    private string? DescribeWhoKeepsChallengeWaiting(Fsm spot, BossRoom room) {
-        if (!AreAllInRoom(GetRoomShape(room, GetLocalAnchor(room, spot)))) {
-            return "not every player is in the room";
+    /// <param name="spot">The FSM of the spot.</param>
+    /// <param name="shape">The part of the room that every player must be in.</param>
+    private string? DescribeWhatChallengeWaitsFor(Fsm spot, RoomShape shape) {
+        if (!AreAllInRoom(shape)) {
+            return "every player is in the room";
         }
 
         var gates = GetChallengeGates(spot);
@@ -314,14 +294,14 @@ internal partial class BossRoomCoop {
 
         var inside = (Vector2) owner.transform.position;
         if (IsOutsideGates(GetBody(hero, hero.transform.position), gates, inside, ChallengeGateMargin)) {
-            return "the local player is in, behind or right by a gate that the challenge shuts";
+            return "the local player is clear of the gates that the challenge shuts";
         }
 
         foreach (var playerData in _playerData.Values) {
             if (playerData.PlayerContainer is { } container && container && IsOutsideGates(
                     GetBody(hero, PlayerTargetRegistry.GetPlayerPlace(container)), gates, inside, ChallengeGateMargin
                 )) {
-                return $"player {playerData.Id} is in, behind or right by a gate that the challenge shuts";
+                return "every other player is clear of the gates that the challenge shuts";
             }
         }
 
@@ -740,7 +720,14 @@ internal partial class BossRoomCoop {
     /// Whether an object of a boss room starts its fight in a state that closes gates or shows the title of a boss.
     /// </summary>
     private static bool HasFightStates(BossRoom room) {
-        return room.BaseFightStates.Values.Any(states => states.Count > 0);
+        // Asked in every frame while a challenge waits, so without anything that makes garbage
+        foreach (var states in room.BaseFightStates.Values) {
+            if (states.Count > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

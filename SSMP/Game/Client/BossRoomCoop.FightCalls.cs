@@ -14,13 +14,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// up as a player hooks it with their line, and the one in the garden of a memory as a player turns to leave it. A
 /// machine of the room plays the intro of the fight then, the rumble, the water or the floor that breaks, and the arena
 /// around it, and sends the boss in, and only the game of the player who called it hears of it. Such a call goes as a
-/// challenge at a spot does (see BossRoomCoop.ChallengeSpots): it waits until every player is in the room, where the
-/// room did not wait for them before, and one made before that only says so, and is not kept for later; then the game
-/// that it is made in tells the others, whose room plays the intro too and takes their player into it as it takes one
-/// who comes back to the fight later, whom the game takes in the same way without a call. One who lies in their cocoon
-/// there is left as they are. The boss in the garden came down for both as one turned to leave, but the floor broke
-/// under that one alone: the other stood on it for 11 s, over the fight, until they turned to leave too (two test
-/// games, 12-24).
+/// challenge at a spot does (see BossRoomCoop.ChallengeSpots): one made before every player is in the room, where the
+/// room did not wait for them before, is kept until they are, as any start of a fight is (see BossRoomCoop.HeldEvents),
+/// while the one who made it may move in the room but not leave it, and goes on by itself as the last one comes in;
+/// then the game that it is made in tells the others, whose room plays the intro too and takes their player into it as
+/// it takes one who comes back to the fight later, whom the game takes in the same way without a call. One who lies in
+/// their cocoon there is left as they are. Before, a call made too early was only refused with a word that the player
+/// waits, and had to be made again once everyone was there (code tidy 12-24). The boss in the garden came down for both
+/// as one turned to leave, but the floor broke under that one alone: the other stood on it for 11 s, over the fight,
+/// until they turned to leave too (two test games, 12-24).
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -42,26 +44,30 @@ internal partial class BossRoomCoop {
     /// </summary>
     /// <returns>Whether the call is held back.</returns>
     private bool TryHoldFightCall(Fsm fsm, FsmState state, string eventName) {
-        var call = Array.Find(
-            FightCalls,
-            each => each.EventName == eventName && each.StateName == state.Name && each.FsmName == fsm.Name
-        );
-        if (call == null || fsm.GameObject is not { } caller || caller == null || caller.name != call.ObjectName ||
+        if (FindFightCall(fsm.Name, state.Name, eventName) is not { } call || fsm.GameObject is not { } caller ||
+            caller == null || caller.name != call.ObjectName ||
             !string.Equals(caller.scene.name, call.SceneName, StringComparison.OrdinalIgnoreCase) ||
             GetBossRoom(fsm) is not { } room) {
             return false;
         }
 
-        if (!room.Started && !AreAllInRoom(GetRoomShape(room, GetLocalAnchor(room, fsm)))) {
-            Logger.Info($"Holding back '{eventName}' at '{GetPath(fsm)}': not every player is in the room");
+        // Told to the others already as it was let go (see ReleaseHeldEvents)
+        if (_resentKept == fsm) {
+            return false;
+        }
 
-            // What calls has the hero stand through the roar of the intro too, which would never let go of them
+        var shape = GetRoomShape(room, GetLocalAnchor(room, fsm));
+        if (!room.Started && !AreAllInRoom(shape)) {
+            var held = KeepUntilAllInRoom(fsm, state, eventName, room, shape, "every player is in the room");
+
+            // What calls has the hero stand through the roar of the intro too, which would never let go of them while
+            // the call is kept: let go for as long as it is, also when they call again meanwhile
             if (call.HeroFsmName != null) {
-                var hero = HeroController.instance.gameObject.LocateMyFSM(call.HeroFsmName);
-                hero.FsmVariables.GetFsmBool(call.HeroHold).Value = false;
+                held.HeroHoldSwitch ??= HeroController.instance.gameObject.LocateMyFSM(call.HeroFsmName).FsmVariables
+                    .GetFsmBool(call.HeroHold);
+                held.HeroHoldSwitch.Value = false;
             }
 
-            NotifyChallengeWaits();
             return true;
         }
 
@@ -69,6 +75,20 @@ internal partial class BossRoomCoop {
         Send(BossRoomUpdateKind.FightCalled, fsm, state.Name, call.ElsewhereState, eventName);
         OnBossFightStarting(room);
         return false;
+    }
+
+    /// <summary>
+    /// The call of a fight (see <see cref="FightCalls"/>) that an event of a state of a machine could be, by their
+    /// names alone, or null. Every event of every machine comes here.
+    /// </summary>
+    private static FightCall? FindFightCall(string fsmName, string stateName, string eventName) {
+        foreach (var call in FightCalls) {
+            if (call.EventName == eventName && call.StateName == stateName && call.FsmName == fsmName) {
+                return call;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

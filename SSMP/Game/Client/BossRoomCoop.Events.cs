@@ -302,9 +302,33 @@ internal partial class BossRoomCoop {
             return false;
         }
 
+        KeepUntilAllInRoom(fsm, state, eventName, room, shape, "every player is in the room");
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps an event that would start the fight of a boss room until every player is in the room, with the local
+    /// player kept in the room meanwhile, free to move (see <see cref="BeginRoomWait"/>): an event that starts the
+    /// fight, a challenge at a spot, a call of a fight, whatever act of the player's sent it.
+    /// </summary>
+    /// <param name="fsm">The state machine that waits.</param>
+    /// <param name="state">The state that it waits in.</param>
+    /// <param name="eventName">The event.</param>
+    /// <param name="room">The boss room.</param>
+    /// <param name="shape">The part of the room that every player must be in.</param>
+    /// <param name="why">What it waits for, for the log.</param>
+    /// <returns>What is kept.</returns>
+    private HeldEvent KeepUntilAllInRoom(
+        Fsm fsm,
+        FsmState state,
+        string eventName,
+        BossRoom room,
+        RoomShape shape,
+        string why
+    ) {
         var heroController = HeroController.instance;
         var isLocalThere = heroController != null && shape.Contains(heroController.transform.position);
-        if (Hold(fsm, state, eventName, "every player is in the room", isLocalThere) is { } held) {
+        if (Hold(fsm, state, eventName, why, isLocalThere) is { } held) {
             held.Shape = shape;
             held.HoldStill(fsm.GameObject);
 
@@ -315,7 +339,7 @@ internal partial class BossRoomCoop {
             BeginRoomWait(room, shape, held, fsm, _forwardedAnchor == null && (sender == null || sender == fsm));
         }
 
-        return true;
+        return _heldEvents[fsm];
     }
 
     /// <summary>

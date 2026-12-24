@@ -494,11 +494,10 @@ internal partial class BossRoomCoop {
         }
 
         // Where rooms wait for other players: the story scene, the fight after a talk, the start of a room, its event,
-        // its water and its challenge wait for every player to get there
+        // its water, its challenge and the call of its fight wait for every player to get there
         if (self.ActiveState is { } activeState) {
             if (IsHoldActive() &&
-                (TryHoldStoryStart(self, activeState, eventName) || IsHeldBack(self, activeState, eventName) ||
-                 TryHoldChallenge(self, activeState, eventName) || TryHoldFightCall(self, activeState, eventName))) {
+                (TryHoldStoryStart(self, activeState, eventName) || IsHeldBack(self, activeState, eventName))) {
                 return;
             }
 
