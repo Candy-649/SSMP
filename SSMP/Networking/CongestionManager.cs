@@ -96,7 +96,11 @@ internal class CongestionManager<TOutgoing, TPacketId>
         _currentSwitchTimeThreshold = 10000;
 
         _belowThresholdStopwatch = new Stopwatch();
-        _currentCongestionStopwatch = new Stopwatch();
+        // Runs from the start, in the mode that the channel starts in. Started only at the first switch, a link that
+        // had been clear for any length of time counted as one that had not been, and its first switch to the low send
+        // rate kept that rate for 20 s: with the late ACKs of lost packets timed (see RttTracker.OnAckReceived), one
+        // stall of under a second is such a switch
+        _currentCongestionStopwatch = Stopwatch.StartNew();
     }
 
     /// <summary>
@@ -170,6 +174,9 @@ internal class CongestionManager<TOutgoing, TPacketId>
 
         _isChannelCongested = false;
         _updateManager.CurrentSendRate = HighSendRate;
+
+        // The time below the threshold is counted in the congested mode alone, and not on into the next one
+        _belowThresholdStopwatch.Reset();
 
         // Reset whether we have spent the threshold in non-congested mode
         _spentTimeThreshold = false;

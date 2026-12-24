@@ -202,8 +202,9 @@ internal class NetServer {
 
                 // The one fallback for all that is done with what came over the network, at the point every message
                 // passes: this thread takes in the messages of every player, and a throw that ended it left them all
-                // to time out, with no way back until the server was started anew. The message that threw is dropped,
-                // and the next is taken in as usual
+                // to time out, with no way back until the server was started anew. The message that threw is dropped
+                // with what was to be taken in after it in the same go, its other packets and those that waited in
+                // order for one of them, none of which is sent again; the next message is taken in as usual
                 try {
                     TakeInReceivedData(receivedData);
                 } catch (Exception e) {

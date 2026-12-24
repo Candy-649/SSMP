@@ -65,7 +65,6 @@ The chat input can be opened with a key-bind (`Y` by default), which features th
 - `/help`: Show the list of available commands.
 - `/list`: List the names of the currently connected players.
 - `/invite` or `/inv`: Open Steam's invite dialog to invite friends to your lobby.
-- `/addon <enable|disable|list> [addon(s)]`: Enable, disable, or list client addons.
 - `/set <setting name> [value]`: Read or write a setting with the given name and value.
 - `/skin <skin ID>`: Change the currently used skin ID for the player.
 - `/team <None|Moss|Hive|Grimm|Lifeblood>`: Change the team that the player is on.
