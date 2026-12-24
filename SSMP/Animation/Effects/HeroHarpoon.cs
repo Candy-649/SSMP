@@ -492,7 +492,7 @@ internal class HeroHarpoon : AnimationEffect, ILook {
         if (play.Count != copy.PlayId) {
             copy.PlayId = play.Count;
             if (PlayClip(copy, play) && changed && play is { Clip: WallHitClip, Time: <= SparkLateBy }) {
-                RaiseSpark(copy.transform.position);
+                RaiseSpark(playerObject, copy.transform.position);
             }
         }
 
@@ -579,12 +579,12 @@ internal class HeroHarpoon : AnimationEffect, ILook {
     /// <summary>
     /// Raises the game's spark of a needle striking a wall, for another player's needle.
     /// </summary>
-    private static void RaiseSpark(Vector3 position) {
+    private static void RaiseSpark(GameObject playerObject, Vector3 position) {
         if (_sparkPrefab == null) {
             _sparkPrefab = PoolPrefab(WallHitState);
         }
 
-        var spark = HeroDust.MakeDust(_sparkPrefab, position);
+        var spark = HeroDust.MakeDust(_sparkPrefab, playerObject, position);
         if (spark == null) {
             return;
         }

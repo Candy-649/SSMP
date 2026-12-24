@@ -422,7 +422,7 @@ internal class HeroDust : AnimationEffect, ILook {
     /// ground from the local player's data, which is theirs for that moment.
     /// </summary>
     private static void RaiseLanding(GameObject? prefab, GameObject playerObject, EnvironmentTypes ground) {
-        var dust = MakeDust(prefab, playerObject.transform.position);
+        var dust = MakeDust(prefab, playerObject, playerObject.transform.position);
         if (dust == null) {
             return;
         }
@@ -449,7 +449,7 @@ internal class HeroDust : AnimationEffect, ILook {
         EnvironmentTypes ground,
         Vector2 velocity
     ) {
-        var dust = MakeDust(prefab, playerObject.transform.position);
+        var dust = MakeDust(prefab, playerObject, playerObject.transform.position);
         if (dust == null || !dust.TryGetComponent<JumpEffects>(out var jump)) {
             DestroyDust(dust);
             return;
@@ -488,7 +488,7 @@ internal class HeroDust : AnimationEffect, ILook {
             EndRun(copy, id);
         }
 
-        var dust = MakeDust(prefab, playerObject.transform.position);
+        var dust = MakeDust(prefab, playerObject, playerObject.transform.position);
         if (dust == null || !dust.TryGetComponent<RunEffects>(out var run)) {
             DestroyDust(dust);
             return;
@@ -571,7 +571,7 @@ internal class HeroDust : AnimationEffect, ILook {
     /// Raises the dust of a dash back under another player's character, turned the way the game turns it for the hero.
     /// </summary>
     private static void RaiseBackDash(GameObject? prefab, GameObject playerObject) {
-        var dust = MakeDust(prefab, playerObject.transform.position);
+        var dust = MakeDust(prefab, playerObject, playerObject.transform.position);
         if (dust == null || !dust.TryGetComponent<DashEffect>(out var dash)) {
             DestroyDust(dust);
             return;
@@ -585,15 +585,20 @@ internal class HeroDust : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Makes dust from the game's own, switched off, at a place, quiet (see <see cref="HeroCopies.Quiet"/>) and without
-    /// what on it makes sound. The noise that creatures hear it makes, as the other player's own dust makes it in their
-    /// game (USER 12-05 "复制品也是一个大黄蜂"; see GamePatcher.OnNoiseCreated). It is made rather than taken from the
-    /// game's pool, so that nothing goes missing from the local hero's own dust; its end, which would put it back in
-    /// the pool, destroys it. The spark of another player's harpoon striking a wall (see <see cref="HeroHarpoon"/>) and
-    /// the streak of a hit on another player (see <see cref="HeroHit"/>) are made this way too.
+    /// Makes dust from the game's own for the character of another player, switched off, at a place, made as every copy
+    /// of what a player does is made (see <see cref="HeroCopies.Make(GameObject, Transform, GameObject)"/>: quiet,
+    /// playing unseen and dressed as that character), and without what on it makes sound. The noise that creatures hear
+    /// it makes, as the other player's own dust makes it in their game (USER 12-05 "复制品也是一个大黄蜂"; see
+    /// GamePatcher.OnNoiseCreated). It is made rather than taken from the game's pool, so that nothing goes missing from
+    /// the local hero's own dust; its end, which would put it back in the pool, destroys it. The spark of another
+    /// player's harpoon striking a wall (see <see cref="HeroHarpoon"/>) and the streak of a hit on another player (see
+    /// <see cref="HeroHit"/>) are made this way too.
     /// </summary>
+    /// <param name="prefab">The game's own dust.</param>
+    /// <param name="playerObject">The character of the player whose dust it is.</param>
+    /// <param name="position">Where it goes.</param>
     /// <returns>The dust, or null if there is no such dust.</returns>
-    internal static GameObject? MakeDust(GameObject? prefab, Vector3 position) {
+    internal static GameObject? MakeDust(GameObject? prefab, GameObject playerObject, Vector3 position) {
         if (prefab == null) {
             return null;
         }
@@ -601,10 +606,8 @@ internal class HeroDust : AnimationEffect, ILook {
         // Made inside a holder that is switched off, so that nothing on it starts before it is ready
         var holder = new GameObject("Partner Dust Holder");
         holder.SetActive(false);
-        var dust = Object.Instantiate(prefab, holder.transform, false);
+        var dust = HeroCopies.Make(prefab, holder.transform, playerObject);
         dust.SetActive(false);
-        HeroCopies.Quiet(dust);
-        HeroCopies.PlayUnseen(dust);
         dust.transform.SetParent(null, false);
         Object.Destroy(holder);
 

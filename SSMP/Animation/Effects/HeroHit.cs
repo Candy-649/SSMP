@@ -137,7 +137,7 @@ internal class HeroHit : AnimationEffect {
     /// </summary>
     private static void Show(GameObject? prefab, GameObject playerObject) {
         var place = playerObject.transform.position;
-        var streak = HeroDust.MakeDust(prefab, place);
+        var streak = HeroDust.MakeDust(prefab, playerObject, place);
         if (streak == null) {
             return;
         }
