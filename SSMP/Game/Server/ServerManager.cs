@@ -1686,14 +1686,6 @@ internal abstract class ServerManager : IServerManager {
 
         playerData.SettingUpdateTaken = playerSettingUpdate.Version;
 
-        if (playerSettingUpdate.UpdateTypes.Contains(PlayerSettingUpdateType.Team)) {
-            if (TryUpdatePlayerTeam(id, playerSettingUpdate.Team, out var reason)) {
-                SendMessage(id, $"Team changed to '{playerSettingUpdate.Team}'");
-            } else {
-                SendMessage(id, reason);
-            }
-        }
-
         if (playerSettingUpdate.UpdateTypes.Contains(PlayerSettingUpdateType.Skin)) {
             UpdatePlayerSkin(id, playerSettingUpdate.Skin);
         }

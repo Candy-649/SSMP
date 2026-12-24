@@ -86,14 +86,8 @@ internal class PacketManager {
     private readonly Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> _clientAddonUpdateRegistries =
         new();
 
-    private readonly Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>>
-        _clientAddonConnectionRegistries = new();
-
     private readonly Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>> _serverAddonUpdateRegistries =
         new();
-
-    private readonly Dictionary<byte, PacketHandlerRegistry<byte, ServerPacketHandler>>
-        _serverAddonConnectionRegistries = new();
 
     #endregion
 
@@ -225,12 +219,6 @@ internal class PacketManager {
             packet.GetPacketData(), (id, data) =>
                 _clientConnectionRegistry.Execute(id, handler => handler(data))
         );
-
-        foreach (var pair in packet.GetAddonPacketData()) {
-            HandleClientAddonPacket(
-                pair.Key, pair.Value.PacketData, _clientAddonConnectionRegistries, "client addon connection"
-            );
-        }
     }
 
     private void RegisterClientConnectionPacketHandler(
@@ -247,9 +235,6 @@ internal class PacketManager {
         GenericClientPacketHandler<T> handler
     )
         where T : IPacketData => RegisterClientConnectionPacketHandler(packetId, iPacket => handler((T) iPacket));
-
-    public void DeregisterClientConnectionPacketHandler(ClientConnectionPacketId packetId) =>
-        _clientConnectionRegistry.Deregister(packetId);
 
     #endregion
 
@@ -298,12 +283,6 @@ internal class PacketManager {
             packet.GetPacketData(), (packetId, data) =>
                 _serverConnectionRegistry.Execute(packetId, handler => handler(id, data))
         );
-
-        foreach (var pair in packet.GetAddonPacketData()) {
-            HandleServerAddonPacket(
-                id, pair.Key, pair.Value.PacketData, _serverAddonConnectionRegistries, "server addon connection"
-            );
-        }
     }
 
     private void RegisterServerConnectionPacketHandler(
@@ -485,14 +464,6 @@ internal class PacketManager {
             addonId, packetId, packetData, _clientAddonUpdateRegistries, "client addon update"
         );
 
-    public void RegisterClientAddonConnectionPacketHandler(byte addonId, byte packetId, ClientPacketHandler handler) =>
-        RegisterClientAddonHandler(addonId, packetId, handler, _clientAddonConnectionRegistries, "connection");
-
-    public void DeregisterClientAddonConnectionPacketHandler(byte addonId, byte packetId) =>
-        DeregisterClientAddonHandler(addonId, packetId, _clientAddonConnectionRegistries);
-
-    public void ClearClientAddonConnectionPacketHandlers() => _clientAddonConnectionRegistries.Clear();
-
     #endregion
 
     #region Server Addon Public Methods
@@ -507,12 +478,6 @@ internal class PacketManager {
         HandleServerAddonPacketSingle(
             clientId, addonId, packetId, packetData, _serverAddonUpdateRegistries, "server addon update"
         );
-
-    public void RegisterServerAddonConnectionPacketHandler(byte addonId, byte packetId, ServerPacketHandler handler) =>
-        RegisterServerAddonHandler(addonId, packetId, handler, _serverAddonConnectionRegistries, "connection");
-
-    public void DeregisterServerAddonConnectionPacketHandler(byte addonId, byte packetId) =>
-        DeregisterServerAddonHandler(addonId, packetId, _serverAddonConnectionRegistries);
 
     #endregion
 

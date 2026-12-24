@@ -358,17 +358,6 @@ public class ServerSettings : IServerSettings, IEquatable<ServerSettings> {
         }
     }
 
-    /// <summary>
-    /// Get a copy of this instance of the server settings.
-    /// </summary>
-    /// <returns>A new instance of the server settings with the same values as this instance.</returns>
-    public ServerSettings GetCopy() {
-        var serverSettings = new ServerSettings();
-        serverSettings.SetAllProperties(this);
-
-        return serverSettings;
-    }
-
     /// <inheritdoc />
     public bool Equals(ServerSettings other) {
         if (ReferenceEquals(null, other)) {
