@@ -99,8 +99,10 @@ internal static partial class SharedDice {
     /// <summary>
     /// Hook for a step of an action that flies something about a place of its own, with the dice of the visit of its
     /// state (see <see cref="OnBuzz"/>): where it is behind, as this game stood still, it flies the way of the step and
-    /// takes the next at once, which the other games had it take while this one stood still. Not while a blow pushes it
-    /// back, whose steps move its body, which a move of the object in the same step undoes.
+    /// takes the next at once, which the other games had it take while this one stood still. The way of the step goes as
+    /// every creature is moved (see CoopSave.Shift), up to a wall and not onto the local player: moved by its object
+    /// alone, it could be put into a wall, or onto the player. Not while a blow pushes it back, whose steps
+    /// move its body, which a move of the object in the same step undoes.
     /// </summary>
     private static void OnHover(Action<FsmStateAction> orig, FsmStateAction self) {
         if (RunOf(self) is not { } run) {
@@ -112,7 +114,7 @@ internal static partial class SharedDice {
             orig(self);
             if (self is RigidBody2dActionBase { rb2d: { } body } && body != null &&
                 !(body.TryGetComponent<Recoil>(out var recoil) && recoil.IsRecoiling) && run.IsToMakeUp()) {
-                body.transform.position += (Vector3) (body.linearVelocity * Time.fixedDeltaTime);
+                CoopSave.Shift(body.gameObject, body, body.linearVelocity * Time.fixedDeltaTime);
                 orig(self);
             }
         }

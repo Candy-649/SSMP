@@ -584,9 +584,10 @@ internal partial class CoopSave {
     /// <summary>
     /// Moves a creature by a way, up to what it runs into: one on the ground along it alone, and no further than the
     /// ground under it goes. The way that it was moved, or null for one that stays where it is, as it would leave the
-    /// ground or touch the local player there (see <see cref="WouldTouchAt"/>).
+    /// ground or touch the local player there (see <see cref="WouldTouchAt"/>). The one way to move a creature by a way,
+    /// also for the extra step of one that flies about a place of its own (see SharedDice.OnHover).
     /// </summary>
-    private static Vector2? Shift(GameObject creature, Rigidbody2D body, Vector2 way) {
+    internal static Vector2? Shift(GameObject creature, Rigidbody2D body, Vector2 way) {
         var grounded = StandsOnGround(body);
         if (grounded) {
             way.y = 0f;

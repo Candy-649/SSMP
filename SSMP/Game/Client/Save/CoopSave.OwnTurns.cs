@@ -256,7 +256,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Notes how long a creature is behind on its path, to make up from now on, in the place of what it had left (see
-    /// <see cref="TimeApart"/>), and has it rest where the one of the game that runs it does.
+    /// <see cref="TimeToMakeUp"/>), and has it rest where the one of the game that runs it does.
     /// </summary>
     /// <param name="creature">The creature.</param>
     /// <param name="path">Its path.</param>
@@ -267,7 +267,7 @@ internal partial class CoopSave {
             GamePatcher.RunOnBy(path.Walker, later);
         }
 
-        var off = TimeApart(path.Teller, path, here.At - there.At);
+        var off = TimeToMakeUp(path.Teller, path, here.At - there.At);
         if (path.Off == 0f && Mathf.Abs(off) >= RoundTimeTold) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' walks {Mathf.Abs(off):F2}s " +
@@ -281,7 +281,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a creature make up a frame's share of what it is behind or ahead on its path (see
-    /// <see cref="MakeUpShare"/>): moved on by as much more or less at its speed, up to what it runs into.
+    /// <see cref="MakeUpInThisFrame"/>): moved on by as much more or less at its speed, up to what it runs into.
     /// </summary>
     private void MakeUpPath(GameObject creature, OwnPath path) {
         if (OwnCreatures.RunsHere(creature) || !Walks(path.Walker) ||
@@ -291,9 +291,7 @@ internal partial class CoopSave {
             return;
         }
 
-        // No further at once than for a step of the physics, at each of which the game looks for the end of its ground:
-        // in the long frame of another stall one would be pushed on past the end, and go on through the air
-        var most = MakeUpShare * Mathf.Min(Time.deltaTime, Time.fixedDeltaTime);
+        var most = MakeUpInThisFrame;
         var by = Mathf.Clamp(path.Off, -most, most);
         if (by == 0f || Shift(creature, body, by * body.linearVelocity) == null) {
             return;

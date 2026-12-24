@@ -65,6 +65,15 @@ internal partial class CoopSave {
     private const float MakeUpShare = 0.5f;
 
     /// <summary>
+    /// How much time a creature makes up at most in this frame, in seconds, behind or ahead (see
+    /// <see cref="MakeUpShare"/>): its share of the frame, but of no more than a step of the physics, at each of which
+    /// the game looks for the end of its ground and for walls (D181, 4fdbf422). In the long frame of a stall, one on its
+    /// way along the ground was pushed on past the end of it, and went on through the air. The one limit of every
+    /// make-up, of a round (see <see cref="MakeUp"/>) and of a path (see CoopSave.OwnTurns).
+    /// </summary>
+    private static float MakeUpInThisFrame => MakeUpShare * Mathf.Min(Time.deltaTime, Time.fixedDeltaTime);
+
+    /// <summary>
     /// How far a creature stood from where the scene host's did at the same step at least for it to make up the way: about
     /// a frame's flight of a gull.
     /// </summary>
@@ -415,6 +424,22 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// How long a creature that goes its way by itself is to make up from a step or a turn of the game that runs it, in
+    /// seconds, below 0 where it is ahead (see <see cref="TimeApart"/>): never more than half a second either way (see
+    /// <see cref="MoveThroughWait"/>), on every path alike, a round of a state machine (see <see cref="NoteRound"/>) or
+    /// a walk outside them (see CoopSave.OwnTurns). Past that a state machine is set onto the scene host's latest step
+    /// (D149); a walk owed what it was behind with no limit, seconds after a stall, and is now measured again at its
+    /// next turn for what is left.
+    /// </summary>
+    /// <param name="player">The player whose game told the step or the turn, by their ID.</param>
+    /// <param name="machine">The state machine, or what else runs by itself.</param>
+    /// <param name="late">How long after the word came it took the step or the turn here, in seconds, or before it,
+    /// below 0.</param>
+    private float TimeToMakeUp(ushort player, object machine, float late) {
+        return Mathf.Clamp(TimeApart(player, machine, late), -MoveThroughWait, MoveThroughWait);
+    }
+
+    /// <summary>
     /// Notes what a state machine of a creature that goes round by itself has to make up from now on, in the place of what
     /// it had left.
     /// </summary>
@@ -423,7 +448,7 @@ internal partial class CoopSave {
     /// <param name="late">How long after the word of the step it gets to it, in seconds, or before it, below 0.</param>
     /// <param name="way">How far it is from there to where the scene host's was at the step.</param>
     private void NoteRound(ClientPlayerData player, Fsm fsm, float late, Vector2 way) {
-        var time = Mathf.Clamp(TimeApart(player.Id, fsm, late), -MoveThroughWait, MoveThroughWait);
+        var time = TimeToMakeUp(player.Id, fsm, late);
 
         // Of one that is moved one way alone by it, the way that it does not move it is another's business
         if (fsm.ActiveState is { } state && WayOf(fsm, state) is { } along) {
@@ -609,7 +634,7 @@ internal partial class CoopSave {
     /// never runs back: a state with one that ends it or sets something off at a frame takes its time.
     /// </summary>
     private RoundOff MakeUp(Fsm fsm, FsmState state, RoundOff off) {
-        var most = MakeUpShare * Time.deltaTime;
+        var most = MakeUpInThisFrame;
         var by = Mathf.Clamp(off.Time, -most, most);
         if (by < 0f && HasClipsThatTell(state)) {
             by = 0f;
