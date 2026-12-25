@@ -76,23 +76,23 @@ internal class SteamRelayTransportClient : IReliableTransportClient, ISessionSta
     }
 
     /// <inheritdoc/>
-    public void SendReliable(byte[] buffer, int offset, int length) {
-        SendInternal(buffer, offset, length, reliable: true);
+    public bool SendReliable(byte[] buffer, int offset, int length) {
+        return SendInternal(buffer, offset, length, reliable: true);
     }
 
-    private void SendInternal(byte[] buffer, int offset, int length, bool reliable) {
+    private bool SendInternal(byte[] buffer, int offset, int length, bool reliable) {
         if (!SteamManager.IsInitialized) {
             Logger.Warn($"Steam relay: cannot send to {SteamId}, Steam is not running");
-            return;
+            return false;
         }
 
         // The host playing their own game never leaves the machine
         if (SteamId == SteamUser.GetSteamID().m_SteamID) {
             SteamRelayLoopbackChannel.GetOrCreate().SendToClient(buffer, offset, length);
-            return;
+            return true;
         }
 
-        SteamRelayMessaging.Send(
+        return SteamRelayMessaging.Send(
             SteamId, buffer, offset, length, SteamRelayMessaging.ServerToClientChannel, reliable
         );
     }

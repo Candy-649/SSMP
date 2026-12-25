@@ -168,21 +168,21 @@ internal sealed class SteamRelayTransport : IReliableTransport, ISessionStateTra
     }
 
     /// <inheritdoc />
-    public void SendReliable(byte[] buffer, int offset, int length) {
-        SendInternal(buffer, offset, length, reliable: true);
+    public bool SendReliable(byte[] buffer, int offset, int length) {
+        return SendInternal(buffer, offset, length, reliable: true);
     }
 
-    private void SendInternal(byte[] buffer, int offset, int length, bool reliable) {
+    private bool SendInternal(byte[] buffer, int offset, int length, bool reliable) {
         if (!_isConnected || !SteamManager.IsInitialized) {
             throw new InvalidOperationException("Cannot send: not connected, or Steam is not running");
         }
 
         if (_isLoopback) {
             _loopbackChannel?.SendToServer(buffer, offset, length);
-            return;
+            return true;
         }
 
-        SteamRelayMessaging.Send(
+        return SteamRelayMessaging.Send(
             _remoteSteamId, buffer, offset, length, SteamRelayMessaging.ClientToServerChannel, reliable
         );
     }

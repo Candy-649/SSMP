@@ -396,6 +396,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private string? _sendAgainNow;
 
     /// <summary>
+    /// Whether the transport did not take one of the packets kept as it was last given it (see
+    /// <see cref="KeptReliable.Taken"/>).
+    /// </summary>
+    private bool _someNotTaken;
+
+    /// <summary>
     /// The number of the last packet with reliable data taken in from the other side, in the order they were sent: 0
     /// before any, as the other side numbers them from 1.
     /// </summary>
@@ -1042,9 +1048,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// Sends a packet on a transport whose packets with reliable data are numbered (see
-    /// <see cref="ReliableNumbering"/>): first the packets that the other side asked for again, then this one, numbered
-    /// and kept until the other side took it in if it carries reliable data, and saying what this side took in from the
-    /// other.
+    /// <see cref="ReliableNumbering"/>): first the packets that are to go again, then this one, numbered and kept until
+    /// the other side took it in if it carries reliable data, and saying what this side took in from the other. While
+    /// the transport does not take the ones before it, one with reliable data waits behind them for the next send.
     /// </summary>
     /// <param name="raw">The packet as it is sent.</param>
     /// <param name="headerAt">Where its numbering goes.</param>
@@ -1053,8 +1059,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // Held for all of it, so that what goes again and what goes now reach the transport in the order of their
         // numbers, whichever thread sends
         lock (_transportSendLock) {
-            SendAgainIfAsked();
+            SendAgainIfDue();
 
+            KeptReliable? kept = null;
             lock (_reliableLock) {
                 var flags = WhatWasTakenIn(out var ack);
 
@@ -1068,11 +1075,16 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
                 ReliableNumbering.Stamp(raw, headerAt, flags, number, ack);
                 if (reliable) {
-                    KeepToSendAgain(new KeptReliable(number, raw, headerAt));
+                    KeepToSendAgain(kept = new KeptReliable(number, raw, headerAt));
                 }
             }
 
-            SendWhole(raw, reliable);
+            if (kept == null) {
+                SendWhole(raw, false);
+            } else if (!_someNotTaken) {
+                kept.Given(SendWhole(raw, true));
+                _someNotTaken = !kept.Taken;
+            }
         }
     }
 
@@ -1082,16 +1094,19 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// </summary>
     /// <param name="raw">The packet as it is sent.</param>
     /// <param name="reliable">Whether it carries reliable data.</param>
-    private void SendWhole(byte[] raw, bool reliable) {
+    /// <returns>Whether the transport took all of it (see <see cref="SendBytes"/>).</returns>
+    private bool SendWhole(byte[] raw, bool reliable) {
         if (raw.Length <= _transportMaxPacketSize) {
-            SendBytes(raw, reliable);
-            return;
+            return SendBytes(raw, reliable);
         }
 
         var number = (ushort) Interlocked.Increment(ref _packetsCut);
+        var taken = true;
         foreach (var piece in PacketPieces.Cut(raw, _transportMaxPacketSize, number)) {
-            SendBytes(piece, reliable);
+            taken &= SendBytes(piece, reliable);
         }
+
+        return taken;
     }
 
     /// <summary>
@@ -1152,31 +1167,34 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// Sends the packets with reliable data that the other side has not taken in again, in the order of their numbers:
-    /// all of them once the link was opened anew, which loses what was on its way over it, and when the other side asks
-    /// for them, the ones that went long enough ago to be lost rather than on their way (see
-    /// <see cref="KeptReliable.DueAgain"/>). They go as they went the first time, saying what this side took in now,
-    /// as many in one message as the transport carries: each message waits for the lock of Steam's networking, which
-    /// is slow while a link is being made.
+    /// all of them once the link was opened anew, which loses what was on its way over it; the ones that the transport
+    /// did not take before (see <see cref="KeptReliable.Taken"/>); and when the other side asks for them, the ones that
+    /// went long enough ago to be lost rather than on their way (see <see cref="KeptReliable.DueAgain"/>), but not
+    /// while the transport takes no more, as what it took before still waits in it then. They go as they went the first
+    /// time, saying what this side took in now, as many in one message as the transport carries: each message waits for
+    /// the lock of Steam's networking, which is slow while a link is being made. Once the transport does not take one,
+    /// the rest wait for the next send.
     /// </summary>
-    private void SendAgainIfAsked() {
+    private void SendAgainIfDue() {
         List<KeptReliable>? again = null;
         string why;
         NumberingFlags flags;
         ushort ack;
         lock (_reliableLock) {
-            if (_sendAgainNow == null && !_sendAgainAsked) {
+            if (_sendAgainNow == null && !_sendAgainAsked && !_someNotTaken) {
                 return;
             }
 
             var all = _sendAgainNow != null;
-            why = _sendAgainNow ?? "the other side asked for them";
+            var asked = _sendAgainAsked && !_someNotTaken;
+            why = _sendAgainNow ?? (asked ? "the other side asked for them" : "the transport did not take them before");
             _sendAgainNow = null;
             _sendAgainAsked = false;
+            _someNotTaken = false;
 
             var now = DateTime.UtcNow;
             foreach (var kept in _keptToSendAgain) {
-                if (all || kept.DueAgain(now)) {
-                    kept.SentAgain(now);
+                if (all || !kept.Taken || asked && kept.DueAgain(now)) {
                     (again ??= []).Add(kept);
                 }
             }
@@ -1188,29 +1206,36 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             flags = WhatWasTakenIn(out ack) | NumberingFlags.Numbered;
         }
 
+        var went = 0;
         var bytes = 0;
         var messages = 0;
-        var together = new List<byte[]>();
-        var togetherLength = 0;
         foreach (var kept in again) {
             ReliableNumbering.Stamp(kept.Raw, kept.HeaderAt, flags, kept.Number, ack);
-            bytes += kept.Raw.Length;
-            if (togetherLength + kept.Raw.Length > _transportMaxPacketSize) {
-                messages += SendTogether(together, togetherLength);
-                togetherLength = 0;
-            }
-
-            together.Add(kept.Raw);
-            togetherLength += kept.Raw.Length;
         }
 
-        messages += SendTogether(together, togetherLength);
+        foreach (var together in InMessages(again)) {
+            var length = together.Sum(kept => kept.Raw.Length);
+            if (!SendTogether(together, length)) {
+                break;
+            }
+
+            together.ForEach(kept => kept.Given(true));
+            went += together.Count;
+            bytes += length;
+            messages++;
+        }
+
+        again.GetRange(went, again.Count - went).ForEach(kept => kept.Given(false));
+        _someNotTaken = went < again.Count;
+        if (went == 0) {
+            return;
+        }
 
         // A packet goes again as soon as it is due while the other side asks, which can be one every send, so this is
         // said at most every few seconds, with what went since
         var toldAt = DateTime.UtcNow;
         if ((toldAt - _sentAgainToldAt).TotalMilliseconds < SendAgainAfter) {
-            _sentAgainUntold += again.Count;
+            _sentAgainUntold += went;
             _sendingsAgainUntold++;
             return;
         }
@@ -1222,8 +1247,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         _sentAgainUntold = 0;
         _sendingsAgainUntold = 0;
         Logger.Info(
-            $"Sent the {again.Count} packet(s) with reliable data that the other side has not taken in again, " +
-            $"{again[0].Number} to {again[^1].Number} ({bytes / 1024f:F1} kB in {messages} message(s)), as {why}" +
+            $"Sent the {went} packet(s) with reliable data that the other side has not taken in again, " +
+            $"{again[0].Number} to {again[went - 1].Number} ({bytes / 1024f:F1} kB in {messages} message(s)), as " +
+            why +
             more
         );
     }
@@ -1239,34 +1265,48 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private int _sentAgainUntold, _sendingsAgainUntold;
 
     /// <summary>
-    /// Sends whole packets with reliable data as one message, one after the other, which the other side takes apart
-    /// again (PacketManager.HandleReceivedData), and empties the list. A single packet that is longer than the
-    /// transport carries in one message goes in pieces.
+    /// The packets, in their order, by the message that they go in: as many in each as the transport carries in one,
+    /// and one that is longer than that by itself.
     /// </summary>
-    /// <param name="packets">The packets as they are sent.</param>
-    /// <param name="length">Their length together.</param>
-    /// <returns>How many messages were sent: none for no packets, else one.</returns>
-    private int SendTogether(List<byte[]> packets, int length) {
-        if (packets.Count == 0) {
-            return 0;
+    /// <param name="packets">The packets, one at least.</param>
+    private IEnumerable<List<KeptReliable>> InMessages(List<KeptReliable> packets) {
+        var together = new List<KeptReliable>();
+        var length = 0;
+        foreach (var kept in packets) {
+            if (together.Count > 0 && length + kept.Raw.Length > _transportMaxPacketSize) {
+                yield return together;
+                together = [];
+                length = 0;
+            }
+
+            together.Add(kept);
+            length += kept.Raw.Length;
         }
 
+        yield return together;
+    }
+
+    /// <summary>
+    /// Sends whole packets with reliable data as one message, one after the other, which the other side takes apart
+    /// again (PacketManager.HandleReceivedData). A single packet that is longer than the transport carries in one
+    /// message goes in pieces.
+    /// </summary>
+    /// <param name="packets">The packets.</param>
+    /// <param name="length">Their length together.</param>
+    /// <returns>Whether the transport took them.</returns>
+    private bool SendTogether(List<KeptReliable> packets, int length) {
         if (packets.Count == 1) {
-            SendWhole(packets[0], true);
-            packets.Clear();
-            return 1;
+            return SendWhole(packets[0].Raw, true);
         }
 
         var joined = new byte[length];
         var at = 0;
-        foreach (var raw in packets) {
-            Buffer.BlockCopy(raw, 0, joined, at, raw.Length);
-            at += raw.Length;
+        foreach (var kept in packets) {
+            Buffer.BlockCopy(kept.Raw, 0, joined, at, kept.Raw.Length);
+            at += kept.Raw.Length;
         }
 
-        packets.Clear();
-        SendBytes(joined, true);
-        return 1;
+        return SendBytes(joined, true);
     }
 
     /// <summary>
@@ -1527,14 +1567,22 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         public long FirstSentTicks { get; } = DateTime.UtcNow.Ticks;
 
         /// <summary>
-        /// When it last went.
+        /// Whether the transport took it as it was last given it. One that it did not take did not go, and goes with
+        /// the next send, without the other side asking for it: Steam takes no more while 512 kB wait to go, and one
+        /// taken for lost on its way instead waited 2, 4 and 8 s for its next tries, with nothing on the line for most
+        /// of that (both logs of 12-25, 22:09:38 to 22:10:26).
         /// </summary>
-        private DateTime _sentAt = DateTime.UtcNow;
+        public bool Taken { get; private set; }
 
         /// <summary>
-        /// How often it went again.
+        /// When it last went.
         /// </summary>
-        private int _timesSentAgain;
+        private DateTime _sentAt;
+
+        /// <summary>
+        /// How often it went.
+        /// </summary>
+        private int _timesSent;
 
         /// <summary>
         /// Whether it went long enough ago to go again when the other side asks for what it has not taken in (see
@@ -1544,15 +1592,18 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         /// <returns>Whether it goes again.</returns>
         public bool DueAgain(DateTime now) =>
             (now - _sentAt).TotalMilliseconds >=
-            SendAgainAfter << System.Math.Min(_timesSentAgain, SendAgainDoublingsAtMost);
+            SendAgainAfter << System.Math.Min(_timesSent - 1, SendAgainDoublingsAtMost);
 
         /// <summary>
-        /// Notes that it goes again now.
+        /// Notes that the transport was given it now.
         /// </summary>
-        /// <param name="now">The time now.</param>
-        public void SentAgain(DateTime now) {
-            _sentAt = now;
-            _timesSentAgain++;
+        /// <param name="taken">Whether it took it.</param>
+        public void Given(bool taken) {
+            Taken = taken;
+            if (taken) {
+                _sentAt = DateTime.UtcNow;
+                _timesSent++;
+            }
         }
     }
 
@@ -1733,6 +1784,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _sendAgainAsked = false;
             _sendAgainOnNextAck = false;
             _sendAgainNow = null;
+            _someNotTaken = false;
             _lastReliableTaken = 0;
             _otherSentUpTo = 0;
             _behindSince = DateTime.MinValue;
@@ -2213,28 +2265,29 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// </summary>
     /// <param name="buffer">The bytes.</param>
     /// <param name="isReliable">Whether the packet contains reliable data.</param>
-    private void SendBytes(byte[] buffer, bool isReliable) {
+    /// <returns>Whether the transport took them, which one says only of what it keeps reliable itself.</returns>
+    private bool SendBytes(byte[] buffer, bool isReliable) {
         var length = buffer.Length;
 
         lock (_transportSendLock) {
             switch (_transportSender) {
                 case IReliableTransport reliableTransport when isReliable:
-                    reliableTransport.SendReliable(buffer, 0, length);
-                    break;
+                    return reliableTransport.SendReliable(buffer, 0, length);
 
                 case IEncryptedTransport transport:
                     transport.Send(buffer, 0, length);
                     break;
 
                 case IReliableTransportClient reliableTransportClient when isReliable:
-                    reliableTransportClient.SendReliable(buffer, 0, length);
-                    break;
+                    return reliableTransportClient.SendReliable(buffer, 0, length);
 
                 case IEncryptedTransportClient transportClient:
                     transportClient.Send(buffer, 0, length);
                     break;
             }
         }
+
+        return true;
     }
 
     /// <summary>

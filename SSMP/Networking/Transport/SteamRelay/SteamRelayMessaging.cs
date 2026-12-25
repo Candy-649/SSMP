@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -660,6 +661,12 @@ internal static class SteamRelayMessaging {
     }
 
     /// <summary>
+    /// Whether Steam took the last message for each player, by whether it was one that must arrive: a stretch in which
+    /// it takes none is said as it starts and as it ends, not for each message tried meanwhile.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(ulong SteamId, bool Reliable), bool> Taking = new();
+
+    /// <summary>
     /// Sends a buffer to a player over the relay network.
     /// </summary>
     /// <returns>Whether Steam accepted the message for sending.</returns>
@@ -683,13 +690,19 @@ internal static class SteamRelayMessaging {
                 channel
             );
 
-            SteamRelayRecorder.Gave(steamId, length, result == EResult.k_EResultOK);
-            if (result == EResult.k_EResultOK) {
-                return true;
+            var taken = result == EResult.k_EResultOK;
+            SteamRelayRecorder.Gave(steamId, length, taken);
+            if (Taking.GetOrAdd((steamId, reliable), true) != taken) {
+                Taking[(steamId, reliable)] = taken;
+                var which = reliable ? "that must arrive" : "that may be lost";
+                if (taken) {
+                    Logger.Info($"Steam relay: takes messages {which} for {steamId} again");
+                } else {
+                    Logger.Warn($"Steam relay: could not send to {steamId}: {result}, a message {which}");
+                }
             }
 
-            Logger.Warn($"Steam relay: could not send to {steamId}: {result}");
-            return false;
+            return taken;
         } finally {
             Marshal.FreeHGlobal(unmanaged);
         }

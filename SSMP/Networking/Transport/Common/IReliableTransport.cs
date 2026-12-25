@@ -10,5 +10,6 @@ internal interface IReliableTransport : IEncryptedTransport {
     /// <param name="buffer">The byte array buffer containing the data.</param>
     /// <param name="offset">The offset in the buffer to start sending from.</param>
     /// <param name="length">The number of bytes to send from the buffer.</param>
-    void SendReliable(byte[] buffer, int offset, int length);
+    /// <returns>Whether the transport took the data: Steam takes none while too much waits to go.</returns>
+    bool SendReliable(byte[] buffer, int offset, int length);
 }
