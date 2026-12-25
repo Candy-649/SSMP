@@ -393,8 +393,8 @@ internal enum PlayerUpdateType {
     /// <summary>
     /// Says of the <see cref="Position"/> with it that it is from what carries the player along, which
     /// <see cref="PlayerUpdate.Carrier"/> names: the ferryman's boat, which each game has where it is for its own
-    /// player (see Game.Client.TravelBoat), or a lift under way, which has moved on by the time that a place in the
-    /// room arrives (see CoopSave.FindLiftUnder).
+    /// player (see Game.Client.TravelBoat), or a lift under way or a floor that carries them, which have moved on by
+    /// the time that a place in the room arrives (see CoopSave.FindLiftUnder and Game.Client.CarryingFloor).
     /// </summary>
     OnCarrier,
 }

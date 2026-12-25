@@ -19,8 +19,8 @@ namespace SSMP.Game.Client;
 ///   things of the rooms that are only to look at.
 /// - How long a gate waits before it opens (Gate.Open): the 16 spiked gates of a room, 0-0.15 s each, and the bridges
 ///   that flip in another, 0-0.3 s.
-/// - Where along its sway a floating platform starts (FloatingPlatform.Start), which sways by the time of the room as
-///   well (see GamePatcher.RoomTimed).
+/// - Where along its sway a floating platform starts (FloatingPlatform.Start), and a thing that sways about and that a
+///   player can touch (AmbientSway.Start), which sway by the time of the room as well (see GamePatcher.RoomTimed).
 /// - Where around its place a mine of a boss's room comes up, each time it does (MegaJellyZap.OnEnable, up to half a
 ///   unit each way): the same mine was up to a unit off in another game (the user, 12-17).
 /// - Which of its children a group lets out (ActivateRandomChild.DoActivateRandomChildren): the next worm of a group
@@ -134,6 +134,7 @@ internal partial class GamePatcher {
         _hooks.Add(typeof(RandomRotationRange), "RandomRotate", OnRandomTurn);
         _hooks.Add(typeof(Gate), "Open", OnGateOpen);
         _hooks.Add(typeof(FloatingPlatform), "Start", OnFloatingPlatformStart);
+        _hooks.Add(typeof(AmbientSway), "Start", OnSwayStart);
         _hooks.Add(typeof(MegaJellyZap), "OnEnable", OnMineComesUp);
         _hooks.Add(typeof(ActivateRandomChild), "DoActivateRandomChildren", OnRandomChild);
         MonoBehaviourUtil.Instance.OnUpdateEvent += TellRoomRolls;
@@ -209,6 +210,27 @@ internal partial class GamePatcher {
         Logger.Info(
             $"[Room dice] Floating platform '{ScenePath.Get(self.transform)}' sways from {self.overallSinOffset:0.###} " +
             "by the dice of the room"
+        );
+    }
+
+    /// <summary>
+    /// Hook for the start of a thing that sways about. One of the room that a player can touch starts along its sway by
+    /// the dice of the room, and goes by the time of the room from then on (see <see cref="OnSwayUpdate"/>). Not a
+    /// creature, whose state machine starts and stops its sway: some pods to bounce off have health as well, but none.
+    /// </summary>
+    private static void OnSwayStart(Action<AmbientSway> orig, AmbientSway self) {
+        var health = self.GetComponentInParent<HealthManager>(true);
+        if (!IsOfTheRoom(self) || self.GetComponentInChildren<Collider2D>(true) == null ||
+            health != null && health.GetComponent<PlayMakerFSM>() != null) {
+            orig(self);
+            return;
+        }
+
+        RollAsRoom(self.gameObject, "sway", () => orig(self));
+        RoomTimed.Add(self);
+        Logger.Info(
+            $"[Room dice] '{ScenePath.Get(self.transform)}' sways about from {self.timeOffset:0.###} by the dice of " +
+            "the room"
         );
     }
 

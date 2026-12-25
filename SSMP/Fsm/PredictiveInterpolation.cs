@@ -8,9 +8,8 @@ namespace SSMP.Fsm;
 /// Moves the character of another player smoothly between the positions their game sends: on from the last one at the
 /// speed they show it going, until either the packets that keep coming show that it stopped or the connection has been
 /// quiet for too long, with how far the next position puts it from there smoothed away rather than jumped, over a time
-/// that follows the round trip. One whose player stands on a floor that carries them along stands on that floor as it
-/// is here now (see <see cref="FloorUnder"/>), and one whose player is told by where they are on something that carries
-/// them, a boat or a lift, goes along with it here (see <see cref="_carrier"/>).
+/// that follows the round trip. One whose player is told by where they are on something that carries them, a boat, a
+/// lift or a deck that bobs, goes along with it here (see <see cref="_carrier"/>).
 /// </summary>
 internal class PredictiveInterpolation : MonoBehaviour {
     #region Settings
@@ -132,26 +131,12 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// </summary>
     private const float InsideTerrain = 0.001f;
 
-    #endregion
-
-    #region Standing On A Floor That Moves
-
     /// <summary>
-    /// How far above the floor a character that stands on it is placed, in units.
+    /// How far below a character that falls the ground is at most for it to have landed, in units: it stands 1.57 above
+    /// it, and from half of the 0.4 that it falls between two positions at most it is nearer to standing there than to
+    /// where it would go on to.
     /// </summary>
-    private const float StandingHeight = 1.57f;
-
-    /// <summary>
-    /// How far from <see cref="StandingHeight"/> above the floor here a position may be of a player who stands on it
-    /// in their game, in units: the floor went on moving while the position was on its way. A player who jumps is
-    /// further off it within a position or two.
-    /// </summary>
-    private const float StandingSlack = 0.25f;
-
-    /// <summary>
-    /// How far below a character a floor is looked for, in units.
-    /// </summary>
-    private const float FloorReach = 4f;
+    private const float LandingReach = 1.77f;
 
     #endregion
 
@@ -179,9 +164,10 @@ internal class PredictiveInterpolation : MonoBehaviour {
     internal Vector3 LastHeard => Origin + _lastServerPosition;
 
     /// <summary>
-    /// What the positions of the object are from: the boat that its player is on (see Game.Client.TravelBoat) or the
-    /// lift that they ride (see CoopSave.FindLiftUnder), or null for places in the room. All that is reckoned of where
-    /// the object is goes by it too, so that the object goes along with it, wherever it is here.
+    /// What the positions of the object are from: the boat that its player is on (see Game.Client.TravelBoat), the lift
+    /// that they ride (see CoopSave.FindLiftUnder) or the floor that carries them (see Game.Client.CarryingFloor), or
+    /// null for places in the room. All that is reckoned of where the object is goes by it too, so that the object goes
+    /// along with it, wherever it is here.
     /// </summary>
     private Transform? _carrier;
 
@@ -257,10 +243,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     private bool _coasted;
 
     /// <summary>
-    /// Whether the last position is of a player who stands on a floor that carries them along (see
-    /// <see cref="FloorUnder"/>).
+    /// Whether the last position is of a player who stands on the ground.
     /// </summary>
-    private bool _standsOnMovingFloor;
+    private bool _stands;
 
     // Visual Offsets
     private Vector3 _visualOffset;
@@ -374,9 +359,6 @@ internal class PredictiveInterpolation : MonoBehaviour {
             origin.y + _logicalPosition.y + _visualOffset.y,
             origin.z + _logicalPosition.z + _visualOffset.z
         );
-        if (_standsOnMovingFloor && FloorUnder(applied) is { } floor) {
-            applied.y = floor + StandingHeight;
-        }
 
         // As far as its own speed takes it in this frame is no jump, however long the frame was, nor what carries it
         SayItMovedALongWay(
@@ -561,26 +543,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     }
 
     /// <summary>
-    /// The height of the floor under a place, if it is one that carries a player who stands on it along (see the game's
-    /// HeroPlatformStick), or null. A position is of where such a floor was a moment ago, also where it moves alike in
-    /// every game (see GamePatcher.RoomTimed): on the raft of game 1.1, which bobs on the water, a character sank into
-    /// the deck and rose off it by up to 0.32 at each turn of it, and 0.76 through it while the connection was quiet
-    /// for 2 s (both logs of 12-12, 20:22:40 to 20:24:30; the user).
-    /// </summary>
-    private static float? FloorUnder(Vector3 place) {
-        return Helper.Raycast2DHit(place, Vector2.down, FloorReach, TerrainMask, out var hit) &&
-               hit.collider.TryGetComponent<HeroPlatformStick>(out _)
-            ? hit.point.y
-            : null;
-    }
-
-    /// <summary>
     /// Starts the reckoning of how far the object goes on afresh, from a position that was just taken.
     /// </summary>
     private void TookPosition() {
-        var place = LastHeard;
-        _standsOnMovingFloor = FloorUnder(place) is { } floor &&
-                               Mathf.Abs(place.y - floor - StandingHeight) < StandingSlack;
         _heardAtPosition = LinkWatch.Heard;
         _reckoned = 0f;
         _reckonedDistance = 0f;
@@ -708,6 +673,15 @@ internal class PredictiveInterpolation : MonoBehaviour {
             _velocity = Vector3.Lerp(_velocity, instantVel, velocityBlendFactor);
         }
         // If bunched and still moving, keep previous velocity estimate
+
+        // One who lands falls no further. The game stops its hero at once on a deck that carries them, and going on as
+        // fast as they fell until the next position came, the character sank into the deck by up to 0.6 at each landing
+        // (two test games, 12-25)
+        var stood = _stands;
+        _stands = Helper.Raycast2DHit(Origin + newPos, Vector2.down, LandingReach, TerrainMask, out _);
+        if (_stands && !stood && _velocity.y < 0f) {
+            _velocity.y = 0f;
+        }
 
         // 6. Commit State
         _lastServerPosition = newPos;

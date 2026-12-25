@@ -1477,7 +1477,7 @@ internal class ClientManager {
         // Update the values of the player objects in the packet. One who is on something that this game does not have,
         // or does not know yet, as the lifts of a room it just came into, stays where they last were
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.Position)) {
-            var carrier = playerUpdate.Carrier is { } id ? FindCarrier(id) : null;
+            var carrier = player != null ? FindCarrier(playerUpdate.Carrier, player) : null;
             if (carrier != null || playerUpdate.Carrier == null) {
                 _playerManager.UpdatePosition(
                     playerUpdate.Id, playerUpdate.Position, carrier, playerUpdate.ReceivedSequence
@@ -1807,7 +1807,7 @@ internal class ClientManager {
 
     /// <summary>
     /// Finds what carries the local player along, by whose place the others are told where they are: the ferryman's
-    /// boat or a lift.
+    /// boat, a lift or a floor. A lift that stands still is not one (see CoopSave.FindLiftUnder).
     /// </summary>
     /// <param name="hero">The hero.</param>
     /// <param name="place">Where they are from it, or in the room if nothing carries them.</param>
@@ -1819,21 +1819,50 @@ internal class ClientManager {
             return TravelBoat.CarrierId;
         }
 
-        if (_coopSave.FindLiftUnder(hero) is not { } lift) {
+        if (_coopSave.FindLiftUnder(hero) is { } lift) {
+            place -= lift.Body.position;
+            return lift.CarrierId;
+        }
+
+        if (CarryingFloor.Under(hero) is not { } floor || _coopSave.IsOfLift(floor.Transform)) {
             return null;
         }
 
-        place -= lift.Body.position;
-        return lift.CarrierId;
+        place -= floor.Transform.position;
+        return floor.CarrierId;
     }
 
     /// <summary>
     /// Finds what carries another player along as it is in this game (see <see cref="FindCarrierUnder"/>).
     /// </summary>
-    /// <param name="carrierId">The number that every game has for it.</param>
-    /// <returns>What moves of it, or null if this game does not have it or does not know it yet.</returns>
-    private Transform? FindCarrier(uint carrierId) =>
-        carrierId == TravelBoat.CarrierId ? TravelBoat.Here : _coopSave.FindLiftBody(carrierId);
+    /// <param name="carrierId">The number that every game has for it, or null for nothing.</param>
+    /// <param name="player">The player.</param>
+    /// <returns>What moves of it, or null if nothing carries them, or if this game does not have it or does not know it
+    /// yet.</returns>
+    private Transform? FindCarrier(uint? carrierId, ClientPlayerData player) {
+        var ride = carrierId == TravelBoat.CarrierId ? TravelBoat.Here :
+            carrierId is { } lift ? _coopSave.FindLiftBody(lift) : null;
+        if (ride != null || carrierId is not { } id) {
+            player.Floor = null;
+            return ride;
+        }
+
+        // Looked for once, as they step onto it
+        if (player.Floor == null || player.FloorId != id) {
+            player.Floor = CarryingFloor.Find(
+                id, player.PlayerContainer != null ? player.PlayerContainer.transform.position : default
+            );
+            if (player.Floor == null && player.FloorId != id) {
+                Logger.Info(
+                    $"{player.Username} is on a floor that this game does not have, and stays where they last were here"
+                );
+            }
+
+            player.FloorId = id;
+        }
+
+        return player.Floor;
+    }
 
     /// <summary>
     /// Callback method for the local player enters a scene. Used to network to the server that a scene is entered.

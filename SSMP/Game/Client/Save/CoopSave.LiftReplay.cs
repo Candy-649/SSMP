@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -399,6 +400,12 @@ internal partial class CoopSave {
             return null;
         }
     }
+
+    /// <summary>
+    /// Whether something is part of a lift of the room.
+    /// </summary>
+    public bool IsOfLift(Transform thing) =>
+        _lifts.Values.Any(lift => lift.Owner != null && thing.IsChildOf(lift.Transform));
 
     /// <summary>
     /// Finds what moves of the lift that another player rides, by the number that every game has for it.

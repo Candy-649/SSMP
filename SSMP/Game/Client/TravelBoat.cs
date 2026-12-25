@@ -44,7 +44,7 @@ internal static class TravelBoat {
     private const string SetAsideStateName = "Set Up Pos";
 
     /// <summary>
-    /// How far below the hero the deck of the boat may be, or the floor of a lift that they rode, for them to be on it,
+    /// How far below the hero the deck of the boat may be, or another floor that carries players, for them to be on it,
     /// in units: in a jump off it they still are.
     /// </summary>
     private const float DeckReach = 10f;
@@ -143,8 +143,16 @@ internal static class TravelBoat {
     /// <param name="carrier">The thing.</param>
     /// <param name="hero">Where in the room the hero is.</param>
     public static bool IsBelow(Transform carrier, Vector3 hero) =>
-        Helper.Raycast2DHit(hero, Vector2.down, DeckReach, TerrainMask, out var ground) &&
-        ground.collider.transform.IsChildOf(carrier);
+        GroundBelow(hero) is { } ground && ground.IsChildOf(carrier);
+
+    /// <summary>
+    /// Finds the ground below a hero, as far down as it may be from them in a jump off it.
+    /// </summary>
+    /// <param name="hero">Where in the room the hero is.</param>
+    public static Transform? GroundBelow(Vector3 hero) =>
+        Helper.Raycast2DHit(hero, Vector2.down, DeckReach, TerrainMask, out var ground)
+            ? ground.collider.transform
+            : null;
 
     /// <summary>
     /// Takes the boat of a room that loads, while it still lies in its place.

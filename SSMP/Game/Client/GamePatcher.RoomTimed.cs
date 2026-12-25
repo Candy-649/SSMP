@@ -52,6 +52,12 @@ namespace SSMP.Game.Client;
 ///   was up to 0.6 higher or lower in one game than in another, and a partner on it stood in the air or in it. They
 ///   sway by the time of the room in a session, from a place that the dice of the room give (see GamePatcher.RoomDice;
 ///   the user, 12-17).
+/// - The things that sway about by a sum of waves (AmbientSway) and that a player can touch, creatures aside: the deck
+///   of the submarine in the 15 rooms of the bay that have it, the pods to bounce off and hook on to of other rooms,
+///   buoys, cages (census of 12-25: 1945 in all, most of them lamps and chains that only hang there). Each went by the
+///   time since its game started it, from a place that it rolled for itself: in a rough sea the deck was 0.4 higher or
+///   lower in one game than in another half of the time, and 1 at most. As the floating platforms, they sway by the
+///   time of the room in a session, from a place that the dice of the room give (the user, 12-25).
 /// </summary>
 internal partial class GamePatcher {
     /// <summary>
@@ -111,6 +117,9 @@ internal partial class GamePatcher {
             _hooks.Change(type, method, il => ILSwayByRoomTime(il, type, method));
         }
 
+        _hooks.Add(typeof(AmbientSway), "OnUpdate", OnSwayUpdate);
+        _hooks.Add(typeof(AmbientSway), "StartSway", OnSwayGoesOn);
+        _hooks.Add(typeof(AmbientSway), "ResumeSway", OnSwayGoesOn);
         _hooks.Add(typeof(TimedTicker), "UpdateTickTimed", OnTickerUpdate);
         _hooks.Add(typeof(BounceBubbleSpawner), "OnEnable", OnBubblePlantEnable);
         _hooks.Add(typeof(BounceBubbleSpawner), "Start", OnBubblePlantStart);
@@ -403,6 +412,32 @@ internal partial class GamePatcher {
         if (found == 0) {
             Logger.Warn($"{type.Name}#{method} no longer sways by the time the game has been running");
         }
+    }
+
+    /// <summary>
+    /// Hook for the frame of a thing that sways about, which goes by the time of the room in a session if a player can
+    /// touch it (see <see cref="OnSwayStart"/>).
+    /// </summary>
+    private void OnSwayUpdate(Action<AmbientSway> orig, AmbientSway self) {
+        if (_netClient.IsConnected && self.active && RoomTimed.Contains(self)) {
+            // The game adds the length of the frame. One that moves so many times a second does so again no later than
+            // that from now: set back with the time of the room, it would stand still until that time comes again
+            self.time = RoomTimeNow - Time.deltaTime;
+            self.nextUpdateTime = Mathf.Min(
+                self.nextUpdateTime, self.time + self.updateOffset + 1f / self.profile.Fps
+            );
+        }
+
+        orig(self);
+    }
+
+    /// <summary>
+    /// Hook for a thing that a state machine stopped and has sway about again from where it is, like the fleas that
+    /// swim: it goes by itself from then on, as the time of the room would have it somewhere else at once.
+    /// </summary>
+    private static void OnSwayGoesOn(Action<AmbientSway> orig, AmbientSway self) {
+        RoomTimed.Remove(self);
+        orig(self);
     }
 
     /// <summary>

@@ -115,6 +115,13 @@ internal class ClientPlayerData {
     private PositionSequence? _positionSequence;
 
     /// <summary>
+    /// The floor of this game that carries the player along (see <see cref="CarryingFloor"/>), or null while none does,
+    /// and the number that every game has for it.
+    /// </summary>
+    public Transform? Floor { get; set; }
+    public uint FloorId { get; set; }
+
+    /// <summary>
     /// The current team of the player.
     /// </summary>
     public Team Team { get; set; }
