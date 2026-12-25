@@ -1,6 +1,7 @@
 using System;
 using SSMP.Game.Client;
 using SSMP.Game.Client.Skin;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -293,6 +294,14 @@ internal class HeroHiddenWatcher : MonoBehaviour {
             _lookedForFsm = true;
             _fsm = HeroHidden.FindHoldFsm(GetComponents<PlayMakerFSM>());
             _body = GetComponent<MeshRenderer>();
+        }
+
+        // Hornet's sprite is off for as long as the player plays the Knight, whose look says whether he is drawn (see
+        // KnightLook)
+        if (LocalKnight.Body != null) {
+            _hiddenByTheRoom = false;
+            _hidden = false;
+            return;
         }
 
         // What the room hid lasts until the sprite shows again, whoever shows it

@@ -412,6 +412,50 @@ internal class LookInfo {
     /// What the look shows, as its kind writes it.
     /// </summary>
     public byte[] Info { get; init; } = [];
+
+    /// <summary>
+    /// The most bytes that a look goes over the network with, whose count is a byte.
+    /// </summary>
+    private const int MostBytes = byte.MaxValue;
+
+    /// <summary>
+    /// Adds a look to those of an update. One of more bytes than a look goes with goes as several of its kind, each full
+    /// but the last.
+    /// </summary>
+    /// <param name="looks">The looks of the update.</param>
+    /// <param name="kind">The kind of look.</param>
+    /// <param name="info">What it shows.</param>
+    public static void AddTo(List<LookInfo> looks, byte kind, byte[] info) {
+        var from = 0;
+        for (; info.Length - from >= MostBytes; from += MostBytes) {
+            looks.Add(new LookInfo { Kind = kind, Info = info[from..(from + MostBytes)] });
+        }
+
+        looks.Add(new LookInfo { Kind = kind, Info = from == 0 ? info : info[from..] });
+    }
+
+    /// <summary>
+    /// The looks of an update, those that went as several put together again (see <see cref="AddTo"/>).
+    /// </summary>
+    /// <param name="looks">The looks as they came.</param>
+    public static IEnumerable<LookInfo> PutTogether(List<LookInfo> looks) {
+        List<byte>? whole = null;
+        foreach (var look in looks) {
+            if (look.Info.Length == MostBytes) {
+                (whole ??= []).AddRange(look.Info);
+                continue;
+            }
+
+            if (whole == null) {
+                yield return look;
+                continue;
+            }
+
+            whole.AddRange(look.Info);
+            yield return new LookInfo { Kind = look.Kind, Info = whole.ToArray() };
+            whole = null;
+        }
+    }
 }
 
 /// <summary>

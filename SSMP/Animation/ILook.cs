@@ -96,4 +96,10 @@ internal enum LookKind : byte {
     /// What the hero carries for a delivery, like the gravy dripping off it (see Effects.DeliveryLooks).
     /// </summary>
     Deliveries,
+
+    /// <summary>
+    /// The Knight, whom the player plays in Hornet's place with KnightInSilksong, and what he brings out (see
+    /// Effects.KnightLook).
+    /// </summary>
+    Knight,
 }

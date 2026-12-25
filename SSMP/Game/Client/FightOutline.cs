@@ -169,9 +169,10 @@ internal class FightOutline {
         }
 
         var colour = PlayerManager.OwnColour(_modSettings);
-        if (_outline == null || _outline.transform.parent != hero.transform) {
+        var body = LocalKnight.BodyOf(hero);
+        if (_outline == null || _outline.transform.parent != body.transform) {
             Remove();
-            _outline = OwnFigureOutline.Attach(hero.gameObject, colour, Reach);
+            _outline = OwnFigureOutline.Attach(body, colour, Reach);
             if (_outline == null) {
                 return;
             }

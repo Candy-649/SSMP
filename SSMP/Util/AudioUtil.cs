@@ -25,6 +25,35 @@ internal static class AudioUtil {
     }
 
     /// <summary>
+    /// Adds an audio source to an object that is heard from where the object is, as the game's own sounds are: with the
+    /// positional settings of the game's default audio source.
+    /// </summary>
+    /// <param name="gameObject">The object.</param>
+    /// <returns>The audio source, which plays nothing yet.</returns>
+    public static AudioSource AddPositionalSource(GameObject gameObject) {
+        var source = gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+
+        var prefab = Audio.DefaultAudioSourcePrefab;
+        if (prefab != null) {
+            source.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
+            source.spatialBlend = prefab.spatialBlend;
+            source.rolloffMode = prefab.rolloffMode;
+            source.minDistance = prefab.minDistance;
+            source.maxDistance = prefab.maxDistance;
+            source.dopplerLevel = prefab.dopplerLevel;
+            if (prefab.rolloffMode == AudioRolloffMode.Custom) {
+                source.SetCustomCurve(
+                    AudioSourceCurveType.CustomRolloff,
+                    prefab.GetCustomCurve(AudioSourceCurveType.CustomRolloff)
+                );
+            }
+        }
+
+        return source;
+    }
+
+    /// <summary>
     /// Play the given audio event positionally at the given player object's position with a random clip from the
     /// random audio clip action. And destroy it after it is done playing.
     /// </summary>

@@ -120,7 +120,7 @@ internal static class HeroCopies {
     /// </summary>
     /// <param name="parent">The clean part.</param>
     /// <param name="child">The child of the hero's part.</param>
-    private static Transform? SameChild(Transform parent, Transform child) {
+    internal static Transform? SameChild(Transform parent, Transform child) {
         var place = 0;
         var siblings = child.parent;
         for (var i = 0; i < siblings.childCount && siblings.GetChild(i) != child; i++) {
@@ -404,6 +404,33 @@ internal static class HeroCopies {
 
         // The embers and their sound of the element of that player's needle, rather than of the local one's
         Tools.ImbuedNail.SetCopyParts(copy, character);
+    }
+
+    /// <summary>
+    /// Makes a copy of one picture, or one particle system, of an object that only shows: without what is under it, and
+    /// without all that does something.
+    /// </summary>
+    /// <param name="original">The picture.</param>
+    /// <returns>The copy, switched off and in the holder.</returns>
+    public static GameObject PictureOf(Renderer original) {
+        var copy = Object.Instantiate(original.gameObject, Holder(), false);
+        copy.name = original.name;
+        copy.SetActive(false);
+        for (var i = copy.transform.childCount - 1; i >= 0; i--) {
+            Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
+        }
+
+        // From the last on, as what needs another part comes after it
+        var parts = copy.GetComponents<Component>();
+        for (var i = parts.Length - 1; i >= 0; i--) {
+            if (parts[i] is not (null or Transform or Renderer or MeshFilter or tk2dBaseSprite or tk2dSpriteAnimator
+                or ParticleSystem or Animator)) {
+                Object.DestroyImmediate(parts[i]);
+            }
+        }
+
+        PlayUnseen(copy);
+        return copy;
     }
 
     /// <summary>

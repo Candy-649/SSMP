@@ -795,6 +795,9 @@ internal class AnimationManager {
         // The dust that the game raises anew under the hero as they land, jump or dash back
         { AnimationClip.HeroDust, HeroDust.Instance },
 
+        // The sounds that the Knight, whom a player can play in Hornet's place, makes once
+        { AnimationClip.KnightSound, KnightSounds.Instance },
+
         // What the round of a game that each player plays on their own shows, for the players who watch it
         { AnimationClip.MinigameView, MinigameView.Instance },
 
@@ -843,6 +846,9 @@ internal class AnimationManager {
 
         // A figure of the hero that the room shows in its place
         { LookKind.RoomFigure, HeroRoomFigure.Instance },
+
+        // The Knight, whom the player plays in Hornet's place
+        { LookKind.Knight, KnightLook.Instance },
     };
 
     #endregion
@@ -1053,6 +1059,7 @@ internal class AnimationManager {
 
         EventHooks.UseLavaBell += OnMagmaBell;
 
+        KnightLook.Watch();
         ToolCopies.Install();
         ToolCopies.MessageReady += OnToolMessage;
         ThrownTool.ForgetGone();
@@ -1121,7 +1128,9 @@ internal class AnimationManager {
 
         if (animationEffect != null) {
             var playerObject = _playerManager.GetPlayerObject(id);
-            if (!playerObject) {
+
+            // Hornet plays on unseen in the game of a player who plays the Knight, with what comes with her clips
+            if (!playerObject || ClipEnumNames.ContainsSecond(animationClip) && KnightLook.Shows(playerObject)) {
                 return;
             }
 
@@ -1222,8 +1231,9 @@ internal class AnimationManager {
         // Their storm is over as they start another clip, whether or not their figure shows it (see ThreadStorm)
         ThreadStorm.OnCharacterClip(playerObject!, id, clipName);
 
-        // The body of a player lying in their cocoon is kept off the screen, which playing a clip on it would undo
-        if (CoopSave.HoldsBackAnimation(id, clipName)) {
+        // The body of a player lying in their cocoon is kept off the screen, which playing a clip on it would undo, and
+        // one that shows the Knight plays his clips
+        if (CoopSave.HoldsBackAnimation(id, clipName) || KnightLook.Shows(playerObject)) {
             return false;
         }
 
@@ -1494,7 +1504,7 @@ internal class AnimationManager {
         foreach (var (kind, effect) in LookEffects) {
             try {
                 if (effect.LocalLook() is { } info) {
-                    looks.Add(new LookInfo { Kind = (byte) kind, Info = info });
+                    LookInfo.AddTo(looks, (byte) kind, info);
                 }
             } catch (Exception e) {
                 PartSteps.Tell($"say the look '{kind}' of the hero to the other players", e);
@@ -1532,7 +1542,7 @@ internal class AnimationManager {
         var first = !_looksShown.TryGetValue(id, out var wasShown);
 
         uint shown = 0;
-        foreach (var look in looks) {
+        foreach (var look in LookInfo.PutTogether(looks)) {
             var kind = (LookKind) look.Kind;
             if (!LookEffects.TryGetValue(kind, out var effect)) {
                 continue;
@@ -1567,6 +1577,10 @@ internal class AnimationManager {
             }
 
             EndLook(kind, effect, playerObject!);
+            if (kind == LookKind.Knight) {
+                // The character plays Hornet's clips again, from the next word of them on
+                _clipChangesHeard.Remove(id);
+            }
         }
 
         _looksShown[id] = shown;
@@ -1797,6 +1811,7 @@ internal class AnimationManager {
         HeroDust.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroDust, effectInfo));
         HeroHarpoon.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroHarpoon, effectInfo));
         HeroHit.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroHit, effectInfo));
+        KnightSounds.Watch(effectInfo => SendSubAnimation(AnimationClip.KnightSound, effectInfo));
         WitchLash.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.WitchLash, effectInfo));
         WitchHeal.Watch(effectInfo => SendSubAnimation(AnimationClip.WitchHeal, effectInfo));
         BeamShot.Watch(hc, OnToolMessage);

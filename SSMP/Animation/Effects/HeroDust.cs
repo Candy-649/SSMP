@@ -178,6 +178,20 @@ internal class HeroDust : AnimationEffect, ILook {
     }
 
     /// <summary>
+    /// The Knight of the local player raises something: he lands with the dust that Hornet lands with, which the mod
+    /// that he is of gave him (see <see cref="KnightLook"/>).
+    /// </summary>
+    /// <param name="prefab">What he raises.</param>
+    public static void OnKnightRaises(GameObject prefab) {
+        var hero = HeroController.instance;
+        if (prefab == hero.softLandingEffectPrefab) {
+            Send([(byte) Kind.SoftLand, (byte) PlayerData.instance.environmentType]);
+        } else if (prefab == hero.hardLandingEffectPrefab) {
+            Send([(byte) Kind.HardLand, (byte) PlayerData.instance.environmentType]);
+        }
+    }
+
+    /// <summary>
     /// The dust of a jump starts, which is the local hero's when they are its owner. What it raises depends on how the
     /// hero moves.
     /// </summary>

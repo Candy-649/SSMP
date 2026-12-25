@@ -243,6 +243,9 @@ public static class EventHooks {
         );
 
         Hooks.Add(typeof(HeroController), nameof(HeroController.Update), OnHeroControllerUpdate);
+        if (LocalKnight.ControllerType is { } knight) {
+            Hooks.Add(knight, "Update", OnKnightUpdate);
+        }
 
         Hooks.Add(typeof(HeroController), nameof(HeroController.Die), OnHeroControllerDie);
 
@@ -422,6 +425,23 @@ public static class EventHooks {
             Game.Client.MoveWatch.End(own, Game.Client.MoveWatch.HeroUpdate);
         }
 
+        RunHeroControllerUpdate(self);
+    }
+
+    /// <summary>
+    /// The frame of the Knight while the local player plays him (see <see cref="LocalKnight"/>): Hornet's own code is
+    /// switched off meanwhile and has none, but she is still brought along to where he is, and all that the mod does
+    /// on a frame of the hero goes on, as the player is as much in the game as before.
+    /// </summary>
+    private static void OnKnightUpdate(Action<UnityEngine.MonoBehaviour> orig, UnityEngine.MonoBehaviour self) {
+        orig(self);
+        RunHeroControllerUpdate(HeroController.instance);
+    }
+
+    /// <summary>
+    /// Runs what the mod does on each frame of the hero.
+    /// </summary>
+    private static void RunHeroControllerUpdate(HeroController self) {
         // One at a time, because this is the heartbeat of the whole mod. Nearly everything that ever has to let a
         // player go again hangs off this event - the end of a wait for the other player, the end of a line of
         // dialogue nobody can close, the end of a ride - and calling them the ordinary way hands an exception in any

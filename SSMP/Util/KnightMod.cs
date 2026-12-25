@@ -7,9 +7,9 @@ namespace SSMP.Util;
 
 /// <summary>
 /// KnightInSilksong, the mod that lets a player play the Knight beside Hornet: whether this game runs it, how a joining
-/// game tells the host that it does, and the rule of a room that only games that run it may join (the user, 12-19). A
-/// player's Knight is not shown to the others yet: such a room, whose players all run the mod, is what that will stand
-/// on.
+/// game tells the host that it does, the rule of a room that only games that run it may join (the user, 12-19), and what
+/// it draws the Knight with. The Knight of a player shows as he is in every game that runs the mod, which brings his
+/// pictures along (see Animation.Effects.KnightLook); any other game shows Hornet in his place.
 /// </summary>
 internal static class KnightMod {
     /// <summary>
@@ -39,6 +39,15 @@ internal static class KnightMod {
     /// Whether this game runs the mod.
     /// </summary>
     public static bool IsLoaded => Chainloader.PluginInfos.ContainsKey(PluginGuid);
+
+    /// <summary>
+    /// What the mod draws the Knight and all that he does with, by the names it loaded it by, or null in a game without
+    /// the mod.
+    /// </summary>
+    public static Dictionary<string, GameObject>? Loaded =>
+        Chainloader.PluginInfos.TryGetValue(PluginGuid, out var info)
+            ? info.Instance.GetType().GetField("loaded_gos")?.GetValue(null) as Dictionary<string, GameObject>
+            : null;
 
     /// <summary>
     /// What a joining game sends to say that it runs the mod: the mod with its version, or nothing where the game

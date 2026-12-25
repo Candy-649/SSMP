@@ -1752,7 +1752,7 @@ internal class ClientManager {
         _animationManager.SendClipState();
         _animationManager.SendLooks();
 
-        var heroTransform = HeroController.instance.transform;
+        var heroTransform = LocalKnight.BodyOf(self).transform;
 
         // Which way the player faces in the world: on a platform that is turned around they are turned the other way
         // under it (HeroController.TrySetGlobalScaleX)
@@ -1813,7 +1813,7 @@ internal class ClientManager {
     /// <param name="place">Where they are from it, or in the room if nothing carries them.</param>
     /// <returns>The number that every game has for it, or null if nothing carries them.</returns>
     private uint? FindCarrierUnder(HeroController hero, out Vector3 place) {
-        place = hero.transform.position;
+        place = LocalKnight.BodyOf(hero).transform.position;
         if (TravelBoat.Carries(place, out var onBoat)) {
             place = onBoat;
             return TravelBoat.CarrierId;
@@ -1883,7 +1883,7 @@ internal class ClientManager {
 
         // If we do have a HeroController instance, use its values
         if (HeroController.instance) {
-            var transform = HeroController.instance.transform;
+            var transform = LocalKnight.BodyOf(HeroController.instance).transform;
             var transformPos = transform.position;
 
             position = new Math_Vector2(transformPos.x, transformPos.y);

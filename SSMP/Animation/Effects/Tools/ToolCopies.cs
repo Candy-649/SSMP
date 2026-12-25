@@ -1330,6 +1330,7 @@ internal static class ToolCopies {
         }
 
         try {
+            KnightLook.OnSpawn(prefab!, spawned);
             if (_throwPrefab != null && prefab == _throwPrefab && _thrown == null) {
                 _thrown = spawned;
             } else if (twinned) {

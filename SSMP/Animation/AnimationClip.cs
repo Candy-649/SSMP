@@ -909,5 +909,10 @@ internal enum AnimationClip {
     /// <summary>
     /// Which way the silk of a round of a bind faces, told as the game turns it (see Effects.BindSilkTurn)
     /// </summary>
-    BindSilkTurn
+    BindSilkTurn,
+
+    /// <summary>
+    /// A sound that the Knight of a player who plays him makes once (see Effects.KnightSounds)
+    /// </summary>
+    KnightSound
 }

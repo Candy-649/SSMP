@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Reflection;
-using GlobalSettings;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
+using SSMP.Util;
 using UnityEngine;
 using AnimationClip = SSMP.Animation.AnimationClip;
 using Logger = SSMP.Logging.Logger;
@@ -396,30 +396,12 @@ internal sealed class NeedolinRemoteAudioPlayer : MonoBehaviour {
     }
 
     /// <summary>
-    /// Adds a looping audio source that copies the positional settings of the game's default audio source.
+    /// Adds a looping audio source that is heard from where the player is.
     /// </summary>
     private static AudioSource CreateSource(GameObject audioObject) {
-        var source = audioObject.AddComponent<AudioSource>();
-        source.playOnAwake = false;
+        var source = AudioUtil.AddPositionalSource(audioObject);
         source.loop = true;
         source.volume = 0f;
-
-        var prefab = Audio.DefaultAudioSourcePrefab;
-        if (prefab != null) {
-            source.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
-            source.spatialBlend = prefab.spatialBlend;
-            source.rolloffMode = prefab.rolloffMode;
-            source.minDistance = prefab.minDistance;
-            source.maxDistance = prefab.maxDistance;
-            source.dopplerLevel = prefab.dopplerLevel;
-            if (prefab.rolloffMode == AudioRolloffMode.Custom) {
-                source.SetCustomCurve(
-                    AudioSourceCurveType.CustomRolloff,
-                    prefab.GetCustomCurve(AudioSourceCurveType.CustomRolloff)
-                );
-            }
-        }
-
         return source;
     }
 

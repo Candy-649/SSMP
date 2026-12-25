@@ -597,8 +597,8 @@ internal class HeroChildEffects : AnimationEffect, ILook {
     /// the copy of the stand-in is on, which shows in its place, while a creature holds them or the room has them (see
     /// <see cref="HeroHidden"/>), while the room shows them by a figure of its own (see
     /// <see cref="HeroRoomFigure"/>), while the curse of a bind shows in its place (see
-    /// <see cref="Bind.ShowsCurse"/>), and while the whip of a lash pulls them in (see <see cref="WitchLash"/>) - and
-    /// shows it otherwise.
+    /// <see cref="Bind.ShowsCurse"/>), while the whip of a lash pulls them in (see <see cref="WitchLash"/>), and while
+    /// the Knight whom it shows is not drawn (see <see cref="KnightShown"/>) - and shows it otherwise.
     /// </summary>
     internal static void ShowBodyUnlessHidden(GameObject playerObject) {
         if (!playerObject.TryGetComponent<MeshRenderer>(out var body)) {
@@ -608,7 +608,8 @@ internal class HeroChildEffects : AnimationEffect, ILook {
         var standIn = playerObject.transform.Find(StandInPath);
         body.enabled = (standIn == null || !standIn.gameObject.activeSelf) && !HeroHidden.IsHidden(playerObject) &&
                        !HeroRoomFigure.IsShown(playerObject) && !Bind.ShowsCurse(playerObject) &&
-                       !WitchLash.Shows(playerObject);
+                       !WitchLash.Shows(playerObject) &&
+                       !(playerObject.TryGetComponent<KnightShown>(out var knight) && knight.HidesBody);
     }
 
     /// <summary>
