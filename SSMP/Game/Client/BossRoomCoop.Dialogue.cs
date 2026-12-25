@@ -111,6 +111,11 @@ internal partial class BossRoomCoop {
     private readonly HeroHold _wordsHold = new(isSafe: false);
 
     /// <summary>
+    /// The state of the state machine of the health display in which it is away.
+    /// </summary>
+    private const string HealthAwayState = "Out";
+
+    /// <summary>
     /// When the local player next checks whether the rooms that other players wait at can still get to their fight.
     /// </summary>
     private float _nextFightReachCheckTime;
@@ -488,7 +493,8 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Gives control back to the local player while their room waits for the other players, so that they can move and
-    /// pause instead of standing still for as long as that takes. What was changed is remembered to restore it.
+    /// pause instead of standing still for as long as that takes, and shows them their health, which a talk or an
+    /// inspection put away. What was changed is remembered to restore it.
     /// </summary>
     private static void FreeHero(FreedHero freed) {
         HeroHold.IsChangingHero = true;
@@ -501,6 +507,16 @@ internal partial class BossRoomCoop {
                     freed.Interaction = InteractManager.BlockingInteractable;
                     heroController.RegainControl();
                     freed.RegainedControl = true;
+
+                    // The game shows it again only as the roar of the boss ends the interaction by force. Where the
+                    // fight began at the scene host's word, before what waited here went on (see RestoreHero), there
+                    // was none left to end, and the partner fought without the display until they went down (their log
+                    // of 12-25, 22:31:00.911 to 22:31:30.979)
+                    freed.ShowedHealth = GameCameras.instance.hudCanvasSlideOut.ActiveStateName == HealthAwayState;
+                    if (freed.ShowedHealth) {
+                        GameCameras.instance.HUDIn();
+                    }
+
                     if (freed.Interaction != null) {
                         Logger.Info($"Giving control back to the waiting player ends their interaction with " +
                                     $"'{freed.Interaction.name}' until the wait is over");
@@ -533,6 +549,9 @@ internal partial class BossRoomCoop {
             if (heroController != null) {
                 if (freed.RegainedControl) {
                     heroController.RelinquishControl();
+                    if (freed.ShowedHealth) {
+                        GameCameras.instance.HUDOut();
+                    }
 
                     // The game ends an interaction by force when the player is interrupted
                     // (InteractManager.OnHeroInterrupted), like by the roar of the boss that the inspection led to, and
@@ -559,6 +578,7 @@ internal partial class BossRoomCoop {
         freed.RegainedControl = false;
         freed.StartedAnimation = false;
         freed.EnabledPause = false;
+        freed.ShowedHealth = false;
         freed.Interaction = null;
     }
 
@@ -904,5 +924,10 @@ internal partial class BossRoomCoop {
         /// The interaction that held the local player when control was given back, which that ended.
         /// </summary>
         public InteractableBase? Interaction;
+
+        /// <summary>
+        /// Whether the display of the local player's health, which was away, was shown again while waiting.
+        /// </summary>
+        public bool ShowedHealth;
     }
 }

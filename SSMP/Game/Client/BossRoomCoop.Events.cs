@@ -161,6 +161,14 @@ internal partial class BossRoomCoop {
             return;
         }
 
+        // What a talk tells the boss as it ends comes in each game from the talk of its own player, and waits there
+        // until every player is through theirs (see TryHoldFightGate). Passed on, it began the fight as the first
+        // player was through, and the roar cut off the scene host's player, who still read (both logs of 12-25,
+        // 22:31:14.729 and 22:31:14.813)
+        if (_dialogueFsms.Contains(self)) {
+            return;
+        }
+
         // Objects may send an event every frame
         var path = ScenePath.Get(room.Root);
         var key = path + "\n" + eventName;
