@@ -3084,6 +3084,7 @@ internal partial class CoopSave {
                 rescue.HitsBy.TryGetValue(player.Id, out var before) ? before : 0, update.Part
             );
             rescue.Hits = rescue.HitsBy.Values.Sum();
+            Logger.Info($"A hit of {player.Username} reached this player's cocoon: {rescue.Hits} of {needed}");
 
             // The hit the member landed, shown on this side of it too. The silk it drew went to them.
             if (_rescueOwnCocoon != null) {
@@ -3123,11 +3124,10 @@ internal partial class CoopSave {
         // A hit about some earlier death of this player is not a hit on the cocoon lying here now. These messages
         // are resent until they arrive and are never dropped for a newer one, so one written about a death that is
         // already over can still turn up - and taken at face value it opened this cocoon the instant it appeared.
-        if (_rescue is { Outcome: RescueOutcome.Waiting } lying) {
-            Logger.Info(
-                $"Ignoring a hit on a cocoon of an earlier death ({update.Key}), this one being {lying.Key}"
-            );
-        }
+        Logger.Info(
+            $"Ignoring a hit of {player.Username} on a cocoon of an earlier death ({update.Key}), " +
+            (_rescue is { Outcome: RescueOutcome.Waiting } lying ? $"this one being {lying.Key}" : "nobody lying in it")
+        );
     }
 
     /// <summary>
@@ -3309,6 +3309,7 @@ internal partial class CoopSave {
         }
 
         waiting.OwnHits++;
+        Logger.Info($"A hit of this player reached the cocoon of player {playerId}: {waiting.Hits} of {RescueHits}");
 
         if (HeroController.instance is { } hero) {
             hero.SilkGain(hit);

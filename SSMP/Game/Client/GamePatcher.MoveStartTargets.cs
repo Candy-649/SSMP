@@ -1175,6 +1175,32 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
+    /// Has a creature that moves after a player all along (see <see cref="KeepAfterTarget"/>), in the game that runs
+    /// it, go after the nearest player of the room once it no longer keeps the one it went after (see
+    /// <see cref="KeptTarget"/>) and nobody is within its reach that it notices, as the game has it go after its one
+    /// player however far away. Left after the one it no longer kept, a hook flyer of the flying ships hung for 34 s
+    /// at an edge that it cannot pass, after the partner two screens off, over the head of the user (the user's log of
+    /// 12-25, 22:08:23.379).
+    /// </summary>
+    /// <param name="machine">The state machine that moves it.</param>
+    private static void GoAfterNearestInRoom(PlayMakerFSM machine) {
+        var owner = GetEnemyTargetOwner(machine.gameObject);
+        if (owner == null || owner.GetComponent<HealthManager>() == null ||
+            !Entity.OwnCreatures.RunsHere(machine.gameObject) || KeptTarget(owner) != null ||
+            FindReachablePlayers(owner).Count > 0 ||
+            PlayerTargetRegistry.GetNearestPlayer(owner) is not { } nearest ||
+            nearest == (GetApprovedEnemyTarget(owner) ?? LocalPlayerObject())) {
+            return;
+        }
+
+        Logger.Info(
+            $"{owner.name} goes after {DescribePlayer(nearest)}, the nearest player of the room, as it moves after a " +
+            "player and has none within its reach"
+        );
+        ApproveEnemyTarget(owner, nearest);
+    }
+
+    /// <summary>
     /// Whether a state holds an action that aims at a player, which is pointed at the player its creature goes after
     /// (see ActionRegistry.IsRetargeted).
     /// </summary>

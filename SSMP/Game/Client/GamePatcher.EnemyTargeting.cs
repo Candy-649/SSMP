@@ -542,11 +542,13 @@ internal partial class GamePatcher {
     /// what it does now. Pointed only as the state started, it went on after the one before to the end of the state: a
     /// slasher of the ward turned to the user 0.5 s into its chase and flew on after the partner for 4.0 s, whom its
     /// attack, which asks about the one it goes after, did not see beside it (the partner's log of 11-29, 20:36:11.432
-    /// and 20:36:14.899; 35 times in the two logs of that day, 17 of them for more than 0.3 s).
+    /// and 20:36:14.899; 35 times in the two logs of that day, 17 of them for more than 0.3 s). With nobody within its
+    /// reach it goes after the nearest player of the room (see <see cref="GoAfterNearestInRoom"/>).
     /// </summary>
     /// <param name="machine">The state machine.</param>
     public static void KeepAfterTarget(PlayMakerFSM machine) {
         LookAsItAims(machine);
+        GoAfterNearestInRoom(machine);
         PointNow(machine);
     }
 
@@ -654,7 +656,7 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Takes a player away from every enemy that had settled on them.
+    /// Takes a player who went down, or out of the room, away from every enemy that had settled on them.
     ///
     /// Leaving them off the list of people worth going after is not enough on its own: an enemy no longer keeps them
     /// (KeepsTarget), but what it aims at for it aims at the one it settled on until it settles on someone else, and
@@ -685,18 +687,21 @@ internal partial class GamePatcher {
             EnemyApprovedTargets.Remove(owner);
         }
 
-        Logger.Info($"{owners.Count} enemy(s) were going after a player who is now down, and have been let go");
+        Logger.Info(
+            $"{owners.Count} enemy(s) were going after a player who is now down or gone from the room, and have been " +
+            "let go"
+        );
     }
 
     /// <summary>
-    /// Has the creatures that every game runs by itself which went after a player who went down, or, while that is this
-    /// game's player, after no one in particular (see CoopSave.AimedAtHere), go after whoever still stands nearest to
+    /// Has the creatures that every game runs by itself which went after a player who went down or left, or, while that
+    /// is this game's player, after no one in particular (see CoopSave.AimedAtHere), go after whoever stands nearest to
     /// each of them, in every game as it comes to know of it, also with what they aim at in the midst of a state. Let
     /// go of in the one game, as one that went after the figure of the partner, and not in hers, where it went after no
     /// one in particular, the boss with the splinters struck at the user in the user's game, and on at the partner, who
     /// lay there, in hers, 9.8 apart (both logs of 11-29, 21:21:02.8).
     /// </summary>
-    /// <param name="player">The player who went down.</param>
+    /// <param name="player">The player who went down or left.</param>
     private static void TurnOwnCreaturesAwayFrom(GameObject player) {
         var hero = LocalPlayerObject();
         var turned = new HashSet<GameObject>();

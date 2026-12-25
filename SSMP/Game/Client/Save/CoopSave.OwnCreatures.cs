@@ -90,7 +90,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// What an update of a creature that every game runs by itself is when it tells a member who has just come in
-    /// which state it is in here (see TellOwnState), which their own takes as it comes, wherever it is.
+    /// which state it is in here (see TellOwnState), which their own takes as it comes, wherever it is. So is a member
+    /// told in whose game it came into what kills it, and all that is said here of one who has just come in goes for
+    /// them too, but for the health, which both games know (see AskWhereItIs).
     /// </summary>
     private const ushort OwnToldPart = 9;
 
@@ -818,8 +820,19 @@ internal partial class CoopSave {
     ];
 
     /// <summary>
+    /// The kinds of actions that set how fast their creature goes, or keep that within a limit.
+    /// </summary>
+    private static readonly string[] SpeedActionTypes = ["SetVelocity2d", "SetVelocityByScale", "ClampVelocity2D"];
+
+    /// <summary>
     /// The kinds of actions of a search (see <see cref="Searches"/>): those that look, reckon, roll or pick, set what
-    /// their state machine keeps, or put or turn something, as the next round puts it anew. Those that roll are the
+    /// their state machine keeps or how fast their creature goes, or put or turn something, as the next round does
+    /// anew. A pirate that jumped off its ship and fell past the rings looked for one to hook on to some 1000 times in
+    /// a frame, as often as the game lets a state machine go round, and its fall, which holds its speed
+    /// (SetVelocityByScale, ClampVelocity2D, then missing here), had every round told: it held the partner's game 1 s,
+    /// a second one another, and all that she did for the next 46 s reached the user at once after it: they lay in the
+    /// cocoon that she had long opened, and gave up 0.6 s before (both logs of 12-25, 22:09:38.303 to 22:10:26.310).
+    /// Those that roll are the
     /// dice's own list but for what makes, flings, sounds or walks (<see cref="NoSearchRollStarts"/>), so that one the
     /// dice learn is part of a search too: the last boss, which tries up to 100 places in a frame and flips on which
     /// side of the player each is (RandomlyFlipFloat, then missing here), told every one of them where none fitted,
@@ -832,17 +845,18 @@ internal partial class CoopSave {
         "SetVector2XY", "SetVector3XYZ", "SetVector2Value", "SetVector3Value", "Vector2Multiply",
         "ConvertAngleToVector2", "DistanceBetweenPoints", "GetDifferenceBetweenFloats", "NextFrameEvent",
         "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
-        "SetPositionToObject2D", "Translate", "FaceObjectV2"
+        "SetPositionToObject2D", "Translate", "FaceObjectV2", "GameObjectIsNull", "GetTrackTriggerClosestObject",
+        ..SpeedActionTypes
     ];
 
     /// <summary>
-    /// Those of <see cref="SearchActionTypes"/> that put, turn or show something, which stays to be seen while a search
-    /// waits for the next frame (see <see cref="TriesUnseen"/>).
+    /// Those of <see cref="SearchActionTypes"/> that put, turn, move or show something, which stays to be seen while a
+    /// search waits for the next frame (see <see cref="TriesUnseen"/>).
     /// </summary>
     private static readonly HashSet<string> SearchPutTypes = [
         "SetMeshRenderer", "SetPosition", "SetPosition2d", "SetPosition2D", "SetPositionToObject",
         "SetPositionToObject2D", "Translate", "TranslateRandom", "FaceObjectV2", "RandomlyFlipScale",
-        "RandomlyFlipYScale", "SetRandomRotation", "Tk2dSpriteSetIdRandom"
+        "RandomlyFlipYScale", "SetRandomRotation", "Tk2dSpriteSetIdRandom", ..SpeedActionTypes
     ];
 
     /// <summary>
@@ -967,6 +981,18 @@ internal partial class CoopSave {
                 }
 
                 EnterOwnState(orig, self, toState);
+
+                // The game switches off a state machine that goes round more than 1000 times in one frame
+                // (Fsm.MaxLoopCount), and its creature does nothing more
+                if (!machine.enabled) {
+                    _searching.Remove(self);
+                    Logger.Info(
+                        $"[Own creatures] '{OwnCreatures.PlaceOf(self.GameObject)}' went round to " +
+                        $"'{searching.First.Name}' of '{self.Name}' {searching.Rounds} time(s) after its first " +
+                        "round, upon which the game switched that state machine off"
+                    );
+                }
+
                 return;
             }
 
@@ -2897,20 +2923,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            // A state machine that waits here for a player to talk to the creature is told last, as the game has it:
-            // the map seller's talk waits for a player once her fight machine is home and tells it that she is ready.
-            // Their game walks each machine into its step through the states between (see WalkInto), and the way of
-            // another machine may switch off what the talk needs: her fight machine, still at the start of her stay
-            // away there, went through it on its way home, which switched off her prompt and her look at the player,
-            // and the states of her coming back that switch them on again lie beyond where the way ends. Told first,
-            // her talk machine was left so, and the member could not talk to her (the partner's log of 11-28,
-            // 16:12:52.180)
-            foreach (var machine in creature.GetComponents<PlayMakerFSM>().OrderBy(WaitsForTalkHere)) {
-                if (!OwnCreatures.RunsInEachGame(machine)) {
-                    TellOwnState(player, machine, health);
-                    TellHovers(player, machine);
-                }
-            }
+            TellOwnStates(player, creature, health);
         }
 
         // The health of the parts with one of their own, and the parts that take their steps as their creatures do, of
@@ -2934,9 +2947,31 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Tells a member which state each state machine of a creature that every game runs by itself is in here (see
+    /// <see cref="TellOwnState"/>). One that waits here for a player to talk to the creature is told last, as the game
+    /// has it: the map seller's talk waits for a player once her fight machine is home and tells it that she is ready.
+    /// Their game walks each machine into its step through the states between (see WalkInto), and the way of another
+    /// machine may switch off what the talk needs: her fight machine, still at the start of her stay away there, went
+    /// through it on its way home, which switched off her prompt and her look at the player, and the states of her
+    /// coming back that switch them on again lie beyond where the way ends. Told first, her talk machine was left so,
+    /// and the member could not talk to her (the partner's log of 11-28, 16:12:52.180).
+    /// </summary>
+    /// <param name="player">The member.</param>
+    /// <param name="creature">The creature.</param>
+    /// <param name="health">Its health, for a member who has just come in, or null.</param>
+    private void TellOwnStates(ClientPlayerData player, GameObject creature, HealthManager? health) {
+        foreach (var machine in creature.GetComponents<PlayMakerFSM>().OrderBy(WaitsForTalkHere)) {
+            if (!OwnCreatures.RunsInEachGame(machine)) {
+                TellOwnState(player, machine, health);
+                TellHovers(player, machine);
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether a state machine of a creature is in a state where the creature waits for a player to talk to it (see
     /// Talks.WaitsForOne), which a member who has come into the room is told after the creature's other state
-    /// machines (see <see cref="SendOwnCreaturesTo"/>).
+    /// machines (see <see cref="TellOwnStates"/>).
     /// </summary>
     private static bool WaitsForTalkHere(PlayMakerFSM machine) {
         return machine.Fsm.ActiveState is { } state && Entity.Talks.WaitsForOne(state);
@@ -3142,6 +3177,12 @@ internal partial class CoopSave {
         // CoopSave.OwnRunners)
         if (update.PartCount == OwnAskPart) {
             OnAskedFor(player, update);
+            return;
+        }
+
+        // Or as it came into what kills it there, which it does in the game that runs it alone
+        if (update.PartCount == OwnLostPart) {
+            OnLost(player, update);
             return;
         }
 
@@ -3831,8 +3872,7 @@ internal partial class CoopSave {
                 // again (two test games, 12-22)
                 Logger.Info(
                     $"[Own creatures] '{place}' is in '{update.StateName}' as in {player.Username}'s game, which " +
-                    $"this member has just come into, {off.magnitude:F1} away from where it is there, and is moved " +
-                    "by that"
+                    $"told how it stands there, {off.magnitude:F1} away from where it is there, and is moved by that"
                 );
                 PutAsThere(fsm, update, false);
             } else if (off.magnitude > OwnCreatureDrift) {
@@ -4048,7 +4088,7 @@ internal partial class CoopSave {
                 LetPutBack(PutSwitches(fsm, _switchesThere, update.StateName), true);
                 Logger.Info(
                     $"[Own creatures] '{place}' is in '{update.StateName}' of '{fsm.Name}' as in " +
-                    $"{player.Username}'s game, which this member has just come into, and stays in it"
+                    $"{player.Username}'s game, which told how it stands there, and stays in it"
                 );
             } else {
                 WalkInto(fsm, update);
@@ -4093,7 +4133,7 @@ internal partial class CoopSave {
             look.enabled = !look.enabled;
             Logger.Info(
                 $"[Own creatures] '{place}' is {(look.enabled ? "shown" : "out of sight")} as in {player.Username}'s " +
-                "game, which this member has just come into"
+                "game, which told how it stands there"
             );
         }
 

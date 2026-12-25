@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
+using System.Linq;
 using HutongGames.PlayMaker;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -126,6 +129,12 @@ internal partial class CoopHits {
     public static Action<HealthManager, int>? TellsLoss { get; set; }
 
     /// <summary>
+    /// What this game does as a creature that another game runs came into what kills it here, like the sea, which it
+    /// does in that game alone (see CoopSave.AskWhereItIs).
+    /// </summary>
+    public static Action<HealthManager>? KeptAlive { get; set; }
+
+    /// <summary>
     /// Whether a state machine of such a creature is in a move that this game leads, or that another does, or null for
     /// neither (see CoopSave.OwnLedMoves).
     /// </summary>
@@ -227,7 +236,9 @@ internal partial class CoopHits {
     /// The answer of a creature to a blow by no player that this game does not take, as another game takes it (see
     /// <see cref="TakesByNoPlayer"/>): the game's own (HealthManager.Hit), with what the creature does at it left out,
     /// its hurt and its block, so that what struck it goes on as the game has it, a rock breaking and a shell bursting
-    /// on it as they do in the scene host's game, not passing on through it.
+    /// on it as they do in the scene host's game, not passing on through it. One that would have died of the blow, as
+    /// of that of the sea, is put where it is in the game that runs it, if it lives on there (see
+    /// <see cref="KeptAlive"/>).
     /// </summary>
     private static IHitResponder.HitResponse AnswerUntaken(HealthManager health, HitInstance hit) {
         if (TryGetPlace(health.gameObject, out var scene, out var path)) {
@@ -238,12 +249,42 @@ internal partial class CoopHits {
             );
         }
 
+        if (Mathf.RoundToInt(hit.DamageDealt * hit.Multiplier) >= health.hp) {
+            KeptAlive?.Invoke(health);
+            if (hit.Source != null && hit.Source.TryGetComponent<DamageEnemies>(out var damager)) {
+                MonoBehaviourUtil.Instance.StartCoroutine(DealAgainOnceOut(damager, health));
+            }
+        }
+
         var outer = _untaken;
         _untaken = health;
         try {
             return health.Hit(hit);
         } finally {
             _untaken = outer;
+        }
+    }
+
+    /// <summary>
+    /// Has what dealt a creature a blow that would have killed it, which this game does not take, deal it again as the
+    /// creature next comes into it, once it is out of it: the game has the sea strike each thing once. One that was put
+    /// back onto its deck went through the sea the next time that it fell in, down to the bounds of the room, 7 s later
+    /// (two test games, 12-26).
+    /// </summary>
+    private static IEnumerator DealAgainOnceOut(DamageEnemies damager, HealthManager health) {
+        while (damager != null && health != null && damager.enteredColliders.Any(IsOfIt)) {
+            yield return null;
+        }
+
+        if (damager != null && health != null) {
+            damager.damagedColliders.RemoveWhere(IsOfIt);
+            damager.damagePrevented.Remove(health);
+        }
+
+        yield break;
+
+        bool IsOfIt(Collider2D touching) {
+            return touching != null && touching.GetComponentInParent<HealthManager>() == health;
         }
     }
 
@@ -259,13 +300,15 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Hook for a part of the room that kills what comes into it, like the sea of the armada and the bounds of every
-    /// room: a creature that every game runs by itself dies of it in the scene host's game alone, which tells the
-    /// others of the death, as any hurt by no player is that game's alone (see TakeByNoPlayer; the user, 12-16).
-    /// Before, it died in the game that it came to first, which told the others.
+    /// Hook for a part of the room that kills what comes into it, like the bounds of every room: a creature that every
+    /// game runs by itself dies of it in the scene host's game alone, which tells the others of the death, as any hurt
+    /// by no player is that game's alone (see TakeByNoPlayer; the user, 12-16).
+    /// Before, it died in the game that it came to first, which told the others. One that lives on there is put where
+    /// it is there (see <see cref="KeptAlive"/>).
     /// </summary>
     private void OnKillOnContact(Action<KillOnContact, GameObject> orig, KillOnContact self, GameObject other) {
-        if (other.TryGetComponent<HealthManager>(out var health) && !health.isDead &&
+        if ((self.targets & KillOnContact.Targets.HealthManager) != 0 &&
+            other.TryGetComponent<HealthManager>(out var health) && !health.isDead &&
             TakesByNoPlayer(health) == false) {
             if (TryGetPlace(other, out var scene, out var path)) {
                 NoteTraffic(
@@ -273,6 +316,7 @@ internal partial class CoopHits {
                 );
             }
 
+            KeptAlive?.Invoke(health);
             return;
         }
 

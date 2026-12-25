@@ -66,6 +66,7 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterOwnLossHooks() {
         CoopHits.TellsLoss = TellOwnLoss;
+        CoopHits.KeptAlive = health => AskWhereItIs(OwnCreatures.OwningHealth(health)!);
         CoopHits.LeadsMove = fsm => LeadsMove(fsm) ? true : _ledMoves.ContainsKey(fsm) ? false : null;
         _hooks.Add(
             typeof(SetHP).GetMethod(nameof(SetHP.OnEnter)),

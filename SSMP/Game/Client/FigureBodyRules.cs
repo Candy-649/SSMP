@@ -91,7 +91,7 @@ internal static class FigureBodyRules {
         "BossStatueFlashEffect", "BossStatueLever", "BounceBubble", "BreakableBreaker", "BreakableInfectedVine",
         "BreakableObject", "BreakablePoleTopLand", "BreakableTriggerBreak", "BridgeLever", "CatchingGameCatcher",
         "CorpseHatcher", "CorpseZomHive", "DamageEnemies", "EnemyWakeRegion", "GrimmEnemyRange", "GrimmballControl",
-        "LavaBox", "LiftControl", "LiftPlatform", "PirateSubControl", "RangeAttackGroup", "RangeAttacker",
+        "LavaBox", "LiftControl", "LiftPlatform", "RangeAttackGroup", "RangeAttacker",
         "SandRegionCollisionBreakable", "SpikeCogFall", "SprintRaceLapMarker", "SwimBumpResponse", "ToolRing",
         "Trapdoor", "TripWire", "WeaverHeatLamp", "WeaverLift", "WeaverLiftButton",
 

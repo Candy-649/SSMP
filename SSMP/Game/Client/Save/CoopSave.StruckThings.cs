@@ -24,6 +24,9 @@ namespace SSMP.Game.Client.Save;
 /// gives each player their own, like a string of rosaries, is only shown here as it stands: the save of the player
 /// keeps it with none of the blows that others gave it while they were away, and it stands so again once they come back
 /// to it alone (see <see cref="TakeButKeepOwnShare"/>).
+///
+/// The submarines that come up out of the sea as a player gets near them, whose decks are fought on, go the same way:
+/// up for one who comes in where they are up here.
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -148,6 +151,18 @@ internal partial class CoopSave {
                 if (taken[0] != 0) {
                     rock.fsm.SetState("Broken");
                 }
+            }
+        ),
+        StruckKind.Of<PirateSubControl>(
+            // One that came up and has not left again
+            sub => [sub.hasArrived && !sub.animator.GetCurrentAnimatorStateInfo(0).IsName("Leave") ? 1 : 0],
+            (sub, _) => {
+                sub.hasArrived = true;
+                sub.doesEmerge = false;
+                sub.Start();
+
+                // As the game leaves it once it came up: it goes down again by this
+                sub.animator.enabled = true;
             }
         )
     ];
@@ -422,15 +437,16 @@ internal partial class CoopSave {
     /// What was taken off a thing, for the log.
     /// </summary>
     private static string DescribeTaken(IList<int> taken) {
-        return taken[0] != 0 ? "nothing left to strike" : $"{string.Join(" and ", taken.Skip(1))} struck off";
+        return taken[0] != 0 ? "all of it"
+            : taken.Count == 1 ? "none of it" : $"{string.Join(" and ", taken.Skip(1))} struck off";
     }
 
     /// <summary>
-    /// A kind of thing that takes blows and stays as they left it.
+    /// A kind of thing that takes blows, or comes up as a player gets near it, and stays as that left it.
     /// </summary>
     /// <param name="Type">Its component.</param>
     /// <param name="Taken">What was taken off one, in numbers that only go up and are nothing as its room loads it
-    /// whole: whether nothing is left of it to strike, then how far it is.</param>
+    /// whole: whether nothing is left of it to strike, or it came up, then how far it is.</param>
     /// <param name="Take">Has one stand with so much taken off it, the way its room loads it so.</param>
     /// <param name="Item">What saves how one stands, or null for one that is whole again as its room loads.</param>
     private sealed record StruckKind(

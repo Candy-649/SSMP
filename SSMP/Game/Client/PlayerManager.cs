@@ -563,6 +563,10 @@ internal class PlayerManager {
         PlayerTargetRegistry.UnregisterRemotePlayer(playerData.PlayerObject);
         NeedolinCoop.RemoveRemotePerformer(playerData.PlayerObject);
 
+        // Nothing goes on after them either: a flyer went on to where the partner's figure had last been after she had
+        // left the room (the user's log of 12-25, 22:08:25.456)
+        GamePatcher.ForgetPlayerAsTarget(playerData.PlayerObject);
+
         // First reset the player
         ResetPlayer(playerData);
 

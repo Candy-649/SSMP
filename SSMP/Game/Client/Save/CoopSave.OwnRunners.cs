@@ -76,6 +76,12 @@ internal partial class CoopSave {
     private const ushort OwnAskPart = 29;
 
     /// <summary>
+    /// What an update of a creature that every game runs by itself is when a game in which it came into what kills it
+    /// asks the game that runs it where it is there (see <see cref="AskWhereItIs"/>).
+    /// </summary>
+    private const ushort OwnLostPart = 33;
+
+    /// <summary>
     /// How long a creature waits here for a step of the game that runs it, in seconds, before this game asks that one
     /// for it, and before it asks once more: of the 2060 waits in both logs of 12-21, 2.4 hours, 36 were longer.
     /// </summary>
@@ -265,6 +271,39 @@ internal partial class CoopSave {
             OwnCreatures.RunsHere(creature) && !OwnCreatures.IsMarkedDead(creature) && !_gone.Contains(creature) &&
             (creature.activeSelf || !creature.GetComponents<PlayMakerFSM>().Any(machine => machine.Fsm.Started))) {
             HandOver(creature, player.Id);
+        }
+    }
+
+    /// <summary>
+    /// Asks the game that runs a creature where it is there, as it came into what kills it here, like the sea, which it
+    /// does in that game alone (see CoopHits.KeptAlive): it went another way here, and is put back where it is there
+    /// (see <see cref="OnLost"/>), unless it dies there too. A creature is put where it is there only as it makes
+    /// a move there: one that landed on the deck of a submarine in the partner's game had come down short of it in the
+    /// user's, and made no move for 16 s, in which the partner struck it six times and bounced up off it, by the user,
+    /// who saw nothing there, as theirs was 142 below (both logs of 12-25, 22:00:22.470 to 22:00:40.736). Another was
+    /// handed to the game in which it lay in the sea, which ran it from there (both logs, 22:12:29.609).
+    /// </summary>
+    private void AskWhereItIs(GameObject creature) {
+        var place = OwnCreatures.PlaceOf(creature);
+        Logger.Info($"[Own creatures] The game that runs '{place}' is asked where it is there");
+        SendToRunnerOf(creature, new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.OwnCreature,
+            Scene = creature.scene.name,
+            ObjectPath = place,
+            PartCount = OwnLostPart
+        });
+    }
+
+    /// <summary>
+    /// Takes the word of a game that a creature came into what kills it there (see <see cref="AskWhereItIs"/>): that
+    /// game is told how it stands here, as a member who comes into the room is, unless it died here, as that game hears
+    /// anyway. So does a game that has just handed it to that one, whose word of that crossed with this one.
+    /// </summary>
+    private void OnLost(ClientPlayerData player, CoopSaveUpdate update) {
+        if (_checkedMembers.Contains(player.Id) && player.IsInLocalScene &&
+            OwnCreatures.Find(update.Scene, update.ObjectPath) is { activeInHierarchy: true } creature &&
+            !OwnCreatures.IsMarkedDead(creature)) {
+            TellOwnStates(player, creature, null);
         }
     }
 
