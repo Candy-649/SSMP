@@ -279,7 +279,8 @@ internal partial class CoopSave {
             ("take off what the creatures lost before they started", Entity.OwnLosses.UpdateStarting),
             // Also once the partner is gone, so that what came for an ally that came out here at their word is taken
             ("take the words that waited for a creature to come out", UpdateComingOut),
-            ("take the local player along with the submarine", UpdateSubmarine)
+            ("take the local player along with the submarine", UpdateSubmarine),
+            ("keep the submarine where a member is on it", KeepBerth)
         ];
     }
 

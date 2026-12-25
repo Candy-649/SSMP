@@ -431,6 +431,7 @@ internal partial class CoopSave {
 
         try {
             NoteSubmarineLeaves(self, toState);
+            NoteBerthLeft(self, toState);
         } catch (Exception e) {
             LogInteractionError(e);
         }

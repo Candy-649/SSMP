@@ -27,6 +27,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// who has the map open has the place picked on it. One with a menu open or in a talk goes as soon as that is over, and
 /// one who came aboard at the very place picked stays: its hatch leads there for them. Of two who pick at the same
 /// moment, every game takes the place that comes first in the game's list of them.
+///
+/// At the flying ships, where everyone goes on by them, the submarine lies as long as anyone is on its deck (see
+/// <see cref="KeepBerth"/>).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -69,6 +72,13 @@ internal partial class CoopSave {
     private const string SubmarineSceneVariable = "To Scene";
 
     /// <summary>
+    /// The state machine that has the submarine lie at the first of the flying ships, by its object and its name, the
+    /// states of it that have the submarine leave and lie there again, and the variable that holds the submarine.
+    /// </summary>
+    private const string BerthObjectName = "Armada Scene State Control", BerthFsmName = "FSM", BerthLeftState = "Leave",
+        BerthTakenState = "Here", BerthSubmarineVariable = "Submersible";
+
+    /// <summary>
     /// The state of a bench that a player sits on, and the event that stands them up from it.
     /// </summary>
     private const string BenchRestingState = "Resting";
@@ -106,6 +116,13 @@ internal partial class CoopSave {
     /// The wheel of the submarine as it was last found (see <see cref="FindSubmarineWheel"/>).
     /// </summary>
     private SubmarineWheel? _submarineWheel;
+
+    /// <summary>
+    /// The state machine of the berth at the flying ships, once the submarine left it here, and whether it lies there
+    /// again for a member who is on it.
+    /// </summary>
+    private Fsm? _berth;
+    private bool _berthKept;
 
     /// <summary>
     /// Registers the hook of the submarine.
@@ -321,5 +338,45 @@ internal partial class CoopSave {
         }
 
         machine.GetComponent<PlayMakerNPC>().StartDialogueImmediately();
+    }
+
+    /// <summary>
+    /// Notes that the submarine leaves the flying ships here, as the local player went aboard the first of them.
+    /// </summary>
+    private void NoteBerthLeft(Fsm fsm, FsmState toState) {
+        if (toState.Name == BerthLeftState && fsm.Name == BerthFsmName && fsm.GameObjectName == BerthObjectName) {
+            _berth = fsm;
+            _berthKept = false;
+        }
+    }
+
+    /// <summary>
+    /// Has the submarine lie at the flying ships as long as anyone is on its deck, as a ship that a member is on stays
+    /// (see CoopSave.BroughtBack). Each game has it leave as its own player goes aboard the first ship, and lie there
+    /// again as they fall and stand up on it: a member who still stood on it went off with it here, 19 from where they
+    /// were (two test games, 12-25).
+    /// </summary>
+    private void KeepBerth() {
+        if (_berth is not { } berth || berth.FsmComponent == null) {
+            return;
+        }
+
+        var submarine = berth.Variables.FindFsmGameObject(BerthSubmarineVariable).Value.transform;
+        var member = GetRoomMemberBodies().Find(each => each.Floor != null && each.Floor.IsChildOf(submarine));
+        if (berth.ActiveStateName == BerthLeftState) {
+            if (member != null) {
+                Logger.Info($"[Submarine] {member.Username} is on the submarine that left the ships here: it is back");
+                berth.SetStateAsItRuns(BerthTakenState);
+                _berthKept = true;
+            }
+
+            return;
+        }
+
+        if (_berthKept && berth.ActiveStateName == BerthTakenState && member == null &&
+            CarryingFloor.Under(HeroController.instance)?.Transform.IsChildOf(submarine) != true) {
+            Logger.Info("[Submarine] Nobody is on the submarine any more, so it leaves the ships");
+            berth.SetStateAsItRuns(BerthLeftState);
+        }
     }
 }
