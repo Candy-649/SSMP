@@ -154,15 +154,11 @@ internal partial class CoopSave {
             }
         ),
         StruckKind.Of<PirateSubControl>(
-            // One that came up and has not left again
-            sub => [sub.hasArrived && !sub.animator.GetCurrentAnimatorStateInfo(0).IsName("Leave") ? 1 : 0],
+            sub => [sub.hasArrived ? 1 : 0],
             (sub, _) => {
                 sub.hasArrived = true;
                 sub.doesEmerge = false;
                 sub.Start();
-
-                // As the game leaves it once it came up: it goes down again by this
-                sub.animator.enabled = true;
             }
         )
     ];

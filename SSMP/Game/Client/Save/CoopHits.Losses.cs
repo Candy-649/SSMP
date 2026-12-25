@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using HutongGames.PlayMaker;
 using Mono.Cecil.Cil;
@@ -177,7 +178,7 @@ internal partial class CoopHits {
         );
         _hooks.Add(
             typeof(HealthManager).GetMethod("Invincible", InstanceFlags, null, [typeof(HitInstance)], null),
-            new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenHurt)
+            new Action<Action<HealthManager, HitInstance>, HealthManager, HitInstance>(OnUntakenBlock)
         );
         _hooks.Add(
             typeof(HealthManager).GetMethod(
@@ -200,14 +201,18 @@ internal partial class CoopHits {
     /// told the others what it took off, and every game played its own hurt and what its creature did at it, so that
     /// where one game's creature was struck alone, they showed in that game alone: the shell of a dead bomber burst on
     /// the cannon pirate in her game, and not in the user's, the scene host's (both logs of 12-12, 20:41:51.179 in
-    /// hers). What is dealt as a blow here already and the hits of the local player go as the game has them.
+    /// hers). What is dealt as a blow here already and the hits of the local player go as the game has them, and so
+    /// does what the creature is immune to, of which the game does nothing at it: spikes strike at every step of the
+    /// physics, and a jellyfish that touched them had up to 142 such strikes in a second told (two test games, 12-23).
+    /// Of an explosion its state machines hear also then, and some turn it away (BLOCKED EXPLOSION).
     /// </summary>
     private IHitResponder.HitResponse OnCreatureHit(
         Func<HealthManager, HitInstance, IHitResponder.HitResponse> orig,
         HealthManager self,
         HitInstance hit
     ) {
-        if (_untaken == self || Blow.Now != null || IsLocalPlayersHit(hit)) {
+        if (_untaken == self || Blow.Now != null || IsLocalPlayersHit(hit) ||
+            hit.AttackType != AttackTypes.Explosion && self.IsImmuneTo(hit, false)) {
             return orig(self, hit);
         }
 
@@ -238,7 +243,7 @@ internal partial class CoopHits {
     /// its hurt and its block, so that what struck it goes on as the game has it, a rock breaking and a shell bursting
     /// on it as they do in the scene host's game, not passing on through it. One that would have died of the blow, as
     /// of that of the sea, is put where it is in the game that runs it, if it lives on there (see
-    /// <see cref="KeptAlive"/>).
+    /// <see cref="CameIntoWhatKills"/>).
     /// </summary>
     private static IHitResponder.HitResponse AnswerUntaken(HealthManager health, HitInstance hit) {
         if (TryGetPlace(health.gameObject, out var scene, out var path)) {
@@ -247,13 +252,6 @@ internal partial class CoopHits {
                 $"struck here{(hit.Source != null ? $" by '{hit.Source.name}'" : "")}, no player's, which the scene " +
                 "host's game alone takes"
             );
-        }
-
-        if (Mathf.RoundToInt(hit.DamageDealt * hit.Multiplier) >= health.hp) {
-            KeptAlive?.Invoke(health);
-            if (hit.Source != null && hit.Source.TryGetComponent<DamageEnemies>(out var damager)) {
-                MonoBehaviourUtil.Instance.StartCoroutine(DealAgainOnceOut(damager, health));
-            }
         }
 
         var outer = _untaken;
@@ -266,36 +264,69 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Has what dealt a creature a blow that would have killed it, which this game does not take, deal it again as the
-    /// creature next comes into it, once it is out of it: the game has the sea strike each thing once. One that was put
-    /// back onto its deck went through the sea the next time that it fell in, down to the bounds of the room, 7 s later
-    /// (two test games, 12-26).
+    /// Hook for the block of a creature (HealthManager.Invincible): none while it answers a blow that this game does
+    /// not take (see <see cref="AnswerUntaken"/>).
     /// </summary>
-    private static IEnumerator DealAgainOnceOut(DamageEnemies damager, HealthManager health) {
-        while (damager != null && health != null && damager.enteredColliders.Any(IsOfIt)) {
-            yield return null;
+    private static void OnUntakenBlock(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
+        if (self != _untaken) {
+            orig(self, hit);
         }
+    }
 
-        if (damager != null && health != null) {
-            damager.damagedColliders.RemoveWhere(IsOfIt);
-            damager.damagePrevented.Remove(health);
+    /// <summary>
+    /// Hook for the hurt of a creature (HealthManager.TakeDamage), by a blow that it does not block: none either while
+    /// it answers a blow that this game does not take. What the thing that struck it is told then sets off nothing that
+    /// hurts another creature at once (review of 14da193c), which goes on as ever. A blow that it would have died of
+    /// here says that it came into what kills it (see <see cref="CameIntoWhatKills"/>).
+    /// </summary>
+    private static void OnUntakenHurt(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
+        if (self != _untaken) {
+            orig(self, hit);
+        } else if (self.hp > 0 && !self.IsImmuneTo(hit, false) &&
+                   Mathf.RoundToInt(hit.DamageDealt * hit.Multiplier) >= self.hp) {
+            CameIntoWhatKills(self, hit.Source);
+        }
+    }
+
+    /// <summary>
+    /// The creatures that are in what kills them here, with what that is (see <see cref="CameIntoWhatKills"/>).
+    /// </summary>
+    private static readonly HashSet<(DamageEnemies Killer, HealthManager Health)> InWhatKills = [];
+
+    /// <summary>
+    /// Has a creature that another game runs, and that came into what kills it here, put where it is there (see
+    /// <see cref="KeptAlive"/>), once for each time that it comes into it: spikes strike at every step of the physics.
+    /// </summary>
+    private static void CameIntoWhatKills(HealthManager health, GameObject? source) {
+        if (source == null || !source.TryGetComponent<DamageEnemies>(out var killer)) {
+            KeptAlive?.Invoke(health);
+        } else if (InWhatKills.Add((killer, health))) {
+            KeptAlive?.Invoke(health);
+            MonoBehaviourUtil.Instance.StartCoroutine(StrikeAgainOnceOut((killer, health)));
+        }
+    }
+
+    /// <summary>
+    /// Has what kills a creature strike it again as it next comes into it, once it is out of it: the game has the sea
+    /// strike each thing once. One that was put back onto its deck went through the sea the next time that it fell in,
+    /// down to the bounds of the room, 7 s later (two test games, 12-26).
+    /// </summary>
+    private static IEnumerator StrikeAgainOnceOut((DamageEnemies Killer, HealthManager Health) within) {
+        var (killer, health) = within;
+        do {
+            yield return null;
+        } while (killer != null && health != null && killer.enteredColliders.Any(IsOfIt));
+
+        InWhatKills.Remove(within);
+        if (killer != null && health != null) {
+            killer.damagedColliders.RemoveWhere(IsOfIt);
+            killer.damagePrevented.Remove(health);
         }
 
         yield break;
 
         bool IsOfIt(Collider2D touching) {
             return touching != null && touching.GetComponentInParent<HealthManager>() == health;
-        }
-    }
-
-    /// <summary>
-    /// Hook for the hurt and the block of a creature (HealthManager.TakeDamage, HealthManager.Invincible): none while
-    /// it answers a blow that this game does not take (see <see cref="AnswerUntaken"/>). What the thing that struck it
-    /// is told then sets off nothing that hurts another creature at once (review of 14da193c), which goes on as ever.
-    /// </summary>
-    private static void OnUntakenHurt(Action<HealthManager, HitInstance> orig, HealthManager self, HitInstance hit) {
-        if (self != _untaken) {
-            orig(self, hit);
         }
     }
 
