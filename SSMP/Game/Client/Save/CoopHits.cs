@@ -631,6 +631,7 @@ internal partial class CoopHits {
         RegisterNoiseHooks();
         RegisterCannonHooks();
         RegisterPushHooks();
+        RegisterSilkGotHooks();
         TakesFromLine = TakeFromLine;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += TakeWaiting;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
@@ -989,7 +990,7 @@ internal partial class CoopHits {
         // silk is handed out by the barrier itself, a piece at a time as it is cut, so one player cutting paid both
         // of them - and it cannot be taken out of the barrier, since the barrier here is the same one the player
         // whose swing it really is will cut through themselves.
-        if (Blow.IsReplayed || _isMakingRemoteHit) {
+        if (PaysNobodyHere) {
             return;
         }
 
@@ -1025,7 +1026,7 @@ internal partial class CoopHits {
     /// no longer tell whose hit it was, so it is not started for one at all.
     /// </summary>
     private IEnumerator OnThreadSpinnerAddSilkDelayed(Func<ThreadSpinner, IEnumerator> orig, ThreadSpinner self) {
-        return Blow.IsReplayed || _isMakingRemoteHit ? Array.Empty<object>().GetEnumerator() : orig(self);
+        return PaysNobodyHere ? Array.Empty<object>().GetEnumerator() : orig(self);
     }
 
     /// <summary>
@@ -1048,7 +1049,7 @@ internal partial class CoopHits {
         HealthManager target,
         HitInstance hit
     ) {
-        if (Blow.IsReplayed || _isMakingRemoteHit) {
+        if (PaysNobodyHere) {
             return;
         }
 

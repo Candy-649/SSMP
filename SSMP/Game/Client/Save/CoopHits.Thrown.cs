@@ -128,7 +128,8 @@ internal partial class CoopHits {
     /// <summary>
     /// Hook for the spawn of the pool that all others end in, which has what comes out of it named if it is thrown (see
     /// <see cref="ExpectThrown"/>), or if it is a cluster or a blast of the local player's Rune Rage (see
-    /// <see cref="RuneRolls"/>), whatever the two-player save.
+    /// <see cref="RuneRolls"/>), whatever the two-player save. What tells of silk got does not come out for the strike
+    /// of another player (see <see cref="InPlaceOfSilkGot"/>).
     /// </summary>
     private GameObject OnPoolSpawn(
         PoolSpawn orig,
@@ -138,6 +139,10 @@ internal partial class CoopHits {
         Quaternion rotation,
         bool stealActiveSpawned
     ) {
+        if (InPlaceOfSilkGot(prefab) is { } nothing) {
+            return nothing;
+        }
+
         IDisposable? runeNaming = null;
         IDisposable? naming = null;
         try {
