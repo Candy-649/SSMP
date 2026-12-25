@@ -8,6 +8,7 @@ using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Util;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
@@ -153,6 +154,7 @@ internal partial class GamePatcher {
         RegisterRoomDiceHooks();
         RegisterEscapeWallHooks();
         RegisterFarOffScreenHooks();
+        SceneManager.activeSceneChanged += OnKnightArrivalSceneChanged;
     }
 
     /// <summary>
@@ -210,6 +212,7 @@ internal partial class GamePatcher {
         ForgetRoomRolls();
         ForgetRoomLoops();
         ForgetEscapeWalls();
+        SceneManager.activeSceneChanged -= OnKnightArrivalSceneChanged;
 
         _suppressHeroKnockback = false;
         StuckEffects.Clear();
