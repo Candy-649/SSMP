@@ -218,6 +218,12 @@ internal class ChatBox {
     /// Handles key-bind input when the chat box is open.
     /// </summary>
     private void HandleOpenChatInput() {
+        // Quitting to the main menu takes the game's input away for a moment, and the chat closes with it
+        if (InputHandler.Instance == null) {
+            HideChatInput();
+            return;
+        }
+
         // A chat opened in a cutscene can still be open as the game begins a level and allows pausing again, and the
         // key that closes the chat would then also open the pause menu
         if (InputHandler.Instance.PauseAllowed) InputHandler.Instance.PreventPause();
@@ -348,11 +354,15 @@ internal class ChatBox {
         UpdateMessageVisibility();
 
         _chatInput.SetActive(false);
-        
-        InputHandler.Instance.EnableMouseInput();
-        InputHandler.Instance.inputActions.Pause.ClearInputState();
-        InputHandler.Instance.AllowPause();
-        SetEnabledMenuActions(true);
+
+        var inputHandler = InputHandler.Instance;
+        if (inputHandler != null) {
+            inputHandler.EnableMouseInput();
+            inputHandler.inputActions.Pause.ClearInputState();
+            inputHandler.AllowPause();
+            SetEnabledMenuActions(true);
+        }
+
         ChatHeldKeys.Close();
     }
 
