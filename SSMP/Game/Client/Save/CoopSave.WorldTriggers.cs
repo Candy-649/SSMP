@@ -62,6 +62,14 @@ internal partial class CoopSave {
     private const float WorldTriggerRetryTime = 2f;
 
     /// <summary>
+    /// The states in which a floor that crumbles or sinks under a player, and comes back a moment later, starts to give
+    /// way.
+    /// </summary>
+    private static readonly HashSet<string> OwnFloorGivesWayStateNames = new(StringComparer.Ordinal) {
+        "Crumble Antic", "Drop Antic", "Break Antic"
+    };
+
+    /// <summary>
     /// The type of the action that sends an event to everything in the game that listens for it.
     /// </summary>
     private const string SendEventToRegisterTypeName = "SendEventToRegister";
@@ -257,6 +265,24 @@ internal partial class CoopSave {
         }
 
         return WorldTriggerWord(gameObject, fsm.Name, toState.Name);
+    }
+
+    /// <summary>
+    /// Writes down what has a floor that the local player has to themselves (see <see cref="PersonalPlaces"/>) start to
+    /// give way: the player on it or at its side, or a blow, which rising lava deals it too as it gets there.
+    /// </summary>
+    private void LogOwnFloor(Fsm fsm, FsmState toState) {
+        if (!OwnFloorGivesWayStateNames.Contains(toState.Name) || fsm.GameObject is not { } floor ||
+            !PersonalPlaces.IsThingPart(floor)) {
+            return;
+        }
+
+        var lava = _lavaChase is { } chase && chase.Riser != null ? $", the lava at {GetLavaY(chase):F1}" : "";
+        Logger.Info(
+            $"[Floors] '{floor.name}' at {(Vector2) floor.transform.position} starts to give way, from " +
+            $"'{fsm.ActiveStateName}' by {fsm.LastTransition?.EventName}, with the local player at " +
+            $"{(Vector2) HeroController.instance.transform.position}{lava}"
+        );
     }
 
     /// <summary>

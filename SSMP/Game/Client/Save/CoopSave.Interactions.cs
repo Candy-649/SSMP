@@ -519,6 +519,7 @@ internal partial class CoopSave {
         // goes off is sent once it has
         CoopSaveUpdate? trap = null;
         try {
+            LogOwnFloor(self, toState);
             trap = OnWorldTriggerSwitch(self, toState);
         } catch (Exception e) {
             LogInteractionError(e);
