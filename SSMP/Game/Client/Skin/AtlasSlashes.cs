@@ -552,7 +552,8 @@ internal static class AtlasSlashPictures {
             return;
         }
 
-        var attacks = hero.transform.Find("Attacks");
+        // The hero has a transform of its own that is set as it wakes, which the one loaded in the menu never does
+        var attacks = hero.gameObject.transform.Find("Attacks");
         if (attacks == null) {
             Logger.Warn("Could not find the attacks of the hero, whose charged slashes are drawn from atlases");
             _pages = new Dictionary<string, Page>(StringComparer.Ordinal);
