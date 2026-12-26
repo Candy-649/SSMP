@@ -1,7 +1,9 @@
 using System;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
+using SSMP.Animation.Effects;
 using SSMP.Game.Client.Entity;
+using SSMP.Util;
 using UnityEngine;
 
 namespace SSMP.Game.Client.Save;
@@ -87,11 +89,11 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whether a state machine is one of the local player's own, on their hero or on a part of it.
+    /// Whether a state machine is one of the local player's own, on their character, on a thing that their Knight let
+    /// out, or on a part of either.
     /// </summary>
     internal static bool IsLocalPlayers(Fsm? fsm) {
-        var hero = HeroController.SilentInstance;
-        return hero != null && fsm?.GameObject is { } owner && owner != null &&
-               owner.transform.IsChildOf(hero.transform);
+        return fsm?.GameObject is { } owner && owner != null &&
+               (LocalKnight.IsPlayerPart(owner.transform) || KnightLook.IsOfHim(owner.transform));
     }
 }

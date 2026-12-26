@@ -550,9 +550,7 @@ internal class CoopAttackCheck {
     /// Whether an object is a part of the local player or of the figure of another player.
     /// </summary>
     private bool IsOfAPlayer(Transform transform) {
-        // Under the hero itself: a hero that rides something is under it, and the root of that holds the room
-        var hero = HeroController.SilentInstance;
-        if (hero != null && transform.IsChildOf(hero.transform)) {
+        if (LocalKnight.IsPlayerPart(transform)) {
             return true;
         }
 

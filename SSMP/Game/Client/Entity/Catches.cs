@@ -55,7 +55,7 @@ internal static class Catches {
     /// <param name="action">The action that heard the touch.</param>
     /// <param name="other">What came into the part.</param>
     public static bool SetsOffRoomPart(Trigger2dEvent action, Collider2D other) {
-        if (other != null && HeroController.SilentInstance is { } hero && other.transform.IsChildOf(hero.transform) ||
+        if (other != null && LocalKnight.IsPlayerPart(other.transform) ||
             !string.IsNullOrEmpty(action.collideTag.Value) || action.sendEvent == null ||
             action.Fsm is not { ActiveState: { } state } fsm ||
             FsmReader.FindTransition(fsm, state, action.sendEvent.Name) is not { } into ||

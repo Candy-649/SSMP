@@ -292,9 +292,9 @@ internal partial class CoopSave {
     private bool IsTouchOfLocalPlayer(Fsm fsm, FsmState toState) {
         var sender = Fsm.EventData?.SentByFsm;
         if (sender != null && sender != fsm || fsm.LastTransition is not { } way || way.ToState != toState.Name ||
-            fsm.ActiveState is not { } from || HeroController.SilentInstance is not { } hero ||
+            fsm.ActiveState is not { } from ||
             (sender == fsm
-                ? !TouchedByLocalPlayer(fsm, from, way.EventName, hero)
+                ? !TouchedByLocalPlayer(fsm, from, way.EventName)
                 : !FeelsOnPlayerLayer(from, way.EventName))) {
             return false;
         }
@@ -320,8 +320,7 @@ internal partial class CoopSave {
     private static bool TouchedByAThing(Fsm fsm, FsmState toState) {
         var sender = Fsm.EventData?.SentByFsm;
         if (sender != null && sender != fsm || fsm.LastTransition is not { } way || way.ToState != toState.Name ||
-            fsm.ActiveState is not { } from || HeroController.SilentInstance is not { } hero ||
-            !SentByTouchAlone(from, way.EventName)) {
+            fsm.ActiveState is not { } from || !SentByTouchAlone(from, way.EventName)) {
             return false;
         }
 
@@ -332,7 +331,7 @@ internal partial class CoopSave {
 
             if (sender == fsm) {
                 var toucher = trigger ? fsm.TriggerCollider2D : fsm.Collision2DInfo?.collider;
-                if (!FeelsOnOwner(action) || toucher == null || toucher.transform.IsChildOf(hero.transform) ||
+                if (!FeelsOnOwner(action) || toucher == null || LocalKnight.IsPlayerPart(toucher.transform) ||
                     toucher.gameObject.layer is (int) GlobalEnums.PhysLayers.PLAYER or
                         (int) GlobalEnums.PhysLayers.HERO_BOX or (int) GlobalEnums.PhysLayers.HERO_ATTACK ||
                     RemoteAttackComponent.IsRemoteAttack(toucher.gameObject)) {
@@ -502,7 +501,7 @@ internal partial class CoopSave {
     /// Not one that feels what touches another object, which hears of it through a component of that object, whose
     /// tell no state machine sends (review of fab59c0).
     /// </summary>
-    private static bool TouchedByLocalPlayer(Fsm fsm, FsmState from, string eventName, HeroController hero) {
+    private static bool TouchedByLocalPlayer(Fsm fsm, FsmState from, string eventName) {
         foreach (var action in from.Actions) {
             if (!FeelsTouch(action, out var trigger) || !FeelsOnOwner(action) || FeelsLeaving(action) ||
                 !Sends(action, eventName)) {
@@ -511,7 +510,7 @@ internal partial class CoopSave {
 
             var toucher = trigger ? fsm.TriggerCollider2D : fsm.Collision2DInfo?.collider;
             if (toucher != null &&
-                (toucher.transform.IsChildOf(hero.transform) || Entity.Catches.IsStrikeOfTheLocalPlayer(toucher))) {
+                (LocalKnight.IsPlayerPart(toucher.transform) || Entity.Catches.IsStrikeOfTheLocalPlayer(toucher))) {
                 return true;
             }
         }

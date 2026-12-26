@@ -199,6 +199,14 @@ internal class KnightLook : ILook {
     }
 
     /// <summary>
+    /// Whether something is a part of the Knight of the local player, or of a thing that he let out, like a fireball.
+    /// </summary>
+    public static bool IsOfHim(Transform part) {
+        return LocalKnight.Body is { } knight && part.IsChildOf(knight.transform) ||
+               Things.Exists(known => known.Object != null && part.IsChildOf(known.Object.transform));
+    }
+
+    /// <summary>
     /// Stops saying a thing.
     /// </summary>
     private static void Forget(LocalThing? thing) {

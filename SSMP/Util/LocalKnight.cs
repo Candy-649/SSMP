@@ -38,4 +38,14 @@ internal static class LocalKnight {
     /// </summary>
     /// <param name="hero">Hornet.</param>
     public static GameObject BodyOf(HeroController hero) => Body is { } knight ? knight : hero.gameObject;
+
+    /// <summary>
+    /// Whether something is the character of the local player or a part of it: Hornet, or, beside her, the Knight while
+    /// they play him. Not by the topmost object above both: a player riding a lift sits under the lift, and so does
+    /// what is in the room on it.
+    /// </summary>
+    public static bool IsPlayerPart(Transform part) {
+        return HeroController.SilentInstance is { } hero && part.IsChildOf(hero.transform) ||
+               Body is { } knight && part.IsChildOf(knight.transform);
+    }
 }

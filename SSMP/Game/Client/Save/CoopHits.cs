@@ -7,7 +7,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using GlobalEnums;
 using HutongGames.PlayMaker;
-using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using SSMP.Animation.Effects;
 using SSMP.Animation.Effects.Tools;
@@ -474,10 +473,7 @@ internal partial class CoopHits {
     /// Registers the hooks that send, filter and replay hits.
     /// </summary>
     public void RegisterHooks() {
-        _hooks.Change(
-            typeof(DamageEnemies).GetMethod("ProcessDamageBuffer", InstanceFlags),
-            DamageEnemiesOnProcessDamageBuffer
-        );
+        _hooks.Change(typeof(DamageEnemies).GetMethod("ProcessDamageBuffer", InstanceFlags), MakeHitsHere);
         _hooks.Add(
             typeof(HarpoonHook).GetMethod(nameof(HarpoonHook.HookEnd), InstanceFlags, null, Type.EmptyTypes, null),
             new Action<Action<HarpoonHook>, HarpoonHook>(OnHookEnd)
@@ -632,6 +628,7 @@ internal partial class CoopHits {
         RegisterCannonHooks();
         RegisterPushHooks();
         RegisterSilkGotHooks();
+        RegisterKnightHooks();
         TakesFromLine = TakeFromLine;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += TakeWaiting;
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += UpdateChasers;
@@ -899,7 +896,7 @@ internal partial class CoopHits {
     /// <summary>
     /// IL hook that lets <see cref="OnDamagerHit"/> make each hit of an attack on the objects it touched.
     /// </summary>
-    private void DamageEnemiesOnProcessDamageBuffer(ILContext il) {
+    private void MakeHitsHere(ILContext il) {
         try {
             var c = new ILCursor(il);
 
@@ -907,13 +904,10 @@ internal partial class CoopHits {
                 MoveType.Before,
                 i => i.MatchCallvirt(typeof(IHitResponder), nameof(IHitResponder.Hit))
             );
-
-            // Replace the call of IHitResponder.Hit with a call that also gets the attack
             c.Remove();
-            c.Emit(OpCodes.Ldarg_0);
-            c.EmitDelegate<Func<IHitResponder, HitInstance, DamageEnemies, IHitResponder.HitResponse>>(OnDamagerHit);
+            c.EmitDelegate<Func<IHitResponder, HitInstance, IHitResponder.HitResponse>>(OnDamagerHit);
         } catch (Exception e) {
-            Logger.Error($"Could not change DamageEnemies#ProcessDamageBuffer IL:\n{e}");
+            Logger.Error($"Could not change the hits of {il.Method.DeclaringType.Name}#{il.Method.Name}:\n{e}");
         }
     }
 
@@ -1081,8 +1075,9 @@ internal partial class CoopHits {
         if (!RemoteAttackComponent.IsRemoteAttack(self.gameObject)) {
             // An attack works out whether it is the hero's as it starts, which the game does the frame after it first
             // came out: a blow of the hero's own before that was no player's, and took no health where this game isn't
-            // the scene host's (the friend's first dash of the harpoon that evening, log of 12-01 20:14:53.447)
-            if (!self.started && self.transform.IsChildOf(hero.transform)) {
+            // the scene host's (the friend's first dash of the harpoon that evening, log of 12-01 20:14:53.447). It
+            // knows no Knight as a hero, whose hatchlings strike so
+            if (!self.started && self.transform.IsChildOf(hero.transform) || KnightLook.IsOfHim(self.transform)) {
                 self.sourceIsHero = true;
             }
 
@@ -1379,18 +1374,17 @@ internal partial class CoopHits {
     /// reached a creature (<see cref="CreatureHitEvent"/>).
     /// </summary>
     /// <param name="responder">The object that is hit.</param>
-    /// <param name="hit">The hit.</param>
-    /// <param name="damager">The attack that hits the object.</param>
+    /// <param name="hit">The hit, whose source is the attack.</param>
     /// <returns>How the object responded to the hit.</returns>
-    private IHitResponder.HitResponse OnDamagerHit(IHitResponder responder, HitInstance hit, DamageEnemies damager) {
-        var isRemote = RemoteAttackComponent.IsRemoteAttack(damager.gameObject);
+    private IHitResponder.HitResponse OnDamagerHit(IHitResponder responder, HitInstance hit) {
+        var isRemote = RemoteAttackComponent.IsRemoteAttack(hit.Source);
         var creature = responder is Component struck &&
                        (hit.IsHeroDamage || LocalToolComponent.IsLocalTool(hit.Source) || isRemote) &&
                        struck.TryGetComponent<HealthManager>(out var health)
             ? health
             : null;
 
-        var response = MakeDamagerHit(responder, hit, damager);
+        var response = MakeDamagerHit(responder, hit);
 
         // Whatever took the hit, a block too. A copy of another player's attack counts as it reaches the creature,
         // although the creature takes their hit as a replay of it rather than from the copy (see MakeDamagerHit)
@@ -1412,7 +1406,7 @@ internal partial class CoopHits {
     /// </summary>
     private void OnHookEnd(Action<HarpoonHook> orig, HarpoonHook self) {
         if (!self.TryGetComponent<HitResponse>(out var responder) || responder.hookQueuedHit.Source == null ||
-            !responder.hookQueuedHit.Source.TryGetComponent<DamageEnemies>(out var damager)) {
+            !responder.hookQueuedHit.Source.TryGetComponent<DamageEnemies>(out _)) {
             orig(self);
             return;
         }
@@ -1422,22 +1416,19 @@ internal partial class CoopHits {
         responder.hookQueuedHit = default;
         orig(self);
         held.MagnitudeMultiplier = Mathf.Max(held.MagnitudeMultiplier, 1f);
-        OnDamagerHit(responder, held, damager);
+        OnDamagerHit(responder, held);
     }
 
     /// <summary>
     /// Makes a hit of an attack on an object. In a checked two-player save, hits of the local player on shared objects
     /// go to the partner, and copies of remote attacks don't hit those objects, because their players send their hits.
     /// </summary>
-    /// <param name="responder">The object that is hit.</param>
-    /// <param name="hit">The hit.</param>
-    /// <param name="damager">The attack that hits the object.</param>
-    /// <returns>How the object responded to the hit.</returns>
-    private IHitResponder.HitResponse MakeDamagerHit(IHitResponder responder, HitInstance hit, DamageEnemies damager) {
+    /// <inheritdoc cref="OnDamagerHit"/>
+    private IHitResponder.HitResponse MakeDamagerHit(IHitResponder responder, HitInstance hit) {
         // A thrown tool is set off by the attacks of the player who threw it only, in the game and here: the copies
         // of the partner's attacks leave this player's tools alone, and this player's attacks leave the partner's.
         // That holds in any game with other players, not only in a two-player save.
-        if (responder is Component struck && ToolCopies.IsForeignToolHit(struck.gameObject, damager.gameObject)) {
+        if (responder is Component struck && ToolCopies.IsForeignToolHit(struck.gameObject, hit.Source)) {
             return IHitResponder.Response.None;
         }
 
@@ -1453,7 +1444,7 @@ internal partial class CoopHits {
             return IHitResponder.Response.None;
         }
 
-        var isRemote = RemoteAttackComponent.IsRemoteAttack(damager.gameObject);
+        var isRemote = RemoteAttackComponent.IsRemoteAttack(hit.Source);
 
         // A cocoon that a death leaves behind belongs to the player who died and to their save alone: breaking one
         // hands that player back the money it holds and clears what their save keeps of it. Both games spawn one
@@ -1484,7 +1475,7 @@ internal partial class CoopHits {
             // left in the room, which the game doesn't (the user, 10-26: a lamp that the needle struck broke in the
             // game of the player who threw it only). A creature that every game runs by itself also counts what the
             // local player threw or set with a tool, as any creature does (see OwnCreatures).
-            var own = hit.IsHeroDamage || HeroHarpoon.IsLocalNeedlePart(damager.transform) ||
+            var own = hit.IsHeroDamage || HeroHarpoon.IsLocalNeedlePart(hit.Source.transform) ||
                       (component is HealthManager ownHealth
                           ? OwnCreatures.OwningHealth(ownHealth) != null
                           : OwnCreatures.Has(component.gameObject)) &&
@@ -1494,7 +1485,7 @@ internal partial class CoopHits {
             // by no player is taken by one game for every game (see OnCreatureHit)
             if (responder is HealthManager health) {
                 return own
-                    ? StrikeCreature(health, hit, "a hit", () => health.Hit(hit), by: $" {DescribeStriker(damager)}")
+                    ? StrikeCreature(health, hit, "a hit", () => health.Hit(hit), by: $" {DescribeStriker(hit.Source)}")
                     : health.Hit(hit);
             }
 
@@ -1549,13 +1540,13 @@ internal partial class CoopHits {
                 SendBlow(update, blow!, kept!);
                 NoteTraffic(
                     update.Scene, update.Path,
-                    $"sent a hit on {update.Responder} {DescribeStriker(damager)}" +
+                    $"sent a hit on {update.Responder} {DescribeStriker(hit.Source)}" +
                     $"{(update.Uncounted ? ", which its breakable did not count" : "")} ({DescribeMoves(component)})"
                 );
             } else if (update != null && !answered) {
                 NoteTraffic(
                     update.Scene, update.Path,
-                    $"hit its {update.Responder} {DescribeStriker(damager)}, which did not answer: not sent " +
+                    $"hit its {update.Responder} {DescribeStriker(hit.Source)}, which did not answer: not sent " +
                     $"({DescribeMoves(component)})"
                 );
                 TurnThrownBack(turned, before);
@@ -2038,20 +2029,20 @@ internal partial class CoopHits {
             SendBlow(update, blow, kept);
             NoteTraffic(
                 update.Scene, update.Path,
-                $"sent a touch through {update.Responder} {DescribeStriker(attack)} ({DescribeMoves(receiver)})"
+                $"sent a touch through {update.Responder} {DescribeStriker(attack.gameObject)} " +
+                $"({DescribeMoves(receiver)})"
             );
         }
     }
 
     /// <summary>
-    /// Whether an attack is the local player's own: a part of their character, a thing of a tool they threw or set, the
-    /// needle that a throw of theirs left in the room, or an attack that a skill of theirs left in the world. The game
-    /// knows the last by the attack itself, which says that the player is its source, and that is also what makes a hit
-    /// of it the player's (see <see cref="HitInstance.IsHeroDamage"/>).
+    /// Whether an attack is the local player's own: a part of their character, a thing that their Knight let out, a
+    /// thing of a tool they threw or set, the needle that a throw of theirs left in the room, or an attack that a skill
+    /// of theirs left in the world. The game knows the last by the attack itself, which says that the player is its
+    /// source, and that is also what makes a hit of it the player's (see <see cref="HitInstance.IsHeroDamage"/>).
     /// </summary>
     internal static bool IsLocalAttack(Collider2D attack) {
-        var hero = HeroController.SilentInstance;
-        if (hero != null && attack.transform.IsChildOf(hero.transform) ||
+        if (LocalKnight.IsPlayerPart(attack.transform) || KnightLook.IsOfHim(attack.transform) ||
             LocalToolComponent.IsLocalTool(attack.gameObject) || HeroHarpoon.IsLocalNeedlePart(attack.transform)) {
             return true;
         }
@@ -2147,7 +2138,7 @@ internal partial class CoopHits {
     /// while both players fought on another part of its room, 80 away; a thrown tool of the partner's had flown that
     /// far).
     /// </summary>
-    private static string DescribeStriker(Component attack) {
+    private static string DescribeStriker(GameObject attack) {
         var hero = HeroController.SilentInstance;
         return $"by '{attack.name}' at {FormatPlace(attack.transform.position)}" +
                (hero != null ? $", this player at {FormatPlace(hero.transform.position)}" : "");
@@ -2507,7 +2498,7 @@ internal partial class CoopHits {
         CoopHitUpdate? update = null;
         try {
             if (!Blow.IsReplayed && HitInDirectionField?.GetValue(self) != null &&
-                (_localPersonalHit || IsLocalHeroPart(source)) && HasMembers) {
+                (_localPersonalHit || LocalKnight.IsPlayerPart(source.transform)) && HasMembers) {
                 update = CreateDirectionUpdate(self, source, direction);
             }
         } catch (Exception e) {
@@ -2539,15 +2530,6 @@ internal partial class CoopHits {
         HitInstance.HitDirection direction
     ) {
         return () => orig(self, source, direction);
-    }
-
-    /// <summary>
-    /// Whether an object is a part of the local player, such as the slash of their needle. Not by the topmost object
-    /// above both: a player riding a lift sits under the lift, and so does what is in the room on it.
-    /// </summary>
-    private static bool IsLocalHeroPart(GameObject? gameObject) {
-        var hero = HeroController.instance;
-        return gameObject != null && hero != null && gameObject.transform.IsChildOf(hero.transform);
     }
 
     /// <summary>
@@ -3636,6 +3618,13 @@ internal partial class CoopHits {
     }
 
     /// <summary>
+    /// The special kinds of hit that the game has. KnightInSilksong marks the blows of the Knight with one of its own
+    /// (KnightInSilksong.KnightDamage), by which a creature takes no blow for 0.2 s after one of his, as in the first
+    /// game: told to another player's game, the mark had the creature there take no blow of that player meanwhile.
+    /// </summary>
+    private const SpecialTypes GamesSpecialTypes = (SpecialTypes) (((int) SpecialTypes.HarpoonDash << 1) - 1);
+
+    /// <summary>
     /// Writes a hit to bytes, with the state of the object that it came from, with the ranges of the object of the room
     /// that it struck, and, for a creature that every game runs by itself, where this game's player is from it. A hit
     /// that spreads out from its source goes on such a creature as a hit the way that it goes here, which the game
@@ -3699,7 +3688,7 @@ internal partial class CoopHits {
         writer.Write(hit.MoveAngle);
         writer.Write(hit.MoveDirection);
         writer.Write(hit.Multiplier);
-        writer.Write((int) hit.SpecialType);
+        writer.Write((int) (hit.SpecialType & GamesSpecialTypes));
         writer.Write((int) hit.HitEffectsType);
         writer.Write(hit.NonLethal);
         writer.Write(hit.RageHit);

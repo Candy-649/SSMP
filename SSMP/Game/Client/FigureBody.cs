@@ -286,7 +286,7 @@ internal class FigureBody : MonoBehaviour {
     private static int OnLayerArrayToLayerMask(Func<FsmInt[], bool, int> orig, FsmInt[] layers, bool invert) {
         var mask = orig(layers, invert);
         if ((mask & PlayerLayerBit) == 0 || Bodies.Count == 0 ||
-            FsmExecutionStack.ExecutingFsm?.GameObject is not { } owner || !IsLocalHeroPart(owner)) {
+            FsmExecutionStack.ExecutingFsm?.GameObject is not { } owner || !LocalKnight.IsPlayerPart(owner.transform)) {
             return mask;
         }
 
@@ -296,14 +296,6 @@ internal class FigureBody : MonoBehaviour {
         }
 
         return mask & ~PlayerLayerBit;
-    }
-
-    /// <summary>
-    /// Whether an object is the local hero or a part of it.
-    /// </summary>
-    private static bool IsLocalHeroPart(GameObject thing) {
-        var hero = HeroController.SilentInstance;
-        return hero != null && (thing == hero.gameObject || thing.transform.IsChildOf(hero.transform));
     }
 
     /// <summary>

@@ -382,7 +382,7 @@ internal partial class CoopHits {
     private bool IsBodyTouchOnThrown(Component receiver, Collider2D other, out ThrownMark mark) {
         mark = null!;
         return !Blow.IsReplayed && other.gameObject.layer != (int) PhysLayers.HERO_ATTACK &&
-               IsLocalHeroPart(other.gameObject) && HasMembers &&
+               LocalKnight.IsPlayerPart(other.transform) && HasMembers &&
                ThrownThings.TryGetMark(receiver.gameObject, out mark);
     }
 

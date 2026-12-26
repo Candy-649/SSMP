@@ -36,7 +36,7 @@ internal partial class CoopHits {
 
     /// <summary>
     /// IL hook on the routine of the hits that the game deals by itself after a blow, which has each of them go through
-    /// <see cref="OnLagHit"/> or <see cref="OnLagExtraDamage"/>.
+    /// <see cref="OnLagHit"/> or <see cref="DealExtraDamage"/>.
     /// </summary>
     private void DealLagHitsAsBlows(ILContext il) {
         try {
@@ -45,7 +45,7 @@ internal partial class CoopHits {
                 MoveType.Before, i => i.MatchCall(typeof(HealthManager), nameof(HealthManager.ApplyExtraDamage))
             );
             c.Remove();
-            c.EmitDelegate<Action<HealthManager, HitInstance>>(OnLagExtraDamage);
+            c.EmitDelegate<Action<HealthManager, HitInstance>>(DealExtraDamage);
 
             c.GotoNext(MoveType.Before, i => i.MatchCall(typeof(HealthManager), nameof(HealthManager.Hit)));
             c.Remove();
@@ -67,20 +67,18 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Damage without a hit that the game deals by itself after a blow: the local player's on a creature that every
-    /// game runs by itself goes to the members in the room as a blow of theirs (see <see cref="StrikeCreature"/>), and
-    /// one after a blow by no player as a blow by no player, in the scene host's game alone (see
-    /// <see cref="TakeByNoPlayer"/>).
+    /// Damage without a hit, which the game deals by itself after a blow, or a thing of the Knight does (see
+    /// <see cref="TakeByThing"/>): the local player's on a creature that every game runs by itself goes to the members
+    /// in the room as a blow of theirs (see <see cref="StrikeCreature"/>), and one after a blow by no player as a blow
+    /// by no player, in the scene host's game alone (see <see cref="TakeByNoPlayer"/>).
     /// </summary>
-    private void OnLagExtraDamage(HealthManager health, HitInstance hit) {
+    private void DealExtraDamage(HealthManager health, HitInstance hit) {
         Func<IHitResponder.HitResponse> deal = () => {
             health.ApplyExtraDamage(hit);
             return IHitResponder.Response.DamageEnemy;
         };
         if (SendsLagHit(health, hit)) {
-            StrikeCreature(
-                health, hit, "damage without a hit that the game dealt by itself after a blow", deal, extra: true
-            );
+            StrikeCreature(health, hit, "damage without a hit", deal, extra: true);
             return;
         }
 
@@ -138,7 +136,7 @@ internal partial class CoopHits {
     /// Deals a hurt by no player on a creature that every game runs by itself in the scene host's game, which alone
     /// takes such hurts, for every game: a blow of a thing of the room, a hazard or another creature (see
     /// <see cref="OnCreatureHit"/>), damage that the game deals by itself after one (see
-    /// <see cref="OnLagExtraDamage"/>), or a tick of what the room left on it (see OnTagTick). It goes to the members in
+    /// <see cref="DealExtraDamage"/>), or a tick of what the room left on it (see OnTagTick). It goes to the members in
     /// the room as a blow by no player under a number of its own (see <see cref="Blow"/>), as do the steps that it sets
     /// off here, and their games deal it as it was dealt here, with what it took off (see ReplayHit), unless it did
     /// nothing here. A game that follows deals none of its own (see <see cref="TakesByNoPlayer"/>).

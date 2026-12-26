@@ -1,6 +1,7 @@
 using System;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
+using SSMP.Animation.Effects;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using Logger = SSMP.Logging.Logger;
@@ -72,7 +73,10 @@ internal partial class CoopSave {
             typeof(SetHP).GetMethod(nameof(SetHP.OnEnter)),
             new Action<Action<SetHP>, SetHP>((orig, self) => {
                 orig(self);
-                if (!self.hp.IsNone && HealthOf(self.target, self) is { } health) {
+
+                // A companion of the Knight strikes by such a step (see CoopHits.OnSetHealth)
+                if (!self.hp.IsNone && !KnightLook.IsOfHim(self.Fsm.GameObject.transform) &&
+                    HealthOf(self.target, self) is { } health) {
                     GivenHealthAnew(health, self.Fsm, self.State.Name);
                 }
             })
