@@ -18,7 +18,7 @@ namespace SSMP.Game.Client.Save;
 /// The lava that rises behind the players and has to be outrun, played the way a game made for more than one plays a
 /// chase: one lava for all of them, which keeps coming whatever happens to any of them. The game's own lava only knows
 /// its own player, so each game had one of its own that chased only its own player, and the players never raced the
-/// same thing. Now it chases whichever of them is lowest, the game that runs the room says where it is, and the other
+/// same thing. Now it chases the lowest of those above it, the game that runs the room says where it is, and the other
 /// games follow. A burn that a player lives through puts them back beside another player, and a death has them stand up
 /// beside a player on their feet a few seconds later, without a cocoon. Where the lava is nearer to that place than the
 /// game sets it below a player it puts back, it goes down that far below the place, for everyone, and either way it
@@ -42,6 +42,22 @@ internal partial class CoopSave {
     /// variables, shared by every FSM, which is why the actions of this FSM are pointed elsewhere one by one instead.
     /// </summary>
     private const string ChasedVariableName = "Hero";
+
+    /// <summary>
+    /// What the names of the black that hangs below the lava start with.
+    /// </summary>
+    private const string BlackBelowNameStart = "black_solid";
+
+    /// <summary>
+    /// The state in which the lava rests once it has reached the top.
+    /// </summary>
+    private const string LavaAtTopStateName = "End";
+
+    /// <summary>
+    /// How high over the lava a player who came up through it is as it burns again: their feet, 1.55 below, are out of
+    /// it then, and the ground by the way out has them stand 2.7 over it.
+    /// </summary>
+    private const float ThroughLavaAbove = 2.1f;
 
     /// <summary>
     /// The states of that FSM in which the lava is not after anyone: before it starts, and after it has reached the
@@ -318,6 +334,22 @@ internal partial class CoopSave {
         public List<Collider2D> Bands { get; } = [];
 
         /// <summary>
+        /// How high the lower edge of what burns is over it, which is a negative number: whoever is lower than that is
+        /// below the lava.
+        /// </summary>
+        public float LowerEdge { get; set; }
+
+        /// <summary>
+        /// The black that hangs below it, whether that is off the screen, and whether the lava lets the local player
+        /// through from below (see <see cref="ClearWayFromBelow"/>).
+        /// </summary>
+        public List<SpriteRenderer> BlackBelow { get; } = [];
+
+        public bool IsClearBelow { get; set; }
+
+        public bool LetsThrough { get; set; }
+
+        /// <summary>
         /// How far below the middle of a player the game sets it down when it puts them back after a burn, as its FSM
         /// says.
         /// </summary>
@@ -566,7 +598,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Sets up the lava that was found in this room, once its FSM has been set up by the game. What its actions ask
-    /// about the player is pointed at an object of ours, which then stands where the lowest of the players is.
+    /// about the player is pointed at an object of ours, which then stands where the player it goes after is (see
+    /// <see cref="MoveChaseTarget"/>).
     /// </summary>
     private void TrySetUpLavaChase() {
         if (_pendingLavaFsm is not { } fsm) {
@@ -600,6 +633,17 @@ internal partial class CoopSave {
 
         var chase = new LavaChase(fsm, body, target, targetBody, SceneUtil.GetCurrentSceneName());
         chase.Bands.AddRange(FindLavaBands(fsm));
+        foreach (var box in chase.Bands.OfType<BoxCollider2D>()) {
+            var edge = box.transform.TransformPoint(box.offset + box.size.y / 2f * Vector2.down).y - GetLavaY(chase);
+            chase.LowerEdge = Mathf.Min(chase.LowerEdge, edge);
+        }
+
+        chase.BlackBelow.AddRange(
+            Array.FindAll(
+                fsm.GetComponentsInChildren<SpriteRenderer>(true),
+                sprite => sprite.name.StartsWith(BlackBelowNameStart, StringComparison.Ordinal)
+            )
+        );
         ReadSetDown(chase);
         target.AddComponent<LavaChaseTarget>().Follow = frame => MoveChaseTarget(chase, frame);
         var follower = fsm.gameObject.AddComponent<LavaChaseFollower>();
@@ -609,9 +653,9 @@ internal partial class CoopSave {
         _lavaChase = chase;
 
         Logger.Info(
-            $"The rising {(isWater ? "water" : "lava")} '{fsm.gameObject.name}' now chases whichever player is " +
-            $"lowest: {pointed} of its actions ask about them, and it is set down {chase.SetDownBelow} below a " +
-            $"player put back, no lower than {chase.SetDownFloor}"
+            $"The rising {(isWater ? "water" : "lava")} '{fsm.gameObject.name}' now chases the lowest player above " +
+            $"it: {pointed} of its actions ask about them, and it is set down {chase.SetDownBelow} below a player " +
+            $"put back, no lower than {chase.SetDownFloor}"
         );
     }
 
@@ -699,20 +743,27 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Moves the object the lava chases to the lowest of the players who are on their feet: the local player, and the
-    /// members in the room. A player lying down is not chased.
+    /// Moves the object the lava chases to the lowest of the players on their feet who are above it: the local player,
+    /// and the members in the room. A player who is below it, as they were far behind when another set it off, climbs
+    /// after it, and only with nobody above it does it go by them (the user, 12-26): it went by the lowest player
+    /// wherever they were, so with one of them down there it rose at its plain speed, and the one above saw nothing of
+    /// it up to the next bench (both logs of 12-26, 23:01:58 to 23:02:34). A player lying down is not chased.
     /// </summary>
     /// <param name="chase">The lava.</param>
     /// <param name="frame">Whether this is the frame update, which is when the speed of the members is worked out.
     /// </param>
-    private void MoveChaseTarget(LavaChase chase, bool frame) {
+    /// <param name="putBack">Whether the game has just put the local player back, below whom it sets the lava down.
+    /// </param>
+    private void MoveChaseTarget(LavaChase chase, bool frame, bool putBack = false) {
         try {
             var hero = HeroController.instance;
             Vector2? at = null;
             var velocity = Vector2.zero;
+            var chased = (Below: true, Y: float.PositiveInfinity);
             if (hero != null && !hero.cState.dead && !PlayerTargetRegistry.IsPlayerDown(hero.gameObject)) {
                 at = hero.transform.position;
                 velocity = hero.rb2d.linearVelocity;
+                chased = (!putBack && IsBelowLava(chase, at.Value), at.Value.y);
             }
 
             foreach (var id in _checkedMembers) {
@@ -731,9 +782,11 @@ internal partial class CoopSave {
                     TrackMemberBody(known, position);
                 }
 
-                if (at is not { } lowest || position.y < lowest.y) {
+                var place = (Below: IsBelowLava(chase, position), position.y);
+                if (place.CompareTo(chased) < 0) {
                     at = position;
                     velocity = known.AvatarVelocity;
+                    chased = place;
                 }
             }
 
@@ -758,6 +811,49 @@ internal partial class CoopSave {
             chase.TargetBody.linearVelocity = velocity;
         } catch (Exception e) {
             LogLavaChaseError(e);
+        }
+    }
+
+    /// <summary>
+    /// Whether a player is below the lava. Nobody is below the water that rises: whoever is lower than its top is in
+    /// it.
+    /// </summary>
+    private static bool IsBelowLava(LavaChase chase, Vector2 player) {
+        return !chase.IsWater && player.y < GetLavaY(chase) + chase.LowerEdge;
+    }
+
+    /// <summary>
+    /// Clears the way for a local player who is below the lava, where one player alone never is.
+    ///
+    /// The black that hangs below it is off their screen: the game draws it over all that is up to five screens below,
+    /// the character too, so who climbed after the lava that went up with another saw nothing but a few embers (the
+    /// user, 12-26; two test games).
+    ///
+    /// And the lava at rest at the top lets them through once, until they are out of it. It lies across the only way
+    /// up there, where it is behind whoever is alone: it cost the one behind two masks, and set the lava going again
+    /// under them in their game alone (two test games, 12-27).
+    /// </summary>
+    private static void ClearWayFromBelow(LavaChase chase, HeroController hero) {
+        var y = hero.transform.position.y;
+        var isAtTop = chase.Fsm.ActiveStateName == LavaAtTopStateName;
+        var below = (isAtTop || IsLavaChasing(chase)) && IsBelowLava(chase, hero.transform.position);
+        if (below != chase.IsClearBelow) {
+            chase.IsClearBelow = below;
+            chase.BlackBelow.ForEach(black => black.forceRenderingOff = below);
+            Logger.Info(
+                $"The black below the lava is {(below ? "off the screen" : "there again")}, with the local player at " +
+                $"{y:F1} and the lava at {GetLavaY(chase):F1}"
+            );
+        }
+
+        var letsThrough = isAtTop && (below || chase.LetsThrough && y < GetLavaY(chase) + ThroughLavaAbove);
+        if (letsThrough != chase.LetsThrough) {
+            chase.LetsThrough = letsThrough;
+            chase.Bands.ForEach(band => band.enabled = !letsThrough);
+            Logger.Info(
+                $"The lava at rest {(letsThrough ? "lets the local player up through it" : "burns again")}, with " +
+                $"the player at {y:F1} and the lava at {GetLavaY(chase):F1}"
+            );
         }
     }
 
@@ -910,6 +1006,7 @@ internal partial class CoopSave {
                 chase.RestedAt = Time.time;
             }
 
+            ClearWayFromBelow(chase, hero);
             ForgetSpotsOfMembersWhoLeft(chase);
             NoteSafeSpot(hero, chase);
             UpdateOwnPutBackHold(hero, chase);
@@ -1447,7 +1544,7 @@ internal partial class CoopSave {
     /// <param name="self">The hero controller.</param>
     private void OnRespawnReset(Action<HeroController> orig, HeroController self) {
         if (_lavaChase is { } chase) {
-            MoveChaseTarget(chase, false);
+            MoveChaseTarget(chase, false, true);
         }
 
         orig(self);
