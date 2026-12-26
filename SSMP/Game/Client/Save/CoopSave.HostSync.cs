@@ -1029,19 +1029,22 @@ internal partial class CoopSave {
             ));
         }
 
-        if (aheadBosses > 0 || aheadAct) {
-            parts.Add(aheadAct
-                ? Lang.Pick(
-                    $"Your save is further in the story than the host's ({aheadBosses} bosses that the host hasn't " +
-                    "beaten). Those bosses have to be fought again, and what you got from them stays yours.",
-                    $"你的存档剧情比房主靠后（有 {aheadBosses} 个房主没打过的 Boss）。这些 Boss 要重新打，" +
-                    "以前从它们那里拿到的东西还是你的。"
-                )
-                : Lang.Pick(
-                    $"Your save has beaten {aheadBosses} bosses that the host hasn't. Those have to be fought again, and " +
-                    "what you got from them stays yours.",
-                    $"你的存档打过 {aheadBosses} 个房主没打过的 Boss，这些要重新打，以前拿到的东西还是你的。"
-                ));
+        if (aheadAct) {
+            parts.Add(Lang.Pick(
+                "Your save is in a later act than the host's, and goes back to the host's act in this world.",
+                "你的存档已经进了房主还没到的一幕，进去以后会回到房主那一幕。"
+            ));
+        }
+
+        if (aheadBosses > 0) {
+            parts.Add(Lang.Pick(
+                $"Your save has beaten {aheadBosses} bosses that the host hasn't. Those have to be fought again.",
+                $"你的存档打过 {aheadBosses} 个房主没打过的 Boss，这些要重新打。"
+            ));
+        }
+
+        if (aheadAct || aheadBosses > 0) {
+            parts.Add(Lang.Pick("What you got before stays yours.", "以前拿到的东西还是你的。"));
         }
 
         parts.Add(Lang.Pick("Choose this save again to go on.", "再选一次这个存档就进入。"));
