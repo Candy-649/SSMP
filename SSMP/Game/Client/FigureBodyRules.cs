@@ -5,6 +5,7 @@ using System.Reflection;
 using HutongGames.PlayMaker;
 using UnityEngine;
 using UnityEngine.Events;
+using CollisionEnter2DChildren = HutongGames.PlayMaker.Actions.CollisionEnter2DChildren;
 using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client;
@@ -175,8 +176,13 @@ internal static class FigureBodyRules {
         // behind them: a partner came out through a hatch that stayed shut (the user, 12-22)
         new("Control", ["submersible_outer"]),
 
+        // The baskets on wheels, which a player who stands on one brakes: struck by the partner, they stood still in
+        // the game of the player on them and rolled off in the other (the user's log of 12-26)
+        new("Behaviour", ["laundry_basket"]),
+
         // Platforms and parts of floors that only dip and come up again, the scaffolds among them: the kind that hears
-        // its own collider, not the kind that hears those of its children and reads where the local player is
+        // its own collider, not the kind that hears those of its children and reads where the local player is, which
+        // hears no body (see FigureBodyParts)
         new("depress_plat", ["terrain collider"], idleAction: "Collision2dEventLayer"),
         new("tilt_plat", ["terrain collider"], idleAction: "Collision2dEventLayer"),
         new("FSM", ["terrain collider"], parent: "shop_sign", idleAction: "Collision2dEventLayer"),
@@ -1148,7 +1154,9 @@ internal static class FigureBodyRules {
             }
 
             Verdict judged;
-            if (callback.Target is FsmStateAction { Fsm.FsmComponent: { } fsm }) {
+            if (callback.Target is CollisionEnter2DChildren) {
+                judged = Verdict.Inert;
+            } else if (callback.Target is FsmStateAction { Fsm.FsmComponent: { } fsm }) {
                 judged = JudgeMachine(fsm, judge);
             } else if (callback.Target is Component component && IsCreaturePart(component.gameObject)) {
                 judged = Verdict.Denied;

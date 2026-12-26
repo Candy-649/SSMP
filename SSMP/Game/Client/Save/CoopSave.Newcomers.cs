@@ -84,7 +84,7 @@ internal partial class CoopSave {
                 $"[Newcomers] {member.Username}, who {(cameIn ? "came into the room" : "was in the room already")}, " +
                 "is told how it stands here"
             );
-            TellHowRoomStands(member);
+            TellHowRoomStands(member, cameIn);
         }
     }
 
@@ -92,7 +92,8 @@ internal partial class CoopSave {
     /// Tells a member all that one who comes into the room is told.
     /// </summary>
     /// <param name="member">The member.</param>
-    private void TellHowRoomStands(ClientPlayerData member) {
+    /// <param name="cameIn">Whether their game just loaded the room, rather than had it before this one.</param>
+    private void TellHowRoomStands(ClientPlayerData member, bool cameIn) {
         // Their game has the creatures that every game runs by itself where the room starts them, and let out of
         // their groups as their game picked, before what the creatures here do comes (see CoopSave.RoomPicks)
         PartSteps.Run($"tell {member.Username} the creatures of the room", () => SendOwnRoomTo(member));
@@ -118,6 +119,11 @@ internal partial class CoopSave {
         // loaded whole or from its own save. One who was here already is told what the local player had struck before
         PartSteps.Run($"tell {member.Username} how the struck things stand", () => SendStruckThingsTo(member));
         PartSteps.Run($"tell {member.Username} the grass cut here", () => SendCutGrassTo(member));
+
+        // Where its carts have rolled to, which their game loaded where they start (see CoopHits.Rolling)
+        if (cameIn) {
+            PartSteps.Run($"tell {member.Username} where the carts are", () => CoopHits.SendCartsTo(member, Send));
+        }
 
         // Where the lifts of the room are (see CoopSave.Lifts)
         PartSteps.Run($"tell {member.Username} where the lifts are", () => SendLiftsTo(member));

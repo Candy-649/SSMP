@@ -143,6 +143,14 @@ internal class FigureBody : MonoBehaviour {
     internal static bool IsBody(GameObject? gameObject) => gameObject != null && BodyObjects.Contains(gameObject);
 
     /// <summary>
+    /// Whether a player, the local hero or a body, touches a collider of the room besides the one whose collider is
+    /// given.
+    /// </summary>
+    internal static bool AnotherTouches(Collider2D part, Collider2D than) {
+        return Bodies.Keys.Append(HeroController.instance.col2d).Any(each => each != than && each.IsTouching(part));
+    }
+
+    /// <summary>
     /// The body of the player whose character, or what holds it, this is, or null for the local hero.
     /// </summary>
     internal static FigureBody? Of(GameObject player) => player.GetComponentInParent<FigureBody>(true);

@@ -2780,7 +2780,7 @@ internal partial class CoopHits {
         TurnThrownToStriker(target, update);
         if (toldThere.Place is { } place && told.Fsm.ActiveState is { } now &&
             EventsWay(told.Fsm, now, events) != null) {
-            PutRolling(told.gameObject, place, "strike");
+            PutRolling(told.gameObject, place, null, "stood in the game of the player who struck it");
         }
 
         // Each goes the way it took theirs in the same breath, step by step as a sign's does, where something of it
@@ -2886,39 +2886,6 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Whether a way that a state machine of the room took sets its body going: a state of it sets how fast its own
-    /// object goes, or pushes it, as the cart of the pirates is sent rolling (see <see cref="RollingPlace"/>). A
-    /// character that turns round to greet a sign, which walks by itself in each game, is not put where it stood there.
-    /// </summary>
-    private static bool SetsItsBodyGoing(SignWay way) {
-        var body = way.Fsm.GameObject;
-        return way.States.Exists(
-            state => Array.Exists(state.Actions, action => action.Enabled && SetsGoing(action, body))
-        );
-    }
-
-    /// <summary>
-    /// Whether an action sets how fast an object goes, or pushes it: one of the kinds that set a velocity or add a
-    /// force, given that object.
-    /// </summary>
-    private static bool SetsGoing(FsmStateAction action, GameObject body) {
-        var name = action.GetType().Name;
-        if (name.StartsWith("Get", StringComparison.Ordinal) ||
-            !name.Contains("Velocity") && !name.Contains("Force")) {
-            return false;
-        }
-
-        foreach (var field in action.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public)) {
-            if (field.FieldType == typeof(FsmOwnerDefault) && field.GetValue(action) is FsmOwnerDefault given &&
-                action.Fsm.GetOwnerDefaultTarget(given) == body) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// The walk that a state machine goes as it is told an event of the partner's tink, the way it took theirs (see
     /// <see cref="ToldEvents.Ways"/>), or null if no way came, if the event takes this one elsewhere from where it is,
     /// which goes its own way then as before, if this one has no such state, or if another walk takes it already.
@@ -2971,45 +2938,6 @@ internal partial class CoopHits {
             events = Events;
             from = From;
         }
-    }
-
-    /// <summary>
-    /// Where a thing of the room stands that a strike sets rolling or sliding by itself, which it does from there in
-    /// every game, as a cart of the pirates does when it is struck: one with a body of its own that the physics moves,
-    /// not a creature, which goes as every game runs it, nor one held on a joint, like a lantern on its chain, which
-    /// swings back to where its joint holds it. Null for anything else. It is put there only where the way that the
-    /// strike took it sets its body going (see <see cref="SetsItsBodyGoing"/>).
-    /// </summary>
-    /// <param name="thing">The thing that the strike tells.</param>
-    private static Vector2? RollingPlace(GameObject thing) {
-        return thing.TryGetComponent<Rigidbody2D>(out var body) && body.bodyType == RigidbodyType2D.Dynamic &&
-               body.simulated && !thing.TryGetComponent<Joint2D>(out _) &&
-               thing.GetComponentInParent<HealthManager>() == null
-            ? body.position
-            : null;
-    }
-
-    /// <summary>
-    /// Puts a thing that rolls by itself once it is set going where it stood in the partner's game as their strike or
-    /// bump set it going, so that it rolls from there here too: each game rolled its own from where it stood there, and
-    /// after a few strikes the carts of the two games stood apart (the user, 12-20). Only as it is set going, however
-    /// near, as a creature is put as it makes a move.
-    /// </summary>
-    /// <param name="thing">The thing.</param>
-    /// <param name="place">Where it stood there.</param>
-    /// <param name="by">What set it going there, for the log.</param>
-    private static void PutRolling(GameObject thing, Vector2 place, string by) {
-        if (RollingPlace(thing) is not { } here || !thing.TryGetComponent<Rigidbody2D>(out var body)) {
-            return;
-        }
-
-        body.position = place;
-        var position = thing.transform.position;
-        thing.transform.position = new Vector3(place.x, place.y, position.z);
-        Logger.Info(
-            $"[Strikes] '{thing.name}' is put where it stood in the game of the player whose {by} set it going, " +
-            $"{Vector2.Distance(here, place):F2} away"
-        );
     }
 
     /// <summary>

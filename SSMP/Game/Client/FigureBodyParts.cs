@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
+using Collision2dEvent = HutongGames.PlayMaker.Actions.Collision2dEvent;
+using CollisionEnter2DChildren = HutongGames.PlayMaker.Actions.CollisionEnter2DChildren;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Game.Client;
@@ -20,6 +22,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///   does a range that has a group of creatures out while its player is in it, and the zones by which a room has its
 ///   creatures out (the user, 12-03): the partner killed a group in the coral tower that never came out in the user's
 ///   game (the logs of 12-01, 22:04:08 to 22:04:30).
+/// - The platforms that dip toward where the local player is, 158 in all rooms, dip for that player alone: the state
+///   machine that has them dip hears no body, and what else hears the same collider does.
 /// - A plate that comes up again throws the local hero off it in a short bounce, whatever of the player's tag it comes
 ///   up under, and shakes the pad as it goes down and comes up: neither for the body of another player, whose own game
 ///   does it to them, nor for a plate that went down for a member who was here first (see <see cref="PressAlone"/>).
@@ -108,6 +112,18 @@ internal static class FigureBodyParts {
         yield return (
             typeof(Fsm).GetMethod("OnCollisionExit2D", flags, null, [typeof(Collision2D)], null),
             new Action<Action<Fsm, Collision2D>, Fsm, Collision2D>(OnMachineCollisionExit)
+        );
+        yield return (
+            typeof(Collision2dEvent).GetMethod("CollisionExit2D", flags, null, [typeof(Collision2D)], null),
+            new Action<Action<Collision2dEvent, Collision2D>, Collision2dEvent, Collision2D>(OnPartCollisionExit)
+        );
+        yield return (
+            typeof(CollisionEnter2DChildren).GetMethod(
+                "TrackerOnCollision", flags, null, [typeof(Collision2D)], null
+            ),
+            new Action<Action<CollisionEnter2DChildren, Collision2D>, CollisionEnter2DChildren, Collision2D>(
+                OnDipCollision
+            )
         );
         yield return (
             typeof(Fsm).GetMethod("OnTriggerEnter2D", flags, null, [typeof(Collider2D)], null),
@@ -349,6 +365,34 @@ internal static class FigureBodyParts {
         }
 
         orig(self, collision);
+    }
+
+    /// <summary>
+    /// A player gets off a part of the room that a state machine hears, also one of another object, as a basket on
+    /// wheels hears its top: the machine hears it only as the last of them did. Such a machine hears a player get on
+    /// only while nobody is, so what stands on the part is asked of the physics rather than kept.
+    /// </summary>
+    private static void OnPartCollisionExit(
+        Action<Collision2dEvent, Collision2D> orig,
+        Collision2dEvent self,
+        Collision2D collision
+    ) {
+        if (!IsPlayer(collision.collider) || !FigureBody.AnotherTouches(collision.otherCollider, collision.collider)) {
+            orig(self, collision);
+        }
+    }
+
+    /// <summary>
+    /// Something lands on or gets off a platform that dips toward where the local player is: it hears no body.
+    /// </summary>
+    private static void OnDipCollision(
+        Action<CollisionEnter2DChildren, Collision2D> orig,
+        CollisionEnter2DChildren self,
+        Collision2D collision
+    ) {
+        if (!FigureBody.IsBody(collision.collider)) {
+            orig(self, collision);
+        }
     }
 
     /// <summary>

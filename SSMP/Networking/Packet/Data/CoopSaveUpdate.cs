@@ -989,5 +989,12 @@ internal enum CoopSaveUpdateKind : byte {
     /// part, <see cref="CoopSaveUpdate.Names"/> holds the name of the tell that it picked by, and
     /// <see cref="CoopSaveUpdate.Bytes"/> what its picks kept.
     /// </summary>
-    PicksByTell
+    PicksByTell,
+
+    /// <summary>
+    /// Where a cart is in the room of the sender, sent to a member who comes into it (see CoopHits.Rolling):
+    /// <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name it, and
+    /// <see cref="CoopSaveUpdate.Values"/> holds where it is and how fast it goes, each as x and y.
+    /// </summary>
+    Cart
 }

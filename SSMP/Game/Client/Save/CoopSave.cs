@@ -1387,6 +1387,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.CutGrass:
                 OnCutGrass(player, update);
                 break;
+            case CoopSaveUpdateKind.Cart:
+                CoopHits.OnCart(player, update);
+                break;
             case CoopSaveUpdateKind.JournalKill:
                 OnJournalKillElsewhere(player, update);
                 break;

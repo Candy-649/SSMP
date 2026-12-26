@@ -397,7 +397,10 @@ internal partial class CoopHits {
 
                 var place = new Vector2(reader.ReadSingle(), reader.ReadSingle());
                 if (walk?.Fsm.FsmComponent is { } bumped && bumped != null) {
-                    PutRolling(bumped.gameObject, place, $"'{update.Responder}'");
+                    PutRolling(
+                        bumped.gameObject, place, null,
+                        $"stood in the game of the player whose '{update.Responder}' set it going"
+                    );
                 }
             }
         } catch (Exception e) when (e is IOException or FormatException) {
