@@ -258,7 +258,7 @@ internal class ClientManager {
     private bool? _lastScale;
 
     /// <summary>
-    /// The last scene that the player was in, to check whether we should be sending that we left a certain scene.
+    /// The room that the server was last told that the local player came into, until it is told that they left it.
     /// </summary>
     private string? _lastScene;
 
@@ -894,6 +894,7 @@ internal class ClientManager {
 
         // Counted from the first room this game comes into on this connection, as the server counts them
         RoomsEntered = 0;
+        _lastScene = null;
 
         // Nothing sent before this connection counts for it: the first frame of play sends the crest if nothing else
         // has by then
@@ -1733,10 +1734,14 @@ internal class ClientManager {
         // Customizer dresses the game anew with every room, with the skins that are active then
         SendSkinLook();
 
-        // If the old scene is a gameplay scene, we need to notify the server that we left
-        if (!SceneUtil.IsNonGameplayScene(oldScene.name) && oldScene.name == _lastScene) {
+        // The room that the server has us in is left with any change of the scene, whatever the old scene is called: on
+        // a ride with the bell beast or the submarine the game throws the room out before the film of the ride comes
+        // up, and what is left of it has no name. The others kept the character of a player who rode off standing in
+        // the room for as long as they stayed, and so did one who came in during the film (both logs of 12-26)
+        if (_lastScene != null) {
             Logger.Debug("Left scene, sending to server");
-            _netClient.UpdateManager.SetLeftScene(oldScene.name);
+            _netClient.UpdateManager.SetLeftScene(_lastScene);
+            _lastScene = null;
         }
     }
 
